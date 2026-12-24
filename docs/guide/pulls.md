@@ -39,7 +39,7 @@ git push origin HEAD:cakes
 PULL=$(plumbline pulls create shop cakes "Sell cakes" --description "Customers ask for them every day." --only pull.id)
 ```
 
-Say what was asked and what changes, so that whoever judges it does not have to guess. A ticket that says so is enough: link it with `--closes`, and it is done when this merges. A change can also come from a copy of the repository, with `--from-repo`.
+Say what was asked and what changes, so that whoever judges it does not have to guess. A ticket that says so is enough: link it with `--closes`, or write "Closes #k3f9" in the description, and it is done when this merges. A change can also come from a copy of the repository, with `--from-repo`.
 
 ```sh
 plumbline pulls edit $PULL --title "Sell cakes in the shop"

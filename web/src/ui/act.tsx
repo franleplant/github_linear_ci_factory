@@ -3,6 +3,7 @@ import { type MouseEvent, useRef, useState } from "react";
 import { type Asking, type Refused, asMcp, plainly, titleOf, useAct, usePreview, useStart } from "../api/client";
 import { type OpName, type Ops, events, ops } from "../api/ops.gen";
 import { plural, t } from "../text";
+import { useStay } from "./arrival";
 import { Keys, useCommand } from "./commands";
 import { Dialog } from "./dialog";
 import { TextField } from "./form";
@@ -96,6 +97,7 @@ function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: bo
 export function Act<O extends OpName>(p: ActProps<O>) {
   const act = useAct(p.op, () => ({ ...(p.expect ? { expect: p.expect } : {}), ...(p.asKey ? { key: p.asKey } : {}), ...(p.suggestion ? { suggestion: p.suggestion } : {}) }));
   const start = useStart();
+  const box = useStay();
   const [asking, setAsking] = useState(false);
   const [copied, setCopied] = useState(false);
   const name = p.label ?? titleOf(p.op);
@@ -134,7 +136,7 @@ export function Act<O extends OpName>(p: ActProps<O>) {
 
   const Icon = copied ? Check : p.icon;
   return (
-    <span className="act">
+    <span className="act" ref={box}>
       <button
         type="button"
         className={p.compact ? "icon-button" : p.primary ? "button primary" : "button"}

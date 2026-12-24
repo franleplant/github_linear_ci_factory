@@ -525,7 +525,7 @@ It takes:
 | `into` | text | Optional. The branch it goes into. The default branch if left out. |
 | `title` | text |  |
 | `description` | text | Optional. |
-| `closes` | list of text | Optional. Tickets that are done when this merges. |
+| `closes` | list of text | Optional. Tickets that are done when this merges. Saying "Closes #k3f9" in the description does the same. |
 | `after` | list of number | Optional. Pull requests that have to merge first. |
 | `draft` | yes or no | Optional. Not ready for review yet. |
 | `unsure` | {tried, assumed, least_sure} | Optional. What you tried and gave up, assumed, and are least sure of. An agent has to say this before its pull request can be reviewed. Give empty lists if there is nothing to say. |

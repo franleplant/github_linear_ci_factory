@@ -254,6 +254,15 @@ check = "work_that_nobody_asked_for_is_marked_until_a_person_wants_it"
 limits = "One ticket. What agents do outside Plumbline is not recorded, so it cannot be listed."
 
 [[claim]]
+supports = ["NAV-15", "NAV-2"]
+claim = "Work of an agent that nobody asked for and that merged without a person is on Now for a week, until a person wants it, or it is reverted. What a person merged or approved, and what closes a ticket that a person wrote, is not."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "work_that_nobody_asked_for_is_pointed_out_after_it_merged_unless_a_person_looked"
+limits = "Three pull requests of one agent. Approval by a person and reverting are read from the same records, without a test of their own. Only the newest hundred finished pull requests of each agent are looked at."
+
+[[claim]]
 supports = ["NAV-15"]
 claim = "Work is listed when what was asked for changed after it began, or when its goal ended, and not for changes before it or by whoever works on it."
 level = "tested"

@@ -139,6 +139,48 @@ fn many_readers_share_a_few_connections() {
     assert!(ends_connections(&name) <= 21);
 }
 
+/// QUAL-1. Postgres decides once how to answer each kind of question, maybe when there is nothing in
+/// it yet. It has to be a way that stays quick when there is a lot.
+#[test]
+fn everything_is_found_along_an_index() {
+    let name = format!("along_{}", std::process::id());
+    let connect = |url: &str| postgres::Client::connect(url, postgres::NoTls).unwrap();
+    connect(&url()).batch_execute(&format!("create database {name}")).unwrap();
+    let own = format!("{}/{name}", url().rsplit_once('/').unwrap().0);
+    sim::world::found(&app::engine(Arc::new(PgStore::open(&own).unwrap()), Files::memory()), &name);
+    let mut c = connect(&own);
+    // So that Postgres knows how little there is, and would rather look through all of it.
+    c.batch_execute("analyze").unwrap();
+    let mut passes = || {
+        let sql = "select coalesce(sum(seq_scan), 0)::bigint from pg_stat_user_tables where relname in ('pair', 'log', 'change')";
+        c.query_one(sql, &[]).unwrap().get::<_, i64>(0)
+    };
+    let store = PgStore::open(&own).unwrap();
+    // The schema itself looks at the tables, and Postgres counts with a delay of a second.
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    let before = passes();
+    let start = Instant::now();
+    let mut n = 0_u32;
+    while start.elapsed().as_millis() < 2500 {
+        n += 1;
+        // Never asked before, so that nothing is answered from memory.
+        let key = n.to_be_bytes();
+        let look = &mut |s: &dyn kernel::store::Snapshot| {
+            s.get(&key)?;
+            s.get_many(&[key.to_vec(), vec![1, 2, 3]])?;
+            s.scan(&key, None, 10)?;
+            s.scan(&[0xff; 3], Some(&key), 10)?;
+            s.pass(Some(&key), 10)?;
+            s.log(n.into(), 10).map(|_| ())
+        };
+        store.read(&name, look).unwrap();
+    }
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    store.read(&name, &mut |_| Ok(())).unwrap();
+    assert!(n > 50, "only {n} looks");
+    assert_eq!(passes(), before, "a whole table was looked through");
+}
+
 /// G3 with real threads: four servers, 1,000 agents asking at once, one ticket each. The time is
 /// printed but not judged here, because whatever else the machine does could then stop a merge.
 #[test]

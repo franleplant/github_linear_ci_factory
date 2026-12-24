@@ -131,6 +131,7 @@ pub(crate) fn record(
 ) -> Result<(), Fault> {
     let seq = tx.seq();
     let mut nth = 0;
+    tx.is_free::<Moved>(&(t.id.clone(), seq, nth));
     while tx.get::<Moved>(&(t.id.clone(), seq, nth))?.is_some() {
         nth += 1;
     }

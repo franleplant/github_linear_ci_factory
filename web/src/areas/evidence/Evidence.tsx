@@ -53,12 +53,12 @@ function Repositories() {
                 <section className="grouped">
                   {look.length > 0 && (
                     <header>
-                      <h2>{t("Nothing to look at")}</h2>
+                      <h2>{t("Nothing fails or became weaker")}</h2>
                     </header>
                   )}
                   <Rows label={t("Repositories")}>
                     {fine.map((r) => (
-                      <Row key={r.repo} to={`/evidence/r/${r.name}`} title={r.name} lead={<FolderGit2 aria-hidden="true" />} status={<Held of={r} />} />
+                      <Row key={r.repo} to={`/evidence/r/${r.name}`} title={r.name} lead={<FolderGit2 aria-hidden="true" />} meta={<Silent of={r} />} status={<Held of={r} />} />
                     ))}
                   </Rows>
                 </section>
@@ -75,6 +75,12 @@ function Repositories() {
 function held({ properties: all, supported }: RepositoryEvidence): string {
   if (supported === 0) return plural(all, { one: "Its property is not supported", other: "None of {n} properties supported" });
   return all === supported ? plural(all, { one: "{n} property supported", other: "All {n} properties supported" }) : t("{n} of {all} properties supported", { n: supported, all });
+}
+/** What merged without saying what should hold. Nothing fails there, because nothing is said. */
+function Silent(p: { of: RepositoryEvidence }) {
+  const { merged, silent } = p.of;
+  if (silent === 0) return null;
+  return <Tag tone="wait">{silent === merged ? plural(merged, { one: "The one change merged lately claims nothing", other: "All {n} changes merged lately claim nothing" }) : t("{n} of {all} changes merged lately claim nothing", { n: silent, all: merged })}</Tag>;
 }
 function Held(p: { of: RepositoryEvidence }) {
   const r = p.of;
@@ -96,6 +102,7 @@ function ToLookAt(p: { of: RepositoryEvidence }) {
           </Link>
         </h2>
         {r.properties > 0 && <span className="muted">{held(r)}</span>}
+        <Silent of={r} />
       </header>
       <Rows label={t("To look at in {name}", { name: r.name })}>
         {r.look_at.map((x) => (

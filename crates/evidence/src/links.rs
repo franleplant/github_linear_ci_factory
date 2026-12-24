@@ -202,6 +202,8 @@ pub struct Links {
     pub since: fn(&View, &Change) -> Answer<Since>,
     /// The subjects of open pull requests in a repository.
     pub open: fn(&View, &str) -> Answer<Vec<String>>,
+    /// Those that merged there within the last week, newest first, and at most this many.
+    pub merged: fn(&View, &str, usize) -> Answer<Vec<String>>,
     /// The acceptance criteria a pull request addresses.
     pub criteria: fn(&View, &str) -> Answer<Vec<Criterion>>,
     /// The words of one criterion of a ticket.

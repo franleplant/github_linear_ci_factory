@@ -5,7 +5,7 @@ Everything that can be done with wish. [The guide](../guide/wish.md) explains ho
 
 ## Work without a wish
 
-Open work of agents that nobody asked for, or whose ticket or goal was closed or changed since it began, so that you can stop it, redirect it, or say that you want it.
+Work of agents that nobody asked for, or whose ticket or goal was closed or changed since it began, so that you can stop it, redirect it, or say that you want it. It lists what is open, and what nobody asked for and merged within the last week without a person.
 
 Changes nothing.
 
@@ -27,7 +27,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {about, title, by, trouble, what, because, since} | What began last comes first. |
+| `items` | list of {about, title, by, trouble, what, because, since, merged} | What began last comes first. |
 | `more` | number | How many more there are. |
 
 ```sh
@@ -64,7 +64,7 @@ It answers:
 | `accountable` | {member}\|{team} | Optional. Whom to ask about it: whoever asked, or who answered for the workflow or the agent when the work began. This stays the same for a run, whoever takes over later. |
 | `accountable_now` | {member}\|{team} | Optional. Who answers for the workflow or the agent now, if that is someone else. |
 | `serves` | list of {about, title, over} | The tickets and goals that it is for, the nearest first, as far as you can read them. |
-| `trouble` | unasked\|over\|changed | Optional. Why someone should look at it, if it is not done yet. |
+| `trouble` | unasked\|over\|changed | Optional. Why someone should look at it, if it is not done yet or merged without a person. |
 | `because` | text | Optional. What ended or changed. |
 | `cut` | yes or no | More leads here than was looked at. |
 
@@ -99,7 +99,7 @@ It answers:
 | `accountable` | {member}\|{team} | Optional. Whom to ask about it: whoever asked, or who answered for the workflow or the agent when the work began. This stays the same for a run, whoever takes over later. |
 | `accountable_now` | {member}\|{team} | Optional. Who answers for the workflow or the agent now, if that is someone else. |
 | `serves` | list of {about, title, over} | The tickets and goals that it is for, the nearest first, as far as you can read them. |
-| `trouble` | unasked\|over\|changed | Optional. Why someone should look at it, if it is not done yet. |
+| `trouble` | unasked\|over\|changed | Optional. Why someone should look at it, if it is not done yet or merged without a person. |
 | `because` | text | Optional. What ended or changed. |
 | `cut` | yes or no | More leads here than was looked at. |
 

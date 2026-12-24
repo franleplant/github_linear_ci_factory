@@ -123,6 +123,13 @@ fn why(e: &postgres::Error) -> String {
     e.as_db_error().map_or_else(|| e.to_string(), |d| d.message().to_owned())
 }
 
+/// What every connection begins with. Everything asked for here goes along an index, whatever is
+/// asked, so Postgres works out how once for each statement. Left to itself it does so each time,
+/// which takes longer than most of the answers.
+const READY: &str = "set plan_cache_mode = force_generic_plan; set enable_seqscan = off; set enable_bitmapscan = off;
+    prepare version (text) as select version from realm where id = $1;
+    prepare version_to_change (text) as select version from realm where id = $1 for update;";
+
 /// Notices within seconds that the machine at the other end is gone, where the system's own
 /// settings would wait for minutes or hours. What the address says itself comes first.
 fn impatient(config: &mut Config) {
@@ -149,7 +156,8 @@ impl PgStore {
         let store = PgStore { config, reads, writes, bell, known: Mutex::default() };
         // Two servers may start at once, and `create if not exists` is not safe against that.
         let sql = format!("begin; select pg_advisory_xact_lock(7203951); {} commit;", include_str!("schema.sql"));
-        store.with(&store.writes, |c, _, _| c.batch_execute(&sql).map_err(unavailable))?;
+        // Not one of the connections kept for later, which need the tables from the start.
+        store.config.connect(NoTls).and_then(|mut c| c.batch_execute(&sql)).map_err(unavailable)?;
         Ok(store)
     }
 
@@ -204,7 +212,8 @@ impl PgStore {
                 }
             }
         }
-        let client = self.config.connect(NoTls).map_err(unavailable)?;
+        let mut client = self.config.connect(NoTls).map_err(unavailable)?;
+        client.batch_execute(READY).map_err(unavailable)?;
         let mut c = Connection { client, prepared: Prepared::default() };
         let result = f(&mut c.client, &c.prepared, &mut false);
         if result.is_err() {
@@ -252,9 +261,9 @@ fn version(n: i64) -> u64 {
 
 /// Begins a transaction and reads the version it sees, in one trip. Nothing if there is no such
 /// organization yet.
-fn begin(client: &mut Client, how: &str, realm: &str, lock: &str) -> Result<Option<u64>, StoreError> {
+fn begin(client: &mut Client, how: &str, version: &str, realm: &str) -> Result<Option<u64>, StoreError> {
     let realm = realm.replace('\'', "''");
-    let sql = format!("begin {how}; select version from realm where id = '{realm}' {lock}");
+    let sql = format!("begin {how}; execute {version} ('{realm}')");
     let rows = client.simple_query(&sql).map_err(unavailable)?;
     let row = rows.iter().find_map(|m| if let SimpleQueryMessage::Row(r) = m { r.get(0) } else { None });
     Ok(row.and_then(|v| v.parse().ok()))
@@ -318,8 +327,9 @@ impl<'a> Reader<'a> {
 
 impl Snapshot for Reader<'_> {
     fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, StoreError> {
-        if let Some(value) = self.known().get(key, self.version) {
-            return Ok(value);
+        let known = self.known().get(key, self.version);
+        if let Some(value) = known {
+            return Ok(value.map(|v| v.to_vec()));
         }
         let rows = self.rows("select value from pair where realm = $1 and key = $2", &[&self.realm, &key])?;
         let value: Option<&[u8]> = rows.first().map(|r| r.get(0));
@@ -333,7 +343,7 @@ impl Snapshot for Reader<'_> {
             let mut known = self.known();
             for k in keys {
                 match known.get(k, self.version) {
-                    Some(v) => found.extend(v.map(|v| (k.clone(), v))),
+                    Some(v) => found.extend(v.map(|v| (k.clone(), v.to_vec()))),
                     None => unknown.push(k.as_slice()),
                 }
             }
@@ -352,17 +362,26 @@ impl Snapshot for Reader<'_> {
         Ok(found)
     }
     fn scan(&self, prefix: &[u8], after: Option<&[u8]>, limit: usize) -> Result<Pairs, StoreError> {
-        if let Some(pairs) = self.known().scan(prefix, after, limit, self.version) {
-            return Ok(pairs);
+        let known = self.known().scan(prefix, after, limit, self.version);
+        if let Some(pairs) = known {
+            return Ok(pairs.to_vec());
         }
-        let rows = self.rows(
-            "select key, value from pair where realm = $1 and key >= $2 and ($3::bytea is null or key > $3)
-             and ($4::bytea is null or key < $4) order by key limit $5",
-            &[&self.realm, &after.filter(|a| *a > prefix).unwrap_or(prefix), &after, &end_of(prefix), &count(limit)],
-        )?;
-        let pairs = rows.iter().map(|r| (r.get(0), r.get(1))).collect();
-        self.known().learn_scan(prefix, after, limit, &pairs, self.version);
-        Ok(pairs)
+        // The first key after `after` is the same with a zero at its end.
+        let next = after.filter(|a| *a >= prefix).map(|a| [a, &[0]].concat());
+        let from = next.as_deref().unwrap_or(prefix);
+        let rows = match end_of(prefix) {
+            Some(end) => self.rows(
+                "select key, value from pair where realm = $1 and key >= $2 and key < $3 order by key limit $4",
+                &[&self.realm, &from, &end, &count(limit)],
+            ),
+            None => self.rows(
+                "select key, value from pair where realm = $1 and key >= $2 order by key limit $3",
+                &[&self.realm, &from, &count(limit)],
+            ),
+        }?;
+        let pairs: Arc<Pairs> = Arc::new(rows.iter().map(|r| (r.get(0), r.get(1))).collect());
+        self.known().learn_scan(prefix, after, limit, Arc::clone(&pairs), self.version);
+        Ok(pairs.to_vec())
     }
     fn pass(&self, after: Option<&[u8]>, limit: usize) -> Result<Pairs, StoreError> {
         let rows = self.rows(
@@ -394,7 +413,7 @@ impl Snapshot for Reader<'_> {
 impl Store for PgStore {
     fn transact(&self, realm: &str, decide: &mut Decide) -> Result<(), StoreError> {
         let done = self.with(&self.writes, |client, prepared, begun| {
-            let version = match begin(client, "", realm, "for update")? {
+            let version = match begin(client, "", "version_to_change", realm)? {
                 Some(v) => v,
                 None => {
                     let sql = "insert into realm (id) values ($1) on conflict do nothing";
@@ -454,7 +473,7 @@ impl Store for PgStore {
 
     fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError> {
         self.with(&self.reads, |client, prepared, begun| {
-            let version = begin(client, "isolation level repeatable read read only", realm, "")?;
+            let version = begin(client, "isolation level repeatable read read only", "version", realm)?;
             *begun = true;
             // Before the first command there is nothing to know.
             let known = version.map_or_else(|| Arc::new(Mutex::new(Known::default())), |_| self.known(realm));
@@ -465,7 +484,7 @@ impl Store for PgStore {
 
     fn erase(&self, realm: &str, whether: &mut Whether) -> Result<bool, StoreError> {
         let done = self.with(&self.writes, |client, prepared, begun| {
-            let Some(version) = begin(client, "", realm, "for update")? else {
+            let Some(version) = begin(client, "", "version_to_change", realm)? else {
                 return client.batch_execute("rollback").map(|()| false).map_err(unavailable);
             };
             *begun = true;

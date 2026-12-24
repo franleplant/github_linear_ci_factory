@@ -10,9 +10,10 @@ import { areas, start } from "../areas";
 import { Arrivals } from "../areas/inbox/notify";
 import { type Place, placeOf, places } from "../places";
 import { t } from "../text";
-import { Avatar, Keys, Loaded, Menu, Notice, useCommand } from "../ui";
+import { Avatar, Keys, Loaded, Menu, Notice, Page, useCommand } from "../ui";
 import { useKeys } from "../ui/commands";
 import { Waiting } from "../ui/states";
+import { arrive } from "../ui/arrival";
 import { type Area, Areas, At } from "../ui/things";
 import { Toasts } from "../ui/toast";
 import { Everything } from "./Everything";
@@ -80,10 +81,7 @@ function useArrival(): React.RefObject<HTMLElement | null> {
       first.current = false;
       return;
     }
-    if (hash) return;
-    scrollTo(0, 0);
-    // Moving between tabs keeps the focus on the tab.
-    if (!main.current?.contains(document.activeElement)) main.current?.focus({ preventScroll: true });
+    if (!hash) arrive(main.current);
   }, [pathname, hash]);
   return main;
 }
@@ -171,14 +169,14 @@ function SignedIn(p: { me: Member }) {
               <Route
                 path="*"
                 element={
-                  <div className="page">
-                    <Notice title={t("Not here")}>
-                      <p>{t("There is no page at this address. Use the menu, or find what you were looking for.")}</p>
+                  <Page title={t("Not here")}>
+                    <Notice title={t("There is no page at this address")}>
+                      <p>{t("Use the menu, or find what you were looking for.")}</p>
                       <button type="button" className="button" onClick={() => setOpen("find")}>
                         {t("Find")}
                       </button>
                     </Notice>
-                  </div>
+                  </Page>
                 }
               />
             </Routes>

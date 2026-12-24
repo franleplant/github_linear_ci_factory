@@ -1,13 +1,14 @@
 // How every page is laid out, so that the same thing is in the same place in all areas (NAV-1).
 import { useQueries } from "@tanstack/react-query";
 import { ChevronRight, Link2 } from "lucide-react";
-import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, Suspense, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { org } from "../api/client";
 import { t } from "../text";
 import { useCommand } from "./commands";
 import { Trace, canTrace } from "./trace";
-import { Wish, hasWish } from "./wish";
+import { useHeading } from "./arrival";
+import { Wish, WishTrouble, hasWish } from "./wish";
 import { Follow, canFollow } from "./follow";
 import { Save } from "./save";
 import { Notice, Waiting } from "./states";
@@ -40,12 +41,13 @@ function Crumbs(p: { crumbs: Crumb[] }) {
 /** A page of an area: a list, settings, or anything that is not one object. */
 export function Page(p: { title: string; crumbs?: Crumb[]; actions?: ReactNode; tabs?: ReactNode; wide?: boolean; children: ReactNode }) {
   useTitle(p.title);
+  const title = useHeading(p.title);
   return (
     <div className="page" data-wide={p.wide}>
       <header>
         <div>
           {p.crumbs && <Crumbs crumbs={p.crumbs} />}
-          <h1>
+          <h1 ref={title} tabIndex={-1}>
             <bdi>{p.title}</bdi>
           </h1>
         </div>
@@ -88,15 +90,14 @@ function Connected(p: { subject: string }) {
 }
 
 /** Whether the title has scrolled off the top, as it does on small screens. */
-function useGone() {
+function useGone(title: RefObject<HTMLHeadingElement | null>): boolean {
   const [gone, setGone] = useState(false);
-  const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const seen = new IntersectionObserver(([e]) => e && setGone(!e.isIntersecting && e.boundingClientRect.top < 0));
     if (title.current) seen.observe(title.current);
     return () => seen.disconnect();
-  }, []);
-  return { title, gone };
+  }, [title]);
+  return gone;
 }
 
 /**
@@ -132,7 +133,8 @@ export function ObjectPage(p: {
   const Asked = useAreas().find((a) => a.asked)?.asked;
   const Discussion = useAreas().find((a) => a.discusses?.includes(kind))?.discussion;
   const copy = () => void copyLink(p.subject);
-  const { title, gone } = useGone();
+  const title = useHeading(p.title);
+  const gone = useGone(title);
   useCommand({ id: "copy-link", name: t("Copy link"), keys: "y", icon: <Link2 aria-hidden="true" />, run: copy });
   return (
     <article className="page object" data-sticky={p.sticky} data-wide={p.wide}>
@@ -151,7 +153,7 @@ export function ObjectPage(p: {
       <header>
         <div>
           <Crumbs crumbs={p.crumbs} />
-          <h1 ref={title}>
+          <h1 ref={title} tabIndex={-1}>
             <bdi>{p.title}</bdi>
           </h1>
           <div className="facts">
@@ -189,6 +191,7 @@ export function ObjectPage(p: {
         </div>
         {!p.wide && (
           <aside aria-label={t("Details")}>
+            {hasWish(p.subject) && <WishTrouble subject={p.subject} />}
             {p.side}
             {hasWish(p.subject) && <Wish subject={p.subject} />}
             {canTrace(p.subject) && <Trace subject={p.subject} />}

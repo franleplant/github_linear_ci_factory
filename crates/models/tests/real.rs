@@ -10,6 +10,11 @@ use std::collections::BTreeSet;
 fn setting(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
 }
+/// A model on this computer is only reached if `REACH_INSIDE` names its host, as for the server.
+fn providers() -> Providers {
+    let inside = setting("REACH_INSIDE").unwrap_or_default();
+    Providers::new(inside.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect::<BTreeSet<_>>())
+}
 fn ask(key: String, turns: Vec<Turn>) -> Ask {
     let address = setting("MODEL_ADDRESS");
     let kind = if address.is_some() { Kind::Compatible } else { Kind::Anthropic };
@@ -34,7 +39,7 @@ fn ask(key: String, turns: Vec<Turn>) -> Ask {
 #[ignore = "needs a key"]
 fn a_real_model_uses_a_tool_and_what_it_answered() {
     let key = setting("MODEL_KEY").expect("Set MODEL_KEY to the key of a model provider.");
-    let models = Providers::new(BTreeSet::new());
+    let models = providers();
     let told = Turn::Told("How does ticket k3f9 stand?".into());
     let a = models.answer(&ask(key.clone(), vec![told.clone()])).unwrap();
     let uses: Vec<_> = a.blocks.iter().filter_map(|b| if let Block::Use(u) = b { Some(u) } else { None }).collect();
@@ -55,7 +60,7 @@ fn a_real_model_uses_a_tool_and_what_it_answered() {
 #[ignore = "asks a real provider"]
 fn a_real_provider_refuses_a_wrong_key_and_that_is_understood() {
     let told = vec![Turn::Told("How does ticket k3f9 stand?".into())];
-    let f = Providers::new(BTreeSet::new()).answer(&ask("sk-not-a-key-at-all".into(), told)).unwrap_err();
+    let f = providers().answer(&ask("sk-not-a-key-at-all".into(), told)).unwrap_err();
     assert_eq!(f.trouble, Trouble::Key, "{}", f.why);
     assert!(!f.may_cost && !f.why.contains("sk-not-a-key-at-all"));
 }
