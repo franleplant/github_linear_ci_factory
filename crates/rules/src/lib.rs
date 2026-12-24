@@ -23,6 +23,7 @@ pub mod plan;
 pub mod pulls;
 pub mod queue;
 pub mod reads;
+pub mod reviews;
 pub mod refresh;
 pub mod repeat;
 pub mod rulebook;

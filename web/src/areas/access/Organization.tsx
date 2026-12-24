@@ -5,6 +5,7 @@ import { useLocation } from "react-router";
 import { type Refused, call, keepProviderSecret, org, useRead } from "../../api/client";
 import { type AuditEntry, type Ops, events, ops } from "../../api/ops.gen";
 import { plural, t } from "../../text";
+import { Review, Reviews } from "./Reviews";
 import {
   Act,
   CheckField,
@@ -214,7 +215,7 @@ function SigningIn() {
   );
 }
 
-const kinds = Object.keys(events).filter((k) => /^(access|invitation|member|organization|team|token)\./.test(k));
+const kinds = Object.keys(events).filter((k) => /^(access|access_review|invitation|member|organization|team|token)\./.test(k));
 
 /** The access token or connected program that acted for someone (ACC-11). */
 function Program(p: { member: string; client: string }) {
@@ -380,10 +381,11 @@ function Audit() {
   );
 }
 
-const pages: Record<string, () => ReactNode> = { "": General, "signing-in": SigningIn, audit: Audit };
+const pages: Record<string, () => ReactNode> = { "": General, "signing-in": SigningIn, reviews: Reviews, audit: Audit };
 export function Organization() {
-  const at = useLocation().pathname.split("/")[2] ?? "";
+  const [, , at = "", id] = useLocation().pathname.split("/");
   const Shown = pages[at] ?? General;
+  if (at === "reviews" && id) return <Review key={id} id={id} />;
   return (
     <Page
       title={t("Organization")}
@@ -394,6 +396,7 @@ export function Organization() {
           tabs={[
             { to: "/organization", name: t("General") },
             { to: "/organization/signing-in", name: t("Signing in") },
+            { to: "/organization/reviews", name: t("Access reviews") },
             { to: "/organization/audit", name: t("Audit log") },
           ]}
         />
