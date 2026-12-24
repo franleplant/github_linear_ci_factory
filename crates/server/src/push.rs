@@ -95,9 +95,13 @@ fn random<const N: usize>() -> Result<[u8; N], Fault> {
 
 /// What the browser is told. `web/public/alerts.js` shows it.
 fn words(s: &Shown, org: &str) -> Vec<u8> {
-    let title = s.title.as_deref().unwrap_or("Something you follow");
+    let (title, what) = match (&s.title, &s.from) {
+        (Some(title), Some(from)) => (title.as_str(), format!("{from}: {}", s.what)),
+        (Some(title), None) => (title.as_str(), s.what.clone()),
+        (None, from) => (from.as_deref().unwrap_or("Plumbline"), s.what.clone()),
+    };
     let said = |answers: &Value| {
-        json!({ "org": org, "about": s.about, "title": title, "what": s.what, "answers": answers }).to_string()
+        json!({ "org": org, "about": s.about, "title": title, "what": what, "answers": answers }).to_string()
     };
     let whole = said(&json!(s.answers));
     // Options can be long. They are then chosen in Plumbline.
@@ -150,7 +154,7 @@ mod tests {
     fn device(key: &str, secret: &str) -> Device {
         let s = String::new;
         let (key, secret) = (key.into(), secret.into());
-        Device { member: s(), id: s(), name: s(), added: 0, address: s(), key, secret }
+        Device { member: s(), id: s(), name: s(), added: 0, address: s(), key, secret, whole: false }
     }
 
     /// The example in appendix A of RFC 8291, byte for byte.
