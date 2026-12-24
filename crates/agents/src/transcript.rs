@@ -128,7 +128,7 @@ impl Query for Work {
         };
         let mut helpers = Vec::new();
         for r in v.by::<Run>("cause", &(&s.run,), None, usize::MAX)?.items {
-            if !r.within.as_ref().is_some_and(|w| (w.at, w.item) == (s.at, s.item)) {
+            if r.behind.is_some() || !r.within.as_ref().is_some_and(|w| (w.at, w.item) == (s.at, s.item)) {
                 continue;
             }
             let of = v.get::<Workflow>(&r.workflow)?.and_then(|w| w.of_agent);

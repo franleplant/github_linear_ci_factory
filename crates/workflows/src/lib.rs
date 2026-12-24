@@ -19,6 +19,7 @@ pub mod hide;
 pub mod in_code;
 pub mod kept;
 pub mod kinds;
+pub mod lodging;
 pub mod logs;
 pub mod made;
 pub mod model;
@@ -81,6 +82,7 @@ pub fn register(r: Registry) -> Registry {
         .reaction(triggers::on_event)
         .reaction(engine::on_people)
         .reaction(authors::on_people)
+        .reaction(lodging::on_run)
         .timer(engine::QUEUE, engine::on_queue)
         .timer(engine::ALARM, engine::on_alarm)
         .timer(triggers::SCHEDULE, triggers::on_due)
