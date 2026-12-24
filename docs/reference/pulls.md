@@ -273,8 +273,6 @@ Which pull request each branch of a repository was last proposed with, and which
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_branches` |
