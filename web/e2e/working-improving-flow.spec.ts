@@ -7,7 +7,7 @@ const wishes = ["Lamp is broken", "Cup has a crack", "Clock is slow", "Radio is 
 
 test("a model proposes a change to a workflow from its runs, and a person puts it in force after trying it", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
-  const text = (task: string) => `name = "Repair wishes"\non = [{ by_hand = true }]\ninputs = [{ name = "wish" }]\n\n[limits]\ndollars = 1\n\n[[steps]]\nid = "answer"\n\n[steps.agent]\nagent = "Mender"\ntask = "${task}: {{ inputs.wish }}"\n`;
+  const text = (task: string) => `name = "Repair wishes"\non = [{ by_hand = true }]\ninputs = [{ name = "wish" }]\n\n[limits]\ndollars = 1\n\n[[steps]]\nid = "answer"\n\n[steps.agent]\nagent = "Restorer"\ntask = "${task}: {{ inputs.wish }}"\n`;
   const better = "Find the guarantee, then answer this";
   const mind = new Mind(
     (_, messages) => {
@@ -22,7 +22,7 @@ test("a model proposes a change to a workflow from its runs, and a person puts i
   try {
     await owner.use("access_create_team", { handle: "repairs", name: "Repairs" });
     provider = await owner.use("providers_connect", { kind: "compatible", name: "Models for repairs", address: await mind.start(), uses: ["agents", "drafts"], models: [{ name: "repairs-large", context: 100_000, output: 4000, costs: { input: 3, output: 15 } }] });
-    await owner.use("agents_save", { text: `name = "Mender"\nabout = "Answers wishes about repairs"\nmodel = "repairs-large"\ninstructions = "Answer each wish."\nlimits = { dollars = 1 }\n` });
+    await owner.use("agents_save", { text: `name = "Restorer"\nabout = "Answers wishes about repairs"\nmodel = "repairs-large"\ninstructions = "Answer each wish."\nlimits = { dollars = 1 }\n` });
     const flow = await owner.use("workflows_save", { place: "team:repairs", text: text("Answer this") });
     await owner.use("workflows_turn_on", { workflow: flow.id });
     for (const wish of wishes) await owner.use("workflows_start", { workflow: flow.id, inputs: { wish } });
