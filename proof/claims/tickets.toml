@@ -175,6 +175,24 @@ limits = "Two templates of three tickets."
 
 [[claim]]
 supports = ["TKT-18"]
+claim = "A ticket of a type starts with the team's text and criteria. It is not created, accepted from triage or edited so that something the team requires is missing."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_tools.rs"
+check = "what_a_type_requires_is_there_before_work_on_it_can_begin"
+limits = "One type that requires its description and one field. Tickets that were there before the team required something stay as they are, and so do imported ones. One that was created without a connection, by a schedule or by a reaction waits in triage if something is missing."
+
+[[claim]]
+supports = ["TKT-18"]
+claim = "Someone sets what bugs start with and what they require. A new bug starts with that text, and is refused until it is filled in."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/tools.spec.ts"
+check = "a type of ticket starts with a text and says what it needs"
+limits = "One type in one team, in Chromium."
+
+[[claim]]
+supports = ["TKT-18"]
 claim = "A person writes a template, uses it, and gets the linked tickets."
 level = "demonstrated"
 covers = "code"
