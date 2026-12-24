@@ -13,7 +13,7 @@ const REPORT = "When I add the same tea twice, the page asks me to pay for one o
 /** The practice model as its own program, and where it answers. */
 async function practice(key = ""): Promise<{ program: ChildProcess; address: string }> {
   const args = ["serve", "--listen", "127.0.0.1:0", "--thinks", filming ? "2500" : "50"];
-  const program = spawn(resolve(top, "target/release/practice"), args, { env: { ...process.env, PRACTICE_KEY: key }, stdio: ["ignore", "pipe", "inherit"] });
+  const program = spawn(`${process.env.BUILT}/practice`, args, { env: { ...process.env, PRACTICE_KEY: key }, stdio: ["ignore", "pipe", "inherit"] });
   const address = await new Promise<string>((found, failed) => {
     program.stdout?.once("data", (d: Buffer) => found(/http:\/\/[\d.:]+\d/.exec(d.toString())?.[0] ?? ""));
     program.once("exit", () => failed(new Error("The practice model did not start.")));

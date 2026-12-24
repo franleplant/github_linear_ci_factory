@@ -44,7 +44,9 @@ plumbline decisions list --standing $STANDING
 plumbline decisions end-standing $STANDING "I want to look at these again"   # refused, until a person confirms it
 ```
 
-The question is answered at once, says whose standing answer it was, and nobody is told. The run that asked may do no more of it than you allowed, however it goes about it. Anything beyond that goes to a person, and so does a question that a person asks again.
+When a run asks, the question is answered at once, says whose standing answer it was, and nobody is told. That run may do no more of it than you allowed, however it goes about it. If several standing answers let it go on, their limits never add up. Anything beyond goes to a person, and so does everything about what a person asked again. An agent that works from outside has no run that could be held to the limits, so its questions go to a person too.
+
+If you end or change a standing answer, runs that it let go on ask again before the next thing they do.
 
 It covers only everyday work that can be put right afterwards, never an approval, and it ends when you could no longer answer such questions yourself. Agents can propose one with `rules propose`. After you say yes three times in a row, Plumbline offers one.
 

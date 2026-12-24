@@ -13,11 +13,11 @@ use crate::text::day;
 use kernel::op::RefusalCode;
 use kernel::record::index;
 use kernel::*;
-use rules::decision::{self as rule, Answerer, Standing};
+use rules::decision::{self as rule, Answerer, Limits, Standing};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
 
 /// After how many like answers one is offered.
@@ -40,7 +40,7 @@ pub struct StandingAnswer {
     pub operation: String,
     /// All that is touched has to be in one of these places.
     pub places: Vec<Scope>,
-    /// The most things that one run may change or make under it.
+    /// The most things that one run may change or make under it, with its helpers and the runs it starts.
     pub most: u64,
     /// Milliseconds since 1970.
     pub until: u64,
@@ -90,17 +90,29 @@ impl Record for StandingUses {
         self.place.clone()
     }
 }
-/// What a run may still do with one operation, after a standing answer let it.
+/// What a run may still do with one operation, after a standing answer let it go on. Each answer is
+/// kept by itself, so that the places of one never go together with the size of another.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HeldTo {
+    /// The first one. Its helpers and all that they started count with it.
     pub run: String,
     pub operation: String,
     pub place: Scope,
-    pub places: BTreeSet<Scope>,
-    pub most: u64,
-    /// What its questions said it would touch, and what it did touch.
-    pub said: BTreeSet<String>,
-    pub did: BTreeSet<String>,
+    /// The standing answers it relies on, as they were then. It is held from the first one on, also
+    /// when that has ended.
+    #[serde(default)]
+    pub answers: BTreeMap<String, u64>,
+    /// What those questions said it would touch, and what it did touch, with where that is. What a
+    /// person agreed to is not in it.
+    #[serde(default)]
+    pub asked: BTreeMap<String, Scope>,
+    #[serde(default)]
+    pub done: BTreeMap<String, Scope>,
+    /// Exactly what a person agreed to, and how many more things it may make for that in each place.
+    #[serde(default)]
+    pub agreed: BTreeSet<String>,
+    #[serde(default)]
+    pub agreed_new: BTreeMap<Scope, u64>,
 }
 impl Record for HeldTo {
     const TABLE: &'static str = "standing_answer_held";
@@ -111,6 +123,54 @@ impl Record for HeldTo {
     fn scope(&self) -> Scope {
         self.place.clone()
     }
+}
+impl HeldTo {
+    fn of(v: &View, run: &str, operation: &str, place: &Scope) -> Result<HeldTo, Fault> {
+        let known = v.get::<HeldTo>(&(run.to_owned(), operation.to_owned()))?;
+        Ok(known.unwrap_or_else(|| HeldTo {
+            run: run.into(),
+            operation: operation.into(),
+            place: place.clone(),
+            answers: BTreeMap::new(),
+            asked: BTreeMap::new(),
+            done: BTreeMap::new(),
+            agreed: BTreeSet::new(),
+            agreed_new: BTreeMap::new(),
+        }))
+    }
+}
+/// How many things those are together, counting only what is in the places of an answer.
+fn together(before: &BTreeMap<String, Scope>, now: &BTreeMap<String, Scope>, places: &[Scope]) -> u64 {
+    let there = before.iter().chain(now).filter(|(_, place)| places.contains(place));
+    there.map(|(thing, _)| thing).collect::<BTreeSet<_>>().len() as u64
+}
+/// Something that a person asked again, after it was settled or decided. From then on, questions about
+/// it go to a person, whoever asks them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AskedAgain {
+    pub operation: String,
+    pub thing: String,
+    pub place: Scope,
+}
+impl Record for AskedAgain {
+    const TABLE: &'static str = "standing_answer_asked_again";
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.operation.clone(), self.thing.clone())
+    }
+    fn scope(&self) -> Scope {
+        self.place.clone()
+    }
+}
+pub(crate) fn asked_again(tx: &mut Tx, would: &[Would]) -> Result<(), Fault> {
+    tx.as_system("a person just asked it again", |tx| {
+        for w in would {
+            for t in w.touches.iter().flatten().filter(|t| !t.is_new) {
+                tx.put(&AskedAgain { operation: w.operation.clone(), thing: t.about.clone(), place: t.place.clone() })?;
+            }
+        }
+        Ok(())
+    })
 }
 
 fn touched(v: &View, events: &[Event]) -> Result<Vec<Touch>, Fault> {
@@ -174,11 +234,11 @@ fn may_set(v: &View, member: &str, places: &[Scope]) -> Result<bool, Fault> {
 }
 /// Which option a standing answer takes, and which answer that is. If more than one option is covered,
 /// nobody has said which, so a person does.
-pub(crate) fn settles(tx: &mut Tx, q: &Question) -> Result<Option<(usize, Settled)>, Fault> {
+pub(crate) fn settles<O: Objects>(tx: &mut Tx, q: &Question) -> Result<Option<(usize, Settled)>, Fault> {
     tx.as_system("whose answers apply is not for the asker to see, only that one did", |tx| {
         let mut found = None;
         for w in q.would {
-            let Some(a) = covers(tx, q, w)? else { continue };
+            let Some(a) = covers::<O>(tx, q, w)? else { continue };
             if found.is_some() {
                 return Ok(None);
             }
@@ -187,15 +247,18 @@ pub(crate) fn settles(tx: &mut Tx, q: &Question) -> Result<Option<(usize, Settle
         Ok(found)
     })
 }
-fn covers(v: &View, q: &Question, w: &Would) -> Result<Option<StandingAnswer>, Fault> {
-    let Some(touches) = &w.touches else { return Ok(None) };
-    let held = match q.run {
-        Some(run) => v.get::<HeldTo>(&(run.to_owned(), w.operation.clone()))?,
-        None => None,
-    };
+fn covers<O: Objects>(v: &View, q: &Question, w: &Would) -> Result<Option<StandingAnswer>, Fault> {
+    // Without a run, nobody could be held to the limits afterwards.
+    let (Some(touches), Some(run)) = (&w.touches, q.run) else { return Ok(None) };
+    let mut asked_again = q.asked_again;
+    for t in touches {
+        asked_again |= v.get::<AskedAgain>(&(w.operation.clone(), t.about.clone()))?.is_some();
+    }
+    let held = HeldTo::of(v, &O::first_run(v, run)?, &w.operation, q.place)?;
+    let now: BTreeMap<String, Scope> = touches.iter().map(|t| (t.about.clone(), t.place.clone())).collect();
     for a in v.by::<StandingAnswer>("operation", &(&w.operation,), None, usize::MAX)?.items {
-        let mut things: BTreeSet<&String> = touches.iter().map(|t| &t.about).collect();
-        things.extend(held.iter().flat_map(|h| &h.said));
+        // In small pieces it is no more than at once.
+        let things = together(&held.asked, &now, &a.places).max(together(&held.done, &now, &a.places));
         let setter = Actor::member(&a.set_by, "system");
         let who = Answerer {
             level: v.level_for(&setter, q.place)?,
@@ -205,14 +268,14 @@ fn covers(v: &View, q: &Question, w: &Would) -> Result<Option<StandingAnswer>, F
         let s = Standing {
             same_kind: a.operation == w.operation,
             places: touches.iter().all(|t| a.places.contains(&t.place)),
-            things: things.len() as u64,
+            things,
             most: a.most,
             until: a.until,
             by_person: may_set(v, &a.set_by, &a.places)?,
             needs_person: q.needs_person,
             approves: q.options.get(w.option).is_none_or(|o| o.approves),
             accepts: w.accepts,
-            asked_again: q.asked_again,
+            asked_again,
         };
         if rule::stands(rule::State::Open, None, v.now(), q.options.len(), w.option, who, s) {
             return Ok(Some(a));
@@ -222,52 +285,75 @@ fn covers(v: &View, q: &Question, w: &Would) -> Result<Option<StandingAnswer>, F
 }
 
 /// Counts a use, and holds the run that asked to the limits.
-pub(crate) fn used(tx: &mut Tx, d: &Decision, option: usize, by: &Settled) -> Result<(), Fault> {
+pub(crate) fn used<O: Objects>(tx: &mut Tx, d: &Decision, option: usize, by: &Settled) -> Result<(), Fault> {
     tx.as_system("the answer was just found to apply", |tx| {
         let Some(a) = tx.get::<StandingAnswer>(&by.answer)? else { return Ok(()) };
         let times = tx.get::<StandingUses>(&a.id)?.map_or(0, |u| u.times) + 1;
         tx.put(&StandingUses { answer: a.id.clone(), place: a.home(), times, last: tx.now() })?;
         let (Some(run), Some(w)) = (&d.run, d.would.iter().find(|w| w.option == option)) else { return Ok(()) };
-        let held = tx.get::<HeldTo>(&(run.clone(), w.operation.clone()))?;
-        let mut held = held.unwrap_or_else(|| HeldTo {
-            run: run.clone(),
-            operation: w.operation.clone(),
-            place: d.place.clone(),
-            places: BTreeSet::new(),
-            most: 0,
-            said: BTreeSet::new(),
-            did: BTreeSet::new(),
-        });
-        held.most = held.most.max(a.most);
-        held.places.extend(a.places);
-        held.said.extend(w.touches.iter().flatten().map(|t| t.about.clone()));
+        let mut held = HeldTo::of(tx, &O::first_run(tx, run)?, &w.operation, &d.place)?;
+        held.answers.insert(a.id, a.version);
+        held.asked.extend(w.touches.iter().flatten().map(|t| (t.about.clone(), t.place.clone())));
         tx.put(&held)
     })
 }
-/// A person agreed to more than the standing answer that a run is held to.
-pub(crate) fn allowed_by_hand(tx: &mut Tx, d: &Decision, option: usize) -> Result<(), Fault> {
+/// A person agreed to something, which is beside whatever a standing answer lets the same run do.
+pub(crate) fn allowed_by_hand<O: Objects>(tx: &mut Tx, d: &Decision, option: usize) -> Result<(), Fault> {
     let (Some(run), Some(w)) = (&d.run, d.would.iter().find(|w| w.option == option)) else { return Ok(()) };
     tx.as_system("a person just decided it", |tx| {
-        let Some(mut held) = tx.get::<HeldTo>(&(run.clone(), w.operation.clone()))? else { return Ok(()) };
-        let touches: Vec<&Touch> = w.touches.iter().flatten().collect();
-        held.most = held.most.saturating_add(touches.len() as u64);
-        held.said.extend(touches.iter().map(|t| t.about.clone()));
-        held.places.extend(touches.iter().map(|t| t.place.clone()));
+        let mut held = HeldTo::of(tx, &O::first_run(tx, run)?, &w.operation, &d.place)?;
+        for t in w.touches.iter().flatten() {
+            if t.is_new {
+                *held.agreed_new.entry(t.place.clone()).or_default() += 1;
+            } else {
+                held.agreed.insert(t.about.clone());
+            }
+        }
         tx.put(&held)
     })
 }
-/// Stops a run that goes beyond what a standing answer let it do.
-pub(crate) fn holds(tx: &mut Tx, operation: &str, did: &[Event]) -> Result<(), Fault> {
+/// Stops a run that goes beyond what a person or a standing answer let it do. Until a standing answer
+/// lets it do something, nothing is held.
+pub(crate) fn holds<O: Objects>(tx: &mut Tx, operation: &str, did: &[Event]) -> Result<(), Fault> {
     let Some(run) = tx.actor().run.clone() else { return Ok(()) };
+    let run = O::first_run(tx, &run)?;
     let Some(mut held) = tx.get::<HeldTo>(&(run, operation.to_owned()))? else { return Ok(()) };
-    held.did.extend(did.iter().map(|e| e.subject.clone()));
-    let elsewhere = did.iter().any(|e| !held.places.contains(&e.scope));
-    if elsewhere || held.did.len() as u64 > held.most {
-        return Err(Fault::conflict(format!(
-            "A standing answer let this run do this for at most {} things, in the places that it names. This goes beyond that. Ask again and say exactly what you would do, and a person decides.",
-            held.most
-        )));
+    let mut rest = BTreeMap::new();
+    for e in did {
+        if held.agreed.contains(&e.subject) {
+            continue;
+        }
+        let left = held.agreed_new.get(&e.scope).copied().unwrap_or(0);
+        if left > 0 && tx.history(&e.subject, Some(tx.seq()), 1)?.is_empty() {
+            held.agreed_new.insert(e.scope.clone(), left - 1);
+            held.agreed.insert(e.subject.clone());
+        } else {
+            rest.insert(e.subject.clone(), e.scope.clone());
+        }
     }
+    let (mut limits, mut most) = (Vec::new(), None);
+    for (id, version) in &held.answers {
+        let Some(a) = tx.get::<StandingAnswer>(id)? else { continue };
+        let l = Limits {
+            stays: !a.removed && a.version == *version && may_set(tx, &a.set_by, &a.places)?,
+            places: rest.values().all(|p| a.places.contains(p)),
+            things: together(&held.done, &rest, &a.places),
+            most: a.most,
+            until: a.until,
+        };
+        most = most.max((l.stays && tx.now() < l.until).then_some(l.most));
+        limits.push(l);
+    }
+    if !held.answers.is_empty() && !rule::goes_on(tx.now(), rest.is_empty(), &limits) {
+        let why = match most {
+            None => "The standing answer that let this run do this has ended or was changed.".to_owned(),
+            Some(most) => format!(
+                "A standing answer let this run do this for at most {most} things, in the places that it names. This goes beyond that."
+            ),
+        };
+        return Err(Fault::conflict(format!("{why} Ask again and say exactly what you would do.")));
+    }
+    held.done.extend(rest);
     tx.put(&held)
 }
 
@@ -354,7 +440,7 @@ pub struct SetStandingIn {
     pub operation: String,
     /// Where: the organization, teams or repositories, such as `team:core`. You have to manage them.
     pub places: Vec<Scope>,
-    /// The most things that one run may change or make under it.
+    /// The most things that one run may change or make under it, with its helpers and the runs it starts.
     pub most: u64,
     /// Until when, in milliseconds since 1970. At most a year from now.
     pub until: u64,
@@ -391,7 +477,7 @@ fn standing(v: &View, id: &str) -> Result<StandingAnswer, Fault> {
     a.ok_or_else(|| Fault::not_found("such standing answer"))
 }
 
-operation!(Set: SetStandingIn => StandingAnswer, "decisions.set_standing", "Set a standing answer", "Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits.", NEEDS_PERSON);
+operation!(Set: SetStandingIn => StandingAnswer, "decisions.set_standing", "Set a standing answer", "Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.", NEEDS_PERSON);
 impl<O: Objects> Command for Set<O> {
     fn run(tx: &mut Tx, i: SetStandingIn) -> Result<StandingAnswer, Fault> {
         let my = me(tx)?;
@@ -441,8 +527,7 @@ pub struct End;
 impl Operation for End {
     const NAME: &'static str = "decisions.end_standing";
     const TITLE: &'static str = "End a standing answer";
-    const ABOUT: &'static str =
-        "Asks people again from now on. What was settled before stays, and anyone can ask a settled question again.";
+    const ABOUT: &'static str = "Asks people again from now on, also in runs that it already let go on: what they have not done yet, they ask again. What was done stays.";
     type In = EndStandingIn;
     type Out = StandingAnswer;
 }

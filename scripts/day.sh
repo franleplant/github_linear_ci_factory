@@ -17,7 +17,7 @@ E2E_TOKEN=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
 # Two hours before the day that ends now begins. It never goes back from there.
 echo "-$((11 * 3600000 + 1800000))" >"$DAY_CLOCK"
 mkdir -p evidence-out
-REACH_INSIDE=127.0.0.1 ALLOW_PRIVATE_ADDRESSES=1 ADVISORIES=off target/release/server serve --listen "127.0.0.1:$port" --web web/dist --files "$files/files" --copies "$files/copies" &
+REACH_INSIDE=127.0.0.1 ALLOW_PRIVATE_ADDRESSES=1 ADVISORIES=off "${CARGO_TARGET_DIR:-target}/release/server" serve --listen "127.0.0.1:$port" --web web/dist --files "$files/files" --copies "$files/copies" &
 server=$!
 trap 'kill $server; rm -rf "$files"' EXIT
 for _ in $(seq 100); do curl -sf "$E2E_URL/api/catalog" >/dev/null && break; sleep 0.1; done

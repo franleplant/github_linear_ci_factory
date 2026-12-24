@@ -12,6 +12,7 @@ use kernel::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use tickets::dates;
+use tickets::direction::{DirectionKind, DirectionOut, DirectionState};
 use tickets::model::{Block, Category, Ticket};
 use tickets::projects::Project;
 use workflows::deploy;
@@ -26,7 +27,7 @@ const MERGED: usize = 1000;
 pub fn desk() -> Desk {
     Desk {
         needs,
-        kinds: &["ticket", "pull", "decision", "deployment", "flag", "rule", "rule_proposal"],
+        kinds: &["ticket", "pull", "decision", "deployment", "flag", "rule", "rule_proposal", "direction"],
         doing,
         finished,
     }
@@ -43,6 +44,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(flags(v)?);
     all.extend(rules(v, &me)?);
     all.extend(deployments(v, &me)?);
+    all.extend(directions(v, &me)?);
     all.extend(failures(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
@@ -204,6 +206,41 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         });
     }
     Ok(needs)
+}
+
+/// Changes of direction that they can agree to, at least in part. They have to look at what each one
+/// means first, so there is no button for it here.
+fn directions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let need = |o: DirectionOut| {
+        let what = match (o.direction.state, o.direction.kind) {
+            (DirectionState::Partly, _) => "Part of this change of direction waits for you.",
+            (_, DirectionKind::NewGoal) => "Someone wants to change this goal. Nothing happens until you agree.",
+            (_, DirectionKind::Stop) => "Someone wants to stop work on this goal. Nothing happens until you agree.",
+            (_, DirectionKind::GoOn) => "Someone wants to take this goal up again. Nothing happens until you agree.",
+        };
+        Need {
+            about: o.direction.subject(),
+            title: Some(o.project),
+            part_of: vec![format!("project:{}", o.direction.project)],
+            place: o.direction.scope(),
+            kind: NeedKind::Decision,
+            what: if o.direction.by.member == me && o.direction.state == DirectionState::Open {
+                "You began to change the direction of this goal. Nothing happens until you agree to it."
+            } else {
+                what
+            }
+            .into(),
+            said: Some(excerpt(&o.direction.why, BEGINNING)),
+            work: o.tickets.iter().filter(|t| t.done.is_none() && !t.ticket.category.is_closed()).count() as u64,
+            holds_up: Some(o.direction.by.member).into_iter().filter(|m| m != me).collect(),
+            urgent: false,
+            due: None,
+            since: o.direction.at,
+            actions: vec![],
+            same: vec![],
+        }
+    };
+    Ok(tickets::direction::for_reader(v)?.into_iter().map(need).collect())
 }
 
 /// Conversations where something was said to them that they have not read. What is unread but was

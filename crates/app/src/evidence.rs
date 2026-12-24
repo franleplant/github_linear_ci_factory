@@ -8,6 +8,7 @@ use ::evidence::links::{
 use ::evidence::model::{Made, Said, Strength};
 use ::evidence::{standing, uses};
 use ::pulls::Pull;
+use ::pulls::doubts::{Criterion as Left, Unaddressed};
 use ::pulls::others::{About, Evidence as Shown, Unmet};
 use ::queue::model::Testing;
 use code::model::{ChangeKind, HEADS, Ref, Repo, Rule};
@@ -31,7 +32,7 @@ pub fn links() -> Links {
     Links {
         repository,
         repositories: |v, after| {
-            let page = List::run(v, ListIn { after })?;
+            let page = List::run(v, ListIn { after, doing: false })?;
             let items = page.items.into_iter().map(|r| Named { id: r.repo.id, name: r.repo.name }).collect();
             Ok(kernel::tx::Page { items, next: page.next })
         },
@@ -221,6 +222,16 @@ fn criteria(v: &View, on: &str) -> Result<Vec<Criterion>, Fault> {
         out.extend(v.get::<Ticket>(id)?.into_iter().flat_map(asks));
     }
     Ok(out)
+}
+/// Criteria of its tickets that nobody linked any check to, nor disputed (PR-19).
+pub fn unaddressed(v: &View, p: &Pull) -> Result<Vec<Unaddressed>, Fault> {
+    let mut found = Vec::new();
+    for c in criteria(v, &p.subject())? {
+        if !::evidence::claims::is_addressed(v, &p.repo, &c.ticket, &c.id)? {
+            found.push(Unaddressed { about: Left { ticket: c.ticket, criterion: c.id }, text: c.text });
+        }
+    }
+    Ok(found)
 }
 fn asks(t: Ticket) -> Vec<Criterion> {
     t.criteria.into_iter().map(|c| Criterion { ticket: t.id.clone(), id: c.id, text: c.text }).collect()

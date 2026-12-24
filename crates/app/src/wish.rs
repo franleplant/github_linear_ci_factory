@@ -7,7 +7,7 @@ use ::find::wish::{End, Link, Open, Whose, Wishes};
 use ::pulls::{Pull, State};
 use kernel::access::Subject;
 use kernel::*;
-use tickets::model::{Category, Ticket};
+use tickets::model::{Category, Pull as Closing, Ticket};
 use tickets::projects::{Initiative, Project, ProjectState};
 use workflows::model::{Run, StartedBy, Workflow};
 
@@ -162,6 +162,22 @@ fn pull(v: &View, p: Pull) -> Result<Link, Fault> {
     Ok(l)
 }
 
+/// When people confirmed what pull requests for a ticket had assumed, and who. The ticket then says
+/// so too, which edits it.
+fn confirmed(v: &View, ticket: &str) -> Result<Vec<(u64, String)>, Fault> {
+    v.as_system("only when it was confirmed is used, to tell it from a new request", |v| {
+        let mut out = vec![];
+        for p in v.by::<Closing>("closes", &(&ticket.to_owned(),), None, usize::MAX)?.items {
+            // One on another service is no pull request here.
+            let Ok(pull) = p.id.parse() else { continue };
+            for d in ::pulls::doubts::all(v, pull)? {
+                out.extend(d.settled.filter(|s| s.correction.is_none()).map(|s| (s.at, s.by.member)));
+            }
+        }
+        Ok(out)
+    })
+}
+
 fn ticket(v: &View, t: Ticket) -> Result<Link, Fault> {
     let about = t.subject();
     let holder = t.hold.as_ref().map(|h| h.holder.clone());
@@ -172,11 +188,14 @@ fn ticket(v: &View, t: Ticket) -> Result<Link, Fault> {
     // A run that made it leads further by itself, so only few tickets take this.
     if edited || of_agent && t.created_by.run.is_none() {
         let mut taken = false;
+        let confirmed = if edited { confirmed(v, &t.id)? } else { vec![] };
         for h in v.history(&about, None, EDITS)? {
             let is_text = |f: &serde_json::Value| f.as_str().is_some_and(|f| TEXT.contains(&f));
             match h.event.kind.as_str() {
                 "ticket.changed" if h.event.data["fields"].as_array().is_some_and(|f| f.iter().any(is_text)) => {
-                    if holder.as_ref() != Some(&h.actor.member) {
+                    // Saying that the work assumed right asks for nothing else (PR-19).
+                    let as_assumed = confirmed.contains(&(h.at, h.actor.member.clone()));
+                    if holder.as_ref() != Some(&h.actor.member) && !as_assumed {
                         changed = changed.max(Some(h.at));
                     }
                 }

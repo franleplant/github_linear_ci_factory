@@ -31,7 +31,7 @@ async function start(request: APIRequestContext, name: string, settings: object,
   const machine = await Machine.attach(boss, code);
   const propose = async (branch: string, title: string, change: Files, from?: string, into = "main") => {
     const head = code.push(branch, change, title, from);
-    const made = await boss.use("pulls_create", { repo: code.id, branch, title, description: `${title}.`, into });
+    const made = await boss.use("pulls_create", { unsure: {}, repo: code.id, branch, title, description: `${title}.`, into });
     return { id: made.pull.id as number, head, title };
   };
   return { boss, code, machine, propose, queue: `queue/${code.id}/line/main` };

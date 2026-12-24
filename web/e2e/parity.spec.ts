@@ -7,7 +7,7 @@ const terminal = (command: string) =>
     encoding: "utf8",
     env: {
       ...process.env,
-      PATH: `${process.cwd()}/../target/release:${process.env.PATH}`,
+      PATH: `${process.env.BUILT}:${process.env.PATH}`,
       PLUMBLINE_URL: process.env.E2E_URL,
       PLUMBLINE_ORG: org,
       PLUMBLINE_TOKEN: process.env.E2E_TOKEN,

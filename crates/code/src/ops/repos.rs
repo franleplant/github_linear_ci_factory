@@ -1,4 +1,6 @@
+use super::browse::CommitView;
 use super::find;
+use crate::checks::{CheckResult, ReportedResult, labelled};
 use crate::model::*;
 use crate::transfer::{MovedTo, moved};
 use kernel::access::{Place, names::VisibilityName};
@@ -6,6 +8,7 @@ use kernel::op::RefusalCode;
 use kernel::tx::Page;
 use kernel::*;
 use objects::names::is_ref_name;
+use objects::{Oid, Source};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +26,50 @@ pub struct RepoView {
     pub forked_from: Option<String>,
     /// Where it is now, if another organization took it over.
     pub moved_to: Option<MovedTo>,
+    /// How it is doing, if you asked for that in a list. Nothing while it is empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doing: Option<Doing>,
+}
+/// How a repository is doing, at the head of its default branch.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct Doing {
+    pub commit: Oid,
+    /// The first line of the message of that commit.
+    pub title: String,
+    /// When the branch last moved, in milliseconds since 1970.
+    pub changed_at: u64,
+    /// The checks that failed on exactly these files, by name. Checks that did not run are not here.
+    pub failing: Vec<String>,
+    /// How many pull requests are open, counted up to 100.
+    pub open_pulls: usize,
+}
+fn doing(v: &View, repo: &Repo) -> Result<Option<Doing>, Fault> {
+    let Some(head) = crate::gate::current(v, repo, &format!("{HEADS}{}", repo.default_branch))? else {
+        return Ok(None);
+    };
+    let commit = repo.reader(v)?.commit(head.target()).map_err(crate::packs::fault)?;
+    let tree = (&repo.id, commit.tree.to_string());
+    let ours = v.list::<CheckResult>(&tree, None, usize::MAX)?.items;
+    let theirs = v.list::<ReportedResult>(&tree, None, usize::MAX)?.items;
+    let mut failing: Vec<String> = ours.into_iter().filter(|r| !r.passed).map(|r| r.check).collect();
+    failing.extend(theirs.into_iter().filter(|r| !r.passed).map(|r| labelled(&r.check)));
+    failing.dedup();
+    Ok(Some(Doing {
+        commit: head.target(),
+        title: CommitView::new(head.target(), commit).title,
+        changed_at: head.moved_at,
+        failing,
+        open_pulls: (v.service::<Proposed>()?.0)(v, repo)?,
+    }))
+}
+/// How many pull requests into a repository are open. The app fills it in, because pull requests
+/// know repositories and not the other way around.
+#[derive(Clone, Copy)]
+pub struct Proposed(pub fn(&View, &Repo) -> Result<usize, Fault>);
+impl Default for Proposed {
+    fn default() -> Self {
+        Proposed(|_, _| Ok(0))
+    }
 }
 pub fn show(v: &View, repo: Repo) -> Result<RepoView, Fault> {
     let place = v.get::<Place>(&repo.scope().0)?.ok_or_else(|| Fault::not_found("such repository"))?;
@@ -37,6 +84,7 @@ pub fn show(v: &View, repo: Repo) -> Result<RepoView, Fault> {
         access: v.level(&repo.scope())?.into(),
         empty: v.list::<Ref>(&(&repo.id,), None, 1)?.items.is_empty(),
         repo,
+        doing: None,
     })
 }
 
@@ -191,8 +239,12 @@ impl Query for Get {
 pub struct ListIn {
     #[serde(default)]
     pub after: Option<String>,
+    /// Also say how each is doing: its last change, which checks fail, and how many pull requests
+    /// are open.
+    #[serde(default)]
+    pub doing: bool,
 }
-operation!(List: ListIn => Page<RepoView>, "code.repositories", "Repositories", "The repositories you can read, by name.");
+operation!(List: ListIn => Page<RepoView>, "code.repositories", "Repositories", "The repositories you can read, by name, and if you ask for it how each is doing.");
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<Page<RepoView>, Fault> {
         let mut out = Vec::new();
@@ -201,7 +253,8 @@ impl Query for List {
             // A former name leads to the repository but is not listed.
             let r = v.get::<Repo>(&n.repo)?.filter(Repo::is_here);
             if let Some(r) = r.filter(|r| r.name.to_lowercase() == n.name) {
-                out.push(show(v, r)?);
+                let doing = if i.doing { doing(v, &r)? } else { None };
+                out.push(RepoView { doing, ..show(v, r)? });
             }
         }
         Ok(Page { items: out, next: page.next })

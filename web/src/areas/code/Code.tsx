@@ -1,9 +1,9 @@
 import { BookMarked, KeyRound, Plus } from "lucide-react";
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
-import type { VisibilityName } from "../../api/ops.gen";
-import { t } from "../../text";
-import { FormButton, Loaded, Notice, Page, Row, Rows, SelectField, TextField } from "../../ui";
+import type { RepoView, VisibilityName } from "../../api/ops.gen";
+import { plural, t } from "../../text";
+import { FormButton, Loaded, Notice, Page, Rows, SelectField, StatusMark, TextField, Time } from "../../ui";
 import { Branches } from "./Branches";
 import { Comparison, OneCommit } from "./Changes";
 import { Edit } from "./Edit";
@@ -45,7 +45,7 @@ function NewRepository() {
 }
 
 function List() {
-  const read = useAll("code.repositories", {});
+  const read = useAll("code.repositories", { doing: true });
   return (
     <Page title={t("Code")} actions={
         <>
@@ -71,9 +71,9 @@ function List() {
         {(r) => (
           <>
           <SearchBox />
-          <Rows label={t("Repositories")}>
+          <Rows label={t("Repositories")} className="repo-rows">
             {r.items.map((x) => (
-              <Row key={x.id} lead={<BookMarked aria-hidden="true" />} title={x.name} to={links.home(x.name)} meta={<bdi>{x.description}</bdi>} status={<Visibility repo={x} />} />
+              <OneOf key={x.id} repo={x} />
             ))}
           </Rows>
           <p className="small">
@@ -83,6 +83,47 @@ function List() {
         )}
       </Loaded>
     </Page>
+  );
+}
+
+/** A repository in the list, and how it is doing: what fails on its main branch, what waits to go in, and what changed last. */
+function OneOf(p: { repo: RepoView }) {
+  const { repo } = p;
+  const { doing } = repo;
+  const failing = doing?.failing ?? [];
+  return (
+    <li className="row">
+      <div className="repo-name">
+        <Link className="row-main name" to={links.home(repo.name)}>
+          {repo.name}
+        </Link>
+        <Visibility repo={repo} />
+        {repo.description && <bdi className="meta">{repo.description}</bdi>}
+      </div>
+      <span className="repo-checks">
+        {failing.length > 0 && (
+          <StatusMark mark="failed" tone="bad">
+            {failing.length === 1 ? t("{check} fails", { check: failing[0] ?? "" }) : plural(failing.length, { one: "{n} check fails", other: "{n} checks fail" })}
+          </StatusMark>
+        )}
+      </span>
+      <span className="repo-pulls meta">
+        {doing && doing.open_pulls > 0 && (
+          <Link to={`/pulls?repo=${repo.id}`}>
+            {doing.open_pulls >= 100 ? t("100 or more pull requests") : plural(doing.open_pulls, { one: "{n} pull request", other: "{n} pull requests" })}
+          </Link>
+        )}
+      </span>
+      <span className="repo-last meta">
+        {doing ? (
+          <>
+            <bdi>{doing.title}</bdi> <Time at={doing.changed_at} />
+          </>
+        ) : (
+          t("Nothing pushed yet")
+        )}
+      </span>
+    </li>
   );
 }
 

@@ -698,6 +698,15 @@ limits = "One rule with one check. Going past approvals, evidence and the order 
 completes = true
 
 [[claim]]
+supports = ["CODE-3"]
+claim = "The list of repositories says for each what changed last on its main branch, which checks fail there, and how many pull requests are open. A check that fails only for a pull request does not count."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "the_list_of_repositories_says_how_each_is_doing"
+limits = "One repository. A check that never ran on the latest commit is not shown as failing."
+
+[[claim]]
 supports = ["CODE-19"]
 claim = "The map of a repository that followed many changes says the same about its parts, and about what each uses and where, as a map made from the result alone."
 level = "tested"

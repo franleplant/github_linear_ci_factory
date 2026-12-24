@@ -235,6 +235,12 @@ impl Org {
         };
         self.engine.look("r", who.clone(), self.now, look).unwrap().0
     }
+    /// Whether a conversation is a channel that someone cannot read.
+    fn is_closed_to(&self, who: &Actor, conversation: &Value) -> bool {
+        let Some(place) = conversation.as_str().filter(|c| c.starts_with("channel:")) else { return false };
+        let level = |v: &kernel::View| v.level_for(who, &kernel::Scope(place.into()));
+        self.engine.look("r", who.clone(), self.now, level).unwrap().0 < Level::Read
+    }
 }
 
 #[derive(Default)]
@@ -333,6 +339,12 @@ fn history(seed: u64, met: &mut Met) {
         let opened = op.name == "connections.connect" && input["private"] == false;
         for i in 0..2 {
             let (no, yes) = org.places(before, &org.outsiders[i]);
+            // Until it is posted, only whoever wrote it has it. Then whoever reads the conversation does.
+            let posted_later =
+                op.name == "chat.schedule" && !org.is_closed_to(&org.outsiders[i], &input["conversation"]);
+            if posted_later {
+                continue;
+            }
             if yes.is_empty() && !no.is_empty() {
                 org.hidden[i].insert(n);
             } else if !op.is_query() {

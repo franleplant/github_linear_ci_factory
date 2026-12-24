@@ -71,7 +71,8 @@ impl Org {
     /// Someone proposes a branch of their own with one new file.
     fn propose(&self, who: &Actor, branch: &str, more: Value) -> (u64, Oid) {
         let head = self.push(who, branch, None, &[self.main], &[("a", "1"), (branch, branch)]);
-        let mut input = json!({ "repo": self.repo, "branch": branch, "title": "A change", "description": "Why." });
+        let mut input =
+            json!({ "repo": self.repo, "branch": branch, "title": "A change", "description": "Why.", "unsure": {} });
         input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         (self.ok(who, "pulls.create", input)["pull"]["id"].as_u64().unwrap(), head)
     }
@@ -325,6 +326,39 @@ fn a_change_to_the_rules_waits_for_someone_who_manages_them() {
     assert_eq!(landed["met"], json!([{ "what": { "rules_accepted": { "by": o.boss.author() } } }]));
 }
 
+/// CODE-3. The list of repositories says how each is doing now.
+#[test]
+fn the_list_of_repositories_says_how_each_is_doing() {
+    let o = Org::new();
+    let ada = o.add("Ada", "person", Some("write"));
+    let doing = |who: &Actor| {
+        let all = o.ok(who, "code.repositories", json!({ "doing": true }));
+        all["items"].as_array().unwrap().iter().find(|r| r["id"] == o.repo.as_str()).map(|r| r["doing"].clone())
+    };
+    let (_, head) = o.propose(&ada, "one", json!({}));
+    let report = |at: Oid, check: &str, passed: bool| {
+        let (repo, check) = (o.repo.clone(), check.to_owned());
+        let say = move |tx: &mut kernel::Tx| {
+            let repo = code::ops::find(tx, &repo)?;
+            let tree = objects::Source::commit(&repo.reader(tx)?, at).unwrap().tree;
+            code::checks::report(tx, &repo, tree, &check, passed, "run-1").map(|()| Value::Null)
+        };
+        o.engine.system("r", "test", 10, say).unwrap();
+    };
+    // What fails for a pull request does not fail on the main branch.
+    report(head, "test", false);
+    let now = doing(&ada).unwrap();
+    assert_eq!((&now["commit"], &now["open_pulls"], &now["failing"]), (&json!(o.main), &json!(1), &json!([])));
+    report(o.main, "test", false);
+    report(o.main, "lint", true);
+    assert_eq!(doing(&ada).unwrap()["failing"], json!(["test"]));
+    // It passed when it ran once more.
+    report(o.main, "test", true);
+    assert_eq!(doing(&ada).unwrap()["failing"], json!([]));
+    // Nobody pays for it who did not ask.
+    assert!(o.ok(&ada, "code.repositories", json!({}))["items"][0].get("doing").is_none());
+}
+
 #[test]
 fn a_merge_says_why_it_was_allowed() {
     let o = Org::new();
@@ -522,6 +556,87 @@ fn a_run_does_not_choose_who_approves_its_change() {
     assert_eq!((&cause["by"], cause["run"].as_str()), (&json!("event"), making.run.as_deref()));
     assert_eq!(not(&within(&other, review)), Value::Null);
     assert!(o.needs(p).is_empty());
+}
+
+/// PR-19: what an agent was unsure of is said, a person settles its assumptions, the ticket then says
+/// so, and a correction waits for new commits.
+#[test]
+fn what_the_author_assumed_is_confirmed_or_corrected_and_the_ticket_says_so() {
+    let o = Org::new();
+    let maker = o.add("Maker", "agent", Some("write"));
+    let ticket = o.ticket("Sell cakes");
+    o.ok(&o.boss, "tickets.update", json!({ "ticket": ticket, "criteria": ["Cakes have a price"] }));
+    let asks = || o.ok(&o.boss, "tickets.get", json!({ "ticket": ticket }))["ticket"].clone();
+    let texts = || -> Vec<String> {
+        asks()["criteria"].as_array().unwrap().iter().map(|c| c["text"].as_str().unwrap().into()).collect()
+    };
+
+    // An agent has to say it, and may do so later while it is a draft.
+    let head = o.push(&maker, "cakes", None, &[o.main], &[("a", "1"), ("cakes", "15")]);
+    let mut new = json!({ "repo": o.repo, "branch": "cakes", "title": "Sell cakes", "closes": [ticket] });
+    assert!(o.no(&maker, "pulls.create", new.clone()).message.contains("`unsure`"));
+    new["draft"] = json!(true);
+    let p = o.ok(&maker, "pulls.create", new)["pull"]["id"].as_u64().unwrap();
+    assert!(o.no(&maker, "pulls.ready", json!({ "pull": p })).message.contains("`unsure`"));
+    let say = json!({ "pull": p, "tried": ["A table for each cake"], "assumed": ["Prices are in pesos", "Cakes are whole"], "least_sure": ["Rounding"] });
+    o.ok(&maker, "pulls.say_unsure", say);
+    let d = o.ok(&maker, "pulls.ready", json!({ "pull": p }));
+    assert_eq!(d["unsure"].as_array().unwrap().len(), 4);
+    let number = |text: &str| {
+        let all = o.get(p)["unsure"].as_array().unwrap().clone();
+        all.into_iter().find(|d| d["text"] == text).unwrap()["n"].clone()
+    };
+    let (pesos, whole) = (number("Prices are in pesos"), number("Cakes are whole"));
+
+    // Plumbline adds what no evidence addresses.
+    let open = &d["unaddressed"][0];
+    assert_eq!((&open["ticket"], &open["text"]), (&json!(ticket), &json!("Cakes have a price")));
+    let criterion = json!({ "ticket": ticket, "criterion": open["criterion"] });
+
+    // Only a person who can write to the ticket says what is wanted.
+    let settle = "pulls.settle_assumption";
+    assert_eq!(o.no(&maker, settle, json!({ "pull": p, "n": pesos })).code, kernel::op::RefusalCode::NeedsPerson);
+    let guest = o.add("Guest", "person", Some("write"));
+    o.ok(&o.boss, "access.change_team", json!({ "team": "core", "visibility": "private" }));
+    o.no(&guest, settle, json!({ "pull": p, "n": pesos }));
+    assert_eq!(o.get(p)["unsure"].as_array().unwrap().iter().filter(|d| !d["settled"].is_null()).count(), 0);
+    // What it leaves open is not told to who cannot see the ticket.
+    assert_eq!(o.ok(&guest, "pulls.get", json!({ "pull": p }))["unaddressed"], json!([]));
+
+    o.at(20, &o.boss, settle, json!({ "pull": p, "n": pesos })).unwrap();
+    assert!(asks()["description"].as_str().unwrap().ends_with("## Settled along the way\n\n- Prices are in pesos"));
+    // Confirming it is no new request, so nobody is told that what was asked for changed.
+    let astray = || o.ok(&o.boss, "wish.astray", json!({})).to_string().contains("\"changed\"");
+    assert!(!astray());
+    let d = o.ok(&o.boss, settle, json!({ "pull": p, "about": criterion }));
+    assert_eq!(d["unaddressed"], json!([]));
+    assert_eq!(o.needs(p), Vec::<String>::new());
+
+    let slices = json!({ "pull": p, "n": whole, "correction": "Cakes are sold by the slice" });
+    let d = o.at(30, &o.boss, settle, slices).unwrap();
+    assert_eq!(texts(), ["Cakes have a price", "Cakes are sold by the slice"]);
+    assert!(astray(), "a correction asks for something else");
+    assert_eq!((o.needs(p), &d["needed"][0]["waits"]), (vec!["corrected".into()], &json!("author")));
+    assert_eq!((&d["unaddressed"], &o.get(p)["pull"]["needs_work"]), (&json!([]), &json!(true)));
+    assert!(o.merge(&o.boss, p, head).is_err());
+
+    // Someone who was wrong about that takes it back, and the ticket no longer asks for it.
+    o.ok(&o.boss, settle, json!({ "pull": p, "n": whole }));
+    assert_eq!((texts(), o.needs(p)), (vec!["Cakes have a price".to_owned()], vec![]));
+    let said = asks()["description"].as_str().unwrap().to_owned();
+    assert!(
+        said.ends_with(
+            "- Prices are in pesos\n- Pull request 1 may leave this open: Cakes have a price\n- Cakes are whole"
+        ),
+        "{said}"
+    );
+
+    // Corrected again, new commits answer it.
+    o.ok(&o.boss, settle, json!({ "pull": p, "n": whole, "correction": "Cakes are sold by the slice" }));
+    assert!(!asks()["description"].as_str().unwrap().contains("whole"));
+    let next = o.push(&maker, "cakes", Some(head), &[head], &[("a", "1"), ("cakes", "2 a slice")]);
+    assert_eq!((o.needs(p), o.get(p)["pull"]["needs_work"].clone()), (vec![], json!(false)));
+    o.merge(&o.boss, p, next).unwrap();
 }
 
 /// PR-6: an agent cannot bring its own reviewer, however generous the branch's rules are.
@@ -796,7 +911,7 @@ impl Org {
         self.engine.look("r", self.boss.clone(), 10, read).unwrap().0
     }
     fn open(&self, who: &Actor, branch: &str, into: &str) -> u64 {
-        let input = json!({ "repo": self.repo, "branch": branch, "into": into, "title": branch, "description": "D" });
+        let input = json!({ "repo": self.repo, "branch": branch, "into": into, "title": branch, "description": "D", "unsure": {} });
         self.ok(who, "pulls.create", input)["pull"]["id"].as_u64().unwrap()
     }
     fn head(&self, pull: u64) -> Oid {
