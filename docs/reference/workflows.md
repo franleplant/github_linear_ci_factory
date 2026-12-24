@@ -41,6 +41,7 @@ It answers:
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
+| `everywhere` | list of list | Optional. The event kinds it also listens to inside of a place. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
 | `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
@@ -116,8 +117,10 @@ It answers:
 | `problems` | list of {line, step, field, message} |  |
 | `definition` | {name, about, help, on, when, inputs, subject, limits, may, environments, steps, outputs} | Optional. The same workflow as data, if the text could be read. |
 | `abilities` | list of text | What it could do if it were turned on. |
+| `notes` | list of text | What it does not do, where whoever wrote it could think that it does. Nothing is wrong. |
 
 ```sh
+plumbline workflows check org - < greet.toml
 plumbline workflows check team:core - < follow-up.toml
 plumbline workflows check --place repo:$REPO - < workbenches.toml
 ```
@@ -191,6 +194,7 @@ It answers:
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
+| `everywhere` | list of list | Optional. The event kinds it also listens to inside of a place. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
 | `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
@@ -229,9 +233,10 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `workflow` | {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, paused_by, repairs, missed, created_at, created_by} |  |
+| `workflow` | {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, everywhere, uses, shared, held, paused_by, repairs, missed, created_at, created_by} |  |
 | `version` | {workflow, number, place, text, definition, by, at} |  |
 | `abilities` | list of text |  |
+| `notes` | list of text | What it does not do, where whoever wrote it could think that it does. |
 | `authors` | {agents, held_back, beyond_you} | Who made it what it is, and what it cannot do because of them. |
 | `next_at` | number | Optional. When its next schedule is due, if it has one and is on. |
 | `at` | number | Give this back when saving, to not undo what someone else changed meanwhile. |
@@ -357,7 +362,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, paused_by, repairs, missed, created_at, created_by} |  |
+| `items` | list of {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, everywhere, uses, shared, held, paused_by, repairs, missed, created_at, created_by} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -430,6 +435,7 @@ It answers:
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
+| `everywhere` | list of list | Optional. The event kinds it also listens to inside of a place. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
 | `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
@@ -735,6 +741,7 @@ It answers:
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
+| `everywhere` | list of list | Optional. The event kinds it also listens to inside of a place. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
 | `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
@@ -819,6 +826,7 @@ It answers:
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
+| `everywhere` | list of list | Optional. The event kinds it also listens to inside of a place. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
 | `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
@@ -830,8 +838,8 @@ It answers:
 
 ```sh
 HOOK=$(plumbline workflows save --place team:core - --only id < deployed.toml)
+plumbline workflows save --place org - --only id < greet.toml
 plumbline workflows save --workflow $FLOW - < follow-up-2.toml
-plumbline workflows save --workflow $FLOW - < follow-up.toml
 ```
 
 ## Start
@@ -942,6 +950,7 @@ It answers:
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
+| `everywhere` | list of list | Optional. The event kinds it also listens to inside of a place. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
 | `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
@@ -1096,6 +1105,7 @@ It answers:
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
+| `everywhere` | list of list | Optional. The event kinds it also listens to inside of a place. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
 | `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |

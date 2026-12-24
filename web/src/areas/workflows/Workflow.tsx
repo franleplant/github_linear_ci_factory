@@ -52,6 +52,15 @@ export function Abilities(p: { all: string[] }) {
   );
 }
 
+/** What it does not do, where its writer could think that it does. Nothing is wrong with it. */
+function Notes(p: { all: string[] }) {
+  return p.all.map((n) => (
+    <Notice key={n} title={t("You might expect more")}>
+      <p>{fromServer(n)}</p>
+    </Notice>
+  ));
+}
+
 /** Whether it can be saved as it is, in a few words. */
 function Verdict(p: { problems: WorkflowProblem[] }) {
   const n = p.problems.length;
@@ -180,6 +189,7 @@ function Write(p: Writing) {
     <section className="workflows-could">
       <h3>{t("Once it is on, it can")}</h3>
       <Abilities all={checked.abilities} />
+      <Notes all={checked.notes} />
     </section>
   );
   return (
@@ -523,7 +533,7 @@ function StartByHand(p: { detail: Detail }) {
 }
 
 function Actions(p: { detail: Detail }) {
-  const { workflow: w, version, abilities, at } = p.detail;
+  const { workflow: w, version, abilities, notes, at } = p.detail;
   const go = useNavigate();
   const me = useRead("access.me", {}).data?.id;
   const expect = { subject: `workflow:${w.id}`, version: at };
@@ -536,6 +546,7 @@ function Actions(p: { detail: Detail }) {
         <FormButton op="workflows.turn_on" primary editing={expect} input={() => ({ workflow: w.id })}>
           <p>{t("From then on, it does these things by itself:")}</p>
           <Abilities all={abilities} />
+          <Notes all={notes} />
           {w.status === "draft" && <p className="muted small">{t("You will be accountable for it, and it can do no more than you can.")}</p>}
         </FormButton>
       )}

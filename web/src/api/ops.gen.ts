@@ -8245,6 +8245,8 @@ export type Workflow = {
   of_agent?: string | null;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
+  /** The event kinds it also listens to inside of a place. */
+  everywhere?: ((unknown)[])[];
   /** The components that it uses, so that whoever changes one knows for whom. */
   uses?: (string)[];
   /** Other workflows can run it, or use its step. */
@@ -8480,6 +8482,8 @@ export type WorkflowTrigger = {
   event?: string | null;
   /** Where it happened, such as `team:core`. The workflow's own place if left out. */
   place?: Scope | null;
+  /** With `event`: also what happens inside that place. For the organization that is every team, repository and channel, and for a team the teams inside it, as far as everyone who can read the workflow's own place can read them. A run can read the place that its event was in. */
+  everywhere?: boolean;
   /** Five fields: minute, hour, day of the month, month, day of the week. */
   schedule?: string | null;
   /** The time zone of the schedule, such as `America/Argentina/Buenos_Aires`. UTC if left out. */
@@ -22784,6 +22788,8 @@ export interface Ops {
   of_agent?: string | null;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
+  /** The event kinds it also listens to inside of a place. */
+  everywhere?: ((unknown)[])[];
   /** The components that it uses, so that whoever changes one knows for whom. */
   uses?: (string)[];
   /** Other workflows can run it, or use its step. */
@@ -22823,6 +22829,8 @@ export interface Ops {
   definition?: WorkflowDefinition | null;
   /** What it could do if it were turned on. */
   abilities: (string)[];
+  /** What it does not do, where whoever wrote it could think that it does. Nothing is wrong. */
+  notes: (string)[];
 } };
   /** Writes what a repository runs on GitHub Actions and CircleCI as workflows, and lists each part that needs a person, with the reason and what to do. Nothing is saved: put the text you want in .forge/workflows with `code.edit`, or save it with `workflows.save`. */
   "workflows.convert": { input: {
@@ -22862,6 +22870,8 @@ export interface Ops {
   of_agent?: string | null;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
+  /** The event kinds it also listens to inside of a place. */
+  everywhere?: ((unknown)[])[];
   /** The components that it uses, so that whoever changes one knows for whom. */
   uses?: (string)[];
   /** Other workflows can run it, or use its step. */
@@ -22886,6 +22896,8 @@ export interface Ops {
   workflow: Workflow;
   version: WorkflowVersion;
   abilities: (string)[];
+  /** What it does not do, where whoever wrote it could think that it does. */
+  notes: (string)[];
   /** Who made it what it is, and what it cannot do because of them. */
   authors: WorkflowAuthors;
   /** When its next schedule is due, if it has one and is on. */
@@ -22960,6 +22972,8 @@ export interface Ops {
   of_agent?: string | null;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
+  /** The event kinds it also listens to inside of a place. */
+  everywhere?: ((unknown)[])[];
   /** The components that it uses, so that whoever changes one knows for whom. */
   uses?: (string)[];
   /** Other workflows can run it, or use its step. */
@@ -23142,6 +23156,8 @@ export interface Ops {
   of_agent?: string | null;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
+  /** The event kinds it also listens to inside of a place. */
+  everywhere?: ((unknown)[])[];
   /** The components that it uses, so that whoever changes one knows for whom. */
   uses?: (string)[];
   /** Other workflows can run it, or use its step. */
@@ -23200,6 +23216,8 @@ export interface Ops {
   of_agent?: string | null;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
+  /** The event kinds it also listens to inside of a place. */
+  everywhere?: ((unknown)[])[];
   /** The components that it uses, so that whoever changes one knows for whom. */
   uses?: (string)[];
   /** Other workflows can run it, or use its step. */
@@ -23318,6 +23336,8 @@ export interface Ops {
   of_agent?: string | null;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
+  /** The event kinds it also listens to inside of a place. */
+  everywhere?: ((unknown)[])[];
   /** The components that it uses, so that whoever changes one knows for whom. */
   uses?: (string)[];
   /** Other workflows can run it, or use its step. */
@@ -23451,6 +23471,8 @@ export interface Ops {
   of_agent?: string | null;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
+  /** The event kinds it also listens to inside of a place. */
+  everywhere?: ((unknown)[])[];
   /** The components that it uses, so that whoever changes one knows for whom. */
   uses?: (string)[];
   /** Other workflows can run it, or use its step. */

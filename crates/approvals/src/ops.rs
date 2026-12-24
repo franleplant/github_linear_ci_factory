@@ -203,14 +203,13 @@ fn reads(v: &View, place: &Scope, operations: &BTreeSet<String>) -> Result<ruleb
         None => "Approvals everywhere".into(),
     };
     let one = |o: &String| match v.registry().ops.get(o.as_str()) {
-        Some(op) => format!("{} ({o})", op.title),
-        None => format!("Everything in {}", o.trim_end_matches(".*")),
+        Some(op) => format!("{} waits until a person approved exactly that", op.title),
+        None => format!("Everything in {} waits until a person approved exactly that", o.trim_end_matches(".*")),
     };
-    let mut says =
-        vec!["Agents and programs have to wait until a person approved exactly what they want to do:".to_owned()];
+    // Each stands for itself, because a change shows only those that come and go.
+    let mut says: Vec<_> = operations.iter().map(one).collect();
     if operations.is_empty() {
         says = vec!["This rule ends.".into()];
     }
-    says.extend(operations.iter().map(one));
     Ok(rulebook::Reads { title, says, address: "/agents/approvals".into() })
 }
