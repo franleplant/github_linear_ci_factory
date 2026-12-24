@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router";
 import { Refused, fileUrl, useAll, useStart } from "../../api/client";
 import type { Card, OpName, Ops, MessageShown } from "../../api/ops.gen";
 import { clock, number, plural, rich, t } from "../../text";
-import { EVERYONE, Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
+import { EVERYONE, Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SaveDialog, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
 import { AskDecision, DecisionCard } from "./Decision";
 import { HiddenNote, useModeration } from "../moderation/parts";
 import { EMOJI, QUICK } from "./emoji";
@@ -350,7 +350,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
   const act = useDo();
   const go = useNavigate();
   const me = useMe();
-  const [doing, setDoing] = useState<"edit" | "delete" | "ticket" | "document" | "decision" | null>(null);
+  const [doing, setDoing] = useState<"edit" | "delete" | "ticket" | "document" | "decision" | "save" | null>(null);
   const close = () => setDoing(null);
   const mine = m.by === me && !m.automatic;
   const alive = !m.deleted_by && !m.private;
@@ -375,6 +375,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
         ...(place.canWrite && !m.shows ? [{ name: t("Ask for a decision"), run: () => setDoing("decision") }] : []),
         ...(place.canWrite ? [{ name: m.pinned ? t("Unpin") : t("Pin"), run: () => act("chat.pin", { message: m.id, pinned: !m.pinned }) }] : []),
         { name: t("Mark as unread from here"), run: () => act("chat.mark_unread", { message: m.id }) },
+        { name: t("Save for later"), run: () => setDoing("save") },
         { name: t("Copy link"), run: () => void copyLink(`message:${m.id}`) },
         ...(mine && !m.decision && !m.shows ? [{ name: t("Edit message"), run: () => setDoing("edit") }] : []),
         ...order.choices,
@@ -462,6 +463,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
       </div>
       {order.dialogs}
       {doing === "delete" && <Asked op="chat.delete" input={{ message: m.id }} done={t("Message deleted")} onClose={close} />}
+      <SaveDialog subject={`message:${m.id}`} open={doing === "save"} onClose={close} />
       <Dialog open={doing === "ticket"} label={t("Make a ticket")} onClose={close}>
         <Make m={m} what="ticket" onClose={close} />
       </Dialog>

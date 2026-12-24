@@ -70,20 +70,50 @@ pub fn tell_quietly(tx: &mut Tx, h: &Happened, to: &str, why: Why, n: &Notice, q
         follow::takes_part(tx, to, &n.about, h.at)?;
     }
     match routes {
-        r if r.app => add(tx, h, to, &n.about, line),
+        r if r.app => add(tx, h.at, to, &n.about, line),
+        r if r.browser => changed(tx, to),
+        _ => Ok(()),
+    }
+}
+
+/// Tells someone what they asked to be told, also when they muted it, unless they cannot read it any
+/// more. It goes the ways that a request from a person does, because it is one of their own.
+pub(crate) fn remind(tx: &mut Tx, to: &str, about: &str, why: Why, what: &str) -> Result<(), Fault> {
+    let place = tx.as_system("whether they can read it is asked just below", |tx| tx.place_of(about))?;
+    let Some(place) = place else { return Ok(()) };
+    if tx.level_for(&Actor::member(to, "system"), &place)? < Level::Read {
+        return Ok(());
+    }
+    let (at, seq) = (tx.now(), tx.seq());
+    let line = Line {
+        what: what.into(),
+        kind: Kind::Request,
+        why,
+        by: None,
+        place,
+        seq,
+        at,
+        times: 1,
+        waits_for: None,
+        open: true,
+        cleared: None,
+        settled: false,
+    };
+    match routes::send(tx, to, about, &line, Source::Person, 0)? {
+        r if r.app => add(tx, at, to, about, line),
         r if r.browser => changed(tx, to),
         _ => Ok(()),
     }
 }
 
 /// Puts a line in someone's inbox.
-fn add(tx: &mut Tx, h: &Happened, to: &str, about: &str, new: Line) -> Result<(), Fault> {
+fn add(tx: &mut Tx, at: u64, to: &str, about: &str, new: Line) -> Result<(), Fault> {
     let key = (to.to_owned(), about.to_owned());
     let mut item = tx.get::<Item>(&key)?.unwrap_or(Item {
         member: to.into(),
         about: about.into(),
         lines: vec![],
-        at: h.at,
+        at,
         until: None,
         done: None,
         by_hand: false,
@@ -94,7 +124,7 @@ fn add(tx: &mut Tx, h: &Happened, to: &str, about: &str, new: Line) -> Result<()
     item.until = rule::put_off_after(item.until, new.kind.into());
     item.lines.push(Line { times, ..new });
     shorten(&mut item.lines);
-    (item.at, item.done) = (h.at, None);
+    (item.at, item.done) = (at, None);
     tx.put(&item)?;
     changed(tx, to)
 }
@@ -158,9 +188,9 @@ pub fn settled(tx: &mut Tx, about: &str, who: Option<&str>, waits_for: impl Fn(&
 }
 
 /// Nothing about this object matters any more, because it was closed or merged. What people wrote
-/// to each other still does.
+/// to each other still does, and so does what they asked to be reminded of.
 pub fn over(tx: &mut Tx, about: &str) -> Result<(), Fault> {
-    close(tx, about, None, |l| l.kind != Kind::Mention)
+    close(tx, about, None, |l| l.kind != Kind::Mention && l.why != Why::Reminded)
 }
 
 /// Those who can do what needs manage access at a place: whoever was given it there, or else the
