@@ -28,7 +28,10 @@ BEHAVIOURS, DEPTH, SEED = 40, 30, 20261222
 
 CONSTANTS = {
     "Tickets": {"Tickets": "{t1, t2, t3, t4}", "Sessions": "{s1, s2, s3}", "MaxLinks": "4", "MaxStall": "2",
-                "MaxReopen": "2"},
+                "MaxReopen": "2", "Managers": "{}", "MaxHand": "0"},
+    # With pull requests, managers, duplicates and removed links, for the product alone.
+    "TicketsOtherWays": {"Tickets": "{t1, t2, t3, t4}", "Sessions": "{s1, s2, s3}", "MaxLinks": "4", "MaxStall": "2",
+                         "MaxReopen": "2", "Managers": "{s3}", "MaxHand": "12"},
     "MergeQueue": {"PRs": "{p1, p2, p3}", "MaxVer": "2", "Window": "3", "MaxDirect": "0", "MaxCrash": "1",
                    "MaxPolicy": "2", "MaxOvertake": "0"},
     "Workflows": {"Roots": "{e1, e2}", "MaxDepth": "1", "Overlap": '"wait"', "MaxStall": "2", "MaxToggle": "2",
@@ -94,8 +97,9 @@ def parse(text):
     return value()
 
 
-def behaviours(model):
-    constants = CONSTANTS[model]
+def behaviours(name):
+    constants = CONSTANTS[name]
+    model = name.removesuffix("OtherWays")
     with tempfile.TemporaryDirectory() as tmp:
         for name in (model, f"{model}Trace"):
             shutil.copy(HERE / "tla" / f"{name}.tla", tmp)

@@ -59,7 +59,8 @@ fn tickets_agree_with_the_model_through_failures() {
                 && total.circles > 500
                 && total.completed > 300
                 && total.by_pulls > 100
-                && total.stopped > 500,
+                && total.stopped > 500
+                && total.judged > 5000,
             "{total:?}"
         );
     }

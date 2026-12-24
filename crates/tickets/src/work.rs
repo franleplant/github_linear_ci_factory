@@ -412,7 +412,7 @@ impl Command for Finish {
             }
             let why = reason(why)?;
             t.completed_anyway = missing(tx, &t)?.is_some();
-            return life::close(tx, t, Category::Done, Cause::ByHand, Some(why));
+            return life::close(tx, t, Category::Done, Cause::ByHand, Some(why), None);
         }
         if t.category.is_closed() {
             return Err(closed(&t));
@@ -430,7 +430,7 @@ impl Command for Finish {
         }
         // In review, everything has merged by now, and only the team's settings kept it open.
         let cause = if t.category == Category::InReview { Cause::Completed } else { Cause::Finished };
-        life::close(tx, t, Category::Done, cause, None)
+        life::close(tx, t, Category::Done, cause, None, i.epoch)
     }
 }
 fn closed(t: &Ticket) -> Fault {
@@ -458,7 +458,7 @@ pub fn cancel(tx: &mut Tx, i: CancelIn) -> Result<Ticket, Fault> {
     }
     may_move(tx, &t, i.epoch)?;
     let why = reason(&i.reason)?;
-    life::close(tx, t, Category::Cancelled, Cause::Cancelled, Some(why))
+    life::close(tx, t, Category::Cancelled, Cause::Cancelled, Some(why), i.epoch)
 }
 
 operation!(Reopen: Which => Ticket, "tickets.reopen", "Reopen", "Opens a closed ticket again. What waited on it waits again.");

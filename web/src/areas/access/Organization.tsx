@@ -4,7 +4,7 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { useLocation } from "react-router";
 import { type Refused, call, keepProviderSecret, org, useRead } from "../../api/client";
 import { type AuditEntry, type Ops, events, ops } from "../../api/ops.gen";
-import { plural, t } from "../../text";
+import { fromServer, plural, t } from "../../text";
 import { Review, Reviews } from "./Reviews";
 import {
   Act,
@@ -315,6 +315,41 @@ function HeldUp() {
   );
 }
 
+/** Whether what happened here is allowed by the model that Plumbline was checked with (G3 to G5). */
+function Model() {
+  const read = useRead("conformance.get", {});
+  const c = read.data;
+  if (!c || c.allowed + c.not_allowed === 0) return null;
+  if (c.not_allowed === 0)
+    return (
+      <details className="model-check">
+        <summary>
+          <StatusMark mark="done" tone="good">
+            {plural(c.allowed, { one: "The model of tickets allows the only step so far", other: "The model of tickets allows all {n} steps so far" })}
+          </StatusMark>
+        </summary>
+        <p className="muted small">{fromServer(c.covers)}</p>
+        {c.unknown + c.too_large > 0 && (
+          <p className="muted small">{plural(c.unknown + c.too_large, { one: "{n} more could not be judged.", other: "{n} more could not be judged." })}</p>
+        )}
+      </details>
+    );
+  return (
+    <Notice title={plural(c.not_allowed, { one: "Plumbline broke its own rules {n} time", other: "Plumbline broke its own rules {n} times" })} state="error">
+      <p>{t("The model that Plumbline was checked with does not allow these steps. That is a mistake in Plumbline and not something a person did. Look at whether the tickets are as they should be, and report it with the position and the version.")}</p>
+      <ul className="held-up">
+        {c.items.slice(0, 5).map((x) => (
+          <li key={`${x.seq} ${x.subject} ${x.step}`}>
+            <Reference subject={x.subject} /> <Tag>{x.step}</Tag> <Time at={x.at} />{" "}
+            <span className="muted small">{t("Position {seq}, version {version}", { seq: x.seq, version: x.version })}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">{fromServer(c.covers)}</p>
+    </Notice>
+  );
+}
+
 function Audit() {
   const [asked, setAsked] = useState<Asked>({});
   const [limit, setLimit] = useState(50);
@@ -332,6 +367,7 @@ function Audit() {
   return (
     <>
       <HeldUp />
+      <Model />
       <form className="filters" aria-label={t("Which entries")} onChange={change} onSubmit={(e) => e.preventDefault()}>
         <SelectField
           name="event"

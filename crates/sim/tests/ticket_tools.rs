@@ -19,6 +19,11 @@ struct Org {
     engine: Engine,
     owner: String,
 }
+impl Drop for Org {
+    fn drop(&mut self) {
+        world::conforms_after_all(&self.engine, "r");
+    }
+}
 impl Org {
     fn new() -> Self {
         let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
