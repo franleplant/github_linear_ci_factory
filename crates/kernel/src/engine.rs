@@ -6,12 +6,13 @@ use crate::event::Event;
 use crate::fields;
 use crate::key::encode;
 use crate::log::{LogRecord, sha256_hex};
+use crate::lookout::{Looked, Lookout};
 use crate::op::{Fault, OpInfo, Prepare, RefusalCode, Registry, Run};
 use crate::outbox::{self, Effect};
 use crate::service::Services;
-use crate::store::{Commit, Heard, Store, StoreError};
+use crate::store::{Commit, Store, StoreError};
 use crate::tx::{HEAD, Happened, State, Tx, View};
-use crate::watch::Footprint;
+use crate::watch::{self, Footprint};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -133,7 +134,8 @@ struct Line {
 
 pub struct Engine {
     registry: Registry,
-    store: Arc<dyn Store>,
+    pub(crate) store: Arc<dyn Store>,
+    pub(crate) lookout: Lookout,
     services: Services,
     lines: Mutex<BTreeMap<String, Arc<Mutex<Line>>>>,
 }
@@ -205,7 +207,8 @@ fn guarded(
 
 impl Engine {
     pub fn new(registry: Registry, store: Arc<dyn Store>) -> Self {
-        Engine { registry, store, services: Services::default(), lines: Mutex::default() }
+        let (services, lookout) = (Services::default(), Lookout::default());
+        Engine { registry, store, lookout, services, lines: Mutex::default() }
     }
     /// Lets operations reach `service` through [`View::service`]. See [`crate::service`].
     pub fn with<S: Send + Sync + 'static>(mut self, service: S) -> Self {
@@ -370,32 +373,41 @@ impl Engine {
         now: u64,
         f: impl FnMut(&View) -> Result<T, Fault>,
     ) -> Result<(T, u64), Fault> {
-        self.look_at(realm, actor, now, f, |_, _| ()).map(|(seen, seq, ())| (seen, seq))
+        self.look_at(realm, actor, now, f, false).map(|(seen, seq, _)| (seen, seq))
     }
-    /// The same, and `after` is given the version that was looked at and all that was read.
-    fn look_at<T, U: Default>(
+    /// The same, with the version that was looked at and all that was read, if `trace` asks for it.
+    fn look_at<T>(
         &self,
         realm: &str,
         actor: Actor,
         now: u64,
         mut f: impl FnMut(&View) -> Result<T, Fault>,
-        after: impl Fn(u64, State) -> U,
-    ) -> Result<(T, u64, U), Fault> {
-        let mut kept = U::default();
+        trace: bool,
+    ) -> Result<(T, u64, Option<Looked>), Fault> {
+        let mut kept = None;
+        let watched = watch::is_watching();
         let mut result = Err(Fault::Broken("the store did not read".into()));
         let mut learned = Learned::default();
-        self.store.read(realm, &mut |snapshot| {
-            let state = State::new(realm, snapshot, &self.services);
-            result = head(&state).and_then(|h| {
-                let view = View::showing(&state, &self.registry, actor.clone(), now.max(h.clock))?;
-                let before = view.in_untrusted_run();
-                let seen = f(&view);
-                learned = Learned::from(&view, before);
-                Ok((seen?, h.seq))
-            });
-            kept = after(snapshot.version(), state);
-            Ok(())
-        })?;
+        self.store
+            .read(realm, &mut |snapshot| {
+                let state = State::new(realm, snapshot, &self.services);
+                result = head(&state).and_then(|h| {
+                    let view = View::showing(&state, &self.registry, actor.clone(), now.max(h.clock))?;
+                    let before = view.in_untrusted_run();
+                    let seen = f(&view);
+                    learned = Learned::from(&view, before);
+                    Ok((seen?, h.seq))
+                });
+                if trace || watched {
+                    let (version, from) = (snapshot.version(), state.into_footprint());
+                    if watched {
+                        watch::note(realm, version, &from);
+                    }
+                    kept = Some(Looked { at: version, from });
+                }
+                Ok(())
+            })
+            .inspect_err(|_| watch::lose())?;
         self.remember(realm, &actor, learned, now)?;
         result.map(|(seen, seq)| (seen, seq, kept))
     }
@@ -411,8 +423,8 @@ impl Engine {
             fields::check(op, input)?;
             f(view, input.clone())
         };
-        let from = |version, state: State| (version, state.into_footprint());
-        let (output, seq, (version, from)) = self.look_at(realm, actor, now, ask, from)?;
+        let (output, seq, traced) = self.look_at(realm, actor, now, ask, true)?;
+        let Looked { at: version, from } = traced.ok_or_else(|| Fault::Broken("the store did not read".into()))?;
         Ok(Answered { output, seq, version, from })
     }
     /// What was written to an organization's state after version `since`.
@@ -534,15 +546,29 @@ impl Engine {
 
     /// Whether there is work of this kind to do. Reads only, so asking often costs little.
     fn is_due(&self, realm: &str, kind: &str, now: u64) -> Result<bool, Fault> {
+        Ok(!self.due(realm, [kind], now)?.is_empty())
+    }
+    fn due<'k>(
+        &self,
+        realm: &str,
+        kinds: impl IntoIterator<Item = &'k str> + Clone,
+        now: u64,
+    ) -> Result<Vec<&'k str>, Fault> {
         let look = |v: &View| {
-            let waits = kind != closing::STILL && closing::closing(v.state)?.is_some();
-            if waits {
-                Ok(false)
-            } else {
-                v.as_system("finding work shows nobody anything", |v| outbox::is_due(v, kind))
+            let closing = closing::closing(v.state)?.is_some();
+            let mut due = Vec::new();
+            for kind in kinds.clone().into_iter().filter(|k| !closing || *k == closing::STILL) {
+                if v.as_system("finding work shows nobody anything", |v| outbox::is_due(v, kind))? {
+                    due.push(kind);
+                }
             }
+            Ok(due)
         };
         Ok(self.look(realm, Actor::nobody("system"), now, look)?.0)
+    }
+    /// The kinds of timers of which one is due, found in one look.
+    pub fn timers_due(&self, realm: &str, now: u64) -> Result<Vec<&'static str>, Fault> {
+        self.due(realm, self.registry.timers.keys().copied(), now)
     }
     /// Rings the first timer of this kind that is due, in one commit with what it leads to. If
     /// that fails, it is put off for a minute, so that one defect does not hold up the others.
@@ -572,6 +598,7 @@ impl Engine {
     /// Erases everything about an organization whose time to be restored is over. Nobody can bring
     /// it back, not even from the log. False if it is not to be erased.
     pub fn erase(&self, realm: &str) -> Result<bool, Fault> {
+        watch::lose();
         let mut result = Ok(false);
         let erased = self.store.erase(realm, &mut |snapshot| {
             let state = State::new(realm, snapshot, &self.services);
@@ -591,6 +618,7 @@ impl Engine {
         let mut told = Err(Fault::Broken("the store did not read".into()));
         let mut learned = Vec::new();
         let from = who.iter().map(|l| l.after).min().unwrap_or(0);
+        watch::lose();
         self.store.read(realm, &mut |snapshot| {
             let state = State::new(realm, snapshot, &self.services);
             told = (|| {
@@ -633,6 +661,7 @@ impl Engine {
     /// Shows `see` every value that an organization has stored, as they were at one moment. Only for
     /// looking after storage: what it reads must not be shown to anyone.
     pub fn each_value(&self, realm: &str, see: &mut dyn FnMut(&[u8])) -> Result<(), Fault> {
+        watch::lose();
         self.store.read(realm, &mut |snapshot| {
             let mut after: Option<Vec<u8>> = None;
             loop {
@@ -645,14 +674,10 @@ impl Engine {
         Ok(())
     }
 
-    /// Calls `heard` when it is worth looking at an organization again. See [`Store::listen`].
-    pub fn listen(&self, heard: Heard) {
-        self.store.listen(heard);
-    }
-
     /// Waits for a turn. Whoever finds nobody working does the work for everyone waiting, so many
     /// simultaneous commands share one commit (QUAL-3).
     fn line_up(&self, realm: &str, work: Work) -> Answer {
+        watch::lose();
         let line = Arc::clone(lock(&self.lines).entry(realm.to_owned()).or_default());
         let (tell, told) = channel();
         {
