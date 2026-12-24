@@ -177,7 +177,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `about` | {id, name, channel, last, upto, follows, can_write, can_manage, keep_days, changed} |  |
+| `about` | {id, name, channel, last, upto, follows, can_write, held, can_manage, keep_days, changed} |  |
 | `root` | {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, hidden, author, attached, client_name, reactions, thread, private, original} | Optional. For a thread, the message it is under. |
 | `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, hidden, author, attached, client_name, reactions, thread, private, original} | Each message as it is now, once, in the order they last changed. |
 | `at` | number | Pass as `after` next time. |
@@ -1219,7 +1219,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `about` | {id, name, channel, last, upto, follows, can_write, can_manage, keep_days, changed} |  |
+| `about` | {id, name, channel, last, upto, follows, can_write, held, can_manage, keep_days, changed} |  |
 | `block` | number |  |
 | `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, hidden, author, attached, client_name, reactions, thread, private, original} |  |
 | `earlier` | yes or no | Whether there are earlier ones that are still kept. |

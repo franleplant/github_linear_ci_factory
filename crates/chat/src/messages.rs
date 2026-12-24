@@ -910,24 +910,28 @@ fn make<O: Objects>(
         None => text::excerpt(&m.text, 120),
     };
     let team = Scope::team(&i.team);
-    let mut copied = quoted(tx, &m)?;
-    let mut trusted = is_trusted_at(tx, &m, &team)?;
+    let mut said = vec![m.clone()];
     if i.with_thread {
         let thread = m.thread();
         let last = line(tx, &thread)?.map_or(0, |c| c.last);
-        for reply in crate::reading::from_number(tx, &thread, 1, last, 200)? {
-            if reply.deleted_by.is_none() {
-                trusted &= is_trusted_at(tx, &reply, &team)?;
-                copied.push_str(&quoted(tx, &reply)?);
-            }
-        }
+        said.extend(crate::reading::from_number(tx, &thread, 1, last, 200)?);
     }
+    let (mut copied, trusted) = copied(tx, &said, &team)?;
     copied.push_str(&format!("From message:{}", m.id));
     // Copying what someone wrote does not make it trusted, whoever copies it (ACC-14).
     let create = |tx: &mut Tx| create(tx, &i.team, &title, &copied);
     let object = if trusted { create(tx)? } else { tx.from_outside(create)? };
     became(tx, &mut m, object)?;
     Ok(m)
+}
+/// What messages say, to copy into a team, and whether all of it may be relied on there.
+pub(crate) fn copied(v: &View, said: &[Message], team: &Scope) -> Result<(String, bool), Fault> {
+    let (mut text, mut trusted) = (String::new(), true);
+    for m in said.iter().filter(|m| m.deleted_by.is_none()) {
+        trusted &= is_trusted_at(v, m, team)?;
+        text.push_str(&quoted(v, m)?);
+    }
+    Ok((text, trusted))
 }
 /// Whether what a message says may be relied on in a team: it may where it was said, and whoever
 /// wrote it could have written it in the team too.

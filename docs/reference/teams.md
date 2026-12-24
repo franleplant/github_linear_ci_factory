@@ -32,6 +32,7 @@ It takes:
 | `targets` | list of {name, priority, kind, label, answer_hours, resolve_hours} | Optional. |
 | `cycles` | {first_day, weeks, capacity} | Optional. |
 | `intake` | {introduction, form, email} | Optional. |
+| `version` | number | Optional. The version that you read. If someone changed how the team works since, nothing is replaced. |
 
 It answers:
 

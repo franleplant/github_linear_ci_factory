@@ -42,6 +42,19 @@ async fn every_operation_is_a_tool() {
     }
 }
 
+/// A field that would be lost is refused by name, or an agent that misspells one believes it was set.
+#[tokio::test]
+async fn no_operation_passes_over_a_field_it_does_not_take() {
+    let s = Side::new().await;
+    for way in WAYS {
+        for op in s.engine.registry().ops.keys() {
+            let refused = s.ask(way, "owner", op, &json!({ "no_such_field": 1 }), &How::default()).await.unwrap_err();
+            let message = refused["message"].as_str().unwrap();
+            assert!(message.starts_with(&format!("{op} takes no field called no_such_field")), "{way:?}: {message}");
+        }
+    }
+}
+
 /// The same random requests, by three members, over every route.
 #[tokio::test(flavor = "multi_thread")]
 async fn every_route_gives_the_same_results() {

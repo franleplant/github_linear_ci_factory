@@ -164,6 +164,10 @@ pub struct About {
     /// Whether you follow this thread or discussion.
     pub follows: bool,
     pub can_write: bool,
+    /// Why you cannot write here although you otherwise could: it is locked, you were blocked, or
+    /// only some take part for now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held: Option<String>,
     pub can_manage: bool,
     /// Messages go after this many days.
     pub keep_days: Option<u32>,
@@ -175,6 +179,12 @@ fn about(v: &View, s: &Spot) -> Result<About, Fault> {
     let c = line(v, &s.id)?;
     let r = own::<Reading>(v, &(my, s.id.clone()))?;
     let level = v.level(&s.place)?;
+    let signed_in = !v.actor().member.is_empty();
+    let held = match spot::may_go_on(v, v.actor(), s) {
+        Err(Fault::Refused(r)) if signed_in => Some(r.message),
+        Err(Fault::Refused(_)) | Ok(()) => None,
+        Err(other) => return Err(other),
+    };
     let name = match (&s.root, &s.channel) {
         (Some(root), _) => crate::text::excerpt(&root.text, 80),
         (None, Some(ch)) => name_for(v, ch)?,
@@ -188,8 +198,10 @@ fn about(v: &View, s: &Spot) -> Result<About, Fault> {
         upto: r.as_ref().map_or(0, |r| r.upto).max(c.as_ref().map_or(0, |c| c.imported)),
         follows: r.is_some_and(|r| r.follows == Some(true)),
         can_write: level >= s.needs
-            && !v.actor().member.is_empty()
+            && signed_in
+            && held.is_none()
             && s.channel.as_ref().is_none_or(|c| !c.archived && !c.over),
+        held,
         can_manage: level >= Level::Manage,
         keep_days: s.channel.as_ref().map(|c| spot::days(v, c)).transpose()?.flatten(),
         channel: s.channel.clone(),

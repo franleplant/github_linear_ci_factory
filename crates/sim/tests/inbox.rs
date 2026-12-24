@@ -110,7 +110,7 @@ fn a_request_clears_itself_once_it_is_dealt_with_elsewhere() {
 
     // The boss created it, and so follows it. Several things about it are one item.
     o.ok(&ada, "tickets.finish", json!({ "ticket": t, "epoch": 1 }));
-    o.ok(&ada, "tickets.reopen", json!({ "ticket": t, "reason": "Not quite" }));
+    o.ok(&ada, "tickets.reopen", json!({ "ticket": t }));
     let all = o.inbox(&o.boss);
     assert_eq!(all.len(), 1);
     assert_eq!(all[0].1[0], "This ticket was opened again.");
@@ -327,7 +327,7 @@ fn clearing_and_putting_off_never_hide_what_was_not_seen() {
     assert!(o.inbox(&ada).is_empty());
     assert_eq!(o.part(&ada, "later").len(), 1);
     // News waits with it. It comes back at its time, whether or not the timer has rung.
-    o.ok(&o.boss, "tickets.reopen", json!({ "ticket": t, "reason": "Yes" }));
+    o.ok(&o.boss, "tickets.reopen", json!({ "ticket": t }));
     assert!(o.inbox(&ada).is_empty());
     o.now.set(1000);
     assert_eq!(o.inbox(&ada).len(), 1);

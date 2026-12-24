@@ -282,11 +282,11 @@ impl Github<'_> {
             let on = j.get("runs-on").texts().join(" ").to_lowercase();
             if on.contains("macos") || on.contains("windows") {
                 self.gone.push(name.clone());
-                let instead = "Run it on Linux, or keep it in GitHub Actions and report its result with checks.report.";
+                let instead = "Attach such a machine, write a step for it with machines, and name its kind in may.directly. Or keep it in GitHub Actions and report its result with checks.report.";
                 self.m.note(
                     j.get("runs-on").line,
                     format!("{name}: runs-on: {on}"),
-                    "Machines here run Linux, so this job is left out.",
+                    "There are no containers on macOS and Windows, so a person has to allow it, and this job is left out.",
                     instead,
                 );
             }
@@ -557,8 +557,8 @@ impl Github<'_> {
                 self.m.note(
                     m.line,
                     names.join(", "),
-                    "Machines here run Linux, so these are left out.",
-                    "Keep those in GitHub Actions and report their result with checks.report.",
+                    "There are no containers on macOS and Windows, so a person has to allow it, and these are left out.",
+                    "Attach such a machine, write a step for it with machines, and name its kind in may.directly. Or keep it in GitHub Actions and report its result with checks.report.",
                 );
             }
         }

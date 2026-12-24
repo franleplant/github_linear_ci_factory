@@ -217,6 +217,15 @@ fn suggestions_come_from_similar_tickets_and_name_them() {
     assert_eq!((&s["similar"], &s["priority"]), (&json!([]), &Value::Null));
 }
 
+/// What was read of a schedule, as it is sent to change it.
+fn as_sent(read: &Value) -> Value {
+    let mut of = json!({ "schedule": read["id"] });
+    for field in ["team", "title", "set", "rhythm", "from", "wait", "paused"] {
+        of[field] = read[field].clone();
+    }
+    of
+}
+
 #[test]
 fn a_repeating_ticket_comes_on_its_days_and_does_not_pile_up() {
     let o = Org::new();
@@ -229,8 +238,7 @@ fn a_repeating_ticket_comes_on_its_days_and_does_not_pile_up() {
     let s = o.ok("recurring.save", input);
     assert_eq!(s["next"], json!("1970-01-07"));
     // Saving it again sets a second timer for the same day, which must not make a second ticket.
-    let mut again = s;
-    again["schedule"] = again["id"].clone();
+    let again = as_sent(&s);
     o.ok("recurring.save", again);
     o.pass(2 * DAY - HOUR);
     assert_eq!(titled("Check backups").len(), 0);
@@ -243,8 +251,7 @@ fn a_repeating_ticket_comes_on_its_days_and_does_not_pile_up() {
     assert_eq!(titled("Check backups").len(), 2);
 
     // Waits while the last one is open. The time that is skipped does not come back.
-    let mut s = o.ok("recurring.list", json!({ "team": "core" }))[0].clone();
-    s["schedule"] = s["id"].clone();
+    let mut s = as_sent(&o.ok("recurring.list", json!({ "team": "core" }))[0]);
     s["wait"] = json!(true);
     let s = o.ok("recurring.save", s);
     o.pass(7 * DAY);
@@ -259,8 +266,7 @@ fn a_repeating_ticket_comes_on_its_days_and_does_not_pile_up() {
 
     // Paused, then removed: nothing comes.
     let which = json!({ "schedule": s["id"] });
-    let mut paused = o.ok("recurring.list", json!({ "team": "core" }))[0].clone();
-    paused["schedule"] = s["id"].clone();
+    let mut paused = as_sent(&o.ok("recurring.list", json!({ "team": "core" }))[0]);
     paused["paused"] = json!(true);
     o.ok("recurring.save", paused);
     o.finish(&titled("Check backups")[0]);

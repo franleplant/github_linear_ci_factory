@@ -50,10 +50,10 @@ function Lines<T>(p: { rows: T[]; blank: T; add: string; remove: (n: number) => 
   );
 }
 
-function Change(p: { flow: Flow; label: string; change: (form: FormData) => Partial<Flow>; children: ReactNode }) {
-  const { flow } = p;
+function Change(p: { flow: Flow; label: string; change: (form: FormData) => Partial<Omit<Flow, "version">>; children: ReactNode }) {
+  const { version, ...set } = p.flow;
   return (
-    <FormButton op="teams.set_workflow" label={p.label} submit={t("Save")} editing={{ subject: `team:${flow.team}`, version: flow.version }} input={(form) => ({ ...flow, ...p.change(form) })}>
+    <FormButton op="teams.set_workflow" label={p.label} submit={t("Save")} editing={{ subject: `team:${set.team}`, version }} input={(form) => ({ ...set, ...p.change(form) })}>
       {p.children}
     </FormButton>
   );
