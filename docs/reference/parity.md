@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-670 views and actions. 626 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+672 views and actions. 628 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -304,15 +304,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |
 | End a standing answer | chat | `decisions_end_standing` | `plumbline decisions end-standing` |
 | Decision | chat | `decisions_get` | `plumbline decisions get` |
-| Give back | chat | `decisions_give_back` | `plumbline decisions give-back` |
-| Hand over | chat | `decisions_hand_over` | `plumbline decisions hand-over` |
 | Decisions | chat, tickets | `decisions_list` | `plumbline decisions list` |
-| How much it asks | everywhere | `decisions_questions` | `plumbline decisions questions` |
 | Set a standing answer | chat | `decisions_set_standing` | `plumbline decisions set-standing` |
-| Let someone answer for you | chat | `decisions_stand_in` | `plumbline decisions stand-in` |
-| Who answers for whom | chat | `decisions_stand_ins` | `plumbline decisions stand-ins` |
 | Standing answers | chat | `decisions_standing` | `plumbline decisions standing` |
-| Take | chat | `decisions_take` | `plumbline decisions take` |
 | Withdraw | chat | `decisions_withdraw` | `plumbline decisions withdraw` |
 
 ## deployments
@@ -807,6 +801,19 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Secrets | workflows | `secrets_list` | `plumbline secrets list` |
 | Remove secret | workflows | `secrets_remove` | `plumbline secrets remove` |
 | Save secret | workflows | `secrets_set` | `plumbline secrets set` |
+
+## security
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Close private report | code | `security_close_report` | `plumbline security close-report` |
+| Edit private report | code | `security_edit_report` | `plumbline security edit-report` |
+| Private report | code | `security_get` | `plumbline security get` |
+| Let someone in | code | `security_let_in` | `plumbline security let-in` |
+| Open report again | code | `security_reopen_report` | `plumbline security reopen-report` |
+| Report a vulnerability | code | `security_report` | `plumbline security report` |
+| Private reports | code | `security_reports` | `plumbline security reports` |
+| Choose how you are thanked | code | `security_set_credit` | `plumbline security set-credit` |
 
 ## settings
 

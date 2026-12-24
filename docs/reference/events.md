@@ -2528,6 +2528,53 @@ A step of a run was given a secret.
 | `step` | text |  |
 
 
+## security.people_changed
+
+Someone can see a private report now, or no longer.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+| `member` | text |  |
+| `let_in` | yes or no |  |
+
+
+## security.report_changed
+
+The text, the severity or the thanks of a private report changed.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+
+
+## security.report_closed
+
+A private report was closed without a fix.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+
+
+## security.report_reopened
+
+A closed private report was opened again.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+
+
+## security.reported
+
+Someone reported a vulnerability in private.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+
+
 ## signing_key.added
 
 A member added a key that their signatures are recognized by.
