@@ -51,38 +51,37 @@ export function Abilities(p: { all: string[] }) {
   );
 }
 
-function Problems(p: { problems: WorkflowProblem[] | undefined }) {
-  if (!p.problems) return null;
-  if (p.problems.length === 0)
-    return (
-      <StatusMark mark="done" tone="good">
-        {t("No mistakes found")}
-      </StatusMark>
-    );
+/** Whether it can be saved as it is, in a few words. */
+function Verdict(p: { problems: WorkflowProblem[] }) {
+  const n = p.problems.length;
   return (
-    <div role="status" className="workflows-problems">
-      <StatusMark mark="failed" tone="bad">
-        {plural(p.problems.length, { one: "{n} mistake", other: "{n} mistakes" })}
-      </StatusMark>
-      <ul>
-        {p.problems.map((x, i) => (
-          <li key={i}>
-            {(x.line || x.step !== null) && (
-              <span className="muted">
-                {x.line ? t("Line {n}", { n: x.line }) : t("Step {n}", { n: (x.step ?? 0) + 1 })}
-                {x.field && (
-                  <>
-                    {" "}
-                    <span className="mono">{x.field}</span>
-                  </>
-                )}
-              </span>
-            )}{" "}
-            {fromServer(x.message)}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <StatusMark mark={n ? "failed" : "done"} tone={n ? "bad" : "good"}>
+      {n ? plural(n, { one: "{n} mistake", other: "{n} mistakes" }) : t("No mistakes found")}
+    </StatusMark>
+  );
+}
+
+function Problems(p: { problems: WorkflowProblem[] }) {
+  if (p.problems.length === 0) return null;
+  return (
+    <ul className="workflows-problems">
+      {p.problems.map((x, i) => (
+        <li key={i}>
+          {(x.line || x.step != null) && (
+            <span className="muted">
+              {x.line ? t("Line {n}", { n: x.line }) : t("Step {n}", { n: (x.step ?? 0) + 1 })}
+              {x.field && (
+                <>
+                  {" "}
+                  <span className="mono">{x.field}</span>
+                </>
+              )}
+            </span>
+          )}{" "}
+          {fromServer(x.message)}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -117,7 +116,7 @@ function ShownAs(p: { by: By; onChange: (by: By) => void }) {
  * The same workflow as a drawing. The server writes each change of it into the text, so that
  * comments and order there stay. `definition` is what the text says now.
  */
-function Drawn(p: { place: string; text: string; definition: WorkflowDefinition; problems: WorkflowProblem[]; onText: (text: string) => void; onBusy: (busy: boolean) => void }) {
+function Drawn(p: { place: string; text: string; definition: WorkflowDefinition; problems: WorkflowProblem[]; onText: (text: string) => void; onBusy: (busy: boolean) => void; whole: ReactNode }) {
   const [drawn, setDrawn] = useState<{ definition: WorkflowDefinition; from: string }>();
   const [asked, setAsked] = useState(drawn);
   const wrote = useRef(p.text);
@@ -142,14 +141,27 @@ function Drawn(p: { place: string; text: string; definition: WorkflowDefinition;
   }, [p.text]);
   return (
     <>
-      <Canvas place={p.place} definition={drawn?.definition ?? p.definition} problems={p.problems} onChange={(definition) => setDrawn({ definition, from: drawn?.from ?? p.text })} />
+      <Canvas place={p.place} definition={drawn?.definition ?? p.definition} problems={p.problems} whole={p.whole} onChange={(definition) => setDrawn({ definition, from: drawn?.from ?? p.text })} />
       <RefusalText error={written.error} />
     </>
   );
 }
 
+type Writing = {
+  place: string;
+  text: string;
+  /** Nothing was made yet, so saying what it should do is where one begins. */
+  isNew?: boolean;
+  onText: (text: string) => void;
+  onSave: () => void;
+  /** Buttons that stand beside the choice of drawing or text. `ready`: the text says what the drawing says. */
+  actions: (ready: boolean) => ReactNode;
+  /** What has to be seen before saving, or why saving was refused. */
+  notes?: ReactNode;
+};
+
 /** A workflow as a drawing or as text, with what is wrong with it and what it could do beside it. */
-function Write(p: { place: string; text: string; onText: (text: string) => void; actions: (ready: boolean) => ReactNode; onSave: () => void }) {
+function Write(p: Writing) {
   const { read, checked } = useChecked(p.place, p.text);
   const [by, setBy] = useShownAs();
   const [busy, setBusy] = useState(false);
@@ -160,39 +172,48 @@ function Write(p: { place: string; text: string; onText: (text: string) => void;
     setNext(undefined);
     setBy(next);
   }, [busy, next]);
-  const problems = checked?.problems ?? [];
+  // Nobody has begun, so what is missing is no mistake yet.
+  const blank = p.isNew && p.text === starters[0]?.text;
+  const problems = blank ? [] : (checked?.problems ?? []);
+  const could = checked && !blank && problems.length === 0 && (
+    <section className="workflows-could">
+      <h3>{t("Once it is on, it can")}</h3>
+      <Abilities all={checked.abilities} />
+    </section>
+  );
   return (
-    <div className="write" data-by={by}>
-      <div className="write-main">
-        <ShownAs by={next ?? by} onChange={setNext} />
+    <div className="write">
+      {!p.isNew && (
         <details className="workflows-describe">
           <summary>{t("Say it in your own words")}</summary>
           <Describe what="workflow" place={p.place as Scope} isNew={false} text={p.text} onText={p.onText} />
         </details>
-        {by === "text" ? (
-          <Editor text={p.text} place={p.place} label={t("The workflow as text")} onChange={p.onText} onSave={p.onSave} problems={problems} />
-        ) : checked?.definition ? (
-          <Drawn place={p.place} text={p.text} definition={checked.definition} problems={problems.map((x) => ({ ...x, message: fromServer(x.message) }))} onText={p.onText} onBusy={setBusy} />
-        ) : (
-          checked && (
-            <Notice title={t("This text cannot be drawn")}>
-              <p>{t("Put the mistakes in it right first.")}</p>
-              <button type="button" className="button" onClick={() => setBy("text")}>
-                {t("Show the text")}
-              </button>
-            </Notice>
-          )
-        )}
+      )}
+      <div className="write-bar">
+        <ShownAs by={next ?? by} onChange={setNext} />
+        <span role="status">{blank ? <span className="muted small">{t("Nothing here yet")}</span> : checked && <Verdict problems={problems} />}</span>
+        <div className="actions">{p.actions(!busy && !blank)}</div>
       </div>
-      <aside aria-label={t("What this workflow means")}>
-        <div className="write-actions">{p.actions(!busy)}</div>
-        {checked ? <Problems problems={checked.problems} /> : <Loaded read={read}>{() => null}</Loaded>}
-        {checked && checked.problems.length === 0 && (
-          <Side title={t("Once it is on, it")}>
-            <Abilities all={checked.abilities} />
-          </Side>
-        )}
-      </aside>
+      {checked ? <RefusalText error={read.error} /> : <Loaded read={read}>{() => null}</Loaded>}
+      {p.notes}
+      <Problems problems={problems} />
+      {by === "text" ? (
+        <div className="write-text">
+          <Editor text={p.text} place={p.place} label={t("The workflow as text")} onChange={p.onText} onSave={p.onSave} problems={problems} />
+          <aside aria-label={t("What this workflow means")}>{could}</aside>
+        </div>
+      ) : checked?.definition ? (
+        <Drawn place={p.place} text={p.text} definition={checked.definition} problems={problems.map((x) => ({ ...x, message: fromServer(x.message) }))} onText={p.onText} onBusy={setBusy} whole={could} />
+      ) : (
+        checked && (
+          <Notice title={t("This text cannot be drawn")}>
+            <p>{t("Put the mistakes in it right first.")}</p>
+            <button type="button" className="button" onClick={() => setBy("text")}>
+              {t("Show the text")}
+            </button>
+          </Notice>
+        )
+      )}
     </div>
   );
 }
@@ -205,28 +226,33 @@ export function NewWorkflow() {
   const save = useAct("workflows.save");
   const send = () => !save.isPending && save.mutate({ place, text }, { onSuccess: (w) => void go(`/workflows/w/${w.id}/text`) });
   return (
-    <Page title={t("New workflow")} crumbs={[{ name: t("Workflows"), to: "/workflows/all" }]} actions={<ChoosePlace every={false} />} wide>
+    <Page title={t("New workflow")} crumbs={[{ name: t("Workflows"), to: "/workflows/all" }]} actions={<ChoosePlace every={false} name={(place) => t("Belongs to {place}", { place })} />} wide>
+      <Describe what="workflow" place={place as Scope} isNew={starters.some((s) => s.text === text)} text={text} onText={setText} />
       <div className="starters" role="group" aria-label={t("Start from")}>
+        <span className="muted" aria-hidden="true">
+          {t("Or start from")}
+        </span>
         {starters.map((s) => (
-          <button key={s.name} type="button" className="starter" aria-pressed={text === s.text} onClick={() => setText(s.text)}>
-            <strong>{s.name}</strong>
-            <span className="muted small">{s.about}</span>
+          <button key={s.name} type="button" className="starter" aria-pressed={text === s.text} title={s.about} onClick={() => setText(s.text)}>
+            {s.name}
           </button>
         ))}
+        <Link to="/agents/ready">{t("Ready-made, with agents")}</Link>
       </div>
       <Write
+        isNew
         place={place}
         text={text}
         onText={setText}
         onSave={send}
+        notes={<RefusalText error={save.error} />}
         actions={(ready) => (
           <>
+            <span className="muted small">{t("It does nothing until you turn it on.")}</span>
             <button type="button" className="button primary" disabled={!ready} aria-busy={save.isPending} onClick={send}>
               <Save aria-hidden="true" />
               {t("Save workflow")}
             </button>
-            <p className="muted small">{t("It does nothing until you turn it on.")}</p>
-            <RefusalText error={save.error} />
           </>
         )}
       />
@@ -280,12 +306,12 @@ function Text(p: { detail: Detail }) {
       text={text}
       onText={setText}
       onSave={send}
-      actions={(ready) => (
-        <>
-          {theirs && (
-            <div className="notice boxed" role="alert">
-              <strong>{t("Someone else saved another version")}</strong>
-              <p>{t("Your text is kept here and not saved.")}</p>
+      notes={
+        theirs ? (
+          <div className="notice boxed" role="alert">
+            <strong>{t("Someone else saved another version")}</strong>
+            <p>{t("Your text is kept here and not saved.")}</p>
+            <div className="actions">
               <button type="button" className="button" onClick={() => setBase({ text: version.text, at })}>
                 {t("Go on with mine")}
               </button>
@@ -300,21 +326,26 @@ function Text(p: { detail: Detail }) {
                 {t("Take theirs")}
               </button>
             </div>
-          )}
-          <button type="button" className="button primary" disabled={!changed || theirs || !ready} aria-busy={save.isPending} onClick={send}>
-            <Save aria-hidden="true" />
-            {t("Save workflow")}
-          </button>
+          </div>
+        ) : (
+          <RefusalText error={save.error} />
+        )
+      }
+      actions={(ready) => (
+        <>
           {changed && !theirs && (
             <button type="button" className="button quiet" onClick={() => setText(base.text)}>
               {t("Undo all changes")}
             </button>
           )}
-          <Link className="button quiet" to={`/workflows/w/${w.id}/test`} state={{ text }}>
+          <Link className="button" to={`/workflows/w/${w.id}/test`} state={{ text }}>
             <FlaskConical aria-hidden="true" />
             {t("Test this")}
           </Link>
-          <RefusalText error={theirs ? null : save.error} />
+          <button type="button" className="button primary" disabled={!changed || theirs || !ready} aria-busy={save.isPending} onClick={send}>
+            <Save aria-hidden="true" />
+            {t("Save workflow")}
+          </button>
         </>
       )}
     />

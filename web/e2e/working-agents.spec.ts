@@ -66,7 +66,9 @@ test("a person connects a model, describes an agent, and watches it work on a ne
     await page.getByRole("navigation", { name: "Main screens" }).getByRole("link", { name: "Agents" }).click();
     await say(page, "Now the workflow that gives Sorter its work. Sam draws it.");
     await page.getByRole("link", { name: "New workflow" }).click();
-    await page.getByLabel("Where it belongs").selectOption("Support");
+    await page.getByRole("button", { name: /^Belongs to/ }).click();
+    await page.getByRole("menuitem", { name: "Support" }).click();
+    await expect(page.getByText("Belongs to Support")).toBeVisible();
     const panel = page.getByRole("complementary", { name: "Details" });
     await panel.getByLabel("Name").fill("Sort new reports");
     await panel.getByText("What it may do").click();
@@ -87,12 +89,15 @@ test("a person connects a model, describes an agent, and watches it work on a ne
     await panel.getByRole("button", { name: "event.subject" }).click();
     await expect(panel.getByLabel("Task")).toHaveValue(/The report is \{\{ event\.subject \}\}$/);
     await expect(page.getByText("No mistakes")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
     await page.screenshot({ path: "../evidence-out/builder.png" });
     await say(page, "Plumbline checks it all the time, and says what it could do.");
-    await page.getByText("What it could do").click();
-    await page.getByRole("button", { name: "Create workflow" }).click();
+    await panel.getByRole("button", { name: "The whole workflow" }).click();
+    await expect(panel.getByRole("heading", { name: "Once it is on, it can" })).toBeVisible();
+    await page.getByRole("button", { name: "Save workflow" }).click();
     await say(page, "It does nothing until it is turned on.");
     await page.getByRole("button", { name: "Turn on" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Turn on" }).click();
     await expect(page.getByRole("button", { name: "Pause workflow" })).toBeVisible();
     await page.getByRole("navigation", { name: "Main screens" }).getByRole("link", { name: "Agents" }).click();
     await say(page, "Now every new Support ticket goes to Sorter. Someone reports a problem.");
