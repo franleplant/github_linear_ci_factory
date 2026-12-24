@@ -13,6 +13,7 @@ import { History } from "./History";
 import { HandOver } from "./Requests";
 import { Reviewers } from "./Reviewers";
 import { Runs } from "./Runs";
+import { SayUnsure } from "./Unsure";
 import { WhyMerged } from "./WhyMerged";
 import { PullMark, Verdictline, home, isFinished, needMark, tabOf, useBriefs, waitsOn } from "./state";
 import type { Detail } from "./types";
@@ -37,6 +38,14 @@ function Why(p: { of: Detail["behind"][number] | undefined }) {
   );
 }
 
+/** What something that is needed is about: another object, a part of this page, or a file or check. */
+function About(p: { it: string; pull: number }) {
+  if (/^(pull|ticket):/.test(p.it)) return <Reference subject={p.it} />;
+  if (p.it.startsWith("review-")) return <Link to={tabOf(p.pull, "conversation", `#${p.it}`)}>{t("What they wrote")}</Link>;
+  if (p.it.startsWith("assumption-")) return <Link to={`${home(p.pull)}#${p.it}`}>{t("Read what holds instead")}</Link>;
+  return <span className="mono">{p.it}</span>;
+}
+
 /** Everything that is still needed, whose move it is, and what settles it (PR-4). */
 export function Needs(p: { detail: Detail; me: string | undefined }) {
   const { needed, pull, needs_queue } = p.detail;
@@ -55,7 +64,7 @@ export function Needs(p: { detail: Detail; me: string | undefined }) {
               {n.about && n.about.length > 0 && (
                 <ul className="about">
                   {n.about.slice(0, 5).map((x) => (
-                    <li key={x}>{/^(pull|ticket):/.test(x) ? <Reference subject={x} /> : /^review-/.test(x) ? <Link to={tabOf(pull.id, "conversation", `#${x}`)}>{t("What they wrote")}</Link> : <span className="mono">{x}</span>}</li>
+                    <li key={x}><About it={x} pull={pull.id} /></li>
                   ))}
                   {n.about.length > 5 && <li className="muted">{t("and {n} more", { n: n.about.length - 5 })}</li>}
                 </ul>
@@ -152,6 +161,7 @@ function MoreActions(p: { detail: Detail; me: string | undefined }) {
             <TextField name="text" label={t("What you think of it")} required autoFocus rows={5} />
           </FormButton>
         )}
+        {mine && open && <SayUnsure pull={x.id} />}
         {open && <HandOver pull={x.id} about="everything" />}
         {mine && open && <Act op="pulls.catch_up" input={{ pull: x.id }} />}
         {mine && x.state !== "draft" && open && <Act op="pulls.unready" input={{ pull: x.id }} />}
@@ -229,7 +239,7 @@ export function Stack(p: { pull: PullRequest }) {
   );
 }
 
-function About(p: { detail: Detail }) {
+function Details(p: { detail: Detail }) {
   const { pull: x, method, hidden_links, reverted_by } = p.detail;
   const how = { merge: t("With a merge commit"), squash: t("As one commit"), rebase: t("Commit by commit") };
   return (
@@ -363,7 +373,7 @@ export function OnePull() {
                 <Needs detail={d} me={me} />
                 <Reviewers detail={d} me={me} />
                 <Stack pull={x} />
-                <About detail={d} />
+                <Details detail={d} />
                 <MoreActions detail={d} me={me} />
               </>
             }

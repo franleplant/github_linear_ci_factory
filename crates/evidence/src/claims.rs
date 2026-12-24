@@ -76,6 +76,14 @@ pub fn of_change(v: &View, c: &Change, paths: &[String]) -> Result<Vec<Known>, F
     Ok(out)
 }
 
+/// Whether anyone linked a check to a criterion of a ticket, disputed it or withdrew it.
+pub fn is_addressed(v: &View, repo: &str, ticket: &str, criterion: &str) -> Result<bool, Fault> {
+    let id = format!("{ticket}-{criterion}");
+    let s = state(v, repo, &id)?;
+    let linked = !v.list::<Match>(&(repo, &id), None, 1)?.items.is_empty();
+    Ok(linked || s.disputed.is_some() || s.withdrawn.is_some())
+}
+
 /// The change behind `pull:12`, `repo:app` for its main branch, or `compare:app:main...topic`.
 pub fn change(v: &View, on: &str) -> Result<Change, Fault> {
     let l = links(v)?;

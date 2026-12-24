@@ -19,7 +19,7 @@ async function work(page: Page, request: APIRequestContext, name: string) {
 
   const ticket = await boss.use("tickets_create", { team: name, title: `Give back a part of an order in ${name}` });
   const commit = made.shop.push("first", "refund-a-part", "Give back a part of an order");
-  const { pull } = await ada.use("pulls_create", { repo, branch: "refund-a-part", title: `Part of an order goes back in ${name}`, description: "Customers often return one thing out of several.", closes: [ticket.id] });
+  const { pull } = await ada.use("pulls_create", { unsure: {}, repo, branch: "refund-a-part", title: `Part of an order goes back in ${name}`, description: "Customers often return one thing out of several.", closes: [ticket.id] });
   await claims(made, `pull:${pull.id}`);
   await made.shop.submit("first", commit);
   const step = await machine.take();

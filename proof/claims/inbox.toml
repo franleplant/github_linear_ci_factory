@@ -286,4 +286,22 @@ level = "tested"
 covers = "code"
 file = "web/e2e/your-absence.spec.ts"
 check = "whoever comes back sees on one screen what happened without them"
-limits = "One story in one browser. There is no summary by email yet, and no words written by a model."
+limits = "One story in one browser. No words are written by a model."
+
+[[claim]]
+supports = ["NAV-13", "NAV-4"]
+claim = "Whoever chose it gets by email what happened without them, every day or every Monday, from where the one before ended. Nothing goes out when nothing happened, and it stops when they no longer want it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/notice_mail.rs"
+check = "what_happened_without_someone_reaches_their_mailbox_every_day_or_every_monday"
+limits = "One story with tickets, in one time zone, with letters written to a folder instead of a mail server. Only what waits is in its letters."
+
+[[claim]]
+supports = ["NAV-13", "NAV-14"]
+claim = "Each use of a standing answer is among what was decided without the person whose answer it is."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "a_standing_answer_settles_what_it_covers_and_nothing_else"
+limits = "One use."

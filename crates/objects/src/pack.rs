@@ -144,6 +144,10 @@ impl<B: Bytes> Pack<B> {
         if below.windows(2).any(|w| w[0] > w[1]) {
             return Err(Damaged::new("an index out of order"));
         }
+        // Each object takes 28 bytes. Memory is asked for by this count, so it has to be true.
+        if index.size() < TABLE + u64::from(below.last().copied().unwrap_or(0)) * 28 {
+            return Err(Damaged::new("an index that is cut short"));
+        }
         Ok(Pack { pack, index, below })
     }
     pub fn count(&self) -> u32 {

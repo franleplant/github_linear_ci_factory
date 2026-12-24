@@ -30,7 +30,7 @@ Ada proposes a change and claims what it achieves:
 
 ```sh
 NEXT=$(PLUMBLINE_TOKEN=$SECRET plumbline code edit shop "Tea pays for the new cups" '[{"do": "write", "path": "prices.toml", "text": "coffee = 12\ntea = 11\n"}]' --from $BASE --new-branch tea --only commit)
-PULL=$(PLUMBLINE_TOKEN=$SECRET plumbline pulls create shop tea "Tea pays for the new cups" --description "The cups cost more than we thought." --only pull.id)
+PULL=$(PLUMBLINE_TOKEN=$SECRET plumbline pulls create shop tea "Tea pays for the new cups" --description "The cups cost more than we thought." --unsure '{"assumed": ["Only tea gets dearer"], "least_sure": ["Whether people buy less then"]}' --only pull.id)
 CLAIM=$(PLUMBLINE_TOKEN=$SECRET plumbline evidence add-claim --on pull:$PULL --text "Two teas cost 22" --only id)
 ```
 
