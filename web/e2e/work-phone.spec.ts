@@ -174,7 +174,7 @@ test("a person comments on one line from a phone, and approves and merges the ch
   await asSam(request, "code_set_rule", { repo, rule: { pattern: "main", push: "nobody", approvals: 1, review: { threads: true } }, reason: "Someone else looks at every change." });
   code.git("checkout", "-q", "-b", "dearer-tea");
   code.push("Tea costs more", { "prices.txt": "tea 350\ncoffee 420\n" });
-  const { pull } = await ola.use("pulls_create", { repo, branch: "dearer-tea", title: "Tea costs more", description: "The new harvest is dearer." });
+  const { pull } = await ola.use("pulls_create", { repo, branch: "dearer-tea", title: "Tea costs more", description: "The new harvest is dearer.", unsure: {} });
 
   await page.context().addCookies(noa.cookies);
   await open(page, `pulls/${pull.id}/code`);
