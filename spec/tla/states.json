@@ -1,0 +1,20 @@
+{
+  "Tickets": [
+    {"states": 3195, "constants": {"Tickets": "{t1, t2}", "Sessions": "{s1, s2}", "MaxLinks": "2", "MaxStall": "1", "MaxReopen": "1", "Managers": "{}", "MaxHand": "0"}},
+    {"states": 1566, "constants": {"Tickets": "{t1, t2, t3}", "Sessions": "{s1}", "MaxLinks": "2", "MaxStall": "0", "MaxReopen": "0", "Managers": "{}", "MaxHand": "0"}},
+    {"states": 12611, "constants": {"Tickets": "{t1, t2}", "Sessions": "{s1, s2}", "MaxLinks": "1", "MaxStall": "0", "MaxReopen": "1", "Managers": "{s2}", "MaxHand": "1"}},
+    {"states": 11763, "constants": {"Tickets": "{t1, t2, t3}", "Sessions": "{s1}", "MaxLinks": "1", "MaxStall": "0", "MaxReopen": "0", "Managers": "{s1}", "MaxHand": "1"}}
+  ],
+  "MergeQueue": [
+    {"states": 3168, "constants": {"PRs": "{p1, p2}", "MaxVer": "1", "Window": "2", "MaxDirect": "1", "MaxCrash": "1", "MaxPolicy": "1", "MaxOvertake": "1"}},
+    {"states": 184, "constants": {"PRs": "{p1}", "MaxVer": "2", "Window": "1", "MaxDirect": "1", "MaxCrash": "1", "MaxPolicy": "2", "MaxOvertake": "0"}}
+  ],
+  "Workflows": [
+    {"states": 1411, "constants": {"Roots": "{e1}", "MaxDepth": "0", "Overlap": "\"wait\"", "MaxStall": "1", "MaxToggle": "1", "MaxPause": "1", "Steps": "{1, 2}", "GateStep": "2", "Runners": "{r1}", "MaxRedeliver": "1"}},
+    {"states": 522, "constants": {"Roots": "{e1, e2}", "MaxDepth": "0", "Overlap": "\"cancelOlder\"", "MaxStall": "0", "MaxToggle": "0", "MaxPause": "0", "Steps": "{1}", "GateStep": "2", "Runners": "{r1}", "MaxRedeliver": "0"}},
+    {"states": 544, "constants": {"Roots": "{e1, e2}", "MaxDepth": "0", "Overlap": "\"skip\"", "MaxStall": "0", "MaxToggle": "0", "MaxPause": "0", "Steps": "{1}", "GateStep": "2", "Runners": "{r1}", "MaxRedeliver": "0"}}
+  ],
+  "Messages": [
+    {"states": 2706, "constants": {"Messages": "{m1, m2}", "Readers": "{r1}", "MaxCrash": "1"}}
+  ]
+}

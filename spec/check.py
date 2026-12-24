@@ -8,7 +8,11 @@ the build too.
 
   python3 spec/check.py            all models, the bounds used in CI
   python3 spec/check.py Tickets    one model
+
+tla/states.json says how many states some small versions have. The reader of
+TLA+ in crates/tla has to find as many, so this checks that TLC does.
 """
+import json
 import os
 import re
 import shutil
@@ -58,7 +62,18 @@ MODELS = {
         "configs": [
             {"Tickets": "{t1, t2, t3}", "Sessions": "{s1, s2}", "MaxLinks": "3", "MaxStall": "1", "MaxReopen": "0"},
             {"Tickets": "{t1, t2}", "Sessions": "{s1, s2}", "MaxLinks": "2", "MaxStall": "2", "MaxReopen": "1"},
+            {"Tickets": "{t1, t2}", "Sessions": "{s1, s2}", "MaxLinks": "2", "MaxStall": "1", "MaxReopen": "0",
+             "Managers": "{s2}", "MaxHand": "2"},
+            {"Tickets": "{t1, t2, t3}", "Sessions": "{s1}", "MaxLinks": "2", "MaxStall": "0", "MaxReopen": "0",
+             "Managers": "{}", "MaxHand": "2"},
         ],
+        "live_configs": [
+            {"Tickets": "{t1, t2, t3}", "Sessions": "{s1, s2}", "MaxLinks": "3", "MaxStall": "1", "MaxReopen": "0"},
+            {"Tickets": "{t1, t2}", "Sessions": "{s1, s2}", "MaxLinks": "2", "MaxStall": "2", "MaxReopen": "1"},
+            {"Tickets": "{t1, t2}", "Sessions": "{s1, s2}", "MaxLinks": "2", "MaxStall": "1", "MaxReopen": "0",
+             "Managers": "{s2}", "MaxHand": "1"},
+        ],
+        "always": {"Managers": "{}", "MaxHand": "0"},
         "invariants": ["TypeOK", "NoCycles", "NeverStuck", "DoneIsNotHeld"],
         "steps": ["ClaimOnlyReady", "OnlyLiveClaimFinishes", "FinishOnlyFree"],
         "eventually": ["AllWorkFinishes"],
@@ -69,10 +84,15 @@ MODELS = {
             "trustSession": "OnlyLiveClaimFinishes",
             "checkNameOnly": "OnlyLiveClaimFinishes",
             "finishBlocked": "FinishOnlyFree",
+            "mergeBlocked": "FinishOnlyFree",
+            "anyoneCloses": "OnlyLiveClaimFinishes",
+            "duplicateInACircle": "NoCycles",
         },
         "bug_config": {"Tickets": "{t1, t2}", "Sessions": "{s1, s2}", "MaxLinks": "2", "MaxStall": "1",
                        "MaxReopen": "1"},
-        "bug_overrides": {"linksOnly": {"Tickets": "{t1, t2, t3}", "MaxLinks": "3", "MaxReopen": "0"}},
+        "bug_overrides": {"linksOnly": {"Tickets": "{t1, t2, t3}", "MaxLinks": "3", "MaxReopen": "0"},
+                          "mergeBlocked": {"MaxHand": "1"}, "anyoneCloses": {"MaxHand": "1"},
+                          "duplicateInACircle": {"MaxHand": "1"}},
     },
     "Workflows": {
         "configs": [
@@ -192,13 +212,21 @@ def check_bug(model, constants, bug, prop):
     return False, f"{model}  broken version {bug} should break {prop}, got {kind} {detail}"
 
 
+def check_count(model, constants, want):
+    kind, detail, states = run(model, constants, [], [])
+    ok = kind == "ok" and states.replace(",", "") == str(want)
+    return ok, f"{model}  states.json says {want} states, TLC finds {states}  {detail}"
+
+
 def main():
     jobs = []
+    counted = json.loads((HERE / "tla" / "states.json").read_text())
     for model in sys.argv[1:] or list(MODELS):
         m = MODELS[model]
         always = m.get("always", {})
         jobs += [(check_model, model, {**always, **c}, False) for c in m["configs"]]
         jobs += [(check_model, model, {**always, **c}, True) for c in m.get("live_configs", m["configs"])]
+        jobs += [(check_count, model, c["constants"], c["states"]) for c in counted[model]]
         for bug, prop in m["bugs"].items():
             constants = {**always, **m["bug_config"], **m.get("bug_overrides", {}).get(bug, {})}
             jobs.append((check_bug, model, constants, bug, prop))

@@ -227,7 +227,13 @@ pub fn save(tx: &mut Tx, id: Option<&str>, b: &Beginning, a: Arriving) -> Result
         }
         Some(_) => {}
     }
-    let e = said::Imported { ticket: t.id.clone(), import: b.import.clone() };
+    let e = said::Imported {
+        ticket: t.id.clone(),
+        import: b.import.clone(),
+        category: t.category,
+        holder: t.hold.as_ref().map(|h| h.holder.clone()),
+        epoch: t.claims,
+    };
     tx.emit(&t.scope(), &t.subject(), &e)?;
     if t.category.is_closed() && old.as_ref().is_none_or(|o| !o.category.is_closed()) {
         crate::compact::closed(tx, &t)?;

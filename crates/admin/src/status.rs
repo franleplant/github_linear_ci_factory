@@ -106,6 +106,12 @@ const KNOWN: &[Known] = &[
     known(&["outgoing"], "Outgoing web requests", "Other services hear about changes later.", &["outgoing"]),
     known(&["put_again"], "After an update", "Some lists of older things are not complete until this is done.", &[]),
     known(&["accounts", "erasing"], "Accounts", "Changes to an account reach its organizations later.", &["members"]),
+    known(
+        &["conformance"],
+        "Checking Plumbline against its own model",
+        "A mistake in Plumbline itself is noticed later. Nothing else waits for it.",
+        &["organization"],
+    ),
 ];
 const fn known(
     workers: &'static [&'static str],

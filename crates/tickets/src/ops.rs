@@ -923,7 +923,7 @@ pub fn link(tx: &mut Tx, i: LinkIn) -> Result<Changed, Fault> {
             t.duplicate_of = Some(other.id.clone());
             let e = said::Linked { ticket: t.id.clone(), other: other.id, kind: i.kind.name() };
             tx.emit(&t.scope(), &t.subject(), &e)?;
-            let t = life::close(tx, t, Category::Duplicate, Cause::MarkedDuplicate, None)?;
+            let t = life::close(tx, t, Category::Duplicate, Cause::MarkedDuplicate, None, i.epoch)?;
             refresh(tx, &[&t.id])?;
         }
     }
