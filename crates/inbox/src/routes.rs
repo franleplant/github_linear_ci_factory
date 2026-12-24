@@ -219,6 +219,8 @@ pub(crate) fn send(
     // Someone may be told the same twice, as one of a team and by name.
     let (line, to) = (line.clone(), member.to_owned());
     let out = Out { member: to, about: about.into(), line, source, app, browser, email, summary, quiet_until };
+    // One thing makes a phone ring once, however many reasons there are to tell of it.
+    let again = tx.get::<Out>(&out.key())?.is_some();
     tx.put(&out)?;
     let (now, old) = (tx.now(), going(tx, member)?);
     let mut g = old.clone();
@@ -226,7 +228,7 @@ pub(crate) fn send(
     if email && g.email.is_none_or(|at| at > due) {
         g.email = Some(timer(tx, member, due)?);
     }
-    if browser {
+    if browser && !again {
         crate::device::alert(tx, &out)?;
     }
     if browser && g.stale.is_none() {

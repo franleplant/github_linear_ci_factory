@@ -906,3 +906,21 @@ covers = "code"
 file = "web/e2e/code.spec.ts"
 check = "a new repository begins with what another one has, and says so first"
 limits = "One template with two workflows, one rule and two labels."
+
+[[claim]]
+supports = ["CODE-13"]
+claim = "When one push brings several credentials, one code allows exactly those together, and none that comes later."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/repositories.rs"
+check = "credentials_that_came_together_are_allowed_together"
+limits = "Three credentials or fewer in one push. A push with 205 of them was tried once by hand."
+
+[[claim]]
+supports = ["CODE-5"]
+claim = "What fits a search best comes first in the whole repository, not only on its page: words side by side, and names written exactly so. Going from page to page still shows each file once."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_search_shows_what_fits_best_first"
+limits = "One repository of 71 files. Regular expressions are not put in order. With 21,758 files it was timed once by hand."

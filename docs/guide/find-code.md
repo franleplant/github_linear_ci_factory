@@ -10,7 +10,7 @@ plumbline code edit shop "Take orders" '[{"do": "add", "path": "src/orders.py", 
 
 ## Search
 
-All words have to be in the file. Put text with spaces in quotes, and a regular expression between slashes. Narrow it down with `repo:`, `path:` and `lang:`.
+All words have to be in the file, and files that have them side by side come first. For a name, definitions called exactly that come first. Put text with spaces in quotes, and a regular expression between slashes. Narrow it down with `repo:`, `path:` and `lang:`.
 
 ```sh
 plumbline code search "tea path:src"

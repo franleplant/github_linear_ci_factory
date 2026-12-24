@@ -9,7 +9,7 @@ use objects::{Kind, Object, Oid, Source, diff, walk};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// A credential in one of the objects of a repository.
@@ -96,9 +96,29 @@ pub(crate) fn check(
     if new.is_empty() {
         return Ok(());
     }
+    // A project that comes from elsewhere can bring hundreds, such as the keys of its tests. One code
+    // stands for exactly these, so whoever allows them says so once.
+    let all_of_them = code_for(new.keys().copied());
+    if new.len() > 1
+        && let Some(Credential { allowed: Some(allowed), .. }) = saved(tx, repo, &all_of_them)?
+    {
+        return tx.as_system("someone who manages the repository allowed exactly these", |tx| {
+            for f in new.into_values() {
+                let id = f.id.clone();
+                let allowed = Some(allowed.clone());
+                tx.put(&Credential { repo: repo.id.clone(), id, seen: Some(f.clone()), at: tx.now(), allowed })?;
+            }
+            match saved(tx, repo, &all_of_them)? {
+                Some(set) => tx.remove(&set),
+                None => Ok(()),
+            }
+        });
+    }
     let mut places = Vec::new();
-    for f in new.values().take(10) {
-        let at = place(tx, repo, s, tips, f)?;
+    let first: Vec<&CredentialAt> = new.values().copied().take(10).collect();
+    let whereabouts = place(tx, repo, s, tips, &first)?;
+    for f in first {
+        let at = whereabouts.get(&f.object).cloned().unwrap_or_default();
         places.push(json!({ "secret": f.id, "kind": f.kind, "line": f.line, "path": at.path, "commit": at.commit }));
     }
     let say = |p: &Value| {
@@ -112,11 +132,16 @@ pub(crate) fn check(
     let all: Vec<String> = places.iter().map(say).collect();
     let more = new.len().saturating_sub(places.len());
     let more = if more > 0 { format!(", and {more} more") } else { String::new() };
+    let together = match new.len() {
+        1 => String::new(),
+        n => format!(" The code {all_of_them} allows all {n} of them at once."),
+    };
     let text = format!(
-        "This contains what looks like a credential: {}{more}. Nothing was saved. Take it out of every commit that has it, and replace it if anyone else may have seen it. If it does no harm, someone who manages the repository can allow it by the code in brackets, with a reason.",
+        "This contains what looks like a credential: {}{more}. Nothing was saved. Take it out of every commit that has it, and replace it if anyone else may have seen it. If it does no harm, someone who manages the repository can allow it by the code in brackets, with a reason.{together}",
         all.join("; ")
     );
-    Err(Fault::conflict(text).with(json!({ "secrets": places })))
+    Err(Fault::conflict(text)
+        .with(json!({ "secrets": places, "how_many": new.len(), "all": (new.len() > 1).then_some(all_of_them) })))
 }
 
 /// Refuses objects made here that have a credential in them. Call it before they are kept.
@@ -136,37 +161,55 @@ pub struct Whereabouts {
 }
 /// How many commits to look through for where something came from.
 const FAR: usize = 20_000;
-/// Finds the commit and path that an object came in with, by looking through what is new in
-/// `tips`, or through all of their history when nothing is on a branch yet.
-fn place(v: &View, repo: &Repo, s: &impl Source, tips: &[Oid], f: &CredentialAt) -> Result<Whereabouts, Fault> {
-    if s.header(f.object).map_err(fault)?.is_some_and(|h| h.0 == Kind::Commit) {
-        return Ok(Whereabouts { path: None, commit: Some(f.object) });
-    }
+/// Finds the commits and paths that they came in with, by looking through what is new in `tips`, or
+/// through all of their history when nothing is on a branch yet.
+fn place(v: &View, repo: &Repo, s: &impl Source, tips: &[Oid], found: &[&CredentialAt]) -> Result<Origins, Fault> {
     let refs = v.as_system("only where its commits are is needed", |v| v.list::<Ref>(&(&repo.id,), None, 1000))?.items;
     let old: Vec<Oid> =
         refs.iter().filter(|r| r.name.starts_with(HEADS)).map(Ref::target).filter(|t| !tips.contains(t)).collect();
     let known: Vec<Oid> = old.into_iter().filter(|o| matches!(s.header(*o), Ok(Some(_)))).collect();
-    brought(s, tips, &known, f.object)
+    brought(s, tips, &known, found.iter().map(|f| f.object).collect())
 }
-fn brought(s: &impl Source, tips: &[Oid], known: &[Oid], object: Oid) -> Result<Whereabouts, Fault> {
+/// Where each object came in. One that was not found is not here.
+pub(crate) type Origins = BTreeMap<Oid, Whereabouts>;
+/// History is gone through once for all of them, because that is what takes long.
+fn brought(s: &impl Source, tips: &[Oid], known: &[Oid], mut objects: BTreeSet<Oid>) -> Result<Origins, Fault> {
+    let mut out = Origins::new();
+    for o in &objects {
+        if s.header(*o).map_err(fault)?.is_some_and(|h| h.0 == Kind::Commit) {
+            out.insert(*o, Whereabouts { path: None, commit: Some(*o) });
+        }
+    }
+    objects.retain(|o| !out.contains_key(o));
+    if objects.is_empty() {
+        return Ok(out);
+    }
     let tips: Vec<Oid> = tips.iter().copied().filter(|t| matches!(s.header(*t), Ok(Some((Kind::Commit, _))))).collect();
     for (id, c) in walk::log(s, &tips, known, 0, FAR).map_err(fault)? {
         let before = c.parents.first().map(|p| s.commit(*p)).transpose().map_err(fault)?.map(|p| p.tree);
-        let changes = diff::trees(s, before, Some(c.tree)).map_err(fault)?;
-        if let Some(c) = changes.into_iter().find(|c| c.after.is_some_and(|a| a.1 == object)) {
-            return Ok(Whereabouts { path: Some(c.path), commit: Some(id) });
+        for c in diff::trees(s, before, Some(c.tree)).map_err(fault)? {
+            if let Some((_, o)) = c.after
+                && objects.remove(&o)
+            {
+                out.insert(o, Whereabouts { path: Some(c.path), commit: Some(id) });
+            }
+        }
+        if objects.is_empty() {
+            break;
         }
     }
-    Ok(Whereabouts::default())
+    Ok(out)
 }
-/// Where a credential that is in the repository came in, looking from its branches.
-pub(crate) fn origin(v: &View, repo: &Repo, s: &Reader, object: Oid) -> Result<Whereabouts, Fault> {
-    if s.kind(object)? == Some(Kind::Commit) {
-        return Ok(Whereabouts { path: None, commit: Some(object) });
-    }
+/// Where credentials that are in the repository came in, looking from its branches.
+pub(crate) fn origins(v: &View, repo: &Repo, s: &Reader, objects: BTreeSet<Oid>) -> Result<Origins, Fault> {
     let refs = v.as_system("only where its commits are is needed", |v| v.list::<Ref>(&(&repo.id,), None, 1000))?.items;
     let tips: Vec<Oid> = refs.iter().map(Ref::target).collect();
-    brought(s, &tips, &[], object)
+    brought(s, &tips, &[], objects)
+}
+/// One code for exactly these credentials, in the form that each of them has.
+fn code_for<'a>(ids: impl Iterator<Item = &'a str>) -> String {
+    let all: Vec<&str> = ids.collect();
+    kernel::log::sha256_hex(format!("all of {}", all.join(" ")).as_bytes())[..16].to_owned()
 }
 
 pub(crate) fn allow(tx: &mut Tx, repo: &Repo, id: &str, reason: &str) -> Result<Credential, Fault> {

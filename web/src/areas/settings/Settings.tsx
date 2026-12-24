@@ -5,6 +5,7 @@ import { useRead } from "../../api/client";
 import type { Ops, SettingFrom, SettingsOf } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Loaded, Notice, Nowhere, Page, Section, Tabs, Tag, TextField } from "../../ui";
+import { useCommands } from "../../ui/commands";
 import { ChoosePlace, PlaceName } from "../workflows/common";
 import { Policy } from "./Policy";
 
@@ -73,25 +74,70 @@ function OneGroup(p: { group: Group }) {
   );
 }
 
+/** What belongs to whoever looks and to this browser, and to no organization. The command menu has them too. */
+const mine = () => [
+  { command: "set:account", name: t("Your account"), about: t("How you sign in, with a password, a passkey or a second factor, and where you are signed in now."), words: t("email password passkeys 2fa two-factor codes recovery sessions devices ssh gpg keys delete") },
+  { command: "set:look", name: t("Appearance and language"), about: t("Light or dark, and the language of the interface, in this browser."), words: t("theme colors night display translation") },
+  { command: "set:keys", name: t("Keyboard shortcuts"), about: t("Every key that does something, and whether single letters do."), words: t("hotkeys accessibility speech") },
+];
+const has = (text: string, words: string): boolean => {
+  const low = text.toLowerCase();
+  // One and several are the same, as they are for the server.
+  return words.toLowerCase().split(/\s+/).every((w) => low.includes(w.replace(/s$/, "")));
+};
+
+function Mine(p: { settings: ReturnType<typeof mine> }) {
+  const commands = useCommands();
+  return (
+    <Section title={t("Your account and this browser")}>
+      <ul className="every-setting">
+        {p.settings.map((s) => (
+          <li key={s.command}>
+            <div>
+              <h3>
+                <button type="button" className="link" onClick={() => commands.find((c) => c.id === s.command)?.run()}>
+                  {s.name}
+                </button>
+              </h3>
+              <p className="muted small">{s.about}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
 function All() {
   const [params] = useSearchParams();
   const place = params.get("in");
   const [words, setWords] = useState("");
   const read = useRead("settings.list", { ...(place && place !== "org" ? { place } : {}), ...(words.trim() ? { words } : {}) });
+  const own = place && place !== "org" ? [] : mine().filter((s) => has(`${s.name} ${s.about} ${s.words}`, words.trim()));
   return (
     <SettingsPage at="/settings">
       <TextField name="words" type="search" label={t("Find a setting")} placeholder={t("Such as budget, or who can push")} onChange={setWords} />
       <Loaded
         read={read}
         empty={(r) =>
-          r.groups.length === 0 && (
+          r.groups.length === 0 &&
+          own.length === 0 && (
             <Notice title={t("No setting has these words")}>
-              <p>{t("Try one word, such as approvals, network or email.")}</p>
+              <p>
+                {t("Try one word, such as approvals, network or email.")} <Link to={`/search?q=${encodeURIComponent(words.trim())}`}>{t("Look everywhere else")}</Link>
+              </p>
             </Notice>
           )
         }
       >
-        {(r) => r.groups.map((g) => <OneGroup key={g.of} group={g} />)}
+        {(r) => (
+          <>
+            {r.groups.map((g) => (
+              <OneGroup key={g.of} group={g} />
+            ))}
+            {own.length > 0 && <Mine settings={own} />}
+          </>
+        )}
       </Loaded>
     </SettingsPage>
   );

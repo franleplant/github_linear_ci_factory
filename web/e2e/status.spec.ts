@@ -15,6 +15,7 @@ test("a part that does not work says so on the pages that need it", async ({ pag
     await route.fulfill({ response: answer, json: body });
   });
   await signIn(page, "status");
+  await page.getByText(/^\d+ parts work$/).click();
   await expect(page.getByText("Database", { exact: true })).toBeVisible();
   await expect(page.getByText(/^Not working now/)).toHaveCount(0);
   broken = true;

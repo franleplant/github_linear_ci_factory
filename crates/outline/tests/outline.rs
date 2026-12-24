@@ -127,6 +127,14 @@ fn parts_are_introduced_in_their_own_words() {
     assert_eq!(of("a/src/lib.rs", "use a;\n"), None);
     assert_eq!(of("lib.rs", "//! Has [`Work`] and [more](crate::more).\n"), some(1, "Has `Work` and more."));
     assert_eq!(
+        of(
+            "lib.rs",
+            "//! [![a]](https://a)\n//!\n//! [a]: https://img/a\n//! [b]: https://img/b\n//!\n//! Sells [cakes][C]\n//! (sweet).\n"
+        ),
+        some(6, "Sells cakes (sweet).")
+    );
+    assert_eq!(of("README.md", "Sells [cakes](c.md) and [tea][1].\n"), some(1, "Sells cakes and tea."));
+    assert_eq!(
         of("README.md", "# Shop\n\n[![x](y)](z)\n\nSells *cakes*\nonline.\n\n- a\n"),
         some(5, "Sells *cakes* online.")
     );

@@ -267,6 +267,12 @@ plumbline pulls branches shop
 
 On screen, the branches of a repository are in the same order: what is still open first, and what is done last, with one button to delete all of that.
 
+To have it done by itself from now on, say so once for the repository. Protected branches stay, and so does a branch that something open goes into. The commits stay with the pull request.
+
+```sh
+plumbline code edit-repository shop --delete-merged true
+```
+
 ## What comes from outside
 
 Commits by someone who is not trusted here run no checks with secrets, and no agent follows what they say, until a person has read them. A change to code owners, critical paths, or the definitions of checks needs the same. Only a person can say so, on screen.

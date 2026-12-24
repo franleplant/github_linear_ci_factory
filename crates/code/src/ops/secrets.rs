@@ -30,15 +30,10 @@ impl Query for FoundSecrets {
         let mut all = v.list::<Credential>(&(&repo.id,), None, 500)?.items;
         all.sort_by_key(|s| (s.allowed.is_some(), std::cmp::Reverse(s.at)));
         let s = repo.reader(v)?;
-        let mut items = Vec::new();
-        for secret in all {
-            // Looking through history takes a while, so only for as many as someone reads at once.
-            let from = match &secret.seen {
-                Some(f) if items.len() < 20 => secrets::origin(v, &repo, &s, f.object)?,
-                _ => Whereabouts::default(),
-            };
-            items.push(SecretView { secret, from });
-        }
+        let objects = all.iter().filter_map(|c| c.seen.as_ref()).map(|f| f.object).collect();
+        let origins = secrets::origins(v, &repo, &s, objects)?;
+        let from = |c: &Credential| c.seen.as_ref().and_then(|f| origins.get(&f.object)).cloned().unwrap_or_default();
+        let items = all.into_iter().map(|secret| SecretView { from: from(&secret), secret }).collect();
         Ok(SecretsOut { items })
     }
 }
@@ -46,12 +41,13 @@ impl Query for FoundSecrets {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AllowSecretIn {
     pub repo: String,
-    /// The code of the credential, from the refusal or from `code.secrets`.
+    /// The code of the credential, from the refusal or from `code.secrets`. A refusal of several
+    /// also has one code that stands for exactly those.
     pub secret: String,
     /// Why it does no harm, such as that it was replaced or is only for a test.
     pub reason: String,
 }
-operation!(AllowSecret: AllowSecretIn => Credential, "code.allow_secret", "Allow credential", "Lets one credential be in the repository, with a reason that stays on record. For one that was replaced, or that opens nothing. Needs manage access.");
+operation!(AllowSecret: AllowSecretIn => Credential, "code.allow_secret", "Allow credential", "Lets a credential be in the repository, or all of those that one push brought, with a reason that stays on record. For what was replaced, or opens nothing. Needs manage access.");
 impl Command for AllowSecret {
     fn run(tx: &mut Tx, i: AllowSecretIn) -> Result<Credential, Fault> {
         let repo = to_change(tx, &i.repo, Level::Manage)?;

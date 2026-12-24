@@ -446,6 +446,7 @@ export function Files(p: { repo: RepoView; authors?: boolean }) {
           {(f) => (
             <>
               <Listing repo={repo} path={path} at={at} folder={f} />
+              {f.items.some((x) => !x.changed) && <p className="muted small">{t("What shows no change here last changed more than 1,000 commits ago.")}</p>}
               {f.readme && <Readme repo={repo} path={f.readme} at={f.commit} version={at} />}
               <p className="muted small">
                 {t("At commit")}{" "}

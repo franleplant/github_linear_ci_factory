@@ -22,6 +22,12 @@ test("a policy holds in every repository, and settings say where a value comes f
   await page.getByLabel("Find a setting").fill("public");
   await expect(page.locator(".every-setting li").first()).toBeVisible();
   await say(page, "It is found by any word in it.");
+  await page.getByLabel("Find a setting").fill("invite");
+  await expect(page.getByRole("link", { name: "Members", exact: true })).toBeVisible();
+  await page.getByLabel("Find a setting").fill("dark theme");
+  await page.getByRole("button", { name: "Appearance and language" }).click();
+  await expect(page.getByRole("dialog", { name: "Appearance and language" }).getByLabel("Dark")).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await page.getByRole("link", { name: "Policy", exact: true }).first().click();
   await page.getByRole("button", { name: "Set policy" }).click();

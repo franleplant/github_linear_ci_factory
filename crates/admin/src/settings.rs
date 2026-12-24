@@ -116,6 +116,8 @@ impl Query for List {
     fn run(v: &View, i: SettingsIn) -> Result<SettingsOut, Fault> {
         let all = &v.service::<Settings>()?.0;
         let words: Vec<String> = i.words.iter().flat_map(|w| w.split_whitespace()).map(str::to_lowercase).collect();
+        // One and several of something are the same to whoever looks for it.
+        let words: Vec<&str> = words.iter().map(|w| w.strip_suffix('s').unwrap_or(w)).collect();
         let me = Scope::member(&v.actor().member);
         let places = match &i.place {
             Some(p) => vec![(of(p)?, Some(p.clone()))],
@@ -147,7 +149,7 @@ impl Query for List {
                 };
                 let value = now.as_ref().map(|n| n.value.as_str()).unwrap_or_default();
                 let text = format!("{} {} {} {value}", s.name, s.about, s.words).to_lowercase();
-                if words.iter().all(|w| text.contains(w.as_str())) {
+                if words.iter().all(|w| text.contains(w)) {
                     settings.push(Shown {
                         id: s.id.into(),
                         name: s.name.into(),
