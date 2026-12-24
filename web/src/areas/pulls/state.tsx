@@ -125,7 +125,7 @@ export function PullRows(p: { label: string; items: Listed[]; repo?: boolean }) 
             {!isFinished(pull) && <WishMark subject={`pull:${pull.id}`} />}
             {pull.auto && !isFinished(pull) && <Tag tone="active">{t("Merges when ready")}</Tag>}
             {pull.state === "open" && pull.waits_for && (
-              <span className="pull-waits one-line muted small" dir="auto">
+              <span className="muted small" dir="auto">
                 {plainly(pull.waits_for.text)} {pull.waits_for.more > 0 && plural(pull.waits_for.more, { one: "And {n} more thing.", other: "And {n} more things." })}
               </span>
             )}
