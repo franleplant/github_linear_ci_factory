@@ -140,7 +140,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     let servers = [Engine::new(registry(), store.clone()), Engine::new(registry(), store)];
     let trusts_members = rng.one_in(2);
     let setup = move |tx: &mut Tx| {
-        tx.put(&Organization { name: "O".into(), trusts_members })?;
+        tx.put(&Organization { id: "o".into(), name: "O".into(), trusts_members })?;
         tx.put(&Place { scope: place(), name: "Open".into(), visibility: Visibility::Public })?;
         for (id, role) in
             [("owner", Role::Owner), ("writer", Role::Member), ("reader", Role::Member), ("guest", Role::Guest)]

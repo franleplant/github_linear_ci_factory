@@ -139,6 +139,10 @@ pub fn makers(v: &View, member: &str) -> Result<BTreeSet<String>, Fault> {
 /// What holds for a whole organization. There is one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Organization {
+    /// No other organization ever has it, also not one that takes over the address later. Empty for
+    /// one from before there were ids, until something needs it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub name: String,
     /// Content by any member counts as trusted, and not only by those who can write where it is
     /// (ACC-14).

@@ -4012,6 +4012,7 @@ dependencies = [
  "rcgen",
  "ring",
  "roxmltree",
+ "rsa",
  "rules",
  "russh",
  "serde",

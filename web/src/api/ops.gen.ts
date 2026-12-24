@@ -1615,6 +1615,8 @@ export type DeployPolicy = {
 };
 /** Somewhere that software runs, such as production. */
 export type DeployTarget = {
+  /** No other target ever has it, also not one of the same name later. Empty for one from before there were ids, until something needs it. */
+  id?: string;
   place: Scope;
   name: string;
   /** Where it can be seen. */
@@ -3113,6 +3115,8 @@ export type MachineWork = {
   cases?: (FailedCase)[];
   /** The names of secrets to ask for with `machines.secrets`, and to set in the environment. */
   secrets: (string)[];
+  /** Proofs of who it is, which `machines.secrets` gives too: the environment variable that says where each is, and the service it is for. */
+  prove?: Record<string, string>;
   /** The only network addresses it may reach. */
   reach: (string)[];
   /** The contents to work on. */
@@ -6506,6 +6510,8 @@ export type WorkflowPermissions = {
   when_untrusted?: (string)[];
   /** Secrets that its steps can name. */
   secrets?: (string)[];
+  /** Services to which its steps can prove which workflow they are, such as `sts.amazonaws.com`, so that no key for them has to be kept as a secret. */
+  prove?: (string)[];
   /** Targets that it can deploy to, such as `production`. */
   deploy?: (string)[];
 };
@@ -6518,6 +6524,15 @@ export type WorkflowProblem = {
   /** The field it is about, such as `needs`. */
   field: string;
   message: string;
+};
+/** Something that a run of the workflow can be for. */
+export type WorkflowProofCase = {
+  /** What stands in a proof as `for`: `target`, `branch`, `pull_request`, `merge_queue`, `schedule`, `by_hand`, `request`, `event`, or `test`. */
+  for: string;
+  /** The name of the target or branch. */
+  name?: string | null;
+  /** To be compared in full. Absent for a branch that does not exist, and for one that is older than proofs until the next commit comes to it. */
+  subject?: string | null;
 };
 export type WorkflowProposalPart = {
   step: string;
@@ -6569,6 +6584,8 @@ export type WorkflowStep = {
   env?: Record<string, string>;
   /** Secrets given to this step only, as environment variables of the same name. */
   secrets?: (string)[];
+  /** Proofs of which workflow it is, each for one service. The environment variable of this name says in which file the step finds it, for example `AWS_WEB_IDENTITY_TOKEN_FILE = "sts.amazonaws.com"`. It lasts 10 minutes, and the file is kept fresh while the step runs. */
+  prove?: Record<string, string>;
   /** The name of the environment it runs in. What the step itself says wins. */
   environment?: string | null;
   /** The image it runs in. */
@@ -6785,6 +6802,8 @@ export interface Ops {
   /** Trust what any member writes, even where they cannot write to the repository or team. */
   trusts_members?: boolean | null;
 }; output: {
+  /** No other organization ever has it, also not one that takes over the address later. Empty for one from before there were ids, until something needs it. */
+  id?: string;
   name: string;
   /** Content by any member counts as trusted, and not only by those who can write where it is (ACC-14). */
   trusts_members?: boolean;
@@ -6933,6 +6952,8 @@ export interface Ops {
 } };
   /** The organization's name and settings. */
   "access.organization": { input: Record<string, never>; output: {
+  /** No other organization ever has it, also not one that takes over the address later. Empty for one from before there were ids, until something needs it. */
+  id?: string;
   name: string;
   /** Content by any member counts as trusted, and not only by those who can write where it is (ACC-14). */
   trusts_members?: boolean;
@@ -12352,14 +12373,18 @@ export interface Ops {
   /** How many parts there are now. */
   parts: number;
 } };
-  /** For the runner program: the values of the secrets of a step it holds. They are never kept in an answer to a command. */
+  /** For the runner program: the values of the secrets of a step it holds, and proofs of who it is. They are never kept in an answer to a command. */
   "machines.secrets": { input: {
   machine: string;
   /** The key its hash was given for. */
   key: string;
   attempt: StepAttempt;
+  /** Only new proofs, for a step that is under way and was given the rest before. */
+  renew?: boolean;
 }; output: {
   values: Record<string, string>;
+  /** Proofs of who the step is, by the environment variable that says in which file it finds each. Ask again every few minutes, because each lasts 10. */
+  proofs?: Record<string, string>;
 } };
   /** For the runner program: takes the next step, held for a minute at a time. */
   "machines.take": { input: {
@@ -15658,6 +15683,8 @@ export interface Ops {
   place: Scope;
   name: string;
 }; output: {
+  /** No other target ever has it, also not one of the same name later. Empty for one from before there were ids, until something needs it. */
+  id?: string;
   place: Scope;
   name: string;
   /** Where it can be seen. */
@@ -15679,6 +15706,8 @@ export interface Ops {
   url?: string | null;
   policy?: DeployPolicy;
 }; output: {
+  /** No other target ever has it, also not one of the same name later. Empty for one from before there were ids, until something needs it. */
+  id?: string;
   place: Scope;
   name: string;
   /** Where it can be seen. */
@@ -17831,6 +17860,20 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** What to enter at another service, such as a cloud, so that it lets a workflow in without a stored key: who vouches for it, and by which exact subject the service recognises it in each case. Let in only the cases that need it. */
+  "workflows.proofs": { input: {
+  workflow: string;
+  /** A branch of its repository to name in the answer. The default branch, if left out. */
+  branch?: string | null;
+}; output: {
+  /** The address of the issuer, called provider by some. The service has to reach it. Absent where this Plumbline cannot vouch for anything. */
+  issuer?: string | null;
+  /** For how many minutes each proof can be used. */
+  minutes: number;
+  /** The services that the workflow names. Each checks that a proof is for it, as its audience. */
+  services: (string)[];
+  cases: (WorkflowProofCase)[];
+} };
   /** Looks at the files of a repository and proposes a workflow that tests it. Nothing is saved: to accept it, save the text with `on` set. */
   "workflows.propose": { input: {
   repo: string;
@@ -18648,7 +18691,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "machines.remove": { title: "Detach machine", about: "Detaches a machine. What it was doing is given to another.", query: false, destructive: true, needs: ["machine"], fields: {"machine":"text"} },
   "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json","reaches":"text"} },
   "machines.say": { title: "Write to the log", about: "For the runner program: adds to the log of a step it holds, in whole lines.", query: false, destructive: false, needs: ["machine","key","attempt","part","text"], fields: {"machine":"text","key":"text","attempt":"json","part":"json","text":"text"} },
-  "machines.secrets": { title: "Secrets for a step", about: "For the runner program: the values of the secrets of a step it holds. They are never kept in an answer to a command.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
+  "machines.secrets": { title: "Secrets for a step", about: "For the runner program: the values of the secrets of a step it holds, and proofs of who it is. They are never kept in an answer to a command.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json","renew":"flag"} },
   "machines.take": { title: "Take work", about: "For the runner program: takes the next step, held for a minute at a time.", query: false, destructive: false, needs: ["machine","key"], fields: {"machine":"text","key":"text","doing":"json","token_hash":"text"} },
   "machines.waiting": { title: "Is there work", about: "For the runner program: whether there is work this machine could take.", query: true, destructive: false, needs: ["machine","key"], fields: {"machine":"text","key":"text"} },
   "memory.accept": { title: "Accept fact", about: "Says that a fact that came from outside can be relied on. Until a person does this, trusted runs do not get it.", query: false, destructive: false, needs: ["fact"], fields: {"fact":"text"} },
@@ -18878,6 +18921,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "workflows.past": { title: "Past events for a test", about: "What happened lately that a workflow listens for, newest first, to test it with.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text","text":"text"} },
   "workflows.pause": { title: "Pause workflow", about: "Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text"} },
   "workflows.problems": { title: "What fails now", about: "Steps of workflows that failed when they last ran, each with since when and in how many runs. Whoever is accountable for a workflow is told once when a problem begins, and not again for each run.", query: true, destructive: false, needs: [], fields: {"workflow":"text","place":"text","after":"text"} },
+  "workflows.proofs": { title: "What it can prove", about: "What to enter at another service, such as a cloud, so that it lets a workflow in without a stored key: who vouches for it, and by which exact subject the service recognises it in each case. Let in only the cases that need it.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text","branch":"text"} },
   "workflows.propose": { title: "Propose checks", about: "Looks at the files of a repository and proposes a workflow that tests it. Nothing is saved: to accept it, save the text with `on` set.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "workflows.publishing": { title: "Allowed publishing", about: "The workflows that may put what they read in a place where people can see it who cannot read that place.", query: true, destructive: false, needs: ["from"], fields: {"from":"text"} },
   "workflows.receive": { title: "Receive a web request", about: "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.", query: false, destructive: false, needs: ["workflow","name","body","signature"], fields: {"workflow":"text","name":"text","body":"text","signature":"text"} },
@@ -19024,6 +19068,7 @@ export const events: Record<string, string> = {
   "project.created": "A project was created.",
   "project.ended": "A project was done or cancelled.",
   "project.update_posted": "Someone said how a project is going.",
+  "proof.given": "A step of a run was given a proof of who it is, for one service. It is renewed while the step runs.",
   "proposal.asked": "Someone asked for a goal to be broken into tickets. A workflow can start an agent on this.",
   "proposal.created": "The tickets of a proposal were created.",
   "proposal.dropped": "A proposal for tickets was dropped.",

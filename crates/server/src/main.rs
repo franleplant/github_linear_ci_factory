@@ -137,6 +137,7 @@ fn engine(
     let keys = secret_keys(files.as_ref())?;
     let mut front = Front::new(url, &keys)?;
     front.prints_mail = matches!(*post, Post::Print);
+    let proofs = server::proofs::Keys::new(&keys, url).service();
     let vault = Vault::new(keys).ok_or("There is no key for secrets.")?;
     let minds = Minds(Arc::new(Providers::new(reach_inside())));
     let outside = Outside(Arc::new(Internet::new(reach_inside())));
@@ -153,6 +154,7 @@ fn engine(
         .with(index)
         .with(front)
         .with(vault)
+        .with(proofs)
         .with(outside)
         .with(minds)
         .with(doors)
