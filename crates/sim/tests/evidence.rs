@@ -435,7 +435,7 @@ fn an_agent_asked_for_evidence_starts_to_work() {
     let (boss, ben, repo) = (l.boss.clone(), l.ben.clone(), l.repo.clone());
     l.engine = engine(&l.store, &l.files)
         .with(workflows::vault::Vault::new(vec![[7; 32]]).unwrap())
-        .with(agents::talk::Minds(Arc::new(sim::script::Script::default())));
+        .with(agents::talk::Minds::new(Arc::new(sim::script::Script::default())));
     let c = claim(&mut l, &ben, "A cap never lets more than 100 through");
     let text =
         format!("name = 'Prover'\ninstructions = 'Help.'\ntools = ['evidence.*']\nmay = {{ write = ['repo:{repo}'] }}");

@@ -100,7 +100,7 @@ impl Org {
         let engine = app::engine(Arc::new(MemStore::default()), files.clone())
             .with(Vault::new(vec![[7; 32]]).unwrap())
             .with(Outside(Arc::new(Unplugged)))
-            .with(Minds(Arc::new(Model)));
+            .with(Minds::new(Arc::new(Model)));
         let w = world::found(&engine, "r");
         let owner = Actor { in_person: true, ..Actor::member(&w.owner, "web") };
         let ask = |op: &str, input: Value| {
@@ -178,7 +178,7 @@ impl Org {
         learn("workflows.turn_on", json!({ "workflow": w }));
         learn("workflows.start", json!({ "workflow": w }));
         let model = json!({ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
-        let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "hush0-key", "models": [model] });
+        let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "hush0-key", "models": [model], "uses": ["agents", "drafts", "answers", "suggestions", "retellings", "descriptions"] });
         learn("providers.connect", input);
         let agent = learn("agents.save", json!({ "text": HELPER }));
         let text = "name = 'Look'\non = [{ by_hand = true }]\nmay = { write = ['team:core'] }\n[[steps]]\nid = 'look'\n[steps.agent]\nagent = 'Helper'\ntask = 'hush0'\n";

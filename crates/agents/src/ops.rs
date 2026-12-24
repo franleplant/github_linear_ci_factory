@@ -1,6 +1,7 @@
 //! Making agents, and looking at them (FAC-1).
 
 use crate::definition::{self, Definition, Problem, millionths};
+use crate::uses::ModelUse;
 use crate::{added, event, operation, providers, work};
 use ::access::model::MemberAdded;
 use kernel::access::names::LevelName;
@@ -77,8 +78,8 @@ pub(crate) fn problems(v: &View, d: &Definition) -> Result<Vec<Problem>, Fault> 
     let mut known = Vec::new();
     for m in [&d.model, &d.fallback].into_iter().flatten() {
         // Without any provider, an agent can be described already.
-        let none = providers::find(v, None)?.is_none();
-        if none || providers::find(v, Some(m))?.is_some() {
+        let none = providers::find(v, ModelUse::Agents, None)?.is_none();
+        if none || providers::find(v, ModelUse::Agents, Some(m))?.is_some() {
             known.push(m.clone());
         }
     }
@@ -410,7 +411,7 @@ impl Query for List {
             });
         }
         items.sort_by(|a, b| a.member.name.cmp(&b.member.name));
-        Ok(ListOut { items, can_think: providers::find(v, None)?.is_some() })
+        Ok(ListOut { items, can_think: providers::find(v, ModelUse::Agents, None)?.is_some() })
     }
 }
 

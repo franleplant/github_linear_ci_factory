@@ -220,6 +220,21 @@ pub fn settings() -> Settings {
         ),
         s(
             Of::Organization,
+            "model-uses",
+            "What models are used for",
+            "Which parts of Plumbline may send content to a model.",
+            "provider ai llm privacy drafts answers suggestions retellings descriptions train",
+            &["providers.set_use"],
+            |v, _| {
+                let on = agents::uses::chosen(v)?;
+                let usual = on.iter().eq([&agents::uses::ModelUse::Agents]);
+                let value = if usual { "Agents only".into() } else { count(on.len(), "part", "parts", "Nothing") };
+                Ok(Some(Now::own(!usual, value)))
+            },
+            |_| "/agents/models".into(),
+        ),
+        s(
+            Of::Organization,
             "connections",
             "Connected services",
             "Outside services whose tools agents and workflows can use.",

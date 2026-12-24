@@ -141,6 +141,7 @@ export const said: Record<string, string | null> = {
   "provider.connected": t("{who} connected it, or changed how"),
   "provider.disconnected": t("{who} disconnected it"),
   "provider.tried": null,
+  "provider.uses_changed": t("{who} changed what may send content to a model"),
   "queue.added": null,
   "queue.cases_let_go": t("{who} accepted that some tests cannot be tried again"),
   "queue.agents_let_pause": t("{who} let agents pause it again"),

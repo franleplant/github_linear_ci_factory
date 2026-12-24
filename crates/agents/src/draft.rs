@@ -9,6 +9,7 @@ use crate::improve::Improves;
 use crate::ops::{self, Agent};
 use crate::providers::{self, Provider};
 use crate::talk::{Answer, Ask, Block, Done, Effort, Failure, Minds, PATIENCE, Raw, Stop, Tool, Trouble, Turn, Use};
+use crate::uses::{self, ModelUse};
 use crate::{event, operation};
 use kernel::*;
 use rules::agents as rule;
@@ -207,12 +208,17 @@ pub(crate) fn begin(tx: &mut Tx, i: BeginIn, improves: Option<Improves>) -> Resu
                 tx.remove(&old)?;
             }
         }
-        let (provider, model) = providers::find(tx, i.model.as_deref())?.ok_or_else(|| match &i.model {
-            Some(m) => Fault::invalid(format!("There is no model called {m} here.")),
-            None => Fault::conflict(
-                "No model is connected yet. Someone who manages the organization can connect one under Agents, Models.",
-            ),
-        })?;
+        let (provider, model) = match providers::find(tx, ModelUse::Drafts, i.model.as_deref())? {
+            Some(found) => found,
+            None => {
+                return Err(match &i.model {
+                    Some(m) if providers::find(tx, ModelUse::Drafts, None)?.is_some() => {
+                        Fault::invalid(format!("There is no model called {m} here."))
+                    }
+                    _ => Fault::conflict(uses::why_none(tx, ModelUse::Drafts)?),
+                });
+            }
+        };
         let mut d = Draft {
             id,
             by,
@@ -322,7 +328,7 @@ fn write(e: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
         let result = if wish.attempts > 1 {
             Err(Failure { trouble: Trouble::Busy, why: "The server that asked it stopped.".into(), may_cost: true })
         } else {
-            minds.0.answer(&ask)
+            minds.answer(&ask)
         };
         e.system(realm, "agents.wrote", now, move |tx| answered(tx, &w, result).map(|()| Value::Null))?;
     }
@@ -330,13 +336,7 @@ fn write(e: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     Ok(true)
 }
 fn compose(v: &View, d: &Draft, most: u64) -> Result<Ask, Fault> {
-    let to = match v.get::<Provider>(&d.provider)? {
-        Some(p) => providers::connection(v, &p)?,
-        // Disconnected a moment ago. Without a key the provider refuses, and the draft says so.
-        None => {
-            crate::talk::Connection { kind: crate::talk::Kind::Compatible, address: String::new(), key: String::new() }
-        }
-    };
+    let to = providers::way(v, ModelUse::Drafts, &d.provider)?;
     let (model, sees) = (d.model.name.clone(), d.model.sees);
     Ok(Ask {
         to,

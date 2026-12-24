@@ -1444,7 +1444,7 @@ It answers:
 | `reading` | yes or no | The code changed, and this is from before. |
 | `parts` | list of {path, package, files, does, uses, used_by, claims, changes, changed_at, looked, unseen} | Those that people should look at first, then by folder. |
 | `whole` | {supported, failing, open} | What should always hold for the whole repository, and not for one part. |
-| `has_model` | yes or no | A model can describe parts, because the organization has connected one. |
+| `has_model` | yes or no | A model can describe parts, because the organization has connected one and lets it. |
 | `writing` | number | How many parts a model is describing now. |
 | `problem` | text | Optional. Why a model could not describe some of them when it was last asked. |
 
