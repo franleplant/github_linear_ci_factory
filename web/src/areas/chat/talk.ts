@@ -2,10 +2,11 @@
 // `outbox.ts`, which are tested without a browser.
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Refused, call, org, useGathered, useRead } from "../../api/client";
+import { Refused, call, org, useGathered, useRead, useStart } from "../../api/client";
 import type { About, MessageShown } from "../../api/ops.gen";
+import { toast, useNames } from "../../ui";
 import { type Leaving, Outbox } from "./outbox";
-import { Stream } from "./stream";
+import { Stream, reacted } from "./stream";
 
 /** How many messages a block has. The same as in `crates/chat`. */
 const BLOCK = 50;
@@ -66,6 +67,28 @@ export function useTalk(conversation: string) {
     }
   };
   return { read, earlier, busy };
+}
+
+/** Reacts to a message, or takes it back. It shows at once, and goes away again if it is refused. */
+export function useReact() {
+  const client = useQueryClient();
+  const start = useStart();
+  const me = useMe();
+  const names = useNames();
+  return async (message: string, emoji: string, on: boolean): Promise<void> => {
+    const queryKey = ["chat.read"];
+    // What is on its way does not know of this yet.
+    await client.cancelQueries({ queryKey });
+    const show = (m: MessageShown) => (m.id === message ? reacted(m, emoji, on, names(me ?? "")) : m);
+    client.setQueriesData<Talk>({ queryKey }, (now) => now && { ...now, root: now.root && show(now.root), messages: now.messages.map(show) });
+    try {
+      await start("chat.react", { message, emoji, on });
+    } catch (e) {
+      if (e instanceof Refused) toast({ text: e.message, problem: true });
+    } finally {
+      void client.invalidateQueries({ queryKey });
+    }
+  };
 }
 
 /** Which block a message is in, and whether it is near enough to the end to load all from there. */

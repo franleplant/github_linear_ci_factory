@@ -12,6 +12,7 @@ use crate::Clock;
 use crate::http::work;
 use crate::live::{Follower, Live, next};
 use axum::response::sse::Event;
+use kernel::engine::Written;
 use kernel::log::sha256_hex;
 use kernel::watch::{Lately, Watched};
 use kernel::{Actor, Engine, Fault};
@@ -50,6 +51,8 @@ struct Question {
     /// The hash of the answer the page has.
     has: String,
     again: Again,
+    /// Whoever looks at the page did something themselves, and waits to see it.
+    hurry: bool,
     last: Instant,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -75,6 +78,13 @@ struct Room {
     /// because everything takes long at a moment when much else is asked.
     takes: BTreeMap<String, Duration>,
     next: u64,
+    /// The position of the log at that version.
+    seq: u64,
+    /// The pages whose reader did something since it was last looked at what is due, and up to
+    /// which position of the log.
+    acted: BTreeMap<String, u64>,
+    /// Those of them that have not been told yet that they show all of it.
+    wait: BTreeMap<String, u64>,
     /// Rung when a question is due although nothing was committed.
     due: Arc<Notify>,
 }
@@ -90,15 +100,32 @@ impl Room {
         let known = self.takes.entry(op.to_owned()).or_insert(time);
         *known = (*known * 7 + time) / 8;
     }
+    /// Tells pages whose reader did something when nothing they show is from before that. It says
+    /// for which questions, because an answer to another one can still be on its way.
+    fn all_shown(&mut self) {
+        let (seq, pages, questions) = (self.seq, &self.pages, &self.questions);
+        self.wait.retain(|name, did| {
+            let Some(page) = pages.get(name) else { return false };
+            let theirs = || questions.values().filter(|q| q.name == *name);
+            if seq < *did || theirs().any(|q| q.again != Again::No) {
+                return true;
+            }
+            let numbers: Vec<u32> = theirs().map(|q| q.number).collect();
+            let said = Event::default().event("upto").data(json!({ "seq": seq, "numbers": numbers }).to_string());
+            // Without it, the page only believes that it is behind, and asks again before it saves.
+            let _ = page.to.try_send(Ok(said));
+            false
+        });
+    }
     /// Which to work out now, of those that wait. Nothing if its page is gone or shows something else.
     fn next_waiting(&mut self) -> Option<(u64, Actor, String, Value)> {
         let until = |q: &Question| match q.again {
             Again::Waiting(since) => Some(since + self.takes.get(&q.op).copied().unwrap_or_default() * WEIGHT),
             _ => None,
         };
-        let id = self.questions.iter().filter_map(|(id, q)| Some((until(q)?, *id))).min()?.1;
+        let id = self.questions.iter().filter_map(|(id, q)| Some((!q.hurry, until(q)?, *id))).min()?.2;
         let q = self.questions.get_mut(&id)?;
-        (q.again, q.last) = (Again::Going, Instant::now());
+        (q.again, q.last, q.hurry) = (Again::Going, Instant::now(), false);
         let actor = q.page.actor.lock().unwrap_or_else(PoisonError::into_inner).clone();
         Some((id, actor, q.op.clone(), q.input.clone()))
     }
@@ -207,6 +234,7 @@ impl Pages {
                 input: input.clone(),
                 has: sha256_hex(a.output.to_string().as_bytes()),
                 again,
+                hurry: false,
                 last: Instant::now(),
             };
             room.took(op, took);
@@ -221,11 +249,32 @@ impl Pages {
         Some(Ok(json!({ "seq": a.seq, "output": a.output, "events": [], "repeated": false, "current": kept })))
     }
 
+    /// Whoever looks at this page did something, up to position `seq` of the log. What that changed
+    /// is sent to it before anything else and without a pause. It hears `acted` in any case, so that
+    /// it notices a connection that went silent. False if the page is not here, and has to ask.
+    pub fn acted(&self, realm: &str, who: &Actor, page: &str, seq: u64) -> bool {
+        let mut rooms = self.rooms();
+        let Some(room) = rooms.get_mut(realm) else { return false };
+        let Some(follower) = room.pages.get(page) else { return false };
+        let same = {
+            let actor = follower.actor.lock().unwrap_or_else(PoisonError::into_inner);
+            *actor == Actor { in_person: actor.in_person, ..who.clone() }
+        };
+        let heard = Event::default().event("acted").data(seq.to_string());
+        if !same || follower.to.try_send(Ok(heard)).is_err() {
+            return false;
+        }
+        room.acted.insert(page.to_owned(), seq);
+        room.due.notify_one();
+        true
+    }
+
     async fn keep(self: Arc<Self>, live: Arc<Live>, realm: String) {
         let mut news = live.news(&realm);
         let due = Arc::clone(&self.rooms().entry(realm.clone()).or_default().due);
         loop {
-            let since = {
+            // Taken before looking at what was written, which then has all that they did.
+            let (since, acted) = {
                 let mut rooms = self.rooms();
                 let Some(room) = rooms.get_mut(&realm) else { return };
                 room.pages.retain(|_, f| !f.to.is_closed());
@@ -236,15 +285,15 @@ impl Pages {
                 let left: Vec<u64> =
                     room.questions.iter().filter(|(_, q)| q.page.to.is_closed()).map(|(id, _)| *id).collect();
                 left.into_iter().for_each(|id| room.forget(id));
-                room.at
+                (room.at, std::mem::take(&mut room.acted))
             };
             if let Some(since) = since {
                 let (engine, org) = (Arc::clone(&self.engine), realm.clone());
                 if let Ok(w) = work(move || engine.written(&org, since)).await {
-                    self.note(&realm, since, w.version, w.keys);
+                    self.note(&realm, since, w);
                 }
             }
-            let later = self.start(&realm);
+            let later = self.start(&realm, acted);
             tokio::select! {
                 () = next(&mut news) => {}
                 () = due.notified() => {}
@@ -252,11 +301,11 @@ impl Pages {
             }
         }
     }
-    /// Marks what has to be worked out again. `written` is nothing if nobody knows any more.
-    fn note(&self, realm: &str, since: u64, version: u64, written: Option<Vec<Vec<u8>>>) {
+    /// Marks what has to be worked out again.
+    fn note(&self, realm: &str, since: u64, written: Written) {
         let mut rooms = self.rooms();
         let Some(room) = rooms.get_mut(realm) else { return };
-        let touched = match &written {
+        let touched = match &written.keys {
             Some(keys) => room.watched.touched(keys),
             None => room.watched.all().collect(),
         };
@@ -267,25 +316,31 @@ impl Pages {
             }
         }
         // The storage can be another machine now, which was behind.
-        room.at = Some(version);
-        room.lately.add(since, version, written);
+        (room.at, room.seq) = (Some(written.version), written.seq);
+        room.lately.add(since, written.version, written.keys);
     }
     /// Begins to work out what is due, and says when to look for the next.
-    fn start(self: &Arc<Self>, realm: &str) -> Option<Instant> {
+    fn start(self: &Arc<Self>, realm: &str, acted: BTreeMap<String, u64>) -> Option<Instant> {
         let mut rooms = self.rooms();
         let room = rooms.get_mut(realm)?;
         let now = Instant::now();
         let mut later: Option<Instant> = None;
+        // One that is being worked out now may turn out to be from before what they did.
+        for q in room.questions.values_mut().filter(|q| q.again != Again::No && acted.contains_key(&q.name)) {
+            q.hurry = true;
+        }
         for q in room.questions.values_mut().filter(|q| q.again == Again::Due) {
             let takes = room.takes.get(&q.op).copied().unwrap_or_default();
             let at = q.last + PAUSE.max((takes * REST).min(LONGEST_REST));
-            if at > now {
+            if at > now && !q.hurry {
                 later = Some(later.map_or(at, |l| l.min(at)));
                 continue;
             }
             q.again = Again::Waiting(now);
             tokio::spawn(Arc::clone(self).work_out(realm.to_owned()));
         }
+        room.wait.extend(acted);
+        room.all_shown();
         later
     }
     /// Works out one that waits. There is one of these for each, but which it takes is only decided
@@ -314,7 +369,7 @@ impl Pages {
         let (event, keep) = match answer {
             // It stays due, and there is no hurry.
             Err(Fault::Store(_)) => {
-                (q.again, q.last) = (Again::Due, Instant::now());
+                (q.again, q.last, q.hurry) = (Again::Due, Instant::now(), false);
                 room.due.notify_one();
                 return;
             }
@@ -330,7 +385,7 @@ impl Pages {
                     q.again = Again::Due;
                     room.due.notify_one();
                 } else {
-                    q.again = Again::No;
+                    (q.again, q.hurry) = (Again::No, false);
                     room.watched.put(id, a.from);
                 }
                 (news, true)
@@ -345,6 +400,7 @@ impl Pages {
             // From now on the page asks for this one itself.
             room.forget(id);
         }
+        room.all_shown();
     }
 }
 
@@ -362,6 +418,7 @@ mod tests {
             input: Value::Null,
             has: String::new(),
             again: Again::Waiting(since),
+            hurry: false,
             last: since,
         }
     }
@@ -392,6 +449,10 @@ mod tests {
         assert!((56..=57).contains(&order.iter().position(|id| *id == 0).unwrap()), "{order:?}");
         assert_eq!(order.len(), 71);
         assert!(room.questions.values().all(|q| q.again == Again::Going));
+        // What someone did themselves goes before everything else.
+        room.questions.insert(0, question(&page, 0, "short", start));
+        room.questions.insert(1, Question { hurry: true, ..question(&page, 1, "long", start + LONGEST_REST) });
+        assert_eq!(room.next_waiting().unwrap().0, 1);
     }
 
     /// One slow moment does not make an operation a slow one.
