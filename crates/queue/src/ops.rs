@@ -3,7 +3,7 @@
 use crate::build::{self, keeps_out};
 use crate::line::{self, Working, entry, look_soon, new_entry, note, removal};
 use crate::model::*;
-use crate::others::others;
+use crate::others::{Gives, others};
 use code::Repo;
 use code::gate;
 use code::model::{HEADS, Ref};
@@ -151,8 +151,18 @@ fn reasons(v: &View, w: &Working) -> Result<Vec<String>, Fault> {
                 let left = g.checks.iter().filter(|c| c.verdict(retries) == Verdict::Testing).count();
                 let again = g.checks.iter().any(|c| c.verdict(retries) == Verdict::Testing && !c.tries.is_empty());
                 let done = g.checks.len() - left;
+                let mut nobody = Vec::new();
+                for c in &g.checks {
+                    if unattended(v, g, c, retries)?.is_some() {
+                        nobody.push(c.name.clone());
+                    }
+                }
                 let again = if again { " A check that failed is being tried again." } else { "" };
-                format!("Being tested on top of {on}. {done} of {} checks passed so far.{again}", g.checks.len())
+                if nobody.is_empty() {
+                    format!("Being tested on top of {on}. {done} of {} checks passed so far.{again}", g.checks.len())
+                } else {
+                    format!("Nothing runs {}, so it cannot pass.", line::listed(&nobody))
+                }
             }
             Verdict::Passed if paused => "It passed. The queue is paused, so nothing merges.".into(),
             Verdict::Passed if l.is_frozen(v.now()) => "It passed. It merges when the freeze ends.".into(),
@@ -340,6 +350,20 @@ pub struct CheckShown {
     pub unreliable: bool,
     /// How many times it failed on exactly these contents in earlier tests.
     pub failed_before: u32,
+    /// Why nothing will say how it went, if no workflow gives this check here. The
+    /// entry leaves when the time for its test is over.
+    pub missing: Option<Gives>,
+}
+/// Why nobody is testing this, if that is so. What another service reports says so only once it does.
+fn unattended(v: &View, t: &Test, c: &Check, retries: u32) -> Result<Option<Gives>, Fault> {
+    let waits = t.begun && t.ended.is_none() && c.verdict(retries) == Verdict::Testing;
+    if !waits || !c.tries.is_empty() || code::checks::unlabelled(&c.name).is_some() {
+        return Ok(None);
+    }
+    let gives = v.as_system("only whether a workflow gives it, and not which", |v| {
+        (others(v)?.gives)(v, &t.repo, &t.commit.to_string(), &c.name)
+    })?;
+    Ok(Some(gives).filter(|g| *g != Gives::Ready))
 }
 fn shown(v: &View, t: Test, retries: u32) -> Result<Shown, Fault> {
     let earlier = v.by::<Test>("tree", &(&t.repo, t.tree.to_string()), None, 100)?.items;
@@ -351,16 +375,19 @@ fn shown(v: &View, t: Test, retries: u32) -> Result<Shown, Fault> {
         let known = c.tries.iter().take(c.carried as usize).filter(|t| !t.passed).count();
         failures.saturating_sub(known) as u32
     };
-    let checks = t.checks.iter().map(|c| CheckShown {
-        name: c.name.clone(),
-        verdict: c.verdict(retries),
-        unreliable: c.is_unreliable(),
-        failed_before: failed(c),
-    });
-    let checks = checks.collect();
     let runs = v.as_system("runs are named here, and shown only to those who can see them", |v| {
         (others(v)?.runs)(v, &t.repo, &t.commit.to_string())
     })?;
+    let mut checks = Vec::new();
+    for c in &t.checks {
+        checks.push(CheckShown {
+            name: c.name.clone(),
+            verdict: c.verdict(retries),
+            unreliable: c.is_unreliable(),
+            failed_before: failed(c),
+            missing: unattended(v, &t, c, retries)?,
+        });
+    }
     let mut seen = Vec::new();
     for r in runs {
         if v.place_of(&format!("run:{r}"))?.is_some() {

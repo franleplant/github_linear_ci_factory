@@ -1,6 +1,7 @@
 // How entries, tests and checks look wherever they appear.
 import type { Ops, QueueCheckShown, QueueEntryState, QueuePriority, QueueRemovalCause, QueueRow, QueueTestShown, QueueVerdict } from "../../api/ops.gen";
-import { list, number, plural, t } from "../../text";
+import { Link } from "react-router";
+import { fullTime, list, number, plural, rich, t } from "../../text";
 import { type Mark, Reference, StatusMark, Tag, Time, type Tone, useNow } from "../../ui";
 
 export type QueueNow = Ops["queue.get"]["output"];
@@ -66,16 +67,46 @@ export function VerdictMark(p: { verdict: QueueVerdict }) {
   );
 }
 
+/** Nobody will say how this check went. Someone has to change a workflow or the rule. */
+export function Missing(p: { check: QueueCheckShown; test: QueueTestShown }) {
+  const { name, missing } = p.check;
+  const { repo, until } = p.test.test;
+  const check = <bdi key="c" className="mono">{name}</bdi>;
+  return (
+    <div className="notice boxed" role="status">
+      <p>
+        {missing === "off"
+          ? rich("Nothing runs {check}. The workflow that has it is not turned on.", { check })
+          : missing === "not_for_queue"
+            ? rich("Nothing runs {check} here. The workflow that has it does not start on queue.testing, so not for the queue.", { check })
+            : rich("Nothing runs {check}. No workflow here has a step with this check.", { check })}{" "}
+        {t("What waits for it leaves the queue {time}. Queue it again once this is settled.", { time: fullTime(until) })}
+      </p>
+      <span className="actions">
+        <Link className="button" to={`/workflows/all?in=${encodeURIComponent(`repo:${repo}`)}`}>
+          {t("Workflows")}
+        </Link>
+        <Link className="button" to={`/code/${repo}/rules`}>
+          {t("The branch's rules")}
+        </Link>
+      </span>
+    </div>
+  );
+}
+
+const stuck = { mark: "dashed" as Mark, tone: "wait" as Tone, name: t("Nothing runs it") };
 function OneCheck(p: { check: QueueCheckShown; test: QueueTestShown; tries?: boolean }) {
   const { name, verdict, unreliable, failed_before } = p.check;
   const full = p.test.test.checks.find((c) => c.name === name);
-  const { mark, tone, name: word } = verdicts[verdict];
+  const { mark, tone, name: word } = p.check.missing ? stuck : verdicts[verdict];
   const tries = full?.tries ?? [];
   return (
     <li>
       <StatusMark mark={mark} {...(tone ? { tone } : {})}>
         <bdi className="mono">{name}</bdi> <span className="unseen">{word}</span>
       </StatusMark>
+      {p.check.missing && <Tag tone="wait">{t("Nothing runs it")}</Tag>}
+      {p.tries && p.check.missing && <Missing check={p.check} test={p.test} />}
       {unreliable && <Tag tone="wait">{t("Unreliable: failed, then passed")}</Tag>}
       {!unreliable && verdict === "testing" && tries.some((x) => !x.passed) && <Tag tone="wait">{t("Failed, being tried again")}</Tag>}
       {p.tries && verdict === "testing" && full?.awaits && <Tag tone="wait">{t("Passed, and a test that failed before is still being tried")}</Tag>}
