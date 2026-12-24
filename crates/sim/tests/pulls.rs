@@ -570,14 +570,19 @@ fn what_the_author_assumed_is_confirmed_or_corrected_and_the_ticket_says_so() {
     // What it leaves open is not told to who cannot see the ticket.
     assert_eq!(o.ok(&guest, "pulls.get", json!({ "pull": p }))["unaddressed"], json!([]));
 
-    o.ok(&o.boss, settle, json!({ "pull": p, "n": pesos }));
+    o.at(20, &o.boss, settle, json!({ "pull": p, "n": pesos })).unwrap();
     assert!(asks()["description"].as_str().unwrap().ends_with("## Settled along the way\n\n- Prices are in pesos"));
+    // Confirming it is no new request, so nobody is told that what was asked for changed.
+    let astray = || o.ok(&o.boss, "wish.astray", json!({})).to_string().contains("\"changed\"");
+    assert!(!astray());
     let d = o.ok(&o.boss, settle, json!({ "pull": p, "about": criterion }));
     assert_eq!(d["unaddressed"], json!([]));
     assert_eq!(o.needs(p), Vec::<String>::new());
 
-    let d = o.ok(&o.boss, settle, json!({ "pull": p, "n": whole, "correction": "Cakes are sold by the slice" }));
+    let slices = json!({ "pull": p, "n": whole, "correction": "Cakes are sold by the slice" });
+    let d = o.at(30, &o.boss, settle, slices).unwrap();
     assert_eq!(texts(), ["Cakes have a price", "Cakes are sold by the slice"]);
+    assert!(astray(), "a correction asks for something else");
     assert_eq!((o.needs(p), &d["needed"][0]["waits"]), (vec!["corrected".into()], &json!("author")));
     assert_eq!((&d["unaddressed"], &o.get(p)["pull"]["needs_work"]), (&json!([]), &json!(true)));
     assert!(o.merge(&o.boss, p, head).is_err());

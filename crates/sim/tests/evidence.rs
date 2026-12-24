@@ -1215,14 +1215,20 @@ fn a_change_without_support_is_never_simply_ready() {
         assert_eq!(waits, first, "a list says what comes first on the page");
         (one["verdict"].as_str().unwrap().to_owned(), one["stands"]["good"].as_bool().unwrap(), waits)
     };
-    let but = |why: &str| (format!("No rule holds it back, but its evidence is not complete. {why}."), false, Value::Null);
+    let but =
+        |why: &str| (format!("No rule holds it back, but its evidence is not complete. {why}."), false, Value::Null);
     assert_eq!(look(&mut l), but("No claims"));
     let c = claim(&mut l, &ada, "A cap never lets more than 100 through");
     assert_eq!(look(&mut l), but("Its claim is only asserted"));
     link(&mut l, &ada, &c, CHECK);
     l.ran(&Ran::new(head, Format::Kani, FAIL));
     assert_eq!(look(&mut l), but("Its claim is failing"));
-    let fixed = l.push(&ada, "pr-1", &[head], &[("README.md", "Shop\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF), ("b", "1")]);
+    let fixed = l.push(
+        &ada,
+        "pr-1",
+        &[head],
+        &[("README.md", "Shop\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF), ("b", "1")],
+    );
     l.ran(&Ran::new(fixed, Format::Kani, PASS));
     accept(&mut l, &ben, &c, CHECK).unwrap();
     assert_eq!(look(&mut l), ("Nothing is missing. Its claim is supported.".to_owned(), true, Value::Null));
