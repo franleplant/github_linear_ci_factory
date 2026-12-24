@@ -47,7 +47,10 @@ pub(crate) fn past(v: &View, h: &Happened) -> Value {
 fn read_as(v: &View, e: &Event, who: &Actor, at: u64) -> Value {
     // A workflow for what people do names this, so that it never starts from its own work.
     let is_agent = || v.as_system("what kind of member did it", |v| v.get::<Member>(&who.member)).ok().flatten();
+    // Someone who pushes from a workbench does it themselves.
+    let at_work = || crate::workbenches::at_work(v, who).is_ok_and(|d| d.is_some());
     let by = match who {
+        a if a.run.is_some() && at_work() => "person",
         a if a.run.is_some() => "workflow",
         a if a.route == "system" || a.member.is_empty() => "system",
         _ if is_agent().is_some_and(|m| m.is_agent()) => "agent",
@@ -100,7 +103,8 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let v: &View = tx;
     let event = v.as_system(why, |v| with_subject(v, seen(tx, e)))?;
     // The run that made it happen: its own identity, or the run the event is about.
-    let cause = tx.actor().run.clone().or_else(|| {
+    let me = tx.actor().run.clone().filter(|_| event["by"] != "person");
+    let cause = me.or_else(|| {
         let about_run = e.kind.starts_with("run.") || e.kind.starts_with("step.") || e.kind.starts_with("check.");
         e.data["run"].as_str().filter(|_| about_run).map(str::to_owned)
     });

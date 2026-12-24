@@ -8,8 +8,10 @@ mod common;
 
 use agents::talk::Turn;
 use common::*;
+use kernel::Actor;
 use kernel::log::sha256_hex;
 use serde_json::{Value, json};
+use sim::world;
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -811,6 +813,25 @@ fn a_workbench_goes_on_with_what_was_not_pushed() {
     let log = s.log(&d["run"], 0);
     assert!(log.contains("is not in this log") && !log.contains("euros"), "{log}");
 
+    // It can be taken out, and gone on with somewhere else.
+    let asked = format!("http://{}/unpushed/acme/{}", s.at, d["id"].as_str().unwrap());
+    let copy = s.folder.join("copy");
+    std::fs::create_dir_all(&copy).unwrap();
+    let sh = |script: &str| {
+        let o = Command::new("sh").args(["-ec", script]).current_dir(&copy).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        String::from_utf8(o.stdout).unwrap()
+    };
+    let address = format!("http://x:boss@{}/git/acme/{}", s.at, code["repo"].as_str().unwrap());
+    let there = sh(&format!(
+        "curl -sf --noproxy '*' -H 'authorization: Bearer boss' -o main.bundle {asked}
+        export GIT_CONFIG_NOSYSTEM=1 HOME=$PWD no_proxy='*'; git clone -q {address} shop; cd shop
+        git fetch -q ../main.bundle refs/unpushed; git restore --source FETCH_HEAD --staged --worktree :/
+        git status --short; cat price.txt; git fetch -q ../main.bundle 'refs/heads/*:refs/remotes/workbench/*'
+        git log -1 --format='%s' workbench/fix"
+    ));
+    assert_eq!(there, "A  new\nM  price.txt\n14 euros\nDearer\n");
+
     // Somebody else goes on meanwhile.
     s.push("shop", &[("other.txt", "theirs\n")]);
     let d = open();
@@ -835,9 +856,27 @@ fn a_workbench_goes_on_with_what_was_not_pushed() {
     assert!(!said.contains("Getting ready ended"), "{said}");
     close(&d);
 
-    // Nothing is left to keep, so the branch is as the server has it.
+    // Nothing is left to keep, so the branch is as the server has it. A branch from outside is not
+    // offered here, and its own is pushed like anywhere else.
+    let outside = Actor { run: Some("1".into()), untrusted: true, ..s.boss.clone() };
+    let moves = json!([{ "name": "refs/heads/evil", "from": null, "to": code["commit"] }]);
+    let input = json!({ "repo": code["repo"], "moves": moves });
+    world::ask(&s.engine, "acme", &outside, "code.push", input, None, server::now()).unwrap();
     let d = open();
-    types(&s, &d, &[("cat other.txt; echo \"[$(git status --short)]\"\r", "theirs\r\n[]")]);
+    types(
+        &s,
+        &d,
+        &[
+            ("cat other.txt; echo \"[$(git status --short)]\"\r", "theirs\r\n[]"),
+            ("git fetch -q; echo \"<$(git branch -r)>\"\r", "<  origin/main>"),
+            ("git push origin main:other\r", "can push only to its own branch, main"),
+            ("echo mine > mine.txt; git add .; git commit -qm Mine; git push -q; echo pushed $?\r", "pushed 0"),
+            ("echo $(git status --short --branch)\r", "## main...origin/main\r"),
+        ],
+    );
+    close(&d);
+    let file = s.must("code.file", json!({ "repo": code["repo"], "path": "mine.txt" }));
+    assert!(file.to_string().contains("mine"), "{file}");
 }
 /// Waits until a preview, terminal or workbench is in this state.
 fn reaches(s: &Site, d: &Value, state: &str) -> Value {

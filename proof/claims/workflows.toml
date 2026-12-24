@@ -199,6 +199,42 @@ check = "runs_keep_their_promises_through_failures"
 limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. One schedule, every two minutes. After a time when no server ran, it starts once and not once for each time missed."
 
 [[claim]]
+supports = ["CI-20", "G8", "G14"]
+claim = "Whether a workbench may move a branch or tag is decided so that it moves only its own branch, only for someone who may change the code, and nothing once it worked with something from outside that nobody accepted."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/workbenches.rs"
+check = "a_workbench_moves_only_its_own_branch"
+limits = "The rule alone, for every input. That each push asks it is in the next claims. The rules for the branch come on top."
+
+[[claim]]
+supports = ["CI-20", "G8"]
+claim = "From a workbench its own branch is pushed in the name of whoever opened it, and no other branch or tag. Nothing else that they may do can be done with its key, and it cannot push once they may not."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workbenches.rs"
+check = "a_workbench_pushes_to_its_own_branch_and_to_nothing_else"
+limits = "One example, with chosen operations. That Git works like this inside a container is checked in crates/runner/tests/steps.rs."
+
+[[claim]]
+supports = ["CI-20", "G14"]
+claim = "On a branch with something from outside that nobody accepted, a workbench cannot push. Any other workbench is not offered such a branch."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workbenches.rs"
+check = "a_workbench_with_something_from_outside_cannot_push"
+limits = "One example. Whoever opened a workbench can still fetch such a commit by its identifier, or bring something in from an address that the workbench may reach, and then push."
+
+[[claim]]
+supports = ["CI-20"]
+claim = "What was not pushed from a workbench can be taken out by whoever opened it, and by nobody else."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workbenches.rs"
+check = "a_workbench_is_for_one_person_who_may_change_the_code"
+limits = "One example, with an owner, a reader, an agent and the workbench itself as the others."
+
+[[claim]]
 supports = ["WF-2", "WF-9"]
 claim = "A workflow of the organization or of a team can hear what happens in every place inside it, also in newer ones. It hears nothing of a place that some of its readers cannot read, and its history and past events do not tell of it. A run can read the place its event was in, and change nothing there without saying so."
 level = "tested"
@@ -1587,7 +1623,7 @@ limits = "Five chosen actions of the owner of the organization. The general rule
 
 [[claim]]
 supports = ["CI-20", "CI-2"]
-claim = "In a real container, a workbench has its branch and its dependencies. After closing and opening it again, the branch, commits, tag, stash and changed and new files that were not pushed are back, also when others pushed meanwhile. Settings of the repository cannot make the machine run something while it keeps them."
+claim = "In a real container, a workbench has its branch and its dependencies. After closing and opening it again, the branch, commits, tag, stash and changed and new files that were not pushed are back, also when others pushed meanwhile. They can also be taken out and gone on with in another copy. Its own branch is pushed with git push, and another one is refused. Settings of the repository cannot make the machine run something while it keeps them."
 level = "tested"
 covers = "code"
 file = "crates/runner/tests/steps.rs"

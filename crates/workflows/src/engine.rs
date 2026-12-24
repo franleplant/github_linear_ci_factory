@@ -64,11 +64,11 @@ fn actor_of(w: &Workflow, d: &Definition, run: &Run, held: &Held) -> Actor {
     if let (Some(b), Some(who)) = (&run.behind, &run.asked_by)
         && b.kind == doors::DoorKind::Workbench
     {
-        caps.push(crate::workbenches::caps(&w.place));
+        // Its own limit is among those that hold it.
         return Actor {
             owner: Some(w.owner.clone()),
             helps: held.agents.to_vec(),
-            caps,
+            caps: held.caps.clone(),
             run: Some(run.id.clone()),
             untrusted: run.untrusted,
             when_untrusted: Some(BTreeSet::new()),
@@ -1085,7 +1085,10 @@ impl Doing {
         let own: Vec<Scope> =
             run.contents.iter().map(|c| Scope::repo(&c.repo)).chain([workflow.place.clone()]).collect();
         let heard = crate::triggers::place_heard(tx, &workflow, &d, run.cause.by, &run.cause.event)?;
-        let held = authors::held(tx, &made, &own, heard.as_ref())?;
+        let mut held = authors::held(tx, &made, &own, heard.as_ref())?;
+        if run.behind.as_ref().is_some_and(|b| b.kind == doors::DoorKind::Workbench) {
+            held.caps.push(crate::workbenches::caps(tx, &workflow.place));
+        }
         Ok(Doing { held, helpers, stored: steps.clone(), stored_run: run.clone(), run, workflow, d, steps, before })
     }
     /// The same for a run that a machine named, which may not exist.

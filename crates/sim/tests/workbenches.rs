@@ -140,6 +140,12 @@ impl Org {
         let hash = self.engine.look("r", Actor::nobody("api"), self.now.get(), look)?.0;
         Ok(String::from_utf8(self.files.read(&hash)?).unwrap())
     }
+    /// Whoever the workbench acts as.
+    fn key(&self, work: &Value) -> Actor {
+        let a: Attempt = serde_json::from_value(work["attempt"].clone()).unwrap();
+        let look = move |tx: &mut Tx| Ok(serde_json::to_value(Doing::named(tx, &a)?.actor())?);
+        serde_json::from_value(self.engine.system("r", "look", self.now.get(), look).unwrap().output).unwrap()
+    }
     fn finish(&self, work: &Value) {
         self.machine("machines.finish", json!({ "attempt": work["attempt"], "ok": true })).unwrap();
         self.settle();
@@ -258,6 +264,14 @@ fn a_workbench_is_for_one_person_who_may_change_the_code() {
         o.ask(who, "previews.start_again", json!({ "preview": d })).unwrap();
         o.take()
     };
+    // She can take it out, and nobody else can.
+    let taken = |who: &Actor| {
+        let look = |v: &View| workflows::workbenches::take_out(v, &hers).map(|(name, f)| (name, f.hash));
+        o.engine.look("r", who.clone(), o.now.get(), look).map(|r| r.0)
+    };
+    let (name, hash) = taken(&ada).unwrap();
+    assert_eq!((name.as_str(), o.files.read(&hash).unwrap()), ("next.bundle", b"hers".to_vec()));
+    assert!([&o.boss, &eve, &bot, &o.key(&work)].into_iter().all(|who| taken(who).is_err()));
     let work = again(&hers, &work, &ada);
     let file = work["door"]["unpushed"].clone();
     assert_eq!(o.fetch(&work, &file).unwrap(), "hers");
@@ -276,16 +290,13 @@ fn a_workbench_is_for_one_person_who_may_change_the_code() {
     assert!(o.ask(&ada, "previews.enter", json!({ "preview": hers })).is_err());
 }
 
-/// The key of a workbench reads its own repository, and that is all.
+/// The key of a workbench reads its own repository, pushes to it, and that is all.
 #[test]
-fn a_workbench_can_do_no_more_than_read_its_repository() {
+fn a_workbench_can_do_no_more_than_read_its_repository_and_push() {
     let o = Org::new();
     let other = id(&o.ok("code.create", json!({ "name": "other", "visibility": "private" })));
     let (_, work) = o.opened("next");
-    let a: Attempt = serde_json::from_value(work["attempt"].clone()).unwrap();
-    let look = move |tx: &mut Tx| Ok(serde_json::to_value(Doing::named(tx, &a)?.actor())?);
-    let me = o.engine.system("r", "look", o.now.get(), look).unwrap().output;
-    let me: Actor = serde_json::from_value(me).unwrap();
+    let me = o.key(&work);
     assert_eq!(me.member, o.boss.member);
     o.ask(&me, "code.repository", json!({ "repo": o.repo })).unwrap();
     assert!(o.ask(&me, "code.repository", json!({ "repo": other })).is_err());
@@ -294,6 +305,87 @@ fn a_workbench_can_do_no_more_than_read_its_repository() {
     let set = json!({ "place": o.place(), "name": "KEY", "value": "a long secret" });
     assert!(o.ask(&me, "secrets.set", set).is_err());
     assert!(o.ask(&me, "workbenches.open", json!({ "repo": o.repo, "branch": "main" })).is_err());
+    // Not even to its repository can it do anything else that whoever opened it may do.
+    o.refused(&me, "code.edit_repository", json!({ "repo": o.repo, "description": "Changed" }), "Forbidden");
+    o.ok("code.edit_repository", json!({ "repo": o.repo, "description": "Changed" }));
+}
+
+/// G8, G14. It pushes to its own branch for whoever opened it, and to nothing else.
+#[test]
+fn a_workbench_pushes_to_its_own_branch_and_to_nothing_else() {
+    let o = Org::new();
+    let text = "name = 'Heard'\non = [{ event = 'branch.moved', when = \"event.by == 'person'\" }]\n[[steps]]\nid = 'a'\nrun = 'a'\n";
+    let heard = id(&o.ok("workflows.save", json!({ "place": o.place(), "text": text, "on": true })));
+    let runs = || o.ok("runs.list", json!({ "workflow": heard }))["items"].as_array().unwrap().clone();
+    let ada = o.member("Ada", "person", "write");
+    let tip = |branch: &str| {
+        let b = o.ok("code.branches", json!({ "repo": o.repo }));
+        let b = b["items"].as_array().unwrap().iter().find(|b| b["name"] == branch).unwrap_or_else(|| panic!("{b}"));
+        b["commit"].as_str().unwrap().parse::<Oid>().unwrap()
+    };
+    let push = |who: &Actor, branch: &str, from: Option<Oid>, on: Oid| {
+        let p = Pushing { repo: &o.repo, branch, from, parents: &[on], files: &[("a", branch)] };
+        world::push(&o.engine, &o.files, "r", who, &p, o.now.get()).map_err(|e| format!("{e:?}"))
+    };
+    o.ask(&ada, "workbenches.open", json!({ "repo": o.repo, "branch": "next" })).unwrap();
+    let work = o.take();
+    o.machine("machines.ready", json!({ "attempt": work["attempt"] })).unwrap();
+    let me = o.key(&work);
+    let (main, next) = (tip("main"), tip("next"));
+
+    let new = push(&me, "next", Some(next), next).unwrap();
+    assert_eq!(tip("next"), new);
+    // It counts as something that she did, and not as the work of a workflow.
+    o.settle();
+    assert_eq!(runs().len(), 1);
+    assert_eq!((&runs()[0]["cause"]["event"]["actor"], &runs()[0]["cause"]["run"]), (&json!(ada.member), &Value::Null));
+    for (branch, from) in [("main", Some(main)), ("fresh", None)] {
+        let said = push(&me, branch, from, main).unwrap_err();
+        assert!(said.contains("only to its own branch, next"), "{said}");
+    }
+    let moves = json!([{ "name": "refs/tags/next", "from": null, "to": new }]);
+    o.refused(&me, "code.push", json!({ "repo": o.repo, "moves": moves }), "only to its own branch, next");
+    // She can push there herself all the time, and it cannot once she may not.
+    push(&ada, "fresh", None, main).unwrap();
+    o.ok("access.give", json!({ "place": o.place(), "to": { "member": ada.member }, "level": "read" }));
+    let said = push(&me, "next", Some(new), new).unwrap_err();
+    assert!(said.contains("Forbidden"), "{said}");
+}
+
+/// G14. On a branch with something from outside that nobody accepted, it cannot push. Elsewhere it is not
+/// offered such a branch.
+#[test]
+fn a_workbench_with_something_from_outside_cannot_push() {
+    let o = Org::new();
+    let outside = Actor { run: Some("1".into()), untrusted: true, ..o.boss.clone() };
+    let evil = {
+        let p = Pushing { repo: &o.repo, branch: "evil", from: None, parents: &[], files: &[("a", "evil")] };
+        world::push(&o.engine, &o.files, "r", &outside, &p, o.now.get()).unwrap()
+    };
+    let clean = |me: &Actor| {
+        let look = |v: &View| workflows::workbenches::stays_clean(v);
+        o.engine.look("r", me.clone(), o.now.get(), look).unwrap().0
+    };
+    let (_, work) = o.opened("next");
+    assert!(clean(&o.key(&work)));
+    assert!(!clean(&o.boss));
+    // Pushing to its own branch does not count as having read the other one.
+    let next = o.push("later", &[]);
+    let (_, later) = o.opened("later");
+    let me = o.key(&later);
+    let p = Pushing { repo: &o.repo, branch: "later", from: Some(next), parents: &[next], files: &[("a", "more")] };
+    world::push(&o.engine, &o.files, "r", &me, &p, o.now.get()).unwrap();
+    assert!(clean(&me));
+    let (d, work) = o.opened("evil");
+    let me = o.key(&work);
+    assert!(me.untrusted && !clean(&me));
+    let p = Pushing { repo: &o.repo, branch: "evil", from: Some(evil), parents: &[evil], files: &[("a", "more")] };
+    let said = world::push(&o.engine, &o.files, "r", &me, &p, o.now.get()).unwrap_err();
+    assert!(format!("{said:?}").contains("from outside that nobody accepted"), "{said:?}");
+    // It stays like that when it is opened again.
+    o.ok("previews.close", json!({ "preview": d }));
+    o.finish(&work);
+    assert_eq!(o.door(&d)["workbench"]["untrusted"], true);
 }
 
 /// Nothing starts a workbench but somebody who opens it, and the workflow that describes it says so.

@@ -8223,7 +8223,7 @@ export type Workbench = {
   saved_at?: number | null;
   /** Until when that is kept, once it has stopped. */
   kept_until?: number | null;
-  /** It worked with something from outside that nobody accepted, and so does whatever goes on from there. */
+  /** It worked with something from outside that nobody accepted, and so does whatever goes on from there. Then it cannot push. */
   untrusted?: boolean;
 };
 export type Workflow = {
