@@ -10,6 +10,8 @@ const only: Record<string, RegExp> = {
   "email address": /["']([a-z.]+@example\.com)["']/g,
   // Also those a script makes with a function of its own, which takes the name after `request`.
   repository: /(?:Code\.create\(\w+, |Repository\.create\(\w+, |"code_create", \{ name: |\b(?:shop|change|start|work)\((?:page, )?request, )"([\w-]+)"/g,
+  // The name of one that is gone stays its own.
+  agent: /"agents_save", \{\s*text: [`'"]name = \\?"([\w -]+)/g,
   "model of an agent": /models: \[\{ name: "([\w-]+)"/g,
 };
 /** A team that several scripts create. All of them have to go on when it is there already. */
@@ -27,9 +29,11 @@ const refused = (scripts: Map<string, string>): string[] => {
 };
 const taken = (scripts: Map<string, string>): string[] =>
   Object.entries(only).flatMap(([what, written]) => {
-    const by = new Map<string, Set<string>>();
-    for (const [file, code] of scripts) for (const m of code.matchAll(written)) by.set(m[1] ?? "", (by.get(m[1] ?? "") ?? new Set()).add(file));
-    return [...by].filter(([, files]) => files.size > 1).map(([name, files]) => `The ${what} ${name} is in ${[...files].join(" and ")}. Give each script its own.`);
+    const by = new Map<string, string[]>();
+    for (const [file, code] of scripts) for (const m of code.matchAll(written)) by.set(m[1] ?? "", [...(by.get(m[1] ?? "") ?? []), file]);
+    // Two scripts in one file share as well. What is written there twice can be about the same person, but creates a repository or an agent twice.
+    const many = (files: string[]) => (what === "repository" || what === "agent" ? files.length : new Set(files).size) > 1;
+    return [...by].filter(([, files]) => many(files)).map(([name, files]) => `The ${what} ${name} is in ${[...new Set(files)].join(" and ")}, more than once. Give each script its own.`);
   });
 
 test("each script has people, repositories, models and teams of its own", () => {
@@ -51,7 +55,10 @@ test("a script takes away the model it stood in for, so that no other script is 
 test("a name that two scripts use is found", () => {
   const one = 'mail("noor@example.com"); await Code.create(boss, "till", {}); use("code_create", { name: "shop" })';
   assert.equal(taken(new Map([["one", one], ["two", one.replace("till", "desk")]])).length, 2);
-  assert.equal(taken(new Map([["one", one + one]])).length, 0);
+  assert.equal(taken(new Map([["one", 'mail("noor@example.com"); mail("noor@example.com")']])).length, 0);
+  assert.equal(taken(new Map([["one", 'Code.create(boss, "till", {}); Code.create(boss, "till", {})']])).length, 1);
+  const agent = 'use("agents_save", { text: `name = "Sorter"\\nabout = "Sorts"` })';
+  assert.equal(taken(new Map([["one", agent], ["two", agent]])).length, 1);
   const team = 'await boss.use("access_create_team", { handle: "press", name: "Press" })';
   assert.equal(refused(new Map([["one", team], ["two", `${team}.catch(() => undefined)`]])).length, 1);
   assert.equal(refused(new Map([["one", `${team}.catch(() => 0)`], ["two", `${team}.catch(() => 0)`]])).length, 0);

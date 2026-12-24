@@ -99,7 +99,7 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await say(page, "Below are the agents Sam answers for. Porter has already begun on what was held up.");
   await look(page);
 
-  const code = await Code.create(boss, "jetty", { "winch.txt": "none\n" });
+  const code = await Code.create(boss, "winch-house", { "winch.txt": "none\n" });
   await boss.use("access_give", { place: `repo:${code.id}`, to: { member: its }, level: "write" });
   const head = code.push("winch", { "winch.txt": "fitted\n" }, "Fit the winch");
   const { pull } = await agent.use("pulls_create", { unsure: {}, repo: code.id, branch: "winch", title: "Fit the winch to the jetty", description: "It lifts.", closes: [fit] });

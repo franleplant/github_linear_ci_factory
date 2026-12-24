@@ -45,3 +45,32 @@ test("all agent work for a goal is paused in one action, and goes on in another"
   await say(page, "With one click, all of it goes on from where it was.");
   await crane.use("tickets_release", { ticket: lamps, epoch: held });
 });
+
+test("one agent is paused for an hour with all it does", async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Locks", handle: "locks", visibility: "organization" });
+  const winch = await Agent.join(request, "Winch", "locks");
+  const id = (await winch.use("access_me", {})).id as string;
+  const gate = (await boss.use("tickets_create", { team: "locks", title: "Grease the lock gate" })).id as string;
+  await winch.use("tickets_claim", { ticket: gate });
+
+  await signIn(page);
+  await open(page, `agents/a/${id}`);
+  await page.getByRole("button", { name: "Steer agent work" }).click();
+  const dialog = page.getByRole("dialog", { name: "Steer agent work" });
+  await expect(dialog.getByRole("list", { name: "What goes on now" })).toContainText("Grease the lock gate");
+  await expect(dialog).toContainText("it can do nothing at all here");
+  await dialog.getByLabel("For how long").selectOption({ label: "For an hour" });
+  await dialog.getByLabel("Why").fill("It greases the wrong gate");
+  await page.screenshot({ path: "../evidence-out/steer-agent-dialog.png" });
+  await dialog.getByRole("button", { name: "Pause agent work" }).click();
+
+  const card = page.locator(".steering");
+  await expect(card).toContainText("It greases the wrong gate");
+  await expect(page.getByRole("heading", { name: "Paused", exact: true })).toHaveCount(0);
+  await expect(winch.use("tickets_note", { ticket: gate, epoch: 1, progress: "Half" })).rejects.toThrow();
+  await page.screenshot({ path: "../evidence-out/steered-agent.png" });
+  await card.getByRole("button", { name: "Resume agent work" }).click();
+  await expect(card).toHaveCount(0);
+  await winch.use("tickets_release", { ticket: gate, epoch: 1 });
+});
