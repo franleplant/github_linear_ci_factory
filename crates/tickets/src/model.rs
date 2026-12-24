@@ -55,7 +55,15 @@ pub struct Hold {
     /// How long it lasts without a sign of life, in milliseconds. Absent if it does not run out.
     pub length: Option<u64>,
 }
+/// How long nothing has to be heard from a holder before that is said.
+const QUIET: u64 = 2 * 3_600_000;
 impl Hold {
+    /// When the holder last gave a sign of life, if that is hours ago and the hold still lasts. Known
+    /// only for a hold that runs out, because every sign of life makes that last its whole length again.
+    pub fn quiet_since(&self, now: u64) -> Option<u64> {
+        let until = self.until.filter(|u| *u > now)?;
+        Some(until.saturating_sub(self.length?)).filter(|at| at + QUIET <= now)
+    }
     pub fn new(l: Lease<String>, length: Option<u64>) -> Self {
         Hold { holder: l.holder, epoch: l.epoch, until: (l.until != u64::MAX).then_some(l.until), length }
     }

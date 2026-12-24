@@ -22,13 +22,21 @@ test("one page says what every agent works on, for which goal, and which of them
   });
 
   await signIn(page, "agents");
-  const who = page.locator(".who-works section").filter({ hasText: "Cross the river dry" });
-  const row = (name: string) => who.getByRole("listitem").filter({ hasText: name });
+  const part = (name: string) => page.locator(".who-works > section").filter({ has: page.getByRole("heading", { name }) });
+  const row = (name: string) => page.locator(".who-works").getByRole("listitem").filter({ hasText: name });
+  // Other scripts leave work behind, and then goals start closed.
+  const river = page.locator(".who-works-goal").filter({ hasText: "Cross the river dry" });
+  const show = async () => {
+    await expect(river).toBeVisible();
+    if ((await river.getAttribute("open")) === null) await river.locator("summary").click({ position: { x: 2, y: 10 } });
+  };
+  await show();
   await expect(row("Plank")).toContainText("Saw the planks");
   await expect(row("Plank")).toContainText("It is working on this ticket.");
   await expect(row("Rivet")).toContainText("Asked a question and waits for the answer");
   await expect(row("Rivet")).toContainText("Sam");
-  await expect(who.getByRole("listitem").first()).toContainText("Rivet");
+  await expect(part("Cannot go on").getByRole("listitem").filter({ hasText: "Rivet" })).toContainText("Cross the river dry");
+  await expect(river).not.toContainText("Rivet");
   await say(page, "These agents run in programs elsewhere. Plumbline shows all the same what each works on, and for which goal.");
   await say(page, "Rivet cannot go on, so it comes first. It waits for Sam.");
   await page.screenshot({ path: "../evidence-out/who-works-on-what.png", fullPage: true });
@@ -44,6 +52,7 @@ test("one page says what every agent works on, for which goal, and which of them
   await say(page, "The question says which ticket and which goal it is for.");
   await asked.getByRole("button", { name: "Answer" }).click();
   await open(page, "agents");
+  await show();
   await expect(row("Rivet")).toContainText("It is working on this ticket.");
   await say(page, "Sam answers, and Rivet goes on.");
 
