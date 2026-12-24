@@ -14,6 +14,7 @@ import { AskForTickets } from "./Proposals";
 import { Suggestions } from "./Triage";
 import { TicketFields, cleared, fieldsOf } from "./fields";
 import { sentence } from "./history";
+import { WantedBy } from "../plans/Customers";
 import { Overlapping } from "./Overlaps";
 import { OwnValue, State, TicketRows, categories, cycleName, dayName, isClosed, priorities, useFlow } from "./state";
 import type { Detail, Ticket } from "./types";
@@ -591,6 +592,7 @@ export function One() {
             {x.description ? <Said text={x.description} /> : !d.compact && <p className="muted">{t("No description.")}</p>}
             {x.category === "not_started" && !d.ready && <WhyNot ticket={x} />}
             <Overlapping about={`ticket:${x.id}`} />
+            <WantedBy about={`ticket:${x.id}`} />
             <Criteria ticket={x} pulls={d.pulls} />
             <EvidenceOf subject={`ticket:${x.id}`} />
             {d.from_outside && <Exchange ticket={x} from={d.from_outside} />}

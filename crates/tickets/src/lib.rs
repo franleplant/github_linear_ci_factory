@@ -8,6 +8,7 @@ pub mod arrive;
 pub mod bulk;
 pub mod compact;
 pub mod context;
+pub mod customers;
 pub mod cycles;
 pub mod dates;
 pub mod direction;
@@ -159,6 +160,17 @@ pub fn register(r: Registry) -> Registry {
         .timer("tickets.target", targets::ring)
         .timer("tickets.recurring", recurring::ring)
         .effect(intake::MAIL, |_, _, _| Ok(()))
+        .command::<customers::Save>()
+        .command::<customers::Remove>()
+        .command::<customers::Ask>()
+        .command::<customers::TakeBack>()
+        .query::<customers::About>()
+        .query::<customers::List>()
+        .query::<customers::Get>()
+        .command::<customers::Tell>()
+        .query::<customers::Senders>()
+        .command::<customers::LetSend>()
+        .effect(customers::MAIL, |_, _, _| Ok(()))
         .query::<cycles::List>()
         .query::<cycles::Get>()
         .command::<projects::Create>()
@@ -184,7 +196,7 @@ pub fn register(r: Registry) -> Registry {
         .timer("tickets.hold", life::hold_may_end)
         .timer("tickets.date", links::date_came)
         .timer("tickets.temporary", temporary::over);
-    let r = overlap::register_events(r);
+    let r = customers::register_events(overlap::register_events(r));
     let r = direction::register_events(documents::register_events(r));
     let r = targets::register_events(recurring::register_events(intake::register_events(r)));
     let r = projects::register_events(cycles::register_events(views::register_events(r)));
