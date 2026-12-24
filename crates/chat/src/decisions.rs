@@ -99,12 +99,16 @@ pub fn ask<O: Objects>(
     if about.len() != i.about.len() || about.len() > 20 {
         return Err(Fault::invalid("What it is about is up to 20 objects, each written like ticket:k3f9."));
     }
-    let mut asked_again = false;
+    let (mut asked_again, mut by_person) = (false, None);
     if let Some(old) = &i.instead_of {
         let old = spot::decision(tx, old)?.ok_or_else(|| Fault::not_found("such earlier decision"))?;
-        asked_again = old.asked_again || author(tx, &who.member)?.kind == MemberKind::Person;
+        by_person = (author(tx, &who.member)?.kind == MemberKind::Person).then_some(old.would);
+        asked_again = old.asked_again || by_person.is_some();
     }
     let would = standing::would(tx, who, &i.options)?;
+    if let Some(before) = by_person {
+        standing::asked_again(tx, &[before, would.clone()].concat())?;
+    }
     let question_is = standing::Question {
         place: &s.place,
         ask: &i.ask,
@@ -114,7 +118,7 @@ pub fn ask<O: Objects>(
         needs_person: i.needs_person,
         asked_again,
     };
-    let settled = standing::settles(tx, &question_is)?;
+    let settled = standing::settles::<O>(tx, &question_is)?;
     let id = tx.new_id();
     // Nobody has to look at what is settled already.
     let hear = if settled.is_some() { Vec::new() } else { [&i.ask, tell].concat() };
@@ -160,7 +164,7 @@ pub fn ask<O: Objects>(
     let e = DecisionAsked { decision: d.id.clone(), about: d.about.clone(), ask, run: d.run.clone() };
     tx.emit(&d.place, &d.subject(), &e)?;
     if let Some((option, by)) = settled {
-        standing::used(tx, &d, option, &by)?;
+        standing::used::<O>(tx, &d, option, &by)?;
         (d.state, d.chosen, d.settled) = (Outcome::Answered, Some(option), Some(by));
         d.closed_at = Some(tx.now());
         answered(tx, &d, option)?;
@@ -254,7 +258,7 @@ impl<O: Objects> Command for Answer<O> {
         }
         (d.state, d.chosen, d.comment) = (Outcome::Answered, Some(i.option), i.comment.trim().to_owned());
         (d.closed_by, d.closed_at) = (Some(tx.actor().author()), Some(tx.now()));
-        standing::allowed_by_hand(tx, &d, i.option)?;
+        standing::allowed_by_hand::<O>(tx, &d, i.option)?;
         answered(tx, &d, i.option)?;
         Ok(d)
     }

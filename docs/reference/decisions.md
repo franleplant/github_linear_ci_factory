@@ -152,7 +152,7 @@ plumbline decisions ask ticket:$TWICE "Cancel this duplicate?" '[{"label": "Leav
 
 ## End a standing answer
 
-Asks people again from now on. What was settled before stays, and anyone can ask a settled question again.
+Asks people again from now on, also in runs that it already let go on: what they have not done yet, they ask again. What was done stays.
 
 Not settled yet: it can still change without notice.
 
@@ -177,7 +177,7 @@ It answers:
 | `version` | number | Goes up by one with each change. |
 | `operation` | text | The kind of action, such as `tickets.cancel`. |
 | `places` | list of text | All that is touched has to be in one of these places. |
-| `most` | number | The most things that one run may change or make under it. |
+| `most` | number | The most things that one run may change or make under it, with its helpers and the runs it starts. |
 | `until` | number | Milliseconds since 1970. |
 | `set_by` | text | The person whose answer it is. It ends when they could no longer give it themselves. |
 | `set_at` | number |  |
@@ -258,7 +258,7 @@ plumbline decisions list --mine
 
 ## Set a standing answer
 
-Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits.
+Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.
 
 A person has to confirm it with their own sign-in.
 
@@ -277,7 +277,7 @@ It takes:
 | `id` | text | Optional. The one to change. A new one, if left out. |
 | `operation` | text | The kind of action that is agreed to, such as `tickets.cancel`. |
 | `places` | list of text | Where: the organization, teams or repositories, such as `team:core`. You have to manage them. |
-| `most` | number | The most things that one run may change or make under it. |
+| `most` | number | The most things that one run may change or make under it, with its helpers and the runs it starts. |
 | `until` | number | Until when, in milliseconds since 1970. At most a year from now. |
 | `reason` | text | Why, for whoever wonders later that nobody was asked. |
 
@@ -289,7 +289,7 @@ It answers:
 | `version` | number | Goes up by one with each change. |
 | `operation` | text | The kind of action, such as `tickets.cancel`. |
 | `places` | list of text | All that is touched has to be in one of these places. |
-| `most` | number | The most things that one run may change or make under it. |
+| `most` | number | The most things that one run may change or make under it, with its helpers and the runs it starts. |
 | `until` | number | Milliseconds since 1970. |
 | `set_by` | text | The person whose answer it is. It ends when they could no longer give it themselves. |
 | `set_at` | number |  |

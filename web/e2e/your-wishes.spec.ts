@@ -34,8 +34,8 @@ test("someone sees whose wish work serves, and settles what nobody asked for", {
   await say(page, "It is on Now for whoever answers for the agent. They can stop it, or say that they want it.");
   await page.getByRole("button", { name: "I want this" }).click();
   // Other scripts leave work behind that nobody asked for either.
-  const mine = page.getByRole("listitem").filter({ hasText: "Paint the mill purple" }).filter({ hasText: "Nobody asked for this work." });
-  await expect(mine).toHaveCount(0);
+  const unasked = page.getByRole("listitem").filter({ hasText: "Paint the mill purple" }).filter({ hasText: "Nobody asked for this work." });
+  await expect(unasked).toHaveCount(0);
 
   await open(page, `tickets/t/${own}`);
   await expect(way).toContainText("Said that they want this.");

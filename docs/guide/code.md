@@ -7,6 +7,7 @@ Plumbline hosts Git repositories. Everything you do with Git works as you know i
 ```sh
 plumbline code create web --description "The shop's website" --visibility private
 plumbline code repositories
+plumbline code repositories --doing
 plumbline code repository web
 ```
 

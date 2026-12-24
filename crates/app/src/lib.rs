@@ -48,6 +48,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(Ssh(None))
         .with(pulls::merged())
         .with(pulls::around())
+        .with(pulls::proposed())
         .with(Repositories(Arc::new(checks::Trust)))
         .with(workflows::person::Required(checks::is_required))
         .with(workflows::authors::AgentLimits(agents::ops::limits))

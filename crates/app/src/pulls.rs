@@ -148,6 +148,11 @@ fn about(v: &View, subject: &str) -> Result<Option<Included>, Fault> {
     }))
 }
 
+/// How many are open, for the list of repositories.
+pub fn proposed() -> code::ops::repos::Proposed {
+    code::ops::repos::Proposed(|v, repo| Ok(v.by::<Pull>("into", &(&repo.id,), None, 100)?.items.len()))
+}
+
 /// What the map of a repository says beside its code.
 pub fn around() -> Around {
     let can_write = |v: &View| (v.service::<::find::think::Ready>()?.0)(v);
