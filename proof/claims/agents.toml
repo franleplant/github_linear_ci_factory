@@ -811,7 +811,7 @@ limits = "Two people, one other cause and one agent that was added, with a scrip
 
 [[claim]]
 supports = ["LIFE-8"]
-claim = "What a person paused stays paused, in every order of six steps by people, agents and the system, until a person ends it."
+claim = "What a person paused stays paused, in every order of six steps by people, agents and the system, until a person ends it or the time comes that was set for it."
 level = "proved"
 covers = "code"
 file = "crates/rules/src/agents.rs"
@@ -1448,6 +1448,33 @@ covers = "code"
 file = "crates/sim/tests/steer.rs"
 check = "whoever_answers_for_an_agent_steers_it_where_they_do_not_manage_the_place"
 limits = "Two agents with a ticket each. That whoever started a task may do the same is not in the story."
+
+[[claim]]
+supports = ["FAC-34", "LIFE-8"]
+claim = "Whoever answers for an agent pauses it with all it holds, in every place, until a time they set. It can do nothing here meanwhile and keeps its tickets, and what someone else paused it for goes on holding it after that."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/steer.rs"
+check = "one_agent_is_paused_with_all_it_does_until_the_time_that_was_set"
+limits = "An outside agent with two tickets in two teams. Its own program is not stopped, and the page says so."
+
+[[claim]]
+supports = ["FAC-34"]
+claim = "Whoever manages only some of the places where an agent works steers it there, new work included, and asks for the others."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/steer.rs"
+check = "an_agent_of_someone_else_is_paused_only_where_one_manages_the_place"
+limits = "Tickets only. A step that a workflow of someone else would give this agent there is not kept from starting."
+
+[[claim]]
+supports = ["FAC-34"]
+claim = "The tasks that an agent was given pause and go on with it, except one that a person paused, and stopping it ends them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "tasks_of_one_agent_pause_with_it_and_go_on_when_it_does"
+limits = "Two tasks that had not begun a step."
 
 [[claim]]
 supports = ["FAC-34"]

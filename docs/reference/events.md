@@ -3070,7 +3070,7 @@ Someone wants to steer agent work in a place that they do not manage. Someone wh
 
 ## steering.begun
 
-All agent work for a goal, project, team or repository was paused, stopped, or given another priority.
+All agent work for a goal, project, team, repository or agent was paused, stopped, or given another priority.
 
 | Field | Value | |
 |---|---|---|

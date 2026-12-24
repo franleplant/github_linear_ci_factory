@@ -548,7 +548,7 @@ It answers:
 | `agent` | {id, version, definition} | Optional. Absent for an agent that works outside Plumbline. |
 | `text` | text | Optional. Its text. Absent if it names places you cannot see. |
 | `paused` | yes or no |  |
-| `holds` | list of {agent, cause, why, by, at, by_person} | Everything that holds it itself. It goes on when all of it is over. |
+| `holds` | list of {agent, cause, why, by, at, by_person, until} | Everything that holds it itself. It goes on when all of it is over. |
 | `can_pause` | yes or no | You can pause it and let it go on. |
 | `tree` | {by, held_by, agents, workflows, can_take_over, beyond_you} | Which agents added or changed it, and what it added or changed itself. |
 | `can_change` | yes or no |  |
@@ -847,7 +847,7 @@ It answers:
 |---|---|---|
 | `agent` | text |  |
 | `paused` | yes or no |  |
-| `holds` | list of {agent, cause, why, by, at, by_person} | Everything that holds it itself. It goes on when all of it is over. |
+| `holds` | list of {agent, cause, why, by, at, by_person, until} | Everything that holds it itself. It goes on when all of it is over. |
 
 ```sh
 plumbline agents pause $TRIAGE --why "It renames tickets that are fine."
@@ -941,7 +941,7 @@ It answers:
 |---|---|---|
 | `agent` | text |  |
 | `paused` | yes or no |  |
-| `holds` | list of {agent, cause, why, by, at, by_person} | Everything that holds it itself. It goes on when all of it is over. |
+| `holds` | list of {agent, cause, why, by, at, by_person, until} | Everything that holds it itself. It goes on when all of it is over. |
 
 ```sh
 plumbline agents resume $TRIAGE   # refused

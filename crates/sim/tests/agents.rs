@@ -441,6 +441,35 @@ fn all_tasks_of_a_team_pause_together_and_only_those_go_on() {
     assert_eq!((&left["cause"], &left["also"], pause(&together)), (&json!("person"), &Value::Null, Value::Null));
 }
 
+/// The tasks of one agent pause with it and go on when that is over (FAC-34).
+#[test]
+fn tasks_of_one_agent_pause_with_it_and_go_on_when_it_does() {
+    let o = Org::new().with_a_model();
+    let helper = o.agent(&o.owner, TOOLS).unwrap()["agent"]["id"].clone();
+    let of = json!(format!("agent:{}", helper.as_str().unwrap()));
+    let task = json!({ "agent": helper, "task": "Look around.", "place": "team:core" });
+    let assign = || o.ok(&o.owner, "agents.assign", task.clone())["id"].clone();
+    let (by_hand, run) = (assign(), assign());
+    o.ok(&o.owner, "runs.pause", json!({ "run": by_hand }));
+    let state = |run: &Value| o.ok(&o.owner, "runs.get", json!({ "run": run }))["run"].clone();
+    let before = state(&run)["state"].clone();
+    let s = o.ok(&o.owner, "fleet.steer", json!({ "of": of, "kind": "pause", "why": "Wait" }));
+    assert_eq!(state(&run)["state"], json!("paused"));
+    o.no(&o.owner, "agents.assign", task.clone());
+    o.no(&o.owner, "runs.resume", json!({ "run": run }));
+    o.ok(&o.owner, "fleet.resume", json!({ "steering": s["steering"]["id"] }));
+    assert_eq!((&state(&run)["state"], &state(&run)["pause"]), (&before, &Value::Null));
+    assert_eq!(
+        (&state(&by_hand)["pause"]["cause"], &state(&by_hand)["pause"]["also"]),
+        (&json!("person"), &Value::Null)
+    );
+
+    o.ok(&o.owner, "fleet.steer", json!({ "of": of, "kind": "stop", "why": "Not this" }));
+    for run in [&run, &by_hand] {
+        assert!(["cancelling", "cancelled"].contains(&state(run)["state"].as_str().unwrap()), "{}", state(run));
+    }
+}
+
 /// G10: an event that comes while work is paused is kept with the reason, and can be replayed.
 #[test]
 fn an_event_during_a_pause_is_kept_with_the_reason() {
@@ -1837,7 +1866,7 @@ fn a_paused_agent_waits_with_all_it_added_until_no_cause_is_left() {
         let made = made.clone();
         let act = move |tx: &mut Tx| {
             if on {
-                agents::pause::hold(tx, &made, "steer:1", "The project waits.")?
+                agents::pause::hold(tx, &made, "steer:1", "The project waits.", None)?
             }
             if !on {
                 agents::pause::let_go(tx, &made, "steer:1")?
