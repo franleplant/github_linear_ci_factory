@@ -59,7 +59,7 @@ impl Org {
             let all = self.ok(who, "security.reports", json!({ "closed": closed }));
             all["items"].as_array().unwrap().iter().any(|r| r["id"] == report)
         });
-        let talk = self.ask(who, "chat.read", json!({ "conversation": format!("report:{report}") }));
+        let talk = self.ask(who, "chat.read", json!({ "conversation": format!("vulnerability:{report}") }));
         assert_eq!((listed, talk.is_ok()), (one.is_ok(), one.is_ok()), "{}: {talk:?}", who.member);
         one.is_ok()
     }
@@ -145,7 +145,7 @@ fn someone_from_outside_reports_and_answers_and_decides_nothing_else() {
     // What a member reports counts as written outside too, because it can say what someone else said.
     let by_member = o.report(&cleo);
     assert!(!o.ok(&cleo, "security.get", json!({ "report": by_member }))["origin"]["untrusted"].is_null());
-    let talk = format!("report:{id}");
+    let talk = format!("vulnerability:{id}");
     o.ok(&eve, "chat.post", json!({ "conversation": talk, "text": "It also happens with 0." }));
     o.ok(&o.boss, "chat.post", json!({ "conversation": talk, "text": "Thank you. We look at it now." }));
     let said = o.ok(&eve, "chat.read", json!({ "conversation": talk }));

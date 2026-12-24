@@ -31,6 +31,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
+name = "admin"
+version = "0.1.0"
+dependencies = [
+ "files",
+ "kernel",
+ "proptest",
+ "rulebook",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
+ "workflows",
+]
+
+[[package]]
 name = "aead"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -169,7 +184,9 @@ version = "0.1.0"
 dependencies = [
  "access",
  "activity",
+ "admin",
  "agents",
+ "base64 0.22.1",
  "chat",
  "code",
  "connect",
@@ -2454,6 +2471,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
+name = "libmimalloc-sys"
+version = "0.1.49"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a45a52f43e1c16f667ccfe4dd8c85b7f7c204fd5e3bf46c5b0db9a5c3c0b8e9"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "libredox"
 version = "0.1.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2479,6 +2505,21 @@ name = "litrs"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
+
+[[package]]
+name = "load"
+version = "0.1.0"
+dependencies = [
+ "access",
+ "app",
+ "files",
+ "kernel",
+ "mimalloc",
+ "serde",
+ "serde_json",
+ "store-pg",
+ "ureq",
+]
 
 [[package]]
 name = "lock_api"
@@ -2516,6 +2557,15 @@ name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+
+[[package]]
+name = "mimalloc"
+version = "0.1.52"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2d4139bb28d14ad1facf21d5eb8825051b326e172d216b39f6d31df53cc97862"
+dependencies = [
+ "libmimalloc-sys",
+]
 
 [[package]]
 name = "mime"
@@ -4044,6 +4094,7 @@ name = "server"
 version = "0.1.0"
 dependencies = [
  "access",
+ "admin",
  "agents",
  "app",
  "axum",
@@ -4225,6 +4276,7 @@ name = "sim"
 version = "0.1.0"
 dependencies = [
  "access",
+ "admin",
  "agents",
  "app",
  "base64 0.22.1",

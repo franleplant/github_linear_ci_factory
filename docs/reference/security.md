@@ -91,7 +91,7 @@ plumbline security edit-report $REPORT --severity critical
 
 ## Private report
 
-One private report of a vulnerability. What was said about it is in chat.read, with report: and its identifier.
+One private report of a vulnerability. What was said about it is in chat.read, with vulnerability: and its identifier.
 
 Changes nothing.
 

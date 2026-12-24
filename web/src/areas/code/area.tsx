@@ -44,7 +44,7 @@ export const code: Area = {
       },
     },
     {
-      kind: "report",
+      kind: "vulnerability",
       name: t("Private report"),
       icon: ShieldAlert,
       to: links.report,

@@ -37,10 +37,10 @@ pub struct Closed {
 }
 impl Report {
     pub fn place(id: &str) -> Scope {
-        Scope(format!("report:{id}"))
+        Scope(format!("vulnerability:{id}"))
     }
     pub fn subject(&self) -> String {
-        format!("report:{}", self.id)
+        format!("vulnerability:{}", self.id)
     }
 }
 impl Record for Report {

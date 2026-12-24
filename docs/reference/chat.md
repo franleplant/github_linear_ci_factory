@@ -178,8 +178,8 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `about` | {id, name, channel, last, upto, follows, can_write, can_manage, keep_days, changed} |  |
-| `root` | {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} | Optional. For a thread, the message it is under. |
-| `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} | Each message as it is now, once, in the order they last changed. |
+| `root` | {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, hidden, author, attached, client_name, reactions, thread, private, original} | Optional. For a thread, the message it is under. |
+| `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, hidden, author, attached, client_name, reactions, thread, private, original} | Each message as it is now, once, in the order they last changed. |
 | `at` | number | Pass as `after` next time. |
 | `more` | yes or no | There is more now. Ask again at once. |
 | `first` | number | Messages with lower numbers than this are no longer kept. |
@@ -475,7 +475,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `message` | {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned} |  |
+| `message` | {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, hidden} |  |
 | `cannot_read` | list of text | Members that the text mentions but who cannot read this conversation. They were not told. |
 | `unclear` | list of text | Names in the text that several members have. Nobody was told. Write `@member:` and the identifier. |
 
@@ -598,7 +598,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `message` | {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} |  |
+| `message` | {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, hidden, author, attached, client_name, reactions, thread, private, original} |  |
 | `place_name` | text | What the conversation is called, for you. |
 
 ```sh
@@ -818,6 +818,7 @@ It answers:
 | `became` | list of text | Optional. What was made from it, such as a ticket. |
 | `progress` | {state, note} | Optional. |
 | `pinned` | yes or no | Optional. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline chat make-document $MESSAGE core --title "How we launch"
@@ -875,6 +876,7 @@ It answers:
 | `became` | list of text | Optional. What was made from it, such as a ticket. |
 | `progress` | {state, note} | Optional. |
 | `pinned` | yes or no | Optional. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline chat make-ticket $MESSAGE core --title "Move the launch to Friday" --with-thread
@@ -1102,7 +1104,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} |  |
+| `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, hidden, author, attached, client_name, reactions, thread, private, original} |  |
 
 ```sh
 plumbline chat pinned channel:$CHANNEL
@@ -1134,7 +1136,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `message` | {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned} |  |
+| `message` | {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, hidden} |  |
 | `cannot_read` | list of text | Members that the text mentions but who cannot read this conversation. They were not told. |
 | `unclear` | list of text | Names in the text that several members have. Nobody was told. Write `@member:` and the identifier. |
 
@@ -1219,14 +1221,14 @@ It answers:
 |---|---|---|
 | `about` | {id, name, channel, last, upto, follows, can_write, can_manage, keep_days, changed} |  |
 | `block` | number |  |
-| `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} |  |
+| `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, hidden, author, attached, client_name, reactions, thread, private, original} |  |
 | `earlier` | yes or no | Whether there are earlier ones that are still kept. |
-| `root` | {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} | Optional. For a thread, the message it is under. |
+| `root` | {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, hidden, author, attached, client_name, reactions, thread, private, original} | Optional. For a thread, the message it is under. |
 
 ```sh
 plumbline chat read thread:$MESSAGE
 plumbline chat read channel:$CHANNEL
-plumbline chat read report:$REPORT
+plumbline chat read vulnerability:$REPORT
 ```
 
 ## Remove emoji
@@ -1704,6 +1706,7 @@ It answers:
 | `became` | list of text | Optional. What was made from it, such as a ticket. |
 | `progress` | {state, note} | Optional. |
 | `pinned` | yes or no | Optional. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline chat show-discussion $CHANNEL ticket:$TICKET

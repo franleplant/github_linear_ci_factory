@@ -46,6 +46,30 @@ impl Budget {
     }
 }
 
+/// How far a budget is used up, for telling those who look after it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Used {
+    #[default]
+    Little,
+    /// Four fifths are spent.
+    Most,
+    /// Something could not start, because what is left does not cover it.
+    Up,
+}
+/// How far it is used up now. `refused` says that something has just not fitted in.
+pub fn used(b: Budget, refused: bool) -> Used {
+    let most = u128::from(b.spent) * 5 >= u128::from(b.limit) * 4;
+    match () {
+        () if refused => Used::Up,
+        () if most => Used::Most,
+        () => Used::Little,
+    }
+}
+/// What to tell now, if anything, when `told` was the last thing told in this period.
+pub fn to_tell(told: Used, now: Used) -> Option<Used> {
+    (now > told).then_some(now)
+}
 /// How much may be spent, and how often that starts again. Without a period it never does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
@@ -81,6 +105,28 @@ pub fn cost(millis: u64, per_minute: u64) -> u64 {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    /// ADM-3. All cases: whoever looks after a budget is told once that most of it is spent and
+    /// once that it is used up, in this order, whatever happens in between.
+    #[kani::proof]
+    fn each_step_is_told_once() {
+        let first: Used = kani::any();
+        let (a, b): (Used, Used) = (kani::any(), kani::any());
+        let after = to_tell(first, a).unwrap_or(first);
+        assert!(after >= a && after >= first);
+        // The same again says nothing more.
+        assert!(to_tell(after, a).is_none());
+        if let Some(next) = to_tell(after, b) {
+            assert!(next > after && next > first);
+        }
+    }
+    /// ADM-3. All cases: it is told as soon as four fifths are spent, and not before.
+    #[kani::proof]
+    fn most_is_four_fifths() {
+        let b: Budget = sound();
+        let told = to_tell(Used::Little, used(b, false));
+        assert!(told.is_some() == (u128::from(b.spent) * 5 >= u128::from(b.limit) * 4));
+    }
 
     fn sound() -> Budget {
         let b: Budget = kani::any();

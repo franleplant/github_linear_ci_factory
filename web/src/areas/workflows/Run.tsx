@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { fileUrl, useAll, useRead } from "../../api/client";
 import type { Artifact, LikelyCause, Ops, Run, RunPauseCause, StepRun } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, shortDate, t } from "../../text";
-import { Act, By, EvidenceOf, Facts, Loaded, More, ObjectPage, OutcomeOf, PartlyMark, Preview, Reference, RunMark, Section, Side, StatusMark, Tag, Time, Who, outcomeIn, useNow } from "../../ui";
+import { About, Act, By, EvidenceOf, Facts, Loaded, More, ObjectPage, OutcomeOf, PartlyMark, Preview, Reference, RunMark, Section, Side, StatusMark, Tag, Time, Who, outcomeIn, useNow } from "../../ui";
 import { Cause, Commit, Lasted, PlaceName, PlainLink, Told, Took, Untrusted, dollars, eventOf, itemName, inPlace, size } from "./common";
 import { Log, lineAddress } from "./Log";
 import { StepMark } from "./marks";
@@ -413,7 +413,7 @@ export function OneRun() {
           [t("Version"), run.trial?.changed ? t("Text that is not saved") : run.edited ? t("{n}, from its branch", { n: run.version }) : number(run.version)],
           [t("Where"), <PlaceName key="p" scope={run.place} />],
           ...(run.contents ? [[t("Commit"), <Link key="c" to={`/workflows/checks/${run.contents.repo}/${run.contents.commit}`} title={t("All checks on this version")}><Commit id={run.contents.commit} /></Link>] as [string, ReactNode]] : []),
-          ...(event?.subject && !event.subject.startsWith("repo:") && event.subject !== `workflow:${run.workflow}` ? [[t("About"), <Reference key="e" subject={event.subject} />] as [string, ReactNode]] : []),
+          ...(event?.subject && !event.subject.startsWith("repo:") && event.subject !== `workflow:${run.workflow}` ? [[t("About"), <About key="e" subject={event.subject} />] as [string, ReactNode]] : []),
           ...(event?.actor ? [[t("Caused by"), <Who key="a" id={event.actor} />] as [string, ReactNode]] : []),
           [t("Started"), <Time key="t" at={run.started_at ?? run.created_at} />],
           [t("Worked for"), run.since ? <Took from={run.since - run.worked} /> : <Lasted ms={run.worked} />],

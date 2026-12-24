@@ -4,6 +4,11 @@ import { home } from "./areas/home/area";
 import { inbox } from "./areas/inbox/area";
 import { outgoing } from "./areas/outgoing/area";
 import { activity } from "./areas/activity/area";
+import { moderation } from "./areas/moderation/area";
+import { status } from "./areas/status/area";
+import { firstSteps } from "./areas/start/area";
+import { exports } from "./areas/exports/area";
+import { settings } from "./areas/settings/area";
 import { imports } from "./areas/imports/area";
 import { members } from "./areas/access/area";
 import { programs } from "./areas/programs/area";
@@ -41,6 +46,11 @@ export const areas: Area[] = [
   activity,
   programs,
   outgoing,
+  settings,
+  firstSteps,
+  exports,
+  moderation,
+  status,
   imports,
   organization,
   chat,

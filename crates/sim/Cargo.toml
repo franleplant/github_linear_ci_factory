@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+admin.workspace = true
 evidence.workspace = true
 base64.workspace = true
 kernel = { workspace = true, features = ["stored"] }

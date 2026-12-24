@@ -10,7 +10,7 @@ use runner::limits::Limits;
 use runner::local::{self, Ask};
 use runner::proxy::{self, Reach, split};
 use runner::sandbox::{Users, open_to, run, unprivileged};
-use runner::{Result, Trouble, While, door, turns};
+use runner::{Result, Trouble, While, door, report, this_machine, turns};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -144,12 +144,16 @@ fn start(args: &[&str]) -> Result<()> {
     let at_once = at_once(&o)?;
     // Says at once if the key is wrong.
     call::<WaitingOut>(&http, "machines.waiting", &json!({}), || true)?;
-    println!("Ready for work from {}.", http.url);
+    let is = this_machine()?;
+    // Before any work, so that it gets only what it can do.
+    call::<Value>(&http, "machines.report", &json!({ "is": is }), || true)?;
+    println!("Ready for work from {}, as {}.", http.url, is.kind());
     let doing = Mutex::new(Vec::new());
     std::thread::scope(|s| {
-        let all: Vec<_> = (0..at_once)
+        let mut all: Vec<_> = (0..at_once)
             .map(|_| s.spawn(|| turns(&here, &http, &doing, &|| true, &|text| println!("{text}"))))
             .collect();
+        all.push(s.spawn(|| report(&http, &|| true)));
         // One that ends has a reason that holds for all.
         all.into_iter().filter_map(|t| t.join().ok()).find(Result::is_err).unwrap_or(Ok(()))
     })

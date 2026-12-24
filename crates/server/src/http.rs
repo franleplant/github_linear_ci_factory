@@ -136,6 +136,12 @@ pub fn doors() -> Vec<Door> {
             crate::files::downloads,
         ),
         Door::new(
+            "/exports/{org}/{export}",
+            "Gives an export as one archive, or a part of it.",
+            "This same address with the access token of whoever asked for the export. exports_get says when it is ready.",
+            crate::files::exports,
+        ),
+        Door::new(
             "/raw/{org}/{repo}/{*path}",
             "Gives a file as it is in a repository.",
             "code_file, or this same address with the agent's access token.",

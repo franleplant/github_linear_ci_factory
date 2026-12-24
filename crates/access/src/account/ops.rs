@@ -96,6 +96,9 @@ pub struct Mine {
     pub name: String,
     /// Who you are there.
     pub member: String,
+    /// It is being deleted. Until then an owner can restore it with `account.restore_organization`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restorable_until: Option<u64>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Pending {
@@ -117,8 +120,9 @@ impl Query for ListOrganizations {
         for b in view.list::<Belongs>(&(&a.id,), None, 1000)?.items {
             if b.active {
                 let listed = view.as_system("its name, for a member", |v| v.get::<Listed>(&b.org))?;
+                let restorable_until = listed.as_ref().and_then(|l| l.closing);
                 let name = listed.map_or_else(|| b.org.clone(), |l| l.name);
-                organizations.push(Mine { org: b.org, name, member: b.member });
+                organizations.push(Mine { org: b.org, name, member: b.member, restorable_until });
             }
         }
         let waiting = view.list::<Waiting>(&(&a.id,), None, 1000)?.items;
@@ -162,7 +166,24 @@ impl Command for CreateOrganization {
         if RESERVED.contains(&i.handle.as_str()) {
             return Err(Fault::invalid("Plumbline uses this handle itself. Choose another."));
         }
+        if tx.is_taken::<Gone>(&i.handle)? {
+            return Err(Fault::conflict("An organization that was deleted had this handle. Choose another."));
+        }
         wait(tx, &a, &i.handle, super::across::CREATE, json!({ "title": title }))
+    }
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct RestoreOrganizationIn {
+    pub org: String,
+}
+personal!(RestoreOrganization: RestoreOrganizationIn => Nothing, "account.restore_organization", "Restore organization", "Brings back an organization that is being deleted, as it was. A moment later it works again. Only for its owners.");
+impl Command for RestoreOrganization {
+    fn run(tx: &mut Tx, i: RestoreOrganizationIn) -> Result<Nothing, Fault> {
+        let a = to_change(tx)?;
+        if tx.get::<Belongs>(&(a.id.clone(), i.org.clone()))?.is_none_or(|b| !b.active) {
+            return Err(Fault::not_found("such organization among yours"));
+        }
+        wait(tx, &a, &i.org, super::across::RESTORE, json!({}))
     }
 }
 /// First parts of addresses that are not organizations.

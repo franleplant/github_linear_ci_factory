@@ -125,4 +125,42 @@ pub fn check(stores: &[&dyn Store], realm: &str) {
             Ok(())
         })
         .unwrap();
+    erased(stores, realm);
+}
+
+/// Erasing leaves nothing behind for any server, and what is written after it is new.
+fn erased(stores: &[&dyn Store], realm: &str) {
+    let store = stores[0];
+    let near = format!("{realm}-near");
+    let one = |n: u64| Commit {
+        records: vec![record(&near, n)],
+        writes: [(b"k".to_vec(), Some(n.to_be_bytes().to_vec()))].into(),
+    };
+    store.transact(&near, &mut |_| Ok(Some(one(1)))).unwrap();
+    let see = |s: &dyn Store, realm: &str| {
+        let mut seen = None;
+        s.read(realm, &mut |s| {
+            seen = Some((s.version(), s.get(b"k")?, s.scan(&[], None, 1000)?.len(), s.log(0, 1000)?.len()));
+            Ok(())
+        })
+        .unwrap();
+        seen.unwrap()
+    };
+    let before: Vec<_> = stores.iter().map(|s| see(*s, realm)).collect();
+    assert!(!store.erase(realm, &mut |_| Ok(false)).unwrap());
+    assert!(store.erase(realm, &mut |_| Err(StoreError::Unavailable("changed its mind".into()))).is_err());
+    assert_eq!(stores.iter().map(|s| see(*s, realm)).collect::<Vec<_>>(), before);
+    assert!(store.erase(realm, &mut |s| Ok(!s.log(0, 1)?.is_empty())).unwrap());
+    for s in stores {
+        let (version, k, pairs, log) = see(*s, realm);
+        assert!(version > before[0].0, "a server could take what it knows for what there is");
+        assert_eq!((k, pairs, log), (None, 0, 0));
+        assert!(!s.realms().unwrap().contains(&realm.to_owned()));
+        assert_eq!(see(*s, &near).2, 1, "another one lost something");
+    }
+    store.transact(realm, &mut |_| Ok(Some(one(9)))).unwrap();
+    for s in stores {
+        assert_eq!(see(*s, realm).2, 1);
+    }
+    assert!(!store.erase(&format!("{realm}-other"), &mut |s| Ok(!s.log(0, 1)?.is_empty())).unwrap());
 }

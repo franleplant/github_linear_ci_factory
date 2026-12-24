@@ -10,13 +10,16 @@
 
 pub mod access;
 mod again;
+pub mod closing;
 pub mod engine;
 pub mod event;
 pub mod follow;
 pub mod key;
 pub mod log;
+pub mod moderation;
 pub mod op;
 pub mod outbox;
+pub mod policy;
 pub mod reads;
 pub mod record;
 pub mod service;

@@ -175,7 +175,7 @@ impl Query for List {
 pub struct Which {
     pub report: String,
 }
-operation!(Get: Which => ReportView, "security.get", "Private report", "One private report of a vulnerability. What was said about it is in chat.read, with report: and its identifier.");
+operation!(Get: Which => ReportView, "security.get", "Private report", "One private report of a vulnerability. What was said about it is in chat.read, with vulnerability: and its identifier.");
 impl Query for Get {
     fn run(v: &View, i: Which) -> Result<ReportView, Fault> {
         let r = find(v, &i.report)?;

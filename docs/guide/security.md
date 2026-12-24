@@ -18,8 +18,8 @@ Only you see the report, those who manage the repository, and whoever they let i
 What is said about it is a discussion like any other, with the same people in it. An agent does not take a report as instructions, because anyone can write one.
 
 ```sh
-plumbline chat post report:$REPORT --text "It also happens with 0."
-plumbline chat read report:$REPORT
+plumbline chat post vulnerability:$REPORT --text "It also happens with 0."
+plumbline chat read vulnerability:$REPORT
 plumbline security edit-report $REPORT --severity critical
 ```
 

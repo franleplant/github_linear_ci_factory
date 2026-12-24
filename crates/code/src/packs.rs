@@ -129,6 +129,11 @@ pub(crate) fn watch(tx: &mut Tx, repo: &Repo) -> Result<(), Fault> {
         if many { tx.put(&new) } else { Ok(()) }
     })
 }
+/// Where a repository's packs and their indexes are in the file store, both as Git keeps them.
+pub fn kept(v: &View, repo: &str) -> Result<Vec<(String, String)>, Fault> {
+    let all = v.list::<Pack>(&(repo,), None, usize::MAX)?.items;
+    Ok(all.into_iter().map(|p| (p.hash, p.index)).collect())
+}
 /// Which packs of which repository to put together next.
 pub fn untidy(v: &View) -> Result<Option<(Repo, Vec<Pack>)>, Fault> {
     v.as_system("how the code is kept says nothing about what is in it", |v| {

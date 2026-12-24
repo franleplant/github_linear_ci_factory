@@ -133,7 +133,7 @@ const PAGES: [(&str, &str); 5] = [
     ("/plans/p/", "project"),
     ("/plans/i/", "initiative"),
     ("/plans/c/", "cycle"),
-    ("/code/~reports/", "report"),
+    ("/code/~reports/", "vulnerability"),
 ];
 
 /// Pull requests count up from 1.
@@ -265,7 +265,7 @@ impl Objects for Product {
         "project",
         "initiative",
         "cycle",
-        "report",
+        "vulnerability",
     ];
 
     fn place(v: &View, object: &str) -> Result<Option<Scope>, Fault> {
@@ -279,7 +279,7 @@ impl Objects for Product {
             Some(("project", id)) => Ok(v.get::<Project>(&id.to_owned())?.map(|p| p.scope())),
             Some(("initiative", id)) => Ok(v.get::<Initiative>(&id.to_owned())?.map(|i| i.scope())),
             Some(("cycle", id)) => Ok(v.get::<Cycle>(&id.to_owned())?.map(|c| c.scope())),
-            Some(("report", id)) => Ok(v.get::<Report>(&id.to_owned())?.map(|r| r.scope())),
+            Some(("vulnerability", id)) => Ok(v.get::<Report>(&id.to_owned())?.map(|r| r.scope())),
             Some(("evidence", id)) => Ok(glance::result(v, id)?.map(|g| g.scope)),
             Some(("claim", id)) => Ok(glance::claim(v, id)?.map(|g| g.scope)),
             _ => Ok(None),
@@ -297,7 +297,7 @@ impl Objects for Product {
             Some(("project", id)) => return project_card(v, id),
             Some(("initiative", id)) => return initiative_card(v, id),
             Some(("cycle", id)) => return cycle_card(v, id),
-            Some(("report", id)) => return report_card(v, id),
+            Some(("vulnerability", id)) => return report_card(v, id),
             Some(("evidence", id)) => {
                 let g = glance::result(v, id)?;
                 return Ok(g.map(|g| evidence_card(object, "Evidence", &format!("e/{id}"), g)));
