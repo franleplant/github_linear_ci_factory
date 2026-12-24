@@ -19,6 +19,7 @@ pub mod job;
 pub mod limits;
 pub mod local;
 pub mod log;
+pub mod proofs;
 pub mod proxy;
 pub mod sandbox;
 

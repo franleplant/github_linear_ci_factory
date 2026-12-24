@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-601 views and actions. 559 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+599 views and actions. 556 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -345,7 +345,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Accept weakened check | evidence | `evidence_accept_warning` | `plumbline evidence accept-warning` |
 | Add claim | evidence | `evidence_add_claim` | `plumbline evidence add-claim` |
 | Ask for stronger evidence | evidence | `evidence_ask` | `plumbline evidence ask` |
-| Evidence in short | everywhere | `evidence_brief` | `plumbline evidence brief` |
 | Claim history | evidence | `evidence_claim_history` | `plumbline evidence claim-history` |
 | Custom view of evidence | evidence | `evidence_custom_view` | `plumbline evidence custom-view` |
 | Dispute claim | evidence | `evidence_dispute_claim` | `plumbline evidence dispute-claim` |
@@ -394,8 +393,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Accept a repaired version | agents | `flags_accept` | `plumbline flags accept` |
 | Decide about a flag | agents | `flags_decide` | `plumbline flags decide` |
 | Flag | agents | `flags_get` | `plumbline flags get` |
-| Flags on the work of agents | agents, workflows | `flags_list` | `plumbline flags list` |
-| Flags on runs | everywhere | `flags_on_runs` | `plumbline flags on-runs` |
+| Flags on the work of agents | agents | `flags_list` | `plumbline flags list` |
 | Change what is watched for | agents | `flags_watch` | `plumbline flags watch` |
 | What is watched for | agents | `flags_watched` | `plumbline flags watched` |
 
@@ -411,7 +409,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Who works on what | agents | `home_agents` | `plumbline home agents` |
 | Since you were away | home | `home_away` | `plumbline home away` |
 | How much needs you | home | `home_count` | `plumbline home count` |
 | Look at what needs you | home | `home_look` | `plumbline home look` |
@@ -855,6 +852,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Past events for a test | workflows | `workflows_past` | `plumbline workflows past` |
 | Pause workflow | workflows | `workflows_pause` | `plumbline workflows pause` |
 | What fails now | workflows | `workflows_problems` | `plumbline workflows problems` |
+| What it can prove | Not on screen | `workflows_proofs` | `plumbline workflows proofs` |
 | Propose checks | workflows | `workflows_propose` | `plumbline workflows propose` |
 | Allowed publishing | everywhere | `workflows_publishing` | `plumbline workflows publishing` |
 | Receive a web request | Not on screen | `workflows_receive` | `plumbline workflows receive` |
@@ -929,6 +927,8 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/machines/{org}/files/{file}` | A machine gets a file or cache that its step uses. | Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run. |
 | `/.well-known/oauth-protected-resource/mcp/{org}` | Tells a program where to ask for access. | The same: programs read it by themselves. |
 | `/.well-known/oauth-authorization-server/oauth/{org}` | Tells a program how to ask for access. | The same: programs read it by themselves. |
+| `/proofs/{organization}/.well-known/openid-configuration` | Tells another service how to check who a step of a workflow is. | The same: such services read it by themselves. workflows_proofs says what to enter there. |
+| `/proofs/{organization}/keys` | The public keys with which another service checks who a step of a workflow is. | The same: such services read it by themselves. |
 | `/oauth/{org}/authorize` | Takes a person to the page where they decide about a program. | programs_review and programs_approve do what that page does. |
 | `/oauth/{org}/token` | Gives a connected program its next access token. | The same: programs use it by themselves. |
 | `/oauth/{org}/register` | Registers a program that has no page about itself. | The same: programs use it by themselves. |

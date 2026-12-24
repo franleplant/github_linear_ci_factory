@@ -162,7 +162,7 @@ pub(crate) fn state(
             "env": work.env,
         },
         "internalParameters": {
-            "size": work.size, "reach": work.reach, "secrets": work.secrets, "untrusted": run.untrusted,
+            "size": work.size, "reach": work.reach, "secrets": work.secrets, "prove": work.prove, "untrusted": run.untrusted,
             "test": run.trial.is_some(),
         },
         "resolvedDependencies": from,
