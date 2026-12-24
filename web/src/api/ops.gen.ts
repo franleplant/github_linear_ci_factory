@@ -2429,6 +2429,8 @@ export type FoundThing = {
   place: Scope;
   /** Whether it is still open. Absent for what never ends. */
   open?: boolean | null;
+  /** Whether it is still open, or how it ended. */
+  stands?: ThingStands | null;
   /** When it last changed, in milliseconds since 1970. */
   at: number;
   /** It comes first because it is connected to what you are looking at. */
@@ -5676,6 +5678,8 @@ export type There = {
   /** How long messages are kept: the shorter time of the two organizations. */
   keep_days?: number | null;
 };
+/** How something stands: still open, or how it ended. */
+export type ThingStands = "open" | "merged" | "closed" | "done" | "cancelled" | "answered" | "expired" | "withdrawn" | "refused" | "succeeded" | "failed" | "live" | "replaced" | "rolled_back" | "archived" | "duplicate";
 export type ThreadInfo = {
   /** Read it with `chat.read`. */
   conversation: string;

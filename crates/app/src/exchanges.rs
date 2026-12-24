@@ -213,13 +213,13 @@ fn became(v: &View, about: &str) -> Result<Option<Became>, Fault> {
     }
     let thing = (find::sources().thing)(v, about)?;
     Ok(thing.map(|t| Became {
-        title: t.title,
-        what: match t.open {
+        what: match t.is_open() {
             Some(true) => "Open",
             Some(false) => "Closed",
             None => "",
         }
         .into(),
+        title: t.title,
     }))
 }
 

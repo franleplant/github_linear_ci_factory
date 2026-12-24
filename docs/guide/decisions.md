@@ -36,7 +36,7 @@ If several ask the same, with the same options, in the same place, and about the
 ```sh
 ONE=$(plumbline decisions ask ticket:$TICKET "May I order paint?" '[{"label": "Yes"}, {"label": "No"}]' --only id)
 TWO=$(plumbline decisions ask ticket:$TICKET "May I order paint?" '[{"label": "Yes"}, {"label": "No"}]' --only id)
-plumbline decisions answer-together "[\"$ONE\", \"$TWO\"]" 0
+plumbline decisions answer-together --option 0 --decisions $ONE --decisions $TWO
 ```
 
 Leave one out to answer it separately. A question that approves something, or that needs a person to confirm who they are, is never put together with others.

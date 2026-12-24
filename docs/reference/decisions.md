@@ -81,7 +81,7 @@ It answers:
 | `over` | list of {id, question, options, recommended, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, instead_of, state, chosen, closed_by, closed_at, comment} | Those that were over already, so this answer does not count for them. |
 
 ```sh
-plumbline decisions answer-together "[\"$ONE\", \"$TWO\"]" 0
+plumbline decisions answer-together --option 0 --decisions $ONE --decisions $TWO
 ```
 
 ## Ask for a decision
