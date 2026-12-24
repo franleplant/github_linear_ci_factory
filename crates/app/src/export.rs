@@ -108,6 +108,7 @@ fn work() -> Vec<Kind> {
         "customer-requests" t::customers::CustomerRequest, "by", "What customers asked for.";
         "customer-messages" t::customers::CustomerNews, "", "Messages to customers that something is there, sent or not.";
         "customer-senders" t::customers::MaySend, "by", "Workflows that a person let write to customers.";
+        "dashboards" t::dashboards::Dashboard, "by", "Pages of chosen numbers and lists.";
         "documents" t::documents::Doc, "created_by", "Documents as they are now.";
         "document-edits" t::documents::DocEdit, "by", "Changes of documents.";
         "document-comments" t::remarks::DocComment, "by", "Comments on documents.";

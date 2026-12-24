@@ -10,6 +10,7 @@ pub mod compact;
 pub mod context;
 pub mod customers;
 pub mod cycles;
+pub mod dashboards;
 pub mod dates;
 pub mod direction;
 pub mod documents;
@@ -160,6 +161,10 @@ pub fn register(r: Registry) -> Registry {
         .timer("tickets.target", targets::ring)
         .timer("tickets.recurring", recurring::ring)
         .effect(intake::MAIL, |_, _, _| Ok(()))
+        .command::<dashboards::Save>()
+        .query::<dashboards::Get>()
+        .query::<dashboards::List>()
+        .command::<dashboards::Remove>()
         .command::<customers::Save>()
         .command::<customers::Remove>()
         .command::<customers::Ask>()
@@ -196,7 +201,7 @@ pub fn register(r: Registry) -> Registry {
         .timer("tickets.hold", life::hold_may_end)
         .timer("tickets.date", links::date_came)
         .timer("tickets.temporary", temporary::over);
-    let r = customers::register_events(overlap::register_events(r));
+    let r = dashboards::register_events(customers::register_events(overlap::register_events(r)));
     let r = direction::register_events(documents::register_events(r));
     let r = targets::register_events(recurring::register_events(intake::register_events(r)));
     let r = projects::register_events(cycles::register_events(views::register_events(r)));
