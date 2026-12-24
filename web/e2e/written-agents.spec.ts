@@ -82,9 +82,11 @@ test("a person says what they want, and gets an agent and a workflow to look at 
     await page.getByRole("button", { name: "Create agent" }).click();
     await expect(page.getByRole("heading", { name: "Release writer" })).toBeVisible();
 
-    await open(page, "agents/w/new");
+    await open(page, "workflows/new");
     await say(page, "A workflow goes the same way.");
-    await page.getByLabel("Where it belongs").selectOption("Words");
+    await page.getByRole("button", { name: /^Belongs to/ }).click();
+    await page.getByRole("menuitem", { name: "Words" }).click();
+    await expect(page.getByText("Belongs to Words")).toBeVisible();
     await describe.getByLabel("Say what it should do").fill("Have Release writer sum up the week every Friday.");
     await pick();
     await describe.getByRole("button", { name: "Write it" }).click();
@@ -93,7 +95,7 @@ test("a person says what they want, and gets an agent and a workflow to look at 
     await page.screenshot({ path: "../evidence-out/described-workflow.png", fullPage: true });
     await say(page, "Here it is as a drawing. Every step can still be changed by hand.");
     await look(page);
-    await page.getByRole("button", { name: "Create workflow" }).click();
+    await page.getByRole("button", { name: "Save workflow" }).click();
     await expect(page.getByRole("button", { name: "Turn on" })).toBeVisible();
     await say(page, "And it does nothing until Sam turns it on.");
 

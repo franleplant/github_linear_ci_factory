@@ -876,7 +876,7 @@ pub fn detail(v: &View, d: Deployment) -> Result<Detail, Fault> {
             undoes = code.0.between(v, &c.repo, Some(&c.commit), old)?;
         }
     }
-    let can_approve = t.as_ref().is_some_and(|t| may_approve(v, t, &d).is_ok());
+    let can_approve = t.as_ref().is_some_and(|t| offer(v, t, &d).is_ok());
     Ok(Detail {
         approvals_needed: t.map_or(0, |t| t.policy.approvals),
         deployment: d,
@@ -889,11 +889,22 @@ pub fn detail(v: &View, d: Deployment) -> Result<Detail, Fault> {
 }
 
 fn may_approve(v: &View, t: &Target, d: &Deployment) -> Result<(), Fault> {
-    let me = v.actor();
-    if !me.in_person {
+    if !v.actor().in_person {
         let why = "A person has to approve deployments, signed in themselves.";
         return Err(Fault::refuse(RefusalCode::NeedsPerson, why));
     }
+    names(v, t, d)
+}
+/// Whether to offer it to them. They can still confirm that it is them when they approve it.
+fn offer(v: &View, t: &Target, d: &Deployment) -> Result<(), Fault> {
+    if !v.get::<Member>(&v.actor().member)?.is_some_and(|m| m.is_active_person()) {
+        return Err(Fault::needs_person());
+    }
+    names(v, t, d)
+}
+/// Refuses unless its target lets this member approve it.
+fn names(v: &View, t: &Target, d: &Deployment) -> Result<(), Fault> {
+    let me = v.actor();
     if t.policy.approvers.is_empty() {
         v.require(&t.place, Level::Manage)?;
     } else if !t.policy.approvers.contains(&me.member) {
@@ -912,7 +923,7 @@ pub fn to_approve(v: &View) -> Result<Vec<Deployment>, Fault> {
         // The one that waits for approval has the target to itself.
         let Some(d) = t.busy.as_ref().map(|d| v.get::<Deployment>(d)).transpose()?.flatten() else { continue };
         let is_said = d.approvals.iter().any(|a| a.by.member == v.actor().member);
-        if d.state == DeploymentState::Approval && !is_said && may_approve(v, &t, &d).is_ok() {
+        if d.state == DeploymentState::Approval && !is_said && offer(v, &t, &d).is_ok() {
             all.push(d);
         }
     }

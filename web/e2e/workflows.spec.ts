@@ -53,6 +53,7 @@ test("a workflow is written with help, runs live, fails, and is run again from t
   await goTo(page, "Workflows");
   await open(page, "workflows/all?in=team:storefront");
   await page.getByRole("link", { name: "New workflow" }).click();
+  await page.getByRole("button", { name: "Say hello" }).click();
   await asText(page);
   const text = page.getByRole("textbox", { name: "The workflow as text" });
   await expect(page.getByText("No mistakes found")).toBeVisible();
@@ -720,7 +721,7 @@ test("a workflow is changed as a drawing, and its text keeps its comments", { ta
   await page.getByRole("button", { name: "Add a step after Check the water" }).click();
   await page.getByRole("menuitem", { name: /^Question/ }).click();
   // The step stays open while what is wrong with it is found, however slowly someone types.
-  await expect(page.getByLabel("What this workflow means").getByText("1 mistake")).toBeVisible();
+  await expect(page.locator(".write-bar").getByText("1 mistake")).toBeVisible();
   await page.getByRole("textbox", { name: "Name" }).fill("Ask the master");
   await page.getByRole("textbox", { name: "Question", exact: true }).fill("Is the lock clear?");
   await expect(page.getByText("No mistakes found")).toBeVisible();
