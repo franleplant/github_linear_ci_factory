@@ -1649,6 +1649,33 @@ check = "a_workbench_has_a_secret_only_if_it_was_allowed_for_that_person"
 limits = "Chosen examples with a simulated machine. A workbench that is open keeps a secret until it stops, and nothing makes a person forget one. Others who can change the branch can change programs that run there with it."
 
 [[claim]]
+supports = ["CI-20", "FAC-10", "FAC-16"]
+claim = "A workbench that an agent opens is a part of its run. It acts as the agent, within the agent's limits and those of any workbench, draws on the budgets of the run and the agent, and closes when the run ends or the agent leaves it. The agent's tools work in it until then, and the next run finds there what was not pushed. An agent outside a run cannot open one, and nobody else gets in."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workbenches.rs"
+check = "an_agent_works_in_a_workbench_as_a_part_of_its_run"
+limits = "Chosen examples with a stand-in for the model and for the machine, and a simulated clock."
+
+[[claim]]
+supports = ["CI-20", "ACC-14", "FAC-17"]
+claim = "When an agent's workbench is closed, the agent hears that the last thing it wanted may not be done. Once it reads there what may come from outside, its run counts as having seen that. When the run is paused, the machine has time to send what is not pushed, and in an emergency the workbench closes at once."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workbenches.rs"
+check = "a_workbench_of_an_agent_shares_what_happens_to_its_run"
+limits = "Chosen examples with a stand-in for the model and for the machine, and a simulated clock. In an emergency, what changed since it was last sent, about a minute, is lost."
+
+[[claim]]
+supports = ["CI-20", "FAC-3"]
+claim = "In a real container, an agent opens a workbench, changes files, commits and pushes the branch in its own name, cannot push another branch, and in a later run goes on with the commits and files that it had not pushed."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "an_agent_works_in_a_workbench"
+limits = "One example on Linux on x86-64 with a stand-in for the model, named with `scripts/check.sh runner`."
+
+[[claim]]
 supports = ["CI-20"]
 claim = "On screen, a person opens a workbench from the files of a repository, works in its terminal, closes it, finds how to connect an editor, reads until when what was not pushed is kept, and opens it again."
 level = "tested"

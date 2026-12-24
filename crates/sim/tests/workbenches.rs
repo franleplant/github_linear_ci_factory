@@ -2,12 +2,14 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use agents::talk::{Minds, Turn};
 use files::store::Files;
 use kernel::log::sha256_hex;
 use kernel::store::MemStore;
 use kernel::*;
 use objects::Oid;
 use serde_json::{Value, json};
+use sim::script::Script;
 use sim::world::{self, Pushing};
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
@@ -20,6 +22,7 @@ const DAY: u64 = 86_400_000;
 
 struct Org {
     engine: Engine,
+    script: Arc<Script>,
     files: Files,
     boss: Actor,
     repo: String,
@@ -32,10 +35,12 @@ impl Org {
     /// With a branch `main` and a branch `next`, both at the same commit.
     fn new() -> Self {
         let files = Files::memory();
+        let script = Arc::new(Script::default());
         let engine = app::engine(Arc::new(MemStore::default()), files.clone()).with(Vault::new(vec![[1; 32]]).unwrap());
+        let engine = engine.with(Minds::new(script.clone()));
         let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, "r").owner, "web") };
         let (now, doing) = (Cell::new(10_000), RefCell::default());
-        let mut o = Org { engine, files, boss, repo: String::new(), machine: String::new(), now, doing };
+        let mut o = Org { engine, script, files, boss, repo: String::new(), machine: String::new(), now, doing };
         o.repo = id(&o.ok("code.create", json!({ "name": "shop", "visibility": "private" })));
         o.machine = id(&o.ok("machines.add", json!({ "place": "org", "name": "M", "hash": sha256_hex(b"key") })));
         let first = o.push("main", &[]);
@@ -509,4 +514,184 @@ fn a_workbench_has_a_secret_only_if_it_was_allowed_for_that_person() {
     let p = Pushing { repo: &o.repo, branch: "evil", from: None, parents: &[], files: &[("a", "evil")] };
     world::push(&o.engine, &o.files, "r", &outside, &p, o.now.get()).unwrap();
     assert_eq!(opens(&ada, "evil"), json!({}));
+}
+
+/// An agent that works in the repository, a workflow that starts it, and the description of workbenches there.
+struct Agent {
+    o: Org,
+    member: String,
+    workflow: String,
+}
+impl Agent {
+    fn new() -> Self {
+        let o = Org::new();
+        let (d, work) = o.opened("main");
+        o.ok("previews.close", json!({ "preview": d }));
+        o.finish(&work);
+        let model = json!({ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
+        let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model], "uses": ["agents"] });
+        o.ok("providers.connect", input);
+        let text = format!(
+            "name = 'Coder'\ninstructions = 'Code.'\nhands = ['run', 'change']\n\
+             tools = ['workbenches.open', 'previews.close', 'code.*']\nmay = {{ write = ['{}'] }}\n",
+            o.place()
+        );
+        let a = o.ok("agents.save", json!({ "text": text }));
+        let member = id(&a["agent"]);
+        let text = format!(
+            "name = 'Do'\non = [{{ by_hand = true }}]\nmay = {{ write = ['{}'] }}\n[[steps]]\nid = 'do'\n\
+             [steps.agent]\nagent = 'Coder'\ntask = 'Do it.'\n",
+            o.place()
+        );
+        let w = o.ok("workflows.save", json!({ "place": o.place(), "text": text, "on": true }));
+        Agent { workflow: id(&w), member, o }
+    }
+    /// Starts it, and lets it open a workbench on `next` and want a command done there.
+    fn begins(&self) -> (String, String, Value) {
+        let open = json!({ "operation": "workbenches.open", "input": { "repo": self.o.repo, "branch": "next" } });
+        self.o.script.says(vec![vec![("use", open)], self.runs("make")]);
+        let run = id(&self.o.ok("workflows.start", json!({ "workflow": self.workflow })));
+        let work = self.o.take();
+        let d = work["door"]["id"].as_str().unwrap_or_else(|| panic!("{work} {}", self.heard())).to_owned();
+        (run, d, work)
+    }
+    fn runs(&self, command: &'static str) -> Vec<(&'static str, Value)> {
+        vec![("run", json!({ "command": command }))]
+    }
+    /// The last thing that the agent was told.
+    fn heard(&self) -> String {
+        match self.o.script.heard.lock().unwrap().last().and_then(|a| a.turns.last().cloned()) {
+            Some(Turn::Results(all)) => all.into_iter().map(|d| d.text).collect(),
+            other => format!("{other:?}"),
+        }
+    }
+    fn errand(&self, work: &Value) -> Value {
+        self.o.machine("machines.errand", json!({ "attempt": work["attempt"] })).unwrap()["errand"].clone()
+    }
+    /// The machine did what is wanted, and the agent goes on with `next`.
+    fn did(&self, work: &Value, text: &str, next: Vec<(&'static str, Value)>) {
+        self.o.script.says(vec![next]);
+        let number = self.errand(work)["number"].clone();
+        let said = json!({ "attempt": work["attempt"], "number": number, "text": text });
+        assert_eq!(self.o.machine("machines.errand_done", said).unwrap()["counted"], true);
+        self.o.settle();
+    }
+    fn finishes(&self) -> Vec<(&'static str, Value)> {
+        vec![("finish", json!({ "outcome": "done", "summary": "Done.", "produced": [] }))]
+    }
+    fn closes(&self, work: &Value) -> bool {
+        self.o.machine("machines.renew", json!({ "attempt": work["attempt"] })).unwrap()["close"] == true
+    }
+}
+
+/// CI-20. What an agent opens is a part of its run: its tools work there, within its limits and from its
+/// budgets, and it closes with the run. The next run goes on where it was.
+#[test]
+fn an_agent_works_in_a_workbench_as_a_part_of_its_run() {
+    let a = Agent::new();
+    let o = &a.o;
+    o.ok("budgets.set", json!({ "budget": format!("agent:{}", a.member), "dollars": 5 }));
+    let (run, d, work) = a.begins();
+    assert_eq!((&work["door"]["branch"], &work["door"]["agent"]), (&json!("next"), &json!(true)));
+    assert_eq!(work["env"]["GIT_AUTHOR_NAME"], "Coder");
+    let door = o.door(&d);
+    assert_eq!((&door["opened_by"]["member"], &door["opened_by"]["run"]), (&json!(a.member), &json!(run)));
+    let behind = o.ok("runs.get", json!({ "run": door["run"] }))["run"].clone();
+    assert_eq!(behind["cause"]["run"], json!(run));
+    let draws = behind["draws"].to_string();
+    assert!(draws.contains(&format!("run:{run}")) && draws.contains(&format!("agent:{}", a.member)), "{draws}");
+    // It can do there what the agent may do, and what any workbench can, whichever is less.
+    let key = o.key(&work);
+    assert_eq!(key.member, a.member);
+    let other = id(&o.ok("code.create", json!({ "name": "other", "visibility": "private" })));
+    o.refused(&key, "code.branches", json!({ "repo": other }), "NotFound");
+    o.refused(&key, "workflows.start", json!({ "workflow": a.workflow }), "");
+    // Nobody else gets in, and nobody can say that the agent did.
+    o.refused(&o.boss, "previews.enter", json!({ "preview": d }), "Only whoever opened");
+    o.refused(&Actor::member(&a.member, "mcp"), "previews.enter", json!({ "preview": d }), "Only whoever opened");
+    let outside = Actor::member(&a.member, "mcp");
+    let open = json!({ "repo": o.repo, "branch": "main" });
+    o.refused(&outside, "workbenches.open", open, "an agent in a run in Plumbline");
+
+    // It waits until the machine is ready, and hears what came of it.
+    o.machine("machines.ready", json!({ "attempt": work["attempt"] })).unwrap();
+    assert_eq!(a.errand(&work)["what"]["run"]["command"], "make");
+    a.did(&work, "made", vec![("read", json!({ "path": "a.txt" }))]);
+    assert_eq!(a.heard(), "made");
+    assert_eq!(a.errand(&work)["what"]["read"]["path"], "a.txt");
+    assert_eq!(o.take(), Value::Null, "the agent needs no other machine");
+    assert!(!a.closes(&work));
+    o.now.set(o.now.get() + MINUTE / 2);
+    a.did(&work, "text", a.finishes());
+    assert_eq!(o.ok("runs.get", json!({ "run": run }))["run"]["state"], "succeeded");
+    assert!(a.closes(&work));
+    o.send(&work, "its work").unwrap();
+    o.finish(&work);
+    let door = o.door(&d);
+    assert_eq!((&door["state"], &door["note"]), (&json!("closed"), &json!("The run it was a part of ended.")));
+    let spent = o.ok("budgets.get", json!({ "budget": format!("agent:{}", a.member) }));
+    assert!(spent["budget"]["spent"].as_u64().unwrap() > 0, "{spent}");
+
+    // Another run goes on with it, and then goes back to a machine of its own.
+    let (_, again, work) = a.begins();
+    assert_eq!(again, d);
+    assert_eq!(o.fetch(&work, &work["door"]["unpushed"].clone()).unwrap(), "its work");
+    o.machine("machines.ready", json!({ "attempt": work["attempt"] })).unwrap();
+    o.script.says(vec![vec![("use", json!({ "operation": "previews.close", "input": { "preview": d } }))]]);
+    a.did(&work, "made", a.runs("elsewhere"));
+    assert!(a.closes(&work));
+    o.finish(&work);
+    let own = o.take();
+    assert_eq!((&own["door"], &a.errand(&own)["what"]["run"]["command"]), (&Value::Null, &json!("elsewhere")));
+}
+
+/// CI-20, ACC-14, FAC-17. The agent hears it if its workbench is gone, and whatever comes from outside
+/// into one of the two is in the other as well.
+#[test]
+fn a_workbench_of_an_agent_shares_what_happens_to_its_run() {
+    let a = Agent::new();
+    let o = &a.o;
+    let (run, d, work) = a.begins();
+    o.machine("machines.ready", json!({ "attempt": work["attempt"] })).unwrap();
+    // A person who manages the repository can close it.
+    o.script.says(vec![a.runs("more")]);
+    o.ok("previews.close", json!({ "preview": d }));
+    assert!(a.closes(&work));
+    o.script.says(vec![a.finishes()]);
+    o.finish(&work);
+    let heard: Vec<String> = o
+        .script
+        .heard
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|k| match k.turns.last() {
+            Some(Turn::Results(all)) => Some(all.iter().map(|r| r.text.clone()).collect()),
+            _ => None,
+        })
+        .collect();
+    assert!(heard.iter().any(|t| t.contains("nobody knows how far it got. Closed by Owner.")), "{heard:?}");
+    assert!(heard.last().unwrap().contains("Open it again to go on"), "{heard:?}");
+    assert_eq!(o.ok("runs.get", json!({ "run": run }))["run"]["state"], "succeeded");
+
+    // Something in it is connected to an address outside, so its run cannot be relied on either.
+    let (run, _, work) = a.begins();
+    o.machine("machines.ready", json!({ "attempt": work["attempt"] })).unwrap();
+    o.machine("machines.renew", json!({ "attempt": work["attempt"], "reaches": "example.com" })).unwrap();
+    let outside = |run: &str| o.engine.look("r", o.boss.clone(), 10, |v| v.is_untrusted_run(run)).unwrap().0;
+    assert!(!outside(&run));
+    a.did(&work, "read", a.runs("again"));
+    assert!(outside(&run));
+
+    // When the run is paused, the workbench is given time to send what is not pushed, but not in an emergency.
+    o.ok("runs.pause", json!({ "run": run }));
+    assert!(a.closes(&work));
+    o.finish(&work);
+    o.ok("runs.cancel", json!({ "run": run }));
+    let (_, d, work) = a.begins();
+    o.machine("machines.ready", json!({ "attempt": work["attempt"] })).unwrap();
+    o.ok("agents.stop_all", json!({ "place": o.place() }));
+    o.settle();
+    assert_eq!(o.door(&d)["state"], "closed");
+    assert_eq!(o.machine("machines.renew", json!({ "attempt": work["attempt"] })).unwrap()["go_on"], false);
 }
