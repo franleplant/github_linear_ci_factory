@@ -129,19 +129,19 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         if was == is && (is.is_none() || tx.get::<Rule>(&id)?.is_some()) {
             continue;
         }
-        let (mut reason, mut by, mut agreed_by) = (None, h.actor.author(), None);
+        let (mut by, mut agreed_by) = (h.actor.author(), None);
         if tx.get::<Member>(&by.member)?.is_some_and(|m| m.is_active_person()) {
             agreed_by = Some(by.member.clone());
         }
-        if let Some(p) = came_with(tx, &s, (&repo, from, to), kind)? {
+        let reason = if let Some(p) = came_with(tx, &s, (&repo, from, to), kind)? {
             let who = p.rules_accepted.as_ref().map(|a| a.by.member.clone());
             agreed_by = who.or(p.landed.as_ref().map(|l| l.by.member.clone()));
-            reason = Some(if p.description.trim().is_empty() { p.title.clone() } else { p.description.clone() });
             by = p.author;
+            if p.description.trim().is_empty() { p.title } else { p.description }
         } else {
-            reason = Some(said_by_commit(&s, (from, to), kind)?);
-        }
-        let b = Brought { id, place: repo.scope(), removed: is.is_none(), reason, by, agreed_by };
+            said_by_commit(&s, (from, to), kind)?
+        };
+        let b = Brought { id, place: repo.scope(), removed: is.is_none(), reason: Some(reason), by, agreed_by };
         rulebook::brought(tx, b)?;
     }
     Ok(())

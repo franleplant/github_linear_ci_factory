@@ -233,7 +233,7 @@ impl Hands<'_> {
         let shell = self.pod.start(&format!("person-{count}"), i.image, &p)?;
         drop(theirs);
         let reader = std::thread::spawn(terminal.show(Some(&self.step.log))?);
-        let open = terminal.open(self.step.s, &self.step.w.attempt, self.step.go_on)?;
+        let open = terminal.open(self.step.s, &self.step.w.attempt, None, self.step.go_on)?;
         Ok(Visit { open, shell, reader, since: Instant::now() })
     }
 

@@ -28,7 +28,6 @@ win32job.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 app.workspace = true
 files.workspace = true
-tokio.workspace = true
 futures-util.workspace = true
 tokio-tungstenite.workspace = true
 russh.workspace = true
