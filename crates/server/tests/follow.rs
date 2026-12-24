@@ -398,7 +398,8 @@ async fn what_someone_does_on_a_page_comes_to_it_before_all_else() {
             if let Some(seq) = e.as_u64() {
                 heard = seq;
             } else if let Some(number) = e["number"].as_u64() {
-                page.has[usize::try_from(number).unwrap()] = Some((e["current"].as_u64().unwrap(), e["output"].clone()));
+                page.has[usize::try_from(number).unwrap()] =
+                    Some((e["current"].as_u64().unwrap(), e["output"].clone()));
             } else if e["numbers"].is_array() && e["seq"].as_u64().unwrap() >= did {
                 assert_eq!(e["numbers"], json!([0, 1]));
                 break;
@@ -414,7 +415,9 @@ async fn what_someone_does_on_a_page_comes_to_it_before_all_else() {
     assert!(took < Duration::from_millis(150) * u32::try_from(TIMES).unwrap(), "{took:?}");
 
     // One who does it in the name of someone else's page, or of none, has to ask.
-    assert!(page.does("agent", "tickets.create", json!({ "team": "core", "title": "Theirs" })).await["sends"].is_null());
+    assert!(
+        page.does("agent", "tickets.create", json!({ "team": "core", "title": "Theirs" })).await["sends"].is_null()
+    );
     page.name = "gone".into();
     assert!(page.does("owner", "tickets.create", json!({ "team": "core", "title": "Mine" })).await["sends"].is_null());
 }

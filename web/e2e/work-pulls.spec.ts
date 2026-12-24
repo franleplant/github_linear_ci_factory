@@ -288,7 +288,7 @@ test("a person opens a pull request, and the team shares out who reviews it", { 
   await page.getByRole("button", { name: "Share reviews in a team" }).click();
   await page.getByRole("combobox", { name: "When the team is asked for a review" }).selectOption("1");
   await shot(page, "team-form");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await say(page, "From now on, each review goes to whoever has the fewest waiting.");
   await expect(page.getByText("Each review goes to 1 member")).toBeVisible();
   await shot(page, "team");

@@ -124,6 +124,7 @@ pub fn register(r: Registry) -> Registry {
         .query::<memory::Find>()
         .query::<views::Show>()
         .put_again::<model::Ticket>(model::BY_CATEGORY, Some("listed"))
+        .put_again::<model::Ticket>(model::BY_WORD, Some("listed"))
         .query::<views::ShowGraph>()
         .command::<views::Save>()
         .query::<views::Get>()
