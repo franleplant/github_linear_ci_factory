@@ -214,7 +214,10 @@ test("every view can be used with the keyboard alone, and shows where it is", as
     // Focus may start in the middle of the page, and what scrolls by itself, such as long code, takes a press too.
     // So go on until all are reached, at most twice around.
     for (let i = 0; i < 2 * wanted.presses + 3 && reached.size < wanted.stops; i++) {
-      await page.keyboard.press("Tab");
+      // Programs in a terminal use Tab themselves. The page says which key leads out.
+      const terminal = await page.evaluate(() => Boolean(document.activeElement?.closest(".xterm")));
+      if (terminal) await expect(page.getByText(/Press F6 to leave/)).toBeVisible();
+      await page.keyboard.press(terminal ? "F6" : "Tab");
       const at = await page.evaluate(() => {
         const e = document.activeElement as HTMLElement | null;
         if (!e?.dataset.stop) return null;
