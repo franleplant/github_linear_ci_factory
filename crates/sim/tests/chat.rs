@@ -913,7 +913,13 @@ fn nothing_tells_what_is_in_a_private_place() {
     let d = o.ask(&ada, "decisions.ask", json!({ "conversation": c, "question": "Q", "options": options }));
     let hash = "a".repeat(64);
     let share = id(&o.ask(&ada, "chat.share_channel", json!({ "channel": bare(&c), "hash": hash })));
-    let inputs = |c: &str, m: &str, d: &str, object: &str, share: &str| {
+    let standing = |id: Option<&str>, team: &str| {
+        let places = [format!("team:{team}")];
+        json!({ "id": id, "operation": "tickets.cancel", "places": places, "most": 2, "until": 9_000_000, "reason": "R" })
+    };
+    let boss = Actor { in_person: true, ..Actor::member(&o.owner, "web") };
+    let s = id(&o.try_as(&boss, "decisions.set_standing", standing(None, "sec")).unwrap());
+    let inputs = |c: &str, m: &str, d: &str, object: &str, share: &str, s: &str, team: &str| {
         let mut all = vec![
             ("chat.get", json!({ "message": m })),
             ("chat.edit", json!({ "message": m, "text": "x" })),
@@ -943,6 +949,10 @@ fn nothing_tells_what_is_in_a_private_place() {
             ("decisions.answer", json!({ "decision": d, "option": 0 })),
             ("decisions.withdraw", json!({ "decision": d })),
             ("decisions.list", json!({ "about": object })),
+            ("decisions.list", json!({ "standing": s })),
+            ("decisions.set_standing", standing(None, team)),
+            ("decisions.set_standing", standing(Some(s), "core")),
+            ("decisions.end_standing", json!({ "id": s, "reason": "R" })),
         ];
         for at in [format!("channel:{c}"), format!("thread:{m}"), object.to_owned()] {
             all.extend([
@@ -960,12 +970,14 @@ fn nothing_tells_what_is_in_a_private_place() {
         }
         all
     };
-    let real = inputs(bare(&c), m["id"].as_str().unwrap(), d["id"].as_str().unwrap(), &ticket, &share);
-    let made_up = inputs("none", "none", "none", "ticket:none", "none");
+    let real = inputs(bare(&c), m["id"].as_str().unwrap(), d["id"].as_str().unwrap(), &ticket, &share, &s, "sec");
+    let made_up = inputs("none", "none", "none", "ticket:none", "none", "none", "none");
+    let ben_himself = Actor { in_person: true, ..Actor::member(&ben, "web") };
+    assert_eq!(o.ask(&ben, "decisions.standing", json!({})), json!([]));
     for ((op, there), (_, not_there)) in real.iter().zip(made_up) {
         // Both are asked at the same time, so that only what they name can differ.
         let ask = |input: &Value| {
-            let done = world::ask(&o.engine, "r", &Actor::member(&ben, "web"), op, input.clone(), None, o.now.get());
+            let done = world::ask(&o.engine, "r", &ben_himself, op, input.clone(), None, o.now.get());
             done.map(|r| r.output)
         };
         let (a, b) = (ask(there), ask(&not_there));
@@ -1002,6 +1014,7 @@ fn nothing_tells_what_is_in_a_private_place() {
         "chat.connect_channel",
         "chat.set_shared_members",
         "chat.disconnect_channel",
+        "decisions.standing",
     ];
     for op in app::registry().ops.keys().filter(|op| op.starts_with("chat.") || op.starts_with("decisions.")) {
         assert!(names.contains(op) || takes_none.contains(op), "{op} is not checked");
