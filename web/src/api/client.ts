@@ -417,10 +417,21 @@ export function useStart(): <O extends OpName>(op: O, input: Ops[O]["input"], as
   };
 }
 
-/** One action, and how it is going. */
+/**
+ * One action, and how it is going. What is to follow from it does so also when its button is gone by
+ * then, because what it changed can be on screen before the answer is here.
+ */
 export function useAct<O extends OpName>(op: O, asking: () => Asking = () => ({})) {
+  type Output = Ops[O]["output"];
+  type Input = Ops[O]["input"];
   const start = useStart();
-  return useMutation<Ops[O]["output"], Refused, Ops[O]["input"]>({ mutationFn: (input) => start(op, input, asking()), networkMode: "always" });
+  const act = useMutation<Output, Refused, Input>({ mutationFn: (input) => start(op, input, asking()), networkMode: "always" });
+  const mutate = (input: Input, then: { onSuccess?: (output: Output) => void; onError?: (e: Refused) => void; onSettled?: () => void } = {}): void =>
+    void act
+      .mutateAsync(input)
+      .then(then.onSuccess, then.onError ?? (() => undefined))
+      .finally(then.onSettled);
+  return { ...act, mutate };
 }
 
 /**
