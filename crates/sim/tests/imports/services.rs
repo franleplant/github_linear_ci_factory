@@ -20,6 +20,8 @@ pub struct Service {
     /// What time it is there.
     pub clock: AtomicU64,
 }
+/// In place of how often something goes wrong: nobody is there.
+const AWAY: u64 = 1;
 fn answer(status: u16, body: &Value) -> Answer {
     Answer {
         status,
@@ -93,6 +95,9 @@ impl Network for Service {
         let mut calls = self.calls.lock().unwrap();
         *calls += 1;
         let faults = self.faults.load(Ordering::Relaxed);
+        if faults == AWAY {
+            return Err(Unanswered { may_have_arrived: false, why: "There is no host with that name.".into() });
+        }
         if faults > 0 {
             match Rng(u64::from(*calls)).roll() % faults {
                 1 => return Ok(answer(429, &json!({ "errors": [{ "extensions": { "code": "RATELIMITED" } }] }))),
@@ -253,6 +258,36 @@ fn all_of_a_team_in_linear_arrives_though_the_service_fails_most_of_the_time() {
     assert_eq!(o.ok("cycles.get", json!({ "cycle": "core-8" }))["end"], "2026-02-04");
     assert_eq!(said(&o, &format!("thread:{root}")).len(), 2);
     assert_eq!(list(&o.ok("imports.conflicts", json!({ "import": i["id"] }))["items"]).len(), 0);
+}
+
+#[test]
+fn a_service_that_cannot_be_reached_is_named_at_once_and_asked_again() {
+    let s = Service::new(linear(), false);
+    s.faults.store(AWAY, Ordering::Relaxed);
+    let o = s.org();
+    let i = o.ok("imports.start", eng());
+    let now = || o.ok("imports.get", json!({ "import": i["id"] }));
+    assert!(o.work());
+    assert_eq!(now()["state"], "reading");
+    assert!(text(&now()["problem"]).starts_with("There is no host with that name."), "{}", now());
+    // It is not asked without a pause, and somebody can give up.
+    assert!(!o.work());
+
+    // It is back a little later. Nothing is left of the trouble.
+    o.now.set(o.now.get() + 10_000);
+    s.faults.store(0, Ordering::Relaxed);
+    o.settle();
+    assert_eq!((&now()["state"], &now()["problem"]), (&json!("ready"), &Value::Null));
+
+    // Another time it stays away.
+    s.faults.store(AWAY, Ordering::Relaxed);
+    let began = o.now.get();
+    o.ok("imports.repeat", json!({ "import": i["id"] }));
+    o.settle();
+    let i = now();
+    assert_eq!(i["state"], "failed", "{i}");
+    assert!(text(&i["problem"]).contains("tried for an hour"), "{i}");
+    assert!(o.now.get() - began > 3_600_000);
 }
 
 #[test]

@@ -260,6 +260,25 @@ impl Record for Copy {
     }
 }
 
+/// Someone outside the organization who was let into one private place, such as their own report of a
+/// vulnerability (CODE-20). They cannot be given access as members are.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct LetIn {
+    pub scope: Scope,
+    pub member: String,
+}
+impl Record for LetIn {
+    const TABLE: &'static str = "let_in";
+    const WRITE: Level = Level::Manage;
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.scope.0.clone(), self.member.clone())
+    }
+    fn scope(&self) -> Scope {
+        self.scope.clone()
+    }
+}
+
 /// Access that someone took away from a member or a team, kept until they have it again (FAC-28).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Taken {
@@ -799,6 +818,13 @@ fn own(state: &State, member: &str, scope: &Scope) -> Result<(Standing, Step), F
         && state.get::<Member>(&member.to_owned())?.is_some_and(|m| m.active)
     {
         return Ok((standing, Step { reason: Reason::Own, level: standing.level, through: None }));
+    }
+    if role == rule::Role::Outsider
+        && let Some(standing) = rule::let_in(role, visibility_of(state, scope)?)
+        && state.get::<LetIn>(&(scope.0.clone(), member.to_owned()))?.is_some()
+        && state.get::<Member>(&member.to_owned())?.is_some_and(|m| m.active)
+    {
+        return Ok((standing, Step { reason: Reason::Given, level: standing.level, through: None }));
     }
     from_grants(state, role, &subjects, scope)
 }

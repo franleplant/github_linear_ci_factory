@@ -179,6 +179,19 @@ pub trait Models: Send + Sync {
     fn answer(&self, ask: &Ask) -> Result<Answer, Failure>;
 }
 #[derive(Clone)]
-pub struct Minds(pub Arc<dyn Models>);
+pub struct Minds(Arc<dyn Models>);
+impl Minds {
+    pub fn new(all: Arc<dyn Models>) -> Self {
+        Minds(all)
+    }
+    /// Asks, unless `to` leads nowhere. Then nothing is sent.
+    pub fn answer(&self, ask: &Ask) -> Result<Answer, Failure> {
+        if ask.to.address.is_empty() {
+            let why = "Its provider was disconnected, or this may not use a model any more. Nothing was sent.";
+            return Err(Failure { trouble: Trouble::Invalid, why: why.into(), may_cost: false });
+        }
+        self.0.answer(ask)
+    }
+}
 /// The longest one request may take, in milliseconds.
 pub const PATIENCE: u64 = 10 * 60_000;

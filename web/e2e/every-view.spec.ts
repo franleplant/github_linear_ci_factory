@@ -28,6 +28,14 @@ test("every view meets WCAG 2.2 AA as far as a program can tell, light and dark"
       await page.emulateMedia({ colorScheme });
       await accessible(page, `${path}, ${colorScheme}`);
     }
+    // Whoever asked their computer for less motion gets none that moves things.
+    const moving = await page.evaluate(() =>
+      document.getAnimations().flatMap((a) => {
+        const moves = a.effect instanceof KeyframeEffect && a.effect.getKeyframes().some((k) => ["transform", "translate", "scale", "rotate", "left", "top", "width", "height"].some((x) => x in k));
+        return a.playState === "running" && moves ? [`${(a.effect as KeyframeEffect).target?.className} ${(a as CSSAnimation).animationName ?? ""}`] : [];
+      }),
+    );
+    expect.soft(moving, `${path} moves`).toEqual([]);
   }
 });
 
@@ -45,6 +53,93 @@ test("every view fits a phone and the narrowest screen, with room for fingers", 
     // WCAG 1.4.10: what someone sees who enlarges a 1280 pixel wide window four times.
     await small.setViewportSize({ width: 320, height: 640 });
     await fits(small, `${path} at 320`);
+  }
+  await phone.close();
+});
+
+/** What someone can press or fill in here, by name, also behind the buttons that open a menu. */
+async function offers(page: Page): Promise<Set<string>> {
+  // What can be unfolded, and what a list only fetches when someone gets to its end.
+  await page.evaluate(() => {
+    for (const d of document.querySelectorAll<HTMLDetailsElement>("#main details")) d.open = true;
+  });
+  for (let last = 0, i = 0; i < 20; i++) {
+    // Step by step, because some rows only ask for what they show once they are in sight.
+    const tall = await page.evaluate(async () => {
+      for (let y = 0; y < document.body.scrollHeight; y += window.innerHeight) {
+        window.scrollTo(0, y);
+        await new Promise((seen) => requestAnimationFrame(() => setTimeout(seen, 20)));
+      }
+      window.scrollTo(0, document.body.scrollHeight);
+      return document.body.scrollHeight;
+    });
+    await page.waitForTimeout(150);
+    const more = page.locator('#main button[aria-busy="true"], #main [data-state="loading"]');
+    await expect(more).toHaveCount(0, { timeout: 15_000 });
+    if (tall === last) break;
+    last = tall;
+  }
+  const names = (among: string) =>
+    page.locator(among).evaluateAll((all) =>
+      all.flatMap((e) => {
+        // A button that opens a menu is not an offer by itself. What is in the menu is.
+        if (!e.checkVisibility() || e.closest("[inert]") || e.matches("[aria-haspopup=menu], [aria-haspopup=true], .tabs-rare > button")) return [];
+        const label = (e as HTMLInputElement).labels?.[0]?.innerText;
+        // Without the key that does the same, which is only shown to those who have a keyboard.
+        const keys = [...e.querySelectorAll<HTMLElement>("kbd, .keys")].map((k) => k.innerText);
+        const text = keys.reduce((t, k) => (t.trim().endsWith(k) ? t.trim().slice(0, -k.length) : t), (e as HTMLElement).innerText);
+        const name = e.getAttribute("aria-label") || label || text || e.getAttribute("title") || "";
+        // A count at the end, or how long ago it was, may have changed since the other screen was read.
+        const still = name.replaceAll(/\s+/g, " ").replaceAll(/\b(\d+ \w+ ago|\d+ (sec|min|h)|now|yesterday)\b/gi, "");
+        return still.trim() ? [still.trim().replaceAll(/ +/g, " ").replace(/ \d+$/, "")] : [];
+      }),
+    );
+  const all = await names(["a[href]", "button", "input", "select", "textarea", "summary"].map((x) => `#main ${x}`).join());
+  for (const menu of await page.locator("#main :is([aria-haspopup=menu], [aria-haspopup=true]):not(:disabled, [inert] *)").all()) {
+    if (!(await menu.isVisible())) continue;
+    await menu.click({ timeout: 5_000 });
+    await expect(page.getByRole("menu").first()).toBeVisible();
+    all.push(...(await names("[role^=menuitem]")));
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  }
+  return new Set(all);
+}
+
+test("everything that a view offers on a wide screen, it offers on a phone", async ({ browser, page }) => {
+  const all = await views(page, 10_000);
+  const phone = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+  const small = await phone.newPage();
+  await signIn(small);
+  const seen = new Set<string>();
+  // Where a wide screen has a list and what is chosen in it side by side, a phone has them on two pages. A
+  // decision on the first page is one of those in chat.
+  const besides = (path: string) => (/^(home|chat)\b/.test(path) ? "beside" : path);
+  // Two versions beside each other cannot be read on half a phone, so it shows one above the other.
+  const apart = ["Side by side"];
+  const wide = new Map<string, Map<string, string>>();
+  const there = new Map<string, Set<string>>();
+  for (const { path } of all) {
+    // Pages of one shape offer the same.
+    if (seen.has(shape(path))) continue;
+    seen.add(shape(path));
+    for (const p of [page, small]) {
+      await open(p, path);
+      await settle(p);
+    }
+    const where = besides(path);
+    const onPhone = await offers(small);
+    if (path === "home") {
+      await small.locator("#main .home-row a").first().tap();
+      await settle(small);
+      for (const x of await offers(small)) onPhone.add(x);
+    }
+    there.set(where, new Set([...(there.get(where) ?? []), ...onPhone]));
+    wide.set(where, new Map([...(wide.get(where) ?? []), ...[...(await offers(page))].map((x) => [x, path] as const)]));
+  }
+  for (const [where, offered] of wide) {
+    const missing = [...offered].filter(([x]) => !there.get(where)?.has(x) && !apart.includes(x)).map(([x, path]) => `${x} (${path})`);
+    expect.soft(missing, where).toEqual([]);
   }
   await phone.close();
 });

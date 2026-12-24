@@ -523,6 +523,11 @@ li.trace-short > .status { color: var(--muted); }
 /* The exact input of an operation that someone decides about. */
 .exact-input dd { white-space: pre-wrap; overflow-wrap: anywhere; }
 .exact-name { margin-inline-start: var(--s2); color: var(--muted); }
+/* Where there is little room, how something stands goes below its name. */
+@media (max-width: 720px) {
+  .reference:has(> .status) { flex-wrap: wrap; row-gap: 0; }
+  .reference > .status { flex: 0 1 auto; white-space: normal; }
+}
 
 /* Steering much work of agents at once. */
 .steer-covers { display: grid; gap: var(--s2); }

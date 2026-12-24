@@ -42,7 +42,7 @@ impl Org {
         let script = Arc::new(Script::default());
         let engine = app::engine(Arc::new(MemStore::default()), Files::memory())
             .with(Vault::new(vec![[7; 32]]).unwrap())
-            .with(Minds(script.clone()));
+            .with(Minds::new(script.clone()));
         let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, "r").owner, "web") };
         Org { engine, script, boss }
     }
@@ -57,7 +57,7 @@ impl Org {
     }
     fn with_a_model(self) -> Self {
         let model = json!({ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
-        let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model] });
+        let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model], "uses": ["answers"] });
         self.ok(&self.boss, "providers.connect", input);
         self
     }
@@ -193,7 +193,7 @@ fn an_answer_rests_only_on_what_its_reader_can_read() {
 fn without_a_model_or_money_nothing_is_asked() {
     let o = Org::new();
     let ask = |o: &Org| o.at(&o.boss, "search.ask", json!({ "question": "Why?" })).unwrap_err().message;
-    assert!(ask(&o).contains("connected a model"));
+    assert!(ask(&o).contains("No model is connected"));
     let o = o.with_a_model();
     o.ok(&o.boss, "budgets.set", json!({ "budget": "org", "dollars": 0.00001 }));
     assert!(ask(&o).contains("used up"));

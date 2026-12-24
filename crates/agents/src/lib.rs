@@ -27,6 +27,7 @@ pub mod talk;
 pub mod think;
 pub mod transcript;
 pub mod tryout;
+pub mod uses;
 pub mod work;
 
 use kernel::Registry;

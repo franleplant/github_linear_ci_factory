@@ -1228,6 +1228,7 @@ It answers:
 ```sh
 plumbline chat read thread:$MESSAGE
 plumbline chat read channel:$CHANNEL
+plumbline chat read vulnerability:$REPORT
 ```
 
 ## Remove emoji

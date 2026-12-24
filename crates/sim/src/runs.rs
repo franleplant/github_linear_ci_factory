@@ -228,7 +228,10 @@ impl Network for Service {
 pub(crate) const MODEL_KEY: &str = "sk-stand-in-for-a-key";
 fn server(store: &Arc<FaultyStore>, service: &Arc<Service>, mind: &Arc<Mind>) -> Engine {
     let vault = Vault::new(vec![[9; 32]]).unwrap();
-    app::engine(store.clone(), Files::memory()).with(vault).with(Outside(service.clone())).with(Minds(mind.clone()))
+    app::engine(store.clone(), Files::memory())
+        .with(vault)
+        .with(Outside(service.clone()))
+        .with(Minds::new(mind.clone()))
 }
 
 struct Sim {
