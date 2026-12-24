@@ -106,7 +106,7 @@ pub struct AwayIn {
     #[serde(default)]
     pub since: Option<u64>,
 }
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AwayOut {
     pub since: u64,
     /// What waits for you now, whenever it began.
@@ -122,6 +122,21 @@ pub struct AwayOut {
     pub flags: AwayPart,
     /// What the runs that you can see took.
     pub spent: AwaySpent,
+}
+impl AwayOut {
+    /// Whether there is nothing to tell.
+    pub fn is_empty(&self) -> bool {
+        self.goals.is_empty()
+            && self.spent.runs == 0
+            && [&self.waits, &self.decided, &self.alone, &self.flags].iter().all(|p| p.lines.is_empty())
+    }
+    /// Whoever did any of it.
+    pub fn authors(&self) -> impl Iterator<Item = &Author> {
+        [&self.waits, &self.decided, &self.alone, &self.flags]
+            .into_iter()
+            .flat_map(|p| &p.lines)
+            .filter_map(|l| l.by.as_ref())
+    }
 }
 operation!(Since: AwayIn => AwayOut, "home.away", "Since you were away", "What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out.");
 impl Query for Since {
