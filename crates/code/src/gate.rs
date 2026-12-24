@@ -493,6 +493,11 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
                 "{short} is decided by {host}, so it cannot be changed here. Change it there, or use another branch."
             )));
         }
+        (None, true) if branch.map(|b| mine(tx, repo, b)).transpose()?.unwrap_or(false) => {
+            return Err(Fault::conflict(format!(
+                "{short} is protected here, so what someone changed there does not come. Propose it in a pull request here."
+            )));
+        }
         // It was here before the mirror, and is taken over only if nothing gets lost.
         (None, true) if !takes_over(tx, repo, m)? => {
             return Err(Fault::conflict(format!(
@@ -560,17 +565,21 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
     }
 }
 
+/// Whether a branch began here, is only also there, and is protected.
+fn mine(v: &View, repo: &Repo, branch: &str) -> Result<bool, Fault> {
+    let to = mirror::get(v, &repo.id, Direction::To)?.filter(|m| m.beside);
+    let sent = to.is_some_and(|m| m.known.contains_key(&format!("{HEADS}{branch}")));
+    Ok(sent && is_protected(&rules_for(v, repo, branch)?))
+}
 /// Whether the other host's version of a branch or tag has all that is in the one here.
 fn takes_over(v: &View, repo: &Repo, m: &Move) -> Result<bool, Fault> {
-    let Some(to) = m.to.filter(|_| mirror::get(v, &repo.id, Direction::From).is_ok_and(|x| x.is_some())) else {
-        return Ok(false);
-    };
+    let Some((to, mirror)) = m.to.zip(mirror::get(v, &repo.id, Direction::From)?) else { return Ok(false) };
     Ok(match current(v, repo, &m.name)? {
         Some(r) if r.target != to && m.name.starts_with(HEADS) => {
             walk::is_ancestor(&repo.reader(v)?, r.target, to).map_err(fault)?
         }
         Some(r) => r.target == to,
-        None => false,
+        None => mirror.beside,
     })
 }
 
@@ -582,7 +591,8 @@ pub fn subject(repo: &Repo, name: &str) -> String {
 /// Keeps a commit under a name of Plumbline's own, such as `refs/pull/12/head`, so that it can be
 /// fetched and is not cleared away. Not for branches or tags.
 pub fn keep(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>) -> Result<(), Fault> {
-    if !name.starts_with("refs/pull/") && !name.starts_with("refs/queue/") {
+    let own = ["refs/pull/", "refs/queue/", mirror::ARRIVED];
+    if !own.iter().any(|o| name.starts_with(o)) {
         return Err(Fault::Broken(format!("{name} is not a name to keep commits under")));
     }
     save(tx, repo, name, to, &Through::Push)
