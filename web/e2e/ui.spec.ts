@@ -385,11 +385,11 @@ test("times and days are those of whoever looks, in their own time zone", async 
 
 test("access given by mistake is taken back at once", async ({ page, request }) => {
   const { boss, ada } = await team(request);
-  await boss.use("access_create_team", { name: "Strongroom", handle: "strongroom" });
-  const inside = async (): Promise<string[]> => (await boss.use("access_team", { team: "strongroom" })).members;
-  const level = async () => (await boss.use("access_place", { place: "team:strongroom" })).given.find((g: { subject: { member?: string } }) => g.subject.member === ada.id)?.level;
+  await boss.use("access_create_team", { name: "Vault", handle: "vault" });
+  const inside = async (): Promise<string[]> => (await boss.use("access_team", { team: "vault" })).members;
+  const level = async () => (await boss.use("access_place", { place: "team:vault" })).given.find((g: { subject: { member?: string } }) => g.subject.member === ada.id)?.level;
   await signIn(page);
-  await open(page, "members/t/strongroom");
+  await open(page, "members/t/vault");
   const said = page.getByRole("status", { name: "Messages" });
 
   await page.getByRole("combobox", { name: "Add someone" }).fill("Ada");
@@ -399,7 +399,7 @@ test("access given by mistake is taken back at once", async ({ page, request }) 
   await said.getByRole("button", { name: /^Undo/ }).click();
   await expect.poll(inside).toHaveLength(1);
 
-  await boss.use("access_give", { place: "team:strongroom", to: { member: ada.id }, level: "read" });
+  await boss.use("access_give", { place: "team:vault", to: { member: ada.id }, level: "read" });
   await page.getByRole("combobox", { name: "Access of Ada" }).selectOption("Manage");
   await expect(said).toContainText("Ada now has: Manage");
   expect(await level()).toBe("manage");
