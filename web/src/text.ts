@@ -62,8 +62,13 @@ export function plural(n: number, forms: Partial<Record<Intl.LDMLPluralRule, str
 
 /** The same as `t`, where what is filled in can be a link or another element. */
 export function rich(source: string, values: Record<string, ReactNode>): ReactNode[] {
+  return fill(translated(source), values);
+}
+
+/** Puts elements into a text that is translated already. */
+export function fill(text: string, values: Record<string, ReactNode>): ReactNode[] {
   // In a made-up language each piece is marked by itself, because each is a text of its own.
-  const parts = (code in PSEUDO ? accented(source) : translated(source)).split(/\{(\w+)\}/);
+  const parts = (code in PSEUDO ? text.replace(/^⟦|⟧$/g, "") : text).split(/\{(\w+)\}/);
   return parts.map((part, i) => (i % 2 ? values[part] : code in PSEUDO && part ? `⟦${part}⟧` : part));
 }
 
