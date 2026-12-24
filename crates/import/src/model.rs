@@ -14,12 +14,25 @@ pub fn place() -> Scope {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Service {
+    #[serde(rename = "github")]
+    GitHub,
+    #[serde(rename = "gitlab")]
+    GitLab,
+    Linear,
+    Jira,
+    Slack,
     Beads,
 }
 impl Service {
-    pub const ALL: [Service; 1] = [Service::Beads];
+    pub const ALL: [Service; 6] =
+        [Service::GitHub, Service::GitLab, Service::Linear, Service::Jira, Service::Slack, Service::Beads];
     pub fn name(self) -> &'static str {
         match self {
+            Service::GitHub => "GitHub",
+            Service::GitLab => "GitLab",
+            Service::Linear => "Linear",
+            Service::Jira => "Jira",
+            Service::Slack => "Slack",
             Service::Beads => "Beads",
         }
     }
@@ -66,6 +79,12 @@ pub struct Import {
     pub team: String,
     /// SHA-256 of the file it reads.
     pub file: Option<String>,
+    /// Where the service is, for one that is read over the network.
+    pub address: Option<String>,
+    /// The account that the key for it belongs to.
+    pub user: Option<String>,
+    /// Only these teams or projects there. Everything the key can read, if there are none.
+    pub within: Vec<String>,
     pub state: State,
     /// How often it was read. Repeating it begins the next round.
     pub round: u32,
@@ -86,6 +105,67 @@ pub struct Import {
     /// How many of the items it found were already brought in by another import, and by which.
     pub elsewhere: Option<Elsewhere>,
     pub next: At,
+    /// When writing began this time.
+    pub began: u64,
+    /// When reading began this time.
+    #[serde(default)]
+    pub read_at: u64,
+    /// Only what changed there after this moment is read. Everything if left out.
+    #[serde(default)]
+    pub since: Option<u64>,
+    /// Set while it is kept in step with the service.
+    #[serde(default)]
+    pub step: Option<InStep>,
+}
+/// How an import is kept in step, in both directions.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ImportInStep")]
+pub struct InStep {
+    /// Who turned it on, and when.
+    pub by: kernel::Author,
+    pub at: u64,
+    /// What changed there before this moment is here.
+    pub seen: u64,
+    /// When the last look began.
+    pub looking: u64,
+    /// When both sides were last brought together.
+    pub looked_at: Option<u64>,
+    /// Why it does not work at the moment.
+    pub problem: Option<String>,
+    /// Which of the times it was asked to look counts.
+    pub turn: u64,
+    pub next_at: Option<u64>,
+    /// How often it failed since it last worked.
+    pub failures: u32,
+}
+/// Something here that changed, and that the other service has to be told about.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Due {
+    pub import: String,
+    pub subject: String,
+    /// When it first had to be told. What is told follows this order, so that a ticket is there
+    /// before what was said about it.
+    pub first: u64,
+    /// Something else has to be there before it. It is tried again then.
+    pub wait: u64,
+    /// How often it was not there.
+    pub waited: u32,
+    /// Goes up with each change.
+    pub n: u64,
+}
+impl Record for Due {
+    const TABLE: &'static str = "import_due";
+    const WRITE: Level = Level::Manage;
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.import.clone(), self.subject.clone())
+    }
+    fn scope(&self) -> Scope {
+        place()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        vec![index("next", (&self.import, self.first, &self.subject))]
+    }
 }
 /// Another import that brought some of the same.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -114,6 +194,12 @@ impl Import {
         self.counts.entry(w).or_default()
     }
 }
+impl Import {
+    /// It only looks at what is new there, by itself.
+    pub fn looks(&self) -> bool {
+        self.since.is_some() && matches!(self.state, State::Reading | State::Writing)
+    }
+}
 impl Record for Import {
     const TABLE: &'static str = "import";
     const WRITE: Level = Level::Manage;
@@ -125,7 +211,8 @@ impl Record for Import {
         place()
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        vec![index("newest", (u64::MAX - self.at,))]
+        let step = self.step.is_some().then(|| index("in_step", (&self.id,)));
+        [index("newest", (u64::MAX - self.at,))].into_iter().chain(step).collect()
     }
 }
 
@@ -150,12 +237,87 @@ impl Record for Chunk {
     }
 }
 
+/// A file of the other service, by its address there. What was kept of it lasts, so that a
+/// repeated import does not bring it again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Carried {
+    pub import: String,
+    pub url: String,
+    /// The whole address, while it is still wanted. It can hold a key.
+    #[serde(default)]
+    pub from: Option<String>,
+    pub name: String,
+    #[serde(default)]
+    pub size: Option<u64>,
+    /// What it belongs to, as people know it there.
+    pub of: String,
+    pub wanted: bool,
+    /// Its SHA-256, size and media type. Nothing if it could not be brought.
+    pub kept: Option<(String, u64, String)>,
+}
+impl Record for Carried {
+    const TABLE: &'static str = "import_file";
+    const WRITE: Level = Level::Manage;
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.import.clone(), self.url.clone())
+    }
+    fn scope(&self) -> Scope {
+        place()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        if self.wanted { vec![index("wanted", (&self.import,))] } else { vec![] }
+    }
+}
+
+/// What opens the service. Kept apart, where nobody can read, and sealed.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Key {
+    pub import: String,
+    pub sealed: String,
+}
+impl Record for Key {
+    const TABLE: &'static str = "import_key";
+    type Key = String;
+    fn key(&self) -> String {
+        self.import.clone()
+    }
+    fn scope(&self) -> Scope {
+        Scope("import_keys".into())
+    }
+}
+/// What the key is bound to. With the address in it, it cannot be sent anywhere else.
+pub fn bound(i: &Import) -> String {
+    format!("import {} {}", i.id, i.address.as_deref().unwrap_or_default())
+}
+
+/// Something that an item is or was called.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Called {
+    pub import: String,
+    pub name: String,
+    pub key: String,
+}
+impl Record for Called {
+    const TABLE: &'static str = "import_name";
+    const WRITE: Level = Level::Manage;
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.import.clone(), self.name.clone())
+    }
+    fn scope(&self) -> Scope {
+        place()
+    }
+}
+
 /// What an item became.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Arrived {
     pub import: String,
     pub key: String,
     pub what: What,
+    /// What people know it by there.
+    pub label: String,
     pub subject: String,
     pub url: Option<String>,
     pub by: Option<String>,
@@ -220,6 +382,9 @@ impl Record for Known {
     fn scope(&self) -> Scope {
         place()
     }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        self.member.iter().chain(&self.stand_in).map(|m| index("member", (m,))).collect()
+    }
 }
 /// That someone is part of an import.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -265,6 +430,8 @@ impl Record for Line {
 pub struct Conflict {
     pub import: String,
     pub key: String,
+    /// What people know it by there.
+    pub label: String,
     pub field: String,
     pub subject: String,
     pub ours: Value,

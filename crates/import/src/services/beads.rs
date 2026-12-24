@@ -1,5 +1,6 @@
 //! What `bd export` writes: a file with one issue in JSON on each line.
 
+use super::when;
 use crate::item::*;
 use serde::Deserialize;
 use std::collections::BTreeSet;
@@ -34,7 +35,7 @@ struct Issue {
     external_ref: Option<String>,
     labels: Option<Vec<String>>,
     dependencies: Option<Vec<Dependency>>,
-    comments: Option<Vec<Comment>>,
+    comments: Option<Vec<Said>>,
     ephemeral: bool,
     is_template: bool,
 }
@@ -50,7 +51,7 @@ struct Dependency {
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
-struct Comment {
+struct Said {
     id: serde_json::Value,
     author: String,
     text: String,
@@ -97,10 +98,7 @@ pub fn read(file: &str, after: Option<&str>) -> Result<Batch, String> {
 fn missed(key: &str, why: &str, instead: Option<&str>) -> Missed {
     Missed { key: key.into(), part: None, why: why.into(), instead: instead.map(Into::into) }
 }
-fn when(s: &str) -> Option<u64> {
-    s.parse::<jiff::Timestamp>().ok().and_then(|t| u64::try_from(t.as_millisecond()).ok()).filter(|t| *t > 0)
-}
-fn day(s: &Option<String>) -> Option<String> {
+fn first_ten(s: &Option<String>) -> Option<String> {
     s.as_ref().and_then(|s| s.get(..10)).map(Into::into)
 }
 
@@ -169,20 +167,27 @@ fn issue(i: Issue, out: &mut Batch, seen: &mut BTreeSet<String>) {
         priority: i.priority.and_then(|p| u8::try_from(p).ok()).unwrap_or(2).min(4),
         assignee: person(&i.assignee),
         labels: i.labels.unwrap_or_default(),
-        estimate: None,
-        start: None,
-        due: day(&i.due_at),
+        due: first_ten(&i.due_at),
         put_off,
         reason: Some(i.close_reason).filter(|r| !r.trim().is_empty()),
         closed_at: i.closed_at.as_deref().and_then(when).or(updated.filter(|_| stage == Stage::Done)),
         title: i.title,
         description,
+        ..Ticket::default()
     };
     let texts = [&ticket.description].into_iter().chain(&ticket.criteria);
     let mentions = texts.flat_map(|t| mentions(t, &prefix)).filter(|(m, _)| *m != i.id);
     let mentions = mentions.collect::<BTreeSet<_>>().into_iter().collect();
     let comments = i.comments.unwrap_or_default();
-    let mut items = vec![Item { key: i.id.clone(), url: None, by, at, mentions, data: Data::Ticket(Box::new(ticket)) }];
+    let mut items = vec![Item {
+        key: i.id.clone(),
+        names: vec![],
+        url: None,
+        by,
+        at,
+        mentions,
+        data: Data::Ticket(Box::new(ticket)),
+    }];
     for (n, c) in comments.into_iter().enumerate() {
         // Older versions counted comments, newer ones give each an identifier of its own.
         let id = match &c.id {
@@ -192,11 +197,12 @@ fn issue(i: Issue, out: &mut Batch, seen: &mut BTreeSet<String>) {
         };
         items.push(Item {
             key: format!("{}#{id}", i.id),
+            names: vec![],
             url: None,
             by: person(&c.author),
             at: when(&c.created_at).unwrap_or(at),
             mentions: mentions_of(&c.text, &prefix),
-            data: Data::Comment { on: i.id.clone(), text: c.text },
+            data: Data::Comment(Comment { on: i.id.clone(), text: c.text, ..Comment::default() }),
         });
     }
     let mut left = Vec::new();
@@ -242,6 +248,7 @@ fn issue(i: Issue, out: &mut Batch, seen: &mut BTreeSet<String>) {
         };
         items.push(Item {
             key: format!("{from} {} {to}", if d.kind.is_empty() { "blocks" } else { &d.kind }),
+            names: vec![],
             url: None,
             by: person(&d.created_by),
             at: when(&d.created_at).unwrap_or(at),

@@ -5,7 +5,7 @@ import { type KeyboardEvent, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { type Refused, useRead, useStart } from "../../api/client";
 import type { InboxItem, InboxPart, NoticeKind, Notification } from "../../api/ops.gen";
-import { fromServer, plural, t } from "../../text";
+import { fromServer, moment, plural, t } from "../../text";
 import { By, Dialog, Loaded, More, Notice, Rows, StatusMark, Time, toast, useCommand, useKind } from "../../ui";
 import { Why, kinds } from "./words";
 
@@ -139,7 +139,7 @@ function PutOff(p: { item: InboxItem | null; onClose: () => void; onPick: (item:
         {item &&
           times().map((x, i) => (
             <button key={x.name} type="button" className="option" autoFocus={i === 0} onClick={() => p.onPick(item, x.at)}>
-              {x.name} <span className="muted small">{new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }).format(x.at)}</span>
+              {x.name} <span className="muted small">{moment(x.at, { weekday: "short", hour: "numeric", minute: "2-digit" })}</span>
             </button>
           ))}
       </div>

@@ -120,8 +120,21 @@ impl Mirrors {
         let m = &job.mirror;
         let r = self.host.open(realm, &m.repo, actor.clone(), true, now())?;
         let Theirs { default, refs } = r.look_there(url)?;
-        let theirs: BTreeMap<String, Oid> = refs.into_iter().filter(|(name, _)| m.covers(name)).collect();
+        let mut theirs: BTreeMap<String, Oid> = refs.into_iter().filter(|(name, _)| m.covers(name)).collect();
         let here: BTreeMap<&str, Oid> = r.refs.iter().map(|r| (r.name(), r.target())).collect();
+        if m.beside {
+            theirs.retain(|name, id| {
+                let at = here.get(name.as_str());
+                m.number(name).is_some()
+                    || m.known.contains_key(name)
+                    || match job.other.get(name) {
+                        // It began here. What someone added there comes if nothing was added here.
+                        Some(was) => was != id && at == Some(was),
+                        // One with the same name began on both sides, and stays as it is on both.
+                        None => at.is_none() || m.good_at.is_none(),
+                    }
+            });
+        }
         let mut moves = Vec::new();
         // Those that went first, because a name can be a folder in a new one.
         for name in m.known.keys().filter(|n| !theirs.contains_key(*n)) {
@@ -129,7 +142,10 @@ impl Mirrors {
         }
         let mut new: Vec<(&String, &Oid)> = theirs
             .iter()
-            .filter(|(name, id)| m.known.get(*name) != Some(id) || here.get(name.as_str()) != Some(id))
+            // The commits of pull requests are under other names here, and nobody else moves those.
+            .filter(|(name, id)| {
+                m.known.get(*name) != Some(id) || (m.number(name).is_none() && here.get(name.as_str()) != Some(id))
+            })
             .collect();
         // The first branch in an empty repository says which one is the main one.
         new.sort_by_key(|(name, _)| Some(*name) != default.as_ref());
@@ -155,7 +171,7 @@ impl Mirrors {
     fn push(&self, realm: &str, job: &Job, actor: Actor, url: &str) -> Result<Outcome, Trouble> {
         let m = &job.mirror;
         let r = self.host.open(realm, &m.repo, actor, false, now())?;
-        let all = r.refs.iter().filter(|r| m.covers(r.name()));
+        let all = r.refs.iter().filter(|r| m.covers(r.name()) && !(m.beside && job.other.contains_key(r.name())));
         let ours: BTreeMap<String, Oid> = all.map(|r| (r.name().to_owned(), r.target())).collect();
         let sent = r.send_to(url, &ours, &m.known)?;
         let why = |says: &str| {

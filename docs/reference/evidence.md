@@ -9,8 +9,6 @@ What a run produced as evidence, how the acceptance criteria of a ticket stand o
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `evidence_about` |
@@ -38,8 +36,6 @@ plumbline evidence about ticket:$TICKET
 ## Accept match
 
 Says, after comparing the two, that what a check states is what the claim means. Not for whoever made the change or proposed the link. Changing either asks for it again.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -79,8 +75,6 @@ plumbline evidence accept-match pull:$PULL $CLAIM "$CHECK"
 
 Takes a failing result that was sent in as true. The claim is then shown as failing, whatever else supports it.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `evidence_accept_report` |
@@ -102,8 +96,6 @@ plumbline evidence accept-report shop $CLAIM $REPORT.2
 ## Accept weakened check
 
 Accepts that a change weakens one check, with a reason. A person who did not make the change has to do this. It covers exactly the old and new text shown.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -135,8 +127,6 @@ plumbline evidence accept-warning pull:$PULL k3f9a "The test moved to another fi
 ## Add claim
 
 Says something that should hold, for a pull request or always in a repository, so that evidence can be linked to it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -173,8 +163,6 @@ ALWAYS=$(plumbline evidence add-claim --repo shop --text "No price is below zero
 ## Ask for stronger evidence
 
 Asks for a claim to be supported more strongly, and can name a person or agent to supply it. It shows on the claim until the evidence is there.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -243,8 +231,6 @@ How a claim stood on the main branch over time, and what people and agents did w
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `evidence_claim_history` |
@@ -278,8 +264,6 @@ The page that a repository itself has for this tool or kind of evidence, in .for
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `evidence_custom_view` |
@@ -306,8 +290,6 @@ plumbline evidence custom-view $REPORT.0
 ## Dispute claim
 
 Says that a claim is wrong or does not belong here. Everyone sees it, and the claim still counts until whoever it came from withdraws it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -342,8 +324,6 @@ plumbline evidence dispute-claim shop $CLAIM "Nobody orders two teas."
 ## Edit claim
 
 Changes the words of a claim, or which paths it is about. Matches that were accepted for the old words have to be accepted again.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -382,8 +362,6 @@ Everything about one result: what was checked, how it ended, its limits and assu
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `evidence_get` |
@@ -413,8 +391,6 @@ plumbline evidence get $REPORT.0
 ## Link check to claim
 
 Says that a check is evidence for a claim, with what it states in plain language. An independent reviewer then accepts that the two match.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -459,8 +435,6 @@ What tools said about a repository's versions, newest first.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `evidence_list` |
@@ -490,8 +464,6 @@ plumbline evidence list shop --commit $NEXT
 
 Opens a ticket with the steps that lead to the failure and how to repeat it.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `evidence_open_ticket` |
@@ -518,8 +490,6 @@ plumbline evidence open-ticket $REPORT.2 core
 ## Add or remove critical code
 
 Adds a piece of a change to the code most worth reading, or takes one away. Everyone sees who did it and why.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -558,8 +528,6 @@ What happens in a recording, step by step, with a still picture of each. For who
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `evidence_pictures` |
@@ -593,8 +561,6 @@ Whose reports a repository accepts, whether matches and weakened checks have to 
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `evidence_policy` |
@@ -623,8 +589,6 @@ plumbline evidence policy shop
 What a repository says always holds, how strongly each is supported on the main branch, and what weakened or is no longer checked.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -656,8 +620,6 @@ plumbline evidence properties shop
 
 Runs the step that made this evidence again, on the same contents. If it says something else, both are shown and the evidence counts as inconsistent.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `evidence_repeat` |
@@ -685,8 +647,6 @@ plumbline evidence repeat $REPORT.2   # refused
 Each result in what a tool said, the failed ones first.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -716,8 +676,6 @@ plumbline evidence results $REPORT
 ## Review claim
 
 Says that you examined this version and whether the claim holds. It counts as reviewed evidence, and not as more than that.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -755,8 +713,6 @@ plumbline evidence review-claim pull:$PULL $CLAIM --holds --why "I ordered two t
 
 Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `evidence_set_policy` |
@@ -793,8 +749,6 @@ plumbline evidence set-policy shop "{\"trusted\": [{\"member\": \"$ADA\"}], \"re
 
 Takes back that stronger evidence is asked for. For whoever asked, or someone who manages the repository. An agent that works on it already goes on until its run is stopped.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `evidence_stop_asking` |
@@ -825,8 +779,6 @@ plumbline evidence stop-asking shop $CLAIM
 ## Send evidence
 
 Sends in what a tool printed about one version of the code. It is shown as reported, and only counts if the repository accepts reports from you.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -877,8 +829,6 @@ REPORT=$(PLUMBLINE_TOKEN=$SECRET plumbline evidence submit shop $NEXT junit $FIL
 
 Takes back that a check matches a claim, whoever accepted it. The check stays linked, and someone can compare the two again.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `evidence_take_back_match` |
@@ -916,8 +866,6 @@ plumbline evidence take-back-match shop $CLAIM "$CHECK"
 
 Says that a check is not evidence for a claim after all. The check and its results stay.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `evidence_unlink` |
@@ -941,8 +889,6 @@ plumbline evidence unlink shop $CLAIM "$CHECK"
 What a change claims and what shows that it holds: warnings, claims with their evidence, before and after, the code most worth reading, and what else it may affect.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -984,8 +930,6 @@ plumbline evidence view pull:$PULL
 ## Withdraw claim
 
 Stops counting a claim, with a reason that stays on record. For whoever it came from, or someone who manages the repository.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

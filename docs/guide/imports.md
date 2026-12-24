@@ -22,7 +22,7 @@ Upload the file, and say which team gets the tickets:
 ```sh
 ISSUES=$(base64 -w0 issues.jsonl)
 FILE=$(plumbline files put issues.jsonl $ISSUES --only id)
-IMPORT=$(plumbline imports start beads core --file $FILE --only id)
+IMPORT=$(plumbline imports start beads --team core --file $FILE --only id)
 plumbline imports get $IMPORT
 ```
 
@@ -32,6 +32,38 @@ This only reads. When the import is `ready`, look at what it found and at what c
 plumbline imports items $IMPORT
 plumbline imports missed $IMPORT
 ```
+
+## Linear and Jira
+
+These are read over the network with a key that you make there. It only has to read, unless you keep the two in step. Plumbline seals it, sends it to nobody else, and never shows it again.
+
+For Linear, make a personal key under Settings, Security and access, and run `plumbline imports start linear --team core --key KEY --within ENG`. For Jira in the cloud, make an API token at id.atlassian.com, and run `plumbline imports start jira core --address https://shop.atlassian.net --user you@shop.example --key TOKEN --within SHOP`. Without `--within`, everything the key can read comes along.
+
+Projects come with their milestones, which are the versions of a project in Jira. Cycles come from cycles in Linear and from sprints in Jira. Cycles of a team here follow each other, so import into a team that plans none of its own, and one team at a time. A sprint that overlaps with another is listed as not imported, and its tickets are in no cycle.
+
+Files stay in the other service for now, and are listed as not imported.
+
+## GitHub and GitLab
+
+A repository comes with everything around it: its commits, branches and tags, issues, pull requests with their reviews and comments on lines, and releases with their files. Milestones become projects. Give a key that may read it, and name each repository with its owner: `plumbline imports start github --team core --key TOKEN --within acme/shop`, or `gitlab` instead. For one on your own servers, add `--address https://github.shop.example`.
+
+Tickets go to the team you name, and each repository is made new. One that is private there is private here, and only whoever imports it can open it at first. The others are visible to the whole organization, and to nobody outside it.
+
+- A pull request gets a new number here, and `#12` in a text becomes a link to the right one.
+- An approval that was given there is shown, and does not count. Ask for a new one before you merge.
+- A pull request from someone's own copy of the repository arrives as it is now. New commits there do not.
+- While the import runs, the branches follow the other service. Once it has ended they are yours, and nothing here changes anything there, unless you [keep them in step](#work-in-both-for-a-while).
+- Confidential issues and internal notes in GitLab stay there. So do pictures in texts, wikis, discussions and settings. The report lists them.
+
+## Slack
+
+An owner of the Slack workspace makes an export and downloads it as a ZIP file. Upload that file, and start with `plumbline imports start slack --file $FILE`. It needs no team, because it brings channels and messages, and no tickets.
+
+- Threads, reactions, files and the times of messages are kept. An export holds links to its files, so import it soon: the links stop working when someone revokes the export.
+- A private channel is seen by the members who were in it, and by nobody else, also not by whoever imports it. Match people to members before you begin.
+- Direct messages come along if everyone in them is a member here. The report lists the others.
+- Imported messages are unread to nobody, and notify nobody.
+- That someone joined or left a channel, canvases, and an organization's own emoji stay behind.
 
 ## Who is who
 
@@ -69,7 +101,7 @@ plumbline imports of ticket:$TICKET
 
 ## Repeat it
 
-Both can be used for a while. Repeating an import brings in what is new or changed since, and adds nothing twice:
+Repeating an import brings in what is new or changed since, and adds nothing twice:
 
 ```sh
 plumbline imports repeat $IMPORT
@@ -104,6 +136,30 @@ plumbline imports settle-conflict $IMPORT bd-1 title theirs
 ```
 
 A ticket that was deleted there stays here, and the report says so. A link that was removed there is removed here too.
+
+## Work in both for a while
+
+A repository from GitHub, and tickets from Linear or Jira, can be kept in step while some of your people are here and others still there. Do it once the import is done:
+
+```sh
+plumbline imports keep-in-step $IMPORT --on # refused: a person confirms this in Plumbline
+```
+
+From then on, what changes there changes here within about a minute, and what changes here is changed there. The key of the import then also has to write. What it writes is by the account that the key belongs to, so comments and reviews begin with the name of whoever wrote them here.
+
+- **Tickets** go both ways with their title, description, status, priority, labels, estimate, due date and the person they are assigned to, if that person is there too. New tickets of the team are made there as well if the import is from a single team, project or repository. Links, projects, cycles and files are only brought here.
+- **Comments and answers** go both ways. An approval from here is told in GitHub as a comment, because the account of the key must not approve for someone else.
+- **Branches and tags** that began on GitHub are decided there: nobody pushes to them here, and they cannot be protected here. Those that begin here are sent there, and what someone adds to them there comes back.
+- **Pull requests** from a branch that began here are opened there too. Merge them where the target branch is decided, and they are merged in both.
+- **A field that changed on both sides** stays as it is on each, and is listed under conflicts until someone decides.
+
+What was made here before you turned it on stays only here, unless it came with the import. What someone deletes on one side stays on the other. If the service cannot be reached, the page of the import says so, and it goes on when that is over.
+
+When everyone has moved, end it. All that is here stays, and the branches are yours:
+
+```sh
+plumbline imports keep-in-step $IMPORT # refused: a person confirms this in Plumbline
+```
 
 ## Let agents rely on it
 

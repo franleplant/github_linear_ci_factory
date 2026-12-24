@@ -67,6 +67,8 @@ test("a team talks, turns talk into work, and decides, with an agent beside them
   await says(page, "Found it.").getByRole("button", { name: "More for this message" }).click();
   await page.getByRole("menuitem", { name: "Make a ticket" }).click();
   await page.getByRole("textbox", { name: "Title" }).fill("Give every payment a key");
+  // Other scripts leave teams behind, and the first one is proposed.
+  await page.getByRole("dialog").getByLabel("Team").selectOption("Core");
   await page.getByRole("button", { name: "Make ticket" }).click();
   await expect(says(page, "Found it.").getByRole("link", { name: /Give every payment a key/ })).toBeVisible();
   await expect(says(page, "Found it.")).toContainText("Not started");

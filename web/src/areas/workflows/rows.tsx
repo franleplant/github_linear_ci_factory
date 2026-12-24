@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { useRead } from "../../api/client";
 import type { Run } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Loaded, More, Row, Rows, Tag, Time } from "../../ui";
+import { Loaded, More, Row, Rows, Tag, Time, WishMark } from "../../ui";
 import { Cause, Commit, PlaceName, Took, Untrusted } from "./common";
 import { RunMark } from "./marks";
 
@@ -21,6 +21,7 @@ export function RunRows(p: { runs: Run[]; label: string; place?: boolean }) {
             <span className="run-columns" data-place={p.place ? "" : undefined}>
               <span className="run-cause">
                 <Cause run={r} />
+                {!r.ended_at && <WishMark subject={`run:${r.id}`} />}
                 {r.untrusted && <Untrusted />}
                 {r.edited && <Tag>{t("Changed on its branch")}</Tag>}
               </span>

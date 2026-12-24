@@ -97,6 +97,24 @@ pub fn add(tx: &mut Tx, name: &str, kept: &Kept) -> Result<File, Fault> {
     Ok(f)
 }
 
+/// Records a file that came from another service, where it is used. For the system.
+pub fn arrive(tx: &mut Tx, name: &str, kept: &Kept, place: &Scope, by: &str, at: u64) -> Result<File, Fault> {
+    let name = named(name).unwrap_or_else(|_| "file".into());
+    let Kept { media, size, hash, .. } = kept.clone();
+    let f = File {
+        id: tx.new_id(),
+        place: place.clone(),
+        name,
+        media,
+        size,
+        hash,
+        by: Actor::member(by, "import").author(),
+        at,
+    };
+    tx.put(&f)?;
+    Ok(f)
+}
+
 /// Moves a file the actor uploaded to where it is used. The caller decides whether the actor may
 /// add things there, because that differs: anyone who can read a public repository can comment.
 pub fn place(tx: &mut Tx, id: &str, to: &Scope) -> Result<File, Fault> {
