@@ -162,6 +162,24 @@ plumbline access audit --limit 10
 plumbline access audit --object team:payments --event access.
 ```
 
+## Reviewing who has access
+
+A review puts everything that gives access to the people who manage it: people, guests, agents, access tokens, connections and secrets. They see when each was last used, who added it and what it reaches, and keep it or end it. Nobody confirms their own access, unless there is no one else.
+
+An administrator starts one, or sets how often one starts by itself. If the rule says so, what nobody confirms in time ends. The last owner never loses access that way.
+
+```sh
+plumbline access start-review --days 14
+plumbline access reviews
+plumbline access review-rules
+```
+
+Setting the rule and answering are decisions of a person, so they are confirmed on screen, on the organization's page.
+
+```sh
+plumbline access set-review-rules --every-days 90 --ends --reason "Our auditor asks for it"   # refused
+```
+
 ## What is held up
 
 Some things follow from an event a moment later, such as telling another service. If that fails, everything else goes on, and it is tried again every minute. Administrators see here what is waiting. If something stays, whoever runs the server finds the cause in what it prints.

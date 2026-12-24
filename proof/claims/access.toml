@@ -646,4 +646,50 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/who.spec.ts"
 check = "a team inside another has what the other was given, and whoever moves it sees who gains and loses"
-limits = "One team inside one other. Teams that follow a group of the identity provider are not built yet."
+limits = "One team inside one other."
+
+[[claim]]
+supports = ["ACC-16"]
+claim = "Only a person who manages something answers for it in a review, and nobody answers for their own access unless there is no one else."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/reviews.rs"
+check = "nobody_confirms_their_own_access"
+limits = "For the rule. Who manages something, and whether there is someone else, is worked out by the product and covered by written stories."
+
+[[claim]]
+supports = ["ACC-16", "ACC-13"]
+claim = "When the time for a review is over, the last owner who is a person is only listed, whatever the rules say."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/reviews.rs"
+check = "a_review_never_ends_the_last_owner"
+limits = "For the rule. That the product knows the last owner is covered by a written story."
+
+[[claim]]
+supports = ["ACC-16"]
+claim = "A review starts by itself, tells whoever manages each thing, shows each of them only that, and lists what is not used first. Ending something ends it at once, what nobody confirms ends when the rules say so, and who answered what stays."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/reviews.rs"
+check = "a_review_asks_whoever_manages_it_and_ends_what_nobody_confirms"
+limits = "One story with four people, a guest, an agent, tokens and a secret. Connected programs and outside services are listed by the same code and not tried here."
+
+[[claim]]
+supports = ["ACC-16"]
+claim = "Without a rule that says more, what nobody confirms goes on and is listed. A review says when someone could only confirm themselves, and nobody ends with it what they could not end otherwise."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/reviews.rs"
+check = "a_review_only_lists_what_nobody_confirms_unless_the_rules_say_more"
+limits = "One story with an owner, an administrator and a guest."
+
+[[claim]]
+supports = ["ACC-16"]
+claim = "An administrator sets when access is reviewed, sees first what nobody uses, ends the access of a guest who is long gone, and downloads every answer for an auditor."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "whoever manages access confirms or ends it in a review, and an auditor gets all of it"
+limits = "One review by one administrator. The time running out is not waited for here."
+completes = true

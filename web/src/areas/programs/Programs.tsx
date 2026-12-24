@@ -4,7 +4,7 @@ import { Route, Routes } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { ConnectedProgram } from "../../api/ops.gen";
 import { list, rich, t } from "../../text";
-import { Act, CheckField, FormButton, Loaded, Notice, Page, Row, Rows, Section, Tabs, TextField, Time, Who } from "../../ui";
+import { Act, CheckField, FormButton, Loaded, Notice, Nowhere, Page, Row, Rows, Section, Tabs, TextField, Time, Who } from "../../ui";
 import { Connect } from "./Connect";
 import { inWords } from "./access";
 import "./programs.css";
@@ -127,6 +127,7 @@ export function Programs() {
       <Route index element={<All />} />
       <Route path="everyone" element={<All everyone />} />
       <Route path="new" element={<Connect />} />
+      <Route path="*" element={<Nowhere />} />
     </Routes>
   );
 }
