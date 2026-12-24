@@ -263,6 +263,21 @@ fn a_branch_with_the_name_of_an_old_one_is_another_branch() {
     assert_ne!(other["sub"], first["sub"]);
 }
 
+/// CI-21: a guest who can read the workflow sees the same, though the organization's own record is
+/// not for guests.
+#[test]
+fn a_guest_is_told_the_same_issuer() {
+    let o = Org::new();
+    let w = o.on(&with("{ by_hand = true }", ""));
+    let guest = id(&o.ok("access.add_member", json!({ "name": "Guest", "kind": "person", "role": "guest" })));
+    let to = json!({ "place": o.place(), "to": { "member": guest }, "level": "read" });
+    o.ok("access.give", to);
+    let asked = json!({ "workflow": w });
+    let told = o.ask(&Actor::member(&guest, "web"), "workflows.proofs", asked.clone()).unwrap();
+    assert!(told["issuer"].is_string());
+    assert_eq!(told, o.ok("workflows.proofs", asked));
+}
+
 /// CI-21, CI-9: only a deployment that the target's policy allowed names the target.
 #[test]
 fn only_a_deployment_proves_that_it_is_for_a_target() {
