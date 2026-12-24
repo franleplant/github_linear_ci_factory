@@ -357,7 +357,26 @@ level = "tested"
 covers = "code"
 file = "web/e2e/your-screens.spec.ts"
 check = "a few main screens lead to every page there is"
-limits = "One page of each kind, in one browser. That no deeper page is reached only by its address is not shown by this."
+limits = "One page of each kind, in one browser. Deeper pages are the claim about links below."
+
+[[claim]]
+supports = ["NAV-12"]
+completes = true
+claim = "Every kind of page that the product declares is reached by following links and menus from the first page, or by a named action there, such as a button that opens an editor."
+level = "tested"
+covers = "code"
+file = "web/e2e/crawl.spec.ts"
+check = "every view is found by following links"
+limits = "Ten pages open after an action or for something chosen first, so the check goes to them itself and does not press the button. Four kinds are left out by name with the reason, such as the page where people outside send a message. Up to four pages of one kind. As the owner, in Chrome."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "On every view, a closed part says what it holds, and what went wrong inside it is said on it or shown elsewhere on the page."
+level = "tested"
+covers = "code"
+file = "web/e2e/every-view.spec.ts"
+check = "a closed part says what it holds, and hides nothing that warns"
+limits = "Goes by what is marked as bad or as an alert, and by a short list of words that say nothing, such as More. What stands in menus is not looked at. Up to four pages of one kind."
 
 [[claim]]
 supports = ["NAV-12"]
