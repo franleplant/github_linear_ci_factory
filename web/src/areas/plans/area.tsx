@@ -1,4 +1,4 @@
-import { CalendarRange, Rocket, Target } from "lucide-react";
+import { CalendarRange, Rocket, Signpost, Target } from "lucide-react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import { type Area, screen } from "../../ui";
@@ -38,6 +38,13 @@ export const plans: Area = {
         const { initiative } = await call("initiatives.get", { initiative: id });
         return { title: initiative?.name ?? id };
       },
+    },
+    {
+      kind: "direction",
+      name: t("Change of direction"),
+      icon: Signpost,
+      to: (id) => `/plans/d/${id}`,
+      look: async (id) => ({ title: t("Change of direction: {project}", { project: (await call("directions.get", { direction: id })).project }) }),
     },
     { kind: "cycle", name: t("Cycle"), icon: CalendarRange, to: (id) => `/plans/c/${id}`, look: async (id) => ({ title: cycleName((await call("cycles.get", { cycle: id })).id) }) },
   ],

@@ -102,6 +102,9 @@ pub fn save_project(tx: &mut Tx, id: Option<&str>, b: &Beginning, a: ArrivingPro
     let subject = format!("project:{}", p.id);
     if old.is_some() {
         p.changed_at = tx.now();
+        if let Some(o) = old.as_ref().filter(|o| o.goal != p.goal) {
+            crate::direction::goal_changed(tx, o, &p, None)?;
+        }
         tx.emit(&p.scope(), &subject, &ProjectChanged { project: p.id.clone(), fields: vec![] })?;
     } else {
         tx.emit(&p.scope(), &subject, &ProjectCreated { project: p.id.clone() })?;

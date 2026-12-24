@@ -59,3 +59,16 @@
 .behind { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding-inline-start: var(--s4); border-inline-start: 2px solid var(--chalk); }
 .behind > header { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 @media (forced-colors: active) { .week-bar i, .legend i, .line-bar i { forced-color-adjust: none; } }
+.ticket-fates { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.ticket-fates > li { display: grid; grid-template-columns: minmax(0, 1fr) 96px 200px; gap: var(--s1) var(--s4); align-items: center; min-block-size: var(--row); padding-block: var(--s2); border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+.ticket-fates > li > .button { justify-self: start; }
+.effect-ticket { display: grid; gap: var(--s1); justify-items: start; min-inline-size: 0; }
+.effect-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.effect-facts a { display: inline-flex; align-items: center; gap: var(--s1); color: inherit; }
+.effect-spent { color: var(--muted); text-align: end; }
+.effect-choice { display: grid; gap: var(--s1); justify-items: start; }
+.goal-change { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--s5); }
+.goal-versions { list-style: none; padding: 0; display: grid; gap: var(--s5); }
+.goal-versions > li { display: grid; gap: var(--s2); }
+.goal-versions header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+@media (max-width: 720px) { .ticket-fates > li { grid-template-columns: minmax(0, 1fr) auto; } .effect-ticket { grid-column: 1 / -1; } .effect-spent { grid-column: 2; grid-row: 2; } .effect-choice { grid-column: 1; grid-row: 2; } }
