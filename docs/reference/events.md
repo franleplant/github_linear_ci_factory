@@ -3552,7 +3552,7 @@ A ticket changed status.
 | `status` | text |  |
 | `cause` | planned\|claimed\|hold_ended\|taken_over\|review_started\|review_ended\|completed\|finished\|cancelled\|marked_duplicate\|reopened\|by_hand |  |
 | `epoch` | number | Optional. |
-| `manages` | yes or no |  |
+| `manages` | yes or no | Optional. |
 
 
 ## ticket.moved_team
