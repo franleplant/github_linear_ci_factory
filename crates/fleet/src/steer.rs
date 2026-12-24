@@ -155,6 +155,7 @@ pub struct Work {
     /// It goes on now. Otherwise it only waits for an agent to take it.
     pub now: bool,
 }
+type Covers = fn(&View, of: &str, place: &Scope, about: &str, who: Option<&str>) -> Result<bool, Fault>;
 /// The areas that agents work in. `crates/app` fills it in.
 pub struct Steered {
     /// Where a goal, project, team, repository or agent belongs, if it can be steered and is there.
@@ -171,7 +172,7 @@ pub struct Steered {
     /// Pauses an agent itself, or ends that.
     pub hold: fn(&mut Tx, &Steering, bool) -> Result<(), Fault>,
     /// Whether something in a place, about something, is work for it. `who` is the agent that does it.
-    pub covers: fn(&View, of: &str, place: &Scope, about: &str, who: Option<&str>) -> Result<bool, Fault>,
+    pub covers: Covers,
     /// Does it to one piece of work, and says whether that changed anything.
     pub steer: fn(&mut Tx, &Steering, &Work) -> Result<bool, Fault>,
     /// Which pause holds a piece of work now, and what that is about.

@@ -322,6 +322,8 @@ fn one_agent_is_paused_with_all_it_does_until_the_time_that_was_set() {
     o.ok(&o.boss, "agents.resume", json!({ "agent": scout.member }));
     o.ok(&scout, "tickets.finish", json!({ "ticket": core, "epoch": 1 }));
 
+    // The hold of the other one ran out meanwhile, as it was not paused.
+    o.ok(&rover, "tickets.claim", json!({ "ticket": his }));
     o.ok(&ada, "fleet.steer", json!({ "of": of, "kind": "stop", "why": "Not this" }));
     assert_eq!((o.hold(&web), &o.hold(&his)["holder"]), (Value::Null, &json!(rover.member)));
     o.ok(&scout, "tickets.claim", json!({ "ticket": next }));
