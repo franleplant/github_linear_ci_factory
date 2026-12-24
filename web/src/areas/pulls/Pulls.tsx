@@ -5,7 +5,7 @@ import { Link, Route, Routes, useLocation, useNavigate, useParams, useSearchPara
 import { useAll, useRead } from "../../api/client";
 import type { Listed, Ops } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { By, CheckField, Form, Loaded, Menu, More, Notice, Page, Picker, Reference, Section, Tabs, TextField, Time } from "../../ui";
+import { By, CheckField, Form, Loaded, Menu, More, Notice, Page, Picker, Reference, Section, SelectField, Tabs, TextField, Time } from "../../ui";
 import { OnePull } from "./Pull";
 import { Conflicts } from "./Conflicts";
 import { PullRows, home } from "./state";
@@ -238,14 +238,14 @@ function New() {
                       ...(copy ? { from_repo: copy.id } : {}),
                       into,
                       title: String(form.get("title")),
-                      description: String(form.get("description")),
+                      ...told(form),
                       closes: String(form.get("closes")).split(/[\s,#]+/).filter(Boolean),
                       draft: form.get("draft") === "on",
                     })}
                     onDone={(d) => void go(home(d.pull.id))}
                   >
                     <TextField name="title" label={t("Title")} defaultValue={said.title ?? title} required autoFocus maxLength={300} />
-                    <TextField name="description" label={t("What was asked, and what this changes")} hint={t("In plain words, for whoever has to judge it. A ticket that says so is enough.")} defaultValue={said.why ?? ""} rows={6} />
+                    <Description repo={repo.id} into={into} why={said.why ?? ""} />
                     <TextField name="closes" label={t("Tickets it finishes")} hint={t("Their identifiers, such as k3f9x. They are done when this merges.")} mono />
                     <CheckField name="draft" label={t("It is a draft")} hint={t("Nobody is asked to review it yet.")} />
                   </Form>}
@@ -254,6 +254,35 @@ function New() {
               )}
             </div>
           </Page>
+        );
+      }}
+    </Loaded>
+  );
+}
+const partOf = "part:";
+/** The description out of the form, with a heading for each part that the repository asks for. */
+function told(form: FormData): { description: string; template?: string } {
+  const parts = [...form].flatMap(([k, v]) => (k.startsWith(partOf) && String(v).trim() ? [`## ${k.slice(partOf.length)}\n\n${String(v).trim()}`] : []));
+  const template = form.get("template");
+  return { description: [String(form.get("description") ?? "").trim(), ...parts].filter(Boolean).join("\n\n"), ...(template ? { template: String(template) } : {}) };
+}
+/** What the pull request says: in the parts that the repository asks for, if it has a template. */
+function Description(p: { repo: string; into: string; why: string }) {
+  const read = useRead("pulls.templates", { repo: p.repo, into: p.into });
+  const [chosen, choose] = useState<string>();
+  return (
+    <Loaded read={read}>
+      {(all) => {
+        const now = all.find((x) => x.name === chosen) ?? all[0];
+        if (!now) return <TextField name="description" label={t("What was asked, and what this changes")} hint={t("In plain words, for whoever has to judge it. A ticket that says so is enough.")} defaultValue={p.why} rows={6} />;
+        return (
+          <>
+            {all.length > 1 ? <SelectField name="template" label={t("What kind of change it is")} hint={now.about} options={all.map((x) => ({ value: x.name, name: x.title }))} onChange={choose} /> : now.about && <p className="muted">{now.about}</p>}
+            {now.parts.map((x, n) => (
+              <TextField key={`${now.name}/${x.name}`} name={partOf + x.name} label={x.name} hint={x.hint} required={x.required} defaultValue={n === 0 ? p.why : ""} rows={3} />
+            ))}
+            {now.parts.length === 0 && <TextField name="description" label={t("What was asked, and what this changes")} defaultValue={p.why} rows={6} />}
+          </>
         );
       }}
     </Loaded>
