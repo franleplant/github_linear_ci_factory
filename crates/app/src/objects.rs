@@ -5,6 +5,7 @@ use ::evidence::glance::{self, Glance};
 use ::pulls::model::Review;
 use ::pulls::{Pull, State};
 use access::model::MemberAdded;
+use chat::questions::{Question, QuestionKind, QuestionState};
 use chat::{Card, CardAction, Objects, Tone};
 use kernel::{Command, Fault, Level, Member, MemberKind, Record, Role, Scope, Tx, View};
 use security::Report;
@@ -122,17 +123,29 @@ fn cycle_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
     let title = format!("Cycle {}, {} to {}", c.number, c.start, c.end);
     Ok(plain(format!("cycle:{id}"), "Cycle", title, state, format!("/plans/c/{id}")))
 }
+fn question_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
+    let Some(q) = v.get::<Question>(&id.to_owned())? else { return Ok(None) };
+    let state = match (q.state(), q.kind) {
+        (QuestionState::Closed, _) => ("Closed", Tone::Off),
+        (QuestionState::Answered, _) => ("Answered", Tone::Done),
+        (QuestionState::Open, QuestionKind::Question) => ("Waits for an answer", Tone::Waiting),
+        (QuestionState::Open, QuestionKind::Discussion) => ("Open", Tone::Active),
+    };
+    let kind = if q.kind == QuestionKind::Question { "Question" } else { "Discussion" };
+    Ok(plain(q.subject(), kind, q.title, state, format!("/code/~question/{id}")))
+}
 fn report_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
     let Some(r) = v.get::<Report>(&id.to_owned())? else { return Ok(None) };
     let state = if r.closed.is_some() { ("Closed", Tone::Off) } else { ("Open", Tone::Waiting) };
     Ok(plain(r.subject(), "Private report", r.title, state, format!("/code/~reports/{id}")))
 }
 /// The page of each kind that has one, and the kind.
-const PAGES: [(&str, &str); 5] = [
+const PAGES: [(&str, &str); 6] = [
     ("/docs/d/", "document"),
     ("/plans/p/", "project"),
     ("/plans/i/", "initiative"),
     ("/plans/c/", "cycle"),
+    ("/code/~question/", "topic"),
     ("/code/~reports/", "vulnerability"),
 ];
 
@@ -268,6 +281,7 @@ impl Objects for Product {
         "project",
         "initiative",
         "cycle",
+        "topic",
         "vulnerability",
     ];
 
@@ -282,6 +296,7 @@ impl Objects for Product {
             Some(("project", id)) => Ok(v.get::<Project>(&id.to_owned())?.map(|p| p.scope())),
             Some(("initiative", id)) => Ok(v.get::<Initiative>(&id.to_owned())?.map(|i| i.scope())),
             Some(("cycle", id)) => Ok(v.get::<Cycle>(&id.to_owned())?.map(|c| c.scope())),
+            Some(("topic", id)) => Ok(v.get::<Question>(&id.to_owned())?.map(|q| q.scope())),
             Some(("vulnerability", id)) => Ok(v.get::<Report>(&id.to_owned())?.map(|r| r.scope())),
             Some(("evidence", id)) => Ok(glance::result(v, id)?.map(|g| g.scope)),
             Some(("claim", id)) => Ok(glance::claim(v, id)?.map(|g| g.scope)),
@@ -300,6 +315,7 @@ impl Objects for Product {
             Some(("project", id)) => return project_card(v, id),
             Some(("initiative", id)) => return initiative_card(v, id),
             Some(("cycle", id)) => return cycle_card(v, id),
+            Some(("topic", id)) => return question_card(v, id),
             Some(("vulnerability", id)) => return report_card(v, id),
             Some(("evidence", id)) => {
                 let g = glance::result(v, id)?;
@@ -336,6 +352,10 @@ impl Objects for Product {
             path: format!("/tickets/t/{}", t.id),
             actions,
         }))
+    }
+
+    fn repository(v: &View, which: &str) -> Result<Scope, Fault> {
+        Ok(code::ops::find(v, which)?.scope())
     }
 
     fn welcome(tx: &mut Tx, account: &str, name: &str) -> Result<Member, Fault> {
