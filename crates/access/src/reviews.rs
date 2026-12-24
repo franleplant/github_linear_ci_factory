@@ -731,12 +731,9 @@ impl Command for AnswerReview {
             tx.emit(&place.unwrap_or_else(Scope::org), &r.subject(), &said)?;
         }
         tx.as_system("part of an answer that was allowed", |tx| {
-            if r.answered() == r.total {
-                over(tx, r.clone())
-            } else {
-                tx.put(&r)
-            }
+            if r.answered() == r.total { over(tx, r.clone()) } else { tx.put(&r) }
         })?;
-        tx.as_system("the review they answered", |v| v.get::<Review>(&i.review))?.ok_or_else(|| Fault::not_found("such review"))
+        tx.as_system("the review they answered", |v| v.get::<Review>(&i.review))?
+            .ok_or_else(|| Fault::not_found("such review"))
     }
 }

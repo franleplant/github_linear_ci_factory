@@ -46,7 +46,9 @@ impl Org {
         self.at(who, op, input).expect_err(op)
     }
     fn add(&self, name: &str, role: &str) -> Actor {
-        person(&text(&self.ok(&self.owner, "access.add_member", json!({ "name": name, "kind": "person", "role": role }))["id"]))
+        person(&text(
+            &self.ok(&self.owner, "access.add_member", json!({ "name": name, "kind": "person", "role": role }))["id"],
+        ))
     }
     fn ring(&self) {
         for kind in ["access.review_start", "access.review_due"] {
