@@ -41,6 +41,9 @@ pub struct Device {
     /// What only that browser can open is sealed with these two, in base64url.
     pub key: String,
     pub secret: String,
+    /// Alerts there show what they are about, which others may see on a locked screen.
+    #[serde(default)]
+    pub whole: bool,
 }
 impl Record for Device {
     const TABLE: &'static str = "inbox_device";
@@ -66,6 +69,9 @@ pub struct Alert {
     pub about: String,
     pub seq: u64,
     pub what: String,
+    /// It is only to see whether alerts arrive.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub test: bool,
 }
 /// Puts an alert on its way to each of their browsers.
 pub(crate) fn alert(tx: &mut Tx, o: &Out) -> Result<(), Fault> {
@@ -77,6 +83,7 @@ pub(crate) fn alert(tx: &mut Tx, o: &Out) -> Result<(), Fault> {
             about: about.clone(),
             seq: o.line.seq,
             what: o.line.what.clone(),
+            test: false,
         };
         tx.effect(PUSH, &Scope::member(&member), serde_json::to_value(a)?, tx.now())?;
     }
@@ -95,7 +102,10 @@ pub struct Answer {
 pub struct Shown {
     pub to: Device,
     pub about: String,
+    /// What it is about, if the person wants that shown there.
     pub title: Option<String>,
+    /// Whose doing it is.
+    pub from: Option<String>,
     pub what: String,
     pub answers: Vec<Answer>,
     /// They were asked for something, so a device that saves power should not hold it back.
@@ -111,16 +121,27 @@ pub fn write(engine: &Engine, realm: &str, alert: &Value, now: u64) -> Result<Op
             return Ok(None);
         }
         let Some(to) = v.get::<Device>(&(a.member.clone(), a.device.clone()))? else { return Ok(None) };
+        if a.test {
+            let what = "Alerts from Plumbline arrive here.".into();
+            return Ok(Some(Shown { to, about: a.about, title: None, from: None, what, answers: vec![], pressing: true }));
+        }
         let out = v.get::<Out>(&(a.member.clone(), a.seq, a.about.clone(), a.what.clone()))?;
         let Some(out) = out.filter(|o| o.browser) else { return Ok(None) };
         if v.level(&out.line.place)? < Level::Read {
             return Ok(None);
         }
-        let title = (v.service::<crate::Sources>()?.title)(v, &a.about)?;
-        let title = title.map(|t| t.chars().take(TITLE).collect());
+        let from = match &out.line.by {
+            Some(by) => v.get::<Member>(&by.member)?.map(|m| m.name),
+            None => None,
+        };
+        let title = match to.whole {
+            true => (v.service::<crate::Sources>()?.title)(v, &a.about)?.map(|t| t.chars().take(TITLE).collect()),
+            false => None,
+        };
         let pressing = matches!(out.line.kind, Kind::Decision | Kind::Request | Kind::Mention);
-        let answers = answers(v, &a.member, &a.about)?;
-        Ok(Some(Shown { to, about: a.about.clone(), title, what: out.line.what, answers, pressing }))
+        // Nobody should answer a question that they were not shown.
+        let answers = if to.whole { answers(v, &a.member, &a.about)? } else { vec![] };
+        Ok(Some(Shown { to, about: a.about.clone(), title, from, what: out.line.what, answers, pressing }))
     })?;
     Ok(shown)
 }
@@ -158,6 +179,8 @@ pub struct AlertDevice {
     pub name: String,
     /// Milliseconds since 1970.
     pub added: u64,
+    /// Alerts there show the title of what they are about, and the options of a decision.
+    pub whole: bool,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AlertDevices {
@@ -168,7 +191,8 @@ pub struct AlertDevices {
     pub public_key: Option<String>,
 }
 fn devices(v: &View, member: &str) -> Result<AlertDevices, Fault> {
-    let items = of(v, member)?.into_iter().map(|d| AlertDevice { id: d.id, name: d.name, added: d.added });
+    let shown = |d: Device| AlertDevice { id: d.id, name: d.name, added: d.added, whole: d.whole };
+    let items = of(v, member)?.into_iter().map(shown);
     Ok(AlertDevices { items: items.collect(), public_key: v.service::<PublicKey>().ok().map(|k| k.0.clone()) })
 }
 operation!(List: crate::ops::Nothing => AlertDevices, "inbox.devices", "Browsers that alert you", "The browsers and phones that alert you while Plumbline is closed, about what you chose for the browser in the notification settings.");
@@ -188,6 +212,10 @@ pub struct AddIn {
     pub key: String,
     /// Its secret `auth`, in base64url.
     pub secret: String,
+    /// Show there what an alert is about, also on a locked screen, and let a decision be answered from
+    /// it. Without this, an alert says only what kind of thing it is and whose doing.
+    #[serde(default)]
+    pub whole: Option<bool>,
 }
 operation!(Add: AddIn => AlertDevices, "inbox.add_device", "Alert me in this browser", "Alerts you in a browser or on a phone while Plumbline is closed, about what you chose for the browser in the notification settings. The browser gives the address and the keys. Adding the same one again renews it.");
 impl Command for Add {
@@ -214,8 +242,10 @@ impl Command for Add {
         }
         let id = sha256_hex(i.address.as_bytes()).chars().take(12).collect::<String>();
         let old = tx.get::<Device>(&(member.clone(), id.clone()))?;
+        let whole = i.whole.unwrap_or(old.as_ref().is_some_and(|o| o.whole));
         let added = old.map_or(tx.now(), |o| o.added);
-        let new = Device { member: member.clone(), id, name, added, address: i.address, key: i.key, secret: i.secret };
+        let (address, key, secret) = (i.address, i.key, i.secret);
+        let new = Device { member: member.clone(), id, name, added, address, key, secret, whole };
         tx.put(&new)?;
         let all = of(tx, &member)?;
         let over = all.len().saturating_sub(MOST);
@@ -224,6 +254,51 @@ impl Command for Add {
         }
         tx.emit(&new.scope(), &subject(&member), &DevicesChanged { member: member.clone(), device: new.id })?;
         devices(tx, &member)
+    }
+}
+
+fn yours(tx: &Tx, member: &str, id: String) -> Result<Device, Fault> {
+    let d = tx.get::<Device>(&(member.to_owned(), id))?;
+    d.ok_or_else(|| Fault::invalid("You have no such browser. inbox.devices lists yours."))
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ShowIn {
+    /// From `inbox.devices`.
+    pub device: String,
+    /// Whether alerts there show what they are about.
+    pub whole: bool,
+}
+operation!(Show: ShowIn => AlertDevices, "inbox.show_in_alerts", "Choose what alerts show", "Chooses whether alerts in one of your browsers or phones show what they are about, which others can then read on a locked screen. If not, they say only what kind of thing it is and whose doing.");
+impl Command for Show {
+    fn run(tx: &mut Tx, i: ShowIn) -> Result<AlertDevices, Fault> {
+        let member = me(tx)?;
+        let d = yours(tx, &member, i.device)?;
+        tx.put(&Device { whole: i.whole, ..d.clone() })?;
+        tx.emit(&d.scope(), &subject(&member), &DevicesChanged { member: member.clone(), device: d.id })?;
+        devices(tx, &member)
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct TestIn {
+    /// From `inbox.devices`.
+    pub device: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct Tested {
+    /// The browser that it was sent to.
+    pub name: String,
+}
+operation!(Test: TestIn => Tested, "inbox.test_alert", "Send a test alert", "Sends an alert to one of your browsers or phones, to see whether it arrives.");
+impl Command for Test {
+    fn run(tx: &mut Tx, i: TestIn) -> Result<Tested, Fault> {
+        let member = me(tx)?;
+        let d = yours(tx, &member, i.device)?;
+        let (about, what) = (subject(&member), String::new());
+        let a = Alert { member: member.clone(), device: d.id, about, seq: 0, what, test: true };
+        tx.effect(PUSH, &Scope::member(&member), serde_json::to_value(a)?, tx.now())?;
+        Ok(Tested { name: d.name })
     }
 }
 
@@ -236,9 +311,7 @@ operation!(Remove: RemoveIn => AlertDevices, "inbox.remove_device", "Stop alerts
 impl Command for Remove {
     fn run(tx: &mut Tx, i: RemoveIn) -> Result<AlertDevices, Fault> {
         let member = me(tx)?;
-        let Some(d) = tx.get::<Device>(&(member.clone(), i.device))? else {
-            return Err(Fault::invalid("You have no such browser. inbox.devices lists yours."));
-        };
+        let d = yours(tx, &member, i.device)?;
         tx.remove(&d)?;
         tx.emit(&d.scope(), &subject(&member), &DevicesChanged { member: member.clone(), device: d.id })?;
         devices(tx, &member)

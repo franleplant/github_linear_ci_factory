@@ -59,8 +59,12 @@ test("someone is alerted while Plumbline is closed, and answers from the alert",
   await signIn(page);
   await open(page, "inbox/settings");
   await say(page, "Sam wants to know of decisions, also while Plumbline is closed.");
+  await page.getByRole("checkbox", { name: /^Show what it is about/ }).check();
   await page.getByRole("button", { name: "Alert me on this device" }).click();
   await expect(page.getByRole("list", { name: "Browsers that alert you" })).toContainText("This one");
+  // It ends with an alert to see that it works.
+  await expect.poll(() => arrived.length).toBe(1);
+  expect(JSON.parse(arrived.shift()!)).toMatchObject({ title: "Plumbline", what: "Alerts from Plumbline arrive here." });
   await look(page);
   await page.screenshot({ path: "../evidence-out/alerts.png" });
 
