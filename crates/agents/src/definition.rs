@@ -165,7 +165,7 @@ impl Definition {
         if self.hands.contains(&Hand::Change) {
             operations.extend(["code.receive", "code.push"].map(String::from));
         }
-        Caps { elsewhere: elsewhere(&self.may.read), places: self.places(), operations: Some(operations) }
+        Caps { elsewhere: elsewhere(&self.may.read), places: self.places().into(), operations: Some(operations) }
     }
 }
 

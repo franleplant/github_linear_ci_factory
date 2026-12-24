@@ -52,6 +52,7 @@ use model::Check;
 
 pub fn register(r: Registry) -> Registry {
     let r = model::register_events(r);
+    let r = r.put_again::<model::Workflow>(model::BY_OWNER, None);
     let r = r.put_again::<model::StepRun>("steps on offer by place", Some("offered"));
     let r = r.put_again::<model::StepRun>("steps on offer by size", Some("offered"));
     let r = ops::register(r);

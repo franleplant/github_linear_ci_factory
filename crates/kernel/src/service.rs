@@ -7,19 +7,23 @@
 //! through [`crate::outbox`].
 
 use crate::op::Fault;
+use crate::parsed::Parsed;
 use std::any::{Any, TypeId, type_name};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 #[derive(Clone, Default)]
-pub struct Services(BTreeMap<TypeId, Arc<dyn Any + Send + Sync>>);
+pub struct Services {
+    all: BTreeMap<TypeId, Arc<dyn Any + Send + Sync>>,
+    pub(crate) parsed: Parsed,
+}
 
 impl Services {
     pub(crate) fn add<S: Send + Sync + 'static>(&mut self, service: S) {
-        self.0.insert(TypeId::of::<S>(), Arc::new(service));
+        self.all.insert(TypeId::of::<S>(), Arc::new(service));
     }
     pub(crate) fn get<S: Send + Sync + 'static>(&self) -> Result<&S, Fault> {
-        self.0
+        self.all
             .get(&TypeId::of::<S>())
             .and_then(|s| s.downcast_ref())
             .ok_or_else(|| Fault::Broken(format!("this server was started without {}", type_name::<S>())))

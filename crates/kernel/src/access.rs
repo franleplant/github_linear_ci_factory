@@ -9,6 +9,8 @@ use rules::access::{Level, Standing};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
 
 /// A place with its own access: `org`, `team:…`, `repo:…`, `channel:…`, `member:…`. Everything
 /// stored is in exactly one, and access is never set on anything smaller.
@@ -411,6 +413,56 @@ pub(crate) fn everyone_in(state: &State, team: &str) -> Result<BTreeSet<String>,
     Ok(all)
 }
 
+/// The level at each of some places. What someone could do can name thousands, and is handed around
+/// with every run, so copies share it until one is changed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Places(Arc<BTreeMap<Scope, Level>>);
+impl Deref for Places {
+    type Target = BTreeMap<Scope, Level>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl DerefMut for Places {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        Arc::make_mut(&mut self.0)
+    }
+}
+impl FromIterator<(Scope, Level)> for Places {
+    fn from_iter<I: IntoIterator<Item = (Scope, Level)>>(all: I) -> Self {
+        Places(Arc::new(all.into_iter().collect()))
+    }
+}
+impl From<BTreeMap<Scope, Level>> for Places {
+    fn from(all: BTreeMap<Scope, Level>) -> Self {
+        Places(Arc::new(all))
+    }
+}
+impl<const N: usize> From<[(Scope, Level); N]> for Places {
+    fn from(all: [(Scope, Level); N]) -> Self {
+        all.into_iter().collect()
+    }
+}
+impl Places {
+    pub fn into_keys(self) -> impl Iterator<Item = Scope> {
+        self.into_iter().map(|(place, _)| place)
+    }
+}
+impl IntoIterator for Places {
+    type Item = (Scope, Level);
+    type IntoIter = std::collections::btree_map::IntoIter<Scope, Level>;
+    fn into_iter(self) -> Self::IntoIter {
+        Arc::unwrap_or_clone(self.0).into_iter()
+    }
+}
+impl<'a> IntoIterator for &'a Places {
+    type Item = (&'a Scope, &'a Level);
+    type IntoIter = std::collections::btree_map::Iter<'a, Scope, Level>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
 /// A limit on what a token or a run may do, whoever is behind it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Caps {
@@ -420,7 +472,7 @@ pub struct Caps {
     pub elsewhere: Level,
     #[serde(with = "names::level_map")]
     #[schemars(with = "BTreeMap<Scope, names::LevelName>")]
-    pub places: BTreeMap<Scope, Level>,
+    pub places: Places,
     /// The only operations allowed: names such as `tickets.claim`, or `tickets.*` for a whole
     /// area. Every operation, if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -428,7 +480,7 @@ pub struct Caps {
 }
 impl Caps {
     pub fn only(level: Level) -> Self {
-        Caps { elsewhere: level, places: BTreeMap::new(), operations: None }
+        Caps { elsewhere: level, places: Places::default(), operations: None }
     }
     pub fn allows(&self, operation: &str) -> bool {
         self.operations.as_ref().is_none_or(|all| lists(all, operation))
@@ -1216,13 +1268,13 @@ pub mod names {
     mirror!(VisibilityName, visibility, rule::Visibility, Public, Organization, Private, Sealed);
 
     pub mod level_map {
-        use super::super::{BTreeMap, Level, Scope};
+        use super::super::{BTreeMap, Places, Scope};
         use super::LevelName;
         use serde::{Deserialize, Serialize};
-        pub fn serialize<S: serde::Serializer>(x: &BTreeMap<Scope, Level>, s: S) -> Result<S::Ok, S::Error> {
+        pub fn serialize<S: serde::Serializer>(x: &Places, s: S) -> Result<S::Ok, S::Error> {
             x.iter().map(|(k, v)| (k, LevelName::from(*v))).collect::<BTreeMap<_, _>>().serialize(s)
         }
-        pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<Scope, Level>, D::Error> {
+        pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Places, D::Error> {
             let named = BTreeMap::<Scope, LevelName>::deserialize(d)?;
             Ok(named.into_iter().map(|(k, v)| (k, v.into())).collect())
         }
