@@ -163,8 +163,7 @@ impl Repository<'_> {
         output(git(&self.at).args(args))
     }
     pub(crate) fn now(&self) -> u64 {
-        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-        since.map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        (self.host.clock)()
     }
     pub(crate) fn run(&self, op: &str, input: serde_json::Value) -> Result<kernel::Reply> {
         let r = kernel::Request {
