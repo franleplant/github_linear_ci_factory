@@ -690,7 +690,7 @@ limits = "One example of each, with cancelling tickets. Size is counted in thing
 
 [[claim]]
 supports = ["NAV-14"]
-claim = "A run that a standing answer let go on is held to its limits, also in small pieces, until a person allows more."
+claim = "A run that a standing answer let go on is held to its limits, also in small pieces. A person can allow exactly more. A question without a run goes to a person."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/standing.rs"
@@ -707,6 +707,42 @@ file = "crates/sim/tests/standing.rs"
 check = "what_a_person_asks_again_goes_to_a_person"
 limits = "One chain of three questions. A new question that does not name the earlier one is not recognised as the same."
 
+
+[[claim]]
+supports = ["LIFE-6"]
+claim = "In each place, a run does no more than one of its standing answers allows there, however many it relies on."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/decision.rs"
+check = "answers_never_add_up_in_a_place"
+limits = "2 places, 2 answers and 4 steps of up to 7 things in each place. It covers the rule. That the product counts right is tested."
+
+[[claim]]
+supports = ["LIFE-6"]
+claim = "The limits of several standing answers never mix. What a person agrees to is allowed exactly, also when it is something new, and is not counted in them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "what_a_run_was_let_do_never_adds_up"
+limits = "One example with two teams and two kinds of action."
+
+[[claim]]
+supports = ["LIFE-6"]
+claim = "A standing answer that ended, changed, is over, or was set by someone who no longer may, covers nothing that was not done yet, even for a run it already let go on."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "an_answer_that_ended_lets_no_run_go_on"
+limits = "One example of each."
+
+[[claim]]
+supports = ["LIFE-6"]
+claim = "Helpers count with the run that they help, so nobody gets around the limit of a standing answer by asking for help."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "helpers_share_the_limits_of_a_standing_answer"
+limits = "One agent with one helper. Runs that another one started by an event count in the same way and have no example."
 
 [[claim]]
 supports = ["NAV-14", "FAC-28"]

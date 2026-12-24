@@ -40,31 +40,7 @@ Everyone who can change the code that a step runs could make it send the secret 
 
 ## Do without one
 
-The best key is one that nobody has to keep. Large clouds, and many other services, can let a step in because Plumbline vouches for which workflow it is. The workflow names the services, and a step says in which environment variable it wants to find the proof:
-
-```toml
-# publish.toml
-name = "Publish the shop"
-on = [{ by_hand = true }]
-may = { prove = ["sts.amazonaws.com"], reach = ["*.amazonaws.com"] }
-
-[[steps]]
-id = "publish"
-run = "aws s3 sync dist s3://shop"
-prove = { AWS_WEB_IDENTITY_TOKEN_FILE = "sts.amazonaws.com" }
-env = { AWS_ROLE_ARN = "arn:aws:iam::123456789012:role/shop" }
-```
-
-The variable names a file. A proof lasts 10 minutes, and the file is kept fresh while the step runs. It is handled like a secret: a person has to allow each service, each use is logged, and a run that has read something from outside is given none. Using a proof is a connection to outside too, so do all that needs one in the same step.
-
-This says what to enter at the other service, so that it lets in this workflow and nothing else:
-
-```sh
-PUBLISH=$(plumbline workflows save --place team:core - --only id < publish.toml)
-plumbline workflows proofs $PUBLISH
-```
-
-`issuer` is who vouches. Each of `cases` is something that a run can be for, with the subject by which the service recognises it. Compare subjects in full, and let in only the cases that need it, such as the target `production` or the branch `main`. A run for a pull request or the merge queue never has the subject of a branch. Subjects are made of ids that are never used again, so a new branch or repository with an old name is not let in.
+The best key is one that nobody has to keep. AWS, Google Cloud, Azure and many other services can let a workflow in because Plumbline vouches for it. See [Clouds without stored keys](clouds.md).
 
 ## Remove it
 

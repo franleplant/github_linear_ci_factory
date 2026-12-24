@@ -207,6 +207,14 @@ fn evidence_card(object: &str, kind: &str, page: &str, g: Glance) -> Card {
 }
 
 impl Objects for Product {
+    fn first_run(v: &View, run: &str) -> Result<String, Fault> {
+        let mut first = run.to_owned();
+        // Runs lead to others only so many times (WF-13), so this ends.
+        while let Some(before) = v.get::<Run>(&first)?.and_then(|r| r.cause.run) {
+            first = before;
+        }
+        Ok(first)
+    }
     const MAY_STAND: &'static [&'static str] = &[
         "tickets.cancel",
         "tickets.create",

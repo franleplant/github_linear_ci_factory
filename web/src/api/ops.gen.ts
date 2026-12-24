@@ -2005,6 +2005,18 @@ export type Does = {
   /** The code changed since it was written, so it may no longer be right. */
   out_of_date: boolean;
 };
+/** How a repository is doing, at the head of its default branch. */
+export type Doing = {
+  commit: Oid;
+  /** The first line of the message of that commit. */
+  title: string;
+  /** When the branch last moved, in milliseconds since 1970. */
+  changed_at: number;
+  /** The checks that failed on exactly these files, by name. Checks that did not run are not here. */
+  failing: (string)[];
+  /** How many pull requests are open, counted up to 100. */
+  open_pulls: number;
+};
 export type Door = {
   id: string;
   place: Scope;
@@ -5175,6 +5187,8 @@ export type RepoView = {
   forked_from?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
+  /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
+  doing?: Doing | null;
 };
 /** How the evidence of one repository stands. A property that fails is not also counted as weaker. */
 export type RepositoryEvidence = {
@@ -5962,7 +5976,7 @@ export type StandingOut = {
   operation: string;
   /** All that is touched has to be in one of these places. */
   places: (Scope)[];
-  /** The most things that one run may change or make under it. */
+  /** The most things that one run may change or make under it, with its helpers and the runs it starts. */
   most: number;
   /** Milliseconds since 1970. */
   until: number;
@@ -9582,6 +9596,8 @@ export interface Ops {
   forked_from?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
+  /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
+  doing?: Doing | null;
 } };
   /** The repositories you took over from other organizations lately, and whether they are here. */
   "code.arrivals": { input: Record<string, never>; output: (Arrival)[] };
@@ -9738,6 +9754,8 @@ export interface Ops {
   forked_from?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
+  /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
+  doing?: Doing | null;
 } };
   /** Releases a version of the repository, with a tag, notes and files to download. Makes the tag if there is none. Everyone who can read the repository sees it, unless it is a draft. */
   "code.create_release": { input: {
@@ -10015,6 +10033,8 @@ export interface Ops {
   forked_from?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
+  /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
+  doing?: Doing | null;
 } };
   /** One file at a branch, tag or commit, with its text. */
   "code.file": { input: {
@@ -10109,6 +10129,8 @@ export interface Ops {
   forked_from?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
+  /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
+  doing?: Doing | null;
 } };
   /** The copies of a repository that you can read. */
   "code.forks": { input: {
@@ -10371,9 +10393,11 @@ export interface Ops {
   /** Why it is not needed any more. */
   reason: string;
 }; output: Record<string, never> };
-  /** The repositories you can read, by name. */
+  /** The repositories you can read, by name, and if you ask for it how each is doing. */
   "code.repositories": { input: {
   after?: string | null;
+  /** Also say how each is doing: its last change, which checks fail, and how many pull requests are open. */
+  doing?: boolean;
 }; output: {
   items: (RepoView)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
@@ -10402,6 +10426,8 @@ export interface Ops {
   forked_from?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
+  /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
+  doing?: Doing | null;
 } };
   /** Brings a deleted repository back as it was, with everyone's access. */
   "code.restore": { input: {
@@ -10426,6 +10452,8 @@ export interface Ops {
   forked_from?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
+  /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
+  doing?: Doing | null;
 } };
   /** Every version of a branch rule, oldest first, with who set it and when. */
   "code.rule_history": { input: {
@@ -10637,6 +10665,8 @@ export interface Ops {
   forked_from?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
+  /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
+  doing?: Doing | null;
 } };
   /** Puts a dismissed vulnerability back among those that need something done. Needs write access. */
   "code.undismiss_vulnerability": { input: {
@@ -11026,7 +11056,7 @@ export interface Ops {
   closed_at?: number | null;
   comment?: string;
 } };
-  /** Asks people again from now on. What was settled before stays, and anyone can ask a settled question again. */
+  /** Asks people again from now on, also in runs that it already let go on: what they have not done yet, they ask again. What was done stays. */
   "decisions.end_standing": { input: {
   id: string;
   reason: string;
@@ -11038,7 +11068,7 @@ export interface Ops {
   operation: string;
   /** All that is touched has to be in one of these places. */
   places: (Scope)[];
-  /** The most things that one run may change or make under it. */
+  /** The most things that one run may change or make under it, with its helpers and the runs it starts. */
   most: number;
   /** Milliseconds since 1970. */
   until: number;
@@ -11079,7 +11109,7 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
-  /** Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. */
+  /** Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person. */
   "decisions.set_standing": { input: {
   /** The one to change. A new one, if left out. */
   id?: string | null;
@@ -11087,7 +11117,7 @@ export interface Ops {
   operation: string;
   /** Where: the organization, teams or repositories, such as `team:core`. You have to manage them. */
   places: (Scope)[];
-  /** The most things that one run may change or make under it. */
+  /** The most things that one run may change or make under it, with its helpers and the runs it starts. */
   most: number;
   /** Until when, in milliseconds since 1970. At most a year from now. */
   until: number;
@@ -11101,7 +11131,7 @@ export interface Ops {
   operation: string;
   /** All that is touched has to be in one of these places. */
   places: (Scope)[];
-  /** The most things that one run may change or make under it. */
+  /** The most things that one run may change or make under it, with its helpers and the runs it starts. */
   most: number;
   /** Milliseconds since 1970. */
   until: number;
@@ -19879,7 +19909,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.releases": { title: "Releases", about: "The versions of a repository that were released, with notes, files, and the pull requests in each.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.remove_key": { title: "Remove key", about: "Stops recognizing a key, also for connecting to Git. Commits signed with it stay, and say that the key was removed. Administrators can remove anyone's.", query: false, destructive: true, needs: ["fingerprint"], fields: {"fingerprint":"text"} },
   "code.remove_rule": { title: "Remove branch rule", about: "Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: true, needs: ["repo","id","reason"], fields: {"repo":"text","id":"text","reason":"text"} },
-  "code.repositories": { title: "Repositories", about: "The repositories you can read, by name.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
+  "code.repositories": { title: "Repositories", about: "The repositories you can read, by name, and if you ask for it how each is doing.", query: true, destructive: false, needs: [], fields: {"after":"text","doing":"flag"} },
   "code.repository": { title: "Repository", about: "One repository: its settings, who can see it, and what you can do in it.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.restore": { title: "Restore repository", about: "Brings a deleted repository back as it was, with everyone's access.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.rule_history": { title: "Rule history", about: "Every version of a branch rule, oldest first, with who set it and when.", query: true, destructive: false, needs: ["repo","id"], fields: {"repo":"text","id":"text"} },
@@ -19914,10 +19944,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text"} },
   "decisions.answer_together": { title: "Answer together", about: "Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.", query: false, destructive: false, needs: ["decisions","option"], fields: {"decisions":"texts","option":"json","comment":"text"} },
   "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
-  "decisions.end_standing": { title: "End a standing answer", about: "Asks people again from now on. What was settled before stays, and anyone can ask a settled question again.", query: false, destructive: false, needs: ["id","reason"], fields: {"id":"text","reason":"text"} },
+  "decisions.end_standing": { title: "End a standing answer", about: "Asks people again from now on, also in runs that it already let go on: what they have not done yet, they ask again. What was done stays.", query: false, destructive: false, needs: ["id","reason"], fields: {"id":"text","reason":"text"} },
   "decisions.get": { title: "Decision", about: "A decision, its options, and how it ended.", query: true, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","standing":"text","closed":"flag","text":"text","after":"text"} },
-  "decisions.set_standing": { title: "Set a standing answer", about: "Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits.", query: false, destructive: false, needs: ["operation","places","most","until","reason"], fields: {"id":"text","operation":"text","places":"texts","most":"json","until":"json","reason":"text"} },
+  "decisions.set_standing": { title: "Set a standing answer", about: "Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.", query: false, destructive: false, needs: ["operation","places","most","until","reason"], fields: {"id":"text","operation":"text","places":"texts","most":"json","until":"json","reason":"text"} },
   "decisions.standing": { title: "Standing answers", about: "The questions that people have settled in advance, where you can see them: which action, where, how much, until when, whose answer it is and how often it was used. To see the questions that one settled, use decisions.list.", query: true, destructive: false, needs: [], fields: {} },
   "decisions.withdraw": { title: "Withdraw", about: "Closes a decision you asked for that is no longer needed.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "deployments.approve": { title: "Approve deployment", about: "Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.", query: false, destructive: false, needs: ["deployment","commit","approve"], fields: {"deployment":"text","commit":"text","approve":"flag","why":"text"} },
