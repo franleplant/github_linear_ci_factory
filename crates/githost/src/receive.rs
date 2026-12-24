@@ -213,14 +213,18 @@ impl Repository<'_> {
     }
 
     fn take(&self, asked: &Asked, pack: PipeReader) -> Result<Vec<(String, Option<String>)>> {
-        let received = if asked.moves.iter().any(|m| m.to.is_some()) { self.receive(asked, pack)? } else { None };
+        let new = asked.moves.iter().any(|m| m.to.is_some());
+        let arrived = if new { self.receive(asked, pack)? } else { None };
         let input = json!({
             "repo": self.repo.id,
             "moves": asked.moves,
             "all_or_nothing": asked.atomic,
-            "received": received,
+            "received": arrived.as_ref().map(|a| &a.id),
         });
         let r = self.run("code.push", input)?;
+        if let Some(a) = arrived {
+            self.hand_over(&a.packed, &a.pack);
+        }
         let one = |m: &Value| {
             let text = |v: &Value| v.as_str().map(str::to_owned);
             (text(&m["name"]).unwrap_or_default(), text(&m["refused"]["message"]))
@@ -243,9 +247,8 @@ impl Repository<'_> {
         Ok(apart)
     }
 
-    /// Checks what arrives and puts it in the file store. Gives the identifier to finish with, or
-    /// nothing if everything was here already.
-    fn receive(&self, asked: &Asked, pack: PipeReader) -> Result<Option<String>> {
+    /// Checks what arrives and puts it in the file store. Gives nothing if everything was here already.
+    fn receive(&self, asked: &Asked, pack: PipeReader) -> Result<Option<Arrived>> {
         let apart = self.apart()?;
         let forgiven: Vec<String> = FORGIVING.iter().map(|m| format!("{m}=ignore")).collect();
         let strict = format!("--strict={}", forgiven.join(","));
@@ -264,9 +267,10 @@ impl Repository<'_> {
         // Credentials are looked for before anything is kept.
         let secrets = look_through(&packed)?;
         let pack = self.store(&packed, code::secrets::LOOKED)?;
-        let keep = move |tx: &mut kernel::Tx| Ok(code::ops::push::received(tx, pack, secrets)?.id.into());
+        let kept = pack.clone();
+        let keep = move |tx: &mut kernel::Tx| Ok(code::ops::push::received(tx, kept, secrets)?.id.into());
         let r = self.host.engine.act(&self.realm, "code.receive", self.actor.clone(), self.now(), keep)?;
-        Ok(r.output.as_str().map(str::to_owned))
+        Ok(r.output.as_str().map(|id| Arrived { id: id.to_owned(), pack, packed, _apart: apart }))
     }
 
     /// Packs only what the new tips need and what is not here. Refuses if anything is missing.
@@ -295,6 +299,8 @@ impl Repository<'_> {
         }
         fed.transpose()?;
         let name = String::from_utf8_lossy(&o.stdout).trim().to_owned();
+        // Everything that is needed is in the new one. A large repository is not kept here twice.
+        fs::remove_dir_all(apart.0.join("objects/pack"))?;
         let mut packed = Packed { path: format!("{}-{name}", new.display()), objects: 0 };
         packed.objects = count(&packed.file("idx"))?;
         Ok((packed.objects > 0).then_some(packed))
@@ -388,13 +394,22 @@ fn refuse(why: String) -> Trouble {
     Trouble::Fault(Fault::invalid(why))
 }
 
+/// What a push brought, in the file store and still here too.
+struct Arrived {
+    /// What `code.push` knows it by.
+    id: String,
+    pack: Pack,
+    packed: Packed,
+    _apart: Apart,
+}
+
 /// A pack and its index on disk, checked and with nothing in it that is not needed.
 pub(crate) struct Packed {
     path: String,
     objects: u64,
 }
 impl Packed {
-    fn file(&self, end: &str) -> PathBuf {
+    pub(crate) fn file(&self, end: &str) -> PathBuf {
         PathBuf::from(format!("{}.{end}", self.path))
     }
     fn read(&self, end: &str) -> io::Result<fs::File> {

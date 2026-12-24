@@ -108,3 +108,21 @@ covers = "code"
 file = "crates/sim/tests/planning.rs"
 check = "a_view_of_some_categories_shows_the_same_from_the_index_and_without_it"
 limits = "One team with 130 tickets."
+
+[[claim]]
+supports = ["QUAL-2", "CODE-1"]
+claim = "While a push arrives, the server has it once beside the file store, and that becomes its working copy. A push that is refused leaves nothing in the working copy."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_push_is_kept_no_more_often_than_needed"
+limits = "Counts the packs in three small pushes. That a push of 10 GB fits in twice its size was seen by hand, in docs/MEASUREMENTS.md. That a refused one leaves nothing is checked in a_credential_does_not_get_in_unless_someone_who_manages_allows_it, for a push with a credential."
+
+[[claim]]
+supports = ["QUAL-1", "CODE-5"]
+claim = "Where a name is used is looked for in very long files only after all others, and it says when there was no time for all of them."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "uses_in_very_long_files_are_found_after_all_others"
+limits = "Seven short files, and 21 long ones of 260 KB. How long it takes was measured by hand, in docs/MEASUREMENTS.md."

@@ -11,10 +11,11 @@ use kernel::{Actor, Engine, Fault, Scope};
 use objects::{Kind, Object};
 use serde_json::{Value, json};
 use sim::world;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 struct Site {
     engine: Arc<Engine>,
@@ -36,11 +37,15 @@ impl Site {
         Self::with(|e| e)
     }
     fn with(more: impl FnOnce(Engine) -> Engine) -> Self {
+        Self::keeping(|at| Files::directory(&at.join("files")).unwrap(), more)
+    }
+    /// With its files in the store that `files` makes for its folder.
+    fn keeping(files: impl FnOnce(&Path) -> Files, more: impl FnOnce(Engine) -> Engine) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let folder = std::env::temp_dir().join(format!("git-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let files = Files::directory(&folder.join("files")).unwrap();
+        let files = files(&folder);
         let signing = server::signing::open(&folder.join("signing-key")).unwrap();
         let vault = workflows::vault::Vault::new(vec![[7; 32]]).unwrap();
         let mirroring = code::mirror::Mirroring { seals: Arc::new(server::mirror::Sealed(vault)), local: true };
@@ -860,6 +865,12 @@ fn a_credential_does_not_get_in_unless_someone_who_manages_allows_it() {
     let branches = s.ask("code.branches", json!({ "repo": "app" })).unwrap();
     assert_eq!(branches["items"].as_array().unwrap().len(), 1);
     assert_eq!(branches["items"][0]["commit"], json!(start));
+    // Nor does it wait in the working copy, or can be fetched by its identifier.
+    assert_eq!(packs(&s.folder.join("copies/copies")), 1);
+    let b = s.local("b");
+    let fetch = |id: &str| b.try_git(&["fetch", "-q", &s.url("ada", "app"), id]);
+    fetch(&start).unwrap();
+    assert!(fetch(&bad).is_err());
 
     // Neither on screen, nor in a message.
     let edit = |text: &str, message: &str| {
@@ -1213,6 +1224,42 @@ fn code_is_found_in_every_repository_the_searcher_can_read() {
     assert_eq!(find(&ada, "path:src repo:app"), ["app/src/main.rs:", "app/src/purse.rs:"]);
 }
 
+/// Reading very long files as code takes long, and there can be many. They are used only as far as
+/// there is time for them, and never in the place of others.
+#[test]
+fn uses_in_very_long_files_are_found_after_all_others() {
+    let s = Site::new();
+    s.create("app", "organization");
+    let a = s.local("a");
+    let long = "fn filler() -> u64 { 1 }\n".repeat(10_000) + "fn last() { pay(); }\n";
+    let used = "fn one() { pay(); }\n";
+    a.commit("a/long.rs", &long);
+    a.commit("b.rs", used);
+    a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
+    a.git(&["push", "-q", "origin", "main"]);
+    let look = || {
+        while code::search::index(&s.engine, "acme", server::now()).unwrap() {}
+        let r = s.ask("code.look_up", json!({ "repo": "app", "name": "pay" })).unwrap();
+        let path = |m: &Value| format!("{}:{}", m["path"].as_str().unwrap(), m["lines"][0]["line"]);
+        (r["used"].as_array().unwrap().iter().map(path).collect::<Vec<_>>(), r["more"] == json!(true))
+    };
+    assert_eq!(look(), (vec!["a/long.rs:10001".into(), "b.rs:1".into()], false));
+
+    // More than there is time for.
+    for n in 0..20 {
+        std::fs::write(a.at.join(format!("a/long{n}.rs")), format!("// {n}\n{long}")).unwrap();
+    }
+    for n in 0..5 {
+        std::fs::write(a.at.join(format!("c{n}.rs")), used).unwrap();
+    }
+    a.commit("d.rs", used);
+    a.git(&["push", "-q", "origin", "main"]);
+    let (used, more) = look();
+    let short = used.iter().filter(|p| !p.starts_with("a/")).count();
+    assert!(more && short == 7 && used.len() > 7 && used.len() < 28, "{used:?}");
+    assert!(used.is_sorted(), "{used:?}");
+}
+
 /// The index after many pushes says the same as one made at once from the last of them, and stays
 /// in few parts.
 #[test]
@@ -1345,6 +1392,64 @@ fn a_server_that_lost_its_copies_goes_on_from_the_log() {
     let seen =
         s.engine.look("acme", s.boss.clone(), 1, |v| v.level(&Scope::repo(repo["id"].as_str().unwrap()))).unwrap();
     assert_eq!(seen.0, kernel::Level::Manage);
+}
+
+/// Counts the packs in a folder.
+fn packs(at: &Path) -> usize {
+    let Ok(here) = std::fs::read_dir(at) else { return 0 };
+    let one = |at: PathBuf| if at.is_dir() { packs(&at) } else { usize::from(at.extension() == Some("pack".as_ref())) };
+    here.map(|e| one(e.unwrap().path())).sum()
+}
+
+/// A file store that notes how many packs a push has beside it while something is being stored.
+struct Watched {
+    files: Files,
+    incoming: PathBuf,
+    beside: Arc<Mutex<Vec<usize>>>,
+}
+impl files::store::Shelf for Watched {
+    fn put(&self, from: &mut dyn Read) -> io::Result<files::store::Kept> {
+        self.beside.lock().unwrap().push(packs(&self.incoming));
+        self.files.put(from).map_err(|e| io::Error::other(format!("{e:?}")))
+    }
+    fn open(&self, hash: &str) -> io::Result<Option<Arc<dyn files::store::Contents>>> {
+        self.files.open(hash).map(Some).map_err(|e| io::Error::other(format!("{e:?}")))
+    }
+    fn key(&self) -> io::Result<[u8; 32]> {
+        Ok([7; 32])
+    }
+    fn remove(&self, _: &str) -> io::Result<()> {
+        unreachable!("nothing is cleared up here")
+    }
+    fn list(&self, _: &str) -> io::Result<Vec<String>> {
+        unreachable!("nothing is cleared up here")
+    }
+}
+
+/// A repository can have many gigabytes (QUAL-2). While all of it arrives in one push, the server has
+/// it once beside the file store, and that one becomes its working copy.
+#[test]
+fn a_push_is_kept_no_more_often_than_needed() {
+    let beside = Arc::new(Mutex::new(vec![]));
+    let watched = |at: &Path| {
+        let incoming = at.join("copies/incoming");
+        Files::new(Watched { files: Files::memory(), incoming, beside: beside.clone() })
+    };
+    let s = Site::keeping(watched, |e| e);
+    s.create("app", "organization");
+    let a = s.local("a");
+    a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
+    let copy = s.folder.join("copies/copies");
+    for n in 1..4 {
+        a.commit("a", &format!("{n}"));
+        a.git(&["push", "-q", "origin", "main"]);
+        // The pack and its index.
+        assert_eq!(std::mem::take(&mut *beside.lock().unwrap()), [1, 1]);
+        assert_eq!((packs(&copy), packs(&s.folder.join("copies/incoming"))), (n, 0));
+    }
+    let b = s.clone("boss", "app", "b", &[]).unwrap();
+    assert_eq!(b.git(&["rev-parse", "HEAD"]), a.git(&["rev-parse", "HEAD"]));
+    b.git(&["fsck", "--strict"]);
 }
 
 /// What the screen reads is what git says about the same repository (CODE-3, CODE-4).

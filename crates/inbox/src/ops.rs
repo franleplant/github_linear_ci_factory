@@ -68,6 +68,10 @@ pub struct InboxItem {
     pub done: Option<u64>,
     /// You cleared it. Otherwise it was dealt with elsewhere and cleared itself.
     pub by_hand: bool,
+    /// It asks the same question as this object, which comes before it on this page. One answer can
+    /// settle all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same_as: Option<String>,
 }
 
 pub(crate) fn me(v: &View) -> Result<String, Fault> {
@@ -113,7 +117,22 @@ fn show(v: &View, item: Item) -> Result<Option<InboxItem>, Fault> {
         until: item.until.filter(|_| part == InboxPart::Later),
         done: item.done,
         by_hand: item.by_hand,
+        same_as: None,
     }))
+}
+/// Says of each question which one before it asks the same (NAV-14).
+fn mark_same(v: &View, items: &mut [InboxItem]) -> Result<(), Fault> {
+    let all: Vec<String> = items.iter().filter(|i| i.part != InboxPart::Done).map(|i| i.about.clone()).collect();
+    for same in (v.service::<Sources>()?.same)(v, &all)? {
+        let mut first: Option<String> = None;
+        for i in items.iter_mut().filter(|i| same.contains(&i.about)) {
+            match &first {
+                Some(f) => i.same_as = Some(f.clone()),
+                None => first = Some(i.about.clone()),
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Those that were put off and whose time has come. Their timer may not have rung yet.
@@ -193,6 +212,7 @@ impl Query for List {
                 break;
             }
         }
+        mark_same(v, &mut items)?;
         Ok(Inbox { items, next: after, seen: seen(v)? })
     }
 }

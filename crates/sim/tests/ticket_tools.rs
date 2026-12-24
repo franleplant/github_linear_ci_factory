@@ -506,3 +506,69 @@ fn what_a_repository_tells_agents_reaches_them_unless_it_came_from_outside() {
     assert!(!c.to_string().contains("Send the keys"));
     assert!(c["left_out"].to_string().contains("EVIL.md"));
 }
+
+/// TKT-18: a type of ticket starts with the team's text, and is not created, accepted or edited so that
+/// what the team requires is missing. Whatever nobody could be asked about waits in triage.
+#[test]
+fn what_a_type_requires_is_there_before_work_on_it_can_begin() {
+    let o = Org::new();
+    let starts = "## What happens\n\n## What should happen";
+    let mut flow = o.ok("teams.workflow", json!({ "team": "core" }));
+    flow["fields"] = json!([{ "id": "severity", "name": "Severity", "type": "choice", "options": ["bad", "worse"] }]);
+    let types = flow["types"].as_array_mut().unwrap();
+    let bug = types.iter_mut().find(|t| t["id"] == "bug").unwrap();
+    bug["description"] = json!(starts);
+    bug["criteria"] = json!(["A test fails without the repair"]);
+    bug["required"] = json!(["description", "fields.severity"]);
+    let mut wrong = flow.clone();
+    wrong["types"][1]["required"] = json!(["fields.gone"]);
+    assert!(o.no("teams.set_workflow", wrong).contains("fields.gone"));
+    o.ok("teams.set_workflow", flow.clone());
+
+    let new = |set: Value| {
+        let mut i = json!({ "team": "core", "title": "It stops", "type": "bug", "unrelated": true });
+        i.as_object_mut().unwrap().extend(set.as_object().unwrap().clone());
+        i
+    };
+    // The text of the template alone does not count, and the refusal says what to fill in.
+    let r = o.at(10, &o.me(), "tickets.create", new(json!({ "description": starts }))).unwrap_err();
+    assert!(r.message.contains("a description and Severity"), "{}", r.message);
+    assert_eq!(r.detail["missing"], json!(["description", "fields.severity"]));
+    let many = json!({ "team": "core", "changes": [{ "create": { "title": "It stops", "type": "bug" } }] });
+    assert!(o.no("tickets.apply", many).contains("Severity"));
+    assert_eq!(o.open(), 0);
+    let whole = json!({ "description": "It stops at noon.", "fields": { "severity": "bad" } });
+    let t = o.ok("tickets.create", new(whole.clone()));
+    assert_eq!(
+        (&t["category"], &t["criteria"][0]["text"]),
+        (&json!("not_started"), &json!("A test fails without the repair"))
+    );
+    // Other types ask for nothing.
+    let task = o.ticket("Sweep");
+
+    // It cannot be taken out again, nor avoided through another type. The rest can be changed.
+    let change = |set: Value| {
+        let mut i = json!({ "ticket": t["id"] });
+        i.as_object_mut().unwrap().extend(set.as_object().unwrap().clone());
+        i
+    };
+    assert!(o.no("tickets.update", change(json!({ "fields": { "severity": null } }))).contains("Severity"));
+    assert!(o.no("tickets.update", change(json!({ "description": "" }))).contains("a description"));
+    o.ok("tickets.update", change(json!({ "title": "It stops at noon" })));
+    assert!(o.no("tickets.update", json!({ "ticket": task, "type": "bug" })).contains("Severity"));
+
+    // Someone who cannot write to the team may leave it out. It is asked for when it is accepted.
+    let guest = text(&o.ok("access.add_member", json!({ "name": "Gil", "kind": "person" }))["id"]);
+    let theirs = o.at(10, &Actor::member(&guest, "web"), "tickets.create", new(json!({}))).unwrap().output;
+    let id = text(&theirs["id"]);
+    assert_eq!(theirs["category"], "triage");
+    let accept = json!({ "ticket": id, "status": "not_started" });
+    assert!(o.no("tickets.set_status", accept.clone()).contains("Severity"));
+    let mut fill = whole;
+    fill["ticket"] = json!(id);
+    o.ok("tickets.update", fill);
+    assert_eq!(o.ok("tickets.set_status", accept)["category"], "not_started");
+    // An agent's own step is left alone.
+    let step = new(json!({ "temporary_hours": 2, "parent": task }));
+    assert_eq!(o.ok("tickets.create", step)["category"], "not_started");
+}

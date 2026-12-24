@@ -57,7 +57,7 @@ test("someone is alerted while Plumbline is closed, and answers from the alert",
   );
 
   await signIn(page);
-  await open(page, "/inbox/settings");
+  await open(page, "inbox/settings");
   await say(page, "Sam wants to know of decisions, also while Plumbline is closed.");
   await page.getByRole("button", { name: "Alert me on this device" }).click();
   await expect(page.getByRole("list", { name: "Browsers that alert you" })).toContainText("This one");
@@ -78,6 +78,8 @@ test("someone is alerted while Plumbline is closed, and answers from the alert",
     ask: [me],
   });
   await expect.poll(() => arrived.length).toBe(1);
+  // One that has only just been installed gets nothing yet.
+  await page.evaluate(() => navigator.serviceWorker.ready.then((r) => new Promise<void>((done) => (r.active?.state === "activated" ? done() : r.active?.addEventListener("statechange", () => done())))));
   await cdp.send("ServiceWorker.deliverPushMessage", { origin: new URL(page.url()).origin, registrationId, data: arrived[0]! });
   const alerts = () =>
     worker.evaluate(async () => {

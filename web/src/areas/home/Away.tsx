@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
-import type { AwayPart, Ops } from "../../api/ops.gen";
+import type { AwayPart, AwayWhole, Ops } from "../../api/ops.gen";
 import { clock, plural, shortDate, t } from "../../text";
 import { By, Loaded, Page, Rows, Section, Tabs } from "../../ui";
 import { dollars } from "../workflows/common";
@@ -11,6 +11,7 @@ import { Line } from "./Line";
 import "./home.css";
 
 const DAY = 24 * 60 * 60_000;
+const PARTS: AwayWhole[] = ["waits", "decided", "alone", "flags"];
 type Happened = Ops["home.away"]["output"];
 
 export function Away() {
@@ -18,8 +19,10 @@ export function Away() {
   const days = Number(query.get("days")) || 0;
   // To the minute, so that asking again a moment later is the same question.
   const since = days ? Math.floor(Date.now() / 60_000) * 60_000 - days * DAY : null;
-  const read = useRead("home.away", { since });
+  const whole = PARTS.find((x) => x === query.get("all")) ?? null;
+  const read = useRead("home.away", { since, whole });
   const at = (n: number) => (n ? `/home/away?days=${n}` : "/home/away");
+  const allOf = (part: AwayWhole) => `/home/away?${days ? `days=${days}&` : ""}all=${part}`;
   return (
     <Page
       title={t("Since you were away")}
@@ -38,7 +41,7 @@ export function Away() {
         />
       }
     >
-      <Loaded read={read}>{(all) => <Parts all={all} />}</Loaded>
+      <Loaded read={read}>{(all) => <Parts all={all} allOf={allOf} />}</Loaded>
       <p className="small">
         <Link to="/inbox/settings">{t("Get this by email, every day or every Monday")}</Link>
       </p>
@@ -91,16 +94,16 @@ function Lines(p: { title: string; none: string; part: AwayPart; to: string }) {
   );
 }
 
-function Parts(p: { all: Happened }) {
-  const { all } = p;
+function Parts(p: { all: Happened; allOf: (part: AwayWhole) => string }) {
+  const { all, allOf } = p;
   return (
     <>
       <p className="muted">
         {t("Since {day}, {time}", { day: shortDate(all.since), time: clock(all.since) })}
       </p>
       <div className="home-away">
-        <Lines title={t("Waits for you now")} none={t("Nothing waits for you.")} part={all.waits} to="/home" />
-        <Lines title={t("Decided without you")} none={t("Nothing that concerns you was decided without you.")} part={all.decided} to="/chat/decisions" />
+        <Lines title={t("Waits for you now")} none={t("Nothing waits for you.")} part={all.waits} to={allOf("waits")} />
+        <Lines title={t("Decided without you")} none={t("Nothing that concerns you was decided without you.")} part={all.decided} to={allOf("decided")} />
         <Part title={t("How your goals moved")} none={t("No goal that you lead or follow moved.")} empty={all.goals.length === 0} more={<More n={all.more_goals} to="/plans" />}>
           {all.goals.map((g) => (
             <Line
@@ -118,8 +121,8 @@ function Parts(p: { all: Happened }) {
             />
           ))}
         </Part>
-        <Lines title={t("Went out with no person involved")} none={t("Nothing of yours merged or was deployed without a person.")} part={all.alone} to="/activity" />
-        <Lines title={t("Flags on the work of agents")} none={t("Nothing was flagged.")} part={all.flags} to="/agents/flags" />
+        <Lines title={t("Went out with no person involved")} none={t("Nothing of yours merged or was deployed without a person.")} part={all.alone} to={allOf("alone")} />
+        <Lines title={t("Flags on the work of agents")} none={t("Nothing was flagged.")} part={all.flags} to={allOf("flags")} />
         <Section title={t("Spent")}>
           <p className="home-spent">
             <strong>{dollars(all.spent.cost)}</strong> <span className="muted">{plural(all.spent.runs, { one: "for {n} run", other: "for {n} runs" })}</span>

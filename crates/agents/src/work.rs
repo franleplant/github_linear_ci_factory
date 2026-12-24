@@ -688,7 +688,7 @@ pub fn tools(hands: &[Hand], helped: bool, memory: bool) -> Vec<Tool> {
         people::TOOL,
         "Asks people to decide something that you cannot or should not decide yourself. They see it in their inbox and next to your work. Look for the answer first, ask one thing at a time, and say it so that someone who did not watch understands it. No answer never means yes.",
         json!({
-            "type": "object", "additionalProperties": false, "required": ["question", "options"],
+            "type": "object", "additionalProperties": false, "required": ["question", "options", "looked_up"],
             "properties": {
                 "question": text("The question, with what someone has to know to answer it."),
                 "options": { "type": "array", "minItems": 2, "maxItems": 9, "items": {
@@ -708,6 +708,7 @@ pub fn tools(hands: &[Hand], helped: bool, memory: bool) -> Vec<Tool> {
                     },
                 } },
                 "recommended": { "type": "integer", "minimum": 0, "description": "The option you would take, counted from 0." },
+                "looked_up": texts("Where you looked for the answer before asking, and what it said, one sentence each. Name objects, such as ticket:k3f9."),
                 "ask": texts("Identifiers of the members who should answer. Whoever asked for your work if left out."),
                 "hours": { "type": "number", "exclusiveMinimum": 0, "description": "How long they have." },
                 "on_silence": { "type": "string", "enum": ["wait", "stop", "recommended"], "description": "What happens if nobody answers in that time: you are told, your work stops, or your recommended option is taken, which cannot be one that approves something." },

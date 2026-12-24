@@ -23,7 +23,7 @@ function Said(p: { n: Notification; about: string }) {
 }
 
 const SHOWN = 3;
-function Item(p: { item: InboxItem; part: InboxPart; onHere: () => void; doing: Doing }) {
+function Item(p: { item: InboxItem; same: number; part: InboxPart; onHere: () => void; doing: Doing }) {
   const { item, part, doing } = p;
   const { kind, id } = useKind(item.about);
   const [all, setAll] = useState(false);
@@ -68,6 +68,11 @@ function Item(p: { item: InboxItem; part: InboxPart; onHere: () => void; doing: 
             </li>
           ))}
         </ul>
+        {p.same > 0 && (
+          <p className="small">
+            {plural(p.same, { one: "{n} more asks the same.", other: "{n} more ask the same." })} <Link to="/home">{t("Answer them together")}</Link>
+          </p>
+        )}
         {more > 0 && (
           <button type="button" className="inline-choice inbox-more small" onClick={() => setAll(true)}>
             {plural(more, { one: "{n} earlier", other: "{n} earlier" })}
@@ -200,15 +205,21 @@ function PageOf(p: { part: InboxPart; kind: NoticeKind | undefined; after: strin
   const list = useRef<HTMLDivElement>(null);
   // It is a new item once something was added to it.
   const name = (i: InboxItem) => `${i.about} ${i.notifications[0]?.at ?? 0} ${i.part}`;
-  const items = (read.data?.items ?? []).filter((i) => !gone.has(name(i)));
+  const left = (read.data?.items ?? []).filter((i) => !gone.has(name(i)));
+  // The same question from several is there once, and what is done with it is done with all of them.
+  const items = left.filter((i) => !i.same_as || !left.some((x) => x.about === i.same_as));
+  const withSame = (item: InboxItem) => [item, ...left.filter((i) => i.same_as === item.about && i !== item)];
+  const all = (item: InboxItem) => withSame(item).map((i) => i.about);
 
   /** Takes a row away at once, and moves on to the next one. */
   const take = (item: InboxItem, doing: Promise<unknown>, said: string) => {
     const i = items.findIndex((x) => x.about === item.about);
     const next = items[i + 1] ?? items[i - 1];
     const had = document.activeElement?.closest(".inbox-item, .overlay");
-    setGone((g) => new Set(g).add(name(item)));
-    const back = () => setGone((g) => new Set([...g].filter((x) => x !== name(item))));
+    const names = withSame(item).map(name);
+    const about = all(item);
+    setGone((g) => new Set([...g, ...names]));
+    const back = () => setGone((g) => new Set([...g].filter((x) => !names.includes(x))));
     if (had) setTimeout(() => list.current?.querySelector<HTMLElement>(`[data-about="${CSS.escape(next?.about ?? "")}"] .row-main`)?.focus());
     doing.then(
       () =>
@@ -216,7 +227,7 @@ function PageOf(p: { part: InboxPart; kind: NoticeKind | undefined; after: strin
           text: said,
           undo: () => {
             back();
-            void start("inbox.bring_back", { about: [item.about] }).catch((e: Refused) => toast({ text: e.refusal.message, problem: true }));
+            void start("inbox.bring_back", { about }).catch((e: Refused) => toast({ text: e.refusal.message, problem: true }));
           },
         }),
       (e: Refused) => {
@@ -226,14 +237,15 @@ function PageOf(p: { part: InboxPart; kind: NoticeKind | undefined; after: strin
     );
   };
   const doing: Doing = {
-    clear: (i) => take(i, start("inbox.clear", { about: [i.about], seen: read.data?.seen ?? 0 }), t("Cleared")),
+    clear: (i) => take(i, start("inbox.clear", { about: all(i), seen: read.data?.seen ?? 0 }), t("Cleared")),
     putOff: setLater,
     bringBack: (i) => {
-      setGone((g) => new Set(g).add(name(i)));
-      start("inbox.bring_back", { about: [i.about] }).then(
+      const names = withSame(i).map(name);
+      setGone((g) => new Set([...g, ...names]));
+      start("inbox.bring_back", { about: all(i) }).then(
         () => toast({ text: t("It is back in your inbox") }),
         (e: Refused) => {
-          setGone((g) => new Set([...g].filter((x) => x !== name(i))));
+          setGone((g) => new Set([...g].filter((x) => !names.includes(x))));
           toast({ text: e.refusal.message, problem: true });
         },
       );
@@ -253,7 +265,7 @@ function PageOf(p: { part: InboxPart; kind: NoticeKind | undefined; after: strin
           {items.length > 0 ? (
             <Rows label={t("Inbox")}>
               {items.map((i) => (
-                <Item key={i.about} item={i} part={p.part} onHere={() => setHere(i.about)} doing={doing} />
+                <Item key={i.about} item={i} same={withSame(i).length - 1} part={p.part} onHere={() => setHere(i.about)} doing={doing} />
               ))}
             </Rows>
           ) : (
@@ -265,7 +277,7 @@ function PageOf(p: { part: InboxPart; kind: NoticeKind | undefined; after: strin
             onClose={() => setLater(null)}
             onPick={(item, until) => {
               setLater(null);
-              take(item, start("inbox.put_off", { about: [item.about], until }), t("Put off"));
+              take(item, start("inbox.put_off", { about: all(item), until }), t("Put off"));
             }}
           />
         </div>

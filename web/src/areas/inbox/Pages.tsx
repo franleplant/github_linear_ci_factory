@@ -6,6 +6,7 @@ import { t } from "../../text";
 import { Page, Tabs } from "../../ui";
 import { Following } from "./Following";
 import { ClearAll, Items } from "./Items";
+import { Saved } from "./Saved";
 import { Settings } from "./Settings";
 import "./inbox.css";
 
@@ -18,6 +19,7 @@ function View() {
     ["open", t("Open")],
     ["later", t("Put off")],
     ["done", t("Done")],
+    ["saved", t("Saved")],
     ["following", t("Following")],
     ["settings", t("What reaches you")],
   ];
@@ -28,7 +30,7 @@ function View() {
       actions={here === "open" && <ClearAll />}
       tabs={<Tabs label={t("Parts of your inbox")} at={at(here)} tabs={views.map(([v, name]) => ({ to: at(v), name, ...(v === "open" ? { count: open } : {}) }))} />}
     >
-      {here === "following" ? <Following /> : here === "settings" ? <Settings /> : <Items key={here} part={here as InboxPart} />}
+      {here === "following" ? <Following /> : here === "saved" ? <Saved /> : here === "settings" ? <Settings /> : <Items key={here} part={here as InboxPart} />}
     </Page>
   );
 }

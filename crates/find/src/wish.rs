@@ -70,6 +70,9 @@ pub struct Link {
     pub over: Option<u64>,
     /// When what it asks for was last changed by someone other than whoever works on it.
     pub changed: Option<u64>,
+    /// For a ticket: when whoever works on it last did something there. A goal that changed before
+    /// that is no news to them.
+    pub heard: Option<u64>,
     /// For work that is not done: when it began.
     pub began: Option<u64>,
     /// It may have been started because something ended.
@@ -335,10 +338,12 @@ pub fn of(v: &View, about: &str) -> Result<Option<Wish>, Fault> {
     let (mut trouble, mut because) = (None, None);
     if let Some(began) = itself.began {
         let wanted = v.get::<Wanted>(&about.to_owned())?.map(|w| w.at);
+        let heard = serves.iter().chain(&links).filter_map(|(_, l)| l.heard).max();
         // Its own words can change under whoever works on it.
         let own = is_goal(about).then(|| (about.to_owned(), Link { over: None, ..itself.clone() }));
         for (name, l) in own.iter().chain(&serves).chain(links.iter().skip(1)) {
-            let found = match rule::stands(began, itself.reacts, l.over, l.changed, wanted) {
+            let changed = l.changed.filter(|at| !name.starts_with("project:") || heard.is_none_or(|h| h < *at));
+            let found = match rule::stands(began, itself.reacts, l.over, changed, wanted) {
                 Stands::AsAsked => continue,
                 Stands::Changed => Trouble::Changed,
                 Stands::Over => Trouble::Over,
@@ -424,6 +429,9 @@ pub fn astray(v: &View, of_whom: Option<Whose>) -> Result<Vec<Astray>, Fault> {
         let (Some(trouble), Some(last)) = (w.trouble, w.steps.last()) else { continue };
         let what = match (trouble, w.because.as_deref().and_then(|b| b.split(':').next())) {
             (Trouble::Unasked, _) => "Nobody asked for this work.",
+            (Trouble::Changed, Some("project")) => {
+                "The goal changed after this work began, and nothing shows yet that it has caught up."
+            }
             (Trouble::Over, Some("ticket")) => "The ticket that this work is for was closed.",
             (Trouble::Over, _) => "The goal that this work is for is over.",
             (Trouble::Changed, _) => "What was asked for changed after this work began.",

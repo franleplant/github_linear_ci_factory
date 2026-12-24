@@ -2,7 +2,7 @@ import { Eye, EyeOff, Plus } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { plainly, useAll, useRead, useStart } from "../../api/client";
 import type { CheckWarning, CriticalPiece, EvidenceAsked, JudgedClaim, Ops } from "../../api/ops.gen";
-import { list, number, plural, t } from "../../text";
+import { fromServer, list, number, plural, t } from "../../text";
 import { Act, Anchored, By, FormButton, Loaded, Picker, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time } from "../../ui";
 import { Claim } from "./Claim";
 import { compare } from "./compare";
@@ -200,7 +200,7 @@ function Impact(p: { of: Page["impact"] }) {
                 .map((e, i) => (
                   <details key={i} className="fold">
                     <summary>
-                      <span className={g === "stored_data" ? undefined : "mono"}>{e.what}</span>
+                      <span className={g === "stored_data" ? undefined : "mono"}>{g === "stored_data" ? fromServer(e.what) : e.what}</span>
                       {e.breaking && <Tag tone="wait">{g === "stored_data" ? t("Loses data") : t("Can break others")}</Tag>}
                       <span className="mono muted small" dir="ltr">
                         {e.path}

@@ -61,82 +61,84 @@ function Sidebar(p: { narrow: boolean }) {
   ];
   return (
     <div className="chat-side">
-      {p.narrow && <h1>{t("Chat")}</h1>}
-      <Loaded read={read}>
-        {(o) => {
-          const all = [...o.channels, ...o.direct];
-          const favorites = all.filter((l) => l.favorite);
-          // Each is in one place only, so that nothing new is counted twice.
-          const loose = (l: ChannelLine) => !l.favorite && !l.section;
-          const old = o.channels.filter((l) => l.unread_since).length;
-          const line = (l: ChannelLine) => <Line key={l.channel.id} line={l} sections={o.sections} />;
-          return (
-          <>
-            {waiting.length > 0 && (
-              <Link className="unsent" to={waiting[0]?.conversation.startsWith("channel:") ? `/chat/c/${waiting[0].conversation.slice(8)}` : waiting[0]?.conversation.startsWith("thread:") ? `/chat/t/${waiting[0].conversation.slice(7)}` : `/at/${waiting[0]?.conversation}`}>
-                {plural(waiting.length, { one: "{n} message was not sent", other: "{n} messages were not sent" })}
-              </Link>
-            )}
-            <nav aria-label={t("Views")}>
-              {views(o).map(([to, icon, name, n]) => (
-                <NavLink key={to} to={to} data-unread={n > 0}>
-                  {icon}
-                  <span>{name}</span>
-                  {n > 0 && <span className="count">{n}</span>}
-                </NavLink>
-              ))}
-            </nav>
-            {favorites.length > 0 && <Group id="favorites" name={t("Favorites")} lines={favorites} sections={o.sections} line={line} />}
-            {o.sections.map((s) => (
-              <Group key={s.id} id={s.id} name={s.name} lines={all.filter((l) => l.section === s.id && !l.favorite)} section={s} sections={o.sections} line={line} />
-            ))}
-            <nav aria-label={t("Channels")}>
-              <header>
-                <h2>{t("Channels")}</h2>
-                <FormButton
-                  op="chat.create_channel"
-                  icon={<Plus aria-hidden="true" />}
-                  submit={t("Create channel")}
-                  input={(f) => ({ name: String(f.get("name")).replace(/^#/, "").trim(), purpose: String(f.get("purpose")), private: f.has("private") })}
-                  onDone={(c) => void go(`/chat/c/${c.id}`)}
-                >
-                  <TextField name="name" label={t("Name")} hint={t("Lower case, with dashes for spaces: billing-help")} required autoFocus maxLength={80} />
-                  <TextField name="purpose" label={t("What it is for")} />
-                  <CheckField name="private" label={t("Private")} hint={t("Only those who are added can find it.")} />
-                </FormButton>
-              </header>
-              {o.channels.filter(loose).map(line)}
-              <NavLink to="/chat/browse">
-                <Search aria-hidden="true" />
-                <span>{t("All channels")}</span>
-              </NavLink>
-              {old > 0 && (
-                <Link className="small" to="/chat/browse?view=mine">
-                  {plural(old, { one: "{n} channel you no longer read", other: "{n} channels you no longer read" })}
+      <div className="chat-lists">
+        {p.narrow && <h1>{t("Chat")}</h1>}
+        <Loaded read={read}>
+          {(o) => {
+            const all = [...o.channels, ...o.direct];
+            const favorites = all.filter((l) => l.favorite);
+            // Each is in one place only, so that nothing new is counted twice.
+            const loose = (l: ChannelLine) => !l.favorite && !l.section;
+            const old = o.channels.filter((l) => l.unread_since).length;
+            const line = (l: ChannelLine) => <Line key={l.channel.id} line={l} sections={o.sections} />;
+            return (
+            <>
+              {waiting.length > 0 && (
+                <Link className="unsent" to={waiting[0]?.conversation.startsWith("channel:") ? `/chat/c/${waiting[0].conversation.slice(8)}` : waiting[0]?.conversation.startsWith("thread:") ? `/chat/t/${waiting[0].conversation.slice(7)}` : `/at/${waiting[0]?.conversation}`}>
+                  {plural(waiting.length, { one: "{n} message was not sent", other: "{n} messages were not sent" })}
                 </Link>
               )}
-            </nav>
-            <Elsewhere />
-            <nav aria-label={t("Direct messages")}>
-              <header>
-                <h2>{t("Direct messages")}</h2>
-                <NewDirect />
-              </header>
-              {o.direct.filter((l) => own(l) && loose(l)).map(line)}
-            </nav>
-            {/* Someone who answers for agents can read what those tell each other. It is not written to them. */}
-            {!o.direct.every(own) && (
-              <nav aria-label={t("Between your agents")}>
-                <header>
-                  <h2>{t("Between your agents")}</h2>
-                </header>
-                {o.direct.filter((l) => !own(l) && loose(l)).map(line)}
+              <nav aria-label={t("Views")}>
+                {views(o).map(([to, icon, name, n]) => (
+                  <NavLink key={to} to={to} data-unread={n > 0}>
+                    {icon}
+                    <span>{name}</span>
+                    {n > 0 && <span className="count">{n}</span>}
+                  </NavLink>
+                ))}
               </nav>
-            )}
-          </>
-          );
-        }}
-      </Loaded>
+              {favorites.length > 0 && <Group id="favorites" name={t("Favorites")} lines={favorites} sections={o.sections} line={line} />}
+              {o.sections.map((s) => (
+                <Group key={s.id} id={s.id} name={s.name} lines={all.filter((l) => l.section === s.id && !l.favorite)} section={s} sections={o.sections} line={line} />
+              ))}
+              <nav aria-label={t("Channels")}>
+                <header>
+                  <h2>{t("Channels")}</h2>
+                  <FormButton
+                    op="chat.create_channel"
+                    icon={<Plus aria-hidden="true" />}
+                    submit={t("Create channel")}
+                    input={(f) => ({ name: String(f.get("name")).replace(/^#/, "").trim(), purpose: String(f.get("purpose")), private: f.has("private") })}
+                    onDone={(c) => void go(`/chat/c/${c.id}`)}
+                  >
+                    <TextField name="name" label={t("Name")} hint={t("Lower case, with dashes for spaces: billing-help")} required autoFocus maxLength={80} />
+                    <TextField name="purpose" label={t("What it is for")} />
+                    <CheckField name="private" label={t("Private")} hint={t("Only those who are added can find it.")} />
+                  </FormButton>
+                </header>
+                {o.channels.filter(loose).map(line)}
+                <NavLink to="/chat/browse">
+                  <Search aria-hidden="true" />
+                  <span>{t("All channels")}</span>
+                </NavLink>
+                {old > 0 && (
+                  <Link className="small" to="/chat/browse?view=mine">
+                    {plural(old, { one: "{n} channel you no longer read", other: "{n} channels you no longer read" })}
+                  </Link>
+                )}
+              </nav>
+              <Elsewhere />
+              <nav aria-label={t("Direct messages")}>
+                <header>
+                  <h2>{t("Direct messages")}</h2>
+                  <NewDirect />
+                </header>
+                {o.direct.filter((l) => own(l) && loose(l)).map(line)}
+              </nav>
+              {/* Someone who answers for agents can read what those tell each other. It is not written to them. */}
+              {!o.direct.every(own) && (
+                <nav aria-label={t("Between your agents")}>
+                  <header>
+                    <h2>{t("Between your agents")}</h2>
+                  </header>
+                  {o.direct.filter((l) => !own(l) && loose(l)).map(line)}
+                </nav>
+              )}
+            </>
+            );
+          }}
+        </Loaded>
+      </div>
       <footer>
         <MyStatus />
         <NavLink to="/chat/settings" className="icon-button" aria-label={t("Chat settings")} title={t("Chat settings")}>
