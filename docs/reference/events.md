@@ -1345,6 +1345,18 @@ A person accepted content from outside, or a change to the rules for judging cha
 | `head` | text |  |
 
 
+## pull.assumption_settled
+
+A person confirmed or corrected something that a pull request assumed.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `assumption` | number | Its number on the pull request. |
+| `corrected` | yes or no |  |
+
+
 ## pull.auto_merge
 
 Someone asked for a pull request to merge once it is ready, or took that back.
@@ -1559,6 +1571,16 @@ The files a pull request would leave on its target branch are ready for checks t
 | `source_branch` | text | Optional. The branch the change comes from, unless that is in another repository. Checks also run as it defines them. It is not called `branch`, because these are not that branch's files: a run on them must not get what only that branch may have. |
 | `head` | text | The last commit of the pull request. |
 | `onto` | text |  |
+
+
+## pull.unsure_said
+
+Someone said what they tried, assumed or were least sure of in a pull request.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
 
 
 ## pull.updated

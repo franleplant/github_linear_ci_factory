@@ -433,6 +433,8 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "pull.created"
         | "pull.updated"
         | "pull.edited"
+        | "pull.unsure_said"
+        | "pull.assumption_settled"
         | "pull.moved"
         | "pull.retargeted"
         | "pull.reviewed"

@@ -26,6 +26,7 @@ pub mod change;
 pub mod comments;
 pub mod conflicts;
 pub mod count;
+pub mod doubts;
 pub mod files;
 pub mod hand;
 pub mod life;
@@ -56,6 +57,7 @@ pub fn register(r: Registry) -> Registry {
         viewed::register,
         files::register,
         unattended::register,
+        doubts::register,
     ];
     let r = parts.into_iter().fold(model::register_events(r), |r, part| part(r));
     r.reaction(life::react).timer("pulls.look", life::look_now)

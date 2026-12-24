@@ -133,7 +133,7 @@ test("a person reviews a change from a phone: what shows that it works, its code
   const noa = await member(browser, "Noa Levi");
   await made.boss.use("access_give", { place: `repo:${made.shop.repo}`, to: { member: noa.id }, level: "manage" });
   const first = made.shop.push("first", "refund-a-part", "Give back a part of an order");
-  const { pull } = await made.shop.ada.use("pulls_create", { repo: made.shop.repo, branch: "refund-a-part", title: "Give back a part of an order", description: "Customers often return one thing out of several." });
+  const { pull } = await made.shop.ada.use("pulls_create", { unsure: {}, repo: made.shop.repo, branch: "refund-a-part", title: "Give back a part of an order", description: "Customers often return one thing out of several." });
   await claims(made, `pull:${pull.id}`);
   await made.shop.submit("first", first);
 

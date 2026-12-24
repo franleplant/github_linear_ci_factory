@@ -2,6 +2,7 @@
 //! fills these in. Each is read as the system, for deciding.
 
 use crate::comments::Posted;
+use crate::doubts::{Answer, Unaddressed};
 use crate::model::Pull;
 use code::model::Rule;
 use kernel::*;
@@ -66,6 +67,10 @@ pub struct Others {
     /// Whether something about the work behind it was flagged, so that this version has to wait for a
     /// person (FAC-30). The flags, by their identifiers.
     pub flagged: fn(&View, &Pull) -> Result<Vec<String>, Fault>,
+    /// Acceptance criteria of its tickets that no evidence addresses. Read as whoever looks.
+    pub unaddressed: fn(&View, &Pull) -> Result<Vec<Unaddressed>, Fault>,
+    /// Has the ticket say what a person said about an assumption. Acts as that person.
+    pub answered: fn(&mut Tx, &Answer) -> Result<(), Fault>,
     /// The run that started a run, if one did.
     pub started_by: fn(&View, &str) -> Result<Option<String>, Fault>,
     /// Puts it in the merge queue, for whoever asked.
@@ -79,6 +84,8 @@ impl Default for Others {
             evidence: none_yet,
             waits: |_, _| Ok(vec![]),
             flagged: |_, _| Ok(vec![]),
+            unaddressed: |_, _| Ok(vec![]),
+            answered: |_, _| Ok(()),
             started_by: |_, _| Ok(None),
             enqueue: None,
             chat: None,

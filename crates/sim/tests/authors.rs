@@ -295,8 +295,7 @@ impl Site {
     /// Has someone change the text on a branch and open a pull request for it.
     fn propose(&self, who: &str, onto: Oid, text: &str) -> (Value, Oid) {
         let head = self.push(who, "try", Some(onto), text);
-        let input =
-            json!({ "repo": self.repo, "branch": "try", "title": "Say it differently", "description": "Shorter." });
+        let input = json!({ "repo": self.repo, "branch": "try", "title": "Say it differently", "description": "Shorter.", "unsure": {} });
         (self.o.by(who, "pulls.create", input)["pull"]["id"].clone(), head)
     }
 }

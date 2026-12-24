@@ -53,7 +53,7 @@ test("J10: an incident is investigated", { tag: "@film" }, async ({ page, reques
     own.git("checkout", "-q", "-B", branch, "origin/main");
     const head = own.commit(title, change);
     own.git("push", "-q", "origin", branch);
-    const { pull } = await ben.use("pulls_create", { repo, branch, title, description: title });
+    const { pull } = await ben.use("pulls_create", { unsure: {}, repo, branch, title, description: title });
     return { id: pull.id as number, head, title };
   };
   const guilty = await propose("faster-cart", "Find a tea in the cart faster", { "src/cart.js": FASTER });

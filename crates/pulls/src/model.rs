@@ -262,6 +262,9 @@ pub struct Pull {
     pub contributors: BTreeSet<Contributor>,
     /// The last commit when the description was written or confirmed.
     pub described: Oid,
+    /// Its author said what they were unsure of, or that there was nothing (PR-19).
+    #[serde(default)]
+    pub said_unsure: bool,
     /// Tickets it closes when it merges.
     pub closes: Vec<String>,
     /// Someone with write access stands behind those links.
@@ -512,6 +515,14 @@ events! {
     Created "pull.created" "A pull request was opened, perhaps as a draft." { pull: u64, repo: String, into: String, draft: bool }
     Updated "pull.updated" "A pull request has new commits." { pull: u64, repo: String, version: u64, head: Oid }
     Edited "pull.edited" "A pull request's title, description, links or target branch changed." { pull: u64, repo: String }
+    UnsureSaid "pull.unsure_said" "Someone said what they tried, assumed or were least sure of in a pull request." { pull: u64, repo: String }
+    AssumptionSettled "pull.assumption_settled" "A person confirmed or corrected something that a pull request assumed." {
+        pull: u64,
+        repo: String,
+        /// Its number on the pull request.
+        assumption: u64,
+        corrected: bool,
+    }
     Moved "pull.moved" "A pull request was marked ready or not ready, queued, taken out of the queue, closed, or reopened." {
         pull: u64,
         repo: String,

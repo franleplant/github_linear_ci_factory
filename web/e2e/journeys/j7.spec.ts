@@ -91,7 +91,7 @@ test("J7: an agent does everything a person can, through MCP", { tag: "@film" },
     await page.getByRole("link", { name: /Say whether a book is late/ }).first().click();
     await expect(page.getByText("Iris").first()).toBeVisible();
     await iris.use("code_edit", { repo, from: commit, new_branch: "late", message: "Say whether a book is late", changes: [{ do: "write", path: "src/due.js", text: DUE + LATE }, { do: "write", path: "test/due.test.js", text: TEST.replace("{ due }", "{ due, late }") + LATE_TEST }] });
-    const { pull } = await iris.use("pulls_create", { repo, branch: "late", title: "Say whether a book is late", description: "From the day after it was due. The test looks at the last second before.", closes: [ticket.id] });
+    const { pull } = await iris.use("pulls_create", { unsure: {}, repo, branch: "late", title: "Say whether a book is late", description: "From the day after it was due. The test looks at the last second before.", closes: [ticket.id] });
     await say(page, "Iris took the first one, wrote it with a test, and opened a pull request.");
     await page.goto(`/${org}/pulls/${pull.id}`);
     await expect(page.getByRole("heading", { level: 1, name: "Say whether a book is late" })).toBeVisible();

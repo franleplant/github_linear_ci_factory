@@ -29,6 +29,8 @@ pub enum What {
     /// The commits cannot be put on the branch the way it wants them.
     Commits,
     ChangesRequested,
+    /// A person corrected something its author had assumed (PR-19).
+    Corrected,
     /// Comments by people on lines have to be settled first.
     Threads,
     CheckFailed,
@@ -243,6 +245,17 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
                 items.push(Item { who, about: vec![format!("review-{}", r.id)], ..i });
             }
         }
+    }
+    // What a person said about its assumptions.
+    let corrected = crate::doubts::corrected(v, p)?;
+    if !corrected.is_empty() {
+        let text = match corrected.len() {
+            1 => "Something it assumed was corrected. Push a version that fits.".to_owned(),
+            n => format!("{n} things it assumed were corrected. Push a version that fits."),
+        };
+        let who = vec![Subject::Member(p.author.member.clone())];
+        let about = corrected.iter().map(|d| format!("assumption-{}", d.n)).collect();
+        items.push(Item { who, ..item(What::Corrected, Waits::Author, text).about(about) });
     }
     let paths = || -> Result<Vec<String>, Fault> {
         let Some((t, tree)) = trial.as_ref().and_then(|t| Some((t, t.tree?))) else { return Ok(vec![]) };

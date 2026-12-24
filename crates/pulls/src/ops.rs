@@ -2,6 +2,7 @@
 
 use crate::change;
 use crate::count;
+use crate::doubts::{self, Doubt, Unaddressed, Unsure};
 use crate::life::{self, act, save};
 use crate::model::*;
 use crate::others::{About, others};
@@ -122,6 +123,10 @@ pub struct Detail {
     pub may_set_aside: Vec<u64>,
     /// The description was written for an earlier version.
     pub description_is_old: bool,
+    /// What its author tried, assumed and is least sure of, and what people said about it.
+    pub unsure: Vec<Doubt>,
+    /// Criteria of its tickets that no evidence addresses, and that the author did not mention.
+    pub unaddressed: Vec<Unaddressed>,
     /// The commits come from outside and nobody has accepted them.
     pub untrusted: bool,
     /// What you may do here: `read`, `write` or `manage`.
@@ -136,6 +141,7 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
         v.as_system("what is missing does not depend on who looks", |v| ready::standing(v, &p, &Asking::default()))?;
     let (pull, hidden_links) = seen(v, p.clone())?;
     let reviews = count::reviews(v, p.id)?;
+    let unsure = doubts::all(v, p.id)?;
     let decide = |r: &&Review| r.set_aside.is_none() && r.verdict != Verdict::Comment && !p.state.is_finished();
     let decide: Vec<&Review> = reviews.iter().filter(decide).collect();
     Ok(Detail {
@@ -147,6 +153,8 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
         evidence: s.evidence,
         reviews,
         description_is_old: p.description_is_old(),
+        unaddressed: doubts::unaddressed(v, &p, &unsure)?,
+        unsure,
         untrusted: !v.is_trusted(&p.scope(), &p.content)?,
         access: v.level(&p.scope())?.into(),
         reverted_by: v.by::<Pull>("reverts", &(p.id,), None, 100)?.items.into_iter().map(|p| p.id).collect(),
@@ -181,6 +189,10 @@ pub struct CreateIn {
     /// Not ready for review yet.
     #[serde(default)]
     pub draft: bool,
+    /// What you tried and gave up, assumed, and are least sure of. An agent has to say this before
+    /// its pull request can be reviewed. Give empty lists if there is nothing to say.
+    #[serde(default)]
+    pub unsure: Option<Unsure>,
 }
 impl Command for Create {
     fn run(tx: &mut Tx, i: CreateIn) -> Result<Detail, Fault> {
@@ -230,6 +242,7 @@ pub(crate) fn open(tx: &mut Tx, i: CreateIn, reverts: Option<u64>) -> Result<Pul
             versions: 0,
             contributors: Default::default(),
             described: head,
+            said_unsure: i.unsure.is_some(),
             closes,
             links_count: write,
             after: vec![],
@@ -255,6 +268,10 @@ pub(crate) fn open(tx: &mut Tx, i: CreateIn, reverts: Option<u64>) -> Result<Pul
     })?;
     let mut p = p;
     p.after = waits(tx, &p, after)?;
+    if !i.draft {
+        doubts::has_to_say(tx, &p)?;
+    }
+    doubts::add(tx, &p, i.unsure.unwrap_or_default())?;
     save(tx, &mut p)?;
     let e = Created { pull: p.id, repo: p.repo.clone(), into: p.into.clone(), draft: i.draft };
     tx.emit(&p.scope(), &p.subject(), &e)?;
@@ -592,6 +609,10 @@ fn step(tx: &mut Tx, id: u64, cause: Cause) -> Result<Detail, Fault> {
 operation!(Ready: Which => Detail, "pulls.ready", "Mark ready", "Says that a draft is ready for review.");
 impl Command for Ready {
     fn run(tx: &mut Tx, i: Which) -> Result<Detail, Fault> {
+        let p = get(tx, i.pull)?;
+        if p.is_author(&tx.actor().member) {
+            doubts::has_to_say(tx, &p)?;
+        }
         step(tx, i.pull, Cause::MarkedReady)
     }
 }

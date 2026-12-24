@@ -9,6 +9,7 @@ import { ThreadBox, partOfThread, useComments } from "./Comments";
 import { HandOver, Requests } from "./Requests";
 import { home, isFinished, tabOf, verdicts } from "./state";
 import type { Detail } from "./types";
+import { Unsure } from "./Unsure";
 
 /** What was asked and what this changes, and whether that still fits (PR-2). Its heading is for whoever shows it. */
 export function Intent(p: { detail: Detail }) {
@@ -35,6 +36,7 @@ export function Intent(p: { detail: Detail }) {
           {access !== "read" && <Act op="pulls.edit" input={{ pull: x.id, description: x.description }} label={t("It still fits")} />}
         </Notice>
       )}
+      <Unsure detail={p.detail} />
     </>
   );
 }

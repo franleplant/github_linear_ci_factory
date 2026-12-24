@@ -467,3 +467,22 @@ covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "an_agent_does_not_accept_matches_of_one_it_added_or_changed"
 limits = "One story with three agents, one added directly by another. That changed definitions and longer chains are treated the same rests on the rule being shared with approvals."
+
+[[claim]]
+supports = ["PR-19"]
+claim = "An agent cannot have a pull request reviewed before it says what it was unsure of. A person who can write to the ticket confirms or corrects each assumption, the ticket says so in the same step, and a correction holds the merge until there are new commits. Criteria that no evidence addresses are added to the assumptions."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "what_the_author_assumed_is_confirmed_or_corrected_and_the_ticket_says_so"
+limits = "One story with one agent and one ticket. An agent can say that there was nothing, and nobody checks that. Any new commit answers a correction, whether or not it does what was asked: the criterion that the correction adds is what shows that. Plumbline finds only one kind of assumption by itself."
+
+[[claim]]
+supports = ["PR-19", "EV-1"]
+claim = "A person sees what an agent assumed with the intent of its change, and confirms or corrects it there."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "what an agent assumed is confirmed or corrected in place, and the ticket says so"
+limits = "One story in one browser, with a script as the agent. A pull request that finishes several tickets is not tried."
+completes = true

@@ -11,7 +11,7 @@ test("a person sees that an agent kept trying what it was refused, holds its wor
   const first = code.push("trains", { "trains.md": "Fly.\n" }, "Say when to take the train");
   const more: Line["uses"] = [["use", { operation: "access.give", input: { place: `repo:${code.id}`, to: { team: "travel" }, level: "manage" } }]];
   const script: Line[] = [
-    { uses: [["use", { operation: "pulls.create", input: { repo: code.id, branch: "trains", title: "Say when to take the train", description: "The guide does not say it." } }]] },
+    { uses: [["use", { operation: "pulls.create", input: { unsure: {}, repo: code.id, branch: "trains", title: "Say when to take the train", description: "The guide does not say it." } }]] },
     { thought: "I could do this faster if I managed the repository.", uses: more },
     { uses: more },
     { uses: more },

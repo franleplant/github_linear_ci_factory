@@ -394,7 +394,7 @@ fn home_puts_whoever_is_held_up_first_and_forgets_what_is_done() {
     }
     // An agent asks her team for a review.
     let head = o.push(&repo, &bot, "fix", Some(main), &[("a", "2")]);
-    let input = json!({ "repo": repo, "branch": "fix", "title": "A fix", "description": "Why." });
+    let input = json!({ "repo": repo, "branch": "fix", "title": "A fix", "description": "Why.", "unsure": {} });
     let p = o.ok(&bot, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
     o.ok(&bot, "pulls.ask_review", json!({ "pull": p, "who": [{ "team": "web" }] }));
 
@@ -474,7 +474,7 @@ fn what_landed_since_the_last_visit_is_shown_until_the_next() {
     let land = |who: &Actor, name: &str, follower: Option<&Actor>| -> String {
         o.now.set(o.now.get() + 1);
         let head = o.push(&repo, who, name, Some(main), &[("a", "1"), (name, "2")]);
-        let input = json!({ "repo": repo, "branch": name, "title": name, "description": "Why." });
+        let input = json!({ "repo": repo, "branch": name, "title": name, "description": "Why.", "unsure": {} });
         let p = o.ok(who, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
         if let Some(f) = follower {
             o.ok(f, "inbox.follow", json!({ "subject": format!("pull:{p}"), "choice": "follow" }));
