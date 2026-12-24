@@ -1,4 +1,4 @@
-import { BookMarked, GitCommitHorizontal, PackageCheck, ShieldAlert } from "lucide-react";
+import { BookMarked, GitCommitHorizontal, MessageCircleQuestion, PackageCheck, ShieldAlert } from "lucide-react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import { type Area, screen } from "../../ui";
@@ -27,6 +27,13 @@ export const code: Area = {
           .slice(0, 8)
           .map((r) => ({ subject: `repo:${r.id}`, title: r.name }));
       },
+    },
+    {
+      kind: "topic",
+      name: t("Question"),
+      icon: MessageCircleQuestion,
+      to: links.question,
+      look: async (id) => ({ title: (await call("questions.get", { question: id })).title }),
     },
     {
       // As in `release:repository/identifier`.
