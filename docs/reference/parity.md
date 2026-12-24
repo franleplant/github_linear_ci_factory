@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-626 views and actions. 584 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+629 views and actions. 587 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -122,6 +122,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Add emoji | chat | `chat_add_emoji` | `plumbline chat add-emoji` |
 | Add to channel | chat | `chat_add_members` | `plumbline chat add-members` |
 | Archive channel | chat | `chat_archive_channel` | `plumbline chat archive-channel` |
+| Arrange channels | chat | `chat_arrange_channels` | `plumbline chat arrange-channels` |
 | Catch up | chat | `chat_catch_up` | `plumbline chat catch-up` |
 | Changes in a conversation | chat | `chat_changes` | `plumbline chat changes` |
 | Channel details | chat | `chat_channel` | `plumbline chat channel` |
@@ -130,6 +131,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New channel | chat | `chat_create_channel` | `plumbline chat create-channel` |
 | Delete message | chat | `chat_delete` | `plumbline chat delete` |
 | Delete group | chat | `chat_delete_group` | `plumbline chat delete-group` |
+| Delete section | chat | `chat_delete_section` | `plumbline chat delete-section` |
 | Leave a shared channel | chat | `chat_disconnect_channel` | `plumbline chat disconnect-channel` |
 | Drafts | chat | `chat_drafts` | `plumbline chat drafts` |
 | Edit message | chat | `chat_edit` | `plumbline chat edit` |
@@ -139,7 +141,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Message | chat | `chat_get` | `plumbline chat get` |
 | Groups | chat | `chat_groups` | `plumbline chat groups` |
 | Join channel | chat | `chat_join_channel` | `plumbline chat join-channel` |
+| Stay in channels | chat | `chat_keep_channels` | `plumbline chat keep-channels` |
 | Leave channel | chat | `chat_leave_channel` | `plumbline chat leave-channel` |
+| Leave channels | chat | `chat_leave_channels` | `plumbline chat leave-channels` |
 | Mentioned in | chat | `chat_linked` | `plumbline chat linked` |
 | Make a document | chat | `chat_make_document` | `plumbline chat make-document` |
 | Make a ticket | chat | `chat_make_ticket` | `plumbline chat make-ticket` |
@@ -147,6 +151,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Mark as unread | chat | `chat_mark_unread` | `plumbline chat mark-unread` |
 | Mentions | chat | `chat_mentions` | `plumbline chat mentions` |
 | Mute channel | chat | `chat_mute_channel` | `plumbline chat mute-channel` |
+| Mute channels | chat | `chat_mute_channels` | `plumbline chat mute-channels` |
 | New direct message | chat | `chat_open_direct` | `plumbline chat open-direct` |
 | Chat | chat | `chat_overview` | `plumbline chat overview` |
 | Pin | chat | `chat_pin` | `plumbline chat pin` |
@@ -160,6 +165,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | How long messages are kept | chat | `chat_retention` | `plumbline chat retention` |
 | Save draft | chat | `chat_save_draft` | `plumbline chat save-draft` |
 | Save group | chat | `chat_save_group` | `plumbline chat save-group` |
+| Save section | chat | `chat_save_section` | `plumbline chat save-section` |
 | Send later | chat | `chat_schedule` | `plumbline chat schedule` |
 | Scheduled | chat | `chat_scheduled` | `plumbline chat scheduled` |
 | Search messages | chat | `chat_search` | `plumbline chat search` |
@@ -422,15 +428,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Agree to steering | everywhere | `fleet_answer_steer` | `plumbline fleet answer-steer` |
-| What it would cover | everywhere | `fleet_covers` | `plumbline fleet covers` |
 | Open work | agents | `fleet_open_work` | `plumbline fleet open-work` |
-| Resume agent work | everywhere | `fleet_resume` | `plumbline fleet resume` |
 | Retire agent | agents | `fleet_retire` | `plumbline fleet retire` |
 | All agents | agents | `fleet_roster` | `plumbline fleet roster` |
-| Steer agent work | everywhere | `fleet_steer` | `plumbline fleet steer` |
-| Steering | agents | `fleet_steering` | `plumbline fleet steering` |
-| Steered work | everywhere | `fleet_steerings` | `plumbline fleet steerings` |
 
 ## home
 
@@ -467,16 +467,19 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Alert me in this browser | inbox | `inbox_add_device` | `plumbline inbox add-device` |
 | What just arrived | inbox | `inbox_arrived` | `plumbline inbox arrived` |
 | Bring back | inbox | `inbox_bring_back` | `plumbline inbox bring-back` |
 | Change notification settings | inbox | `inbox_choose` | `plumbline inbox choose` |
 | Clear | inbox | `inbox_clear` | `plumbline inbox clear` |
 | Count your inbox | inbox | `inbox_count` | `plumbline inbox count` |
+| Browsers that alert you | inbox | `inbox_devices` | `plumbline inbox devices` |
 | Follow or mute | everywhere | `inbox_follow` | `plumbline inbox follow` |
 | What you follow | inbox | `inbox_following` | `plumbline inbox following` |
 | Whether you follow it | everywhere | `inbox_follows` | `plumbline inbox follows` |
 | Inbox | inbox | `inbox_list` | `plumbline inbox list` |
 | Put off | inbox | `inbox_put_off` | `plumbline inbox put-off` |
+| Stop alerts in a browser | inbox | `inbox_remove_device` | `plumbline inbox remove-device` |
 | Notification settings | inbox | `inbox_settings` | `plumbline inbox settings` |
 
 ## initiatives

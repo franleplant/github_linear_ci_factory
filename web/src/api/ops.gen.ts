@@ -373,6 +373,13 @@ export type Alert = {
   deliver_at: number;
   read: boolean;
 };
+/** One of your browsers. */
+export type AlertDevice = {
+  id: string;
+  name: string;
+  /** Milliseconds since 1970. */
+  added: number;
+};
 export type Alerted = {
   alert: Alert;
   found: MessageFound;
@@ -962,6 +969,35 @@ export type Channel = {
   /** An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. */
   over?: boolean;
 };
+export type ChannelFound = {
+  id: string;
+  kind: ChannelKind;
+  /** Empty for direct messages, which are called after who is in them. */
+  name: string;
+  /** What it is for. */
+  purpose: string;
+  /** What is going on now. */
+  topic: string;
+  created_by: Author;
+  created_at: number;
+  /** Nothing can be added while it is archived. */
+  archived: boolean;
+  /** Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. */
+  keep_days?: number | null;
+  /** The shortest time of the organizations it is shared with. */
+  partner_days?: number | null;
+  /** For direct messages: whom it was opened for, with whoever opened it. */
+  between?: (string)[];
+  /** For direct messages: who answers for the agents in it, and so reads it too (CHAT-17). */
+  sponsors?: (SponsorHere)[];
+  /** An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. */
+  over?: boolean;
+  joined: boolean;
+  /** How many are in it, people and agents. */
+  members: number;
+  /** When something was last said there. 0 for never. */
+  last_at: number;
+};
 export type ChannelKind = "public" | "private" | "direct";
 export type ChannelLine = {
   channel: Channel;
@@ -975,6 +1011,11 @@ export type ChannelLine = {
   muted: boolean;
   bots_muted: boolean;
   last_at: number;
+  favorite: boolean;
+  /** The section of yours that it is in. */
+  section?: string | null;
+  /** Since when something there waits for you to read it, if that is more than a month ago. You could leave. */
+  unread_since?: number | null;
 };
 export type ChannelMember = {
   author: Writer;
@@ -982,6 +1023,10 @@ export type ChannelMember = {
   /** The team they are here through. */
   team?: string | null;
   presence?: PresenceNow | null;
+};
+export type ChannelSection = {
+  id: string;
+  name: string;
 };
 /** A pass or fail result about exact contents. Every result is kept, so a check that failed and then passed on the same contents can be recognised as unreliable (MQ-5, CI-8). */
 export type Check = {
@@ -3231,6 +3276,13 @@ export type LedBy = {
   /** The workflow's name. */
   name: string;
 };
+/** What came of leaving one of several channels. */
+export type LeftChannel = {
+  channel: string;
+  name: string;
+  /** Why you are still in it. Absent if you left. */
+  still_in?: string | null;
+};
 /** What becomes of something open when its agent is retired. */
 export type LeftHow = "passed_on" | "stays_open" | "stopped" | "withdrawn" | "paused";
 /** Something that did not fit, or that a trusted run should not see by accident. */
@@ -4102,7 +4154,7 @@ export type NoticeRoute = {
 export type NoticeRoutes = {
   /** The inbox. */
   app: boolean;
-  /** A notification of the browser, while Plumbline is open in it. */
+  /** A notification of the browser: of one where Plumbline is open, and of those in `inbox.devices` also while it is closed. */
   browser: boolean;
   /** An email, a few minutes later unless it was dealt with by then. */
   email: boolean;
@@ -8761,6 +8813,15 @@ export interface Ops {
   /** An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. */
   over?: boolean;
 } };
+  /** Marks channels you are in as favorites, or puts them in one of your sections, several at once. Only you see this order. */
+  "chat.arrange_channels": { input: {
+  /** Channels and direct conversations that you are in. */
+  channels: (string)[];
+  /** Whether they are among your favorites, at the top. */
+  favorite?: boolean | null;
+  /** The section to put them in, or an empty text for none. */
+  section?: string | null;
+}; output: Record<string, never> };
   /** What happened in a conversation since you last read it: who wrote, what was decided or became work, and the messages that matter most. Every item is an original message, and nothing is written by a model. */
   "chat.catch_up": { input: {
   conversation: string;
@@ -8822,12 +8883,16 @@ export interface Ops {
   /** Pass as `expect` when changing the channel, to be refused if it changed in between. */
   version: number;
 } };
-  /** Channels you can see, by name, whether or not you are in them. */
+  /** Channels you can see and may join, by name, whether or not you are in them. */
   "chat.channels": { input: {
   archived?: boolean;
+  /** Only those with this in the name, topic or purpose. */
+  text?: string | null;
+  /** Only those you are in, or only those you are not in. */
+  joined?: boolean | null;
   after?: string | null;
 }; output: {
-  items: (Channel)[];
+  items: (ChannelFound)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
@@ -8893,6 +8958,10 @@ export interface Ops {
   /** Deletes a group. Messages that mentioned it stay as they are. */
   "chat.delete_group": { input: {
   handle: string;
+}; output: Record<string, never> };
+  /** Removes one of your sections. You stay in its channels, which go back to the others. */
+  "chat.delete_section": { input: {
+  section: string;
 }; output: Record<string, never> };
   /** Ends this organization's part in a channel that another one shares. Its members lose access to it. What they wrote stays there. */
   "chat.disconnect_channel": { input: {
@@ -9004,10 +9073,18 @@ export interface Ops {
   /** An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. */
   over?: boolean;
 } };
+  /** Says that you want to stay in channels that you have not read for a while. Leaving them is not suggested again for three months. */
+  "chat.keep_channels": { input: {
+  channels: (string)[];
+}; output: Record<string, never> };
   /** Leaves a channel. You can join a public one again, but have to be invited to a private one. */
   "chat.leave_channel": { input: {
   channel: string;
 }; output: Record<string, never> };
+  /** Leaves several channels at once, and says for each that you are still in why that is. You can join public ones again, but have to be invited to private ones. */
+  "chat.leave_channels": { input: {
+  channels: (string)[];
+}; output: (LeftChannel)[] };
   /** Messages you can read that link to an object, show its discussion, or that it was made from, newest first. */
   "chat.linked": { input: {
   /** Such as `ticket:k3f9`. */
@@ -9160,6 +9237,12 @@ export interface Ops {
   /** What agents, workflows and connected programs post. */
   bots_muted: boolean;
 }; output: Record<string, never> };
+  /** Mutes several channels you are in at once, or none of them any more. Messages that mention you by name still reach you. */
+  "chat.mute_channels": { input: {
+  channels: (string)[];
+  /** False to hear everything from them again. */
+  muted: boolean;
+}; output: Record<string, never> };
   /** Opens the direct conversation between you and up to 8 others, and creates it the first time. An agent's sponsor is always part of it. */
   "chat.open_direct": { input: {
   /** The others. Nobody, for notes to yourself. */
@@ -9190,6 +9273,8 @@ export interface Ops {
 } };
   /** Your channels, direct messages and threads, with what you have not read. */
   "chat.overview": { input: Record<string, never>; output: {
+  /** Your own sections, in your order. */
+  sections: (ChannelSection)[];
   channels: (ChannelLine)[];
   direct: (ChannelLine)[];
   /** Threads and discussions you follow that have replies you have not seen, newest first. */
@@ -9294,6 +9379,19 @@ export interface Ops {
   name: string;
   members: (string)[];
   created_by: Author;
+} };
+  /** Makes a section for some of your channels, or renames or moves one. Only you see it. */
+  "chat.save_section": { input: {
+  name: string;
+  /** The section to rename. A new one, if left out. */
+  section?: string | null;
+  /** Where it comes among your sections, counted from 0. At the end, if left out. */
+  at?: number | null;
+  /** Channels to put in it. */
+  channels?: (string)[];
+}; output: {
+  id: string;
+  name: string;
 } };
   /** Sends a message at a time you choose. Whether you may write there is checked again then, and you are told if it could not be sent. */
   "chat.schedule": { input: {
@@ -13540,6 +13638,22 @@ export interface Ops {
   /** Set while it is kept in step with the service. */
   step?: ImportInStep | null;
 } };
+  /** Alerts you in a browser or on a phone while Plumbline is closed, about what you chose for the browser in the notification settings. The browser gives the address and the keys. Adding the same one again renews it. */
+  "inbox.add_device": { input: {
+  /** What to call it, such as `Phone`. */
+  name: string;
+  /** The `endpoint` of the browser's push subscription. It starts with `https://`. */
+  address: string;
+  /** Its key `p256dh`, in base64url. */
+  key: string;
+  /** Its secret `auth`, in base64url. */
+  secret: string;
+}; output: {
+  /** Added first, first. */
+  items: (AlertDevice)[];
+  /** What a browser is given to accept alerts from here. Absent if this installation sends none. */
+  public_key?: string | null;
+} };
   /** What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once. */
   "inbox.arrived": { input: {
   /** `seen` from the last time. Left out at first, which returns nothing but `seen`. */
@@ -13591,6 +13705,13 @@ export interface Ops {
   open: number;
   /** Those with something that waits for you to do it. */
   waiting: number;
+} };
+  /** The browsers and phones that alert you while Plumbline is closed, about what you chose for the browser in the notification settings. */
+  "inbox.devices": { input: Record<string, never>; output: {
+  /** Added first, first. */
+  items: (AlertDevice)[];
+  /** What a browser is given to accept alerts from here. Absent if this installation sends none. */
+  public_key?: string | null;
 } };
   /** Chooses what you hear of a ticket, project, document, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in. */
   "inbox.follow": { input: {
@@ -13663,6 +13784,16 @@ export interface Ops {
 }; output: {
   /** The items that changed, by the objects they are about. */
   changed: (string)[];
+} };
+  /** Stops the alerts in one of your browsers or phones, such as one you no longer have. */
+  "inbox.remove_device": { input: {
+  /** From `inbox.devices`. */
+  device: string;
+}; output: {
+  /** Added first, first. */
+  items: (AlertDevice)[];
+  /** What a browser is given to accept alerts from here. Absent if this installation sends none. */
+  public_key?: string | null;
 } };
   /** What reaches you in the app, in the browser, by email and in the daily summary, for each kind of thing and whoever caused it. */
   "inbox.settings": { input: Record<string, never>; output: {
@@ -20330,14 +20461,16 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "chat.add_emoji": { title: "Add emoji", about: "Adds a picture that everyone in the organization can use as an emoji.", query: false, destructive: false, needs: ["name","base64"], fields: {"name":"text","base64":"text"} },
   "chat.add_members": { title: "Add to channel", about: "Adds members or whole teams to a channel. In a private channel, or for a guest or a team, this needs manage access.", query: false, destructive: false, needs: ["channel"], fields: {"channel":"text","members":"texts","teams":"texts"} },
   "chat.archive_channel": { title: "Archive channel", about: "Closes a channel to new messages, or opens it again. Everything in it stays and can be searched.", query: false, destructive: false, needs: ["channel","archived"], fields: {"channel":"text","archived":"flag"} },
+  "chat.arrange_channels": { title: "Arrange channels", about: "Marks channels you are in as favorites, or puts them in one of your sections, several at once. Only you see this order.", query: false, destructive: false, needs: ["channels"], fields: {"channels":"texts","favorite":"flag","section":"text"} },
   "chat.catch_up": { title: "Catch up", about: "What happened in a conversation since you last read it: who wrote, what was decided or became work, and the messages that matter most. Every item is an original message, and nothing is written by a model.", query: true, destructive: false, needs: ["conversation"], fields: {"conversation":"text","since":"json","from":"json"} },
   "chat.changes": { title: "Changes in a conversation", about: "What was posted, edited, deleted or reacted to since you last looked. Ask again from the position you get, and nothing is missed or repeated, however long you were away.", query: true, destructive: false, needs: ["conversation","after"], fields: {"conversation":"text","after":"json","limit":"json"} },
   "chat.channel": { title: "Channel details", about: "A channel, who is in it, and how long its messages are kept.", query: true, destructive: false, needs: ["channel"], fields: {"channel":"text"} },
-  "chat.channels": { title: "Channels", about: "Channels you can see, by name, whether or not you are in them.", query: true, destructive: false, needs: [], fields: {"archived":"flag","after":"text"} },
+  "chat.channels": { title: "Channels", about: "Channels you can see and may join, by name, whether or not you are in them.", query: true, destructive: false, needs: [], fields: {"archived":"flag","text":"text","joined":"flag","after":"text"} },
   "chat.connect_channel": { title: "Connect a shared channel", about: "Takes up another organization's offer to share a channel, from the link they sent. Then choose who of this organization is in it.", query: false, destructive: false, needs: ["host","share","hash"], fields: {"host":"text","share":"text","hash":"text","members":"texts"} },
   "chat.create_channel": { title: "New channel", about: "Creates a channel, with you managing it. Anyone in the organization can find and join it, unless it is private.", query: false, destructive: false, needs: ["name"], fields: {"name":"text","purpose":"text","private":"flag","teams":"texts","members":"texts"} },
   "chat.delete": { title: "Delete message", about: "Deletes a message you wrote, or any message in a place you manage. Its text and files are gone for good, and a mark says that it was there.", query: false, destructive: true, needs: ["message"], fields: {"message":"text"} },
   "chat.delete_group": { title: "Delete group", about: "Deletes a group. Messages that mentioned it stay as they are.", query: false, destructive: true, needs: ["handle"], fields: {"handle":"text"} },
+  "chat.delete_section": { title: "Delete section", about: "Removes one of your sections. You stay in its channels, which go back to the others.", query: false, destructive: true, needs: ["section"], fields: {"section":"text"} },
   "chat.disconnect_channel": { title: "Leave a shared channel", about: "Ends this organization's part in a channel that another one shares. Its members lose access to it. What they wrote stays there.", query: false, destructive: true, needs: ["share"], fields: {"share":"text"} },
   "chat.drafts": { title: "Drafts", about: "Messages you began and have not sent.", query: true, destructive: false, needs: [], fields: {} },
   "chat.edit": { title: "Edit message", about: "Changes a message you wrote. It is marked as edited. An agent also uses this to move its progress on, which is not marked.", query: false, destructive: false, needs: ["message"], fields: {"message":"text","text":"text","progress":"json","reaches":"json"} },
@@ -20347,7 +20480,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "chat.get": { title: "Message", about: "One message and the conversation it is in.", query: true, destructive: false, needs: ["message"], fields: {"message":"text"} },
   "chat.groups": { title: "Groups", about: "Groups of members that can be mentioned under one name.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "chat.join_channel": { title: "Join channel", about: "Joins a public channel, so that you can write in it and see what is new.", query: false, destructive: false, needs: ["channel"], fields: {"channel":"text"} },
+  "chat.keep_channels": { title: "Stay in channels", about: "Says that you want to stay in channels that you have not read for a while. Leaving them is not suggested again for three months.", query: false, destructive: false, needs: ["channels"], fields: {"channels":"texts"} },
   "chat.leave_channel": { title: "Leave channel", about: "Leaves a channel. You can join a public one again, but have to be invited to a private one.", query: false, destructive: false, needs: ["channel"], fields: {"channel":"text"} },
+  "chat.leave_channels": { title: "Leave channels", about: "Leaves several channels at once, and says for each that you are still in why that is. You can join public ones again, but have to be invited to private ones.", query: false, destructive: false, needs: ["channels"], fields: {"channels":"texts"} },
   "chat.linked": { title: "Mentioned in", about: "Messages you can read that link to an object, show its discussion, or that it was made from, newest first.", query: true, destructive: false, needs: ["object"], fields: {"object":"text","after":"text"} },
   "chat.make_document": { title: "Make a document", about: "Creates a document from a message, or from its whole thread, for a team to go on writing in. The document links back, and the message links to it. What was written is copied, so everyone who can see the team can then read it.", query: false, destructive: false, needs: ["message","team"], fields: {"message":"text","team":"text","title":"text","with_thread":"flag"} },
   "chat.make_ticket": { title: "Make a ticket", about: "Creates a ticket from a message, or from its whole thread. The ticket links back, and the message shows how the ticket is doing. What was written is copied, so everyone who can see the team can then read it.", query: false, destructive: false, needs: ["message","team"], fields: {"message":"text","team":"text","title":"text","with_thread":"flag"} },
@@ -20355,6 +20490,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "chat.mark_unread": { title: "Mark as unread", about: "Makes a message, and everything after it, unread for you again.", query: false, destructive: false, needs: ["message"], fields: {"message":"text"} },
   "chat.mentions": { title: "Mentions", about: "Messages that mention you or were sent to you directly, newest first. Those held back while you are off are left out.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "chat.mute_channel": { title: "Mute channel", about: "Chooses what you hear from a channel. Messages that mention you by name still reach you.", query: false, destructive: false, needs: ["channel","muted","bots_muted"], fields: {"channel":"text","muted":"flag","bots_muted":"flag"} },
+  "chat.mute_channels": { title: "Mute channels", about: "Mutes several channels you are in at once, or none of them any more. Messages that mention you by name still reach you.", query: false, destructive: false, needs: ["channels","muted"], fields: {"channels":"texts","muted":"flag"} },
   "chat.open_direct": { title: "New direct message", about: "Opens the direct conversation between you and up to 8 others, and creates it the first time. An agent's sponsor is always part of it.", query: false, destructive: false, needs: ["members"], fields: {"members":"texts"} },
   "chat.overview": { title: "Chat", about: "Your channels, direct messages and threads, with what you have not read.", query: true, destructive: false, needs: [], fields: {} },
   "chat.pin": { title: "Pin", about: "Keeps a message at hand for everyone in the conversation, or stops that.", query: false, destructive: false, needs: ["message"], fields: {"message":"text","pinned":"flag"} },
@@ -20368,6 +20504,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "chat.retention": { title: "How long messages are kept", about: "How many days messages are kept in each kind of channel. A channel can have a shorter time of its own.", query: true, destructive: false, needs: [], fields: {} },
   "chat.save_draft": { title: "Save draft", about: "Keeps what you are writing in a conversation, on all your devices. Nobody else sees it.", query: false, destructive: false, needs: ["conversation","text"], fields: {"conversation":"text","text":"text"} },
   "chat.save_group": { title: "Save group", about: "Creates a group of members to mention under one name, or changes who is in it.", query: false, destructive: false, needs: ["handle","name","members"], fields: {"handle":"text","name":"text","members":"texts"} },
+  "chat.save_section": { title: "Save section", about: "Makes a section for some of your channels, or renames or moves one. Only you see it.", query: false, destructive: false, needs: ["name"], fields: {"name":"text","section":"text","at":"json","channels":"texts"} },
   "chat.schedule": { title: "Send later", about: "Sends a message at a time you choose. Whether you may write there is checked again then, and you are told if it could not be sent.", query: false, destructive: false, needs: ["conversation","text","at"], fields: {"conversation":"text","text":"text","files":"texts","at":"json"} },
   "chat.scheduled": { title: "Scheduled", about: "Your messages that wait for their time, and those that could not be sent.", query: true, destructive: false, needs: [], fields: {} },
   "chat.search": { title: "Search messages", about: "Messages you can read that have all of the words, newest first. Narrow it down by who wrote them, where, when, and what they have attached.", query: true, destructive: false, needs: [], fields: {"text":"text","by":"text","channel":"text","from":"json","to":"json","has":"text","after":"text"} },
@@ -20585,16 +20722,19 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "imports.sources": { title: "Import sources", about: "Services that Plumbline can import from, what it brings from each, and how to start.", query: true, destructive: false, needs: [], fields: {} },
   "imports.start": { title: "Read import", about: "Reads everything there is in another service, for you to look at. Nothing is written until imports.begin.", query: false, destructive: false, needs: ["from"], fields: {"from":"text","team":"text","file":"text","address":"text","user":"text","key":"text","within":"texts","name":"text"} },
   "imports.stop": { title: "Stop import", about: "Stops an import where it is. What it wrote stays, and imports.begin goes on from there.", query: false, destructive: false, needs: ["import"], fields: {"import":"text"} },
+  "inbox.add_device": { title: "Alert me in this browser", about: "Alerts you in a browser or on a phone while Plumbline is closed, about what you chose for the browser in the notification settings. The browser gives the address and the keys. Adding the same one again renews it.", query: false, destructive: false, needs: ["name","address","key","secret"], fields: {"name":"text","address":"text","key":"text","secret":"text"} },
   "inbox.arrived": { title: "What just arrived", about: "What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.", query: true, destructive: false, needs: [], fields: {"after":"json"} },
   "inbox.bring_back": { title: "Bring back", about: "Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done.", query: false, destructive: false, needs: ["about"], fields: {"about":"texts"} },
   "inbox.choose": { title: "Change notification settings", about: "Chooses what reaches you in the app, in the browser, by email and in the summary, when that summary is sent and whether it begins with what happened while you were away, and whether taking part in something follows it.", query: false, destructive: false, needs: [], fields: {"routes":"json","reset":"flag","follow_by_taking_part":"flag","summary":"json"} },
   "inbox.clear": { title: "Clear", about: "Takes items out of your inbox. They come back when something new happens. What you were asked to do is still yours to do.", query: false, destructive: false, needs: ["seen"], fields: {"about":"texts","seen":"json"} },
   "inbox.count": { title: "Count your inbox", about: "How many items are open in your inbox, and how many of them wait for you to do something.", query: true, destructive: false, needs: [], fields: {} },
+  "inbox.devices": { title: "Browsers that alert you", about: "The browsers and phones that alert you while Plumbline is closed, about what you chose for the browser in the notification settings.", query: true, destructive: false, needs: [], fields: {} },
   "inbox.follow": { title: "Follow or mute", about: "Chooses what you hear of a ticket, project, document, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.", query: false, destructive: false, needs: ["subject","choice"], fields: {"subject":"text","choice":"text"} },
   "inbox.following": { title: "What you follow", about: "Everything you follow, muted, or chose not to follow, and what taking part made you follow. The latest comes first.", query: true, destructive: false, needs: [], fields: {"after":"text","limit":"json"} },
   "inbox.follows": { title: "Whether you follow it", about: "Whether you follow an object, a repository or a path in it, and whether you chose that for it or for something it is in.", query: true, destructive: false, needs: ["subject"], fields: {"subject":"text"} },
   "inbox.list": { title: "Inbox", about: "What needs you or happened to what you follow, one item for each object, each with why you were told. What is dealt with elsewhere clears itself.", query: true, destructive: false, needs: [], fields: {"part":"text","kind":"text","after":"text","limit":"json"} },
   "inbox.put_off": { title: "Put off", about: "Takes items out of the way until a time. They come back sooner if you are asked for something new about them.", query: false, destructive: false, needs: ["about","until"], fields: {"about":"texts","until":"json"} },
+  "inbox.remove_device": { title: "Stop alerts in a browser", about: "Stops the alerts in one of your browsers or phones, such as one you no longer have.", query: false, destructive: false, needs: ["device"], fields: {"device":"text"} },
   "inbox.settings": { title: "Notification settings", about: "What reaches you in the app, in the browser, by email and in the daily summary, for each kind of thing and whoever caused it.", query: true, destructive: false, needs: [], fields: {} },
   "initiatives.create": { title: "New initiative", about: "Creates a larger goal that several projects serve.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","goal":"text","teams":"texts","target":"text"} },
   "initiatives.edit": { title: "Edit initiative", about: "Changes what you give and leaves the rest.", query: false, destructive: false, needs: ["initiative"], fields: {"initiative":"text","name":"text","goal":"text","target":"text","over":"flag"} },
@@ -20906,6 +21046,7 @@ export const events: Record<string, string> = {
   "channel.left": "Someone left a channel or was removed from it.",
   "channel.shared": "A channel was offered to another organization, or how it is shared changed.",
   "chat.draft": "A draft or scheduled message of yours changed. Only you see this.",
+  "chat.order": "You changed how your channels are arranged. Only you see this.",
   "chat.read": "You read a conversation, or changed whether you follow it. Only you see this.",
   "chat.retention": "How long messages are kept changed.",
   "check.finished": "A check gave a result about an exact version.",
@@ -20963,6 +21104,7 @@ export const events: Record<string, string> = {
   "group.changed": "A group that can be mentioned was changed or deleted.",
   "import.moved": "An import was started, is ready to look at, began to write, stopped, finished or failed.",
   "inbox.changed": "Something arrived in an inbox, came back, or was cleared.",
+  "inbox.devices_changed": "A browser that alerts someone was added or taken off.",
   "inbox.follow_changed": "Someone chose what they follow.",
   "inbox.settings_changed": "Someone chose what reaches them, and how.",
   "initiative.changed": "A larger goal for projects was edited.",

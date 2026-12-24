@@ -77,6 +77,7 @@ export const said: Record<string, string | null> = {
   "inbox.changed": null,
   "inbox.follow_changed": null,
   "inbox.settings_changed": null,
+  "inbox.devices_changed": null,
   "initiative.changed": t("{who} edited it"),
   "initiative.created": t("{who} created it"),
   "invitation.withdrawn": t("{who} withdrew an invitation"),
