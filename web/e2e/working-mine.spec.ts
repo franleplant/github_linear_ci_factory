@@ -1,6 +1,6 @@
 import { expect, look, say, test } from "./film";
 import { type Line, Mind } from "./mind";
-import { Agent, joinAs, open } from "./product";
+import { Agent, joinAs, open, signIn } from "./product";
 
 const filming = process.env.RECORD === "1";
 const own = "Please check what the green tea costs at our supplier.";
@@ -71,5 +71,25 @@ test("a person asks an agent of their own, and only the words they wrote or agre
   } finally {
     if (provider) await owner.use("providers_disconnect", { provider: provider.id });
     mind.stop();
+  }
+});
+
+test("whoever runs the organization sets what a new agent of someone's own may spend", async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const before = await owner.use("assistant_policy", {});
+  await signIn(page);
+  await open(page, "agents/mine");
+  const all = page.getByRole("region", { name: "For everyone here" });
+  await expect(all).toContainText(`up to ${before.dollars_a_month} dollars`);
+  try {
+    await all.getByRole("button", { name: "Change" }).click();
+    const form = page.getByRole("dialog");
+    await form.getByLabel(/^The most a new one may spend/).fill("7");
+    await form.getByLabel("Why").fill("We start small.");
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(all).toContainText("up to 7 dollars in 30 days");
+    expect((await owner.use("assistant_policy", {})).dollars_a_month).toBe(7);
+  } finally {
+    await owner.use("assistant_set_policy", { allowed: before.allowed, dollars_a_month: before.dollars_a_month, reason: "As it was before." });
   }
 });
