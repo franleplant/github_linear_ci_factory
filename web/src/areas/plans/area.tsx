@@ -1,8 +1,7 @@
 import { CalendarRange, Rocket, Signpost, Target } from "lucide-react";
-import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
-import type { Area } from "../../ui";
+import { type Area, screen } from "../../ui";
 import { cycleName } from "../tickets/state";
 import { Standing, isOver } from "./state";
 
@@ -11,7 +10,7 @@ export const plans: Area = {
   name: t("Plans"),
   icon: Rocket,
   key: "l",
-  page: lazy(() => import("./Plans").then((m) => ({ default: m.Plans }))),
+  page: screen(() => import("./Plans").then((m) => m.Plans)),
   kinds: [
     {
       kind: "project",

@@ -1,15 +1,14 @@
 import { UserRound, Users } from "lucide-react";
-import { lazy } from "react";
 import { call, callAll } from "../../api/client";
 import { t } from "../../text";
-import type { Area } from "../../ui";
+import { type Area, screen } from "../../ui";
 
 export const members: Area = {
   path: "members",
   name: t("Members"),
   icon: Users,
   key: "m",
-  page: lazy(() => import("./Members").then((m) => ({ default: m.Members }))),
+  page: screen(() => import("./Members").then((m) => m.Members)),
   kinds: [
     // An agent has a page of its own, with all it does. This is its place among the members. People
     // are found by the search of everything.

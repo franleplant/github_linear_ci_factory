@@ -114,8 +114,11 @@ async function ask(op: OpName, input: unknown, asking: Asking & { preview?: bool
   }
 }
 
+/** Does an action, or reads something. What is read for something on screen is kept current with it. */
 export async function call<O extends OpName>(op: O, input: Ops[O]["input"], asking: Asking = {}): Promise<Ops[O]["output"]> {
-  return (await ask(op, input, asking)).output as Ops[O]["output"];
+  const client = page !== undefined && ops[op].query && !ofAccount(op) ? following : undefined;
+  const kept = client && note(client, ["call", op, input]);
+  return (await (kept ? follow(client, ["call", op, input], op, input) : ask(op, input, asking))).output as Ops[O]["output"];
 }
 
 const again = (e: unknown) => e instanceof Refused && ["offline", "unavailable"].includes(e.refusal.code);
@@ -141,11 +144,15 @@ const readAt = new Map<string, number>();
 
 /** The name of the connection on which this page follows what happens. Nothing while there is none. */
 let page: string | undefined;
+/** Counts connections, because the browser makes a new one of the same name after a break. */
+let connection = 0;
 /** Everything this page has read, by its number. */
 const numbered: QueryKey[] = [];
 const numbers = new Map<string, number>();
 /** The version of each answer that the server keeps current. The others are read again whenever something happens. */
 const current = new Map<string, number>();
+/** The version of the newest answer that the server sent by itself on this connection. */
+const sentAt = new Map<string, number>();
 /** Counts what is asked, because the server can hear it in another order. */
 let turn = 0;
 
@@ -157,24 +164,61 @@ function numberOf(key: QueryKey): number {
   return numbered.length - 1;
 }
 
+/** Those on screen, while it follows what happens. */
+let following: QueryClient | undefined;
+/**
+ * What a query asked with `call`, for those that put several answers together. `round` says in which
+ * of its fetches. It is current while the server keeps all of that current.
+ */
+const asked = new WeakMap<Query, { round: number; hashes: Set<string> }>();
+const roundOf = (q: Query): number => q.state.dataUpdateCount + q.state.errorUpdateCount;
+const isRead = (q: Query): boolean => q.meta?.read === true;
+
+/**
+ * Notes who may be asking this. A function cannot know which query called it, so it counts for each
+ * that is being fetched. At worst, one of them is then asked again without need. False if there is none.
+ */
+function note(client: QueryClient, key: QueryKey): boolean {
+  const asking = client.getQueryCache().findAll({ type: "active", fetchStatus: "fetching", predicate: (q) => !isRead(q) });
+  for (const q of asking) {
+    const known = asked.get(q);
+    if (known?.round === roundOf(q)) known.hashes.add(hashKey(key));
+    else asked.set(q, { round: roundOf(q), hashes: new Set([hashKey(key)]) });
+  }
+  return asking.length > 0;
+}
+/** Whether the server says it when this is another one, so that there is no need to ask. */
+function isCurrent(q: Query): boolean {
+  if (isRead(q)) return current.has(q.queryHash);
+  const last = asked.get(q);
+  return last !== undefined && last.round === roundOf(q) - 1 && [...last.hashes].every((h) => current.has(h));
+}
+
+/** Asks, and has the server keep the answer current. */
+async function follow(client: QueryClient, key: QueryKey, op: OpName, input: unknown): Promise<Reply> {
+  const [hash, to, on] = [hashKey(key), page, connection];
+  const number = numberOf(key);
+  const active = client.getQueryCache().findAll({ type: "active" });
+  const shows = new Set(active.flatMap((q) => (isRead(q) ? [q.queryHash] : [...(asked.get(q)?.hashes ?? [])])).flatMap((h) => numbers.get(h) ?? []));
+  // The server forgets everything else when it hears this.
+  for (const h of [...current.keys()]) if (!shows.has(numbers.get(h) ?? -1)) current.delete(h);
+  const about = () => ({ page: to ?? "", question: String(number), shows: [...shows].join(","), turn: String(turn++) });
+  const reply = await ask(op, input, {}, to ? about() : {});
+  // Without the last, something newer was sent while this was on its way.
+  const newest = reply.current != null && reply.current >= (sentAt.get(hash) ?? 0);
+  if (on === connection && newest && reply.current != null) current.set(hash, reply.current);
+  else if (on !== connection || reply.current == null || key[0] === "call") current.delete(hash);
+  return reply;
+}
+
 /** Reads something, and asks the server to keep it current. */
 async function read(client: QueryClient, key: QueryKey): Promise<unknown> {
   const [op, input] = key as [OpName, unknown];
-  const [hash, to] = [hashKey(key), page];
-  const shown = client.getQueryCache().findAll({ type: "active" });
-  const shows = shown.flatMap((q) => numbers.get(q.queryHash) ?? []);
-  const about = () => ({ page: to ?? "", question: String(numberOf(key)), shows: shows.join(","), turn: String(turn++) });
-  const reply = await ask(op, input, {}, to ? about() : {});
-  if (to !== page || typeof reply.current !== "number") {
-    current.delete(hash);
-  } else if (reply.current < (current.get(hash) ?? 0)) {
-    // Something newer was sent while this was on its way.
-    return client.getQueryData(key) ?? reply.output;
-  } else {
-    current.set(hash, reply.current);
-  }
+  const reply = await follow(client, key, op, input);
+  const hash = hashKey(key);
+  if (reply.current != null && reply.current < (current.get(hash) ?? 0)) return client.getQueryData(key) ?? reply.output;
   // One's own account is in another log, whose positions say nothing about this one.
-  if (!op.startsWith("account.")) readAt.set(hash, reply.seq);
+  if (!ofAccount(op)) readAt.set(hash, reply.seq);
   return reply.output;
 }
 
@@ -184,7 +228,12 @@ function sent(client: QueryClient, data: string): void {
   const key = numbered[news.number];
   if (!key) return;
   const hash = hashKey(key);
-  if (news.current === undefined) {
+  if (news.current !== undefined) sentAt.set(hash, Math.max(news.current, sentAt.get(hash) ?? 0));
+  if (key[0] === "call") {
+    // Whoever asked this puts it together with other answers, so it has to ask again.
+    current.delete(hash);
+    void client.invalidateQueries({ predicate: (q) => asked.get(q)?.hashes.has(hash) ?? false });
+  } else if (news.current === undefined) {
     current.delete(hash);
     void client.invalidateQueries({ queryKey: key, exact: true });
   } else if (news.current >= (current.get(hash) ?? 0)) {
@@ -201,6 +250,7 @@ const reading = <O extends OpName>(op: O, input: Ops[O]["input"], enabled: boole
   retry: (_: number, e: Error) => again(e),
   retryDelay: (n: number) => Math.min(500 * 2 ** n, 5000),
   networkMode: "always" as const,
+  meta: { read: true },
   enabled,
 });
 
@@ -224,6 +274,8 @@ export type Paged = { [O in OpName]: Ops[O] extends { input: { after?: string | 
 /** Puts the pages together. While there is nothing to show yet and more to come, it is still loading. */
 function joined<T extends Page>(pages: UseQueryResult<T, Refused>[]): UseQueryResult<T, Refused> {
   const [first] = pages;
+  // Kept as it is, so that whoever shows it can tell that it is the same.
+  if (first && pages.length === 1) return first;
   const items = pages.flatMap((p) => p.data?.items ?? []);
   const failed = pages.find((p) => p.error && !p.data);
   const last = pages.at(-1);
@@ -267,10 +319,17 @@ export async function callAll<O extends Paged>(op: O, input: Ops[O]["input"]): P
   return items as Ops[O]["output"]["items"][number][];
 }
 
+/** What is on screen at one moment, to see later whether any of it became another one. */
+export type Shown = Map<string, unknown>;
+/** Whether all of it is still on screen and unchanged. More may have come. */
+export const unchanged = (before: Shown, now: Shown): boolean => [...before].every(([hash, data]) => now.has(hash) && now.get(hash) === data);
+
 /** How far what is on screen is current for certain, and a way to read all of it again. */
-export function useCurrent(op: OpName): { at: () => number | undefined; refresh: () => Promise<void> } {
+export function useCurrent(op: OpName): { at: () => number | undefined; refresh: () => Promise<void>; shown: () => Shown } {
   const client = useQueryClient();
   return {
+    // An answer that is another one in no way stays the same thing in memory, however often it is read.
+    shown: () => new Map(client.getQueryCache().findAll({ type: "active" }).map((q) => [q.queryHash, q.state.data])),
     at: () => {
       const reads = client.getQueryCache().findAll({ type: "active", predicate: (q) => q.state.status === "success" && ofAccount(q.queryKey[0]) === ofAccount(op) });
       const known = reads.flatMap((q) => readAt.get(q.queryHash) ?? []);
@@ -305,7 +364,8 @@ export function useStart(): <O extends OpName>(op: O, input: Ops[O]["input"], as
         }
       }
     } finally {
-      void readAgain(client);
+      // Everyone's names are long and change seldom, and the server says when they do.
+      void readAgain(client, (q) => op.startsWith("access.") || q.queryKey[0] !== "access.members" || !isCurrent(q));
     }
   };
 }
@@ -377,33 +437,50 @@ export function useLive(): boolean {
     let timer: ReturnType<typeof setTimeout> | undefined;
     // At once when it was quiet. While much happens, twice a second and never put off further.
     let last = 0;
+    /** Whether everything was read since the connection began. */
+    let opened = false;
     const refresh = () => {
       timer ??= setTimeout(() => {
         timer = undefined;
         last = Date.now();
-        void readAgain(client, (q) => !current.has(q.queryHash));
+        // What is about one's own account happens elsewhere. It is read again on coming back to the page.
+        const old = client.getQueryCache().findAll({ type: "active", predicate: (q) => !isCurrent(q) && !(opened && ofAccount(q.queryKey[0])) });
+        // An answer that is on its way may still turn out to be kept current. To ask again before it
+        // is there would only add to the work of a server that is slow already.
+        const coming = new Set(old.filter((q) => q.state.fetchStatus === "fetching"));
+        opened = true;
+        void readAgain(client, (q) => old.includes(q) && !coming.has(q));
+        if (coming.size > 0) refresh();
       }, Math.max(30, last + 500 - Date.now()));
     };
     // The server starts from the end of the log, and resumes from the last event after a break.
     let source: EventSource | undefined;
+    const forget = () => {
+      connection += 1;
+      current.clear();
+      sentAt.clear();
+    };
+    following = client;
     const connect = () => {
       source?.close();
-      page = undefined;
       const name = crypto.randomUUID();
+      // What is asked from here on can already belong to it.
+      page = name;
+      forget();
       source = new EventSource(`/api/v1/${org()}/follow?page=${name}`);
       source.onmessage = refresh;
       source.addEventListener("read", (e: MessageEvent<string>) => sent(client, e.data));
       source.onopen = () => {
-        // Whatever was read before belongs to no connection, or to one that ended.
+        // Not there if the browser connected again by itself, after what is below.
         page = name;
-        current.clear();
+        opened = false;
         setLive(true);
         refresh();
       };
       source.onerror = () => {
         setLive(false);
         page = undefined;
-        current.clear();
+        forget();
         // The browser tries again by itself, except after an answer it did not expect.
         if (source?.readyState === EventSource.CLOSED) again = setTimeout(connect, 3000);
       };
@@ -509,4 +586,14 @@ export function useCatalog() {
     queryFn: async () => (await fetch("/api/catalog")).json() as Promise<Catalog>,
     staleTime: Number.POSITIVE_INFINITY,
   });
+}
+
+/** Whether the server has another release of this app than the one that is open here. */
+export async function isReplaced(): Promise<boolean> {
+  const mine = document.querySelector('script[type="module"][src]')?.getAttribute("src");
+  const page = await fetch("/", { cache: "no-store" }).then(
+    (r) => (r.ok ? r.text() : ""),
+    () => "",
+  );
+  return mine != null && page !== "" && !page.includes(mine);
 }
