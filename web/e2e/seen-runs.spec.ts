@@ -46,7 +46,8 @@ echo '<testsuite name="mill"><testcase name="the flour is fine"/></testsuite>' >
 
   await signIn(page);
   await open(page, `workflows/run/${run}`);
-  await page.getByRole("link", { name: /the flour is fine/ }).first().click();
+  await page.getByRole("list", { name: "What its tools said" }).getByRole("link", { name: "JUnit" }).click();
+  await page.getByRole("link", { name: /the flour is fine/ }).click();
   await expect(page.getByRole("heading", { name: "Making it again" })).toBeVisible();
   await say(page, "The mill passed its test. This page has the command and the commit, so anyone can do the same elsewhere.");
   await page.getByRole("button", { name: "Make evidence again" }).click();
@@ -62,10 +63,13 @@ echo '<testsuite name="mill"><testcase name="the flour is fine"/></testsuite>' >
   for (let n = 0; n < 9; n++) await machine.work();
   const runs = (await boss.use("runs_list", { workflow: second })).items as { id: string }[];
   expect(runs).toHaveLength(9);
-  await open(page, `workflows/run/${runs[0]?.id}`);
+  await open(page, `workflows/w/${second}/events`);
+  await expect(page.getByText(/this looks like a loop/)).toBeVisible();
+  await say(page, "Someone wrote a workflow that starts when a run ends, so it starts itself. After nine, Plumbline does not start another, and says why.");
+  await page.getByRole("link", { name: "Show the whole chain" }).click();
   const led = page.getByRole("navigation", { name: "What led here" });
   await expect(led.getByRole("listitem")).toHaveCount(9);
-  await say(page, "Someone wrote a workflow that starts when a run ends, so it starts itself. Plumbline stops it after nine, and the last one shows how it came to that.");
+  await say(page, "This is the last of them, with every run that led to it.");
   await page.screenshot({ path: "../evidence-out/seen-runs-loop.png", fullPage: true });
 
   await open(page, `workflows/usage?in=repo:${code.id}`);

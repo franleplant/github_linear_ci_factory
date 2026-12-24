@@ -29,6 +29,7 @@ test("what an agent finds is linked to where it was, its small steps stay out of
   await page.getByRole("dialog").getByRole("combobox", { name: "Team" }).selectOption("Deliveries");
   await page.getByRole("dialog").getByRole("button", { name: "Move", exact: true }).click();
   await expect(page.locator(".fact-list")).toContainText("Deliveries");
+  await expect(page.getByText("Sam moved it from Bakery to Deliveries")).toHaveCount(1);
   await page.goto(door);
   await expect(page.getByRole("heading", { name: "The door of the cold room does not close", level: 1 })).toBeVisible();
   await expect(page.locator(".fact-list")).toContainText("Deliveries");

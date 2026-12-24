@@ -21,7 +21,8 @@ test("who may judge a change is said beside each review, programs do not repeat 
   // No machine takes its work, so what is in the queue stays there.
   const { id } = await boss.use("workflows_save", { place: `repo:${code.id}`, text: workflow });
   await asSam(request, "workflows_turn_on", { workflow: id });
-  code.push("tail", { "tail.txt": "five bows\n" }, "Give the kite a longer tail");
+  const by = { token: lin.token, email: "lin@example.com" };
+  code.push("tail", { "tail.txt": "five bows\n" }, "Give the kite a longer tail", undefined, by);
   const { pull } = await lin.use("pulls_create", { repo: code.id, branch: "tail", title: "Give the kite a longer tail", description: "It turned over in strong wind.", unsure: {} });
   await size.use("pulls_comment", { pull: pull.id, topic: "size", text: "The tail is 40 cm longer." });
 
@@ -45,18 +46,18 @@ test("who may judge a change is said beside each review, programs do not repeat 
   await page.getByRole("button", { name: "Approve" }).first().click();
   await page.getByRole("dialog").getByRole("button", { name: "Approve" }).click();
   await expect(page.getByRole("article", { name: "Review" }).filter({ hasText: "Asked for this work" })).toBeVisible();
-  await expect(page.locator("#needed")).not.toContainText("Needs 1 more approval");
+  await expect(page.getByText("Needs 1 more approval")).toHaveCount(0);
   await say(page, "Sam approves too. That counts, with a mark: Sam is the one who wanted this work.");
   await page.screenshot({ path: "../evidence-out/seen-pulls-reviews.png", fullPage: true });
 
   await page.getByRole("button", { name: "Add to merge queue" }).click();
   await expect(page.getByText("The merge queue is testing it").first()).toBeVisible();
   await say(page, "Now it is in the merge queue. While it is tested there, Lin adds one more commit.");
-  code.push("tail", { "tail.txt": "six bows\n" }, "One more bow");
+  code.push("tail", { "tail.txt": "six bows\n" }, "One more bow", undefined, by);
   await expect(page.getByText("The merge queue is testing it")).toHaveCount(0);
   await page.getByRole("link", { name: "History" }).click();
-  await expect(page.getByText(/The merge queue took it out\./).last()).toBeVisible();
-  await page.getByText(/The merge queue took it out\./).last().scrollIntoViewIfNeeded();
+  await expect(page.getByText(/took it out of the merge queue\. It has new commits\./).last()).toBeVisible();
+  await page.getByText(/took it out of the merge queue\. It has new commits\./).last().scrollIntoViewIfNeeded();
   await say(page, "What was tested is not what would land any more. So it left the queue at once, and the history says why.");
   await look(page);
   await page.screenshot({ path: "../evidence-out/seen-pulls-queue.png", fullPage: true });

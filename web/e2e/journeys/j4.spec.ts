@@ -29,6 +29,7 @@ type Held = { id: string; title: string; hold: { epoch: number } };
 
 test("J4: a swarm works through a plan", { tag: "@film" }, async ({ page, request }) => {
   const { boss, repo, team } = await openShop(request, "tea-pages");
+  const waiting = async () => (await boss.use("runs_list", { place: `repo:${repo}`, open: true })).items as { id: string }[];
   const says = new Cast(boss, "tea-pages-large", [
     {
       when: "You break a goal into tickets",
@@ -160,6 +161,9 @@ test("J4: a swarm works through a plan", { tag: "@film" }, async ({ page, reques
     await say(page, "All forty are done, and the two that were found on the way. Each is a merged pull request, and no two agents ever did the same.");
     await say(page, "In this film a script stood in for the model. The tickets, the claims and the commits were real.");
   } finally {
+    // No machine is there for the checks of its forty pull requests. They would wait in front of those of
+    // other journeys.
+    for (let open = await waiting(); open.length > 0; open = await waiting()) for (const r of open) await boss.use("runs_cancel", { run: r.id });
     await says.stop();
   }
 });

@@ -4,7 +4,7 @@ import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useActNow, useAll, useRead, useStart } from "../../api/client";
 import { type LinkKind, type Ops, type Project, type RelationKind } from "../../api/ops.gen";
-import { fromServer, plural, t } from "../../text";
+import { fromServer, plural, rich, t } from "../../text";
 import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, useTeams } from "../../ui";
 import { Order } from "../moderation/parts";
 import { ConflictsOf } from "./Conflicts";
@@ -203,7 +203,9 @@ function Moments(p: { ticket: string; before: number | undefined; onMore?: (next
   return (
     <>
       {items.map((h, i) => {
-        const said = sentence(h, p.ticket);
+        // Both teams are told when it moves from one to the other. Here once is enough.
+        const twice = h.event.kind === "ticket.moved_team" && items[i - 1]?.event.kind === h.event.kind && items[i - 1]?.at === h.at;
+        const said = twice ? undefined : sentence(h, p.ticket);
         return (
           said !== undefined && (
             <li key={`${h.seq}:${i}`}>
@@ -340,6 +342,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
   const act = { onError: setError, onSuccess: () => setError(null) };
   const projects = useAll("projects.list", { team: x.team }).data?.items.map((s) => s.project) ?? [];
   const cycles = (useRead("cycles.list", { team: x.team }, Boolean(flow?.cycles)).data ?? []).filter((c) => !c.ended).toReversed();
+  const teams = useTeams();
   const status = flow?.statuses.find((s) => s.id === x.status);
   const type = flow?.types.find((k) => k.id === x.type);
   return (
@@ -394,12 +397,14 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
           ],
           ...planFacts(x, projects, cycles, (input) => update.mutate({ ticket: x.id, ...input }, act)),
           ...promiseFacts(p.detail.promises),
+          [t("Team"), <Link key="team" to={`/tickets/${x.team}`}><bdi>{teams.get(x.team) ?? x.team}</bdi></Link>],
           [t("Type"), type ? t(type.name) : flow ? <bdi key="type">{x.type}</bdi> : ""],
           ...(x.labels.length ? [[t("Labels"), <span key="labels" className="ticket-meta">{x.labels.map((l) => <Tag key={l}><bdi>{l}</bdi></Tag>)}</span>] as [string, ReactNode]] : []),
           ...(x.due ? [[t("Due"), <time key="due" dateTime={x.due}>{dayName(x.due)}</time>] as [string, ReactNode]] : []),
           ...(x.estimate != null ? [[t("Estimate"), String(x.estimate)] as [string, ReactNode]] : []),
           ...(flow?.fields ?? []).filter((f) => x.fields[f.id] != null).map((f): [string, ReactNode] => [f.name, <OwnValue key={f.id} type={f.type} value={x.fields[f.id]} />]),
           ...(x.hold?.until ? [[t("Held until"), <Time key="until" at={x.hold.until} style="clock" />] as [string, ReactNode]] : []),
+          ...(x.hold?.length && !x.hold.until ? [[t("Held until"), x.hold.paused ? t("No end while agents are paused") : t("No end while its pull request waits on others")] as [string, ReactNode]] : []),
           ...(x.put_off ? [[t("Put off until"), <Time key="off" at={x.put_off} />] as [string, ReactNode]] : []),
           [t("Added by"), x.created_by.member ? <By key="who" of={x.created_by} /> : t("Someone outside")],
           [t("Added"), <Time key="when" at={x.created_at} />],
@@ -553,7 +558,7 @@ export function One() {
               <>
                 {x.temporary_until && (
                   <Tag>
-                    {t("Temporary, gone")} <Time at={x.temporary_until} />
+                    <span>{rich("Temporary, gone {when}", { when: <Time at={x.temporary_until} /> })}</span>
                   </Tag>
                 )}
                 {d.ready && <Tag tone="active">{t("Ready to start")}</Tag>}

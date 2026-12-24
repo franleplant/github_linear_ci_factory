@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { type Category, type Happened, events } from "../../api/ops.gen";
 import { list, rich, t } from "../../text";
-import { By, Reference, Who } from "../../ui";
+import { By, Reference, Who, useTeams } from "../../ui";
 import { categories } from "./state";
 
 type Data = Record<string, string | number | boolean | string[] | null | undefined>;
@@ -25,6 +25,8 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
       const to = categories[d.to as Category].name;
       return by ? rich("{who} moved it to {status}", { who: by, status: to }) : t("It moved to {status} by itself", { status: to });
     }
+    case "ticket.moved_team":
+      return rich("{who} moved it from {one} to {other}", { who: by, one: <TeamName id={String(d.from)} />, other: <TeamName id={String(d.to)} /> });
     case "ticket.closed":
       return undefined;
     case "ticket.claimed":
@@ -48,6 +50,9 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
     default:
       return t(events[h.event.kind] ?? h.event.kind);
   }
+}
+function TeamName(p: { id: string }) {
+  return <bdi>{useTeams().get(p.id) ?? t("another team")}</bdi>;
 }
 /** The team's own fields are known by an identifier made from their name. */
 export const fieldName = (f: string): string => fieldNames[f] ?? f.replace(/^fields\./, "").replaceAll("_", " ");
