@@ -80,6 +80,9 @@ function FileField(p: { label: string; hint?: string; accept: string[] }) {
 
 const given = (form: FormData, name: string): string | null => String(form.get(name) ?? "").trim() || null;
 
+/** What the other service calls a thing is between backticks. */
+const named = (text: string): ReactNode[] => text.split("`").map((x, n) => (n % 2 ? <code key={n}>{x}</code> : x));
+
 /** One thing that a service needs before it can be read. */
 function Asked(p: { what: ImportAsks; of: ImportSource }) {
   switch (p.what) {
@@ -94,7 +97,7 @@ function Asked(p: { what: ImportAsks; of: ImportSource }) {
     case "user":
       return <TextField name="user" label={t("Email address of the account there")} type="email" required />;
     case "key":
-      return <TextField name="key" label={t("Key")} hint={t(p.of.how)} type="password" autoComplete="off" required />;
+      return <TextField name="key" label={t("Key")} hint={named(t(p.of.how))} type="password" autoComplete="off" required />;
     case "within":
       return <TextField name="within" label={t("Only these")} hint={t(p.of.within)} required={p.of.brings.includes("repository")} />;
   }
