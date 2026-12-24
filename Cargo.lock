@@ -1654,6 +1654,7 @@ dependencies = [
  "rules",
  "schemars",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -4060,6 +4061,7 @@ dependencies = [
  "network",
  "objects",
  "outgoing",
+ "p256",
  "packages",
  "postgres",
  "pulls",

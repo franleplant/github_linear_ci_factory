@@ -36,7 +36,8 @@ const SOURCES: [Source; 3] = [Source::Person, Source::Agent, Source::Plumbline];
 pub struct Routes {
     /// The inbox.
     pub app: bool,
-    /// A notification of the browser, while Plumbline is open in it.
+    /// A notification of the browser: of one where Plumbline is open, and of those in `inbox.devices`
+    /// also while it is closed.
     pub browser: bool,
     /// An email, a few minutes later unless it was dealt with by then.
     pub email: bool,
@@ -224,6 +225,9 @@ pub(crate) fn send(
     let due = now.saturating_add(GATHER).max(quiet_until);
     if email && g.email.is_none_or(|at| at > due) {
         g.email = Some(timer(tx, member, due)?);
+    }
+    if browser {
+        crate::device::alert(tx, &out)?;
     }
     if browser && g.stale.is_none() {
         g.stale = Some(timer(tx, member, now.saturating_add(FRESH))?);

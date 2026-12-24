@@ -1,6 +1,6 @@
 //! Finding, holding, and finishing work.
 
-use crate::life::{self, lease_fault, load, may_move, mine, missing, take};
+use crate::life::{self, lease_fault, load, may_move, mine, missing, not_paused, paused, take};
 use crate::links::{self, Shown};
 use crate::model::*;
 use crate::operation;
@@ -66,6 +66,8 @@ impl Query for Ready {
 fn ready(v: &View, team: &str, limit: usize, fits: &dyn Fn(&Ticket) -> bool) -> Result<Vec<Ticket>, Fault> {
     let now = v.now();
     let mut found = Vec::new();
+    // What is paused for agents is not ready for one. What cannot be told is left out.
+    let fits = |t: &Ticket| fits(t) && paused(v, t).is_ok_and(|why| why.is_none());
     // Holds that ran out and dates that have come, earliest first, until one that has not.
     for index in ["held", "later"] {
         let mut after = None;
@@ -158,7 +160,10 @@ impl Query for Why {
         if t.category == Category::NotStarted && t.assignee.as_ref().is_some_and(|a| *a != v.actor().member) {
             reasons.push("It is assigned to someone else, so it is ready only for them.".into());
         }
-        Ok(WhyOut { ready: t.is_ready(now), reasons, waits_on, roots, hidden: hidden.max(hidden_roots) })
+        let paused = paused(v, &t)?;
+        let ready = t.is_ready(now) && paused.is_none();
+        reasons.extend(paused);
+        Ok(WhyOut { ready, reasons, waits_on, roots, hidden: hidden.max(hidden_roots) })
     }
 }
 
@@ -191,6 +196,7 @@ impl Command for Claim {
                 .with(json!({ "until": t.later })));
         }
         still_waits(tx, &t, "cannot be started while it")?;
+        not_paused(tx, &t)?;
         take(tx, t, i.minutes)
     }
 }
@@ -249,6 +255,7 @@ pub struct RenewIn {
 impl Command for Renew {
     fn run(tx: &mut Tx, i: RenewIn) -> Result<Ticket, Fault> {
         let mut t = mine(tx, &i.ticket)?;
+        not_paused(tx, &t)?;
         let length = match (i.minutes, &t.hold) {
             (None, Some(h)) => h.length,
             (minutes, _) => life::duration(tx, &t, &tx.actor().member.clone(), minutes)?,
@@ -322,6 +329,7 @@ impl Command for HandBack {
     fn run(tx: &mut Tx, i: HeldIn) -> Result<Ticket, Fault> {
         let t = mine(tx, &i.ticket)?;
         may_move(tx, &t, Some(i.epoch))?;
+        not_paused(tx, &t)?;
         life::hand_back(tx, t)
     }
 }
@@ -413,6 +421,7 @@ impl Command for Finish {
             return Err(Fault::conflict("Claim this ticket before you finish it."));
         }
         may_move(tx, &t, i.epoch)?;
+        not_paused(tx, &t)?;
         still_waits(tx, &t, "cannot be done while it")?;
         if let Some(what) = missing(tx, &t)? {
             return Err(Fault::conflict(format!("This ticket still needs {what}.")).with(

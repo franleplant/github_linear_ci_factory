@@ -304,6 +304,9 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     };
     let about = s.deploys.as_ref().map_or(about, |p| format!("deployment:{}", p.deployment));
     let about = s.behind.as_ref().map_or(about, |b| format!("preview:{}", b.door));
+    if has_agent && let Some(why) = steered(tx, &w.place, &about, None)? {
+        return Ok(Err((Reason::Paused, why)));
+    }
     // The branch's version and the one in force run side by side, and do not wait for each other.
     let about = if s.edited { format!("{about}{EDITED}") } else { about };
     let id = tx.new_id();
@@ -645,6 +648,30 @@ pub(crate) fn is_by_person(v: &View, a: &Author) -> Result<bool, Fault> {
     Ok(a.run.is_none() && authors::member(v, &a.member)?.is_none_or(|m| !m.is_agent()))
 }
 
+/// Says why agents cannot work in a place on something, because all agent work for it is paused
+/// (FAC-34). For a run that is paused with others, also why it still is. `crates/app` fills it in.
+pub struct Pauses(pub WhyPaused);
+type WhyPaused = fn(&View, &Scope, &str, Option<&Run>) -> Result<Option<String>, Fault>;
+fn steered(v: &View, place: &Scope, about: &str, run: Option<&Run>) -> Result<Option<String>, Fault> {
+    v.service::<Pauses>().map(|p| p.0).map_or(Ok(None), |held| held(v, place, about, run))
+}
+/// Pauses a run together with all agent work there. Answers whether it did. One that cleans up goes
+/// on with that.
+pub fn pause_with(tx: &mut Tx, run: &str, steering: &str, by: Author) -> Result<bool, Fault> {
+    if tx.get::<Run>(&run.to_owned())?.is_none_or(|r| r.state == RunState::Cancelling) {
+        return Ok(false);
+    }
+    Ok(pause(tx, run, PauseCause::Steered, Some(by))? && passes_to(tx, run, steering)?)
+}
+/// Says which pause of all agent work holds a run.
+pub fn passes_to(tx: &mut Tx, run: &str, steering: &str) -> Result<bool, Fault> {
+    let Some(mut r) = tx.get::<Run>(&run.to_owned())? else { return Ok(false) };
+    let Some(p) = r.pause.as_mut() else { return Ok(false) };
+    p.steering = Some(steering.to_owned());
+    tx.put(&r)?;
+    Ok(true)
+}
+
 /// Ends the causes of a pause that can end this way, and continues the run if none is left (LIFE-4).
 /// The answer says why nothing could change.
 pub fn resume(tx: &mut Tx, run: &str, how: runs::End) -> Result<Result<(), String>, Fault> {
@@ -673,9 +700,21 @@ pub fn resume(tx: &mut Tx, run: &str, how: runs::End) -> Result<Result<(), Strin
         if first.cause != pause.cause {
             doing.run.note = first.cause.note().into();
         }
-        doing.run.pause = pause.kept_by(left);
+        let with_others = pause.all().into_iter().find(|b| b.cause == PauseCause::Steered);
+        let mut kept = pause.kept_by(left);
+        if let Some((p, s)) = kept.as_mut().zip(with_others).filter(|(p, _)| !p.has(PauseCause::Steered)) {
+            // The time that it was paused with others does not count towards the limit of a pause.
+            p.until = p.until.saturating_add(tx.now().saturating_sub(s.at));
+            p.steering = None;
+        }
+        doing.run.pause = kept;
         doing.pause_changed(tx)?;
         return Ok(Ok(()));
+    }
+    if doing.run.has_agent
+        && let Some(why) = steered(tx, &doing.run.place, &doing.run.about, None)?
+    {
+        return Ok(Err(why));
     }
     let Some(to) = doing.would(tx, RunMove::Resume)? else {
         return Ok(Err("This run cannot be continued now.".into()));
@@ -1365,6 +1404,7 @@ impl Doing {
                 }
                 false
             }
+            PauseCause::Steered => steered(tx, &self.run.place, &self.run.about, Some(&self.run))?.is_some(),
         })
     }
     /// It stays paused, for other causes than before.
@@ -1385,6 +1425,7 @@ impl Doing {
             also: Vec::new(),
             until: now.saturating_add(self.run.limits.paused()),
             was_cancelling,
+            steering: None,
             told: false,
         });
         self.run.note = cause.note().into();
@@ -1421,11 +1462,15 @@ impl Doing {
         Ok(true)
     }
 
+    fn is_steered(&self) -> bool {
+        self.run.pause.as_ref().is_some_and(|p| p.has(PauseCause::Steered))
+    }
     /// Does everything that can be done now, until nothing changes.
     pub fn go(&mut self, tx: &mut Tx) -> Result<(), Fault> {
         if self.run.state == RunState::Paused {
             let over = self.run.pause.as_ref().is_some_and(|p| p.until <= tx.now());
-            if over && !self.emergency(tx)? {
+            // One that is paused with others waits for as long as they do.
+            if over && !self.is_steered() && !self.emergency(tx)? {
                 return self.pause_is_over(tx);
             }
             return Ok(());
