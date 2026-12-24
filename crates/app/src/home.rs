@@ -109,6 +109,7 @@ fn broken_down(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             said.push("- …".into());
         }
         all.push(Need {
+            serves: None,
             about: p.subject(),
             title: Some(excerpt(&p.goal, BEGINNING)),
             place: p.scope(),
