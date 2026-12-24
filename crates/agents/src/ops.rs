@@ -439,7 +439,7 @@ impl Query for List {
                 about: d.map(|d| d.about.clone()).unwrap_or_default(),
                 model: d.and_then(|d| d.model.clone()),
                 outside: a.is_none(),
-                paused: v.is_paused(&m)?,
+                paused: v.is_paused(&m)? || used_up(v, &m.id)?.is_some(),
                 member: m,
             });
         }
@@ -455,6 +455,20 @@ pub struct WhichAgent {
     #[serde(default)]
     pub version: Option<u64>,
 }
+/// An agent may cost no more for now.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct UsedUp {
+    /// Its budget starts again then, and its work goes on. Absent if only someone who raises it can help.
+    pub until: Option<u64>,
+}
+fn used_up(v: &View, agent: &str) -> Result<Option<UsedUp>, Fault> {
+    let budget = v.as_system("whoever sees an agent is told that it may cost no more, and not how much", |v| {
+        Ok(v.get::<Money>(&work::budget_of(agent))?.map(|b| b.at(v.now())))
+    })?;
+    let budget = budget.filter(|b| b.told == workflows::model::Told::Up);
+    Ok(budget.map(|b| UsedUp { until: b.period.map(|p| b.since.saturating_add(p)) }))
+}
+
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AgentPage {
     pub member: Member,
@@ -465,6 +479,9 @@ pub struct AgentPage {
     pub paused: bool,
     /// Everything that holds it itself. It goes on when all of it is over.
     pub holds: Vec<AgentHold>,
+    /// Something it had to do did not fit in what it may cost, so its work waits.
+    #[serde(default)]
+    pub used_up: Option<UsedUp>,
     /// You can pause it and let it go on.
     pub can_pause: bool,
     /// Which agents added or changed it, and what it added or changed itself.
@@ -497,6 +514,7 @@ impl Query for Get {
         let at = v.version(&::access::model::subject(&m.id))?;
         Ok(AgentPage {
             at,
+            used_up: used_up(v, &m.id)?,
             paused: v.is_paused(&m)?,
             holds: v.holds(&m.id)?,
             can_pause: crate::pause::may_pause(v, &m)?,
