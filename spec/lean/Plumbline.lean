@@ -8,5 +8,7 @@ import Plumbline.Access
 import Plumbline.Oversight
 import Plumbline.Members
 import Plumbline.Authors
+import Plumbline.Pauses
+import Plumbline.Origins
 import Plumbline.Runs
 import Plumbline.Log
