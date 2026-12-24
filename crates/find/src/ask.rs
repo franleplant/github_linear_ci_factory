@@ -363,11 +363,7 @@ const SYSTEM: &str = "You answer questions for someone who works on a software p
 /// One source as a model reads it. Text cannot end its own source, because the mark of the end has
 /// an identifier that it cannot know.
 pub(crate) fn source(id: &str, number: usize, about: &str, t: &crate::Thing, letters: usize) -> String {
-    let state = match t.open {
-        Some(true) => ", still open",
-        Some(false) => ", closed",
-        None => "",
-    };
+    let state = t.stands.map_or(String::new(), |s| format!(", {}", s.words()));
     let body: String = t.text.chars().take(letters).collect();
     format!("\n<source-{id} number=\"{number}\" about=\"{about}{state}\">\n{}\n\n{body}\n</source-{id}>\n", t.title)
 }

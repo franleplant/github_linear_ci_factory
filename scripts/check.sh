@@ -4,7 +4,7 @@
 # There is also speed, only when named, because a busy machine can fail it, and install, which needs
 # Docker and tries the images and instructions of docs/OPERATE.md. systems tries the command line
 # program for Windows and macOS. journeys does the journeys of PRODUCT.md with real containers, and
-# needs root and the network.
+# needs root and the network. day makes the test day of docs/PROOF.md, with 308 agents.
 # scripts/land.sh runs some of them before a merge. All of them run on main again and again.
 #
 # Checks run side by side, except postgres and e2e, which measure time and so run alone afterwards.
@@ -65,6 +65,7 @@ e2e() { scripts/e2e.sh; }
 e2e-1() { scripts/e2e.sh --shard=1/2; }
 e2e-2() { scripts/e2e.sh --shard=2/2; }
 journeys() { JOURNEYS=1 scripts/e2e.sh; }
+day() { scripts/day.sh; }
 spec() {
   # The models and proofs are slow and read few files. The mark sits next to the oracle they build,
   # so that skipping them never leaves an oracle from another version.
@@ -137,7 +138,7 @@ together=() alone=()
 for stage in "$@"; do
   case "$stage" in
     rust | kani | web | spec | runner | evidence) together+=("$stage") ;;
-    postgres | e2e | e2e-1 | e2e-2 | speed | install | systems | journeys) alone+=("$stage") ;;
+    postgres | e2e | e2e-1 | e2e-2 | speed | install | systems | journeys | day) alone+=("$stage") ;;
     *) echo "No check called $stage" >&2; exit 2 ;;
   esac
 done

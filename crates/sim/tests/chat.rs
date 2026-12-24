@@ -947,6 +947,7 @@ fn nothing_tells_what_is_in_a_private_place() {
             ("chat.search", json!({ "text": "hidden", "channel": c })),
             ("decisions.get", json!({ "decision": d })),
             ("decisions.answer", json!({ "decision": d, "option": 0 })),
+            ("decisions.answer_together", json!({ "decisions": [d], "option": 0 })),
             ("decisions.withdraw", json!({ "decision": d })),
             ("decisions.list", json!({ "about": object })),
             ("decisions.list", json!({ "standing": s })),

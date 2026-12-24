@@ -25,6 +25,7 @@ pub mod projects;
 pub mod proposals;
 pub mod recurring;
 pub mod remarks;
+pub mod standing;
 pub mod targets;
 pub mod templates;
 pub mod temporary;

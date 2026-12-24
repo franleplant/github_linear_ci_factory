@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-580 views and actions. 539 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+582 views and actions. 540 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -277,6 +277,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Answer | chat | `decisions_answer` | `plumbline decisions answer` |
+| Answer together | Not on screen | `decisions_answer_together` | `plumbline decisions answer-together` |
 | Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |
 | End a standing answer | chat | `decisions_end_standing` | `plumbline decisions end-standing` |
 | Decision | chat | `decisions_get` | `plumbline decisions get` |
@@ -627,6 +628,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Freeze merging | queue | `queue_freeze` | `plumbline queue freeze` |
 | Merge queue | queue | `queue_get` | `plumbline queue get` |
 | Queue history | queue | `queue_history` | `plumbline queue history` |
+| Let agents pause again | queue | `queue_let_agents_pause` | `plumbline queue let-agents-pause` |
 | Accept lost tests | queue | `queue_let_cases_go` | `plumbline queue let-cases-go` |
 | Merge queues | queue | `queue_list` | `plumbline queue list` |
 | Queue measures | queue | `queue_measures` | `plumbline queue measures` |

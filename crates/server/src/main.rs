@@ -284,7 +284,7 @@ fn serve(s: Serve) -> Result<(), String> {
     let (health, stop) = (Health::default(), Stop::default());
     let engine = Arc::new(engine.with(health.clone()));
     let is_new = auth::is_new(&engine).map_err(|e| format!("Cannot read the database: {e:?}"))?;
-    let host = Host::new(Arc::clone(&engine), copies.as_ref());
+    let host = Host::new(Arc::clone(&engine), copies.as_ref()).map(|h| h.with_clock(now));
     let host = Arc::new(host.map_err(|e| format!("Cannot use {copies} for working copies: {e}"))?);
     let local = url.starts_with("http://");
     let mirrors = Mirrors::new(Arc::clone(&engine), Arc::clone(&host), ToGit::new(reach_inside(), local))?;

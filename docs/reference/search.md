@@ -104,7 +104,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {subject, title, extract, place, open, at, near} | Best first: those with every word in the title, then the latest. Before them comes what is connected to `about`. |
+| `items` | list of {subject, title, extract, place, open, stands, at, near} | Best first: those with every word in the title, then the latest. Before them comes what is connected to `about`. |
 | `next` | text | Optional. Pass as `after` to go on. Absent when nothing else fits. |
 
 ```sh

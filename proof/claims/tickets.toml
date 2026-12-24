@@ -942,3 +942,39 @@ covers = "code"
 file = "web/e2e/work-evidence.spec.ts"
 check = "a team adds fields of its own, and its tickets have them from then on"
 limits = "A choice, a number, a yes or no and a member. Text and dates use the same parts and are not in the script."
+
+[[claim]]
+supports = ["PLAN-7", "PLAN-8"]
+claim = "A goal is called stuck only when work is left, nobody works on it, nobody was asked for anything, and nothing moved for a day. It waits for a person only when one was asked."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/plan.rs"
+check = "a_goal_is_stuck_only_when_nothing_and_nobody_moves_it"
+limits = "The rule, for all counts and times. That the counts are right is tested by the claim below."
+
+[[claim]]
+supports = ["PLAN-7", "PLAN-8"]
+claim = "What someone typed about a goal is doubted only where the record says otherwise, and always when it is marked as over while work is left."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/plan.rs"
+check = "what_was_typed_is_doubted_only_where_the_record_says_otherwise"
+limits = "The rule, for everything that can be typed. Words in an update are not read, only the health that was chosen."
+
+[[claim]]
+supports = ["PLAN-7", "PLAN-8"]
+claim = "A project, its line in the list and its larger goal say the same about whether it moves, waits for a person or is stuck, and who works on it, and say so when what was typed disagrees."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "a_goal_says_whether_it_moves_waits_for_a_person_or_is_stuck"
+limits = "One goal with one project and two tickets. A review counts as waiting for a person, also when an agent was asked for it. A question that does not name its ticket is not seen."
+
+[[claim]]
+supports = ["PLAN-7"]
+claim = "On a project's page and that of its larger goal, a person sees that it has not begun, moves, waits for a person and for what, who works on it, and that a mark someone set disagrees."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-plans.spec.ts"
+check = "a goal says by itself that it moves, waits for a person, or is not what was said about it"
+limits = "One goal in one browser. A stuck goal is not in it, because that takes a day."

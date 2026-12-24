@@ -48,6 +48,18 @@ The question is answered at once, says whose standing answer it was, and nobody 
 
 It covers only everyday work that can be put right afterwards, never an approval, and it ends when you could no longer answer such questions yourself. Agents can propose one with `rules propose`. After you say yes three times in a row, Plumbline offers one.
 
+## Answer several at once
+
+If several ask the same, with the same options, in the same place, and about the same kind of thing, [Now](home.md) shows them as one question, with everyone who asks and what each will do. `same` in `home show` lists them. One answer settles all that you name:
+
+```sh
+ONE=$(plumbline decisions ask ticket:$TICKET "May I order paint?" '[{"label": "Yes"}, {"label": "No"}]' --only id)
+TWO=$(plumbline decisions ask ticket:$TICKET "May I order paint?" '[{"label": "Yes"}, {"label": "No"}]' --only id)
+plumbline decisions answer-together --option 0 --decisions $ONE --decisions $TWO
+```
+
+Leave one out to answer it separately. A question that approves something, or that needs a person to confirm who they are, is never put together with others.
+
 ## In a workflow
 
 A step with `ask` puts its question in the discussion of the run and waits. The next steps can use the answer.

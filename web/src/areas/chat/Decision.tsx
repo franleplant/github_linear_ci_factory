@@ -41,7 +41,7 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
   const name = useNames();
   const open = d.state === "open";
   return (
-    <div role="group" className="decision" data-state={d.state} aria-label={t("Decision")}>
+    <div role="group" className="decision" data-decision={d.id} data-state={d.state} aria-label={t("Decision")}>
       <header>
         <DecisionState decision={d} />
         {open && d.deadline && <span className="muted small">{rich("Ends {time}", { time: <Time key="t" at={d.deadline} /> })}</span>}
