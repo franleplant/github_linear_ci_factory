@@ -12,6 +12,12 @@ plumbline decisions get $ASKED
 
 Say what each option means for whoever is asked, because they may read nothing else. The question appears in that conversation, and reaches those named in `--ask`. With nobody named, anyone who can write there may answer.
 
+Look for the answer before you ask, and say where you looked in `--looked-up`. Whoever is asked sees that, and also what a person answered earlier to nearly the same question, if you could have read it.
+
+```sh
+plumbline decisions ask ticket:$TICKET "Which color for the signs?" '[{"label": "Blue"}, {"label": "Green"}]' --looked-up '["ticket:'$TICKET' does not name one.", "No document mentions signs."]'
+```
+
 Give a `--deadline` when the work cannot wait. With `--on-silence` you say what happens if nobody answers: `"wait"`, `"stop"`, or `{"take": 0}` for an option that is safe to take. No answer never counts as an approval.
 
 ## Answer

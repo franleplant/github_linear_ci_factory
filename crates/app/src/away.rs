@@ -2,6 +2,7 @@
 
 use ::chat::model::{Decision, Outcome};
 use ::chat::text::excerpt;
+use ::find::wish::End;
 use ::inbox::away::{All, Away, AwayLine, AwaySpent, GoalMoved, Reader};
 use ::pulls::Pull;
 use ::pulls::model::{Review, Verdict};
@@ -16,6 +17,10 @@ use workflows::usage;
 const LOOK: usize = 1000;
 const TITLE: usize = 120;
 const DAY: u64 = 24 * 60 * 60_000;
+/// A change of this many lines or files is a large one.
+const LARGE: (u64, usize) = (1000, 50);
+/// How many changes are measured, because each is read from the repository.
+const MEASURED: usize = 50;
 
 pub fn away() -> Away {
     Away { decided, goals, alone, flags, spent }
@@ -99,8 +104,31 @@ fn is_person(v: &View, member: &str) -> Result<bool, Fault> {
     Ok(v.get::<Member>(&member.to_owned())?.is_some_and(|m| !m.is_agent()))
 }
 
+/// Why a change that merged by itself deserves a look, the most important first. With what is said
+/// about it.
+fn worth_a_look(v: &View, p: &Pull, measure: bool) -> Result<(u8, &'static str), Fault> {
+    let wish = ::find::wish::of(v, &p.subject())?;
+    if wish.is_some_and(|w| w.end == End::Agent && !w.cut) {
+        return Ok((0, "Nobody asked for this, and it merged with no person involved."));
+    }
+    if ::evidence::position::of(v, &p.subject())?.is_some_and(|e| e.claims + e.claims_not_shown == 0) {
+        return Ok((1, "It claims nothing about what it does, and merged with no person involved."));
+    }
+    if let (true, Some(l)) = (measure, &p.landed) {
+        let s = ::pulls::change::repo(v, &p.repo)?.reader(v)?;
+        let all = ::code::ops::browse::changes(&s, Some(l.before), l.commit)?;
+        let lines = |f: &::code::ops::browse::FileChange| {
+            u64::from(f.lines_added.unwrap_or(0)) + u64::from(f.lines_removed.unwrap_or(0))
+        };
+        if all.total >= LARGE.1 || all.files.iter().map(lines).sum::<u64>() >= LARGE.0 {
+            return Ok((2, "It is a large change, and merged with no person involved."));
+        }
+    }
+    Ok((3, "It merged with no person involved."))
+}
+
 /// Changes where no person wrote, approved, asked for or did the merge, and deployments that no person
-/// asked for or approved.
+/// asked for or approved. Those that deserve a look come first, or else they get lost among the rest.
 fn alone(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
     let pulls = v.by::<Pull>("merged", &(), None, LOOK)?;
     let mut at_least = pulls.next.is_some();
@@ -121,14 +149,16 @@ fn alone(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
         if approved || !(r.is_theirs(&p.author.member) || r.follows(v, &p.subject(), &p.scope())?) {
             continue;
         }
-        lines.push(AwayLine {
+        let (rank, what) = worth_a_look(v, &p, lines.len() < MEASURED)?;
+        let line = AwayLine {
             about: p.subject(),
-            what: "It merged with no person involved.".into(),
+            what: what.into(),
             answer: None,
             by: Some(p.author.clone()),
             at: landed.at,
             title: p.title,
-        });
+        };
+        lines.push((rank, line));
     }
     for t in v.list::<Target>(&(), None, usize::MAX)?.items {
         for d in v.by::<Deployment>("target", &(&t.place.0, &t.name), None, 100)?.items {
@@ -142,18 +172,19 @@ fn alone(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
             if person || !(v.level(&t.place)? >= Level::Manage || r.follows(v, &about, &t.place)?) {
                 continue;
             }
-            lines.push(AwayLine {
+            let line = AwayLine {
                 about,
                 title: format!("{} to {}", d.name, d.target),
                 what: "It was deployed with no person involved.".into(),
                 answer: None,
                 by: Some(d.asked_by).filter(|a| !a.member.is_empty()),
                 at,
-            });
+            };
+            lines.push((3, line));
         }
     }
-    lines.sort_by(|a, b| (b.at, &a.about).cmp(&(a.at, &b.about)));
-    Ok(All { lines, at_least })
+    lines.sort_by(|(r, a), (q, b)| (r, b.at, &a.about).cmp(&(q, a.at, &b.about)));
+    Ok(All { lines: lines.into_iter().map(|l| l.1).collect(), at_least })
 }
 
 fn flags(v: &View, _: &Reader, since: u64) -> Result<All, Fault> {

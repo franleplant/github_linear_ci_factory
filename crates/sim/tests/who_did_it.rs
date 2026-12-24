@@ -41,7 +41,7 @@ fn bare(all: &Value, v: &Value, within: &str, seen: &mut BTreeSet<String>, found
 }
 
 /// Fields that are called alike and do not say who did something, or for which no program can stand in.
-const MEANS_SOMETHING_ELSE: [(&str, &str); 30] = [
+const MEANS_SOMETHING_ELSE: &[(&str, &str)] = &[
     ("ActivityChange.asked_by", "The person an agent works for. Who did it, and through what, is beside it."),
     ("Actor.asked_by", "As above."),
     ("Actor.approved_by", "The person who approved it in Plumbline, in person."),
@@ -70,7 +70,6 @@ const MEANS_SOMETHING_ELSE: [(&str, &str); 30] = [
     ("RuleStep.agreed_by", "As above."),
     ("ImportAccepted.by", "As above."),
     ("LastLook.by", "Only a person can, on screen."),
-    ("PausedHold.by", "The pause, not a member."),
     ("FoundItem.by", "What the other service calls them."),
 ];
 
@@ -86,7 +85,7 @@ fn every_answer_that_says_who_did_something_can_say_through_which_program() {
             found.entry(f).or_default().push(op.name);
         }
     }
-    for (field, _) in MEANS_SOMETHING_ELSE {
+    for &(field, _) in MEANS_SOMETHING_ELSE {
         assert!(found.remove(field).is_some(), "{field} is not a bare name any more, so take it off the list");
     }
     assert!(found.is_empty(), "These give only a member. Keep a `kernel::Author` instead: {found:#?}");

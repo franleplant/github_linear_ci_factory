@@ -81,7 +81,7 @@ function NeedRow(p: { need: Need; here: boolean; twin: boolean; onAgain: () => v
 /** The options of a decision, each with what happens then. An answer is final, so one is chosen first and then given. */
 function Options(p: { need: Need }) {
   const { actions } = p.need;
-  const [at, setAt] = useState(() => Math.max(0, actions.findIndex((a) => a.recommended)));
+  const [at, setAt] = useState(() => Math.max(0, actions.findIndex((a) => a.before), actions.some((a) => a.before) ? 0 : actions.findIndex((a) => a.recommended)));
   const [apart, setApart] = useState<string[]>([]);
   const same = p.need.same ?? [];
   const box = useRef<HTMLDivElement>(null);
@@ -167,6 +167,14 @@ function Option(p: { action: NeedAction; n: number; chosen: boolean; onChoose: (
       <p id={id} className="muted">
         {action.recommended && <>{t("Recommended")}. </>}
         <bdi>{action.then}</bdi>
+        {action.before && (
+          <>
+            {" "}
+            {action.before.place
+              ? rich("You answered this for {place}, {time}.", { place: <bdi key="p">{action.before.place}</bdi>, time: <Time key="t" at={action.before.at} /> })
+              : rich("You answered this before, {time}.", { time: <Time key="t" at={action.before.at} /> })}
+          </>
+        )}
       </p>
     </li>
   );
