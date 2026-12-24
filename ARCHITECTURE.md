@@ -106,6 +106,8 @@ An operation may use the file store directly, through `view.service::<Files>()`,
 
 ## Pages that stay current
 
+All changes of an organization are made one after the other, so a slow command holds up everyone, and none may go through all teams, places, or tickets one by one. Whoever comes first does the work of those who wait, many in one commit. Reading never waits for this: it looks at the last finished state, and the server keeps some of its workers for it (`CHANGES` in `crates/server/src/http.rs`). What nobody waits for, and may be lost when a server stops, goes through `Engine::leave`.
+
 A page never asks whether something changed. While the server works out an answer, the kernel notes which keys it read and which stretches it looked through (`kernel::watch`). After a commit, a server knows which keys were written, so it knows which answers of its open pages can have changed. It works those out again, once for all pages of the same person that ask the same, and sends each page only the answers that are different.
 
 What the server does by itself, such as ringing timers and running workers, uses the same notes (`Engine::watching`). A part that found nothing to do looks again only when something it read was written, or after a second, because time and outside services are not in the notes.

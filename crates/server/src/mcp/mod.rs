@@ -337,6 +337,12 @@ fn lift(v: &mut Value, keep: bool, found: &mut Vec<Value>) {
     }
 }
 
+/// Whether a message calls a tool that changes something.
+pub fn changes(r: &Registry, message: &Value) -> bool {
+    let tool = message["params"]["name"].as_str().filter(|_| message["method"] == "tools/call");
+    tool.and_then(|name| op_name(r, name)).is_some_and(|op| !r.ops[op].is_query())
+}
+
 fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Value, Fault> {
     let mut input = params["arguments"].clone();
     let how = input.as_object_mut().and_then(|o| o.remove("_request")).unwrap_or_default();

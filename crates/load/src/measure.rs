@@ -367,7 +367,7 @@ pub fn measure(p: &Plan) {
         println!("{} pages open after {:.0} s", open.load(Ordering::Relaxed), begun.elapsed().as_secs_f64());
         let start = Instant::now();
         let each = Duration::from_secs(1) / u32::try_from(p.rate.max(1)).unwrap();
-        for w in 0..if p.rate == 0 { 0 } else { 200 } {
+        for w in 0..if p.rate == 0 { 0 } else { 1000 } {
             let mut c = caller(w, String::new());
             let (world, over, next, times) = (&world, &over, &next, &times);
             small()

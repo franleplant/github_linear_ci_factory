@@ -348,6 +348,20 @@ pub(crate) async fn work<T: Send + 'static>(f: impl FnOnce() -> Result<T, Fault>
     tokio::task::spawn_blocking(f).await.unwrap_or_else(|e| Err(Fault::Broken(e.to_string())))
 }
 
+/// How many commands wait for their turn on a thread. All commands of an organization are carried out
+/// one after the other, so hundreds can wait at once. There are 512 threads for blocking work, and
+/// the rest is for everything else, so that reading never waits for changes (QUAL-1).
+static CHANGES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(384);
+
+/// The same as [`work`] for a command, if `changes`. The others wait without a thread, in order.
+async fn work_if<T: Send + 'static>(
+    changes: bool,
+    f: impl FnOnce() -> Result<T, Fault> + Send + 'static,
+) -> Result<T, Fault> {
+    let _turn = if changes { CHANGES.acquire().await.ok() } else { None };
+    work(f).await
+}
+
 pub(crate) fn text<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
     h.get(name).and_then(|v| v.to_str().ok())
 }
@@ -411,7 +425,8 @@ async fn run(
     let now = s.now();
     let page = text(&h, "page").filter(|_| !request.preview).map(|p| (p.to_owned(), request.actor.clone()));
     let (engine, realm) = (Arc::clone(&s.engine), org.clone());
-    match work(move || engine.run(&realm, request, now)).await {
+    let changes = s.registry().ops.get(request.op.as_str()).is_some_and(|o| !o.is_query());
+    match work_if(changes, move || engine.run(&realm, request, now)).await {
         Ok(r) => {
             let mut said = json!({ "seq": r.seq, "output": r.output, "events": r.events, "repeated": r.repeated });
             if page.is_some_and(|(page, who)| s.pages.acted(&org, &who, &page, r.seq)) {
@@ -460,7 +475,7 @@ async fn hook(
         expect: None,
         preview: false,
     };
-    match work(move || s.run(&org, request, s.now())).await {
+    match work_if(true, move || s.run(&org, request, s.now())).await {
         Ok(r) => (StatusCode::ACCEPTED, Json(r.output)).into_response(),
         Err(f) => fault(f),
     }
@@ -482,7 +497,7 @@ async fn outside(
         expect: None,
         preview: false,
     };
-    match work(move || s.run(&org, request, s.now())).await {
+    match work_if(true, move || s.run(&org, request, s.now())).await {
         // Slack only accepts an address that says back what it was asked.
         Ok(r) => Json(r.output).into_response(),
         Err(f) => fault(f),
@@ -528,7 +543,7 @@ async fn model_context(
         return follow::listen(s, org, bearer, address, message).await;
     }
     let (now, newer) = (s.now(), mcp::is_newer(&message));
-    let answer = work(move || {
+    let answer = work_if(mcp::changes(s.registry(), &message), move || {
         let caller = mcp::Caller { engine: &s, realm: &org, actor, areas, address: &address, now };
         Ok(mcp::answer(&caller, &message))
     });
