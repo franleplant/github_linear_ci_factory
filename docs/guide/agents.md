@@ -97,6 +97,8 @@ plumbline agents add-ready-made goal-to-tickets --team team:core
 
 If the answer lists places under `waits for`, someone who manages those has to give the agents access first.
 
+[All agents](fleet.md) shows how to see every agent at once, wherever it runs, and how to retire one.
+
 ## See what they do
 
 `flow` shows the work in every place you can see, from what waits to what is done. `quality` shows what became of an agent's changes: how many were merged, taken back or abandoned, and what each merged one cost.
