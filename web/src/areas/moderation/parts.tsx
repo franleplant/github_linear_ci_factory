@@ -1,6 +1,6 @@
 // What people do about content that should not be there: report it, hide it, lock what follows it,
 // and block whoever wrote it (ADM-13).
-import { EyeOff, Flag, Lock } from "lucide-react";
+import { Ban, EyeOff, Flag, Lock } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useRead } from "../../api/client";
 import type { Hidden, HiddenAs } from "../../api/ops.gen";
@@ -113,13 +113,15 @@ export function HiddenNote(p: { hidden: Hidden }) {
   );
 }
 
-/** What can be done about a ticket or a pull request, on its page. */
-export function Order(p: { on: string; by: string; mine: boolean; hidden: Hidden | null | undefined }) {
+type Over = { on: string; by: string; mine: boolean; hidden: Hidden | null | undefined };
+
+/** What holds for a ticket or a pull request by order of those who manage its place, if anything does. */
+export function Order(p: Over) {
   const now = useRead("moderation.get", { on: p.on }).data;
-  if (!now) return null;
+  if (!now || !(p.hidden || now.locked || now.limited)) return null;
   const { yours, locked, limited } = now;
   return (
-    <Side title={yours ? t("Moderation") : t("Report")}>
+    <Side title={t("Moderation")}>
       <div className="stacked">
         {p.hidden && <HiddenNote hidden={p.hidden} />}
         {locked && (
@@ -132,32 +134,43 @@ export function Order(p: { on: string; by: string; mine: boolean; hidden: Hidden
             {limited.only_members ? t("Only members take part here until") : t("Only those who are invited take part here until")} <Time at={limited.until} />
           </p>
         )}
-        {!yours && !p.mine && (
-          <FormButton op="moderation.report" icon={<Flag aria-hidden="true" />} label={t("Report")} input={(f) => ({ on: p.on, why: why(f), text: String(f.get("text") ?? "") })} onDone={() => toast({ text: t("Those who manage this place look at it.") })}>
-            <ReportFields />
-          </FormButton>
-        )}
-        {yours && !locked && (
-          <FormButton op="moderation.lock" input={(f) => ({ on: p.on, reason: String(f.get("reason")) })}>
-            <TextField name="reason" label={t("Why")} hint={t("Only those who manage this place read it.")} rows={2} required maxLength={2000} />
-          </FormButton>
-        )}
-        {yours && locked && <Act op="moderation.unlock" input={{ on: p.on }} />}
-        {yours && !p.hidden && (
-          <FormButton op="moderation.hide" label={t("Hide what it says")} input={(f) => ({ on: p.on, why: why(f) })}>
-            <SelectField name="why" label={t("What it is")} options={reasons} />
-          </FormButton>
-        )}
-        {yours && p.hidden && <Act op="moderation.show" input={{ on: p.on }} />}
-        {yours && p.by && !p.mine && (
-          <FormButton op="moderation.block" label={t("Block whoever opened it")} input={(f) => blocking(f, null, p.by)} onDone={() => toast({ text: t("Blocked") })}>
-            <p>
-              <Who id={p.by} />
-            </p>
-            <BlockFields />
-          </FormButton>
-        )}
       </div>
     </Side>
+  );
+}
+
+/** What can be done about it, for the list of rare actions on its page. */
+export function Moderate(p: Over) {
+  const now = useRead("moderation.get", { on: p.on }).data;
+  if (!now) return null;
+  const { yours, locked } = now;
+  return (
+    <>
+      {!yours && !p.mine && (
+        <FormButton op="moderation.report" icon={<Flag aria-hidden="true" />} label={t("Report")} input={(f) => ({ on: p.on, why: why(f), text: String(f.get("text") ?? "") })} onDone={() => toast({ text: t("Those who manage this place look at it.") })}>
+          <ReportFields />
+        </FormButton>
+      )}
+      {yours && !locked && (
+        <FormButton op="moderation.lock" icon={<Lock aria-hidden="true" />} input={(f) => ({ on: p.on, reason: String(f.get("reason")) })}>
+          <TextField name="reason" label={t("Why")} hint={t("Only those who manage this place read it.")} rows={2} required maxLength={2000} />
+        </FormButton>
+      )}
+      {yours && locked && <Act op="moderation.unlock" input={{ on: p.on }} />}
+      {yours && !p.hidden && (
+        <FormButton op="moderation.hide" icon={<EyeOff aria-hidden="true" />} label={t("Hide what it says")} input={(f) => ({ on: p.on, why: why(f) })}>
+          <SelectField name="why" label={t("What it is")} options={reasons} />
+        </FormButton>
+      )}
+      {yours && p.hidden && <Act op="moderation.show" input={{ on: p.on }} />}
+      {yours && p.by && !p.mine && (
+        <FormButton op="moderation.block" icon={<Ban aria-hidden="true" />} label={t("Block whoever opened it")} input={(f) => blocking(f, null, p.by)} onDone={() => toast({ text: t("Blocked") })}>
+          <p>
+            <Who id={p.by} />
+          </p>
+          <BlockFields />
+        </FormButton>
+      )}
+    </>
   );
 }

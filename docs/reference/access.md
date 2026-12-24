@@ -633,6 +633,7 @@ It answers:
 
 ```sh
 plumbline access members
+MEMBER=$(plumbline access members --only items.0.id)
 ```
 
 ## Organization

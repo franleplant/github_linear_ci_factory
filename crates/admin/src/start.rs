@@ -32,6 +32,10 @@ pub struct Sample {
     pub step: usize,
     /// What was made, by what it is in the sample: `repo`, `pull`, `ticket`, `channel` and so on.
     pub made: BTreeMap<String, String>,
+    /// Whoever asked for it did so signed in, and not through a program. Then the repository accepts
+    /// what the sample's agent reports, which only a person can decide.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_person: bool,
 }
 impl Record for Sample {
     const TABLE: &'static str = "sample_project";
@@ -109,7 +113,7 @@ impl Command for Make {
                 State::Removed => made = s.made,
                 // What was made stays, and it goes on from there.
                 State::Failed { .. } => {
-                    let s = Sample { state: State::Making, ..s };
+                    let s = Sample { state: State::Making, in_person: s.in_person && tx.actor().in_person, ..s };
                     tx.put(&s)?;
                     tx.emit(&Scope::org(), "sample", &Changed { ready: false })?;
                     return Ok(s);
@@ -117,7 +121,8 @@ impl Command for Make {
                 _ => return Err(Fault::conflict("There is a sample project already.")),
             }
         }
-        let s = Sample { state: State::Making, by: tx.actor().author(), at: tx.now(), step: 0, made };
+        let (by, in_person) = (tx.actor().author(), tx.actor().in_person);
+        let s = Sample { state: State::Making, by, at: tx.now(), step: 0, made, in_person };
         tx.put(&s)?;
         tx.emit(&Scope::org(), "sample", &Changed { ready: false })?;
         Ok(s)

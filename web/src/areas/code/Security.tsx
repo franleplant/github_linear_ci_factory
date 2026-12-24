@@ -7,6 +7,7 @@ import { By, FormButton, Loaded, Notice, Row, Rows, StatusMark, TextField, Time 
 import { RepoPage, short } from "./parts";
 import { Reports } from "./Reports";
 import { Vulnerabilities } from "./Vulnerabilities";
+import { Advisories } from "./Advisories";
 import * as links from "./links";
 
 type Found = Ops["code.secrets"]["output"]["items"][number];
@@ -48,6 +49,7 @@ export function Security(p: { repo: RepoView }) {
     <RepoPage repo={repo} at="security">
       <div className="rules">
         <Reports repo={repo} />
+        <Advisories repo={repo} />
         <Vulnerabilities repo={repo} writes={writes} />
         <section>
           <header>
