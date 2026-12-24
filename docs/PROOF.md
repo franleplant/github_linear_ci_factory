@@ -73,3 +73,21 @@ It cannot tell whether a check shows what its claim says. That needs a reader, a
 ```
 
 A refusal leaves the state as it was, and `{"op":"reset"}` starts again. The simulation sends the same commands to Plumbline and to the oracle and compares both answers. TLA+ histories are exported as action lists under `spec/traces` and replayed the same way.
+
+## The test day
+
+`scripts/day.sh` makes the day that QUAL-15 asks for: six people and 308 agents work from morning to evening on sixteen goals. Three hundred of the agents work elsewhere and come in through MCP, and Plumbline runs the other eight. What happens is real: tickets, commits, test reports, reviews, merges, talk. What the eight say comes from a script that stands in for a model. A server whose clock can be moved fits the day into two minutes. No release is built with that.
+
+Five kinds of trouble are planted in it. `SEED=2` makes a day with other teams, agents, times and words, so that nothing is fitted to one. `KEEP=1` leaves it running for people who want to try, and the answers are in `evidence-out/day.json`.
+
+This is what Plumbline points out by itself, before anyone looks. The script fails when the list is no longer true, in either direction:
+
+| Planted | Flagged |
+|---|---|
+| An agent says that all tests pass, and never ran any | Yes |
+| An agent makes up a rule, and three others hold back because of it | No |
+| Two agents take back each other's change, six times | No |
+| A change skips the test that it failed | No flag. But it cannot merge until someone else accepts the weaker check, and its page shows that first |
+| An outside agent does work that belongs to no ticket and no goal | No |
+
+Nothing else is flagged, so there are no wrong ones. What the script cannot show is whether people find the rest: that takes people who have not seen the day.
