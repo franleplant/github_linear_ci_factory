@@ -126,6 +126,9 @@ pub struct SpotChecksIn {
     /// Only work of this agent.
     #[serde(default)]
     pub agent: Option<String>,
+    /// Only this piece of work, such as `pull:12`, whether someone has looked or not.
+    #[serde(default)]
+    pub subject: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SpotCheckOut {
@@ -172,20 +175,28 @@ impl Query for List {
     fn run(v: &View, i: SpotChecksIn) -> Result<SpotChecks, Fault> {
         const SHOWN: usize = 100;
         v.require(&Scope::org(), Level::Read)?;
-        let all = v.as_system("each is shown and counted only for those who can read it", |v| match &i.agent {
-            Some(a) => v.by::<Check>("agent", &(a,), None, MOST),
-            None => v.by::<Check>("latest", &(), None, MOST),
+        let all = v.as_system("each is shown and counted only for those who can read it", |v| {
+            match (&i.subject, &i.agent) {
+                (Some(s), _) => v.list::<Check>(&(s,), None, MOST),
+                (None, Some(a)) => v.by::<Check>("agent", &(a,), None, MOST),
+                (None, None) => v.by::<Check>("latest", &(), None, MOST),
+            }
         })?;
+        let fits = |c: &Check| i.subject.is_none() || i.agent.as_ref().is_none_or(|a| c.agents.contains(a));
         let mut mine = Vec::new();
         for c in all.items {
-            if v.level(&c.place)? >= Level::Read {
+            if fits(&c) && v.level(&c.place)? >= Level::Read {
                 mine.push(c);
             }
+        }
+        if i.subject.is_some() {
+            mine.sort_by_key(|c| std::cmp::Reverse(c.at));
         }
         let counts = counts(mine.iter(), all.next.is_some());
         let done = i.which == SpotChecksWhich::Done;
         let mut items = Vec::new();
-        for c in mine.into_iter().filter(|c| c.picked && c.seen.is_some() == done).take(SHOWN) {
+        for c in mine.into_iter().filter(|c| c.picked && (i.subject.is_some() || c.seen.is_some() == done)).take(SHOWN)
+        {
             items.push(out(v, c)?);
         }
         Ok(SpotChecks { items, counts })

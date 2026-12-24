@@ -5,7 +5,7 @@ import { useRead, useStart } from "../../api/client";
 import type { Model, Ops } from "../../api/ops.gen";
 import { fromServer, list, number, t } from "../../text";
 import { Act, By, FormButton, Loaded, Notice, Section, SelectField, StatusMark, TextField, Time, toast } from "../../ui";
-import { AreaPage } from "./Agents";
+import { AreaPage } from "./AreaPage";
 import { dollars } from "./parts";
 
 type Provider = Ops["providers.list"]["output"]["items"][number];
