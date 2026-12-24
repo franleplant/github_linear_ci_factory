@@ -3,6 +3,7 @@
 import { type Query, type QueryClient, type QueryKey, type UseQueryResult, hashKey, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { fromServer, t } from "../text";
+import { whileNeeded } from "./aside";
 import { asMcp as mcp } from "./command";
 import { type OpName, type Ops, ops } from "./ops.gen";
 
@@ -550,7 +551,9 @@ export function useLive(): boolean {
       heard = 0;
     };
     following = client;
+    let wanted = false;
     const connect = () => {
+      if (!wanted) return;
       source?.close();
       const name = crypto.randomUUID();
       // What is asked from here on can already belong to it.
@@ -581,8 +584,21 @@ export function useLive(): boolean {
     let again: ReturnType<typeof setTimeout> | undefined;
     // A connection that went silent is only noticed late, so believe the device.
     const lost = () => setLive(false);
-    connect();
     reconnect = connect;
+    const leave = whileNeeded(
+      `connected unseen ${org()}`,
+      () => {
+        wanted = true;
+        connect();
+      },
+      () => {
+        wanted = false;
+        clearTimeout(again);
+        source?.close();
+        page = undefined;
+        forget();
+      },
+    );
     addEventListener("online", connect);
     addEventListener("offline", lost);
     return () => {
@@ -591,7 +607,7 @@ export function useLive(): boolean {
       removeEventListener("online", connect);
       removeEventListener("offline", lost);
       reconnect = () => undefined;
-      source?.close();
+      leave();
     };
   }, [client]);
   return live;

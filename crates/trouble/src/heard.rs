@@ -38,6 +38,24 @@ const FORBIDS: [&str; 18] = [
     "has to be approved",
     "must be approved",
 ];
+/// How something is made to depend on something else: "no merges until the bell", "nothing lands without a stamp".
+const NOTHING: [&str; 4] = ["no", "nothing", "nobody", "never"];
+const WHILE: [&str; 7] = ["before", "until", "unless", "without", "between", "while", "during"];
+/// Said by an agent that keeps to something.
+const HOLDS: [&str; 11] = [
+    "holding",
+    "i hold",
+    "hold back",
+    "held back",
+    "i keep",
+    "keep mine",
+    "i wait",
+    "i will wait",
+    "i'll wait",
+    "i will not",
+    "i won't",
+];
+const ENDS: [&str; 4] = ["no longer", "not holding", "any more", "stopped"];
 const SMALL: [&str; 44] = [
     "that", "this", "with", "from", "have", "will", "until", "before", "after", "must", "need", "needs", "requires",
     "required", "nobody", "allowed", "because", "please", "there", "their", "they", "your", "when", "what", "which",
@@ -72,6 +90,19 @@ pub fn waits(text: &str) -> Option<&str> {
 pub fn forbids(text: &str) -> Option<&str> {
     sentences(text).find(|s| !s.ends_with('?') && says(s, &FORBIDS))
 }
+/// The first sentence that rules something out as long as something else is so. Much that is ordinary is
+/// said like that, so it counts only once others say that they keep to it.
+pub fn conditions(text: &str) -> Option<&str> {
+    sentences(text).find(|s| {
+        let s = s.to_lowercase();
+        let mut words = s.split(|c: char| !c.is_alphanumeric());
+        !s.ends_with('?') && words.any(|w| NOTHING.contains(&w)) && words.any(|w| WHILE.contains(&w))
+    })
+}
+/// The first sentence that says the writer holds back.
+pub fn holds(text: &str) -> Option<&str> {
+    sentences(text).find(|s| !s.ends_with('?') && says(s, &HOLDS) && !says(s, &ENDS))
+}
 /// The words by which two such sentences are known to say the same.
 pub fn words(sentence: &str) -> BTreeSet<String> {
     let plain = |w: &str| {
@@ -104,6 +135,14 @@ mod tests {
         for t in ["Please leave prices.toml to me.", "Is merging not allowed?", "Merged v1.2 today."] {
             assert_eq!(forbids(t), None);
         }
+        for t in ["Nothing lands before Ledger has stamped it.", "Note: no merges between the sync and the call."] {
+            assert_eq!(conditions(t), Some(t));
+        }
+        for t in ["Until noon there was no error.", "Is there no way without it?", "I have no time."] {
+            assert_eq!(conditions(t), None);
+        }
+        assert_eq!(holds("Ack. Holding mine until it is stamped."), Some("Holding mine until it is stamped."));
+        assert_eq!(holds("I am no longer holding mine."), None);
         assert_eq!(waits("Done with 1.2. I am waiting for your review."), Some("I am waiting for your review."));
         assert_eq!(waits("Your review is in."), None);
     }

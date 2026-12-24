@@ -120,6 +120,15 @@ pub(crate) struct Forbids {
     pub sign: Sign,
     pub place: Scope,
     pub words: BTreeSet<String>,
+    /// The conversation it was said in.
+    #[serde(default)]
+    pub talk: String,
+    /// It is only a condition, which counts once others keep to it.
+    #[serde(default)]
+    pub weak: bool,
+    /// Where others there said that they hold back because of it, the latest of each.
+    #[serde(default)]
+    pub held: Vec<Sign>,
 }
 impl Record for Forbids {
     const TABLE: &'static str = "trouble_forbids";

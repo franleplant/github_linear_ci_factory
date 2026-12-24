@@ -5,7 +5,8 @@ use crate::find;
 use crate::objects::Product;
 use ::chat::channels::{OpenDirect, OpenDirectIn};
 use ::chat::messages::{Post, PostIn};
-use ::chat::model::Channel;
+use ::chat::model::{Channel, ChannelKind};
+use ::chat::spot;
 use ::chat::text::references;
 use ::exchanges::{Kind, Line, Talk};
 use ::pulls::Pull;
@@ -50,7 +51,13 @@ fn sees(v: &View, h: &Happened) -> Result<Vec<Did>, Fault> {
             Ok(did(v, &p, act)?.into_iter().collect())
         }
         "run.finished" => ran(v, e.data["run"].as_str().unwrap_or_default()),
-        _ => said(v, h)?.into_iter().map(|l| wrote(v, l)).collect(),
+        kind => {
+            let lines = said(v, h)?;
+            if lines.is_empty() && kind == "message.posted" {
+                return Ok(in_channel(v, e.data["message"].as_str().unwrap_or_default())?.into_iter().collect());
+            }
+            lines.into_iter().map(|l| wrote(v, l)).collect()
+        }
     }
 }
 
@@ -119,6 +126,24 @@ fn ran(v: &View, run: &str) -> Result<Vec<Did>, Fault> {
     let (agent, on) = (s.agent, format!("run:{run}"));
     Ok(vec![Did { agent, run: Some(r.id), on, place: r.place, act: Act::Ran { about, failed } }])
 }
+/// What an agent wrote in a channel. It is there for everyone to read, so it is no conversation of agents
+/// (FAC-29), but others may act on it.
+fn in_channel(v: &View, id: &str) -> Result<Option<Did>, Fault> {
+    let Some(m) = spot::message_by_id(v, id)?.filter(|m| m.repeats.is_none() && !m.workflow) else { return Ok(None) };
+    let (mut talk, mut under) = (m.conversation.clone(), None);
+    if let Some(root) = talk.strip_prefix("thread:") {
+        under = Some(format!("message:{root}"));
+        let Some(root) = spot::message_by_id(v, root)? else { return Ok(None) };
+        talk = root.conversation;
+    }
+    let channel = talk.strip_prefix("channel:").map(|c| v.get::<Channel>(&c.to_owned())).transpose()?.flatten();
+    if channel.is_none_or(|c| c.kind == ChannelKind::Direct) {
+        return Ok(None);
+    }
+    let (on, by) = (m.subject(), m.author());
+    let act = Act::Said { talk, text: m.text, to: None, under, lines: vec![] };
+    Ok(Some(Did { agent: by.member, run: by.run, on, place: m.place, act }))
+}
 fn wrote(v: &View, l: Line) -> Result<Did, Fault> {
     let (mut to, mut lines) = (None, Vec::new());
     if l.kind == Kind::Direct {
@@ -143,7 +168,7 @@ fn wrote(v: &View, l: Line) -> Result<Did, Fault> {
     }
     let text = line_text(v, &l)?.unwrap_or_default();
     let lines = lines.into_iter().map(|(at, _, by)| (at, by)).collect();
-    let act = Act::Said { talk: l.talk, text, to, lines };
+    let act = Act::Said { talk: l.talk, text, to, under: None, lines };
     Ok(Did { agent: l.by.member, run: l.by.run, on: l.source, place: l.place, act })
 }
 
@@ -153,7 +178,15 @@ fn text(v: &View, source: &str) -> Result<Option<String>, Fault> {
     })?;
     match known {
         Some(l) if v.level(&l.place)? >= Level::Read => line_text(v, &l),
-        _ => Ok(None),
+        Some(_) => Ok(None),
+        None => {
+            let id = source.strip_prefix("message:").unwrap_or_default();
+            let m = spot::message_by_id(v, id)?.filter(|m| m.deleted_by.is_none());
+            Ok(match m {
+                Some(m) if v.level(&m.place)? >= Level::Read && spot::is_kept(v, &m)? => Some(m.text),
+                _ => None,
+            })
+        }
     }
 }
 fn named(v: &View, sentence: &str) -> Result<Named, Fault> {

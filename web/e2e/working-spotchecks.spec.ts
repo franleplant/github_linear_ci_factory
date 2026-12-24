@@ -49,7 +49,7 @@ test("a person who took no part looks at work of an agent that merged without an
   await expect(page.getByRole("button", { name: "Correct for good" }).first()).toBeVisible();
   await say(page, "From here Lena can tell the agent what to do from now on, or take the change back.");
   await open(page, "agents/checks");
-  await page.getByRole("button", { name: "Looked at" }).click();
+  await page.getByText("1 looked at", { exact: true }).click();
   await expect(row).toContainText("Would not have been accepted");
   await expect(page.getByText("Too few were looked at to say anything about the rest.")).toBeVisible();
   await say(page, "And the count is honest: with one look, nothing can be said about the rest.");
