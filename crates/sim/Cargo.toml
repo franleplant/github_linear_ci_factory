@@ -38,6 +38,7 @@ schemars.workspace = true
 proptest.workspace = true
 
 [dev-dependencies]
+outgoing.workspace = true
 import.workspace = true
 zip = { version = "8", default-features = false, features = ["deflate"] }
 hmac.workspace = true

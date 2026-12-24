@@ -556,3 +556,12 @@ file = "crates/server/tests/pictures.rs"
 check = "an_agent_gets_results_and_a_failing_case_as_data"
 limits = "One failing case in our own format. How each tool's failing cases are read is shown with evidence."
 completes = true
+
+[[claim]]
+supports = ["G11", "MCP-16"]
+claim = "In whatever order servers die, replies are lost and results come twice, a web request is on its way once at a time, its result counts once, it says that it arrived only if it did, and it can always still come to an end."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/every_order.rs"
+check = "a_web_request_is_sent_and_counted_in_every_order_of_events"
+limits = "One request, two servers, and each kind of trouble at most once. The network, the clock and the server's sending loop are made up, and the store is the one in memory."
