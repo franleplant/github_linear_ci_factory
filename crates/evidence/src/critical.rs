@@ -21,7 +21,7 @@ pub enum Reason {
     Money,
     DataDeletion,
     Concurrency,
-    /// It has this many branches.
+    /// It is among the most complex tenth of the functions in its repository, with this many branches.
     Complex(u32),
     /// No evidence runs its changed lines.
     NotCovered,
@@ -223,8 +223,14 @@ fn branches(l: Language, bare: &str) -> u32 {
     let marks = ["&&", "||", "=> ", " ? "].iter().map(|m| bare.matches(m).count()).sum::<usize>();
     (names + marks) as u32
 }
-/// From here on a piece counts as unusually complex.
-const COMPLEX: u32 = 14;
+/// The branches of each function in a file.
+pub fn ways(l: Language, text: &str) -> Vec<u32> {
+    let bare = source::bare(l, text);
+    let all = source::symbols(l, text).into_iter().filter(|s| s.what == What::Function);
+    all.map(|s| branches(l, &source::lines(&bare, s.from, s.to))).collect()
+}
+/// Where hardly any function has branches, a few do not make one worth reading yet.
+const SIMPLE: u32 = 4;
 
 #[derive(Clone, Debug)]
 pub struct Judged {
@@ -282,8 +288,14 @@ pub fn overlaps(a: &[(u32, u32)], b: &[(u32, u32)]) -> bool {
 }
 
 /// Every changed piece, the ones most worth reading first. `run` says whether anything is known to
-/// have run a piece's changed lines: `None` when nothing speaks of its file.
-pub fn judge(files: &[FileChange], marked: &[Marked], run: &dyn Fn(&Piece) -> Option<bool>) -> Vec<Judged> {
+/// have run a piece's changed lines: `None` when nothing speaks of its file. `tenth` is from how many
+/// branches on a function is among the most complex tenth of the repository, if that is known.
+pub fn judge(
+    files: &[FileChange],
+    marked: &[Marked],
+    tenth: Option<u32>,
+    run: &dyn Fn(&Piece) -> Option<bool>,
+) -> Vec<Judged> {
     let mut out = Vec::new();
     for f in files {
         let marked: Vec<&Marked> =
@@ -326,7 +338,8 @@ pub fn judge(files: &[FileChange], marked: &[Marked], run: &dyn Fn(&Piece) -> Op
                     }
                 }
                 let ways = branches(l, &body);
-                if ways >= COMPLEX && piece.what != Some(What::Type) {
+                let function = piece.what == Some(What::Function) && !piece.gone;
+                if function && tenth.is_some_and(|t| ways >= t.max(SIMPLE)) {
                     score += 20 + ways.min(40) / 2;
                     reasons.push(Reason::Complex(ways));
                 }

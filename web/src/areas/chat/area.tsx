@@ -1,6 +1,6 @@
 import { Hash, MessageSquare, Vote } from "lucide-react";
 import { lazy } from "react";
-import { call } from "../../api/client";
+import { call, callAll } from "../../api/client";
 import { t } from "../../text";
 import type { Area } from "../../ui";
 import { DecisionState } from "./Decision";
@@ -24,7 +24,7 @@ export const chat: Area = {
       to: (id) => `/chat/c/${id}`,
       look: async (id) => ({ title: (await call("chat.channel", { channel: id })).name }),
       find: async (text) => {
-        const { items } = await call("chat.channels", {});
+        const items = await callAll("chat.channels", {});
         const { direct } = await call("chat.overview", {});
         const all = [...items.map((c) => ({ id: c.id, title: c.name })), ...direct.map((d) => ({ id: d.channel.id, title: d.name }))];
         return all

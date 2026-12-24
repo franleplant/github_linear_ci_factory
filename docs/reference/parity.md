@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-577 views and actions. 536 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+580 views and actions. 539 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -682,7 +682,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Answer | search | `search_answer` | `plumbline search answer` |
 | Ask a question | search | `search_ask` | `plumbline search ask` |
-| Search everything | search | `search_find` | `plumbline search find` |
+| Search everything | everywhere, search | `search_find` | `plumbline search find` |
 | Your questions | everywhere, search | `search_questions` | `plumbline search questions` |
 | Suggest an action | search | `search_suggest` | `plumbline search suggest` |
 | Suggested action | search | `search_suggestion` | `plumbline search suggestion` |
@@ -795,6 +795,14 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Remove view | tickets | `views_remove` | `plumbline views remove` |
 | Save view | tickets | `views_save` | `plumbline views save` |
 | Look at tickets | plans, tickets | `views_show` | `plumbline views show` |
+
+## wish
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Work without a wish | everywhere | `wish_astray` | `plumbline wish astray` |
+| Whose wish this is | everywhere | `wish_show` | `plumbline wish show` |
+| I want this | everywhere | `wish_want` | `plumbline wish want` |
 
 ## work
 

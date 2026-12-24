@@ -1,0 +1,97 @@
+// Whose wish a piece of work serves (NAV-15): on its page the way back to a person's own words, and
+// in every list a mark on work that nobody asked for, or whose ticket or goal ended or changed.
+import { Link } from "react-router";
+import { useRead } from "../api/client";
+import type { WishStep, WishTrouble } from "../api/ops.gen";
+import { fromServer, t } from "../text";
+import { SubjectName } from "./access";
+import { Act } from "./act";
+import { Side } from "./page";
+import { StatusMark, Tag } from "./status";
+import { Reference, useKind } from "./things";
+import { By } from "./who";
+
+const KINDS = ["ticket", "pull", "run"];
+export const hasWish = (subject: string): boolean => KINDS.includes(subject.split(":")[0] ?? "");
+
+const troubles = (): Record<WishTrouble, string> => ({
+  unasked: t("Nobody asked for this"),
+  over: t("What it is for is over"),
+  changed: t("What it is for changed"),
+});
+
+/** On a list row, if someone should look at this work. */
+export function WishMark(p: { subject: string }) {
+  const { data } = useRead("wish.astray", {});
+  const found = data?.items.find((i) => i.about === p.subject);
+  return found ? <Tag tone="wait">{troubles()[found.trouble]}</Tag> : null;
+}
+
+function Step(p: { step: WishStep; here: boolean }) {
+  const { step } = p;
+  const { kind, id } = useKind(step.about ?? "");
+  const title = <bdi>{step.title}</bdi>;
+  return (
+    <li aria-current={p.here ? "true" : undefined}>
+      <span className="trace-how">
+        {step.by && <By of={{ ...step.by, run: null }} />}
+        <span>{fromServer(step.what)}</span>
+      </span>
+      {step.title && !p.here && (kind ? <Link to={kind.to(id)}>{title}</Link> : <span>{title}</span>)}
+      {step.words && step.words !== step.title && !p.here && (
+        <blockquote className="wish-words" dir="auto">
+          {step.words}
+        </blockquote>
+      )}
+    </li>
+  );
+}
+
+export function Wish(p: { subject: string }) {
+  const { data } = useRead("wish.show", { of: p.subject });
+  // What a person made themselves is their own wish, and the page says who made it.
+  if (!data || (data.steps.length < 2 && !data.trouble && data.end === "person")) return null;
+  const said: Partial<Record<typeof data.end, string>> = {
+    agent: t("As far as the record shows, nobody asked for this."),
+    gone: t("The record of who asked for this is not complete any more."),
+  };
+  return (
+    <Side title={t("Whose wish this is")}>
+      {data.trouble && (
+        <div className="wish-trouble">
+          <StatusMark mark="warn" tone="wait">
+            {troubles()[data.trouble]}
+          </StatusMark>
+          {data.because && data.because !== p.subject && <Reference subject={data.because} />}
+          <Act op="wish.want" input={{ of: p.subject }} />
+        </div>
+      )}
+      {!data.trouble && said[data.end] && <p className="muted">{said[data.end]}</p>}
+      <ol className="trace" aria-label={t("From who wanted it to this")}>
+        {data.steps.map((s, i) => (
+          <Step key={`${s.about ?? ""} ${s.what}`} step={s} here={i === data.steps.length - 1} />
+        ))}
+      </ol>
+      {data.end !== "person" && data.accountable && (
+        <p className="muted">
+          {t("Who answers for it:")} <SubjectName subject={data.accountable} />
+          {data.accountable_now && (
+            <>
+              {" "}
+              {t("Now:")} <SubjectName subject={data.accountable_now} />
+            </>
+          )}
+        </p>
+      )}
+      {data.serves.length > 0 && (
+        <ul className="wish-serves" aria-label={t("What it is for")}>
+          {data.serves.map((s) => (
+            <li key={s.about}>
+              <Reference subject={s.about} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Side>
+  );
+}

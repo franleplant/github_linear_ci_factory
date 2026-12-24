@@ -7,6 +7,7 @@ import { org } from "../api/client";
 import { t } from "../text";
 import { useCommand } from "./commands";
 import { Trace, canTrace } from "./trace";
+import { Wish, hasWish } from "./wish";
 import { Follow, canFollow } from "./follow";
 import { Waiting } from "./states";
 import { type Connection, Reference, addressOf, useAreas } from "./things";
@@ -187,6 +188,7 @@ export function ObjectPage(p: {
         {!p.wide && (
           <aside aria-label={t("Details")}>
             {p.side}
+            {hasWish(p.subject) && <Wish subject={p.subject} />}
             {canTrace(p.subject) && <Trace subject={p.subject} />}
             <Connected subject={p.subject} />
           </aside>

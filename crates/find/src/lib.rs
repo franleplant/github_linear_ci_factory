@@ -11,6 +11,7 @@ pub mod ops;
 pub mod suggest;
 pub mod think;
 pub mod trace;
+pub mod wish;
 pub mod words;
 
 pub use index::{Entry, Hit, Index, Wanted};
@@ -51,6 +52,10 @@ pub struct Indexed(pub Arc<dyn Index>);
 pub fn register(r: Registry) -> Registry {
     r.query::<ops::Find>()
         .query::<trace::Show>()
+        .query::<wish::Show>()
+        .query::<wish::FindAstray>()
+        .command::<wish::Want>()
+        .event::<wish::WantedNow>()
         .command::<ask::Ask>()
         .query::<ask::Read>()
         .query::<ask::List>()

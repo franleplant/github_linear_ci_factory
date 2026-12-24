@@ -3,7 +3,7 @@ import { RotateCcw } from "lucide-react";
 import { Fragment, useEffect, useId, useState } from "react";
 import { useAct, useRead } from "../../api/client";
 import type { NoticeRoutes, Ops, RouteShown } from "../../api/ops.gen";
-import { fullTime, t } from "../../text";
+import { fullTime, moment, t } from "../../text";
 import { Loaded, RefusalText, Section } from "../../ui";
 import { canNotify, mayNotify, useMayNotify } from "./notify";
 import { kinds, sources } from "./words";
@@ -113,7 +113,7 @@ function Daily(p: { settings: InboxSettings }) {
   const id = useId();
   const { summary, next_summary: next } = p.settings;
   const zones = [...new Set([here, summary.zone, "UTC", ...Intl.supportedValuesOf("timeZone")])];
-  const hour = (h: number) => new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(h * 3_600_000);
+  const hour = (h: number) => moment(h * 3_600_000, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
   return (
     <Section title={t("Daily summary")}>
       <p className="muted">{t("One email a day with what is still open by then. No email if there is nothing.")}</p>
