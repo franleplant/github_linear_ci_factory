@@ -5,7 +5,10 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from "react-route
 import { plainly, useRead } from "../../api/client";
 import type { OpName, Ops, PullRequest } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
+import { CorrectionsAbout } from "../agents/Corrections";
+import { SpotCheck } from "../agents/SpotChecks";
 import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, holdsUp, useAreas } from "../../ui";
+import { FailingTests } from "../evidence/Failing";
 import { BeforeApproving } from "../evidence/View";
 import { Moderate, Order } from "../moderation/parts";
 import { Changes, rangeOf } from "./Changes";
@@ -72,6 +75,7 @@ export function Needs(p: { detail: Detail; me: string | undefined }) {
                 </ul>
               )}
               <Why of={behindOf(p.detail, n)} />
+              {n.what === "check_failed" && <FailingTests on={`pull:${pull.id}`} repo={pull.repo} />}
               <p className="muted">
                 {n.who && n.who.length > 0
                   ? rich("Waits on {who}", { who: n.who.slice(0, 3).map((w, k) => ("member" in w ? <Who key={k} id={w.member} /> : <Reference key={k} subject={`team:${w.team}`} />)) })
@@ -389,12 +393,14 @@ export function OnePull() {
                 <Reviewers detail={d} me={me} />
                 <Stack pull={x} />
                 <Details detail={d} />
+                <CorrectionsAbout about={`pull:${id}`} agent={x.author.member} />
                 <Order on={`pull:${d.pull.id}`} by={d.pull.author.member} mine={d.pull.author.member === me} hidden={d.pull.hidden} />
                 <MoreActions detail={d} me={me} />
               </>
             }
           >
             {tab !== "code" && <Warnings detail={d} />}
+            {x.state === "merged" && tab === "evidence" && <SpotCheck subject={`pull:${id}`} />}
             {(tab === "evidence" || tab === "conversation") && <WhyMerged detail={d} />}
             {body()}
           </ObjectPage>

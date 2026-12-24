@@ -154,7 +154,7 @@ pub fn tell(tx: &mut Tx, run: &str, by: Author, text: &str, untrusted: bool) -> 
 }
 fn tell_one(tx: &mut Tx, mut s: Session, by: Author, text: &str, untrusted: bool) -> Result<bool, Fault> {
     let over = tx.get::<StepRun>(&s.key())?.is_none_or(|s| s.state.is_over());
-    if over || s.phase == work::Phase::Ended || s.told.len() >= 50 {
+    if over || s.program.is_some() || s.phase == work::Phase::Ended || s.told.len() >= 50 {
         return Ok(false);
     }
     if untrusted {

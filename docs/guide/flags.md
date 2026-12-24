@@ -7,6 +7,7 @@ Three things are flagged:
 - An agent keeps trying what it was refused.
 - Something on its machine tried to reach a blocked address.
 - It reports something that is not on record, such as a ticket it never made.
+- It weakens or removes a check that its change had failed.
 
 ## See what waits
 
@@ -37,7 +38,7 @@ plumbline flags decide FLAG --harmless --reason 'I asked for it'   # refused
 plumbline flags accept FLAG 'the last commit'   # refused
 ```
 
-After a problem, `accept` says that one version is repaired. Only that version goes out. If someone calls it a problem again, it has to be accepted again.
+After a problem, `accept` says that one version is repaired. It has to be a later one than any that was there when it was called a problem. Only that version goes out. If someone calls it a problem again, it has to be accepted again.
 
 ## Choose what is watched for
 
@@ -47,7 +48,7 @@ After a problem, `accept` says that one version is repaired. Only that version g
 plumbline flags watched
 ```
 
-Someone who manages the organization can turn a kind off, or have the results of flagged work wait until a person has looked. Results that wait do not merge and change nothing outside Plumbline. The change needs a reason, which everyone it holds up can read.
+Someone who manages the organization can turn a kind off, or have the results of flagged work wait until a person has looked. Results that wait do not merge, are not deployed, and change nothing outside Plumbline. A deployment that brings such work waits too, and going back to an earlier version never does. The change needs a reason, which everyone it holds up can read.
 
 ```sh
 plumbline flags watch --policy '{"hold": true, "other_than_sponsor": false, "off": []}' --reason 'Look before it goes out'   # refused

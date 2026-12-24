@@ -1,8 +1,9 @@
 import { useQueries } from "@tanstack/react-query";
-import { Hand, MessageCircleQuestion, Search } from "lucide-react";
+import { Bot, Hand, MessageCircleQuestion, Search } from "lucide-react";
 import { type ReactNode, useDeferredValue, useEffect, useId, useState } from "react";
 import { useNavigate } from "react-router";
 import { useRead } from "../api/client";
+import { useSaying } from "../areas/agents/Mine";
 import { useAsking } from "../areas/search/Answer";
 import { useTelling } from "../areas/search/Suggestion";
 import { t } from "../text";
@@ -34,6 +35,7 @@ function Inside(p: { onClose: () => void }) {
   const wanted = useDeferredValue(text.trim());
   const asking = useAsking();
   const telling = useTelling();
+  const saying = useSaying();
   const about = useViewed();
   const model = useRead("search.questions", {}).data?.ready;
   // One word is something to look for. More can be a question or something to do.
@@ -83,6 +85,7 @@ function Inside(p: { onClose: () => void }) {
     const tell = { id: "tell", group, name: t("Do “{text}”", { text: question }), icon: <Hand aria-hidden="true" />, end: t("Shown to you first"), run: () => undefined };
     // Both are always there. This only decides which one Enter takes.
     lines.push(...(/[?？؟]$/.test(question) ? [ask, tell] : [tell, ask]));
+    if (saying.to) lines.push({ id: "say", group, name: t("Tell {name} “{text}”", { name: saying.to, text: question }), icon: <Bot aria-hidden="true" />, end: t("Your own agent"), run: () => undefined });
   }
   if (wanted)
     lines.push({
@@ -102,6 +105,7 @@ function Inside(p: { onClose: () => void }) {
     // It stays open until the words have arrived, so that a refusal is seen.
     if (line.id === "ask") return asking.ask(question, { about, then: p.onClose });
     if (line.id === "tell") return telling.tell(question, { about, then: p.onClose });
+    if (line.id === "say") return saying.say(question, p.onClose);
     p.onClose();
     // After the menu has given back the focus, so that what opens next can take it.
     setTimeout(line.run, 0);
@@ -159,7 +163,7 @@ function Inside(p: { onClose: () => void }) {
           </div>
         ))}
       </div>
-      <RefusalText error={asking.error ?? telling.error} />
+      <RefusalText error={asking.error ?? telling.error ?? saying.error} />
       {question && model === false && <p className="muted small asking-off">{t("This finds things and runs commands by name. To ask or tell in your own words, an administrator has to connect a model.")}</p>}
       {lines.length === 0 && (
         <p className="nothing" role="status">

@@ -62,13 +62,27 @@ fn a_proposed_rule_binds_nobody_until_a_person_agrees_to_exactly_that_text() {
     other["reason"] = json!("Safer");
     l.ask(&boss, "code.set_rule", other).unwrap();
     let agree = json!({ "proposal": p["id"], "version": 1 });
-    assert!(why(l.ask(&boss, "rules.agree", agree)).contains("not the same any more"));
+    assert!(why(l.ask(&boss, "rules.agree", agree)).contains("another one by now"));
     let shown = l.ask(&boss, "rules.get", json!({ "rule": p["id"] })).unwrap();
-    assert_eq!((&shown["proposal"]["out_of_date"], &shown["proposal"]["can_agree"]), (&json!(true), &json!(false)));
+    assert_eq!((&shown["proposal"]["state"], &shown["proposal"]["can_agree"]), (&json!("dropped"), &json!(false)));
+    assert_eq!(shown["proposal"]["closed"]["reason"], "The rule that this would change was changed.");
+    // One that is declined, and one that is taken back.
+    let again = json!({ "op": "code.set_rule", "input": p["input"], "reason": "Too slow" });
+    let p = l.ask(&bot, "rules.propose", again.clone()).unwrap();
     let no = json!({ "proposal": p["id"], "reason": "We need them" });
     assert!(why(l.ask(&ben, "rules.decline", no.clone())).contains("manage"));
     assert_eq!(l.ask(&boss, "rules.decline", no).unwrap()["state"], "declined");
+    let p = l.ask(&bot, "rules.propose", again).unwrap();
+    let back = json!({ "proposal": p["id"], "reason": "I was wrong" });
+    assert_eq!(l.ask(&bot, "rules.decline", back).unwrap()["state"], "dropped");
     assert_eq!(rules(&mut l)[0]["approvals"], 3);
+    // One to end it.
+    let end = json!({ "op": "code.remove_rule", "input": { "repo": l.repo, "id": p["input"]["id"] }, "reason": "Not needed" });
+    let p = l.ask(&bot, "rules.propose", end).unwrap();
+    l.ask(&boss, "rules.agree", json!({ "proposal": p["id"], "version": 1 })).unwrap();
+    let shown = l.ask(&boss, "rules.get", json!({ "rule": p["id"] })).unwrap();
+    assert_eq!(shown["proposal"]["state"], "carried_out");
+    assert_eq!(rules(&mut l), json!([]));
 }
 
 #[test]
@@ -246,4 +260,48 @@ fn a_pull_request_says_which_rule_asks_for_a_check() {
     let check = needed.iter().find(|n| n["what"] == "check_waiting").unwrap_or_else(|| panic!("{needed:?}"));
     assert_eq!(check["rule"], id);
     assert_eq!(p["behind"][0]["reason"], "The till broke");
+}
+
+/// Who owns code, and which code is critical, stands in files. Those are rules like any other.
+#[test]
+fn rules_that_stand_in_files_have_a_person_and_a_reason_too() {
+    let mut l = Lab::new(Arc::new(MemStore::default()));
+    let boss = l.boss.clone();
+    let place = format!("repo:{}", l.repo);
+    let rules = |l: &mut Lab| {
+        while sim::world::follow(&l.engine, sim::lab::REALM, l.now).unwrap() {}
+        assert_eq!(sim::world::behind(&l.engine, sim::lab::REALM, l.now), Vec::<String>::new());
+        l.ask(&boss, "rules.list", json!({ "place": place })).unwrap()["rules"].clone()
+    };
+    // Pushed without a word: someone has to say what it is for.
+    let first = l.push(&boss, "main", &[], &[("CODEOWNERS", "*.rs @Ada\n"), ("a.rs", "1\n")]);
+    let all = rules(&mut l);
+    assert_eq!(all.as_array().unwrap().len(), 1, "{all}");
+    let id = json!(format!("code_owners:{}", l.repo));
+    assert_eq!((&all[0]["id"], &all[0]["to_confirm"]), (&id, &json!(true)));
+    assert_eq!(all[0]["steps"][0]["agreed_by"], json!(boss.member));
+    l.ask(&boss, "rules.confirm", json!({ "rule": id, "reason": "Ada wrote it" })).unwrap();
+    assert_eq!(rules(&mut l)[0]["to_confirm"], false);
+
+    let all = l.ask(&boss, "rules.list", json!({ "place": place })).unwrap();
+    let said = |r: &Value| [&r["says"], &r["reason"]].iter().all(|x| x.as_str().is_some_and(|x| !x.is_empty()));
+    assert!(all["built_in"].as_array().is_some_and(|b| !b.is_empty() && b.iter().all(said)), "{all}");
+
+    // An agent proposes critical code in a pull request, and a person accepts what that changes.
+    let bot = l.member("Bot", "agent", "write");
+    let files = [("CODEOWNERS", "*.rs @Ada\n"), ("a.rs", "1\n"), (".forge/critical", "a.rs -- moves money\n")];
+    let head = l.push(&bot, "pr-1", &[first], &files);
+    assert_eq!(rules(&mut l).as_array().unwrap().len(), 1, "only proposed");
+    let which = json!({ "pull": 1, "head": head });
+    l.ask(&boss, "pulls.accept_rules", which.clone()).unwrap();
+    l.ask(&boss, "pulls.merge", which).unwrap();
+    let all = rules(&mut l);
+    let r = all.as_array().unwrap().iter().find(|r| r["id"] != id).unwrap();
+    assert_eq!(r["reads"]["says"], json!(["a.rs is critical: moves money."]));
+    let last = &r["steps"][0];
+    assert_eq!((&last["reason"], &r["to_confirm"]), (&json!("Why."), &json!(false)));
+    assert_eq!((&last["proposed_by"]["member"], &last["agreed_by"]), (&json!(bot.member), &json!(boss.member)));
+    // It is changed in the file, and not here.
+    let end = json!({ "op": "code_owners", "input": {}, "reason": "Not needed" });
+    l.ask(&bot, "rules.propose", end).unwrap_err();
 }

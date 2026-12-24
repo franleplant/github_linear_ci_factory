@@ -72,6 +72,22 @@ pub struct GivenBefore {
     /// Milliseconds since 1970.
     pub at: u64,
 }
+/// What a question is for, as far as you may see it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct NeedFor {
+    /// Such as `ticket:k3f9`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<String>,
+    /// The project or initiative that this is part of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within: Option<String>,
+    /// What that is meant to achieve, in the words someone wrote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
+    /// What cannot go on without an answer: tickets, and the run that asked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waits: Vec<String>,
+}
 /// One of several who ask the same question.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SameQuestion {
@@ -106,6 +122,9 @@ pub struct Need {
     pub holds_up: Vec<String>,
     /// How many tickets and other pieces of work wait for it.
     pub work: u64,
+    /// For a question: the ticket and goal it is for, and what waits for an answer.
+    #[serde(default, rename = "for", skip_serializing_if = "Option::is_none")]
+    pub serves: Option<NeedFor>,
     /// It was marked as urgent, or its day has come.
     pub urgent: bool,
     /// `YYYY-MM-DD`.
@@ -399,6 +418,7 @@ fn asked(v: &View, me: &str, said: &[&str], needs: &mut Vec<Need>) -> Result<(),
                     continue;
                 }
                 needs.push(Need {
+                    serves: None,
                     title: (v.service::<Sources>()?.title)(v, &item.about)?,
                     about: item.about.clone(),
                     place: l.place,

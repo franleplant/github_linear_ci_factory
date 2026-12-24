@@ -106,6 +106,7 @@ It answers:
 |---|---|---|
 | `errand` | {number, what} | Optional. Nothing for now if absent. Ask again soon. |
 | `done` | yes or no | The agent is done. Keep what the step keeps, and finish it. |
+| `taken` | yes or no | Optional. A person took the machine over. Let them in until this is false. |
 
 ```sh
 plumbline machines errand $MACHINE $KEY "$ATTEMPT"   # refused
@@ -234,6 +235,8 @@ It answers:
 | `closed_at` | number | Optional. |
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
+| `taken_from` | text | Optional. The agent at work whose machine this is. It waits until the person hands the machine back. |
+| `attempt` | number | Optional. Which attempt of its step it is at. |
 
 ```sh
 plumbline machines line $MACHINE $KEY "$ATTEMPT"
@@ -484,6 +487,71 @@ It answers:
 ```sh
 ATTEMPT=$(plumbline machines take $MACHINE $KEY --only work.attempt)
 FAILING=$(plumbline machines take $TESTS $KEY --only work.attempt)
+```
+
+## Ask the model
+
+For the runner program: hands on what an agent's program asks its model. The model is the agent's, whatever the program names, and the cost counts for the agent.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `machines_think` |
+| Command line | `plumbline machines think` |
+| API | `POST /api/v1/ORGANIZATION/machines.think` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `machine` | text |  |
+| `key` | text | The key its hash was given for. |
+| `attempt` | {run, at, item, attempt} |  |
+| `body` | JSON | The request as the program made it. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `number` | number | Ask for the answer with this. |
+
+```sh
+plumbline machines think $MACHINE $KEY "$ATTEMPT" '{"messages": []}'   # refused
+```
+
+## What the model said
+
+For the runner program: the answer to something that an agent's program asked its model, once it is there.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `machines_thought` |
+| Command line | `plumbline machines thought` |
+| API | `POST /api/v1/ORGANIZATION/machines.thought` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `machine` | text |  |
+| `key` | text | The key its hash was given for. |
+| `attempt` | {run, at, item, attempt} |  |
+| `number` | number |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `answer` | JSON | Optional. What the model answered. Ask again soon if this and `failed` are absent. |
+| `failed` | {why, again} | Optional. |
+
+```sh
+plumbline machines thought $MACHINE $KEY "$ATTEMPT" 1   # refused
 ```
 
 ## Is there work

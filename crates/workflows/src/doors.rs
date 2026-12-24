@@ -2,11 +2,13 @@
 //! terminal in the environment of a step (CI-17).
 //!
 //! Behind each is a run of its own with only that step in it, which lasts until the door is closed.
+//! Only when a person takes over the machine of an agent at work (FAC-7) is it that machine itself.
 //! Machines only connect outwards, so they hold lines to a server open, and a server passes on what
 //! visitors send. See `server::doors`.
 
 use crate::definition::{Preview, Step};
 use crate::engine::{self, Attempt, Doing, Start};
+use crate::hands::{self, Desk};
 use crate::model::*;
 use crate::ops::{Done, in_places, operation};
 use crate::runners::{self, SignedIn};
@@ -98,6 +100,12 @@ pub struct Door {
     /// What the item of the step stood for.
     #[serde(default)]
     pub each: Option<Value>,
+    /// The agent at work whose machine this is. It waits until the person hands the machine back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken_from: Option<String>,
+    /// Which attempt of its step it is at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attempt: Option<u64>,
 }
 impl Record for Door {
     const TABLE: &'static str = "door";
@@ -240,6 +248,8 @@ fn new(tx: &mut Tx, from: &Run, s: &StepRun, kind: DoorKind, name: String) -> Do
         closed_at: None,
         command_first: false,
         each: s.each.clone(),
+        taken_from: None,
+        attempt: None,
     }
 }
 
@@ -267,12 +277,66 @@ fn close(tx: &mut Tx, mut d: Door, why: &str) -> Result<Door, Fault> {
     for h in tx.list::<Holder>(&(&d.id,), None, usize::MAX)?.items {
         tx.remove(&h)?;
     }
+    if d.taken_from.is_some() {
+        return handed_back(tx, &d).map(|()| d);
+    }
     if was == DoorState::Starting && d.kind == DoorKind::Preview {
         engine::shown(tx, &d, false, why)?;
     }
     engine::stop(tx, &d.run, why)?;
     Ok(d)
 }
+/// Lets a person into the machine that an agent works on now, where the agent's own access is not
+/// theirs. The agent waits meanwhile. Whoever calls this has decided that the person may, and calls it
+/// as the system. If somebody is there already, that is where they go.
+pub fn take_over(tx: &mut Tx, a: &Attempt, who: Author, minutes: u64) -> Result<Door, Fault> {
+    let doing = Doing::named(tx, a)?;
+    let step = doing.live(a).map(|i| &doing.steps[i]).filter(|s| s.hold.is_some());
+    let desk = step.map(|s| hands::desk(tx, s)).transpose()?.flatten().filter(|d| d.closing.is_none());
+    let (Some(step), Some(mut desk)) = (step, desk) else {
+        return Err(Fault::conflict("This agent has no machine now. It gets one when it first needs it."));
+    };
+    if let Some(d) = &desk.taken {
+        return load(tx, d);
+    }
+    let mut d = new(tx, &doing.run, step, DoorKind::Terminal, step.name.clone());
+    (d.opened_by, d.minutes, d.run) = (who, minutes, doing.run.id.clone());
+    (d.taken_from, d.attempt) = (Some(desk.lent.member.clone()), Some(a.attempt));
+    desk.taken = Some(d.id.clone());
+    tx.put(&desk)?;
+    tx.put(&d)?;
+    tell(tx, &d)?;
+    Ok(d)
+}
+/// The agent has its machine for itself again.
+fn handed_back(tx: &mut Tx, d: &Door) -> Result<(), Fault> {
+    let key = (d.run.clone(), d.at, d.item);
+    let Some(mut desk) = tx.get::<Desk>(&key)?.filter(|k| k.taken.as_ref() == Some(&d.id)) else { return Ok(()) };
+    desk.taken = None;
+    tx.put(&desk)?;
+    let (run, at, item) = key;
+    let e = HandedBack { run, at, item, attempt: d.attempt.unwrap_or_default(), door: d.id.clone() };
+    tx.emit(&d.place, &run_subject(&d.run), &e)
+}
+/// Where a person is at the machine of this attempt, if anywhere.
+pub fn at_machine(v: &View, a: &Attempt) -> Result<Option<Door>, Fault> {
+    let desk = v.get::<Desk>(&(a.run.clone(), a.at, a.item))?;
+    let door = desk.and_then(|d| d.taken).map(|d| load(v, &d)).transpose()?;
+    Ok(door.filter(|d| d.attempt == Some(a.attempt)))
+}
+/// Hands a machine back to its agent, for a reason that people are shown.
+pub fn hand_back(tx: &mut Tx, door: &str, why: &str) -> Result<(), Fault> {
+    let d = load(tx, door)?;
+    close(tx, d, why).map(drop)
+}
+/// A step loses the machine it had. Nobody can be in there any longer.
+pub(crate) fn machine_left(tx: &mut Tx, s: &StepRun) -> Result<(), Fault> {
+    match hands::desk(tx, s)?.and_then(|d| d.taken) {
+        Some(d) => hand_back(tx, &d, "The agent's machine is gone, because its step ended or was stopped."),
+        None => Ok(()),
+    }
+}
+
 /// The run behind a door ended. If nobody closed the door, that is why it is closed now.
 pub(crate) fn run_ended(tx: &mut Tx, run: &Run, b: &Behind) -> Result<(), Fault> {
     let Some(d) = tx.get::<Door>(&b.door)? else { return Ok(()) };
@@ -345,8 +409,15 @@ fn may(v: &View, d: &Door, level: Level) -> Result<(), Fault> {
     if d.kind == DoorKind::Preview {
         return v.require(&d.place, level).map(|_| ());
     }
-    v.require(&d.place, Level::Manage)?;
     let me = v.actor();
+    if d.taken_from.is_some() {
+        // Whoever took it over was let in there, and on it is what the agent read.
+        let least = if me.member == d.opened_by.member { Level::Read } else { Level::Manage };
+        v.require(&d.place, least)?;
+        crate::ops::may_know(v, &d.run)?;
+    } else {
+        v.require(&d.place, Level::Manage)?;
+    }
     let person = v.get::<Member>(&me.member)?.is_some_and(|m| m.kind == MemberKind::Person);
     if !person || me.run.is_some() {
         return Err(Fault::refuse(RefusalCode::NeedsPerson, "Only a person can use a terminal."));
@@ -360,7 +431,8 @@ impl Command for Close {
         let d = load(tx, &i.preview)?;
         may(tx, &d, Level::Write)?;
         let who = tx.get::<Member>(&tx.actor().member)?.map_or_else(|| "someone".into(), |m| m.name);
-        tx.as_system("allowed above", |tx| close(tx, d, &format!("Closed by {who}.")))
+        let done = if d.taken_from.is_some() { "Handed back" } else { "Closed" };
+        tx.as_system("allowed above", |tx| close(tx, d, &format!("{done} by {who}.")))
     }
 }
 operation!(Again: WhichDoor => Door, "previews.start_again", "Start preview again", "Starts a closed preview again, from the same version of the code.");
@@ -370,6 +442,9 @@ impl Command for Again {
         may(tx, &d, Level::Write)?;
         if d.state != DoorState::Closed {
             return Err(Fault::conflict("It is not closed."));
+        }
+        if d.taken_from.is_some() {
+            return Err(Fault::conflict("This was the machine of an agent at work. Take it over again from its run."));
         }
         d.opened_by = tx.actor().author();
         tx.as_system("allowed above", |tx| match begin(tx, &mut d)? {
@@ -450,8 +525,9 @@ fn behind(v: &View, i: &HeldIn) -> Result<Door, Fault> {
     let holds = |h: &Hold| h.runner == m.id && h.until > v.now();
     let mine = s.is_some_and(|s| s.attempt == i.attempt.attempt && s.hold.as_ref().is_some_and(holds));
     let run = v.get::<Run>(&i.attempt.run)?.filter(|_| mine);
-    match run.and_then(|r| r.behind) {
-        Some(b) => load(v, &b.door),
+    let taken = v.get::<Desk>(&(i.attempt.run.clone(), i.attempt.at, i.attempt.item))?.and_then(|d| d.taken);
+    match run.and_then(|r| r.behind.map(|b| b.door).or(taken)) {
+        Some(d) => load(v, &d),
         None => Err(Fault::conflict("This step is no longer yours.")),
     }
 }

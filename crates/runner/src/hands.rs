@@ -5,23 +5,29 @@
 //! own, so that a server can go on running while the agent does something else. Files are read and
 //! written from outside, without following links that the step may have made.
 
+use crate::boxed::Containers;
+use crate::browser::Browser;
 use crate::client::call;
+use crate::door::{Open, Terminal};
 use crate::image::Image;
 use crate::job::Step;
 use crate::log::Written;
 use crate::programs::{OURS, Running, WORK};
+use crate::proxy::PORT;
 use crate::sandbox::{At, Pod, Program};
 use crate::{Result, Trouble, While, folder};
 use base64::Engine as _;
 use serde_json::json;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use workflows::hands::{Came, DidOut, NextOut, Numbered, PICTURE, Picture, What};
+use workflows::hands::{Browsing, Came, DidOut, NextOut, Numbered, PICTURE, Picture, What};
 use workflows::hide::Hider;
 
 /// Reads the numbers of commands and starts each, or ends the processes it is given.
@@ -52,8 +58,41 @@ const PLACES: usize = 200;
 
 pub struct Hands<'a> {
     pub step: &'a Step<'a>,
+    pub c: &'a Containers,
     pub pod: &'a Pod,
     pub room: &'a Path,
+    pub visit: RefCell<Visiting>,
+    pub browser: RefCell<Option<Browser>>,
+}
+/// How often it is asked while a command runs whether somebody wants to be at the machine.
+const LOOK: Duration = Duration::from_secs(2);
+/// A person at the machine while the agent waits (FAC-7). What they start is ended when they go.
+#[derive(Default)]
+pub struct Visiting {
+    here: Option<Visit>,
+    /// How many shells were started for people.
+    count: u64,
+    looked: Option<Instant>,
+}
+struct Visit {
+    open: Open,
+    shell: Running,
+    reader: JoinHandle<()>,
+    since: Instant,
+}
+impl Visit {
+    /// Nobody new gets in, and then what they started is ended.
+    fn end(self) {
+        drop(self.open);
+        drop(self.shell);
+        let _ = self.reader.join();
+    }
+}
+/// What a person's shell is started with.
+struct Inside<'a> {
+    image: &'a Image,
+    env: Vec<(String, String)>,
+    folders: Vec<(PathBuf, String)>,
 }
 
 impl Hands<'_> {
@@ -77,6 +116,7 @@ impl Hands<'_> {
         let mut tell = OpenOptions::new().read(true).write(true).open(&next).while_(doing)?;
         let output = File::create(self.room.join("loop")).while_(doing)?;
         let command = vec!["sh".into(), format!("{OURS}/loop")];
+        let theirs = self.for_people(image, &env, &folders)?;
         let mut inside = self.pod.start(
             "agent",
             image,
@@ -84,7 +124,7 @@ impl Hands<'_> {
         )?;
         if let Some(s) = &self.step.w.setup {
             // The agent's own commands count from 1.
-            let done = self.run(&mut tell, &mut inside, 0, &format!("set -e\n{s}"), HOUR)?;
+            let done = self.run(&mut tell, &mut inside, &theirs, 0, &format!("set -e\n{s}"), HOUR)?;
             if done.failed {
                 return Err(Trouble::Failed("Setting up the environment failed. Its last lines say why.".into()));
             }
@@ -101,10 +141,7 @@ impl Hands<'_> {
                 let said = said.lines().last().unwrap_or("the image may have no shell");
                 return Err(Trouble::Failed(format!("The agent's machine ended by itself: {said}.")));
             }
-            let asked = json!({ "attempt": self.step.w.attempt });
-            // Refused only when the step is no longer this machine's.
-            let next: NextOut =
-                call(self.step.s, "machines.errand", &asked, self.step.go_on).map_err(|_| Trouble::Stopped)?;
+            let next = self.next(&theirs)?;
             if next.done {
                 return Ok(());
             }
@@ -114,7 +151,7 @@ impl Hands<'_> {
                 std::thread::sleep(Duration::from_millis(pause));
                 continue;
             };
-            let came = match self.errand(&mut tell, &mut inside, number, &what) {
+            let came = match self.errand(&mut tell, &mut inside, &theirs, number, &what) {
                 Ok(c) => c,
                 Err(Trouble::Stopped) => return Err(Trouble::Stopped),
                 Err(Trouble::Failed(text) | Trouble::Command(text)) => Came { text, failed: true, picture: None },
@@ -130,17 +167,115 @@ impl Hands<'_> {
         }
     }
 
-    fn errand(&self, tell: &mut File, inside: &mut Running, number: u64, what: &What) -> Result<Came> {
+    /// Asks what is wanted next, and lets a person in or out.
+    fn next(&self, theirs: &Inside) -> Result<NextOut> {
+        let asked = json!({ "attempt": self.step.w.attempt });
+        // Refused only when the step is no longer this machine's.
+        let next: NextOut =
+            call(self.step.s, "machines.errand", &asked, self.step.go_on).map_err(|_| Trouble::Stopped)?;
+        let mut v = self.visit.borrow_mut();
+        v.looked = Some(Instant::now());
+        if !next.taken {
+            if let Some(gone) = v.here.take() {
+                gone.end();
+                self.step.note("The machine is the agent's again");
+            }
+        } else if v.here.as_mut().is_none_or(|h| h.shell.ended() && h.since.elapsed() > LOOK) {
+            // Whoever leaves the shell gets a new one, until they hand the machine back.
+            if let Some(left) = v.here.take() {
+                left.end();
+            }
+            v.count += 1;
+            v.here = Some(self.let_in(theirs, v.count)?);
+        }
+        Ok(next)
+    }
+    /// The agent's files and network, and nothing that lets anyone act as the agent.
+    fn for_people<'i>(
+        &self,
+        image: &'i Image,
+        env: &[(String, String)],
+        folders: &[(PathBuf, String)],
+    ) -> Result<Inside<'i>> {
+        let doing = "Preparing the agent's machine";
+        let hide = self.step.hide();
+        let secret = |k: &str, v: &str| {
+            k == "FORGE_TOKEN" || k.starts_with("GIT_") || hide.iter().any(|h| !h.is_empty() && v.contains(h))
+        };
+        let mut env: Vec<_> = env.iter().filter(|(k, v)| !secret(k, v)).cloned().collect();
+        env.push(("TERM".into(), "xterm-256color".into()));
+        // Of Plumbline's own files only this one is for them. The others can hold the agent's access, or proofs
+        // of who the step is.
+        let ours = folder::make(self.room, "theirs", self.step.here.users.root()).while_(doing)?;
+        let ca = self.room.join("ours/ca.pem");
+        if ca.exists() {
+            fs::copy(&ca, ours.join("ca.pem")).while_(doing)?;
+        }
+        let mut folders: Vec<_> = folders.iter().filter(|(_, to)| !to.starts_with(OURS)).cloned().collect();
+        folders.push((ours, OURS.to_owned()));
+        Ok(Inside { image, env, folders })
+    }
+    fn let_in(&self, i: &Inside, count: u64) -> Result<Visit> {
+        let doing = "Letting someone in";
+        let here = self.step.here;
+        self.step.note("Someone took over the machine");
+        let shell = "echo \"You are on the agent's machine, in its folder. The agent waits until you hand it back.\"; \
+                     if command -v bash >/dev/null 2>&1; then exec bash; fi; exec sh";
+        let (terminal, theirs) = Terminal::new()?;
+        folder::own_open(&theirs, here.users.root()).while_(doing)?;
+        let p = Program {
+            command: vec!["sh".into(), "-c".into(), shell.into()],
+            at: WORK.into(),
+            env: i.env.clone(),
+            folders: i.folders.clone(),
+            output: At::Terminal(&theirs, &self.c.program),
+        };
+        let shell = self.pod.start(&format!("person-{count}"), i.image, &p)?;
+        drop(theirs);
+        let reader = std::thread::spawn(terminal.show(&self.step.log)?);
+        let open = terminal.open(self.step.s, &self.step.w.attempt, self.step.go_on)?;
+        Ok(Visit { open, shell, reader, since: Instant::now() })
+    }
+
+    fn errand(&self, tell: &mut File, inside: &mut Running, theirs: &Inside, number: u64, what: &What) -> Result<Came> {
         let work = self.room.join("work");
         let good = |text: String| Ok(Came { text, failed: false, picture: None });
         match what {
-            What::Run { command, seconds } => self.run(tell, inside, number, command, *seconds),
+            What::Run { command, seconds } => self.run(tell, inside, theirs, number, command, *seconds),
             What::Read { path, from, lines } => read(&work, path, *from, *lines),
             What::Search { text, files } => good(search(&work, text, files)?),
             What::Write { path, text } => {
-                let new = self.write(&work, path, text)?;
+                let new = self.write(&work, path, text.as_bytes())?;
                 self.step.note(&format!("{} {path}", if new { "Made" } else { "Changed" }));
                 good(format!("{} {path}, {} lines.", if new { "Made" } else { "Replaced" }, text.lines().count()))
+            }
+            What::Browse { steps, save } => {
+                let came = self.browse(steps)?;
+                if let (Some(path), Some(p)) = (save, &came.picture) {
+                    let bytes = base64::engine::general_purpose::STANDARD.decode(&p.data);
+                    let bytes = bytes.map_err(|_| Trouble::Failed("The browser made no usable picture.".into()))?;
+                    self.write(&work, path, &bytes)?;
+                    self.step.note(&format!("Kept a picture of the page in {path}"));
+                }
+                Ok(came)
+            }
+            What::Program { command, task, system, model, seconds } => {
+                let ours = self.room.join("ours");
+                for (name, text) in [("task", task), ("system", system)] {
+                    let at = folder::inside(&ours, name).while_("Writing the task")?;
+                    fs::write(at, text).while_("Writing the task")?;
+                }
+                // Its model is at the step's own way out, and needs no key there.
+                let way = format!("http://127.0.0.1:{PORT}");
+                let start = format!(
+                    "export TASK_FILE={OURS}/task SYSTEM_FILE={OURS}/system MCP_FILE={OURS}/mcp.json MODEL='{}'\n\
+                     export MODEL_URL={way} ANTHROPIC_BASE_URL={way} OPENAI_BASE_URL={way}/v1\n\
+                     export ANTHROPIC_API_KEY=none OPENAI_API_KEY=none IS_SANDBOX=1 DISABLE_AUTOUPDATER=1\n\
+                     (umask 077; printf '{{\"mcpServers\":{{\"plumbline\":{{\"type\":\"http\",\"url\":\"%s\",\"headers\":{{\"Authorization\":\"Bearer %s\"}}}}}}}}' \
+                     \"$FORGE_URL/mcp/$FORGE_ORG\" \"$FORGE_TOKEN\" >\"$MCP_FILE\")\n{command}",
+                    model.replace('\'', ""),
+                );
+                self.run(tell, inside, theirs, number, &start, *seconds)
             }
             What::Edit { path, old, new, all } => {
                 let was = text_of(&work, path)?;
@@ -155,15 +290,34 @@ impl Hands<'_> {
                     }
                     _ => {}
                 }
-                self.write(&work, path, &was.replace(old.as_str(), new))?;
+                self.write(&work, path, was.replace(old.as_str(), new).as_bytes())?;
                 self.step.note(&format!("Changed {path}"));
                 good(format!("Changed {path} in {count} {}.", if count == 1 { "place" } else { "places" }))
             }
         }
     }
 
+    /// The browser starts when it is first used, and anew if it ended. What it keeps, such as being signed
+    /// in somewhere, lasts as long as it does.
+    fn browse(&self, steps: &[Browsing]) -> Result<Came> {
+        for s in steps {
+            self.step.note(&format!("Browser: {:?} {}", s.act, s.on).to_lowercase().replacen('b', "B", 1));
+        }
+        let mut b = self.browser.borrow_mut();
+        if b.as_mut().is_none_or(Browser::ended) {
+            *b = None;
+            let image = self.c.images.get(&self.c.browser, self.step.go_on)?;
+            self.step.note(&format!("Image {}, {}", self.c.browser, image.digest));
+            *b = Some(Browser::start(self.pod, &image, self.room, &self.c.program, self.step.go_on)?);
+        }
+        match b.as_mut() {
+            Some(b) => b.browse(steps, self.step.go_on),
+            None => Err(Trouble::Failed("The browser did not start.".into())),
+        }
+    }
+
     /// Whether the file is new.
-    fn write(&self, work: &Path, path: &str, text: &str) -> Result<bool> {
+    fn write(&self, work: &Path, path: &str, text: &[u8]) -> Result<bool> {
         let doing = format!("Writing {path}");
         let root = self.step.here.users.root();
         let name = local(path)?;
@@ -173,14 +327,22 @@ impl Hands<'_> {
         let at = folder::inside(work, name).while_(&doing)?;
         let new = !at.exists();
         let mut f = folder::write(&at).while_(&doing)?;
-        f.write_all(text.as_bytes()).while_(&doing)?;
+        f.write_all(text).while_(&doing)?;
         if new {
             folder::own(&at, root).while_(&doing)?;
         }
         Ok(new)
     }
 
-    fn run(&self, tell: &mut File, inside: &mut Running, number: u64, command: &str, seconds: u64) -> Result<Came> {
+    fn run(
+        &self,
+        tell: &mut File,
+        inside: &mut Running,
+        theirs: &Inside,
+        number: u64,
+        command: &str,
+        seconds: u64,
+    ) -> Result<Came> {
         let doing = "Starting the command";
         let ours = self.room.join("ours");
         // A number that was used before on this machine would find what that one left.
@@ -202,6 +364,10 @@ impl Hands<'_> {
             }
             if inside.ended() {
                 return Err("The machine ended while this ran.".to_owned().into());
+            }
+            // Someone may want to be here before this has ended.
+            if self.visit.borrow().looked.is_none_or(|l| l.elapsed() > LOOK) {
+                self.next(theirs)?;
             }
             let why = if Instant::now() > until {
                 Some(format!(

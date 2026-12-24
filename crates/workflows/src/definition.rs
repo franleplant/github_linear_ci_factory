@@ -240,6 +240,14 @@ impl Limits {
     }
 }
 
+/// What an agent lists under `may.read` to read every place that it was let in to. A workflow has to
+/// name its places, because nobody lets a workflow in anywhere.
+pub const EVERYWHERE: &str = "*";
+/// What may be done in places that are not listed.
+pub fn elsewhere(read: &[Scope]) -> rules::access::Level {
+    use rules::access::Level;
+    if read.iter().any(|p| p.0 == EVERYWHERE) { Level::Read } else { Level::None }
+}
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "WorkflowPermissions")]
@@ -796,12 +804,12 @@ impl Definition {
         for (list, level) in
             [(&self.may.read, Level::Read), (&self.may.write, Level::Write), (&self.may.manage, Level::Manage)]
         {
-            for p in list {
+            for p in list.iter().filter(|p| p.0 != EVERYWHERE) {
                 let has = places.entry(p.clone()).or_insert(Level::None);
                 *has = (*has).max(level);
             }
         }
-        Caps { elsewhere: Level::None, places, operations: None }
+        Caps { elsewhere: elsewhere(&self.may.read), places, operations: None }
     }
     /// What cleanup can cost at most, set aside when a run starts (G16).
     pub fn cleanup_cost(&self) -> u64 {
@@ -1064,6 +1072,9 @@ pub fn problems(d: &Definition, known: &Known) -> Vec<Problem> {
     for a in d.may.reach.iter().filter(|a| !is_address(a)) {
         c.say("may.reach", format!("{a} is not an address such as registry.npmjs.org or *.npmjs.org."));
     }
+    if d.may.read.iter().any(|p| p.0 == EVERYWHERE) {
+        c.say("may.read", "Name each place. Only an agent can read every place that it was let in to.");
+    }
     if d.steps.is_empty() || d.steps.len() > MOST {
         c.say("steps", format!("A workflow has 1 to {MOST} steps."));
     }
@@ -1282,7 +1293,7 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
         c.say("cache", "Give files and folders without .. in them.");
     }
     if !s.has_machine() && s.call.is_none() && !s.secrets.is_empty() {
-        c.say("secrets", "Only commands, agents and calls can use secrets.");
+        c.say("secrets", "Only commands and calls can use secrets.");
     }
     c.between("minutes", s.minutes, 1, 60 * 24);
     c.between("retries", Some(s.retries), 0, 10);

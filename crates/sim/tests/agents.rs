@@ -1923,6 +1923,113 @@ fn an_improvement_is_proposed_from_failures_compared_and_applied_only_by_a_perso
     assert!(apply(&owner).is_err(), "applied twice");
 }
 
+/// FAC-37: an agent that fails at the same thing again and again is shown with what that cost, until it
+/// succeeds.
+#[test]
+fn an_agent_that_spends_in_vain_is_shown_until_it_succeeds() {
+    let o = Org::new().with_a_model();
+    let agent = o.agent(&o.owner, TOOLS).unwrap()["agent"]["id"].clone();
+    let new = |title: &str| o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": title }))["id"].clone();
+    let (one, two) = (new("Broken"), new("Also broken"));
+    let tries = |ticket: &Value, how: &str| {
+        o.says(vec![vec![("finish", json!({ "outcome": how, "summary": "So it went.", "not_done": [] }))]]);
+        let about = format!("ticket:{}", ticket.as_str().unwrap());
+        o.ok(&o.owner, "agents.assign", json!({ "agent": "Helper", "task": "Mend it.", "about": about }));
+        o.settle();
+        while world::follow(&o.engine, "r", 10).unwrap() {}
+        o.ok(&o.owner, "trouble.list", json!({}))["items"].as_array().unwrap().clone()
+    };
+    let none = Vec::<Value>::new();
+    for _ in 0..rules::trouble::TRIES {
+        assert_eq!(tries(&one, "failed"), none);
+    }
+    assert_eq!(tries(&two, "failed"), none, "something else that failed");
+    let all = tries(&one, "failed");
+    assert_eq!((all.len(), &all[0]["kind"], &all[0]["agents"][0]), (1, &json!("spending"), &agent), "{all:?}");
+    assert!(all[0]["cost"].as_u64().unwrap() > 0, "{all:?}");
+    assert_eq!(tries(&one, "done"), none, "it ends by itself");
+}
+
+/// FAC-22 to FAC-24 for a workflow: a model proposes a change from the runs that went wrong. It does past
+/// runs beside the version in force, where agents only rehearse and other steps only say what they would
+/// do, and a person puts it in force.
+#[test]
+fn a_workflow_is_improved_from_its_runs_and_compared_without_changing_anything() {
+    let o = Org::new().with_a_model();
+    let ana = o.person("Ana", Some("write"));
+    o.agent(&o.owner, TOOLS).unwrap();
+    let note = "[[steps]]\nid = 'note'\nact = { op = 'tickets.create', input = { team = 'core', title = 'Kept' } }\n";
+    let w = o.workflow(note, "");
+    let improve = json!({ "workflow": w });
+    o.says(vec![finish()]);
+    o.run();
+    assert!(
+        o.as_person(&o.owner, "agents.improve_workflow", improve.clone()).unwrap_err().contains("Nothing went wrong")
+    );
+    let failed = json!({ "outcome": "failed", "summary": "Nobody said which team.", "not_done": [] });
+    for _ in 0..2 {
+        o.says(vec![vec![("finish", failed.clone())]]);
+        o.run();
+    }
+    assert!(o.as_person(&ana, "agents.improve_workflow", improve.clone()).is_err(), "she cannot change it");
+
+    let text =
+        || o.ok(&o.owner, "workflows.get", json!({ "workflow": w }))["version"]["text"].as_str().unwrap().to_owned();
+    let better =
+        text().replace("task = 'Look at", "task = 'Carefully look at").replace("title = 'Kept'", "title = 'Changed'");
+    o.says(vec![vec![("propose", json!({ "text": better, "about": "It looks carefully now." }))]]);
+    let d = o.as_person(&o.owner, "agents.improve_workflow", improve).unwrap();
+    o.settle();
+    let d = o.ok(&o.owner, "agents.get_draft", json!({ "draft": d["id"] }));
+    assert_eq!((&d["state"], &d["improves"]["workflow"]), (&json!("ready"), &json!(w)), "{d}");
+    assert_eq!(d["improves"]["runs"].as_array().unwrap().len(), 2, "{d}");
+    let Turn::Told(asked) = o.script.heard.lock().unwrap().last().unwrap().turns[0].clone() else { panic!() };
+    assert_eq!(asked.matches("Nobody said which team.").count(), 2, "{asked}");
+
+    let (titles, runs) = (o.titles(), o.ok(&o.owner, "runs.list", json!({ "workflow": w }))["items"].clone());
+    o.script.answers(|ask| {
+        assert!(ask.system.contains("This is a rehearsal"), "{}", ask.system);
+        let careful = format!("{:?}", ask.turns).contains("Carefully");
+        match ask.turns.iter().filter(|t| matches!(t, Turn::Model { .. })).count() {
+            0 => vec![create("Never made")],
+            _ if careful => finish(),
+            _ => vec![("finish", json!({ "outcome": "partly", "summary": "Not all.", "not_done": ["Half"] }))],
+        }
+    });
+    let input = json!({ "workflow": w, "first": 1, "draft": d["id"] });
+    assert!(o.at(10, &ana, "agents.compare_workflow", input.clone()).is_err());
+    let which = json!({ "comparison": o.ok(&o.owner, "agents.compare_workflow", input)["id"] });
+    let apply = |who: &str| o.as_person(who, "agents.apply_improvement", which.clone());
+    assert!(apply(&o.owner).is_err(), "applied before it was compared");
+    o.settle();
+    let x = o.ok(&o.owner, "agents.comparison", which.clone());
+    assert_eq!((&x["counted"], &x["open"], &x["can_apply"]), (&json!(3), &json!(0), &json!(true)), "{x}");
+    assert_eq!(x["outcome"], json!({ "first": 0, "second": 3, "same": 0, "verdict": "too_few" }), "{x}");
+    assert!(x["tasks"][0]["task"].as_str().unwrap().starts_with("ticket:"), "{x}");
+    assert!(x["tasks"][0]["first"]["cost"].as_u64().unwrap() > 0, "{x}");
+    // Neither the agent nor the other steps changed anything, and none of it counts as a run.
+    assert_eq!(o.titles(), titles);
+    assert_eq!(o.ok(&o.owner, "runs.list", json!({ "workflow": w }))["items"], runs);
+    assert_eq!(o.ok(&o.owner, "agents.quality", json!({ "workflow": w }))["total"]["runs"], 3);
+
+    assert!(apply(&ana).is_err() && !text().contains("Carefully"));
+    assert_eq!(apply(&o.owner).unwrap(), json!({ "version": 2, "waits": false }));
+    // As the page showed it: the proposal that was compared, letter for letter.
+    assert_eq!(text(), x["proposed"]["text"]);
+    assert!(text().contains("Carefully look at"), "{}", text());
+    assert!(apply(&o.owner).is_err(), "applied twice");
+    // The two saved versions can be compared as well.
+    let again = json!({ "workflow": w, "first": 1, "second": 2, "most": 2 });
+    let c = o.ok(&o.owner, "agents.compare_workflow", again);
+    o.settle();
+    let x = o.ok(&o.owner, "agents.comparison", json!({ "comparison": c["id"] }));
+    assert_eq!((&x["counted"], &x["outcome"]["second"]), (&json!(2), &json!(2)), "{x}");
+    assert_eq!(
+        o.ok(&o.owner, "agents.workflow_comparisons", json!({ "workflow": w }))["items"].as_array().unwrap().len(),
+        2
+    );
+}
+
 /// FAC-12: an agent that changed code cannot simply say that it is done. It is told what nothing
 /// shows, and what it leaves out all the same is written into how its work ended.
 #[test]

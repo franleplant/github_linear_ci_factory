@@ -2,6 +2,7 @@
 
 use crate::client::{Server, again, call};
 use crate::log::{self, Written};
+use crate::mind::{self, Asked};
 use crate::plain::Shell;
 use crate::programs::{Users, confined, open_to, run, unprivileged};
 use crate::proofs::Proofs;
@@ -160,11 +161,14 @@ fn attempt(
                 let _ = answer.send(agreed);
             }
         });
+        let (asks, asked) = std::sync::mpsc::channel::<Asked>();
+        // Ends with the step's way out too.
+        scope.spawn(move || mind::serve(scope, asked, s, &w.attempt, go_on));
         let renewing = (!w.prove.is_empty()).then(|| {
             let (log, proofs, over, hide) = (to.clone(), &proofs, &over, &hide);
             scope.spawn(move || proofs.renew(s, w, over, go_on, hide, &log))
         });
-        let step = Step { here, s, w, token, go_on, log: to, tell, images, hide: &hide, proofs: &proofs };
+        let step = Step { here, s, w, token, go_on, log: to, tell, asks, images, hide: &hide, proofs: &proofs };
         let result = step.run(&secrets);
         over.store(true, Ordering::Relaxed);
         if let Some(r) = renewing {
@@ -222,6 +226,7 @@ pub struct Step<'a> {
     pub go_on: &'a dyn Fn() -> bool,
     pub log: Sender<Written>,
     pub tell: Sender<Tell>,
+    pub asks: Sender<Asked>,
     /// What it runs in, for the record of where its files came from.
     pub images: &'a Mutex<Vec<UsedImage>>,
     hide: &'a Mutex<Vec<String>>,

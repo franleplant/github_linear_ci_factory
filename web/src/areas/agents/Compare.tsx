@@ -1,12 +1,13 @@
-// Two versions of an agent on the same past tasks: what each did, and whether one is better (FAC-23).
+// Two versions of an agent or a workflow on the same past tasks: what each did, and whether one is better (FAC-23).
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { AgentOutcomeKind, Attempted, Better, ComparedTask, ComparisonMeasure, Ops } from "../../api/ops.gen";
 import { duration, number, plural, t } from "../../text";
-import { type Mark, type Tone, Act, By, FormButton, Loaded, Notice, Page, Said, Section, SelectField, StatusMark, TextField, Time } from "../../ui";
-import { Changed } from "./Improve";
+import { type Mark, type Tone, Act, By, FormButton, Loaded, Notice, Page, Reference, Said, Section, SelectField, StatusMark, Time } from "../../ui";
+import { Changed, counts, HowMany, Improve, useOf } from "./Improve";
 import { dollars } from "./parts";
+import { Quality } from "./Quality";
 
 type ComparisonOut = Ops["agents.comparison"]["output"];
 
@@ -15,37 +16,37 @@ const outcomes: Record<AgentOutcomeKind, [string, Mark, Tone | undefined]> = {
   partly: [t("Partly done"), "half", "wait"],
   failed: [t("Not done"), "failed", "bad"],
 };
-/** Under this many tasks no winner is named. The rule itself is on the server. */
-const FEWEST = 10;
-
-export function Comparisons(p: { agent: string; versions: number[] }) {
+export function Comparisons(p: ({ agent: string } | { workflow: string }) & { versions: number[] }) {
   const go = useNavigate();
-  const read = useRead("agents.comparisons", { agent: p.agent });
+  const flow = "workflow" in p;
+  const agent = useRead("agents.comparisons", { agent: flow ? "" : p.agent }, !flow);
+  const workflow = useRead("agents.workflow_comparisons", { workflow: flow ? p.workflow : "" }, flow);
+  const read = flow ? workflow : agent;
   const [latest, before] = p.versions;
   if (latest === undefined || before === undefined) return null;
   const options = p.versions.map((n) => ({ value: String(n), name: t("Version {n}", { n }) }));
+  const fields = (
+    <>
+      <SelectField name="first" label={t("This version")} defaultValue={String(before)} options={options} />
+      <SelectField name="second" label={t("With this one")} defaultValue={String(latest)} options={options} />
+      <HowMany />
+    </>
+  );
+  const chosen = (form: FormData) => ({ first: Number(form.get("first")), second: Number(form.get("second")), ...counts(form) });
+  const done = (c: { id: string }) => void go(`/agents/compare/${c.id}`);
   return (
     <Section
       title={t("Versions on the same tasks")}
       actions={
-        <FormButton
-          op="agents.compare"
-          label={t("Compare versions")}
-          submit={t("Compare")}
-          input={(form) => ({
-            agent: p.agent,
-            first: Number(form.get("first")),
-            second: Number(form.get("second")),
-            most: Number(form.get("most")),
-            ...(form.get("dollars") ? { dollars: Number(form.get("dollars")) } : {}),
-          })}
-          onDone={(c) => void go(`/agents/compare/${c.id}`)}
-        >
-          <SelectField name="first" label={t("This version")} defaultValue={String(before)} options={options} />
-          <SelectField name="second" label={t("With this one")} defaultValue={String(latest)} options={options} />
-          <TextField name="most" label={t("How many of its latest tasks")} hint={t("From 1 to 100. It takes at least {n} to say that one is better.", { n: FEWEST })} type="number" defaultValue="20" required />
-          <TextField name="dollars" label={t("At most for one task, in dollars")} hint={t("Each version does each task once, and the models cost what they always do.")} type="number" />
-        </FormButton>
+        "workflow" in p ? (
+          <FormButton op="agents.compare_workflow" label={t("Compare versions")} submit={t("Compare")} input={(form) => ({ workflow: p.workflow, ...chosen(form) })} onDone={done}>
+            {fields}
+          </FormButton>
+        ) : (
+          <FormButton op="agents.compare" label={t("Compare versions")} submit={t("Compare")} input={(form) => ({ agent: p.agent, ...chosen(form) })} onDone={done}>
+            {fields}
+          </FormButton>
+        )
       }
     >
       <Loaded read={read} empty={(x) => x.items.length === 0 && <p className="muted">{t("Have two versions do the same past tasks again, to see whether a change made it better. They only rehearse, so nothing they do is kept.")}</p>}>
@@ -75,7 +76,7 @@ function verdict(x: ComparisonOut, m: ComparisonMeasure, better: (version: numbe
   return better(m.verdict === "first" ? x.first : x.second);
 }
 
-function Attempt(p: { version: number; one: Attempted }) {
+function Attempt(p: { version: number; one: Attempted; at: string }) {
   const o = p.one.outcome;
   const [name, mark, tone] = o ? outcomes[o.outcome] : [t("At work"), "half" as Mark, "active" as Tone];
   return (
@@ -97,7 +98,7 @@ function Attempt(p: { version: number; one: Attempted }) {
         </ul>
       )}
       <p className="small muted tabular">
-        {dollars(p.one.cost)} · {duration(p.one.time)} · <Link to={`/agents/run/${p.one.run}`}>{t("What it did")}</Link>
+        {dollars(p.one.cost)} · {duration(p.one.time)} · <Link to={`${p.at}/${p.one.run}`}>{t("What it did")}</Link>
       </p>
     </div>
   );
@@ -105,6 +106,7 @@ function Attempt(p: { version: number; one: Attempted }) {
 
 function Task(p: { x: ComparisonOut; task: ComparedTask; number: number }) {
   const { x, task } = p;
+  const at = x.workflow ? "/workflows/run" : "/agents/run";
   const ended = task.first.outcome && task.second.outcome;
   const choices: [Better, string][] = [
     ["first", t("Version {n} did it better", { n: x.first })],
@@ -115,11 +117,12 @@ function Task(p: { x: ComparisonOut; task: ComparedTask; number: number }) {
   return (
     <li>
       <h3>
-        {number(p.number)}. <Link to={`/agents/run/${task.past}`} dir="auto">{task.task}</Link>
+        {number(p.number)}. <Link to={`${at}/${task.past}`} dir="auto">{x.workflow ? t("Run {n}", { n: p.number }) : task.task}</Link>{" "}
+        {x.workflow && task.task && !task.task.startsWith("workflow:") && <Reference subject={task.task} />}
       </h3>
       <div className="agent-tries">
-        <Attempt version={x.first} one={task.first} />
-        <Attempt version={x.second} one={task.second} />
+        <Attempt version={x.first} one={task.first} at={at} />
+        <Attempt version={x.second} one={task.second} at={at} />
       </div>
       {judged && task.judged ? (
         <p className="judged">
@@ -158,7 +161,7 @@ function Results(p: { x: ComparisonOut }) {
       {x.proposed && (
         <Section title={t("The proposed change")}>
           <Said text={x.proposed.about} />
-          <Changed agent={x.agent} version={x.first} text={x.proposed.text} />
+          <Changed agent={x.agent} workflow={x.workflow} version={x.first} text={x.proposed.text} />
           {x.proposed.applied ? (
             <StatusMark mark="done" tone="good">
               {t("In force as version {n}", { n: x.proposed.applied })}
@@ -247,7 +250,7 @@ function Results(p: { x: ComparisonOut }) {
           </button>
         )}
       </Section>
-      <p className="small muted">{t("Both only rehearsed: they read what is there now, which may differ from when the task was new, and nothing they did was kept or sent. Helpers and changes from programs on their machine are not part of a rehearsal.")}</p>
+      <p className="small muted">{x.workflow ? t("Nothing they did was kept or sent. Agents rehearsed on what is there now, which may differ from then. Commands ran without secrets, those that need one did not run, and every other step only said what it would do.") : t("Both only rehearsed: they read what is there now, which may differ from when the task was new, and nothing they did was kept or sent. Helpers and changes from programs on their machine are not part of a rehearsal.")}</p>
     </>
   );
 }
@@ -255,12 +258,36 @@ function Results(p: { x: ComparisonOut }) {
 export function OneComparison() {
   const { id = "" } = useParams();
   const read = useRead("agents.comparison", { comparison: id });
-  const agent = useRead("agents.get", { agent: read.data?.agent ?? "" }, !!read.data).data;
+  const crumbs = useOf(read.data);
   return (
     <Loaded read={read}>
       {(x) => (
-        <Page title={t("Version {a} and version {b}", { a: x.first, b: x.second })} crumbs={[{ name: t("Agents"), to: "/agents/all" }, { name: agent?.member.name ?? x.agent, to: `/agents/a/${x.agent}` }]}>
+        <Page title={t("Version {a} and version {b}", { a: x.first, b: x.second })} crumbs={crumbs}>
           <Results x={x} />
+        </Page>
+      )}
+    </Loaded>
+  );
+}
+
+/** What came of a workflow's work, and how to make it better (FAC-22 to FAC-24). */
+export function WorkflowResults() {
+  const { id = "" } = useParams();
+  const read = useRead("workflows.get", { workflow: id });
+  const versions = useAll("workflows.versions", { workflow: id }).data?.items.map((v) => v.number) ?? [];
+  return (
+    <Loaded read={read}>
+      {({ workflow: w }) => (
+        <Page
+          title={t("What came of {name}", { name: w.name })}
+          crumbs={[
+            { name: t("Workflows"), to: "/workflows/all" },
+            { name: w.name, to: `/workflows/w/${w.id}` },
+          ]}
+        >
+          <Quality workflow={w.id} />
+          <Improve workflow={w.id} />
+          <Comparisons workflow={w.id} versions={versions.sort((a, b) => b - a)} />
         </Page>
       )}
     </Loaded>

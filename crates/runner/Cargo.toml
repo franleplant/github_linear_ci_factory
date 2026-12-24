@@ -29,6 +29,8 @@ win32job.workspace = true
 app.workspace = true
 files.workspace = true
 tokio.workspace = true
+futures-util.workspace = true
+tokio-tungstenite.workspace = true
 
 [dev-dependencies]
 server.workspace = true
@@ -37,5 +39,3 @@ agents.workspace = true
 files.workspace = true
 githost.workspace = true
 axum.workspace = true
-futures-util.workspace = true
-tokio-tungstenite.workspace = true

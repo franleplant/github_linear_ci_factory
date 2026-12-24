@@ -6,7 +6,7 @@ import type { Decision, DecisionOut, MessageShown, Need, Silence } from "../../a
 import { plural, rich, t } from "../../text";
 import { Holding } from "./Holding";
 import { OfferStanding, SettledBy, WouldDo } from "./Standing";
-import { EVERYONE, Act, By, CheckField, Dialog, Form, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, Written } from "../../ui";
+import { EVERYONE, Act, AskedFor, By, CheckField, Dialog, Form, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, Written } from "../../ui";
 
 function silence(s: Silence, options: Decision["options"]): string {
   if (s === "wait") return t("If nobody answers in time, it stays open.");
@@ -81,11 +81,12 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
           {d.comment && <bdi className="comment">{d.comment}</bdi>}
         </p>
       )}
+      <AskedFor of={p.out.for} />
       {p.out.offer && <OfferStanding offer={p.out.offer} />}
-      {d.about.length > 0 && (
+      {d.about.filter((o) => o !== p.out.for.ticket).length > 0 && (
         <p className="small became">
           <span className="muted">{t("Affects")}</span>
-          {d.about.map((o) => (
+          {d.about.filter((o) => o !== p.out.for.ticket).map((o) => (
             <Reference key={o} subject={o} />
           ))}
         </p>

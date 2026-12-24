@@ -132,6 +132,15 @@ pub fn note(tx: &mut Tx, t: Told) -> Result<(), Fault> {
     })
 }
 
+/// Another change put back what this one had changed, so it did not last, though nobody reverted it.
+pub fn undone(tx: &mut Tx, subject: &str) -> Result<(), Fault> {
+    if let Some(mut c) = tx.get::<Change>(&subject.to_owned())?.filter(|c| c.became == Became::Merged) {
+        c.became = Became::Reverted;
+        tx.put(&c)?;
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Quality {
     /// Runs or tasks that began.

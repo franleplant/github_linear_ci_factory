@@ -44,6 +44,7 @@ pub mod revert;
 pub mod source;
 pub mod standing;
 pub mod statement;
+pub mod stopped;
 pub mod uses;
 pub mod usual;
 pub mod weakened;
@@ -82,6 +83,8 @@ pub fn register(r: Registry) -> Registry {
         .query::<ops::Properties>()
         .query::<ops::ClaimHistory>()
         .query::<ops::About>()
+        .query::<stopped::WhatStops>()
+        .command::<stopped::Question>()
         .query::<pictures::Show>()
         .effect(pictures::TAKE, pictures::taken)
         .timer(intake::EXPIRE, intake::expire)

@@ -1,7 +1,9 @@
 //! The Claude API, through the official library, over this server's own guarded way out.
 
 use crate::{invalid, refused, send};
-use agents::talk::{Answer, Ask, Block, Effort, Failure, Kind, PATIENCE, Raw, Stop, Trouble, Turn, Use, Used};
+use agents::talk::{
+    Answer, Ask, Block, Connection, Effort, Failure, Kind, PATIENCE, Raw, Stop, Trouble, Turn, Use, Used,
+};
 use anthropic::transport::{AttemptOptions, Body, HttpClient, TransportError, http};
 use anthropic::types::messages::{
     CacheControl, ContentBlock, EffortLevel, Message, MessageCreateParams, MessageParam, OutputConfig, StopReason,
@@ -98,10 +100,21 @@ fn plain(b: &Block) -> Option<Value> {
 }
 
 pub fn answer(client: ureq::Agent, ask: &Ask) -> Result<Answer, Failure> {
+    read(&say(client, &ask.to, params(ask))?)
+}
+/// Hands on what a program asked, with nothing changed.
+pub fn pass(client: ureq::Agent, to: &Connection, body: &Value) -> Result<(Answer, Value), Failure> {
+    let params = serde_json::from_value(body.clone())
+        .map_err(|e| invalid(format!("This is no request to the Claude API: {e}")))?;
+    let m = say(client, to, params)?;
+    let whole = serde_json::to_value(&m).map_err(|e| unkept(&e))?;
+    Ok((read(&m)?, whole))
+}
+fn say(client: ureq::Agent, to: &Connection, params: MessageCreateParams) -> Result<Message, Failure> {
     let library = |e: String| invalid(format!("The request could not be made: {e}"));
     let claude = Client::builder()
-        .api_key(ask.to.key.as_str())
-        .base_url(ask.to.address.as_str())
+        .api_key(to.key.as_str())
+        .base_url(to.address.as_str())
         .http_client(Way(client))
         // Asked again by the agent's own loop, which counts what each attempt may cost.
         .max_retries(0)
@@ -112,14 +125,16 @@ pub fn answer(client: ureq::Agent, ask: &Ask) -> Result<Answer, Failure> {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build();
     let runtime = runtime.map_err(|e| library(e.to_string()))?;
     // As a stream, so that no part of the way between gives up during a long silence.
-    let message = runtime.block_on(async {
-        let stream = claude.messages().create_stream(params(ask)).accumulate().await.map_err(|e| failed(ask, &e))?;
+    runtime.block_on(async {
+        let stream = claude.messages().create_stream(params).accumulate().await.map_err(|e| failed(to, &e))?;
         stream.final_message().await.map_err(|e| broke_off(&e))
-    })?;
-    read(message)
+    })
+}
+fn unkept(e: &dyn std::error::Error) -> Failure {
+    Failure { trouble: Trouble::Busy, why: format!("Its answer could not be kept: {e}."), may_cost: true }
 }
 
-fn read(m: Message) -> Result<Answer, Failure> {
+fn read(m: &Message) -> Result<Answer, Failure> {
     let blocks = m.content.iter().filter_map(|b| match b {
         ContentBlock::Text(t) => Some(Block::Text(t.text.clone())),
         ContentBlock::Thinking(t) if !t.thinking.is_empty() => Some(Block::Thought(t.thinking.clone())),
@@ -143,18 +158,14 @@ fn read(m: Message) -> Result<Answer, Failure> {
         _ => Stop::End,
     };
     // Kept whole, because the service checks that what it said comes back unchanged.
-    let content = serde_json::to_value(&m.content).map_err(|e| Failure {
-        trouble: Trouble::Busy,
-        why: format!("Its answer could not be kept: {e}."),
-        may_cost: true,
-    })?;
+    let content = serde_json::to_value(&m.content).map_err(|e| unkept(&e))?;
     Ok(Answer { blocks: blocks.collect(), raw: Raw { kind: Kind::Anthropic, content }, stop, used })
 }
 
-fn failed(ask: &Ask, e: &CallError) -> Failure {
+fn failed(to: &Connection, e: &CallError) -> Failure {
     match e {
         CallError::Api(e) => {
-            let mut f = refused(ask, e.status().as_u16(), e.message().unwrap_or_default());
+            let mut f = refused(to, e.status().as_u16(), e.message().unwrap_or_default());
             if e.status() == http::StatusCode::PAYMENT_REQUIRED {
                 f.why = "The account has no credit left. Add some in the Claude Console, at platform.claude.com, under Billing.".into();
             }

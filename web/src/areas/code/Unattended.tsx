@@ -20,6 +20,10 @@ function limits(p: UnattendedRule): string[] {
   if (p.files != null) out.push(plural(p.files, { one: "At most {n} file.", other: "At most {n} files." }));
   if (p.lines != null) out.push(plural(p.lines, { one: "At most {n} line added or removed.", other: "At most {n} lines added or removed." }));
   for (const e of p.evidence ?? []) out.push(t("With evidence of this strength or more: {level}.", { level: strengths.find(([s]) => s === e.at_least)?.[1] ?? e.at_least }));
+  const days = p.record?.days ?? 0;
+  if (p.record?.reverted != null) out.push(plural(p.record.reverted, { one: "Not for an agent after {n} change taken back within {days} days.", other: "Not for an agent after {n} changes taken back within {days} days." }, { days: number(days) }));
+  if (p.record?.disliked != null) out.push(plural(p.record.disliked, { one: "Not for an agent after {n} result that a person would not have accepted within {days} days.", other: "Not for an agent after {n} results that people would not have accepted within {days} days." }, { days: number(days) }));
+  if (p.record?.changed === "holds") out.push(t("Also for an agent that changed, until a person has looked."));
   if (p.allow_untrusted) out.push(t("Also when it comes from someone without write access."));
   return out;
 }
@@ -53,6 +57,12 @@ function PolicyForm(p: { repo: RepoView; policy?: UnattendedPolicy }) {
             lines: amount(form.get("lines")),
             authors: author === "" ? [] : author === "those" ? authors : [subjectFrom(author)],
             evidence: strength ? [{ at_least: strength as Strength, paths: [] }] : [],
+            record: {
+              reverted: amount(form.get("reverted")),
+              disliked: amount(form.get("disliked")),
+              days: amount(form.get("days")) ?? 0,
+              changed: form.get("changed") === "holds" ? "holds" : "waits",
+            },
             allow_untrusted: form.get("allow_untrusted") === "on",
           },
           reason: String(form.get("reason")),
@@ -72,6 +82,18 @@ function PolicyForm(p: { repo: RepoView; policy?: UnattendedPolicy }) {
       <TextField name="files" label={t("Most files")} type="number" defaultValue={String(x?.files ?? (x ? "" : 10))} />
       <TextField name="lines" label={t("Most lines added or removed")} type="number" defaultValue={String(x?.lines ?? (x ? "" : 200))} />
       <SelectField name="strength" label={t("Evidence")} defaultValue={x?.evidence?.[0]?.at_least ?? ""} options={[{ value: "", name: t("What the branch asks for") }, ...strengths.map(([value, name]) => ({ value, name }))]} />
+      <TextField name="reverted" label={t("Not for an agent after this many changes taken back")} hint={t("It gets this back only from a person. Never, if empty.")} type="number" min={1} defaultValue={String(x ? (x.record?.reverted ?? "") : 2)} />
+      <TextField name="disliked" label={t("Or this many that a person would not have accepted")} type="number" min={1} defaultValue={String(x ? (x.record?.disliked ?? "") : 2)} />
+      <TextField name="days" label={t("Within this many days")} type="number" min={1} max={365} defaultValue={String(x?.record?.days || 7)} />
+      <SelectField
+        name="changed"
+        label={t("When the model, instructions or tools of an agent change")}
+        defaultValue={x?.record?.changed ?? "waits"}
+        options={[
+          { value: "waits", name: t("Its changes wait until a person agrees again") },
+          { value: "holds", name: t("It goes on until a person has looked") },
+        ]}
+      />
       <CheckField name="allow_untrusted" label={t("Let in what comes from outside")} hint={t("Code from people without write access then merges unread, and runs with the secrets of this branch.")} defaultChecked={x?.allow_untrusted ?? false} />
       <TextField name="reason" label={t("Why")} hint={t("Whoever this stops reads it, so that they can tell what it is for.")} rows={2} required />
     </FormButton>

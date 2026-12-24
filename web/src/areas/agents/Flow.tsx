@@ -12,6 +12,7 @@ import { LatestBetween } from "./Between";
 import { OpenFlags } from "./Flags";
 import { dollars } from "./parts";
 import { RulesInShort } from "./Rules";
+import { TroublesInShort } from "./Trouble";
 import { RunInPlace } from "./Work";
 
 type FlowOut = Ops["agents.flow"]["output"];
@@ -213,6 +214,7 @@ export function Flow() {
           <div className="flow">
             <Stopped flow={flow} />
             <OpenFlags />
+            <TroublesInShort />
             <LatestBetween />
             <RulesInShort />
             <WhoDoesWhat />

@@ -40,7 +40,7 @@ pub(super) fn is_taken_care_of(v: &View, e: &Event, agent: &str) -> Result<bool,
     Ok(false)
 }
 
-fn progress(state: TaskState, note: &str) -> MessageProgress {
+pub(crate) fn progress(state: TaskState, note: &str) -> MessageProgress {
     MessageProgress { state, note: cut(note, 200) }
 }
 
@@ -114,7 +114,7 @@ fn start(tx: &mut Tx, a: &Asked, agent: &Member, event: Value) -> Result<Result<
 
 /// Whoever the agent acts as in a run. Answering where it was asked is not an ability that it has
 /// to be given.
-fn acting(v: &View, run: &str) -> Result<Option<(Actor, Doing)>, Fault> {
+pub(crate) fn acting(v: &View, run: &str) -> Result<Option<(Actor, Doing)>, Fault> {
     let doing = Doing::load(v, run)?;
     let Some(agent) = doing.workflow.of_agent.clone() else { return Ok(None) };
     let who = doing.agent(&agent, kernel::Caps::only(Level::Manage));

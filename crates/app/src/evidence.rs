@@ -4,11 +4,12 @@ use ::agents::owed::Unproven;
 use ::evidence::format::{Exit, Format};
 use ::evidence::intake::Produced;
 use ::evidence::links::{
-    Affected, Behind, Change, Counting, Criterion, Demand, Does, Links, Marked, Named, Repository, Since, Stage,
+    Affected, Behind, Change, Counting, Criterion, Demand, Does, Links, Marked, Named, Repository, Since, Stage, Wrote,
 };
 use ::evidence::model::{Made, Said, Strength};
 use ::evidence::{standing, uses};
 use ::pulls::Pull;
+use ::pulls::comments::SayIn;
 use ::pulls::doubts::{Criterion as Left, Unaddressed};
 use ::pulls::others::{About, Evidence as Shown, Unmet};
 use ::queue::model::Testing;
@@ -70,6 +71,11 @@ pub fn links() -> Links {
         owners,
         services,
         touched: |tx, on| pull(on).map_or(Ok(()), |id| ::pulls::life::touched(tx, id)),
+        wrote,
+        say: |tx, on, text| {
+            let pull = pull(on).ok_or_else(|| Fault::not_found("pull request to ask on"))?;
+            ::pulls::comments::Say::run(tx, SayIn { pull, text, on: None, suggestion: None, topic: None }).map(|_| ())
+        },
         supported: |tx, ticket, criterion, supported, accepted| {
             tickets::outside::support_changed(tx, ticket, criterion, supported, accepted)
         },
@@ -77,6 +83,47 @@ pub fn links() -> Links {
         repeats_in_queue,
         repeat: |tx, run, _| Ok(Repeat::run(tx, RepeatIn { run: run.to_owned(), from_failed: false })?.id),
     }
+}
+
+/// How many commits back one looks for who wrote a line.
+const BACK: usize = 5000;
+fn wrote(v: &View, c: &Change, at: Oid, path: &str, line: u32) -> Result<Option<Wrote>, Fault> {
+    let s = code::packs::Reader::open(v, &c.repo)?;
+    let damaged = code::packs::fault;
+    let pieces = objects::blame::blame(&s, at, path, BACK).map_err(damaged)?.unwrap_or_default();
+    let n = line.saturating_sub(1);
+    let Some(commit) = pieces.iter().find(|p| p.start <= n && n < p.start + p.count).and_then(|p| p.commit) else {
+        return Ok(None);
+    };
+    let base: Vec<Oid> = c.base.into_iter().collect();
+    let new = objects::walk::log(&s, &[c.head], &base, 0, BACK).map_err(damaged)?;
+    let here = new.iter().any(|(id, _)| *id == commit);
+    let brought = if here {
+        pull(&c.subject)
+    } else {
+        v.get::<code::brought::Brought>(&(c.repo.clone(), commit.to_string()))?.and_then(|b| pull(&b.by))
+    };
+    let by = brought.map(|id| v.get::<Pull>(&id)).transpose()?.flatten();
+    let mut approved_by = Vec::new();
+    if let Some(p) = &by {
+        let all = ::pulls::count::reviews(v, p.id)?;
+        for r in ::pulls::count::latest(&all) {
+            let is_person = v.get::<Member>(&r.by.member)?.is_some_and(|m| m.kind == MemberKind::Person);
+            if r.verdict == ::pulls::model::Verdict::Approve && is_person && r.by.run.is_none() {
+                approved_by.push(r.by.clone());
+            }
+        }
+    }
+    let name = s.commit(commit).map_err(damaged)?.author.name;
+    Ok(Some(Wrote {
+        commit: commit.to_string(),
+        name,
+        here,
+        change: by.as_ref().map(Pull::subject),
+        title: by.as_ref().map(|p| p.title.clone()),
+        by: by.map(|p| p.author),
+        approved_by,
+    }))
 }
 
 fn tip(v: &View, repo: &Repo, branch: &str) -> Result<Option<Oid>, Fault> {

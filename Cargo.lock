@@ -188,20 +188,24 @@ dependencies = [
  "admin",
  "agents",
  "approvals",
+ "assistants",
  "base64 0.22.1",
  "chat",
  "code",
  "connect",
  "convert",
+ "corrections",
  "docs",
  "evidence",
  "exchanges",
  "files",
  "find",
  "fleet",
+ "freedom",
  "import",
  "inbox",
  "kernel",
+ "moves",
  "objects",
  "outgoing",
  "proptest",
@@ -211,7 +215,9 @@ dependencies = [
  "rules",
  "security",
  "serde_json",
+ "spotchecks",
  "tickets",
+ "trouble",
  "work",
  "workflows",
 ]
@@ -284,6 +290,19 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "assistants"
+version = "0.1.0"
+dependencies = [
+ "access",
+ "kernel",
+ "rulebook",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -785,6 +804,7 @@ dependencies = [
  "hmac 0.12.1",
  "kernel",
  "outgoing",
+ "secrets",
  "serde",
  "serde_json",
  "server",
@@ -958,6 +978,18 @@ name = "core_detect"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
+
+[[package]]
+name = "corrections"
+version = "0.1.0"
+dependencies = [
+ "access",
+ "kernel",
+ "schemars",
+ "serde",
+ "serde_json",
+ "trouble",
+]
 
 [[package]]
 name = "cpubits"
@@ -1714,6 +1746,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
+]
+
+[[package]]
+name = "freedom"
+version = "0.1.0"
+dependencies = [
+ "access",
+ "kernel",
+ "rulebook",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2680,6 +2725,18 @@ dependencies = [
  "hybrid-array",
  "num-traits",
  "zeroize",
+]
+
+[[package]]
+name = "moves"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "rules",
+ "schemars",
+ "secrets",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3962,8 +4019,8 @@ name = "secrets"
 version = "0.1.0"
 dependencies = [
  "aho-corasick",
- "kernel",
  "regex",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -4420,6 +4477,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
 dependencies = [
  "zeroize",
+]
+
+[[package]]
+name = "spotchecks"
+version = "0.1.0"
+dependencies = [
+ "access",
+ "kernel",
+ "rulebook",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -5067,6 +5137,18 @@ checksum = "6c5f76ed8d947a75cc446d5fccd8b602ebf0cde64ccf2ffa434d873d7a575eff"
 dependencies = [
  "cc",
  "tree-sitter-language",
+]
+
+[[package]]
+name = "trouble"
+version = "0.1.0"
+dependencies = [
+ "access",
+ "kernel",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

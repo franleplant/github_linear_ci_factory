@@ -155,6 +155,9 @@ mod tests {
         fn card(_: &View, _: &str) -> Result<Option<crate::Card>, Fault> {
             Ok(None)
         }
+        fn serves(_: &View, _: &crate::model::Decision) -> Result<crate::Serves, Fault> {
+            Ok(crate::Serves::default())
+        }
         fn repository(_: &View, _: &str) -> Result<Scope, Fault> {
             Err(Fault::not_found("such repository"))
         }

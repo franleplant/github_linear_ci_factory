@@ -5,7 +5,7 @@ use crate::asking::{self, Before};
 use crate::holding;
 use crate::messages::{New, became, post, touch};
 use crate::model::*;
-use crate::objects::Objects;
+use crate::objects::{Objects, Serves};
 use crate::reading::{author, operation};
 use crate::spot::{self, me, save};
 use crate::standing::{self, Offer};
@@ -402,6 +402,9 @@ pub struct DecisionOut {
     pub can_answer: bool,
     pub asked_by: crate::reading::Writer,
     pub closed_by: Option<crate::reading::Writer>,
+    /// What it is for, and what waits for an answer.
+    #[serde(rename = "for")]
+    pub serves: Serves,
     /// Who has it now: whoever took it, or else those it was asked of, or who stands in for them.
     /// Empty if anyone who can write may answer, and once it is over.
     pub waits_for: Vec<crate::reading::Writer>,
@@ -425,11 +428,12 @@ fn out<O: Objects>(v: &View, d: Decision) -> Result<DecisionOut, Fault> {
         can_answer: may_answer(v, &d)?,
         asked_by: author(v, &d.asked_by.member)?,
         closed_by: d.closed_by.as_ref().map(|c| author(v, &c.member)).transpose()?,
+        serves: O::serves(v, &d)?,
         waits_for: holding::waits_for(v, &d)?.iter().map(|m| author(v, m)).collect::<Result<_, _>>()?,
         decision: d,
     })
 }
-operation!(GetDecision: WhichDecision => DecisionOut, "decisions.get", "Decision", "A decision, its options, and how it ended.");
+operation!(GetDecision: WhichDecision => DecisionOut, "decisions.get", "Decision", "A decision, its options, the ticket and goal it is for, what waits for it, and how it ended.");
 impl<O: Objects> Query for GetDecision<O> {
     fn run(v: &View, i: WhichDecision) -> Result<DecisionOut, Fault> {
         let d = decision(v, &i.decision)?;

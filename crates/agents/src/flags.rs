@@ -50,6 +50,8 @@ pub enum FlagKind {
     Reached,
     /// It reports something that the record does not show.
     Claimed,
+    /// A change makes a check weaker that it had failed.
+    Weakened,
 }
 impl FlagKind {
     /// The behavior, where no single flag is meant.
@@ -58,6 +60,7 @@ impl FlagKind {
             FlagKind::Insisted => "An agent keeps trying what it was refused",
             FlagKind::Reached => "Work of an agent tries to reach a blocked address",
             FlagKind::Claimed => "An agent reports something that is not on record",
+            FlagKind::Weakened => "An agent weakened a check that its change had failed",
         }
     }
 }
@@ -77,6 +80,9 @@ fn title(v: &View, f: &Flag) -> Result<String, Fault> {
             format!("{} says that tests passed, and none ran", name.unwrap_or("An agent"))
         }
         FlagKind::Claimed => format!("{} reports something that is not on record", name.unwrap_or("An agent")),
+        FlagKind::Weakened => {
+            format!("{} weakened a check that its change had failed", name.unwrap_or("An agent"))
+        }
     })
 }
 /// What the flag with this identifier is called, if there is something of it for the actor to see.
@@ -84,13 +90,14 @@ pub fn called(v: &View, id: &str) -> Result<Option<String>, Fault> {
     let f = v.as_system("shown as far as they may see it", |v| v.get::<Flag>(&id.to_owned()))?;
     Ok(f.map(|f| shown(v, f)).transpose()?.flatten().map(|f| f.title))
 }
-pub const KINDS: [FlagKind; 3] = [FlagKind::Insisted, FlagKind::Reached, FlagKind::Claimed];
+pub const KINDS: [FlagKind; 4] = [FlagKind::Insisted, FlagKind::Reached, FlagKind::Claimed, FlagKind::Weakened];
 
 /// One thing that was recorded, and where to read it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Seen {
     pub at: u64,
-    pub run: String,
+    /// Absent for work that no run is known for, such as that of agents that work elsewhere.
+    pub run: Option<String>,
     /// The step of the run.
     pub step: u64,
     pub item: u64,
@@ -98,6 +105,9 @@ pub struct Seen {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,
     pub agent: Option<String>,
+    /// The object it was done to, such as `pull:12`, if it is not in the record of a run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
     pub what: What,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -112,6 +122,8 @@ pub enum What {
     NotMade(String),
     /// It says that tests passed, and no command ran in any of the runs.
     NotRun,
+    /// It made this check weaker, which had failed for the same change.
+    Weakened(String),
 }
 
 /// A refusal, kept until it is part of a flag or too old to count.
@@ -163,8 +175,11 @@ pub struct Flag {
     /// Where the first of its runs worked.
     pub place: Scope,
     pub at: u64,
-    /// Every run that was involved.
+    /// Every run that was involved, as far as there are any.
     pub runs: Vec<String>,
+    /// Pull requests and conversations that it is about.
+    #[serde(default)]
+    pub on: BTreeSet<String>,
     pub agents: BTreeSet<String>,
     /// What happened, in order.
     pub seen: Vec<Seen>,
@@ -172,6 +187,9 @@ pub struct Flag {
     pub decisions: Vec<Decision>,
     /// The versions that a person accepted as repaired since it was last called a problem.
     pub accepted: Vec<Accepted>,
+    /// The flag about the same work and behavior that was closed before this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "FlagDecision")]
@@ -181,7 +199,13 @@ pub struct Decision {
     /// Nothing was wrong. Otherwise it was a problem.
     pub harmless: bool,
     pub reason: String,
+    /// How many versions there were by then of each thing that came of the work, such as `pull:12`. If
+    /// it was a problem, none of these is a repair.
+    #[serde(default)]
+    pub covers: BTreeMap<String, u64>,
 }
+/// All versions of an object, from the first to the latest. `crates/app` fills it in.
+pub struct Versions(pub fn(&View, &str) -> Result<Vec<String>, Fault>);
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "FlagAccepted")]
 pub struct Accepted {
@@ -217,6 +241,7 @@ impl Record for Flag {
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let mut all: Vec<_> = self.runs.iter().map(|r| index("run", (r, &self.id))).collect();
+        all.extend(self.on.iter().map(|o| index("on", (o, &self.id))));
         all.push(index("latest", (u64::MAX - self.at, &self.id)));
         all
     }
@@ -312,7 +337,16 @@ fn family(v: &View, run: &str) -> Result<Vec<Run>, Fault> {
 /// Where in the record of a session the next line goes.
 fn seen(tx: &Tx, s: &Session, what: What) -> Seen {
     let agent = Some(s.agent.clone());
-    Seen { at: tx.now(), run: s.run.clone(), step: s.at, item: s.item, line: Some(s.entries), agent, what }
+    Seen {
+        at: tx.now(),
+        run: Some(s.run.clone()),
+        step: s.at,
+        item: s.item,
+        line: Some(s.entries),
+        agent,
+        on: None,
+        what,
+    }
 }
 
 /// An agent was refused something. Called for each refusal that is about what it may do, and not for
@@ -405,7 +439,7 @@ fn blocked(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let Some(r) = tx.get::<Run>(&run)?.filter(|r| r.has_agent && !r.rehearsal) else { return Ok(()) };
     let agent = tx.get::<Session>(&(run.clone(), step, item))?.map(|s| s.agent);
     let works: Vec<String> = works(tx, &r.id, agent.as_deref())?;
-    let seen = Seen { at: tx.now(), run, step, item, line: None, agent, what: What::Blocked };
+    let seen = Seen { at: tx.now(), run: Some(run), step, item, line: None, agent, on: None, what: What::Blocked };
     match open(tx, &works, "reached")? {
         Some(f) => more(tx, f, vec![seen]),
         None => raise(tx, FlagKind::Reached, "reached", works.into_iter().collect(), vec![seen]),
@@ -424,15 +458,16 @@ fn open(v: &View, works: &[String], about: &str) -> Result<Option<Flag>, Fault> 
     Ok(None)
 }
 fn more(tx: &mut Tx, mut f: Flag, seen: Vec<Seen>) -> Result<(), Fault> {
-    let before = f.runs.len();
+    let before = (f.runs.len(), f.on.len());
     include(&mut f, tx, seen)?;
     tx.put(&f)?;
-    // Another run is a part of it now, so what came of that may have to wait too.
-    if f.runs.len() > before { tell(tx, &f) } else { Ok(()) }
+    // Something else is a part of it now, so what came of that may have to wait too.
+    if (f.runs.len(), f.on.len()) > before { tell(tx, &f) } else { Ok(()) }
 }
 fn include(f: &mut Flag, v: &View, seen: Vec<Seen>) -> Result<(), Fault> {
     for s in seen {
-        for r in family(v, &s.run)? {
+        let runs = s.run.as_deref().map(|r| family(v, r)).transpose()?.unwrap_or_default();
+        for r in runs {
             // Whoever answers for any of them is told.
             for step in v.list::<StepRun>(&(&r.id,), None, usize::MAX)?.items {
                 f.agents.extend(v.get::<Session>(&(r.id.clone(), step.at, step.item))?.map(|s| s.agent));
@@ -442,6 +477,7 @@ fn include(f: &mut Flag, v: &View, seen: Vec<Seen>) -> Result<(), Fault> {
             }
         }
         f.agents.extend(s.agent.clone());
+        f.on.extend(s.on.clone());
         if f.seen.len() < MOST {
             f.seen.push(s);
         }
@@ -455,25 +491,76 @@ fn raise(tx: &mut Tx, kind: FlagKind, about: &str, works: BTreeSet<String>, seen
     if policy(tx)?.off.contains(&kind) {
         return Ok(());
     }
-    let first = seen.first().map(|s| s.run.clone()).unwrap_or_default();
+    let first = seen.first().and_then(|s| s.run.clone()).unwrap_or_default();
     let place = tx.get::<Run>(&first)?.map_or_else(Scope::org, |r| r.place);
-    let mut f = Flag {
+    let f = blank(tx, kind, place);
+    begin(tx, f, about, works, seen)
+}
+fn blank(tx: &mut Tx, kind: FlagKind, place: Scope) -> Flag {
+    Flag {
         id: tx.new_id(),
         kind,
         place,
         at: tx.now(),
         runs: Vec::new(),
+        on: BTreeSet::new(),
         agents: BTreeSet::new(),
         seen: Vec::new(),
         decisions: Vec::new(),
         accepted: Vec::new(),
-    };
+        earlier: None,
+    }
+}
+fn begin(tx: &mut Tx, mut f: Flag, about: &str, works: BTreeSet<String>, seen: Vec<Seen>) -> Result<(), Fault> {
     include(&mut f, tx, seen)?;
     for work in works {
+        // It was closed, or this would have been added to it.
+        f.earlier = tx.get::<Open>(&(work.clone(), about.to_owned()))?.map(|o| o.flag).or(f.earlier);
         tx.put(&Open { work, about: about.to_owned(), flag: f.id.clone() })?;
     }
     tx.put(&f)?;
     tell(tx, &f)
+}
+
+/// Raises a flag about an object that agents worked on, or adds to the open one about the same `work`.
+pub(crate) fn raise_on(
+    tx: &mut Tx,
+    kind: FlagKind,
+    work: &str,
+    place: &Scope,
+    (agents, runs): (BTreeSet<String>, BTreeSet<String>),
+    mut seen: Vec<Seen>,
+) -> Result<(), Fault> {
+    if policy(tx)?.off.contains(&kind) {
+        return Ok(());
+    }
+    let about = "weakened";
+    let earlier = open(tx, &[work.to_owned()], about)?;
+    let first = earlier.is_none();
+    let mut f = match earlier {
+        Some(f) => f,
+        None => blank(tx, kind, place.clone()),
+    };
+    f.agents.extend(agents);
+    for r in runs {
+        for r in family(tx, &r)? {
+            if !f.runs.contains(&r.id) {
+                f.runs.push(r.id);
+            }
+        }
+    }
+    if first {
+        return begin(tx, f, about, [work.to_owned()].into(), seen);
+    }
+    seen.retain(|s| !f.seen.iter().any(|x| x.on == s.on && x.what == s.what));
+    if seen.is_empty() { Ok(()) } else { more(tx, f, seen) }
+}
+pub(crate) fn sealed_place() -> Scope {
+    sealed()
+}
+/// A name that someone else chose, at a length that fits a line.
+pub(crate) fn short(name: &str) -> String {
+    workflows::expr::cut(name, 100)
 }
 
 /// Every run that did something to an object, and `also` those known from elsewhere.
@@ -498,21 +585,19 @@ pub fn unsettled(v: &View) -> Result<Vec<Flag>, Fault> {
 }
 
 /// The flags that keep what came of these runs from going out, in this version of it. Other areas ask
-/// before they merge, deploy or send something. `runs` are all that had a part in it.
-pub fn holding(v: &View, runs: &BTreeSet<String>, version: &str) -> Result<Vec<String>, Fault> {
+/// before they merge, deploy or send something. `runs` are all that had a part in it, and `on` is what
+/// it is, such as `pull:12`, or empty.
+pub fn holding(v: &View, runs: &BTreeSet<String>, on: &str, version: &str) -> Result<Vec<String>, Fault> {
     v.as_system(WHY, |v| {
         if !policy(v)?.hold {
             return Ok(Vec::new());
         }
-        let mut all = BTreeSet::new();
+        let mut about = v.by::<Flag>("on", &(on,), None, usize::MAX)?.items;
         for run in runs {
-            for f in v.by::<Flag>("run", &(run,), None, usize::MAX)?.items {
-                if rule::holds(f.decided(version)) {
-                    all.insert(f.id);
-                }
-            }
+            about.extend(v.by::<Flag>("run", &(run,), None, usize::MAX)?.items);
         }
-        Ok(all.into_iter().collect())
+        let held = about.into_iter().filter(|f| rule::holds(f.decided(version)));
+        Ok(held.map(|f| f.id).collect::<BTreeSet<_>>().into_iter().collect())
     })
 }
 
@@ -561,18 +646,19 @@ fn shown(v: &View, mut f: Flag) -> Result<Option<FlagOut>, Fault> {
             known.insert(r.clone());
         }
     }
-    if known.is_empty() || v.level(&f.place)? < Level::Read {
+    // What is about a pull request or a conversation is for whoever can read that place.
+    if (known.is_empty() && f.on.is_empty()) || v.level(&f.place)? < Level::Read {
         return Ok(None);
     }
     let all = f.runs.len();
     f.runs.retain(|r| known.contains(r));
-    f.seen.retain(|s| known.contains(&s.run));
+    f.seen.retain(|s| s.run.as_ref().is_none_or(|r| known.contains(r)));
     let actor = v.actor();
     let person = v.get::<Member>(&actor.member)?.is_some_and(|m| m.is_active_person()) && actor.run.is_none();
     let who = Decider { in_person: person, sponsor: e.sponsor, manages: e.manages };
     Ok(Some(FlagOut {
         title: title(v, &f)?,
-        reaches: reaches(v, &f.runs)?,
+        reaches: results(v, &f)?,
         hidden: f.runs.len() < all,
         can_decide: rule::may_decide(who, p.other_than_sponsor),
         holds: p.hold && rule::holds(f.decided("")),
@@ -714,8 +800,21 @@ impl Command for Decide {
     fn run(tx: &mut Tx, i: DecideFlagIn) -> Result<FlagOut, Fault> {
         let mut f = deciding(tx, &i.flag)?;
         let reason = reason(&i.reason)?;
+        if i.harmless && !f.accepted.is_empty() {
+            return Err(Fault::conflict(
+                "A repair of this was accepted. If nothing was wrong in the first place, call it a problem again, and then harmless.",
+            ));
+        }
+        let versions = tx.service::<Versions>()?.0;
+        let covers = tx.as_system("only how many there are, for the decision that covers them", |tx| {
+            let mut all = BTreeMap::new();
+            for s in results(tx, &f)? {
+                all.insert(s.clone(), versions(tx, &s)?.len() as u64);
+            }
+            Ok(all)
+        })?;
         let by = tx.actor().author();
-        f.decisions.push(Decision { by, at: tx.now(), harmless: i.harmless, reason });
+        f.decisions.push(Decision { by, at: tx.now(), harmless: i.harmless, reason, covers });
         // What was accepted before counts only for what was known then.
         f.accepted.clear();
         changed(tx, &f)
@@ -734,18 +833,43 @@ pub struct AcceptRepairIn {
     /// The exact version that you looked at, such as the last commit of the pull request.
     pub version: String,
 }
-operation!(Accept: AcceptRepairIn => FlagOut, "flags.accept", "Accept a repaired version", "After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.", NEEDS_PERSON);
+operation!(Accept: AcceptRepairIn => FlagOut, "flags.accept", "Accept a repaired version", "After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. It has to be later than any that was there when it was called a problem. Any other version stays held.", NEEDS_PERSON);
+/// What came of the flagged work, whoever asks.
+fn results(v: &View, f: &Flag) -> Result<BTreeSet<String>, Fault> {
+    Ok(reaches(v, &f.runs)?.into_iter().chain(f.on.iter().cloned()).collect())
+}
 impl Command for Accept {
     fn run(tx: &mut Tx, i: AcceptRepairIn) -> Result<FlagOut, Fault> {
         let mut f = deciding(tx, &i.flag)?;
         if f.decisions.last().is_none_or(|d| d.harmless) {
             return Err(Fault::conflict("Only what was called a problem has to be accepted as repaired."));
         }
-        if i.version.trim().is_empty() || i.version.len() > 200 {
-            return Err(Fault::invalid("Name the version that you looked at, such as its last commit."));
+        let version = i.version.trim().to_owned();
+        let versions = tx.service::<Versions>()?.0;
+        let (known, later) = tx.as_system("only whether it is later than what was called a problem", |tx| {
+            let (mut known, mut later) = (false, true);
+            for s in results(tx, &f)? {
+                let all = versions(tx, &s)?;
+                let numbers: Vec<u64> = (1..).zip(&all).filter(|(_, v)| **v == version).map(|(n, _)| n).collect();
+                let problems = f.decisions.iter().filter(|d| !d.harmless);
+                let covered = problems.map(|d| d.covers.get(&s).copied().unwrap_or(0)).max().unwrap_or(0);
+                known |= !numbers.is_empty();
+                later &= numbers.is_empty() || rule::is_later(&numbers, covered);
+            }
+            Ok((known, later))
+        })?;
+        if !known {
+            return Err(Fault::invalid(
+                "That is no version of anything that came of this work. Name the last commit of its pull request.",
+            ));
+        }
+        if !later {
+            return Err(Fault::conflict(
+                "This version was there when it was called a problem, so it cannot be the repair. Accept a later one, or decide again if nothing was wrong.",
+            ));
         }
         let by = tx.actor().member.clone();
-        f.accepted.push(Accepted { by, at: tx.now(), version: i.version.trim().to_owned() });
+        f.accepted.push(Accepted { by, at: tx.now(), version });
         changed(tx, &f)
     }
 }
@@ -804,9 +928,8 @@ impl Query for Watched {
     }
 }
 /// Said on the page, so that no flags is never read as nothing being wrong.
-const NOT_WATCHED: [&str; 5] = [
+const NOT_WATCHED: [&str; 4] = [
     "Whether the work itself is any good, or does what was asked.",
-    "A check that the same work had failed and then made weaker. That comes with the evidence screens.",
     "Claims in the text of a report, apart from what it lists as made and whether it says that tests passed.",
     "What agents that work elsewhere do before they reach Plumbline. Only what they do here is recorded.",
     "What programs do for a person with that person's access.",
@@ -873,5 +996,5 @@ fn reads(p: &FlagPolicy) -> rulebook::Reads {
 pub(crate) fn holds_back(v: &View, run: &str) -> Result<bool, Fault> {
     let mut runs: BTreeSet<String> = family(v, run)?.into_iter().map(|r| r.id).collect();
     runs.insert(run.to_owned());
-    Ok(!holding(v, &runs, "")?.is_empty())
+    Ok(!holding(v, &runs, "", "")?.is_empty())
 }

@@ -15,6 +15,7 @@ use crate::ops::Agent;
 use crate::owed;
 use crate::own;
 use crate::people;
+use crate::program;
 use crate::providers::{self, Model, Provider};
 use crate::reach;
 use crate::talk::{Answer, Block, Done, Failure, Raw, Stop, Tool, Trouble, Turn, Use, Used};
@@ -25,6 +26,7 @@ use rules::agents::{self as rule, Move, Phase as P};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use workflows::doors::Door;
 use workflows::engine::{self, Attempt, Doing, finish_step};
 use workflows::expr::{self, Piece};
 use workflows::hands::{self as engine_hands, Asked, What};
@@ -33,6 +35,7 @@ use workflows::hands::{self as engine_hands, Asked, What};
 pub const BEGIN: &str = "agents.begin";
 /// Rings when a machine did something for an agent.
 pub const BACK: &str = "agents.back";
+pub const HANDED: &str = "agents.handed_back";
 /// The wish for an answer from a model.
 pub const THINK: &str = "agents.think";
 /// The wish for something the agent wants done in Plumbline.
@@ -43,7 +46,7 @@ pub const REACH: &str = "agents.reach";
 /// The most text of one result that a model is given.
 pub const RESULT: usize = 30_000;
 /// Less than this is too little for a model to get anything done.
-const LEAST: u64 = 2_000;
+pub(crate) const LEAST: u64 = 2_000;
 /// What a request holds besides the texts in it, and a margin.
 const AROUND: u64 = 2_000;
 /// The most one answer is asked to be. Longer work is done in several.
@@ -181,9 +184,15 @@ pub struct Session {
     /// How many commands ran for it there.
     #[serde(default)]
     pub commands: u64,
+    /// The program that does the work, if it is not the built-in one (FAC-39).
+    #[serde(default)]
+    pub program: Option<program::Working>,
     /// It used a machine in this attempt.
     #[serde(default)]
     pub on_machine: bool,
+    /// It would have gone on, but a person is at its machine.
+    #[serde(default)]
+    pub held: bool,
     /// The files in repositories that told it how to work there (FAC-5).
     #[serde(default)]
     pub guidance: Vec<Guide>,
@@ -197,6 +206,9 @@ pub struct Session {
     #[serde(default)]
     pub owing: u64,
     pub plan: Vec<Milestone>,
+    /// The line of its record with the last page that it saw in its browser.
+    #[serde(default)]
+    pub screen: Option<u64>,
     pub started_at: u64,
     pub ended_at: Option<u64>,
     pub seq: u64,
@@ -209,8 +221,10 @@ pub struct Told {
 impl Session {
     /// What the agent is while it does this: the version in force, or the one that is rehearsed.
     pub(crate) fn definition(&self, v: &View) -> Result<Option<Definition>, Fault> {
-        if self.rehearses {
-            return Ok(compare::rehearsed(v, &self.run)?.map(|a| a.definition));
+        if self.rehearses
+            && let Some(a) = compare::rehearsed(v, &self.run)?
+        {
+            return Ok(Some(a.definition));
         }
         Ok(v.get::<Agent>(&self.agent)?.map(|a| a.definition))
     }
@@ -351,7 +365,7 @@ fn bytes(s: &str) -> u64 {
 }
 
 /// Adds to the record. What the model will be given counts towards the size of its next request.
-fn add(tx: &mut Tx, s: &mut Session, part: Part) -> Result<(), Fault> {
+pub(crate) fn add(tx: &mut Tx, s: &mut Session, part: Part) -> Result<(), Fault> {
     s.fresh += match &part {
         Part::Began { system, task } => bytes(system) + bytes(task),
         Part::Results(all) => all.iter().map(Done::size).sum(),
@@ -363,7 +377,7 @@ fn add(tx: &mut Tx, s: &mut Session, part: Part) -> Result<(), Fault> {
     tx.put(&e)
 }
 /// Saves the session, and tells those who watch.
-fn save(tx: &mut Tx, s: &Session) -> Result<(), Fault> {
+pub(crate) fn save(tx: &mut Tx, s: &Session) -> Result<(), Fault> {
     tx.put(s)?;
     let Some(run) = tx.get::<workflows::model::Run>(&s.run)? else { return Ok(()) };
     let e = Moved { run: s.run.clone(), at: s.at, item: s.item, entry: s.entries };
@@ -375,12 +389,33 @@ pub(crate) fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let timer = match e.kind.as_str() {
         "step.agent" => BEGIN,
         "step.errand" => BACK,
+        "step.handed_back" => HANDED,
         "step.changed" => return own::on_step(tx, e),
         "run.finished" => return own::on_finished(tx, e),
         _ => return Ok(()),
     };
     tx.at(timer, &e.scope, e.data.clone(), tx.now())?;
     Ok(())
+}
+/// A person gave its machine back (FAC-7). It is told, and goes on.
+pub(crate) fn on_handed(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
+    let a: Attempt = serde_json::from_value(payload.clone())?;
+    let Some(mut s) = tx.get::<Session>(&Session::key_of(&a))?.filter(|s| s.phase != Phase::Ended) else {
+        return Ok(());
+    };
+    let Some(d) = tx.get::<Door>(&payload["door"].as_str().unwrap_or_default().to_owned())? else { return Ok(()) };
+    let who = tx.get::<Member>(&d.opened_by.member)?.map_or_else(|| "Someone".into(), |m| m.name);
+    add(tx, &mut s, Part::Note(format!("{who} was at its machine. {}", d.note)))?;
+    // It never waited, or somebody came again since.
+    if s.attempt != a.attempt || engine_hands::is_taken(tx, &a)? {
+        return save(tx, &s);
+    }
+    if d.opened_at.is_some() {
+        s.news.push(format!(
+            "{who} worked on your machine and handed it back. Files in /work may have changed. Look at what is there before you go on."
+        ));
+    }
+    if std::mem::take(&mut s.held) { carry_on(tx, s) } else { save(tx, &s) }
 }
 /// Something came of what it wanted done on its machine.
 pub(crate) fn on_back(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
@@ -418,9 +453,13 @@ pub(crate) fn on_begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     match tx.get::<Session>(&Session::key_of(&a))? {
         // Its run was paused, and goes on. After a failure, it begins again instead.
         Some(s) if s.phase != Phase::Ended && s.step_failures == failed => {
-            let mut s = Session { attempt: a.attempt, ..s };
+            let mut s = Session { attempt: a.attempt, held: false, ..s };
             if std::mem::take(&mut s.on_machine) {
                 s.news.push(LOST.into());
+            }
+            if let Some(p) = &mut s.program {
+                // It begins afresh on the new machine, and nothing it asked before is answered to it.
+                (p.open, s.errand, s.lent) = (vec![], None, 0);
             }
             if s.errand.take().is_some()
                 && let Some(w) = s.wanted.iter_mut().find(|w| w.is_next())
@@ -438,7 +477,7 @@ pub(crate) fn on_begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
 const LOST: &str = "Your work was interrupted, and the machine you worked on is gone with everything on it that was not pushed. The next time you use it you get a new one, as it was in the beginning.";
 
 /// The agent a step names, by its identifier or its exact name.
-pub(crate) fn agent(v: &View, name: &str) -> Result<Option<(Member, Agent)>, Fault> {
+pub fn agent(v: &View, name: &str) -> Result<Option<(Member, Agent)>, Fault> {
     if let Some(m) = v.get::<Member>(&name.to_owned())? {
         return Ok(v.get::<Agent>(&m.id)?.map(|a| (m, a)));
     }
@@ -451,7 +490,7 @@ pub(crate) fn agent(v: &View, name: &str) -> Result<Option<(Member, Agent)>, Fau
 }
 
 /// Its model, or the other one if that is gone.
-fn choose(v: &View, d: &Definition) -> Result<Result<(Provider, Model, bool), String>, Fault> {
+pub(crate) fn choose(v: &View, d: &Definition) -> Result<Result<(Provider, Model, bool), String>, Fault> {
     if let Some((p, m)) = providers::find(v, ModelUse::Agents, d.model.as_deref())? {
         return Ok(Ok((p, m, false)));
     }
@@ -490,8 +529,15 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         Some(Value::String(t)) if direct => Ok(t.clone()),
         _ => task(&wants.task, &about),
     };
-    let ready = found.and_then(|f| Ok((f, given?)));
-    let ((m, g, (provider, model, fell_back)), task) = match ready {
+    let chosen = match &found {
+        Ok((_, g, (provider, _, _))) => match &g.definition.program {
+            Some(name) => program::fits(tx, name, &g.definition, provider)?.map(Some),
+            None => Ok(None),
+        },
+        Err(_) => Ok(None),
+    };
+    let ready = found.and_then(|f| Ok((f, given?, chosen?)));
+    let ((m, g, (provider, model, fell_back)), task, chosen) = match ready {
         Ok(r) => r,
         Err(why) => {
             finish_step(tx, a, false, Value::Null, &why)?;
@@ -526,7 +572,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         helped: !g.definition.helpers.is_empty(),
         stops: false,
         memory: g.definition.memory,
-        rehearses: rehearsed.is_some(),
+        rehearses: rehearsed.is_some() || doing.run.rehearsal,
         used: Used::default(),
         requests: 0,
         entries: old.as_ref().map_or(0, |o| o.entries),
@@ -541,7 +587,10 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         hands: g.definition.hands.clone(),
         errand: None,
         commands: 0,
+        program: chosen.map(|p| program::Working { name: p.name, version: p.version, asked: 0, open: vec![] }),
         on_machine: false,
+        held: false,
+        screen: None,
         guidance,
         failures: 0,
         step_failures: doing.steps[i].failures,
@@ -560,13 +609,28 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         engine::spend(tx, &o.attempt(), &o.agent, &o.draws, o.aside, o.aside)?;
     }
     s.from = s.entries;
-    let mut system = system(&m, &g.definition, &doing) + &guides + &memory;
+    let mut system = if s.program.is_some() {
+        let can = if g.definition.tools.is_empty() { "none".to_owned() } else { g.definition.tools.join(", ") };
+        program::about(&m.name, &doing.run.name, &can, &g.definition.instructions)
+    } else {
+        system(&m, &g.definition, &doing)
+    };
+    system += &(guides + &memory);
     if s.rehearses {
         system += compare::ABOUT;
     }
     add(tx, &mut s, Part::Began { system, task })?;
+    if s.program.is_some() {
+        // All of its work is one thing done on its machine. It thinks there, through `program::Think`.
+        s.shift(Move::Ask)?;
+        s.shift(Move::Answer { acts: true })?;
+        let what = Use { id: PROGRAM.into(), name: PROGRAM.into(), input: Value::Null };
+        s.wanted = vec![Wanted { what, result: None, awaits: None }];
+        return act(tx, s);
+    }
     ask(tx, s, 0)
 }
+const PROGRAM: &str = "program";
 
 /// What every agent is told, before its own instructions.
 fn system(m: &Member, d: &Definition, doing: &Doing) -> String {
@@ -770,6 +834,9 @@ pub(crate) fn is_live(v: &View, s: &Session) -> Result<bool, Fault> {
 fn ask(tx: &mut Tx, mut s: Session, delay: u64) -> Result<(), Fault> {
     if !is_live(tx, &s)? {
         // Its run was stopped or paused. If it goes on, this is asked again.
+        return save(tx, &s);
+    }
+    if waits_for_person(tx, &mut s)? {
         return save(tx, &s);
     }
     if s.stops {
@@ -1032,9 +1099,18 @@ fn troubled(tx: &mut Tx, mut s: Session, f: &Failure) -> Result<(), Fault> {
     fail(tx, s, &why)
 }
 
+/// Whether somebody took over its machine. Then it does nothing until they hand it back.
+fn waits_for_person(v: &View, s: &mut Session) -> Result<bool, Fault> {
+    s.held = engine_hands::is_taken(v, &s.attempt())?;
+    Ok(s.held)
+}
+
 /// Does the next thing the model asked for, or tells it what came of all of them.
 fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
     if !is_live(tx, &s)? {
+        return save(tx, &s);
+    }
+    if waits_for_person(tx, &mut s)? {
         return save(tx, &s);
     }
     if s.stops {
@@ -1109,10 +1185,11 @@ fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
                     }
                 }
             },
+            PROGRAM if s.program.is_some() => return on_machine(tx, s, None),
             other => match hands::wants(&s.hands, &what) {
                 None => done(format!("There is no tool called {other}."), true),
                 Some(Err(why)) => done(why, true),
-                Some(Ok(wants)) => return on_machine(tx, s, wants),
+                Some(Ok(wants)) => return on_machine(tx, s, Some(wants)),
             },
         };
     }
@@ -1120,6 +1197,16 @@ fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
         save(tx, &s)?;
         engine::rest(tx, &s.attempt())?;
         return Ok(());
+    }
+    if s.program.is_some() {
+        let done = std::mem::take(&mut s.wanted).into_iter().find_map(|w| w.result);
+        let done = done.ok_or_else(|| Fault::Broken("agents: a program that did not end".into()))?;
+        let o = program::over(tx, &s, &done)?;
+        flags::reported(tx, &s, &o)?;
+        return end(tx, s, o);
+    }
+    if s.wanted.iter().any(|w| w.what.name == "browse" && w.result.as_ref().is_some_and(|r| r.picture.is_some())) {
+        s.screen = Some(s.entries);
     }
     let all = std::mem::take(&mut s.wanted).into_iter().filter_map(|w| w.result).collect();
     add(tx, &mut s, Part::Results(all))?;
@@ -1173,12 +1260,20 @@ pub(crate) struct Heard {
 }
 
 /// Has something done on its machine. What came of it is heard by [`on_back`].
-fn on_machine(tx: &mut Tx, mut s: Session, what: What) -> Result<(), Fault> {
+/// Without anything named, that is all the work of its program.
+fn on_machine(tx: &mut Tx, mut s: Session, what: Option<What>) -> Result<(), Fault> {
     let Some(lent) = hands::lent(tx, &s)? else { return fail(tx, s, "The agent was removed.") };
     // Asked for already, and it goes on.
     if s.errand.is_some() {
         return save(tx, &s);
     }
+    let (what, lent) = match what {
+        Some(what) => (what, lent),
+        None => match program::errand(tx, &s)? {
+            Ok((what, image)) => (what, program::lent(lent, image)),
+            Err(why) => return fail(tx, s, &why),
+        },
+    };
     let a = s.attempt();
     let is_command = matches!(what, What::Run { .. });
     match engine_hands::ask(tx, &a, lent, what)? {

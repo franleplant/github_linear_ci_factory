@@ -196,6 +196,20 @@ impl Code for Trust {
         }
         Ok(all)
     }
+    fn is_held(&self, v: &View, repo: &str, commits: &[String]) -> Result<bool, Fault> {
+        let mut pulls = Vec::new();
+        for c in commits {
+            pulls.extend(v.by::<Pull>("landed", &(repo, c), None, usize::MAX)?.items);
+        }
+        // What was taken back again is not in it any more.
+        let gone: Vec<u64> = pulls.iter().filter_map(|p| p.reverts).collect();
+        for p in pulls.iter().filter(|p| !gone.contains(&p.id)) {
+            if !crate::pulls::flagged(v, p)?.is_empty() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
     fn files(&self, v: &View, repo: &str, commit: &str) -> Result<Vec<String>, Fault> {
         let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else {
             return Ok(Vec::new());

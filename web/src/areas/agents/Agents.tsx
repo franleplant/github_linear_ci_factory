@@ -8,13 +8,18 @@ import { EditAgent, NewAgent } from "./Editor";
 import { FlagList, OneFlag } from "./Flags";
 import { Flow } from "./Flow";
 import { OneAgent } from "./List";
+import { Mine } from "./Mine";
+import { OneMove } from "./Moved";
 import { Improvement } from "./Improve";
 import { Models } from "./Models";
-import { OneComparison } from "./Compare";
+import { OneComparison, WorkflowResults } from "./Compare";
 import { Connections, OneConnection } from "./Connections";
 import { Ready } from "./Ready";
 import { AgentList } from "./Roster";
 import { OneRule, RuleList } from "./Rules";
+import { OneCorrection } from "./Corrections";
+import { SpotChecks } from "./SpotChecks";
+import { OneTrouble } from "./Trouble";
 import { OneSteering } from "./Steering";
 import "./agents.css";
 
@@ -32,6 +37,8 @@ export function AreaPage(p: { at: string; actions?: ReactNode; children: ReactNo
     { to: "/agents/flags", name: t("Odd behavior") },
     { to: "/agents/between", name: t("Between agents") },
     { to: "/agents/rules", name: t("Rules") },
+    { to: "/agents/mine", name: t("Your own agent") },
+    { to: "/agents/checks", name: t("Spot checks"), rare: true },
     { to: "/agents/ready", name: t("Ready-made"), rare: true },
     { to: "/agents/connections", name: t("Connections"), rare: true },
     { to: "/agents/models", name: t("Models"), rare: true },
@@ -55,6 +62,11 @@ export function Agents() {
       <Route path="flags" element={<FlagList />} />
       <Route path="flags/:which" element={<FlagList />} />
       <Route path="flag/:id" element={<OneFlag />} />
+      <Route path="mine" element={<Mine />} />
+      <Route path="moved/:id" element={<OneMove />} />
+      <Route path="checks" element={<SpotChecks />} />
+      <Route path="correction/:id" element={<OneCorrection />} />
+      <Route path="trouble/:id" element={<OneTrouble />} />
       <Route path="between" element={<BetweenList />} />
       <Route path="between/:id" element={<OneExchange />} />
       <Route path="steering/:id" element={<OneSteering />} />
@@ -64,6 +76,7 @@ export function Agents() {
       <Route path="approval/:id" element={<OneApproval />} />
       <Route path="improve/:draft" element={<Improvement />} />
       <Route path="compare/:id" element={<OneComparison />} />
+      <Route path="workflow/:id" element={<WorkflowResults />} />
       <Route path="w/:id" element={<ToWorkflow />} />
       <Route path="ready" element={<Ready />} />
       <Route path="connections" element={<Connections />} />

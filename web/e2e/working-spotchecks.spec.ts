@@ -1,0 +1,56 @@
+import { expect, look, say, test } from "./film";
+import { Code } from "./machine";
+import { Keys, mail, signUp } from "./person";
+import { Agent, open, org } from "./product";
+
+test("a person who took no part looks at work of an agent that merged without anyone having seen it", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  await owner.use("access_create_team", { handle: "signs", name: "Signs" });
+  const code = await Code.create(owner, "signs", { "open.txt": "Open from 9 to 5\n" });
+  const place = `repo:${code.id}`;
+  const fern = await Agent.at(request, "Fern", place);
+  await Keys.on(page);
+  await owner.use("access_invite", { email: "lena.signs@example.com", role: "admin", place: "org", level: "manage" });
+  await page.goto(/http\S+\/join\/\S+/.exec((await mail("lena.signs@example.com", /invited you/)).body)?.[0] ?? "");
+  await signUp(page, "Lena", "lena.signs@example.com");
+  await page.getByRole("button", { name: `Join ${org}` }).click();
+  await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
+
+  await open(page, "agents/checks");
+  await say(page, "Agents merge more than anyone can read. Lena wants to know how good the rest of it is.");
+  await page.getByRole("button", { name: "Set shares" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Where").selectOption(place);
+  await form.getByLabel("Low risk, percent").fill("100");
+  await form.getByLabel("Medium risk, percent").fill("100");
+  await form.getByLabel("Why").fill("The agent is new here");
+  await say(page, "She sets how much of it is picked. A share of 100 percent is for a start, while the agent is new.");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toHaveCount(0);
+
+  const main = (await fern.use("code_branches", { repo: code.id })).items.find((b: { name: string }) => b.name === "main").commit;
+  const title = "Say that we close for lunch";
+  await fern.use("code_edit", { repo: code.id, from: main, new_branch: "lunch", message: title, changes: [{ do: "write", path: "open.txt", text: "Open from 9 to 5, closed\n" }] });
+  const { pull } = await fern.use("pulls_create", { repo: code.id, branch: "lunch", title, description: title, unsure: {} });
+  await fern.use("pulls_merge", { pull: pull.id, head: pull.head });
+  const row = page.getByRole("listitem").filter({ hasText: title });
+  await expect(row).toContainText("You can look", { timeout: 30_000 });
+  await say(page, "The agent merged a change by itself. The server picked it, once it had ended, and asks for a look.");
+  await page.screenshot({ path: "../evidence-out/spotchecks.png", fullPage: true });
+  await row.getByRole("link", { name: title }).first().click();
+  await expect(page.getByText("No person looked at this before it was done")).toBeVisible();
+  await say(page, "On the change itself, one question: would you have accepted it?");
+  await page.screenshot({ path: "../evidence-out/spotcheck.png", fullPage: true });
+  await page.getByRole("button", { name: "I would not have" }).click();
+  await form.getByLabel("Why not?").fill("The sign now says closed, and not when");
+  await look(page);
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Looked at afterwards, and it would not have been accepted")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Correct for good" }).first()).toBeVisible();
+  await say(page, "From here Lena can tell the agent what to do from now on, or take the change back.");
+  await open(page, "agents/checks");
+  await page.getByRole("button", { name: "Looked at" }).click();
+  await expect(row).toContainText("Would not have been accepted");
+  await expect(page.getByText("Too few were looked at to say anything about the rest.")).toBeVisible();
+  await say(page, "And the count is honest: with one look, nothing can be said about the rest.");
+});

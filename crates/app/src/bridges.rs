@@ -1,7 +1,7 @@
 //! What happens in one area because of what happened in another, in the same commit. Areas do not
 //! know each other, so they meet here.
 
-mod mentions;
+pub(crate) mod mentions;
 mod wanted;
 
 use crate::objects::Product;

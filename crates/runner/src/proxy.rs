@@ -5,6 +5,7 @@
 //! It goes by the name a program asks for. It does not look inside encrypted connections, so where
 //! many sites share one address, a program could ask that address for another of them.
 
+use crate::mind::{self, Asked};
 use network::is_public;
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -14,6 +15,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -135,11 +137,13 @@ pub struct Proxy {
 impl Proxy {
     /// Listens at `proxy` in the folder. `say` is told of each host that was refused, once. `tell` is told of
     /// each host other than the server before the first connection there, which is only made if it agrees.
+    /// `asks` is given what agent programs ask their model here.
     pub fn serve(
         folder: &Path,
         reach: Reach,
         say: impl Fn(String) + Send + Sync + 'static,
         tell: impl Fn(&str) -> bool + Send + Sync + 'static,
+        asks: Sender<Asked>,
     ) -> io::Result<Proxy> {
         let folder = File::open(folder)?;
         let listener = UnixListener::bind(short(&folder))?;
@@ -155,13 +159,13 @@ impl Proxy {
                 }
                 let Ok(c) = c else { continue };
                 let (reach, list, known) = (reach.clone(), list.clone(), known.clone());
-                let (say, tell) = (say.clone(), tell.clone());
+                let (say, tell, asks) = (say.clone(), tell.clone(), asks.clone());
                 thread::spawn(move || {
                     let reached = |host: &str| {
                         // Locked while it is told, so that nobody else goes there meanwhile.
                         known.lock().is_ok_and(|mut l| l.contains(host) || (tell(host) && l.insert(host.to_owned())))
                     };
-                    let _ = one(c, &reach, &reached, &|host| {
+                    let _ = one(c, &reach, &reached, &asks, &|host| {
                         let new = list.lock().is_ok_and(|mut l| {
                             let new = !l.contains(&host) && l.len() < 100;
                             if new {
@@ -199,13 +203,24 @@ fn answer(s: &mut UnixStream, status: &str, why: &str) -> io::Result<()> {
     )
 }
 
-fn one(mut from: UnixStream, reach: &Reach, reached: &dyn Fn(&str) -> bool, refuse: &dyn Fn(String)) -> io::Result<()> {
+fn one(
+    mut from: UnixStream,
+    reach: &Reach,
+    reached: &dyn Fn(&str) -> bool,
+    asks: &Sender<Asked>,
+    refuse: &dyn Fn(String),
+) -> io::Result<()> {
     from.set_read_timeout(Some(PATIENCE))?;
     let (text, _) = head(&mut from)?;
     from.set_read_timeout(None)?;
     let mut lines = text.split("\r\n");
     let first: Vec<&str> = lines.next().unwrap_or_default().split(' ').collect();
     let [method, target, version] = first[..] else { return answer(&mut from, "400 Bad Request", "Not a request.") };
+    if target.starts_with('/') {
+        // To this itself, and not through it.
+        let head: Vec<&str> = lines.take_while(|l| !l.is_empty()).collect();
+        return mind::one(&mut from, method, target, &head, asks);
+    }
     let open = method == "CONNECT";
     let (to, path) = if open {
         (split(target, 443), "")

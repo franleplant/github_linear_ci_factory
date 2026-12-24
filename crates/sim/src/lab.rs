@@ -135,7 +135,7 @@ impl Lab {
         let input = json!({ "repo": self.repo, "moves": moves, "all_or_nothing": true });
         self.ask(who, "code.push", input).unwrap();
         if let (Some(n), None) = (branch.strip_prefix("pr-"), from) {
-            let input = json!({ "repo": self.repo, "branch": branch, "title": "A change", "description": "Why." });
+            let input = json!({ "repo": self.repo, "branch": branch, "title": "A change", "description": "Why.", "unsure": {} });
             let made = self.ask(who, "pulls.create", input).unwrap();
             assert_eq!(made["pull"]["id"].to_string(), n, "branches of pull requests are named in order");
         }

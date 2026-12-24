@@ -1008,6 +1008,151 @@ fn built_in_components_do_what_they_say() {
 
 /// FAC-3, FAC-5, FAC-13, FAC-15: an agent changes code on a machine of its own, as itself, and what it
 /// started goes on running while it thinks.
+/// FAC-3: a browser in a container of its own, in the agent's network.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn an_agent_uses_a_browser_and_sees_the_page() {
+    const PAGE: &str = "<!doctype html><title>Till</title><h1>Till</h1>\n\
+        <label>Name <input id=n></label><label>Tea <select id=t><option>Green<option>Black</select></label>\n\
+        <button onclick=\"document.querySelector('p').textContent=n.value+' takes '+t.value+' tea'\">Order</button><p>Nothing yet</p>\n\
+        <button onclick=\"nowhere.at.all()\">Broken</button>\n";
+    let s = Site::new("browser");
+    let code = s.push("shop", &[("www/index.html", PAGE)]);
+    let model = json!({ "name": "big", "context": 200_000, "output": 4000, "sees": true });
+    s.must(
+        "providers.connect",
+        json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "k", "models": [model] }),
+    );
+    s.must(
+        "agents.save",
+        json!({ "text": format!("name = 'Tester'\ninstructions = 'Try it.'\nhands = ['run', 'browse']\nmachine = {{ image = '{ALPINE}' }}") }),
+    );
+    let run = |c: &str| ("run", json!({ "command": c }));
+    s.model.says(vec![
+        vec![
+            run("(while true; do { printf 'HTTP/1.0 200 OK\\r\\nContent-Type: text/html\\r\\n\\r\\n'; cat www/index.html; } | nc -l -p 3000; done) >/dev/null 2>&1 &"),
+            ("browse", json!({ "steps": [{ "do": "go", "on": "localhost:3000" }] })),
+        ],
+        vec![
+            ("browse", json!({ "save": "out/after.jpg", "steps": [
+                { "do": "type", "on": "Name", "text": "Ada" }, { "do": "type", "on": "Tea", "text": "Black" },
+                { "do": "click", "on": "Order" }, { "do": "wait", "on": "Ada takes Black tea" },
+                { "do": "size", "on": "390x844" }, { "do": "click", "on": "Broken" },
+            ] })),
+            ("browse", json!({ "steps": [{ "do": "click", "on": "Pay" }, { "do": "click", "on": "Order" }] })),
+            ("browse", json!({ "steps": [{ "do": "go", "on": "https://example.com" }] })),
+            run("test -s out/after.jpg && echo kept"),
+        ],
+        vec![("finish", json!({ "outcome": "done", "summary": "Tried it." }))],
+    ]);
+    let w = s.workflow(
+        "name = \"Try\"\non = [{ by_hand = true }]\n[[steps]]\nid = \"try\"\n[steps.agent]\nagent = \"Tester\"\ntask = \"Try it.\"\n",
+    );
+    let id = s.start(&w, &code);
+    let r = s.ended(&id);
+    let log = s.log(&id, 0);
+    assert_eq!(step(&r, 0)["state"], "succeeded", "{r}\n{log}");
+    let heard = s.model.heard.lock().unwrap();
+    let results: Vec<_> = heard[2]
+        .turns
+        .iter()
+        .filter_map(|t| if let Turn::Results(all) = t { Some(all) } else { None })
+        .flatten()
+        .collect();
+    let first = &results[1];
+    assert!(
+        !first.failed && first.text.contains("[3] button \"Order\"") && first.text.contains("Nothing yet"),
+        "{}",
+        first.text
+    );
+    assert_eq!(first.picture.as_ref().unwrap().media, "image/jpeg");
+    let after = &results[2].text;
+    assert!(after.contains("Ada takes Black tea") && after.contains("nowhere is not defined"), "{after}");
+    assert!(results[3].failed && results[3].text.contains("Nothing here is called \"Pay\""), "{}", results[3].text);
+    assert!(results[4].failed && log.contains("Blocked a connection to example.com"), "{}\n{log}", results[4].text);
+    assert_eq!(results[5].text, "kept\n");
+    let work = s.must("agents.work", json!({ "run": id, "at": 0 }));
+    assert!(work["work"]["screen"].is_u64(), "{work}");
+}
+
+/// FAC-7: a person at the machine of an agent sees its files and not its access, also while a command of
+/// the agent still runs there.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn a_person_takes_over_the_machine_of_an_agent() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    let s = Site::new("taken");
+    let code = s.push("shop", &[("price.txt", "12 euros\n")]);
+    let model = json!({ "name": "big", "context": 200_000, "output": 4000 });
+    s.must(
+        "providers.connect",
+        json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "k", "models": [model] }),
+    );
+    s.must(
+        "agents.save",
+        json!({ "text": format!("name = 'Coder'\ninstructions = 'Change code.'\nhands = ['read', 'change', 'run']\nmachine = {{ image = '{ALPINE}' }}") }),
+    );
+    let run = |c: &str| ("run", json!({ "command": c }));
+    s.model.says(vec![
+        vec![run("echo made > found; while [ ! -e go ]; do sleep 0.1; done"), run("cat price.txt")],
+        vec![("finish", json!({ "outcome": "done", "summary": "Looked." }))],
+    ]);
+    let w = s.workflow(
+        "name = \"Look\"\non = [{ by_hand = true }]\n[[steps]]\nid = \"look\"\n[steps.agent]\nagent = \"Coder\"\ntask = \"Look.\"\n",
+    );
+    let id = s.start(&w, &code);
+    let which = json!({ "run": id, "at": 0 });
+    let end = Instant::now() + Duration::from_secs(120);
+    let until = |what: &str, f: &dyn Fn() -> bool| {
+        while !f() {
+            assert!(Instant::now() < end, "{what}\n{}", s.log(&id, 0));
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+    until("it runs its first command", &|| s.log(&id, 0).contains("echo made"));
+    let door = s.must("agents.take_machine", which.clone())["id"].as_str().unwrap().to_owned();
+    until("they are let in", &|| s.must("previews.get", json!({ "preview": door }))["state"] == "open");
+    s.runtime.block_on(async {
+        let mut r = format!("ws://{}/terminal/acme/{door}", s.at).into_client_request().unwrap();
+        r.headers_mut().insert("authorization", "Bearer boss".parse().unwrap());
+        let origin = format!("http://localhost:{}", s.at.rsplit(':').next().unwrap());
+        r.headers_mut().insert("origin", origin.parse().unwrap());
+        let to = std::net::TcpStream::connect(&s.at).unwrap();
+        to.set_nonblocking(true).unwrap();
+        let (mut t, _) =
+            tokio_tungstenite::client_async(r, tokio::net::TcpStream::from_std(to).unwrap()).await.unwrap();
+        let mut seen = String::new();
+        for (typed, want) in [
+            ("cat price.txt found; echo is $((40+2))\r", "12 euros\r\nmade\r\nis 42"),
+            ("echo \"[$FORGE_TOKEN$GIT_CONFIG_VALUE_0]\"; ls /.step | wc -l\r", "[]\r\n"),
+            ("env | grep -ci -e bearer -e basic\r", "\r\n0\r\n"),
+            ("echo 9 euros > price.txt; touch go; echo set $((1+1))\r", "set 2"),
+        ] {
+            let from = seen.len();
+            t.send(Message::Binary(typed.as_bytes().to_vec().into())).await.unwrap();
+            while !seen[from..].contains(want) {
+                let m = tokio::time::timeout(Duration::from_secs(15), t.next()).await;
+                match m.unwrap_or_else(|_| panic!("{want:?} is missing in {seen}")) {
+                    Some(Ok(Message::Binary(b))) => seen += &String::from_utf8_lossy(&b),
+                    Some(Ok(_)) => {}
+                    other => panic!("{other:?} after {seen}"),
+                }
+            }
+        }
+    });
+    assert_eq!(s.model.heard.lock().unwrap().len(), 1, "it waits");
+    s.must("agents.hand_back", which);
+    let r = s.ended(&id);
+    let log = s.log(&id, 0);
+    assert_eq!(step(&r, 0)["state"], "succeeded", "{r}\n{log}");
+    // What was typed there is on record, and the agent finds what they changed.
+    assert!(log.contains("is 42"), "{log}");
+    let heard = format!("{:?}", s.model.heard.lock().unwrap()[1].turns);
+    assert!(heard.contains("9 euros") && heard.contains("handed it back"), "{heard}");
+}
+
 #[test]
 #[ignore = "fetches container images: scripts/check.sh runner"]
 fn an_agent_works_on_code_and_pushes_it() {
@@ -1093,4 +1238,111 @@ task = "Change it."
     assert_eq!(work["work"]["guidance"][0]["path"], "AGENTS.md", "{work}");
     let files = s.must("runs.files", json!({ "run": id })).to_string();
     assert!(files.contains("out/new.txt"), "{files}");
+}
+
+/// The same image as `GIT` by its exact contents, as an agent program has to be named.
+const PINNED: &str =
+    "mirror.gcr.io/library/buildpack-deps@sha256:f72a59dae9cb6862c944362ab93ec2d99cda8d2b8dbbabfb4b0b8a2ae832ebae";
+
+/// Lets an agent work with a program, on a repository with one file, and gives the run and the repository.
+fn with_program(s: &Site, kind: &str, command: &str, setup: &str, reach: &str) -> Value {
+    let code = s.push("shop", &[("a.txt", "one\n")]);
+    let model = json!({ "name": "big", "context": 200_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
+    s.must(
+        "providers.connect",
+        json!({ "kind": kind, "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model] }),
+    );
+    let program = json!({ "name": "own", "image": PINNED, "command": command, "speaks": kind });
+    s.must("agent_programs.set", program);
+    let repo = code["repo"].as_str().unwrap();
+    let agent = format!(
+        "name = 'Coder'\ninstructions = 'Change code.'\nprogram = 'own'\ntools = ['tickets.create']\nhands = ['read', 'change', 'run']\nmay = {{ write = ['repo:{repo}', 'team:core'] }}"
+    );
+    s.must("agents.save", json!({ "text": agent }));
+    let w = s.workflow(&format!(
+        r#"
+name = "Change"
+on = [{{ by_hand = true }}]
+may = {{ write = ["repo:{repo}", "team:core"], reach = [{reach}] }}
+[[steps]]
+id = "change"
+setup = "{setup}"
+[steps.agent]
+agent = "Coder"
+task = "Change it."
+"#
+    ));
+    s.ended(&s.start(&w, &code))
+}
+
+/// FAC-39: a program that is not Plumbline's works in an agent's place. It is given no key and reaches its
+/// model all the same, what it asks and does is in the record, and its budget is the agent's.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn an_agent_program_of_ones_own_works_through_recorded_connections_only() {
+    // The smallest agent there is: it asks its model for a command, runs it, and tells what came of it.
+    let program = r#"
+ask() { curl -sS "$MODEL_URL/v1/chat/completions" -H 'content-type: application/json' -d "$1"; }
+one=$(ask "{\"model\":\"another\",\"max_tokens\":100,\"messages\":[{\"role\":\"system\",\"content\":\"$(head -c 40 "$SYSTEM_FILE")\"},{\"role\":\"user\",\"content\":\"$(cat "$TASK_FILE")\"}]}")
+echo "$one" | grep -o 'touch made'
+touch made
+ask '{"messages":[{"role":"user","content":"x"},{"role":"tool","tool_call_id":"1-0","content":"It is there."}]}' | grep -o 'All done'
+ask '{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/x.png"}}]}]}'
+echo; curl -sS -o /dev/null -w '%{http_code}\n' https://example.com || true
+env | grep -c a-secret-key || true
+git add made && git commit -qm Made && git push -q origin HEAD:refs/heads/made
+"#;
+    let s = Site::new("program");
+    s.model.says(vec![vec![("Bash", json!({ "command": "touch made" }))], vec![("say", json!("All done"))]]);
+    let r = with_program(&s, "compatible", program, "true", "");
+    let id = r["run"]["id"].clone();
+    let log = s.log(&id, 0);
+    assert_eq!(step(&r, 0)["state"], "succeeded", "{r}\n{log}");
+    let heard = s.model.heard.lock().unwrap();
+    // The third asked for something to be fetched, so it went nowhere.
+    assert_eq!(heard.len(), 2, "{log}");
+    assert_eq!((heard[0].model.as_str(), heard[0].to.key.as_str()), ("big", "a-secret-key"));
+    assert!(heard[0].system.starts_with("You are Coder, an agent"), "{}", heard[0].system);
+    assert!(log.contains("may not fetch them") && log.contains("Blocked a connection to example.com"), "{log}");
+    assert!(log.contains("\n0\n"), "the key was on the machine: {log}");
+    let work = s.must("agents.work", json!({ "run": id, "at": 0 }));
+    let text = work.to_string();
+    assert!(
+        text.contains("touch made") && text.contains("It is there.") && text.contains("does not say what it planned"),
+        "{text}"
+    );
+    assert!(work["work"]["cost"].as_u64().unwrap() > 0, "{text}");
+    assert!(s.must("code.branches", json!({ "repo": "shop" })).to_string().contains("made"));
+}
+
+/// Claude Code, at one exact version, does the same: it changes a file with its own tools, and creates a
+/// ticket through Plumbline's.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn claude_code_works_as_an_agent_program() {
+    let s = Site::new("claude-code");
+    s.model.answers(|ask| {
+        let done = ask.turns.iter().filter(|t| matches!(t, Turn::Results(_))).count();
+        if !ask.system.contains("You are Coder, an agent that works in Plumbline") {
+            // It also asks for other things, such as a title.
+            return vec![("say", json!("Change"))];
+        }
+        match done {
+            0 => vec![("Bash", json!({ "command": "echo two >> a.txt && git commit -qam Two && git push -q origin HEAD:refs/heads/two", "description": "Change it" }))],
+            1 => vec![("mcp__plumbline__tickets_create", json!({ "team": "core", "title": "Made by a program" }))],
+            _ => vec![("say", json!("I added a line and made a ticket."))],
+        }
+    });
+    let from = "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-2.1.357.tgz";
+    let command = "/opt/package/claude -p \"$(cat \"$TASK_FILE\")\" --append-system-prompt \"$(cat \"$SYSTEM_FILE\")\" --mcp-config \"$MCP_FILE\" --strict-mcp-config --dangerously-skip-permissions --model \"$MODEL\"";
+    let setup = format!("curl -sSf {from} | tar xz -C /opt && ls /opt/package");
+    let r = with_program(&s, "anthropic", command, &setup, "'registry.npmjs.org'");
+    let id = r["run"]["id"].clone();
+    let log = s.log(&id, 0);
+    let work = s.must("agents.work", json!({ "run": id, "at": 0 })).to_string();
+    assert_eq!(step(&r, 0)["state"], "succeeded", "{r}\n{log}\n{work}");
+    assert!(log.contains("I added a line and made a ticket."), "{log}");
+    assert!(s.must("code.branches", json!({ "repo": "shop" })).to_string().contains("two"), "{log}\n{work}");
+    let tickets = s.must("tickets.list", json!({ "team": "core" }));
+    assert_eq!(tickets["items"][0]["title"], "Made by a program", "{log}\n{work}");
 }

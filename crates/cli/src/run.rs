@@ -2,7 +2,7 @@
 
 use crate::command::{self, HOW, How};
 use crate::config::{self, Connection};
-use crate::{PROGRAM, offline, show, sign_in};
+use crate::{PROGRAM, moving, offline, show, sign_in};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Write};
@@ -75,6 +75,8 @@ Everything in Plumbline, from the command line.
   plumbline follow                         Print what happens, as it happens.
   plumbline clone REPOSITORY               Clone a repository with Git, with a copy of its tickets inside.
   plumbline offline                        Work on tickets without a connection.
+  plumbline send-work FILE                 Let an agent there go on with work from here.
+  plumbline take-work RUN                  Go on here with the work of an agent there.
   plumbline new-secret                     Print a random secret for a new access token.
   plumbline hash SECRET                    Print the hash to create that token with.
 ";
@@ -162,6 +164,14 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
                 "Signed out here. The server could not be told, so also disconnect this program there, under Connected programs.\n"
             });
             Ok(())
+        }
+        ["send-work", ..] => {
+            let here = here()?;
+            moving::send(&args[1..], io, &here)
+        }
+        ["take-work", ..] => {
+            let here = here()?;
+            moving::take(&args[1..], io, &here)
         }
         ["follow", ..] => {
             let schema = json!({ "properties": { "after": { "type": "integer" } } });

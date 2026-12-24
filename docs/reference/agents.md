@@ -80,7 +80,7 @@ plumbline agents add-ready-made goal-to-tickets --team team:core
 
 ## Apply improvement
 
-Puts a proposed change to an agent in force, exactly as it was compared with the version there is. All tasks of the comparison have to be over, and the agent must not have changed since.
+Puts a proposed change to an agent or a workflow in force, exactly as it was compared with the version there is. All tasks of the comparison have to be over, and what it changes must not have changed since.
 
 A person has to confirm it with their own sign-in.
 
@@ -102,8 +102,9 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `agent` | {id, version, definition} |  |
-| `waits_for` | list of text | Places the agent asks for and cannot reach yet, because you do not manage them. Someone who does can give it access. |
+| `version` | number | The version that has the proposed text. |
+| `waits_for` | list of text | Optional. Places that the agent asks for and that someone else still has to give it. |
+| `waits` | yes or no | It waits until a person accepts it, as every new version of this workflow does. |
 
 ```sh
 plumbline agents apply-improvement k3f9a   # refused
@@ -201,14 +202,14 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `text` | text | Optional. |
-| `definition` | {name, about, model, fallback, effort, tools, may, memory, helpers, hands, machine, limits, instructions} | Optional. If `text` is given too, it is changed to say this, and its comments stay. |
+| `definition` | {name, about, model, fallback, effort, tools, may, memory, helpers, hands, machine, program, limits, instructions} | Optional. If `text` is given too, it is changed to say this, and its comments stay. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
 | `text` | text |  |
-| `definition` | {name, about, model, fallback, effort, tools, may, memory, helpers, hands, machine, limits, instructions} | Optional. Absent if the text cannot be read. |
+| `definition` | {name, about, model, fallback, effort, tools, may, memory, helpers, hands, machine, program, limits, instructions} | Optional. Absent if the text cannot be read. |
 | `problems` | list of {line, field, message} |  |
 
 ```sh
@@ -244,7 +245,8 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `agent` | text |  |
+| `agent` | text | Empty if it is about a workflow. |
+| `workflow` | text | Optional. The workflow, if it is about one. |
 | `first` | number | The versions that are compared. |
 | `second` | number |  |
 | `by` | {member, client, run} |  |
@@ -257,9 +259,51 @@ plumbline agents compare $TRIAGE 2 --draft k3f9a   # refused
 COMPARISON=$(plumbline agents compare $TRIAGE 1 --second 2 --most 10 --only id)
 ```
 
+## Compare versions of a workflow
+
+Has two versions of a workflow do again what it did for past events, to compare how they went, what they cost and how long they took. Its agents only rehearse, its commands run without secrets, and every other step only says what it would do. It costs what the models and machines cost, for each version and run.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_compare_workflow` |
+| Command line | `plumbline agents compare-workflow` |
+| API | `POST /api/v1/ORGANIZATION/agents.compare_workflow` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `first` | number | The versions to compare. |
+| `second` | number | Optional. Leave it out if you give `draft`. |
+| `draft` | text | Optional. A draft of yours from `agents.improve_workflow`, to compare with the version that it would change. |
+| `runs` | list of text | Optional. Runs to do again. The workflow's latest ones, if left out. |
+| `most` | number | Optional. How many of the latest runs, up to 100. 20 if left out. |
+| `dollars` | number | Optional. The most that one version may spend on one run. What the workflow may spend, if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `agent` | text | Empty if it is about a workflow. |
+| `workflow` | text | Optional. The workflow, if it is about one. |
+| `first` | number | The versions that are compared. |
+| `second` | number |  |
+| `by` | {member, client, run} |  |
+| `at` | number |  |
+| `tasks` | list of {past, first, second, judged} |  |
+| `proposed` | {text, about, goes_by, applied} | Optional. The second version was only proposed. |
+
+```sh
+plumbline agents compare-workflow $FLOW 1 --second 2   # refused
+```
+
 ## Comparison of two versions
 
-How two versions of an agent did on the same past tasks: how each task went, what it cost and how long it took. It says how many tasks count, and names a better version only if there were enough.
+How two versions of an agent or a workflow did on the same past tasks: how each task went, what it cost and how long it took. It says how many tasks count, and names a better version only if there were enough.
 
 Changes nothing.
 
@@ -282,7 +326,8 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `agent` | text |  |
+| `agent` | text | Empty if it is about a workflow. |
+| `workflow` | text | Optional. The workflow, if it is about one. |
 | `first` | number |  |
 | `second` | number |  |
 | `by` | {member, client, run} |  |
@@ -403,7 +448,7 @@ It answers:
 | `said` | text | What the model says about it, or why there is no text. |
 | `model` | text | The model that writes it. |
 | `cost` | number | What it cost so far, in millionths of a dollar. |
-| `improves` | {agent, version, runs} | Optional. Which agent it improves, and the runs that went wrong. |
+| `improves` | {agent, workflow, version, runs} | Optional. Which agent it improves, and the runs that went wrong. |
 
 ```sh
 DRAFT=$(plumbline agents draft agent "Answer questions about our refund rules" --only id)
@@ -545,11 +590,37 @@ It answers:
 | `said` | text | What the model says about it, or why there is no text. |
 | `model` | text | The model that writes it. |
 | `cost` | number | What it cost so far, in millionths of a dollar. |
-| `improves` | {agent, version, runs} | Optional. Which agent it improves, and the runs that went wrong. |
+| `improves` | {agent, workflow, version, runs} | Optional. Which agent it improves, and the runs that went wrong. |
 
 ```sh
 plumbline agents get-draft k3f9a   # refused
 plumbline agents get-draft $DRAFT
+```
+
+## Hand its machine back
+
+Closes the terminal on an agent's machine. The agent is told that you were there, and goes on.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_hand_back` |
+| Command line | `plumbline agents hand-back` |
+| API | `POST /api/v1/ORGANIZATION/agents.hand_back` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `at` | number | The step's position in its workflow, from 0. |
+| `item` | number | Optional. For a step with `each`, which item, from 1. |
+
+```sh
+plumbline agents hand-back $RUN 0   # refused
 ```
 
 ## Propose an improvement
@@ -581,10 +652,47 @@ It answers:
 | `said` | text | What the model says about it, or why there is no text. |
 | `model` | text | The model that writes it. |
 | `cost` | number | What it cost so far, in millionths of a dollar. |
-| `improves` | {agent, version, runs} | Optional. Which agent it improves, and the runs that went wrong. |
+| `improves` | {agent, workflow, version, runs} | Optional. Which agent it improves, and the runs that went wrong. |
 
 ```sh
 plumbline agents improve $TRIAGE   # refused
+```
+
+## Propose an improvement to a workflow
+
+Has a model read what went wrong in the latest runs of a workflow and propose a change to its text. Read it with agents.get_draft. Nothing changes: give the draft to agents.compare_workflow to have it do past runs again beside the version in force, and a person decides then.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_improve_workflow` |
+| Command line | `plumbline agents improve-workflow` |
+| API | `POST /api/v1/ORGANIZATION/agents.improve_workflow` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `model` | text | Optional. The model that writes the proposal. The organization's first one if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `state` | writing\|ready\|unclear\|failed |  |
+| `text` | text | What it wrote, once it is ready. It is not saved. |
+| `said` | text | What the model says about it, or why there is no text. |
+| `model` | text | The model that writes it. |
+| `cost` | number | What it cost so far, in millionths of a dollar. |
+| `improves` | {agent, workflow, version, runs} | Optional. Which agent it improves, and the runs that went wrong. |
+
+```sh
+plumbline agents improve-workflow $FLOW   # refused
 ```
 
 ## Judge a task
@@ -614,7 +722,8 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `agent` | text |  |
+| `agent` | text | Empty if it is about a workflow. |
+| `workflow` | text | Optional. The workflow, if it is about one. |
 | `first` | number | The versions that are compared. |
 | `second` | number |  |
 | `by` | {member, client, run} |  |
@@ -778,6 +887,7 @@ It answers:
 | `cut` | yes or no | There was more than could be counted. |
 
 ```sh
+plumbline agents quality --workflow $FLOW
 plumbline agents quality --agent $TRIAGE
 ```
 
@@ -855,7 +965,7 @@ It takes:
 |---|---|---|
 | `agent` | text | Optional. To change an agent there is. A new one if left out. |
 | `text` | text | Optional. The agent as text. |
-| `definition` | {name, about, model, fallback, effort, tools, may, memory, helpers, hands, machine, limits, instructions} | Optional. The agent as data. If `text` is given too, that is changed to say this, and what else is written there stays. |
+| `definition` | {name, about, model, fallback, effort, tools, may, memory, helpers, hands, machine, program, limits, instructions} | Optional. The agent as data. If `text` is given too, that is changed to say this, and what else is written there stays. |
 | `sponsor` | {member}\|{team} | Optional. Who answers for a new agent. You, if left out. |
 
 It answers:
@@ -925,6 +1035,67 @@ It answers:
 
 ```sh
 plumbline agents stop-all team:core
+```
+
+## Take over its machine
+
+Opens a terminal on the machine that an agent works on now, with its files and its network. The agent waits until you hand it back. Its access is not there, and no secrets are. What is typed and shown is kept in the log of its step.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_take_machine` |
+| Command line | `plumbline agents take-machine` |
+| API | `POST /api/v1/ORGANIZATION/agents.take_machine` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `at` | number | The step's position in its workflow, from 0. |
+| `item` | number | Optional. For a step with `each`, which item, from 1. |
+| `minutes` | number | Optional. How long you want it, in minutes. 30 if left out, and 240 at most. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `place` | text |  |
+| `kind` | preview\|terminal |  |
+| `state` | open\|closed\|starting |  |
+| `name` | text |  |
+| `note` | text | In words, why it was closed. |
+| `from` | text | The run and step it was made from. |
+| `at` | number |  |
+| `item` | number |  |
+| `step` | text |  |
+| `workflow` | text |  |
+| `version` | number |  |
+| `about` | text | What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. |
+| `branch` | text | Optional. |
+| `contents` | {repo, commit} | Optional. |
+| `run` | text | The run that keeps it open. |
+| `port` | number | Where the step serves, for a preview. |
+| `opened_by` | {member, client, run} |  |
+| `created_at` | number |  |
+| `created_seq` | number |  |
+| `started_seq` | number | When it was last started. Of the same, the one that was started last stays. |
+| `opened_at` | number | Optional. |
+| `minutes` | number | How long it stays open, in minutes. |
+| `until` | number | Optional. |
+| `closed_at` | number | Optional. |
+| `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
+| `each` | JSON | Optional. What the item of the step stood for. |
+| `taken_from` | text | Optional. The agent at work whose machine this is. It waits until the person hands the machine back. |
+| `attempt` | number | Optional. Which attempt of its step it is at. |
+
+```sh
+plumbline agents take-machine $RUN 0 --minutes 30   # refused
 ```
 
 ## Take over agent
@@ -1084,8 +1255,38 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `work` | {agent, agent_version, model, phase, plan, guidance, helpers, now, cost, limit, used, requests, entries, started_at, ended_at, can_steer, outcome} | Optional. Absent if the agent has not begun. |
+| `work` | {agent, agent_version, model, program, phase, plan, guidance, helpers, now, cost, limit, used, requests, entries, started_at, ended_at, can_steer, has_machine, taken, screen, outcome} | Optional. Absent if the agent has not begun. |
 
 ```sh
 plumbline agents work $RUN 0
+```
+
+## Comparisons of a workflow
+
+Which versions of a workflow were compared with each other, the latest first.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_workflow_comparisons` |
+| Command line | `plumbline agents workflow-comparisons` |
+| API | `POST /api/v1/ORGANIZATION/agents.workflow_comparisons` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, first, second, tasks, by, at} | The latest first. |
+
+```sh
+plumbline agents workflow-comparisons $FLOW
 ```

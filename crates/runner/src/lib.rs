@@ -15,6 +15,8 @@
 
 #[cfg(target_os = "linux")]
 pub mod boxed;
+#[cfg(target_os = "linux")]
+pub mod browser;
 pub mod client;
 #[cfg(target_os = "linux")]
 pub mod door;
@@ -29,6 +31,7 @@ pub mod limits;
 #[cfg(target_os = "linux")]
 pub mod local;
 pub mod log;
+pub mod mind;
 pub mod plain;
 pub mod programs;
 pub mod proofs;

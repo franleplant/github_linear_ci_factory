@@ -18,7 +18,7 @@ use rules::access::Level;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use workflows::definition::Size;
+use workflows::definition::{EVERYWHERE, Size, elsewhere};
 
 fn is_default<T: Default + PartialEq>(v: &T) -> bool {
     *v == T::default()
@@ -60,6 +60,10 @@ pub struct Definition {
     /// What that machine is like.
     #[serde(default, skip_serializing_if = "is_default")]
     pub machine: Machine,
+    /// An agent program of the organization that does the work on the machine, in place of the
+    /// built-in one. Its image is used then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub limits: Limits,
     /// How it should work. It reads this before every task.
@@ -76,6 +80,8 @@ pub enum Hand {
     Change,
     /// Run commands, and with them anything that the machine can do.
     Run,
+    /// Use a browser, and see the pages it opens.
+    Browse,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -140,7 +146,7 @@ impl Definition {
         for (list, level) in
             [(&self.may.read, Level::Read), (&self.may.write, Level::Write), (&self.may.manage, Level::Manage)]
         {
-            for p in list {
+            for p in list.iter().filter(|p| p.0 != EVERYWHERE) {
                 let has = places.entry(p.clone()).or_insert(Level::None);
                 *has = (*has).max(level);
             }
@@ -159,7 +165,7 @@ impl Definition {
         if self.hands.contains(&Hand::Change) {
             operations.extend(["code.receive", "code.push"].map(String::from));
         }
-        Caps { elsewhere: Level::None, places: self.places(), operations: Some(operations) }
+        Caps { elsewhere: elsewhere(&self.may.read), places: self.places(), operations: Some(operations) }
     }
 }
 
