@@ -1,5 +1,5 @@
 use super::browse::CommitView;
-use super::find;
+use super::{find, template};
 use crate::checks::{CheckResult, ReportedResult, labelled};
 use crate::model::*;
 use crate::transfer::{MovedTo, moved};
@@ -201,7 +201,7 @@ pub(crate) fn start_as(
     Ok(r)
 }
 
-operation!(Create: CreateIn => RepoView, "code.create", "New repository", "Creates an empty repository, with you managing it. Push to it with Git, or add files here.");
+operation!(Create: CreateIn => RepoView, "code.create", "New repository", "Creates a repository, with you managing it. It is empty, or begins with the files, rules, workflows and labels of a `template`, which `code.template` lists. Push to it with Git, or add files here.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct CreateIn {
     /// Such as `payments`. Used in its address.
@@ -211,9 +211,16 @@ pub struct CreateIn {
     /// Who can read it without being invited. `organization` if left out.
     #[serde(default)]
     pub visibility: Option<VisibilityName>,
-    /// `main` if left out.
+    /// `main` if left out, or what it is called in the template.
     #[serde(default)]
     pub default_branch: Option<String>,
+    /// A repository to begin with. This one gets its files, rules, workflows and labels, and not its
+    /// history.
+    #[serde(default)]
+    pub template: Option<String>,
+    /// Leave out the rules of the template. Only a person can bring them along.
+    #[serde(default)]
+    pub without_rules: bool,
 }
 impl Command for Create {
     fn run(tx: &mut Tx, i: CreateIn) -> Result<RepoView, Fault> {
@@ -221,9 +228,14 @@ impl Command for Create {
         if visibility == VisibilityName::Sealed {
             return Err(Fault::invalid("A repository is public, visible to the organization, or private."));
         }
-        let branch = i.default_branch.as_deref().unwrap_or("main");
         let me = may_start(tx)?;
-        let r = start(tx, &me, &i.name, &i.description, visibility, branch)?;
+        let rules = !i.without_rules;
+        let from = i.template.map(|t| template::may_use(tx, &t, visibility.into(), rules)).transpose()?;
+        let branch = i.default_branch.as_deref().or(from.as_ref().map(|(r, _)| r.default_branch.as_str()));
+        let r = start(tx, &me, &i.name, &i.description, visibility, branch.unwrap_or("main"))?;
+        if let Some(from) = from {
+            template::fill(tx, from, &r, rules)?;
+        }
         show(tx, r)
     }
 }

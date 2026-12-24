@@ -697,6 +697,30 @@ It takes:
 plumbline tickets history $FIRST
 ```
 
+## Labels
+
+The labels that repositories offer for tickets, with what each is for. Tickets can have others as well.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_labels` |
+| Command line | `plumbline tickets labels` |
+| API | `POST /api/v1/ORGANIZATION/tickets.labels` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text | Optional. The identifier of a repository. All that you can read, if left out. |
+
+```sh
+plumbline tickets labels --repo $WEB
+```
+
 ## Link tickets
 
 Links a ticket to another, or makes it wait on a pull request, a run, or a decision. Refused if work would then wait on itself in a circle.
@@ -1247,6 +1271,29 @@ It answers:
 ```sh
 plumbline tickets reopen $OTHER
 plumbline tickets reopen $ID --expect ticket:$ID@$VERSION   # refused
+```
+
+## Set labels of a repository
+
+Says which labels a repository offers for tickets about it, and what each is for. A new repository created from this one gets the same.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_set_labels` |
+| Command line | `plumbline tickets set-labels` |
+| API | `POST /api/v1/ORGANIZATION/tickets.set_labels` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text | The identifier of the repository. |
+| `labels` | list of {name, about} | All of its labels. |
+
+```sh
+plumbline tickets set-labels $WEB '[{"name": "slow", "about": "Takes more than a second."}]'
 ```
 
 ## Change status
