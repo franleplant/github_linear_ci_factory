@@ -198,3 +198,57 @@ covers = "code"
 file = "crates/kernel/src/parsed.rs"
 check = "the_same_bytes_are_the_same_record_and_others_are_not"
 limits = "Four records of one kind. The limit is checked in only_so_much_is_remembered."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "A question is answered while a change of the same organization is still being written."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/kernel.rs"
+check = "a_question_does_not_wait_for_a_commit"
+limits = "One commit that is held up on purpose, on one server, with the store in memory."
+
+[[claim]]
+supports = ["QUAL-1", "QUAL-4"]
+claim = "What nobody waits for, such as when someone was last here, is done together with other changes, and those behind it go on."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/kernel.rs"
+check = "work_that_is_left_is_done_and_the_line_goes_on"
+limits = "A few changes in one organization. A server that stops before such work is written loses it, so nothing that anyone was promised may be left this way."
+
+[[claim]]
+supports = ["QUAL-1", "QUAL-4"]
+claim = "However many changes wait for their turn, there is room to answer questions."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/follow.rs"
+check = "reading_does_not_wait_for_the_changes_of_others"
+limits = "More changes than the server has room for wait for a store that is held up, and one question is asked. How long pages take under load was measured by hand, in docs/MEASUREMENTS.md."
+
+[[claim]]
+supports = ["ACC-13", "ACC-15"]
+claim = "Someone has the most that they or any of their teams were given, in however many teams they are, and a change counts at once, also within the command that makes it."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/access.rs"
+check = "what_many_teams_were_given_counts"
+limits = "Random orders of up to 80 changes to 14 teams and 4 places, compared with a second way of working it out that shares only the rule for levels. One person without sponsors, blocks or limits."
+
+[[claim]]
+supports = ["ACC-13"]
+claim = "Where being given something cannot change what someone has, they have the same whatever they were given."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/access.rs"
+check = "where_giving_does_not_count_it_changes_nothing"
+limits = "All roles, visibilities and levels. That the server looks at what was given in all other cases is tested, not proved."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "What an administrator may do everywhere is found with few trips to the database, so others do not wait long for it."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/access.rs"
+check = "what_an_administrator_could_do_is_found_at_once"
+limits = "1,000 teams and one administrator who is in all of them. Counts trips, not time. Members who are not administrators need more."

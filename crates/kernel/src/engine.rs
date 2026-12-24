@@ -448,15 +448,17 @@ impl Engine {
                 // Close enough to be useful, and not a commit for every request.
                 const OFTEN: u64 = 5 * 60 * 1000;
                 if t.last_used.is_none_or(|u| u + OFTEN <= now) {
-                    // Knowing when it was used is not worth refusing the request for.
-                    let _ = self.system(realm, "token.used", now, move |tx| {
-                        if let Some(mut t) = tx.get::<Token>(&hash)? {
+                    // Knowing when it was used is not worth refusing the request for, or waiting.
+                    let used = move |tx: &mut Tx| {
+                        let is_new = |t: &Token| t.last_used.is_none_or(|u| u + OFTEN <= tx.now());
+                        if let Some(mut t) = tx.get::<Token>(&hash)?.filter(is_new) {
                             t.last_used = Some(tx.now());
                             tx.put(&t)?;
                             tx.put(&Here { member: t.member, at: tx.now() })?;
                         }
                         Ok(Value::Null)
-                    });
+                    };
+                    self.leave(realm, "token.used", now, used);
                 }
                 let client = Some(t.client());
                 let mut actor = Actor { client, caps: t.caps, ..Actor::member(&t.member, route) };
@@ -481,14 +483,18 @@ impl Engine {
         now: u64,
         f: impl FnOnce(&mut Tx) -> Result<Value, Fault> + Send + 'static,
     ) -> Answer {
-        self.line_up(
-            realm,
-            Box::new(move |engine, state, head, log| {
-                let actor = Actor::member("", "system");
-                let run = |tx: &mut Tx| tx.as_system("work Plumbline does for itself", f);
-                engine.commit(name, actor, now, state, head, log, false, run)
-            }),
-        )
+        self.line_up(realm, Self::for_itself(name, now, f))
+    }
+    fn for_itself(
+        name: &'static str,
+        now: u64,
+        f: impl FnOnce(&mut Tx) -> Result<Value, Fault> + Send + 'static,
+    ) -> Work {
+        Box::new(move |engine, state, head, log| {
+            let actor = Actor::member("", "system");
+            let run = |tx: &mut Tx| tx.as_system("work Plumbline does for itself", f);
+            engine.commit(name, actor, now, state, head, log, false, run)
+        })
     }
 
     /// Runs `f` as `actor`, checked like any operation, for a route that knows something no input
@@ -693,26 +699,58 @@ impl Engine {
             match turn {
                 Turn::Answer(answer) => return answer,
                 Turn::Lead => {
-                    let batch: Vec<Job> = {
-                        let mut l = lock(&line);
-                        let n = l.waiting.len().min(BATCH);
-                        l.waiting.drain(..n).collect()
-                    };
-                    for (to, answer) in self.batch(realm, batch) {
-                        let _ = to.send(Turn::Answer(answer));
-                    }
-                    let mut l = lock(&line);
-                    match l.waiting.front() {
-                        Some((next, _)) => {
-                            let _ = next.send(Turn::Lead);
-                        }
-                        None => l.busy = false,
-                    }
+                    self.work_off(realm, &line);
                 }
             }
         }
         drop(tell);
         Err(Fault::Broken("the line closed".into()))
+    }
+
+    /// Does the work of those who wait, and lets the next one lead.
+    fn work_off(&self, realm: &str, line: &Mutex<Line>) {
+        loop {
+            let batch: Vec<Job> = {
+                let mut l = lock(line);
+                let n = l.waiting.len().min(BATCH);
+                l.waiting.drain(..n).collect()
+            };
+            for (to, answer) in self.batch(realm, batch) {
+                let _ = to.send(Turn::Answer(answer));
+            }
+            let mut l = lock(line);
+            match l.waiting.front() {
+                // Fails for work that was left here, whose owner is gone. Then go on in its place.
+                Some((next, _)) if next.send(Turn::Lead).is_err() => {}
+                Some(_) => return,
+                None => {
+                    l.busy = false;
+                    return;
+                }
+            }
+        }
+    }
+    /// The same as [`Engine::system`] for something that nobody waits for. Whoever works at the
+    /// moment does it too, so a question that has to note something does not wait for a commit of
+    /// others. It is lost if the server stops before, or if the commit that it shares fails.
+    pub fn leave(
+        &self,
+        realm: &str,
+        name: &'static str,
+        now: u64,
+        f: impl FnOnce(&mut Tx) -> Result<Value, Fault> + Send + 'static,
+    ) {
+        watch::lose();
+        let work = Self::for_itself(name, now, f);
+        let line = Arc::clone(lock(&self.lines).entry(realm.to_owned()).or_default());
+        {
+            let mut l = lock(&line);
+            l.waiting.push_back((channel().0, work));
+            if std::mem::replace(&mut l.busy, true) {
+                return;
+            }
+        }
+        self.work_off(realm, &line);
     }
 
     fn batch(&self, realm: &str, batch: Vec<Job>) -> Vec<(Sender<Turn>, Answer)> {

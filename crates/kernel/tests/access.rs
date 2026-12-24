@@ -2,12 +2,16 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use kernel::access::{Place, Reason, TeamMember};
+use kernel::access::{Place, Reason, TeamMember, Within};
+use kernel::log::LogRecord;
 use kernel::op::RefusalCode;
-use kernel::store::MemStore;
+use kernel::store::{Decide, Heard, Look, MemStore, Pairs, Snapshot, Store, StoreError, Whether};
 use kernel::*;
+use proptest::prelude::*;
 use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn place(name: &str) -> Scope {
     Scope::repo(name)
@@ -255,4 +259,139 @@ fn a_record_from_before_programs_were_shown_can_still_be_read() {
     assert_eq!(read(json!("ann")), Actor::member("ann", "web").author());
     let whole = kernel::Author { member: "ann".into(), client: Some("tool".into()), run: Some("7".into()) };
     assert_eq!(read(serde_json::to_value(&whole).unwrap()), whole);
+}
+
+/// Who is in which team, which team is inside another, and what was given to whom.
+#[derive(Default)]
+struct Known {
+    of: BTreeSet<usize>,
+    outer: BTreeMap<usize, usize>,
+    given: BTreeMap<(usize, Option<usize>), Level>,
+}
+impl Known {
+    fn level(&self, role: Role, visibility: Visibility, place: usize) -> Level {
+        let mut teams = self.of.clone();
+        while let Some(t) = teams.iter().find_map(|t| self.outer.get(t).filter(|o| !teams.contains(o))).copied() {
+            teams.insert(t);
+        }
+        let to = teams.into_iter().map(Some).chain([None]);
+        let given = to.filter_map(|to| self.given.get(&(place, to))).max().copied().unwrap_or(Level::None);
+        rules::access::own_level(role, visibility, given)
+    }
+}
+proptest! {
+    /// ACC-13, ACC-15: someone has the most that they or any of their teams were given, in however many
+    /// teams they are, and a change counts at once, also within the command that makes it.
+    #[test]
+    fn what_many_teams_were_given_counts(
+        role in prop::sample::select(vec![Role::Owner, Role::Member, Role::Guest]),
+        steps in prop::collection::vec((0..4_u8, 0..14_usize, 0..14_usize, 0..4_u8, any::<bool>()), 1..80),
+    ) {
+        const SEEN: [Visibility; 4] =
+            [Visibility::Public, Visibility::Organization, Visibility::Private, Visibility::Sealed];
+        let e = Engine::new(Registry::default(), Arc::new(MemStore::default()));
+        let team = |t: usize| format!("t{t}");
+        let done = e.system("r", "all", 1, move |tx| {
+            tx.put(&Member::new("me".into(), "Me".into(), MemberKind::Person, role))?;
+            for (p, visibility) in SEEN.into_iter().enumerate() {
+                tx.put(&Place { scope: place(&p.to_string()), name: String::new(), visibility })?;
+            }
+            let mut known = Known::default();
+            for (what, a, b, level, add) in steps {
+                match what {
+                    0 | 1 => {
+                        let m = TeamMember { team: team(a), member: "me".into() };
+                        if add || what == 0 { known.of.insert(a); tx.put(&m)?; } else { known.of.remove(&a); tx.remove(&m)?; }
+                    }
+                    2 if b < a => { known.outer.insert(a, b); tx.put(&Within { team: team(a), outer: team(b) })?; }
+                    _ => {
+                        let level = [Level::None, Level::Read, Level::Write, Level::Manage][usize::from(level)];
+                        let to = add.then_some(a);
+                        known.given.insert((b % 4, to), level);
+                        let subject = to.map_or(Subject::Member("me".into()), |t| Subject::Team(team(t)));
+                        tx.put(&Grant { scope: place(&(b % 4).to_string()), subject, level })?;
+                    }
+                }
+                let me = Actor::member("me", "api");
+                let could = tx.could(&me, &[])?;
+                for (p, visibility) in SEEN.into_iter().enumerate() {
+                    let at = place(&p.to_string());
+                    let expected = known.level(role, visibility, p);
+                    assert_eq!((tx.level_for(&me, &at)?, could.at(&at)), (expected, expected), "{what} {a} {b}");
+                }
+            }
+            Ok(Value::Null)
+        });
+        prop_assert!(done.is_ok(), "{done:?}");
+    }
+}
+
+/// Counts the trips to the database.
+#[derive(Default)]
+struct Trips {
+    inner: MemStore,
+    count: AtomicUsize,
+}
+struct Asked<'a>(&'a dyn Snapshot, &'a AtomicUsize);
+impl Snapshot for Asked<'_> {
+    fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, StoreError> {
+        self.1.fetch_add(1, Ordering::SeqCst);
+        self.0.get(key)
+    }
+    fn get_many(&self, keys: &[Vec<u8>]) -> Result<Pairs, StoreError> {
+        self.1.fetch_add(1, Ordering::SeqCst);
+        self.0.get_many(keys)
+    }
+    fn scan(&self, prefix: &[u8], after: Option<&[u8]>, limit: usize) -> Result<Pairs, StoreError> {
+        self.1.fetch_add(1, Ordering::SeqCst);
+        self.0.scan(prefix, after, limit)
+    }
+    fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError> {
+        self.0.log(after, limit)
+    }
+    fn version(&self) -> u64 {
+        self.0.version()
+    }
+    fn written(&self, since: u64) -> Result<Option<Vec<Vec<u8>>>, StoreError> {
+        self.0.written(since)
+    }
+}
+impl Store for Trips {
+    fn transact(&self, realm: &str, decide: &mut Decide) -> Result<(), StoreError> {
+        self.inner.transact(realm, decide)
+    }
+    fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError> {
+        self.inner.read(realm, &mut |s| look(&Asked(s, &self.count)))
+    }
+    fn erase(&self, realm: &str, whether: &mut Whether) -> Result<bool, StoreError> {
+        self.inner.erase(realm, whether)
+    }
+    fn realms(&self) -> Result<Vec<String>, StoreError> {
+        self.inner.realms()
+    }
+    fn listen(&self, heard: Heard) {
+        self.inner.listen(heard);
+    }
+}
+/// QUAL-1: everything that an administrator can do is found with few trips, because everyone else waits
+/// meanwhile.
+#[test]
+fn what_an_administrator_could_do_is_found_at_once() {
+    let store = Arc::new(Trips::default());
+    let e = Engine::new(Registry::default(), store.clone());
+    e.system("r", "setup", 1, |tx| {
+        tx.put(&Member::new("me".into(), "Me".into(), MemberKind::Person, Role::Admin))?;
+        for n in 0..1000 {
+            let scope = Scope::team(&n.to_string());
+            tx.put(&Place { scope, name: n.to_string(), visibility: Visibility::Organization })?;
+            tx.put(&TeamMember { team: n.to_string(), member: "me".into() })?;
+        }
+        Ok(Value::Null)
+    })
+    .unwrap();
+    let could = |v: &View| v.could(&Actor::member("me", "api"), &[]);
+    let all = e.look("r", Actor::nobody("test"), 1, could).unwrap().0;
+    let trips = store.count.swap(0, Ordering::SeqCst);
+    assert_eq!(all.places.values().filter(|l| **l == Level::Manage).count(), 1002);
+    assert!(trips < 60, "{trips} trips");
 }
