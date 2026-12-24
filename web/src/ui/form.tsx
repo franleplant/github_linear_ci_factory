@@ -38,9 +38,9 @@ function Labelled(p: { label: ReactNode; hint?: ReactNode; id: string; required?
 /** With a last day, browsers take four digits for a year instead of six. */
 const LAST_DAY = "9999-12-31";
 
-/** One line of text, or several with `rows`. */
+/** One line of text, or several with `rows`. `known` is offered while typing, and anything else can be typed. */
 export function TextField(
-  p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "search" | "password" | "email" | "url" | "number" | "date" | "datetime-local"; autoComplete?: string; mono?: boolean; pattern?: string; fractions?: boolean; placeholder?: string; onChange?: (value: string) => void },
+  p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "search" | "password" | "email" | "url" | "number" | "date" | "datetime-local"; autoComplete?: string; mono?: boolean; known?: string[]; pattern?: string; fractions?: boolean; placeholder?: string; onChange?: (value: string) => void },
 ) {
   const id = useId();
   const shared = {
@@ -60,7 +60,14 @@ export function TextField(
   };
   return (
     <Labelled label={p.label} hint={p.hint} id={id} required={p.required} search={p.type === "search"}>
-      {p.rows ? <textarea {...shared} rows={p.rows} /> : <input {...shared} type={p.type ?? "text"} pattern={p.pattern} max={p.type === "date" ? LAST_DAY : undefined} step={p.fractions ? "any" : undefined} />}
+      {p.rows ? <textarea {...shared} rows={p.rows} /> : <input {...shared} list={p.known?.length ? `${id}-known` : undefined} type={p.type ?? "text"} pattern={p.pattern} max={p.type === "date" ? LAST_DAY : undefined} step={p.fractions ? "any" : undefined} />}
+      {Boolean(p.known?.length) && (
+        <datalist id={`${id}-known`}>
+          {p.known?.map((x) => (
+            <option key={x} value={x} />
+          ))}
+        </datalist>
+      )}
     </Labelled>
   );
 }

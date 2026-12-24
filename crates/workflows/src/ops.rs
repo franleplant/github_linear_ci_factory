@@ -15,7 +15,7 @@ use rules::budget;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 macro_rules! operation {
     ($name:ident: $in:ty => $out:ty, $op:literal, $title:literal, $about:literal $(, $extra:ident)*) => {
@@ -136,13 +136,35 @@ pub(crate) fn may_grant(tx: &Tx, place: &Scope, d: &Definition) -> Result<(), Fa
     Ok(())
 }
 
-/// The event kinds that a workflow listens to, and where.
-pub(crate) fn listens(place: &Scope, d: &Definition) -> Vec<(String, Scope)> {
-    let one = |t: &definition::Trigger| Some((t.event.clone()?, t.place.clone().unwrap_or_else(|| place.clone())));
-    let mut all: Vec<_> = d.on.iter().filter_map(one).collect();
-    all.sort();
-    all.dedup();
-    all
+/// Event kinds, each with a place.
+type KindsAt = Vec<(String, Scope)>;
+/// The event kinds that a workflow listens to, and where: in a place, and also inside of one.
+pub(crate) fn listens(place: &Scope, d: &Definition) -> (KindsAt, KindsAt) {
+    let all = |inside: bool| {
+        let on = d.on.iter().filter(|t| t.everywhere || !inside);
+        let one = |t: &definition::Trigger| Some((t.event.clone()?, t.at(place).clone()));
+        on.filter_map(one).collect::<BTreeSet<_>>().into_iter().collect()
+    };
+    (all(false), all(true))
+}
+/// What whoever writes a workflow could expect and does not get, though nothing is wrong with it.
+fn notes(v: &View, place: &Scope, d: &Definition) -> Result<Vec<String>, Fault> {
+    let mut all = BTreeSet::new();
+    for t in d.on.iter().filter(|t| t.place.is_none()) {
+        let Some(kind) = &t.event else { continue };
+        let team = place.0.strip_prefix("team:");
+        let has_inside = match team {
+            Some(team) => v.as_system("only whether there is any", |v| v.teams_inside(team))?.len() > 1,
+            None => *place == Scope::org(),
+        };
+        all.extend(match (t.everywhere, has_inside, team) {
+            (true, false, None) => Some("Nothing is inside of a repository, so everywhere = true changes nothing.".into()),
+            (false, true, None) => Some(format!("It starts from {kind} only when that happens to the organization itself. To hear it in every team, repository and channel too, add everywhere = true to what starts it.")),
+            (false, true, Some(_)) => Some(format!("It starts from {kind} only in this team, and not in the teams inside it. To hear it there too, add everywhere = true to what starts it.")),
+            _ => None,
+        });
+    }
+    Ok(all.into_iter().collect())
 }
 
 pub(crate) fn ability(at: &Scope, level: Level) -> String {
@@ -159,6 +181,13 @@ pub(crate) fn ability(at: &Scope, level: Level) -> String {
 fn abilities(place: &Scope, d: &Definition) -> Vec<String> {
     let mut all = Vec::new();
     all.extend(d.caps(place).places.iter().map(|(at, level)| ability(at, *level)));
+    all.extend(d.on.iter().filter(|t| t.everywhere).filter_map(|t| {
+        let at = t.at(place);
+        let inside =
+            if *at == Scope::org() { "team, repository or channel".into() } else { format!("team inside {}", at.0) };
+        let kind = t.event.as_ref()?;
+        Some(format!("Hear {kind} in every {inside} that everyone here can read, and read the one it happened in"))
+    }));
     if d.may.reach.is_empty() {
         let but = if d.may.directly.is_empty() { "" } else { ", but for what it runs directly" };
         all.push(format!("Reach nothing on the network{but}"));
@@ -193,16 +222,19 @@ pub struct Checked {
     pub definition: Option<Definition>,
     /// What it could do if it were turned on.
     pub abilities: Vec<String>,
+    /// What it does not do, where whoever wrote it could think that it does. Nothing is wrong.
+    pub notes: Vec<String>,
 }
 impl Query for CheckText {
     fn run(v: &View, i: CheckIn) -> Result<Checked, Fault> {
         v.require(&i.place, Level::Read)?;
         Ok(match definition::read(&i.text) {
-            Err(p) => Checked { problems: vec![p], definition: None, abilities: Vec::new() },
+            Err(p) => Checked { problems: vec![p], definition: None, abilities: Vec::new(), notes: Vec::new() },
             Ok(d) => {
                 let (d, mut all) = components::put_in(v, d)?;
                 all.extend(problems(v, &d));
-                Checked { problems: all, abilities: abilities(&i.place, &d), definition: Some(d) }
+                let notes = notes(v, &i.place, &d)?;
+                Checked { problems: all, abilities: abilities(&i.place, &d), notes, definition: Some(d) }
             }
         })
     }
@@ -279,6 +311,7 @@ impl Command for Save {
                 path: None,
                 of_agent: None,
                 listens: Vec::new(),
+                everywhere: Vec::new(),
                 uses: Vec::new(),
                 shared: false,
                 repairs: false,
@@ -317,7 +350,6 @@ impl Command for Save {
             return Ok(w);
         }
         crate::proofs::ready(tx, &w.place, &d)?;
-        let listens = listens(&w.place, &d);
         let before = w.version;
         w.latest += 1;
         if let Some(q) = w.waits.take() {
@@ -326,7 +358,7 @@ impl Command for Save {
         w.version = w.latest;
         w.name = d.name.trim().to_owned();
         w.about.clone_from(&d.about);
-        w.listens = listens;
+        (w.listens, w.everywhere) = listens(&w.place, &d);
         (w.uses, w.shared) = (components::used(&d), components::is_component(&d));
         w.repairs = explain::repairs(&d);
         let v = Version {
@@ -609,6 +641,8 @@ pub struct WorkflowDetail {
     pub workflow: Workflow,
     pub version: Version,
     pub abilities: Vec<String>,
+    /// What it does not do, where whoever wrote it could think that it does.
+    pub notes: Vec<String>,
     /// Who made it what it is, and what it cannot do because of them.
     pub authors: authors::Shown,
     /// When its next schedule is due, if it has one and is on.
@@ -624,6 +658,7 @@ impl Query for Get {
         let next_at = triggers::due(&version.definition, v.now()).map(|(_, at)| at).min();
         Ok(WorkflowDetail {
             abilities: abilities(&w.place, &version.definition),
+            notes: notes(v, &w.place, &version.definition)?,
             authors: authors::shown(v, &w, number, &version.definition)?,
             at: v.version(&subject(&w.id))?,
             next_at: next_at.filter(|_| w.status == Status::On && number == w.version),
@@ -775,7 +810,8 @@ impl Command for Replay {
         }
         let place: Scope = serde_json::from_value(c.event["place"].clone())?;
         let d = version(tx, &w.id, w.version)?.definition;
-        let me = authors::reader(tx, &w, &d)?;
+        let heard = triggers::place_heard(tx, &w, &d, StartedBy::Event, &c.event)?;
+        let me = authors::reader(tx, &w, &d, heard.as_ref())?;
         if tx.level_for(&me, &place)? < Level::Read {
             return Err(Fault::conflict("The workflow or its owner cannot read the place where this happened."));
         }

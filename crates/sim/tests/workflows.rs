@@ -225,6 +225,74 @@ fn an_event_a_time_a_person_or_another_workflow_starts_a_run() {
     );
 }
 
+/// A workflow above others hears what happens in them if it says so, as far as whoever can read the
+/// workflow can read there, and its runs read that place and no other (WF-2, WF-9).
+#[test]
+fn a_workflow_that_listens_everywhere_hears_every_place_that_its_readers_can_read() {
+    let o = Org::new();
+    let team = |handle: &str, visibility: &str| {
+        o.ok("access.create_team", json!({ "name": handle, "handle": handle, "visibility": visibility }))
+    };
+    let text = |on: &str, act: &str| {
+        format!("name = 'W'\non = [{{ event = 'ticket.created'{on} }}]\n[[steps]]\nid = 'a'\nact = {act}\n")
+    };
+    let look = "{ op = 'tickets.get', input = { ticket = '{{ event.data.ticket }}' } }";
+    let save = |place: &str, text: &str| {
+        o.ok("workflows.save", json!({ "place": place, "text": text, "on": true }))["id"].clone()
+    };
+    let ticket = |team: &str| {
+        o.ok("tickets.create", json!({ "team": team, "title": "T" }));
+        o.settle();
+    };
+    team("beta", "organization");
+    team("hush", "private");
+    let own = save("org", &text("", look));
+    let all = save("org", &text(", everywhere = true", look));
+    let around = save("team:core", &text(", everywhere = true", look));
+    let named = save("team:core", &text(", place = 'org', everywhere = true", look));
+    let elsewhere = "{ op = 'tickets.create', input = { team = 'beta', title = 'No' } }";
+    let writes = save("org", &text(", everywhere = true, when = \"event.place == 'team:beta'\"", elsewhere));
+    // A team that is newer than the workflow is heard too.
+    team("late", "organization");
+    let seen = |w: &Value| -> Vec<(String, String)> {
+        let of =
+            |r: &Value| (r["cause"]["event"]["place"].as_str().unwrap().into(), r["state"].as_str().unwrap().into());
+        let mut all: Vec<_> = o.runs(w).iter().map(of).collect();
+        all.sort();
+        all
+    };
+    ["core", "beta", "hush", "late"].into_iter().for_each(ticket);
+    let done = |at: &[&str]| at.iter().map(|p| ((*p).to_owned(), "succeeded".to_owned())).collect::<Vec<_>>();
+    assert_eq!(seen(&own), []);
+    assert_eq!(seen(&all), done(&["team:beta", "team:core", "team:late"]));
+    assert_eq!(seen(&around), done(&["team:core"]));
+    assert_eq!(seen(&named), seen(&all));
+    assert_eq!(seen(&writes), [("team:beta".to_owned(), "failed".to_owned())], "it can read there and no more");
+    // Its history does not tell that something happened where not everyone can look.
+    let history = o.ok("workflows.history", json!({ "workflow": all }));
+    assert_eq!(history["items"].as_array().unwrap().len(), 3);
+    assert!(!history.to_string().contains("hush"));
+    let past = o.ok("workflows.past", json!({ "workflow": all }));
+    assert!(past["items"].as_array().unwrap().len() >= 3 && !past.to_string().contains("hush"), "{past}");
+
+    // A team hears those inside it from when they are, and no longer once not all can read them.
+    o.ok("access.place_team", json!({ "team": "beta", "inside": "core" }));
+    ticket("beta");
+    assert_eq!(seen(&around), done(&["team:beta", "team:core"]));
+    o.ok("access.change_team", json!({ "team": "beta", "visibility": "private" }));
+    ticket("beta");
+    assert_eq!(seen(&all), done(&["team:beta", "team:beta", "team:core", "team:late"]));
+
+    // Whoever leaves it out is told, where it would make a difference.
+    let notes = |place: &str, on: &str| {
+        let c = o.ok("workflows.check", json!({ "place": place, "text": text(on, look) }));
+        assert_eq!(c["problems"], json!([]));
+        (c["notes"].as_array().unwrap().len(), c["abilities"].to_string().contains("in every"))
+    };
+    assert_eq!([notes("org", ""), notes("org", ", everywhere = true")], [(1, false), (0, true)]);
+    assert_eq!([notes("team:core", ""), notes("team:late", "")], [(1, false), (0, false)]);
+}
+
 /// Every kind of event that the product has can start a workflow, and no other name can (WF-2).
 #[test]
 fn a_workflow_can_listen_to_every_event_there_is() {

@@ -133,6 +133,24 @@ fn a_workflow_stays_within_the_agent_that_added_it_until_a_person_accepts_it() {
     assert_eq!(o.run(&w)["run"]["state"], "succeeded");
 }
 
+/// What an agent wrote hears only where that agent could read, and says so, until a person accepts it.
+#[test]
+fn a_workflow_that_an_agent_wrote_hears_no_more_than_the_agent() {
+    let o = Org::new();
+    o.ok("access.place_team", json!({ "team": "other", "inside": "core" }));
+    let text = "name = 'W'\non = [{ event = 'ticket.created', everywhere = true }]\n[[steps]]\nid = 'a'\nact = { op = 'tickets.get', input = { ticket = '{{ event.data.ticket }}' } }\n";
+    let w = o.save(&o.agent, text);
+    let last = || {
+        o.ok("tickets.create", json!({ "team": "other", "title": "T" }));
+        o.settle();
+        o.ok("workflows.history", json!({ "workflow": w }))["items"][0]["outcome"].clone()
+    };
+    assert_eq!(last()["not"]["reason"], "access");
+    o.accept(&o.owner, &w, 1).unwrap();
+    let run = last()["started"]["run"].clone();
+    assert_eq!(o.ok("runs.get", json!({ "run": run }))["run"]["state"], "succeeded");
+}
+
 #[test]
 fn an_agent_changes_a_stronger_workflow_only_with_a_person() {
     let o = Org::new();

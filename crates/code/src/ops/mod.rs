@@ -31,6 +31,7 @@ pub mod rules;
 pub mod search;
 pub mod secrets;
 pub mod settings;
+pub mod template;
 pub mod transfer;
 
 use crate::model::{Repo, RepoName, RepoState};
@@ -40,6 +41,7 @@ pub fn register(r: Registry) -> Registry {
     r.command::<repos::Create>()
         .query::<repos::Get>()
         .query::<repos::List>()
+        .query::<template::Template>()
         .command::<life::EditRepo>()
         .query::<life::IfVisible>()
         .command::<life::SetVisibility>()

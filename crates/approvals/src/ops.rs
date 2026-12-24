@@ -170,7 +170,8 @@ impl Query for List {
 }
 
 /// For proposing such a rule, and for the page that lists all rules.
-pub const RULES: rulebook::Kind = rulebook::Kind { name: "approval_policy", ops: &[SetPolicy::NAME], about, set, now };
+pub const RULES: rulebook::Kind =
+    rulebook::Kind { name: "approval_policy", ops: &[SetPolicy::NAME], about, set, now, copy: Some(copy) };
 
 fn read(input: &Value) -> Result<SetPolicyIn, Fault> {
     serde_json::from_value(input.clone())
@@ -190,6 +191,11 @@ fn now(v: &View, r: &rulebook::Rule) -> Result<rulebook::Reads, Fault> {
     let p = v.get::<Policy>(&r.place.0)?;
     reads(v, &r.place, &p.map(|p| p.operations).unwrap_or_default())
 }
+fn copy(v: &View, r: &rulebook::Rule, to: &str) -> Result<Option<Value>, Fault> {
+    let own = v.get::<Policy>(&r.place.0)?.filter(|p| p.place != Scope::org());
+    let place = Scope::repo(to);
+    Ok(own.map(|p| serde_json::json!(SetPolicyIn { place, operations: p.operations, reason: String::new() })))
+}
 fn reads(v: &View, place: &Scope, operations: &BTreeSet<String>) -> Result<rulebook::Reads, Fault> {
     let name = v.get::<kernel::access::Place>(&place.0)?.map(|p| p.name);
     let title = match name.filter(|_| *place != Scope::org()) {
@@ -197,14 +203,13 @@ fn reads(v: &View, place: &Scope, operations: &BTreeSet<String>) -> Result<ruleb
         None => "Approvals everywhere".into(),
     };
     let one = |o: &String| match v.registry().ops.get(o.as_str()) {
-        Some(op) => format!("{} ({o})", op.title),
-        None => format!("Everything in {}", o.trim_end_matches(".*")),
+        Some(op) => format!("{} waits until a person approved exactly that", op.title),
+        None => format!("Everything in {} waits until a person approved exactly that", o.trim_end_matches(".*")),
     };
-    let mut says =
-        vec!["Agents and programs have to wait until a person approved exactly what they want to do:".to_owned()];
+    // Each stands for itself, because a change shows only those that come and go.
+    let mut says: Vec<_> = operations.iter().map(one).collect();
     if operations.is_empty() {
         says = vec!["This rule ends.".into()];
     }
-    says.extend(operations.iter().map(one));
     Ok(rulebook::Reads { title, says, address: "/agents/approvals".into() })
 }

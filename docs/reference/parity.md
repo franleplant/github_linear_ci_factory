@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-733 views and actions. 689 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+736 views and actions. 692 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -276,6 +276,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Sync fork | code | `code_sync_fork` | `plumbline code sync-fork` |
 | Tags | code | `code_tags` | `plumbline code tags` |
 | Take over repository | code | `code_take_over` | `plumbline code take-over` |
+| What a template gives | code | `code_template` | `plumbline code template` |
 | Open archived repository | code | `code_unarchive` | `plumbline code unarchive` |
 | Take back dismissal | code | `code_undismiss_vulnerability` | `plumbline code undismiss-vulnerability` |
 | Unlock file | Not on screen | `code_unlock_file` | `plumbline code unlock-file` |
@@ -337,11 +338,11 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Answer | chat | `decisions_answer` | `plumbline decisions answer` |
+| Answer | agents, chat | `decisions_answer` | `plumbline decisions answer` |
 | Answer together | Not on screen | `decisions_answer_together` | `plumbline decisions answer-together` |
 | Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |
 | End a standing answer | chat | `decisions_end_standing` | `plumbline decisions end-standing` |
-| Decision | chat | `decisions_get` | `plumbline decisions get` |
+| Decision | agents, chat | `decisions_get` | `plumbline decisions get` |
 | Give back | chat | `decisions_give_back` | `plumbline decisions give-back` |
 | Hand over | chat | `decisions_hand_over` | `plumbline decisions hand-over` |
 | Decisions | chat, tickets | `decisions_list` | `plumbline decisions list` |
@@ -969,10 +970,11 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New ticket | tickets, workflows | `tickets_create` | `plumbline tickets create` |
 | Finish | tickets | `tickets_finish` | `plumbline tickets finish` |
 | Needs someone now | tickets | `tickets_flagged` | `plumbline tickets flagged` |
-| Ticket | tickets | `tickets_get` | `plumbline tickets get` |
+| Ticket | agents, tickets | `tickets_get` | `plumbline tickets get` |
 | Repository guidance | Not on screen | `tickets_guidance` | `plumbline tickets guidance` |
 | Hand back for review | tickets | `tickets_hand_back` | `plumbline tickets hand-back` |
 | Ticket history | tickets | `tickets_history` | `plumbline tickets history` |
+| Labels | code, tickets, workflows | `tickets_labels` | `plumbline tickets labels` |
 | Link tickets | tickets | `tickets_link` | `plumbline tickets link` |
 | Tickets | tickets, workflows | `tickets_list` | `plumbline tickets list` |
 | Move to another team | tickets | `tickets_move` | `plumbline tickets move` |
@@ -984,6 +986,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Release | tickets | `tickets_release` | `plumbline tickets release` |
 | Renew hold | Not on screen | `tickets_renew` | `plumbline tickets renew` |
 | Reopen | tickets | `tickets_reopen` | `plumbline tickets reopen` |
+| Set labels of a repository | code | `tickets_set_labels` | `plumbline tickets set-labels` |
 | Change status | tickets | `tickets_set_status` | `plumbline tickets set-status` |
 | Settle conflict | tickets | `tickets_settle_conflict` | `plumbline tickets settle-conflict` |
 | These tickets | plans | `tickets_some` | `plumbline tickets some` |
@@ -992,7 +995,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Send offline edits | Not on screen | `tickets_sync` | `plumbline tickets sync` |
 | Take over | tickets | `tickets_take_over` | `plumbline tickets take-over` |
 | Remove link | tickets | `tickets_unlink` | `plumbline tickets unlink` |
-| Edit ticket | tickets | `tickets_update` | `plumbline tickets update` |
+| Edit ticket | agents, tickets | `tickets_update` | `plumbline tickets update` |
 | Why not ready | tickets | `tickets_why` | `plumbline tickets why` |
 
 ## trace

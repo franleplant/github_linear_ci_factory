@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDefinition, Member, Ops, Scope } from "../../api/ops.gen";
-import { t } from "../../text";
+import { plural, t } from "../../text";
 import { Act, By, Facts, FormButton, Loaded, Notice, ObjectPage, Questions, Row, Rows, Said, Section, SelectField, Side, StatusMark, SteerButton, Steered, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
 import { DoingNow, WorkOf } from "./AtWork";
 import { Comparisons } from "./Compare";
@@ -67,6 +67,7 @@ function Assign(p: { agent: string; d: AgentDefinition }) {
   return (
     <FormButton
       op="agents.assign"
+      label={t("Assign a task")}
       primary
       submit={t("Start")}
       input={(form) => ({ agent: p.agent, task: String(form.get("task")), place: String(form.get("place")) as Scope, ...(form.get("dollars") ? { dollars: Number(form.get("dollars")) } : {}) })}
@@ -78,6 +79,8 @@ function Assign(p: { agent: string; d: AgentDefinition }) {
     </FormButton>
   );
 }
+
+const atMost = (n: number) => plural(n, { one: "at most {n} dollar", other: "at most {n} dollars" });
 
 /** Who added it or changed what it is, what follows from that, and how a person ends it (CODE-18). */
 function AddedBy(p: { page: AgentPage }) {
@@ -199,15 +202,15 @@ export function OneAgent() {
                 <Side title={t("Details")}>
                   <Facts
                     facts={[
-                      [t("Answered for by"), <Sponsor key="sponsor" member={x.member} />],
+                      [t("Who answers for it"), <Sponsor key="sponsor" member={x.member} />],
                       ...(d
                         ? ([
                             [t("Model"), d.model ? <span key="model" className="mono">{d.model}</span> : t("The first one connected")],
                             [t("If that does not answer"), d.fallback ? <span key="fallback" className="mono">{d.fallback}</span> : t("It stops")],
                             [t("Thinks"), effortNames[d.effort ?? "medium"]],
                             ...(d.helpers?.length ? [[t("Can ask"), <bdi key="helpers">{d.helpers.join(", ")}</bdi>]] : []),
-                            [t("One task"), d.limits?.dollars != null ? t("at most {n} dollars", { n: d.limits.dollars }) : t("as the workflow allows")],
-                            [t("30 days"), d.limits?.dollars_a_month != null ? t("at most {n} dollars", { n: d.limits.dollars_a_month }) : t("no limit of its own")],
+                            [t("One task"), d.limits?.dollars != null ? atMost(d.limits.dollars) : t("as the workflow allows")],
+                            [t("30 days"), d.limits?.dollars_a_month != null ? atMost(d.limits.dollars_a_month) : t("no limit of its own")],
                           ] as [string, React.ReactNode][])
                         : []),
                     ]}
@@ -242,18 +245,17 @@ export function OneAgent() {
             {version !== undefined && <Notice title={t("This is an earlier version")}>{t("The agent works by the latest one. To go back to this one, edit the agent and save this text again.")}</Notice>}
             {version === undefined && <Holds page={x} />}
             {x.member.active && <Steered of={`agent:${id}`} />}
+            {d?.about && <p dir="auto">{d.about}</p>}
             {x.member.active && <WorkOf agent={id} />}
             {version === undefined && <AddedBy page={x} />}
             {d ? (
               <>
-                {d.about && <p dir="auto">{d.about}</p>}
-                <Section title={t("Instructions")}>
+                <Section title={t("Instructions")} actions={x.can_change && !x.paused && <Improve agent={id} />}>
                   <Said text={d.instructions ?? ""} />
                 </Section>
                 <May d={d} />
                 <Added page={x} />
                 <Quality agent={id} />
-                {x.can_change && !x.paused && <Improve agent={id} />}
                 <Comparisons agent={id} versions={versions.map((v) => v.number)} />
                 <Memory agent={id} name={x.member.name} on={d.memory ?? false} />
                 {x.text && (

@@ -181,6 +181,7 @@ function OfStart(p: Props) {
               <>
                 <EventChoice value={x.event ?? ""} events={events} onChange={(event) => one({ event })} problem={problem("event")} />
                 <Line label={t("Where")} mono hint={t("Such as team:core or repo:site. Its own place if empty.")} value={x.place ?? ""} onChange={(place) => one({ place: orNone(place) as Scope | null })} />
+                <Tick label={t("Everywhere inside of it too")} hint={t("For the organization: every team, repository and channel that everyone can read. For a team: the teams inside it.")} value={x.everywhere ?? false} onChange={(everywhere) => one({ everywhere })} />
               </>
             )}
             {source === "service" && <OfService x={x} onChange={one} />}

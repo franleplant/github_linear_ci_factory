@@ -101,6 +101,7 @@ fn workflow(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope, rehearsal: bool) 
         path: None,
         of_agent: Some(m.id.clone()),
         listens: Vec::new(),
+        everywhere: Vec::new(),
         missed: 0,
         created_at: old.map_or(tx.now(), |w| w.created_at),
         created_by: by.clone(),
