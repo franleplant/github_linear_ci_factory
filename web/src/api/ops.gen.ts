@@ -4385,6 +4385,13 @@ export type Provider = {
   certificates: (string)[];
 };
 };
+/** A group of the provider that a team can follow. */
+export type ProviderGroup = {
+  id: string;
+  name: string;
+  /** How many people are in it. */
+  people: number;
+};
 /** The kind of service a model is reached through. */
 export type ProviderKind = "anthropic" | "compatible";
 /** How trying a model went. */
@@ -7340,6 +7347,28 @@ export interface Ops {
   /** What gives them access, and then everything that limits it. */
   steps: (Step)[];
 } };
+  /** Makes the people in a team those in a group of the identity provider, now and whenever the group changes, or stops that. Agents in the team stay. The answer says who joins, who leaves, and who gains and loses access to what. Ask for a preview to see that first. */
+  "access.follow_group": { input: {
+  /** The handle of the team, such as `payments`. */
+  team: string;
+  /** The `id` of the group. Leave it out to decide here again who is in the team. Those who are in it then stay. */
+  group?: string | null;
+  /** Why. Those who leave the team are shown it. An agent has to say, if anyone does. */
+  why?: string | null;
+}; output: {
+  team: string;
+  group?: string | null;
+  /** People who come into the team. */
+  joins: (string)[];
+  /** People who leave it, because they are not in the group. */
+  leaves: (string)[];
+  /** Where people's and agents' access changes. The first 200 changes. */
+  changes: (PlaceChange)[];
+  /** Whether there are more changes than those. */
+  more: boolean;
+  /** At how many more places access changes that you cannot see. */
+  unseen: number;
+} };
   /** Sets what a member or team can do in a team, repository or channel. */
   "access.give": { input: {
   place: Scope;
@@ -7353,6 +7382,11 @@ export interface Ops {
   subject: Subject;
   level: LevelName;
 } };
+  /** The groups that the organization's identity provider has told about, for choosing which one a team follows. For those who manage the team. */
+  "access.groups": { input: {
+  /** The handle of the team that would follow one of them, such as `payments`. */
+  team: string;
+}; output: (ProviderGroup)[] };
   /** What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints. */
   "access.held_up": { input: Record<string, never>; output: {
   items: (Late)[];
@@ -7712,6 +7746,8 @@ export interface Ops {
   inside?: string | null;
   /** The teams directly inside it, which have its access too. */
   teams: (string)[];
+  /** The group of the identity provider that says who is in it. Then people are added and taken out there, and only agents here. */
+  follows?: ProviderGroup | null;
   /** What the team was given elsewhere, where you can see it. */
   access: (Grant)[];
   can_manage: boolean;
@@ -19288,7 +19324,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.change_team": { title: "Change team", about: "Renames a team or changes who can read it without being invited.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","name":"text","visibility":"text"} },
   "access.create_team": { title: "New team", about: "Creates a team, with you in it and managing it. Everyone in a team can write to it.", query: false, destructive: false, needs: ["name","handle"], fields: {"name":"text","handle":"text","visibility":"text"} },
   "access.explain": { title: "Why can they do this?", about: "Says whether a member can do something to an object, and which rule decides it. For yourself, or for anyone where you have manage access.", query: true, destructive: false, needs: ["member","object"], fields: {"member":"text","object":"text","action":"text"} },
+  "access.follow_group": { title: "Follow a group", about: "Makes the people in a team those in a group of the identity provider, now and whenever the group changes, or stops that. Agents in the team stay. The answer says who joins, who leaves, and who gains and loses access to what. Ask for a preview to see that first.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","group":"text","why":"text"} },
   "access.give": { title: "Give access", about: "Sets what a member or team can do in a team, repository or channel.", query: false, destructive: true, needs: ["place","to","level"], fields: {"place":"text","to":"json","level":"text","why":"text"} },
+  "access.groups": { title: "Groups of the identity provider", about: "The groups that the organization's identity provider has told about, for choosing which one a team follows. For those who manage the team.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "access.held_up": { title: "What is held up", about: "What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints.", query: true, destructive: false, needs: [], fields: {} },
   "access.invitations": { title: "Invitations", about: "Open invitations you can withdraw.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "access.invite": { title: "Invite", about: "Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.", query: false, destructive: false, needs: [], fields: {"email":"text","hash":"text","role":"text","place":"text","level":"text","days":"json"} },
@@ -20120,6 +20158,7 @@ export const events: Record<string, string> = {
   "target.set": "Somewhere to deploy to was added, or its policy was changed.",
   "team.changed": "A team's name or visibility changed.",
   "team.created": "A team was created.",
+  "team.follows_group": "A team began to follow a group of the identity provider, or stopped.",
   "team.joined": "A member was added to a team.",
   "team.left": "A member left a team or was taken out of it.",
   "team.placed": "A team was put inside another, and has what that one was given.",

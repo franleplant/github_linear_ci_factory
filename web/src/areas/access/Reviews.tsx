@@ -5,7 +5,7 @@ import { useState } from "react";
 import { type Refused, call, org, useAct, useRead } from "../../api/client";
 import type { AccessReview, Ops, ReviewEntry, ReviewOutcome, ReviewShow, ReviewedAccess, ReviewedKind } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, By, CheckField, Facts, FormButton, Loaded, More, Notice, Page, Reference, RefusalText, Row, Rows, Section, SelectField, StatusMark, Tag, TextField, Time, Who, levels, toast } from "../../ui";
+import { Act, By, CheckField, Facts, FormButton, Loaded, More, Notice, Page, Reference, RefusalText, Row, Rows, Section, SelectField, StatusMark, Tag, TextField, Time, Who, levels, toast, useMembers } from "../../ui";
 
 const kinds: Record<ReviewedKind, string> = {
   people: t("People"),
@@ -196,6 +196,7 @@ function Reaches(p: { thing: ReviewedAccess }) {
 function Entry(p: { entry: ReviewEntry; open: boolean; chosen: boolean; onChoose: (on: boolean) => void }) {
   const { entry: e } = p;
   const x = e.thing;
+  // Only for keeping, which changes nothing that could be undone. Ending goes through Act.
   const keep = useAct("access.answer_review");
   const input = { review: e.review, things: [x.id] };
   return (
@@ -285,6 +286,7 @@ function Entries(p: { review: string; show: ReviewShow }) {
   const [after, setAfter] = useState<string[]>([]);
   const last = after.at(-1);
   const read = useRead("access.review", { review: p.review, show: p.show, ...(last ? { after: last } : {}) });
+  // Only for keeping, which changes nothing that could be undone. Ending goes through Act.
   const keep = useAct("access.answer_review");
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   return (
@@ -334,10 +336,10 @@ function Entries(p: { review: string; show: ReviewShow }) {
 
 export function Review(p: { id: string }) {
   const read = useRead("access.review", { review: p.id, show: "yours" });
-  const members = useRead("access.members", {});
+  const members = useMembers();
   const [picked, setPicked] = useState<ReviewShow | null>(null);
   const [saving, setSaving] = useState(false);
-  const names = (id: string) => members.data?.items.find((m) => m.id === id)?.name ?? id;
+  const names = (id: string) => members.get(id)?.name ?? id;
   return (
     <Page title={t("Access review")} crumbs={[{ name: t("Access reviews"), to: "/organization/reviews" }]}>
       <Loaded read={read}>

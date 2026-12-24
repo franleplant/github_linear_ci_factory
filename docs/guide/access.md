@@ -60,6 +60,16 @@ plumbline access place-team payments --inside refunds   # refused
 plumbline access place-team refunds --why 'They work on their own now'
 ```
 
+### Teams that follow a group
+
+If the identity provider tells Plumbline about its groups, a team can follow one. The people in the team are then those in the group, now and whenever it changes, and nobody adds or removes them here. Agents are still added here. A preview says who joins, who leaves, and who gains and loses access.
+
+```sh
+plumbline access groups --team payments
+```
+
+With the `id` of a group from there, `access follow-group` links it. Without one, it stops following, and everyone in the team stays.
+
 ## Invite people
 
 People can be invited by email, or by a link. A guest sees only what they are invited to, and can read or write there, but not manage it.
@@ -137,7 +147,7 @@ plumbline access change-organization --trusts-members=false
 
 ## Single sign-on
 
-Members can sign in through the identity provider your organization already has, over OpenID Connect or SAML. The provider can also add and remove members by itself, over SCIM at `https://YOUR_SERVER/scim/YOUR_ORGANIZATION`.
+Members can sign in through the identity provider your organization already has, over OpenID Connect or SAML. The provider can also add and remove members by itself, over SCIM at `https://YOUR_SERVER/scim/YOUR_ORGANIZATION`. A team can follow a group of the provider: its people are then those in the group, and are changed there.
 
 ```sh
 plumbline access single-sign-on
