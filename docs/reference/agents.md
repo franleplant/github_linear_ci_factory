@@ -251,8 +251,8 @@ It answers:
 | `proposed` | {text, about, goes_by, applied} | Optional. The second version was only proposed. |
 
 ```sh
-plumbline agents compare $TRIAGE --first 2 --draft k3f9a   # refused
-COMPARISON=$(plumbline agents compare $TRIAGE 1 2 --most 10 --only id)
+plumbline agents compare $TRIAGE 2 --draft k3f9a   # refused
+COMPARISON=$(plumbline agents compare $TRIAGE 1 --second 2 --most 10 --only id)
 ```
 
 ## Comparison of two versions
