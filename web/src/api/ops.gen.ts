@@ -760,7 +760,8 @@ export type ChangeByRun = {
 };
 export type ChangeImpact = {
   effects: (ImpactEffect)[];
-  revert: RevertSafety;
+  /** What stands in the way of taking it back: stored data, what was sent outside, and later changes, each found, not found, or not known. None of it says that taking it back is safe. */
+  revert: (RevertObstacle)[];
   /** Repositories, services and teams it is likely to affect. */
   affected: (AffectedPlace)[];
 };
@@ -4776,8 +4777,24 @@ export type RetoldStatement = {
   /** The messages it rests on, by their `id` in `lines`. */
   from: (string)[];
 };
-/** Whether taking the change back restores how things were. */
-export type RevertSafety = "safe" | "care" | "loses";
+export type RevertBecause = "data_lost" | "data_changed" | "data_only_added" | "no_statements" | "sends" | "sends_nothing" | "unread" | "built_on" | "stacked" | "not_merged" | "nothing_later" | "cannot_tell";
+export type RevertFinding = "found" | "not_known" | "not_found";
+export type RevertObstacle = {
+  what: RevertObstacleKind;
+  found: RevertFinding;
+  because: RevertBecause;
+  /** Where it shows. At most ten. */
+  places: (RevertPlace)[];
+  /** Pull requests that depend on it, such as `pull:12`, as far as you can see them. */
+  changes: (string)[];
+};
+export type RevertObstacleKind = "stored_data" | "sent_outside" | "later_changes";
+/** A line that shows it. */
+export type RevertPlace = {
+  path: string;
+  line?: number | null;
+  text?: string | null;
+};
 /** What a reviewer said, about which version, having seen which evidence. */
 export type Review = {
   pull: number;

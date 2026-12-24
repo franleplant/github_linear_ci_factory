@@ -10,7 +10,7 @@ import { ChangedLines } from "./lines";
 import { Measure } from "./Measures";
 import { Ended, resultRow } from "./Result";
 import { Scene } from "./Scenes";
-import { does, impacts, kinds, reason, revert, sentences, strengths, weakened } from "./words";
+import { because, does, finding, impacts, kinds, obstacles, reason, sentences, strengths, weakened } from "./words";
 import "./evidence.css";
 
 type Page = Ops["evidence.view"]["output"];
@@ -190,9 +190,6 @@ function Impact(p: { of: Page["impact"] }) {
   const groups = [...new Set(effects.map((e) => e.affects))];
   return (
     <Section id="impact" title={t("Impact")}>
-      <StatusMark mark={p.of.revert === "safe" ? "done" : "warn"} {...(p.of.revert === "safe" ? {} : { tone: p.of.revert === "loses" ? ("bad" as const) : ("wait" as const) })}>
-        {revert[p.of.revert]}
-      </StatusMark>
       <dl className="impact">
         {groups.map((g) => (
           <div key={g}>
@@ -203,7 +200,7 @@ function Impact(p: { of: Page["impact"] }) {
                 .map((e, i) => (
                   <details key={i} className="fold">
                     <summary>
-                      <span className="mono">{e.what}</span>
+                      <span className={g === "stored_data" ? undefined : "mono"}>{e.what}</span>
                       {e.breaking && <Tag tone="wait">{g === "stored_data" ? t("Loses data") : t("Can break others")}</Tag>}
                       <span className="mono muted small" dir="ltr">
                         {e.path}
@@ -228,6 +225,33 @@ function Impact(p: { of: Page["impact"] }) {
             </dd>
           </div>
         )}
+        <div>
+          <dt>{t("Taking it back")}</dt>
+          <dd>
+            <ul className="obstacles">
+              {p.of.revert.map((o) => (
+                <li key={o.what}>
+                  <strong>{obstacles[o.what]}</strong>
+                  <StatusMark mark={o.found === "found" ? "warn" : o.found === "not_known" ? "dashed" : "empty"} {...(o.found === "not_found" ? {} : { tone: "wait" as const })}>
+                    {finding[o.found]}
+                  </StatusMark>
+                  <div>
+                    {because[o.because]}
+                    {o.changes.map((c) => (
+                      <Reference key={c} subject={c} />
+                    ))}
+                    {o.places.map((x) => (
+                      <span key={`${x.path} ${x.line}`} className="mono muted small" dir="ltr">
+                        {x.path}
+                        {x.line ? `:${x.line}` : ""} {x.text}
+                      </span>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </dd>
+        </div>
       </dl>
     </Section>
   );
@@ -338,9 +362,9 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
         const places: [string, string][] = [
           ...many("weaker", v.warnings.length, (n) => plural(n, { one: "{n} weaker check", other: "{n} weaker checks" })),
           ...many("claims", v.claims.length, (n) => plural(n, { one: "{n} claim", other: "{n} claims" })),
-          ...many("before-and-after", v.scenes.length + v.measurements.length, () => t("Before and after")),
+          ...many("before-and-after", previews.length + v.scenes.length + v.measurements.length, () => t("Before and after")),
           ...many("critical-code", v.critical.shown.length, (n) => plural(n, { one: "{n} critical piece of code", other: "{n} critical pieces of code" })),
-          ...many("impact", v.impact.effects.length + v.impact.affected.length, () => t("Impact")),
+          ...many("impact", v.files, () => t("Impact")),
           ...many("from-people", p.people ? 1 : 0, () => t("From people")),
         ];
         return (
@@ -387,18 +411,14 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
               </ol>
               {v.claims_not_shown > 0 && <p className="muted">{plural(v.claims_not_shown, { one: "{n} claim is not shown here. It counts all the same.", other: "{n} claims are not shown here. They count all the same." })}</p>}
             </Section>
-            {previews.length > 0 && (
-              <Section title={t("Try it")}>
+            {previews.length + v.scenes.length + v.measurements.length > 0 && (
+              <Section id="before-and-after" title={v.scenes.length + v.measurements.length > 0 ? t("Before and after") : t("Try it")}>
                 {previews.map((d) => (
                   <p key={d.id}>
                     <Reference subject={`preview:${d.id}`} />
                     {d.contents && d.contents.commit !== v.change.head && d.contents.commit !== v.change.together && <Tag tone="wait">{t("Out of date")}</Tag>}
                   </p>
                 ))}
-              </Section>
-            )}
-            {(v.scenes.length > 0 || v.measurements.length > 0) && (
-              <Section id="before-and-after" title={t("Before and after")}>
                 {v.scenes.map((s) => (
                   <Scene key={`${s.kind} ${s.name}`} scene={s} subject={p.subject} />
                 ))}
@@ -408,7 +428,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
               </Section>
             )}
             {v.files > 0 && <CodeToRead of={v} on={p.subject} here={p.subject} />}
-            {(v.impact.effects.length > 0 || v.impact.affected.length > 0) && <Impact of={v.impact} />}
+            {v.files > 0 && <Impact of={v.impact} />}
             {p.people && <Section id="from-people" title={t("From people")}>{p.people}</Section>}
             {(v.other_count > 0 || p.rest) && (
               <Section title={t("Everything else")}>
