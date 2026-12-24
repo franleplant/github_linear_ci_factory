@@ -1,6 +1,6 @@
 // What customers ask for, who is in touch with them, and the messages that tell them it is there
 // (PLAN-17). Only those who were let in see any of it. On a ticket others see how many want it.
-import { MessageSquareQuote, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { Lock, MessageSquareQuote, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
@@ -319,8 +319,11 @@ export function Customers() {
   const read = useAll("customers.list", {});
   if (read.error?.refusal.code === "not_found")
     return (
-      <Notice title={t("You were not let in here")}>
+      <Notice title={t("You were not let in here")} icon={Lock} state="no-access">
         <p>{t("Customers are kept apart, because not everyone should see their names. An administrator can let you in. Tickets still say how many customers want them.")}</p>
+        <button type="button" className="button" onClick={() => void read.refetch()}>
+          {t("Try again")}
+        </button>
       </Notice>
     );
   return (
