@@ -861,6 +861,11 @@ fn letting_a_workflow_use_a_secret_needs_a_person() {
     let other = text(may, step).replace("two", "three");
     done("workflows.save", json!({ "workflow": new, "text": other }));
     refused("workflows.save", json!({ "workflow": new, "text": other.replace("one", "./send-it-away") }));
+    // Trying a text is no way around that, whether it was saved or not.
+    let act = |workflow: &Value, text: String| json!({ "workflow": workflow, "text": text, "steps": { "a": "act" } });
+    refused("workflows.try", act(&new, other.replace("one", "./send-it-away")));
+    refused("workflows.try", act(&w, text(may, step)));
+    done("workflows.try", act(&new, other.clone()));
     done("workflows.save", json!({ "workflow": new, "text": text("", "") }));
 
     // Nor does a token open a secret to more than before. It can put in another value.

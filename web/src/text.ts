@@ -67,7 +67,7 @@ export function rich(source: string, values: Record<string, ReactNode>): ReactNo
   return parts.map((part, i) => (i % 2 ? values[part] : code in PSEUDO && part ? `⟦${part}⟧` : part));
 }
 
-const locale = (): string | undefined => (code === "en" || code in PSEUDO ? navigator.language : code);
+export const locale = (): string | undefined => (code === "en" || code in PSEUDO ? navigator.language : code);
 
 export const number = (n: number, options?: Intl.NumberFormatOptions): string => {
   const all = new Intl.NumberFormat(locale(), options).format(n);

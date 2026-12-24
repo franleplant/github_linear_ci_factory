@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
-import { Route, Routes } from "react-router";
+import { Navigate, Route, Routes, useParams } from "react-router";
 import { t } from "../../text";
 import { Page, Tabs } from "../../ui";
 import { BetweenList, OneExchange } from "./Between";
 import { EditAgent, NewAgent } from "./Editor";
-import { NewWorkflow, OneWorkflow } from "./Builder";
 import { FlagList, OneFlag } from "./Flags";
 import { Flow } from "./Flow";
 import { AgentList, OneAgent } from "./List";
@@ -14,6 +13,12 @@ import { Connections, OneConnection } from "./Connections";
 import { Ready } from "./Ready";
 import { OneRule, RuleList } from "./Rules";
 import "./agents.css";
+
+/** Workflows are made and changed on their own pages. This keeps the addresses from before. */
+function ToWorkflow() {
+  const { id = "" } = useParams();
+  return <Navigate to={id === "new" ? "/workflows/new" : `/workflows/w/${id}/text`} replace />;
+}
 
 /** What the pages of this area have in common. */
 export function AreaPage(p: { at: string; actions?: ReactNode; children: ReactNode }) {
@@ -51,8 +56,7 @@ export function Agents() {
       <Route path="rules" element={<RuleList />} />
       <Route path="rule/:id" element={<OneRule />} />
       <Route path="compare/:id" element={<OneComparison />} />
-      <Route path="w/new" element={<NewWorkflow />} />
-      <Route path="w/:id" element={<OneWorkflow />} />
+      <Route path="w/:id" element={<ToWorkflow />} />
       <Route path="ready" element={<Ready />} />
       <Route path="connections" element={<Connections />} />
       <Route path="connections/:id" element={<OneConnection />} />
