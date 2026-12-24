@@ -20,6 +20,7 @@ pub mod graph;
 pub mod home;
 pub mod inbox;
 pub mod lease;
+pub mod machines;
 pub mod overlap;
 pub mod pace;
 pub mod plan;

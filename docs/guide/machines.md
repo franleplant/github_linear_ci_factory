@@ -19,7 +19,46 @@ Then start the runner program on it. It asks for work, so nothing has to be able
 RUNNER_KEY=$KEY runner start --server https://plumbline.example.com --org acme --machine $MACHINE
 ```
 
-`runner --help` lists what it needs and its options. Give `team:core` or a repository in place of `org` to use the machine only for that. Add `--group gpu` for steps that ask for `machines = "gpu"`.
+`runner --help` lists what it needs and its options. Give `team:core` or a repository in place of `org` to use the machine only for that.
+
+## Ask for a kind of machine
+
+Each machine says what it is when its runner program starts. A step names what it needs with `machines`, and how much with `size`.
+
+```toml
+# lamp.toml
+name = "Build the lamp"
+on = [{ by_hand = true }]
+
+[[steps]]
+id = "board"
+run = "make board"
+machines = "linux-arm64"
+size = "medium"
+```
+
+These kinds are built in. The runner program runs on them, and every step has a container of its own there.
+
+| `machines` | What it is |
+|---|---|
+| `linux-x86_64` | Linux on Intel and AMD processors |
+| `linux-arm64` | Linux on Arm processors |
+
+| `size` | Processors | Memory |
+|---|---|---|
+| `small`, if left out | 2 | 4 GB |
+| `medium` | 4 | 8 GB |
+| `large` | 8 | 16 GB |
+
+A step that names no kind runs on any Linux machine. Where there are both processors, it is always `linux-x86_64`, so that it builds the same each time. It never gets a machine that is smaller than its size.
+
+Any other kind is a group of your own machines, such as those with a graphics processor. Name the group when you attach one, and ask for it in the same way, with `machines = "gpu"`.
+
+```sh
+plumbline machines add org "Render machine" $HASH --group gpu
+```
+
+A step that asks for what nobody here provides fails at once, and says what there is. The same happens to a step that waits, when the last machine that could do it is detached. A machine that is attached and only does not answer is waited for. So is the first machine, by steps that name no kind.
 
 ## Detach one
 
@@ -54,6 +93,12 @@ openssl rand -hex 32 | plumbline secrets set team:core SHOP_KEY --value -
 FLOW=$(plumbline workflows save --place team:core - --only id < build.toml)
 plumbline workflows turn-on $FLOW   # refused, so do it on its page
 plumbline workflows start $FLOW
+```
+
+Say what the machine is, at the start and whenever that changes. Say that it is still there once a minute, without `--is`. A runner that never says what it is gets steps of any size, but none that name a built-in kind.
+
+```sh
+plumbline machines report $MACHINE $KEY --is '{"system": "linux", "processor": "x86_64", "processors": 8, "memory": 16000}'
 ```
 
 Take a step. What comes back says what to run, and `attempt` names it in every later call.

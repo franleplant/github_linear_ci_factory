@@ -419,7 +419,8 @@ pub struct Step {
     pub setup: Option<String>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub size: Size,
-    /// The group of machines that runs it. Any that this place may use, if left out.
+    /// The kind of machine that runs it: `linux-x86_64`, `linux-arm64`, or a group of your own machines
+    /// such as `gpu`. If left out, any that runs Linux, and `linux-x86_64` where there are both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machines: Option<String>,
 
