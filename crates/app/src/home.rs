@@ -28,7 +28,18 @@ const MERGED: usize = 1000;
 pub fn desk() -> Desk {
     Desk {
         needs,
-        kinds: &["ticket", "pull", "decision", "deployment", "flag", "rule", "rule_proposal", "direction", "steering", "customer"],
+        kinds: &[
+            "ticket",
+            "pull",
+            "decision",
+            "deployment",
+            "flag",
+            "rule",
+            "rule_proposal",
+            "direction",
+            "steering",
+            "customer",
+        ],
         doing,
         finished,
     }
@@ -620,6 +631,7 @@ fn doing(v: &View, agents: Vec<String>) -> Result<Vec<AgentNow>, Fault> {
     agents.into_iter().map(now).collect()
 }
 /// Its open pull requests and the tickets it holds, and which of those tickets the pull requests are for.
+pub(crate) const PAUSED: &str = "All agent work here is paused, and it keeps this ticket.";
 pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<String>), Fault> {
     let mut all = Vec::new();
     let mut covered = BTreeSet::new();
@@ -642,7 +654,11 @@ pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<St
     }
     for t in v.by::<Ticket>("holder", &(agent,), None, MOST)?.items {
         let runs = t.hold.as_ref().is_some_and(|h| h.until.is_none_or(|u| u > v.now()));
-        let what = if runs { "It is working on this ticket." } else { "It stopped, and others can take this ticket." };
+        let what = match t.hold.as_ref().is_some_and(|h| h.paused.is_some()) {
+            true => PAUSED,
+            false if runs => "It is working on this ticket.",
+            false => "It stopped, and others can take this ticket.",
+        };
         let goal = goal(&part_of(v, std::slice::from_ref(&t.id))?);
         all.push(AgentWork { goal, ..work(format!("ticket:{}", t.id), Some(t.title), what, !runs, t.updated_at) });
     }

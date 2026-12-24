@@ -193,6 +193,9 @@ pub struct Ticket {
     /// The log position at which each field last changed, for combining edits made offline (TKT-21).
     #[serde(default)]
     pub changed: BTreeMap<String, u64>,
+    /// Someone who manages the place hid what it says (ADM-13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<kernel::moderation::Hidden>,
 }
 impl Ticket {
     pub fn lease(&self) -> Option<Lease<String>> {
@@ -338,6 +341,18 @@ impl Record for Ticket {
     }
     fn origins(&self) -> Vec<&Origin> {
         vec![&self.origin]
+    }
+    fn veiled(&self) -> Option<(String, Self)> {
+        self.hidden.as_ref()?;
+        let gone = Ticket {
+            title: "Hidden ticket".into(),
+            summary: None,
+            description: String::new(),
+            criteria: vec![],
+            fields: BTreeMap::new(),
+            ..self.clone()
+        };
+        Some((self.created_by.member.clone(), gone))
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let (priority, seq, closed) = (u64::from(self.priority), self.created_seq, self.category.is_closed());

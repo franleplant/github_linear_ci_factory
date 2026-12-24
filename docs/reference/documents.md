@@ -336,6 +336,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline documents make-ticket $DOC --quote "In December we open every day."

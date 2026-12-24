@@ -62,6 +62,9 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
             v.get::<Proposal>(&id)?.map(|p| rulebook::proposal_out(v, p)).transpose()?.map(|p| p.reads.title)
         }
         "member" => v.get::<Member>(&id)?.map(|m| m.name),
+        "export" => Some("Export".into()),
+        "budget" => Some(budget_title(v, &id)?),
+        "report" => Some("Reported content".into()),
         "access_review" => v.get::<::access::reviews::Review>(&id)?.map(|_| "Access review".into()),
         "deployment" => v.get::<Deployment>(&id)?.map(|d| format!("{} to {}", d.name, d.target)),
         "repo" => {
@@ -71,6 +74,17 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         }
         _ => None,
     })
+}
+
+fn budget_title(v: &View, id: &str) -> Result<String, Fault> {
+    let (kind, own) = id.split_once(':').unwrap_or((id, ""));
+    let name = match kind {
+        "workflow" => v.get::<Workflow>(&own.to_owned())?.map(|w| w.name),
+        "agent" => v.get::<Member>(&own.to_owned())?.map(|m| m.name),
+        "team" | "repo" => v.get::<Place>(&id.to_owned())?.map(|p| p.name),
+        _ => None,
+    };
+    Ok(name.map_or_else(|| "The organization's budget".into(), |n| format!("The budget of {n}")))
 }
 
 fn around(v: &View, subject: &str) -> Result<Vec<String>, Fault> {
@@ -112,6 +126,9 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "run" | "workflow" | "test" | "queue" | "agent" | "flag" => automation(tx, h),
         "deployment" => deployment(tx, h),
         "claim" => evidence_wanted(tx, h),
+        "export" => export(tx, h),
+        "budget" => budget(tx, h),
+        "moderation" => report(tx, h),
         "access_review" => access_review(tx, h),
         "overlap" => overlapping(tx, h),
         "customer" => customer_news(tx, h),
@@ -140,6 +157,77 @@ fn evidence_wanted(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             }
         }
         "claim.evidence_settled" => settled(tx, &about, None, |w| w == waits),
+        _ => Ok(()),
+    }
+}
+
+/// Those who manage what a budget is for hear that it runs out, and until it is raised or begins
+/// again that they have to do something (ADM-3).
+fn budget(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let id = text(h, "budget");
+    let Some(m) = tx.get::<workflows::model::Money>(&id)? else { return Ok(()) };
+    let about = &h.event.subject;
+    if h.event.kind == "budget.set" {
+        return if m.told == workflows::model::Told::Little {
+            settled(tx, about, None, |w| w == "budget")
+        } else {
+            Ok(())
+        };
+    }
+    let n = match text(h, "used").as_str() {
+        "most" => notice(h, Kind::Outcome, "Four fifths of this budget are spent."),
+        _ => asks(
+            h,
+            Kind::Request,
+            "This budget is used up, and work waits for it. Raise it, or let it begin again.",
+            "budget",
+        ),
+    };
+    for to in managers(tx, &m.place)? {
+        tell(tx, h, &to, Why::Manages, &n)?;
+    }
+    Ok(())
+}
+/// Those who manage a place hear of what was reported there. Reports about one thing are one item.
+fn report(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let Some(r) = tx.get::<admin::moderation::Report>(&text(h, "report"))? else { return Ok(()) };
+    if h.event.kind == "moderation.settled" {
+        return over(tx, &h.event.subject).map(drop);
+    }
+    // Several may be there by the time this hears of the first.
+    let open = tx.by::<admin::moderation::Report>("on", &(&r.on,), None, usize::MAX)?.items;
+    let first = open.iter().min_by_key(|o| (o.at, &o.id)).is_some_and(|o| o.id == r.id);
+    let n = asks(
+        h,
+        Kind::Request,
+        "Someone says that this should not be here. Look at it, and hide it or close the report.",
+        "report",
+    );
+    for to in managers(tx, &r.place)?.into_iter().filter(|_| first) {
+        tell(tx, h, &to, Why::Manages, &n)?;
+    }
+    Ok(())
+}
+/// Whoever asked is told when it is ready, and everyone before one that has what they wrote in
+/// private (ACC-13).
+fn export(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let Some(e) = tx.get::<admin::export::Export>(&text(h, "export"))? else { return Ok(()) };
+    match h.event.kind.as_str() {
+        "export.announced" => {
+            let what = "Private channels and direct messages of everyone will be exported, a day from now.";
+            for m in tx.list::<Member>(&(), None, usize::MAX)?.items.into_iter().filter(Member::is_active_person) {
+                // Guests cannot read what is for the whole organization, and are told as well.
+                let n = Notice { place: Scope::member(&m.id), ..notice(h, Kind::Outcome, what) };
+                tell(tx, h, &m.id, Why::Asked, &n)?;
+            }
+            Ok(())
+        }
+        "export.finished" => {
+            let ready = matches!(e.state, admin::export::State::Ready { .. });
+            let what = if ready { "This export is ready to download." } else { "This export could not be made." };
+            let n = Notice { place: Scope::member(&e.by.member), ..notice(h, Kind::Outcome, what) };
+            tell(tx, h, &e.by.member, Why::Yours, &n)
+        }
         _ => Ok(()),
     }
 }

@@ -21,7 +21,7 @@ plumbline access give customers '{"team":"core"}' write
 
 ```sh
 WISH=$(plumbline tickets create core "Print a receipt" --unrelated --only id)
-ASKED=$(plumbline customers ask $ANN "Can I print it?" important elsewhere --about '["ticket:'$WISH'"]' --only id)
+ASKED=$(plumbline customers ask $ANN "Can I print it?" important elsewhere --about ticket:$WISH --only id)
 plumbline customers wanting ticket:$WISH
 plumbline customers get $ANN
 ```

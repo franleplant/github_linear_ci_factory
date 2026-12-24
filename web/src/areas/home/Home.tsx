@@ -434,9 +434,9 @@ function Now() {
   const read = useRead("home.show", {});
   useVisit();
   const teams = useAll("access.teams", {});
-  // Nothing was set up yet, and that starts with a team.
+  // Nothing was set up yet.
   // Not if someone has gone elsewhere meanwhile, and this is only still shown until that page is here.
-  if (teams.data?.items.length === 0 && location.pathname.endsWith("/home")) return <Navigate to="/tickets" replace />;
+  if (teams.data?.items.length === 0 && location.pathname.endsWith("/home")) return <Navigate to="/start" replace />;
   return (
     <Page
       title={t("Now")}

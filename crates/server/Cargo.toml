@@ -13,6 +13,7 @@ moved-clock = []
 workspace = true
 
 [dependencies]
+admin.workspace = true
 jiff.workspace = true
 sha2.workspace = true
 code.workspace = true

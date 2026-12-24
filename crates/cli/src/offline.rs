@@ -5,6 +5,8 @@
 use crate::command::{self, How};
 use crate::run::{Client, Failed, Result, hex, misused, refused};
 use crate::{PROGRAM, show};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -196,6 +198,73 @@ fn start(client: &Client, team: &str, repository: Option<String>, here: &Path) -
     held.save()?;
     Ok(json!({ "tickets": held.copy.tickets.len(), "folder": folder.display().to_string() }))
 }
+
+/// `plumbline clone …`: a repository as Git clones it, with a copy of its tickets inside (ADM-8).
+pub fn clone(words: &[&str], client: &Client, here: &Path) -> Result<Value> {
+    let (names, team) = match words {
+        [names @ .., "--team", team] => (names, Some(*team)),
+        names => (names, None),
+    };
+    let (repository, to) = match names {
+        [name] => (*name, *name),
+        [name, to] => (*name, *to),
+        _ => return Err(misused(CLONE)),
+    };
+    if [repository, to].iter().any(|w| w.starts_with('-')) {
+        return Err(misused(CLONE));
+    }
+    let id = client.ask("code.repository", &json!({ "repo": repository }), &How::default())?["output"].take();
+    let id = [&id["id"], &id["repo"]["id"]].into_iter().find_map(Value::as_str).unwrap_or(repository).to_owned();
+    let team = match team {
+        Some(t) => t.to_owned(),
+        None => team_of(client, &id)?,
+    };
+    let folder = here.join(to);
+    let to = &client.to;
+    let secret = STANDARD.encode(format!("token:{}", to.token));
+    // Given to Git this way, it is neither seen by other programs nor kept in the clone.
+    let done = std::process::Command::new("git")
+        .args(["clone", "--quiet", "--", &format!("{}/git/{}/{repository}.git", to.url, to.org)])
+        .arg(&folder)
+        .env("GIT_CONFIG_COUNT", "1")
+        .env("GIT_CONFIG_KEY_0", format!("http.{}/.extraHeader", to.url))
+        .env("GIT_CONFIG_VALUE_0", format!("Authorization: Basic {secret}"))
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output();
+    let done = done.map_err(|e| misused(format!("Git could not be started: {e}")))?;
+    if !done.status.success() {
+        return Err(misused(format!("Git could not clone it: {}", String::from_utf8_lossy(&done.stderr).trim())));
+    }
+    start(client, &team, Some(id), &folder)
+}
+/// The only team there is, or the only one with tickets for this repository.
+fn team_of(client: &Client, repository: &str) -> Result<String> {
+    let all = client.ask("access.teams", &json!({}), &How::default())?["output"]["items"].take();
+    let name = |t: &Value| t["scope"].as_str().and_then(|s| s.strip_prefix("team:")).map(ToOwned::to_owned);
+    let all: Vec<String> = all.as_array().into_iter().flatten().filter_map(name).collect();
+    if let [one] = all.as_slice() {
+        return Ok(one.clone());
+    }
+    let mut with = Vec::new();
+    for t in &all {
+        let asked = json!({ "team": t, "repository": repository });
+        let found = client.ask("tickets.pull", &asked, &How::default())?["output"]["tickets"].take();
+        if found.as_array().is_some_and(|f| !f.is_empty()) {
+            with.push(t.clone());
+        }
+    }
+    match with.as_slice() {
+        [one] => Ok(one.clone()),
+        [] => Err(misused("No team has tickets for this repository yet. Say which one with `--team TEAM`.")),
+        many => Err(misused(format!(
+            "Several teams have tickets for this repository: {}. Say which one with `--team TEAM`.",
+            many.join(", ")
+        ))),
+    }
+}
+const CLONE: &str = "\
+  plumbline clone REPOSITORY [FOLDER] [--team TEAM]   Clone a repository with Git, with a copy of its tickets inside.
+";
 
 fn asked(copy: &Copy) -> Map<String, Value> {
     let mut i = Map::from_iter([("team".to_owned(), json!(copy.team))]);

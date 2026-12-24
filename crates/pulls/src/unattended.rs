@@ -119,9 +119,9 @@ impl Record for Policy {
 }
 /// An earlier version, or the current one. Every one stays, so that a merge can always show what
 /// allowed it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
-struct PolicyVersion(Policy);
+pub struct PolicyVersion(Policy);
 impl Record for PolicyVersion {
     const TABLE: &'static str = "unattended_policy_version";
     const WRITE: Level = Level::Manage;
@@ -149,6 +149,8 @@ pub enum StoppedBy {
     Lines,
     Risk,
     Evidence,
+    /// The organization's policy, or the repository's own for all of it.
+    Organization,
 }
 /// Why a policy does not cover a change.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -262,9 +264,10 @@ fn why_not(v: &View, l: &Policy, p: &Pull, t: &Touched, untrusted: bool, about: 
         risk: limits.risk.into(),
         untrusted: limits.allow_untrusted,
     };
+    let allowed = v.policy(&p.scope())?.rule().unattended;
     let few = |all: &[String]| all.iter().take(10).cloned().collect::<Vec<_>>();
     let say = |what, text: &str, about| WhyNot { what, text: text.into(), about };
-    Ok(rule::stops(at_most, change)
+    let mut all: Vec<WhyNot> = rule::stops(at_most, change)
         .into_iter()
         .flatten()
         .map(|s| match s {
@@ -292,7 +295,36 @@ fn why_not(v: &View, l: &Policy, p: &Pull, t: &Touched, untrusted: bool, about: 
                 say(StoppedBy::Evidence, &unmet.iter().map(|u| u.text.as_str()).collect::<Vec<_>>().join(" "), vec![])
             }
         })
-        .collect())
+        .collect();
+    // The organization allows it too, whatever this policy says (ADM-2). What both stop is said once.
+    let more = rule::stops(allowed, change).into_iter().flatten().filter_map(|s| match s {
+        rule::Stop::Off => Some(say(
+            StoppedBy::Organization,
+            "The organization does not let anything merge here without a person.",
+            vec![],
+        )),
+        rule::Stop::Files => Some(say(
+            StoppedBy::Organization,
+            "It touches more files than the organization allows without a person.",
+            vec![],
+        )),
+        rule::Stop::Lines => Some(say(
+            StoppedBy::Organization,
+            "It changes more lines than the organization allows without a person.",
+            vec![],
+        )),
+        rule::Stop::Risk => {
+            let about = if t.high.is_empty() { &t.medium } else { &t.high };
+            Some(say(
+                StoppedBy::Organization,
+                "What it touches is riskier than the organization allows without a person.",
+                few(about),
+            ))
+        }
+        _ => None,
+    });
+    all.extend(more);
+    Ok(all)
 }
 /// Whether what is in it still needs someone to accept it.
 fn untrusted(v: &View, p: &Pull) -> Result<bool, Fault> {
