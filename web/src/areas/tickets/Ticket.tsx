@@ -6,6 +6,7 @@ import { type Refused, useAct, useActNow, useAll, useRead, useStart } from "../.
 import { type LinkKind, type Ops, type Project } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
 import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers } from "../../ui";
+import { Order } from "../moderation/parts";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
 import { Exchange } from "./Outside";
@@ -535,6 +536,7 @@ export function One() {
             side={
               <>
                 <Details detail={d} mine={mine} />
+                <Order on={`ticket:${d.ticket.id}`} by={d.ticket.created_by.member} mine={d.ticket.created_by.member === me.data?.id} hidden={d.ticket.hidden} />
                 <Side title={t("More")}>
                   <div className="stacked more-of">
                     {!isClosed(x.category) && <Link className="button" to={`/tickets/t/${x.id}/context`}><BookOpen aria-hidden="true" />{t("What an agent starts with")}</Link>}

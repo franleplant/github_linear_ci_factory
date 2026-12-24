@@ -120,9 +120,12 @@ pub fn openapi(r: &Registry, address: &str) -> Value {
             "title": "Plumbline",
             "version": VERSION,
             "description": format!(
-                "Every operation is one request. {} requests in a minute are fine for each sign-in, and {} at once. \
+                "Every operation is one request. {} requests in a minute are fine for each sign-in, and {} at once. Without signing in, {} and {} are fine for each address. \
                  An operation that will end says so for at least {NOTICE_DAYS} days.",
-                crate::limits::A_MINUTE, crate::limits::AT_ONCE
+                crate::limits::A_MINUTE,
+                crate::limits::AT_ONCE,
+                crate::limits::OUTSIDE_A_MINUTE,
+                crate::limits::OUTSIDE_AT_ONCE
             ),
         },
         "servers": [{ "url": address }],

@@ -1359,12 +1359,7 @@ pub(crate) fn reads(s: &Step) -> BTreeSet<String> {
 }
 
 /// Whether an entry of `may.reach` covers a host.
-pub fn reaches(entry: &str, host: &str) -> bool {
-    match entry.strip_prefix("*.") {
-        Some(rest) => host.strip_suffix(rest).is_some_and(|h| h.ends_with('.')),
-        None => entry == host,
-    }
-}
+pub use kernel::policy::reaches;
 
 fn accepts(i: &Input, v: &Value) -> Result<(), String> {
     let good = match i.kind {

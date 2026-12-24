@@ -742,6 +742,39 @@ pub struct Money {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub period: Option<u64>,
     pub since: u64,
+    /// What those who look after it were told in this period.
+    #[serde(default)]
+    pub told: Told,
+}
+/// How far a budget is used up.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "BudgetUsed")]
+pub enum Told {
+    #[default]
+    Little,
+    /// Four fifths are spent.
+    Most,
+    /// Something could not start, because it did not fit.
+    Up,
+}
+impl From<Told> for budget::Used {
+    fn from(t: Told) -> Self {
+        match t {
+            Told::Little => budget::Used::Little,
+            Told::Most => budget::Used::Most,
+            Told::Up => budget::Used::Up,
+        }
+    }
+}
+impl From<budget::Used> for Told {
+    fn from(u: budget::Used) -> Self {
+        match u {
+            budget::Used::Little => Told::Little,
+            budget::Used::Most => Told::Most,
+            budget::Used::Up => Told::Up,
+        }
+    }
 }
 impl Money {
     pub fn budget(&self) -> budget::Budget {
@@ -757,6 +790,7 @@ impl Money {
             if over > 0 {
                 self.since += over * p;
                 self.spent = 0;
+                self.told = Told::Little;
             }
         }
         self
@@ -909,6 +943,7 @@ events! {
     DeploymentWentOn "deployment.went_on" "Something about a deployment changed, but not its state, such as how much of it is out." { deployment: String, target: String, parts: u64 }
     DoorMoved "preview.changed" "A preview of a change, or a terminal in a step, was started, opened or closed." { door: String, kind: crate::doors::DoorKind, about: String, state: crate::doors::DoorState }
     DoorEntered "preview.entered" "Someone went into a preview or a terminal." { door: String }
+    BudgetLow "budget.low" "Most of a budget is spent, or something did not fit in it any more." { budget: String, used: Told }
     BudgetSet "budget.set" "Someone changed how much may be spent." { budget: String }
     PublishingSet "publishing.changed" "Someone allowed a workflow to publish what it reads in a place, or stopped that." { workflow: String, to: Scope, allowed: bool }
     StopSet "emergency.stopped" "All agent activity in a place was stopped at once." { place: Scope }

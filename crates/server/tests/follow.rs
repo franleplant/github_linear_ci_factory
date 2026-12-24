@@ -10,7 +10,7 @@ use axum::body::{Body, BodyDataStream};
 use axum::http::Request;
 use common::{How, Side, Way, secret};
 use files::store::Files;
-use kernel::store::{Decide, Heard, Look, MemStore, Store, StoreError};
+use kernel::store::{Decide, Heard, Look, MemStore, Store, StoreError, Whether};
 use serde_json::{Value, json};
 use server::http;
 use std::sync::Arc;
@@ -31,6 +31,9 @@ impl Store for Counted {
     fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         self.inner.read(realm, look)
+    }
+    fn erase(&self, realm: &str, whether: &mut Whether) -> Result<bool, StoreError> {
+        self.inner.erase(realm, whether)
     }
     fn realms(&self) -> Result<Vec<String>, StoreError> {
         self.inner.realms()

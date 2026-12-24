@@ -31,6 +31,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
+name = "admin"
+version = "0.1.0"
+dependencies = [
+ "files",
+ "kernel",
+ "proptest",
+ "rulebook",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
+ "workflows",
+]
+
+[[package]]
 name = "aead"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -169,7 +184,9 @@ version = "0.1.0"
 dependencies = [
  "access",
  "activity",
+ "admin",
  "agents",
+ "base64 0.22.1",
  "chat",
  "code",
  "connect",
@@ -4031,6 +4048,7 @@ name = "server"
 version = "0.1.0"
 dependencies = [
  "access",
+ "admin",
  "agents",
  "app",
  "axum",
@@ -4212,6 +4230,7 @@ name = "sim"
 version = "0.1.0"
 dependencies = [
  "access",
+ "admin",
  "agents",
  "app",
  "base64 0.22.1",

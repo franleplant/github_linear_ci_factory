@@ -1,0 +1,7 @@
+.every-setting { list-style: none; padding: 0; }
+.every-setting > li { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s1) var(--s5); padding-block: var(--s3); border-block-end: 1px solid var(--line); }
+.every-setting h3 { font-size: var(--body); font-weight: 500; }
+.every-setting p { overflow-wrap: anywhere; }
+@media (width < 40rem) {
+  .every-setting > li { grid-template-columns: minmax(0, 1fr); }
+}

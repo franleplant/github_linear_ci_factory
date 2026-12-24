@@ -67,6 +67,7 @@ pub fn save<O: Objects>(
             let n = rules::chat::next(c.last).ok_or_else(|| Fault::conflict("This conversation is full."))?;
             let m = Message {
                 workflow: false,
+                hidden: None,
                 id: tx.new_id(),
                 conversation: s.id.clone(),
                 n,
