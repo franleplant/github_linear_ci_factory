@@ -12,9 +12,9 @@ test("a run says when only a part of the work was done, and when what its agent 
   const mind = new Mind(() => all[Math.min(next++, all.length - 1)] as Line, 200);
   let provider: { id: string } | undefined;
   try {
-    provider = await owner.use("providers_connect", { kind: "compatible", name: "Models for the archive", address: await mind.start(), models: [{ name: "archive-large", context: 100_000, output: 4000, costs: { input: 3, output: 15 } }] });
+    provider = await owner.use("providers_connect", { kind: "compatible", name: "Models for the archive", address: await mind.start(), models: [{ name: "letters-large", context: 100_000, output: 4000, costs: { input: 3, output: 15 } }] });
     const { agent } = await owner.use("agents_save", {
-      text: `name = "Archivist"\nabout = "Sorts old letters"\nmodel = "archive-large"\ninstructions = "Sort them."\nmay = { write = ["team:archive"] }\nlimits = { dollars = 1 }`,
+      text: `name = "Archivist"\nabout = "Sorts old letters"\nmodel = "letters-large"\ninstructions = "Sort them."\nmay = { write = ["team:archive"] }\nlimits = { dollars = 1 }`,
     });
     const give = async (task: string) => (await owner.use("agents_assign", { agent: agent.id, task, place: "team:archive" })).id as string;
     const over = (run: string) => expect.poll(async () => (await owner.use("runs_get", { run })).run.state, { timeout: 30_000 }).toBe("succeeded");
