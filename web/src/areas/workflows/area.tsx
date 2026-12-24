@@ -2,8 +2,8 @@ import { Blocks, Eye, ListChecks, Play, Rocket, SquareTerminal, Workflow } from 
 import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
-import type { Area } from "../../ui";
-import { CheckMark, DeploymentMark, DoorMark, RunMark, WorkflowMark, percentOut } from "./marks";
+import { type Area, RunMark } from "../../ui";
+import { CheckMark, DeploymentMark, DoorMark, WorkflowMark, percentOut } from "./marks";
 
 const fits = (text: string, ...parts: string[]): boolean =>
   text

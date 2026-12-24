@@ -4,10 +4,10 @@ import { useLocation } from "react-router";
 import { ArrowRight, Wrench } from "lucide-react";
 import { type ReactNode, Suspense, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
-import { type AgentOutcome, type AgentWork, type OpName, type StepRun, type ToolResult, type TranscriptEntry, ops } from "../../api/ops.gen";
+import { type AgentWork, type OpName, type StepRun, type ToolResult, type TranscriptEntry, ops } from "../../api/ops.gen";
 import { duration, fromServer, number, plural, t } from "../../text";
-import { Act, By, Facts, Form, FormButton, Loaded, Reference, Said, StatusMark, Tag, TextField, Time, Who, useAreas, useNow } from "../../ui";
-import { RunMark, StepMark, dollars } from "./parts";
+import { Act, By, Facts, Form, FormButton, Loaded, OutcomeOf, Reference, RunMark, Said, StatusMark, Tag, TextField, Time, Who, useAreas, useNow } from "../../ui";
+import { StepMark, dollars } from "./parts";
 
 type Which = { run: string; at: number; item: number };
 
@@ -31,48 +31,6 @@ function Milestones(p: { work: AgentWork; working: boolean }) {
         </li>
       ))}
     </ol>
-  );
-}
-
-const outcomes: Record<AgentOutcome["outcome"], ReactNode> = {
-  done: <StatusMark mark="done" tone="good">{t("Done")}</StatusMark>,
-  partly: <StatusMark mark="half" tone="wait">{t("Partly done")}</StatusMark>,
-  failed: <StatusMark mark="failed" tone="bad">{t("Not done")}</StatusMark>,
-};
-/** How it went, in its own words (FAC-11). */
-export function OutcomeOf(p: { outcome: AgentOutcome }) {
-  const o = p.outcome;
-  const lists: [string, string[] | undefined][] = [
-    [t("Look at this"), o.attention],
-    [t("Not done"), o.not_done],
-  ];
-  return (
-    <div className="outcome">
-      {outcomes[o.outcome]}
-      <Said text={o.summary} />
-      {o.produced && o.produced.length > 0 && (
-        <p className="produced">
-          <span className="muted">{t("Made:")}</span>
-          {o.produced.map((x) => (/^\w+:[\w/.-]+$/.test(x) ? <Reference key={x} subject={x} /> : <span key={x}>{x}</span>))}
-        </p>
-      )}
-      {lists.map(
-        ([name, all]) =>
-          all &&
-          all.length > 0 && (
-            <div key={name}>
-              <h4>{name}</h4>
-              <ul>
-                {all.map((x) => (
-                  <li key={x}>
-                    <Said text={x} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ),
-      )}
-    </div>
   );
 }
 
@@ -266,7 +224,7 @@ function Helpers(p: { all: AgentWork["helpers"] }) {
         {p.all.map((h) => (
           <li key={h.run}>
             <div className="at-work">
-              <RunMark state={h.state} />
+              <RunMark run={{ id: h.run, state: h.state }} />
               <Who id={h.agent} />
               <span className="small muted tabular">{dollars(h.cost)}</span>
             </div>
@@ -385,7 +343,7 @@ export function RunInPlace(p: { run: string }) {
         return (
           <div className="dialog-body run-in-place">
             <div className="at-work">
-              <RunMark state={run.state} />
+              <RunMark run={run} />
               <h3>
                 <bdi>{run.name}</bdi>
               </h3>

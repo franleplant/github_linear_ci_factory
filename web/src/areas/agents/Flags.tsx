@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlagKind, FlagOut, FlagPolicy, Seen } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, TextField, Time, Who } from "../../ui";
+import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tag, TextField, Time, Who } from "../../ui";
 import { AreaPage } from "./Agents";
 import { toolName } from "./tools";
 
@@ -294,6 +294,29 @@ function One(p: { flag: FlagOut }) {
         ]}
       />
     </>
+  );
+}
+
+/** What happened in short, each kind of thing once, with the way to decide about it. Shown wherever the flag is named. */
+export function FlagInShort(p: { id: string }) {
+  const f = useRead("flags.get", { flag: p.id }).data;
+  if (!f) return null;
+  const times = new Map<string, number>();
+  for (const s of f.seen) times.set(what(s), (times.get(what(s)) ?? 0) + 1);
+  const last = f.decisions.at(-1);
+  return (
+    <div className="flag-short">
+      <ul>
+        {[...times].map(([text, n]) => (
+          <li key={text}>
+            <span dir="auto">{text}</span> {n > 1 && <Tag>{plural(n, { one: "{n} time", other: "{n} times" })}</Tag>}
+          </li>
+        ))}
+      </ul>
+      {f.hidden && <p className="muted">{t("A part of this happened where you cannot read.")}</p>}
+      <p className="muted">{kinds[f.kind].why}</p>
+      {last ? <Outcome flag={f} /> : <Decide key={f.decisions.length} flag={f} />}
+    </div>
   );
 }
 

@@ -29,7 +29,7 @@ export const agents: Area = {
           .map((a) => ({ subject: `agent:${a.member.id}`, title: a.member.name }));
       },
     },
-    { kind: "flag", name: t("Odd behavior"), icon: Flag, to: (id) => `/agents/flag/${id}`, look: async (id) => ({ title: (await call("flags.get", { flag: id })).title }) },
+    { kind: "flag", name: t("Odd behavior"), icon: Flag, to: (id) => `/agents/flag/${id}`, preview: lazy(() => import("./Flags").then((m) => ({ default: m.FlagInShort }))), look: async (id) => ({ title: (await call("flags.get", { flag: id })).title }) },
     ...(["rule", "rule_proposal"] as const).map((kind) => ({
       kind,
       name: kind === "rule" ? t("Rule") : t("Proposed rule"),

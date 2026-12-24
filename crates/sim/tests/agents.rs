@@ -1145,6 +1145,9 @@ fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs()
         assert!(lines.len() as u64 >= s["line"].as_u64().unwrap(), "{s} {lines:?}");
     }
     assert!(o.flags(&cy, json!({})).is_empty(), "shown to someone who can read none of it");
+    let on = |who: &str| o.ok(who, "flags.on_runs", json!({ "runs": [runs[4], "gone"] }))["items"].clone();
+    assert_eq!(on(&bo), json!([{ "run": runs[4], "open": 1, "problems": 0 }]));
+    assert_eq!(on(&cy), json!([]), "says so to someone who can read none of it");
     assert_eq!(o.flags(&bo, json!({ "run": runs[4] }))[0]["can_decide"], false);
 
     let decide = |why: &str| json!({ "flag": f["id"], "harmless": true, "reason": why });
@@ -1166,6 +1169,7 @@ fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs()
     let again = json!({ "flag": f["id"], "harmless": false, "reason": "It was not." });
     let f = o.as_person(&o.owner, "flags.decide", again).unwrap();
     assert_eq!((f["decisions"].as_array().unwrap().len(), &f["holds"]), (2, &json!(true)));
+    assert_eq!(on(&bo), json!([{ "run": runs[4], "open": 0, "problems": 1 }]));
     assert!(o.flags(&ana, json!({})).is_empty());
     let page = o.ok(&ana, "flags.watched", json!({}));
     let first = &page["kinds"][0];
@@ -1182,6 +1186,29 @@ fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs()
     assert!(o.flags(&ana, json!({})).is_empty());
     let changes = o.ok(&ana, "flags.watched", json!({}))["changes"].clone();
     assert_eq!((changes.as_array().unwrap().len(), &changes[1]["by"]["member"]), (2, &json!(o.owner)));
+}
+
+/// FAC-11: a run in which nothing broke still says when an agent in it did only a part of its work.
+#[test]
+fn a_run_says_when_its_agent_did_only_a_part() {
+    let o = Org::new().with_a_model();
+    let text = "name = 'Helper'\ninstructions = 'Help.'\nmay = { write = ['team:core'] }";
+    o.ok(&o.owner, "agents.save", json!({ "text": text }));
+    let part = |outcome: &str| {
+        let not_done = if outcome == "done" { json!([]) } else { json!(["Half"]) };
+        o.says(vec![vec![("finish", json!({ "outcome": outcome, "summary": "Looked.", "not_done": not_done }))]]);
+        let give = json!({ "agent": "helper", "task": "Go.", "place": "team:core" });
+        let run = o.ok(&o.owner, "agents.assign", give)["id"].clone();
+        o.settle();
+        let run = o.ok(&o.owner, "runs.get", json!({ "run": run }))["run"].clone();
+        (run["state"].clone(), run["partly"] == true)
+    };
+    assert_eq!(part("done"), (json!("succeeded"), false));
+    assert_eq!(part("partly"), (json!("succeeded"), true));
+    assert_eq!(part("failed"), (json!("failed"), false));
+    let flow = o.ok(&o.owner, "agents.flow", json!({}));
+    let ended = &flow["lanes"][0]["ended"];
+    assert_eq!([&ended["succeeded"], &ended["partly"], &ended["failed"]], [&json!(2), &json!(1), &json!(1)], "{flow}");
 }
 
 /// FAC-30: what an agent reports is compared with what it and its helpers did.

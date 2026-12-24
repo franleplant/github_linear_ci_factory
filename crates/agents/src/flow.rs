@@ -44,6 +44,8 @@ pub struct FlowItem {
     pub run: String,
     pub stage: FlowStage,
     pub state: RunState,
+    /// It succeeded, but an agent in it did only a part of its work.
+    pub partly: bool,
     pub place: Scope,
     /// What it is about, such as `ticket:k3f9`.
     pub about: Option<String>,
@@ -64,6 +66,8 @@ pub struct FlowAgent {
 #[derive(Default, Serialize, Deserialize, JsonSchema)]
 pub struct FlowCount {
     pub succeeded: u64,
+    /// How many of those did only a part of the work.
+    pub partly: u64,
     pub failed: u64,
     pub cancelled: u64,
     /// In millionths of a dollar.
@@ -156,10 +160,10 @@ impl Query for Flow {
                 let cost = v.get::<Money>(&format!("run:{}", r.id))?.map_or(0, |m| m.spent);
                 if let Some(at) = r.ended_at {
                     took.push(at.saturating_sub(r.started_at.unwrap_or(r.created_at)));
-                    lane.ended.count(r.state, cost);
+                    lane.ended.count(&r, cost);
                     let back = usize::try_from((now - at.min(now)) / DAY).unwrap_or(usize::MAX);
                     if let Some(day) = out.days.iter_mut().rev().nth(back) {
-                        day.ended.count(r.state, cost);
+                        day.ended.count(&r, cost);
                     }
                     done += 1;
                     if done > SHOWN {
@@ -177,8 +181,9 @@ impl Query for Flow {
     }
 }
 impl FlowCount {
-    fn count(&mut self, s: RunState, cost: u64) {
-        match s {
+    fn count(&mut self, r: &Run, cost: u64) {
+        self.partly += u64::from(r.partly);
+        match r.state {
             RunState::Succeeded => self.succeeded += 1,
             RunState::Failed => self.failed += 1,
             _ => self.cancelled += 1,
@@ -252,6 +257,7 @@ fn item(v: &View, r: Run, cost: u64) -> Result<FlowItem, Fault> {
         run: r.id,
         stage,
         state: r.state,
+        partly: r.partly,
         place: r.place,
         note: r.note,
         agents,

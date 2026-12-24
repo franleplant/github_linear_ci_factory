@@ -20,6 +20,7 @@ use workflows::model::{Run, StepRun};
 
 pub(crate) fn register(r: Registry) -> Registry {
     r.query::<List>()
+        .query::<OnTheseRuns>()
         .query::<Get>()
         .query::<Watched>()
         .command::<Decide>()
@@ -613,6 +614,50 @@ impl Query for List {
         let cut = all.next.is_some() || items.len() > SHOWN;
         items.truncate(SHOWN);
         Ok(Flags { items, cut })
+    }
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct OnRunsIn {
+    /// Up to 100 runs.
+    pub runs: Vec<String>,
+}
+/// How many flags are on one run.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct RunFlags {
+    pub run: String,
+    /// Those that a person has not decided about.
+    pub open: u32,
+    /// Those that a person called a problem.
+    pub problems: u32,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct OnRuns {
+    /// Only runs that you can see and that have such a flag.
+    pub items: Vec<RunFlags>,
+}
+operation!(OnTheseRuns: OnRunsIn => OnRuns, "flags.on_runs", "Flags on runs", "Which of several runs have flags that wait for a person or were called a problem. A run can succeed and still be worth a look, so check this before you rely on what it says.");
+impl Query for OnTheseRuns {
+    fn run(v: &View, i: OnRunsIn) -> Result<OnRuns, Fault> {
+        if i.runs.len() > 100 {
+            return Err(Fault::invalid("Ask about up to 100 runs at a time."));
+        }
+        let mut items = Vec::new();
+        for run in i.runs {
+            if v.get::<Run>(&run)?.is_none() || !v.may_know_run(&run)? {
+                continue;
+            }
+            let (mut open, mut problems) = (0, 0);
+            for f in v.as_system("only of runs they can see", |v| v.by::<Flag>("run", &(&run,), None, usize::MAX))?.items {
+                if v.level(&f.place)? >= Level::Read {
+                    open += u32::from(f.is_open());
+                    problems += u32::from(f.decisions.last().is_some_and(|d| !d.harmless));
+                }
+            }
+            if open + problems > 0 {
+                items.push(RunFlags { run, open, problems });
+            }
+        }
+        Ok(OnRuns { items })
     }
 }
 #[derive(Serialize, Deserialize, JsonSchema)]

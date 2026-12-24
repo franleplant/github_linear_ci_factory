@@ -5,9 +5,9 @@ import { useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { DeployPolicy, Deployment, Ops, TargetNow } from "../../api/ops.gen";
 import { list, plural, rich, t } from "../../text";
-import { Act, By, CheckField, EvidenceOf, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tag, TextField, Time, useNames } from "../../ui";
+import { Act, By, CheckField, EvidenceOf, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, RunMark, Section, Side, StatusMark, Tag, TextField, Time, useNames } from "../../ui";
 import { Commit, PlaceField, PlaceName, Told, useWhere, percent } from "./common";
-import { DeploymentMark, RunMark, percentOut } from "./marks";
+import { DeploymentMark, percentOut } from "./marks";
 
 const words = (form: FormData, name: string): string[] =>
   String(form.get(name) ?? "")

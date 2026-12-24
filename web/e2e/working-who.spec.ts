@@ -22,7 +22,7 @@ test("one page says what every agent works on, for which goal, and which of them
   });
 
   await signIn(page, "agents");
-  const who = page.locator(".at-work section").filter({ hasText: "Cross the river dry" });
+  const who = page.locator(".who-works section").filter({ hasText: "Cross the river dry" });
   const row = (name: string) => who.getByRole("listitem").filter({ hasText: name });
   await expect(row("Plank")).toContainText("Saw the planks");
   await expect(row("Plank")).toContainText("It is working on this ticket.");

@@ -8,7 +8,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, Day, Keys, Loaded, Notice, Page, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, useBrief, useCommand, useKind, useMembers, useNames } from "../../ui";
+import { Act, Day, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, useBrief, useCommand, useKind, useMembers, useNames } from "../../ui";
 import "./home.css";
 
 const headings = () => ({
@@ -221,6 +221,7 @@ function NeedOpen(p: { need: Need }) {
         </p>
       )}
       {review && <Evidence of={need.about} />}
+      {need.kind === "look" && <Preview subject={need.about} />}
       {need.said && (
         <blockquote className="home-said">
           <Said text={need.said} />
@@ -235,7 +236,7 @@ function NeedOpen(p: { need: Need }) {
             need.actions.map((a: NeedAction, i) => (
               <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} primary={i === 0} {...(a.label ? { label: a.label } : {})} />
             ))}
-          <Open about={need.about} {...(review ? { label: t("Review") } : need.kind === "look" ? { label: t("See what happened") } : {})} primary={review || need.actions.length === 0} />
+          <Open about={need.about} {...(review ? { label: t("Review") } : need.kind === "look" ? { label: t("See each step") } : {})} primary={review || (need.kind !== "look" && need.actions.length === 0)} />
         </div>
       )}
       {(need.holds_up.length > 0 || need.work > 0) && (

@@ -500,3 +500,8 @@ li.trace-short > .status { color: var(--muted); }
 /* The exact input of an operation that someone decides about. */
 .exact-input dd { white-space: pre-wrap; overflow-wrap: anywhere; }
 .exact-name { margin-inline-start: var(--s2); color: var(--muted); }
+
+/* How an agent said that its work went. */
+.outcome { display: grid; gap: var(--s2); justify-items: start; }
+.outcome ul { padding-inline-start: var(--s5); }
+.produced { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }

@@ -13,7 +13,7 @@ type Doing = { agent: string; work: AgentDoing };
 function Standing(p: { work: AgentDoing }) {
   const { work } = p;
   return (
-    <span className="at-work-standing">
+    <span className="who-works-standing">
       <StatusMark mark={work.stuck ? "paused" : "half"} tone={work.stuck ? "wait" : "active"}>
         {work.asked ? t("Asked a question and waits for the answer") : fromServer(work.what)}
       </StatusMark>
@@ -39,9 +39,9 @@ function Line(p: { doing: Doing; named: boolean }) {
     </span>
   );
   return (
-    <li className="row at-work-row" data-named={p.named}>
+    <li className="row who-works-row" data-named={p.named}>
       {p.named && (
-        <span className="at-work-who">
+        <span className="who-works-who">
           <Who id={agent} />
         </span>
       )}
@@ -53,7 +53,7 @@ function Line(p: { doing: Doing; named: boolean }) {
         <span className="row-main">{title}</span>
       )}
       <Standing work={work} />
-      <span className="at-work-age muted">
+      <span className="who-works-age muted">
         <Time at={work.since} style="age" />
       </span>
     </li>
@@ -102,7 +102,7 @@ export function WhoDoesWhat() {
         return (
           <Section title={t("Who works on what")} actions={others > 0 && <Link to="/agents/all">{plural(others, { one: "{n} more agent with nothing on record", other: "{n} more agents with nothing on record" })}</Link>}>
             {agents.length === 0 ? <p className="muted">{t("No work of an agent that you can see is on record. Give one a ticket, or let a workflow start one.")}</p> : <p className="muted">{facts}</p>}
-            <div className="at-work">
+            <div className="who-works">
               {byGoal(agents).map(([goal, items]) => (
                 <section key={goal}>
                   <h3>{goal ? <Reference subject={goal} plain /> : t("For no goal")}</h3>
