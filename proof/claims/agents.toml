@@ -818,3 +818,12 @@ covers = "code"
 file = "crates/practice/tests/protocols.rs"
 check = "a_conversation_goes_the_same_way_over_both_protocols"
 limits = "Against the practice model on the same machine, written by the same people as the program that asks it. scripts/check.sh model asks a real provider when there is a key, and nobody has run it with one yet."
+
+[[claim]]
+supports = ["CODE-18", "LIFE-8"]
+claim = "A person finds what an agent added on its page, pauses it with a reason that the agent is told, lets it go on, and takes over what it added once it is gone."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-added.spec.ts"
+check = "a person sees that an agent added another, that it pauses with it, and takes it over"
+limits = "One agent that works elsewhere and one that it added, in Chrome. Neither has a run under way."

@@ -27,12 +27,12 @@ test("a person sees that an agent added another, that it pauses with it, and tak
   const form = page.getByRole("dialog");
   await form.getByLabel("Why").fill("It sorts tickets that are still open.");
   await form.getByRole("button", { name: "Pause", exact: true }).click();
-  const paused = page.getByRole("status").filter({ hasText: "It sorts tickets that are still open." });
+  const paused = page.getByRole("listitem").filter({ hasText: "It sorts tickets that are still open." });
   await expect(paused).toContainText("Sam");
   await expect(maker.use("tickets_create", { team: "shelves", title: "Old lamps", unrelated: true })).rejects.toThrow(/still open/);
   await say(page, "Sam pauses Archivist and says why. It can do nothing now, and is told the reason.");
   await page.screenshot({ path: "../evidence-out/agent-paused.png", fullPage: true });
-  await paused.getByRole("button", { name: "Let agent go on" }).click();
+  await page.getByRole("button", { name: "Let agent go on" }).click();
   await expect(paused).toBeHidden();
   await maker.use("tickets_create", { team: "shelves", title: "Old lamps", unrelated: true });
   await say(page, "What a person paused only a person lets go on. Now it works again.");
