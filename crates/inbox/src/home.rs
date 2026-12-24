@@ -58,6 +58,20 @@ pub struct Action {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub recommended: bool,
 }
+/// One of several who ask the same question.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SameQuestion {
+    /// Its own decision, such as `decision:x7k2`.
+    pub about: String,
+    /// Who asks.
+    pub by: String,
+    /// What the answer affects there, such as `ticket:k3f9`.
+    pub affects: Vec<String>,
+    /// What this one will do, for each of the `actions`, in the same order.
+    pub then: Vec<String>,
+    /// Milliseconds since 1970.
+    pub since: u64,
+}
 /// Something that needs you.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Need {
@@ -85,6 +99,10 @@ pub struct Need {
     /// What settles it or takes it a step further, the likeliest first. Empty if you have to look
     /// at it before you can decide, as with a review.
     pub actions: Vec<Action>,
+    /// Everyone who asks this, if several ask the same. The actions answer all of them. To answer one
+    /// separately, leave its decision out of the input.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub same: Vec<SameQuestion>,
 }
 /// Something an agent of yours is doing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -315,6 +333,7 @@ fn asked(v: &View, me: &str, said: &[&str], needs: &mut Vec<Need>) -> Result<(),
                     due: None,
                     since: l.at,
                     actions: vec![],
+                    same: vec![],
                 });
                 break;
             }

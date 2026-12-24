@@ -61,7 +61,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `needs` | list of {about, title, place, kind, what, said, holds_up, work, urgent, due, since, actions} | What needs you: open flags and failures in production, then what people wait for, then what agents wait for, then the rest, each by how long. |
+| `needs` | list of {about, title, place, kind, what, said, holds_up, work, urgent, due, since, actions, same} | What needs you: open flags and failures in production, then what people wait for, then what agents wait for, then the rest, each by how long. |
 | `more` | number | How many more there are. |
 | `agents` | list of {agent, work} | What your agents are doing, those that are stuck first. |
 | `more_agents` | number | How many more agents you answer for. Those shown are the ones that do something, as far as there are any. |

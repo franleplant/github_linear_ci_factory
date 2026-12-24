@@ -5,9 +5,9 @@ import { ChevronLeft, CircleHelp } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { useAll, useRead, useStart } from "../../api/client";
-import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops } from "../../api/ops.gen";
+import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, SameQuestion } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, Day, Keys, Loaded, Notice, Page, Rows, Said, Section, StatusMark, Tag, Time, Who, WishMark, useCommand, useKind, useMembers, useNames } from "../../ui";
+import { Act, Day, Keys, Loaded, Notice, Page, Reference, Rows, Said, Section, StatusMark, Tag, Time, Who, WishMark, useCommand, useKind, useMembers, useNames } from "../../ui";
 import "./home.css";
 
 const headings = () => ({
@@ -95,7 +95,7 @@ function NeedRow(p: { need: Need; here: boolean; onAgain: () => void }) {
             {t("Urgent")}
           </StatusMark>
         )}
-        <span dir="auto">{fromServer(need.what)}</span>
+        {need.same ? <span>{plural(need.same.length, { one: "{n} asks this", other: "{n} ask the same" })}</span> : <span dir="auto">{fromServer(need.what)}</span>}
         {need.kind !== "request" && <WishMark subject={need.about} />}
       </span>
       {said && (
@@ -111,6 +111,8 @@ function NeedRow(p: { need: Need; here: boolean; onAgain: () => void }) {
 function Options(p: { need: Need }) {
   const { actions } = p.need;
   const [at, setAt] = useState(() => Math.max(0, actions.findIndex((a) => a.recommended)));
+  const [apart, setApart] = useState<string[]>([]);
+  const same = p.need.same ?? [];
   const box = useRef<HTMLDivElement>(null);
   const chosen = actions[at];
   if (!chosen) return null;
@@ -122,7 +124,7 @@ function Options(p: { need: Need }) {
     <div
       ref={box}
       onKeyDown={(e) => {
-        if (e.key !== "Enter" || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement)) return;
+        if (e.key !== "Enter" || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement) || e.target.type !== "radio") return;
         e.preventDefault();
         box.current?.querySelector<HTMLElement>(".home-do .button")?.click();
       }}
@@ -132,11 +134,50 @@ function Options(p: { need: Need }) {
           <Option key={JSON.stringify(a.input)} action={a} n={i + 1} chosen={i === at} onChoose={() => choose(i)} />
         ))}
       </ul>
+      {same.length > 0 && <Askers same={same} option={at} says={!chosen.then} apart={apart} onApart={setApart} />}
       <div className="home-do">
-        <Act op={chosen.op as OpName} input={chosen.input as Ops[OpName]["input"]} of={chosen.label ?? ""} primary />
+        {(same.length === 0 || apart.length < same.length) && <Act op={chosen.op as OpName} input={without(chosen.input, apart) as Ops[OpName]["input"]} of={chosen.label ?? ""} primary />}
         <Open about={p.need.about} />
       </div>
     </div>
+  );
+}
+/** The input of an answer to several, without those that are to be answered separately. */
+function without(input: unknown, apart: string[]): unknown {
+  const all = input as { decisions?: string[] };
+  return all.decisions ? { ...all, decisions: all.decisions.filter((d) => !apart.includes(`decision:${d}`)) } : input;
+}
+/** Everyone who asks the same, with what each will do where that differs. Any of them can be left out, and then stays open by itself. */
+function Askers(p: { same: SameQuestion[]; option: number; says: boolean; apart: string[]; onApart: (apart: string[]) => void }) {
+  const names = useNames();
+  return (
+    <fieldset className="home-askers">
+      <legend>{t("Who asks this")}</legend>
+      <ul>
+        {p.same.map((s) => (
+          <li key={s.about}>
+            <input
+              type="checkbox"
+              aria-label={t("Answer {who} with this", { who: names(s.by) })}
+              checked={!p.apart.includes(s.about)}
+              onChange={(e) => p.onApart(e.currentTarget.checked ? p.apart.filter((a) => a !== s.about) : [...p.apart, s.about])}
+            />
+            <span>
+              <Who id={s.by} />{" "}
+              {s.affects.map((a) => (
+                <Reference key={a} subject={a} />
+              ))}
+              {p.says && s.then[p.option] && (
+                <span className="muted" dir="auto">
+                  {s.then[p.option]}
+                </span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">{t("Leave one out to answer it separately.")}</p>
+    </fieldset>
   );
 }
 function Option(p: { action: NeedAction; n: number; chosen: boolean; onChoose: () => void }) {

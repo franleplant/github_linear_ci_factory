@@ -3598,6 +3598,8 @@ export type Need = {
   since: number;
   /** What settles it or takes it a step further, the likeliest first. Empty if you have to look at it before you can decide, as with a review. */
   actions: (NeedAction)[];
+  /** Everyone who asks this, if several ask the same. The actions answer all of them. To answer one separately, leave its decision out of the input. */
+  same?: (SameQuestion)[];
 };
 /** Something you can do about it right there. */
 export type NeedAction = {
@@ -5071,6 +5073,19 @@ export type SaidAbout = {
   at: number;
   why: string;
   origin: Origin;
+};
+/** One of several who ask the same question. */
+export type SameQuestion = {
+  /** Its own decision, such as `decision:x7k2`. */
+  about: string;
+  /** Who asks. */
+  by: string;
+  /** What the answer affects there, such as `ticket:k3f9`. */
+  affects: (string)[];
+  /** What this one will do, for each of the `actions`, in the same order. */
+  then: (string)[];
+  /** Milliseconds since 1970. */
+  since: number;
 };
 export type SampleEvent = {
   /** Such as `branch.moved`, or `schedule` or `request`. */
@@ -9749,6 +9764,19 @@ export interface Ops {
   closed_by?: Author | null;
   closed_at?: number | null;
   comment?: string;
+} };
+  /** Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself. */
+  "decisions.answer_together": { input: {
+  /** 1 to 100 open decisions. Leave out any that should have another answer. */
+  decisions: (string)[];
+  /** Counted from 0. */
+  option: number;
+  /** Why, for whoever reads it later. */
+  comment?: string;
+}; output: {
+  answered: (Decision)[];
+  /** Those that were over already, so this answer does not count for them. */
+  over: (Decision)[];
 } };
   /** Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time. */
   "decisions.ask": { input: {
@@ -18312,6 +18340,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "cycles.get": { title: "Cycle", about: "One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets.", query: true, destructive: false, needs: ["cycle"], fields: {"cycle":"text"} },
   "cycles.list": { title: "Cycles", about: "The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text"} },
+  "decisions.answer_together": { title: "Answer together", about: "Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.", query: false, destructive: false, needs: ["decisions","option"], fields: {"decisions":"texts","option":"json","comment":"text"} },
   "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
   "decisions.get": { title: "Decision", about: "A decision, its options, and how it ended.", query: true, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","closed":"flag","text":"text","after":"text"} },

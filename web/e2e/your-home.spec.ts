@@ -23,7 +23,9 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await expect(page.getByRole("heading", { name: "Now", exact: true })).toBeVisible();
   const waiting = page.getByRole("list", { name: "Agents wait for you" }).getByRole("listitem").filter({ hasText: "Choose a winch" });
   const open = page.getByRole("article");
-  // Whoever is held up first is open beside the list.
+  // The first one is open beside the list. What other scripts left for Sam can have waited longer.
+  await expect(open.getByRole("heading")).toHaveText((await page.locator("main ul.rows > li").first().locator("a.row-main").textContent()) ?? "");
+  await waiting.getByRole("link").click();
   await expect(open.getByRole("heading")).toHaveText("Choose a winch for the jetty");
   await expect(open).toContainText("Porter");
   await expect(open).toContainText("1 ticket waits for it");

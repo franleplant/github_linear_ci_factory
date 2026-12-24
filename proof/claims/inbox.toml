@@ -224,3 +224,21 @@ covers = "code"
 file = "crates/sim/tests/inbox.rs"
 check = "a_deployment_asks_whoever_can_approve_it_and_is_where_a_trace_ends"
 limits = "One story with one target and one repository. Only the last 200 deployments to a target are looked through."
+
+[[claim]]
+supports = ["NAV-14"]
+claim = "The same question from several agents is one on Now, with everyone who asks and what each will do. One answer settles those that the person leaves in, and nothing that approves something, needs a person to confirm, or differs in its words, options, place or kind of thing is put together."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "the_same_question_from_several_is_one_and_one_answer_settles_it"
+limits = "One person and three agents. Questions that mean the same in other words are not recognized. Only questions that name the person are put together."
+
+[[claim]]
+supports = ["NAV-14"]
+claim = "On screen, a person answers two of three agents at once, and the third separately."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-questions.spec.ts"
+check = "the same question from several agents is answered once, and one can be left out"
+limits = "One story in one browser, with agents that work from outside."

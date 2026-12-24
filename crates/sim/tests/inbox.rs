@@ -1154,3 +1154,70 @@ fn a_failure_in_production_comes_first_until_someone_settles_it() {
     o.ok(&o.boss, "targets.set", json!({ "place": place, "name": "staging", "policy": { "production": true } }));
     assert_eq!(kinds(&eve), ["failure", "decision"]);
 }
+
+/// Several agents ask the same. It is one question on Now, one answer settles it, and nothing that only
+/// looks alike is put with it.
+#[test]
+fn the_same_question_from_several_is_one_and_one_answer_settles_it() {
+    let o = Org::new();
+    let [ada, bo] = ["Ada", "Bo"].map(|n| o.add(n, "person"));
+    let bots = ["One", "Two", "Three"].map(|n| o.add(n, "agent"));
+    for a in bots.iter().chain([&ada, &bo]) {
+        o.give("team:core", a, "write");
+    }
+    let ask = |who: &Actor, question: &str, options: Value, more: Value| {
+        o.now.set(o.now.get() + 1);
+        let ticket = o.ticket(json!({}));
+        let mut input = json!({
+            "conversation": format!("ticket:{ticket}"), "question": question, "options": options, "ask": [ada.member],
+        });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.ok(who, "decisions.ask", input)["id"].as_str().unwrap().to_owned()
+    };
+    let options = |then: &str| json!([{ "label": "Yes", "consequence": then }, { "label": "No" }]);
+    let same: Vec<String> = bots
+        .iter()
+        .enumerate()
+        .map(|(i, b)| ask(b, ["Delete it?", "Delete  it?", "delete it?"][i], options(&format!("Part {i}")), json!({})))
+        .collect();
+    let approves = json!([{ "label": "Yes", "approves": true }, { "label": "No" }]);
+    let apart = [
+        ask(&bots[0], "Delete them?", options(""), json!({})),
+        ask(&bots[0], "Delete it?", json!([{ "label": "No" }, { "label": "Yes" }]), json!({})),
+        ask(&bots[0], "Delete it?", approves.clone(), json!({})),
+        ask(&bots[1], "Delete it?", approves, json!({})),
+        ask(&bots[0], "Delete it?", options(""), json!({ "needs_person": true })),
+        ask(&bots[0], "Delete it?", options(""), json!({ "about": ["decision:x"] })),
+    ];
+    let shown = || o.ok(&ada, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+    let needs = shown();
+    assert_eq!(needs.len(), 1 + apart.len());
+    let one = &needs[0];
+    let who: Vec<_> = one["same"].as_array().unwrap().iter().map(|s| (s["by"].clone(), s["then"][0].clone())).collect();
+    let all: Vec<_> = bots.iter().enumerate().map(|(i, b)| (json!(b.member), json!(format!("Part {i}")))).collect();
+    assert_eq!(who, all);
+    assert_eq!(one["holds_up"].as_array().unwrap().len(), 3);
+    assert!(needs[1..].iter().all(|n| n.get("same").is_none()));
+
+    // Only those who were asked can answer, and only what is the same.
+    let answer = |who: &Actor, ids: &[&String]| {
+        o.at(who, "decisions.answer_together", json!({ "decisions": ids, "option": 0, "comment": "Fine." }))
+    };
+    assert!(answer(&bo, &[&same[0], &same[1]]).is_err());
+    for other in &apart {
+        assert!(answer(&ada, &[&same[0], other]).is_err());
+    }
+    assert!(answer(&ada, &[&apart[2], &apart[3]]).is_err(), "approvals are given one by one");
+    assert_eq!(shown().len(), needs.len(), "nothing was answered by those");
+
+    // One is left out, and one was withdrawn meanwhile.
+    o.ok(&bots[1], "decisions.withdraw", json!({ "decision": same[1] }));
+    let done = answer(&ada, &[&same[0], &same[1]]).unwrap();
+    let ids = |of: &str| done[of].as_array().unwrap().iter().map(|d| d["id"].clone()).collect::<Vec<_>>();
+    assert_eq!((ids("answered"), ids("over")), (vec![json!(same[0])], vec![json!(same[1])]));
+    let state = |d: &String| o.ok(&bots[0], "decisions.get", json!({ "decision": d }))["decision"].clone();
+    assert_eq!((&state(&same[0])["chosen"], &state(&same[0])["comment"]), (&json!(0), &json!("Fine.")));
+    assert_eq!(state(&same[2])["state"], "open");
+    let left = shown().remove(0);
+    assert_eq!((&left["about"], left.get("same")), (&json!(format!("decision:{}", same[2])), None));
+}
