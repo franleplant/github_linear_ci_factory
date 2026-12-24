@@ -1,8 +1,8 @@
 import { Eye, EyeOff, Plus } from "lucide-react";
 import { type ReactNode, useRef } from "react";
-import { useAll, useRead, useStart } from "../../api/client";
+import { plainly, useAll, useRead, useStart } from "../../api/client";
 import type { CheckWarning, CriticalPiece, EvidenceAsked, JudgedClaim, Ops } from "../../api/ops.gen";
-import { fromServer, list, number, plural, t } from "../../text";
+import { list, number, plural, t } from "../../text";
 import { Act, Anchored, By, FormButton, Loaded, Picker, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time } from "../../ui";
 import { Claim } from "./Claim";
 import { compare } from "./compare";
@@ -10,7 +10,7 @@ import { ChangedLines } from "./lines";
 import { Measure } from "./Measures";
 import { Ended, resultRow } from "./Result";
 import { Scene } from "./Scenes";
-import { does, impacts, kinds, reason, revert, strengths, summary, weakened } from "./words";
+import { does, impacts, kinds, reason, revert, sentences, strengths, weakened } from "./words";
 import "./evidence.css";
 
 type Page = Ops["evidence.view"]["output"];
@@ -70,21 +70,21 @@ function Critical(p: { of: CriticalPiece; on: string; claims: Page["claims"]; he
             <span className="mono muted small" dir="ltr">
               {c.path}:{c.from}
             </span>
+            <ul className="why-picked">
+              {c.reasons.map((r) => (
+                <li key={JSON.stringify(r)}>
+                  <Tag {...(r === "not_covered" ? { tone: "wait" as const } : {})}><span dir="auto">{reason(r)}</span></Tag>
+                </li>
+              ))}
+              {c.gone && (
+                <li>
+                  <Tag>{t("Removed")}</Tag>
+                </li>
+              )}
+            </ul>
           </div>
           <Act op="evidence.pick_code" input={{ on: p.on, path: c.path, name: c.name ?? null, shown: false }} label={t("Hide this piece")} icon={EyeOff} compact undo={() => ({ op: "evidence.pick_code", input: { on: p.on, path: c.path, name: c.name ?? null, shown: true, why: "" } })} />
         </header>
-        <ul className="why-picked">
-          {c.reasons.map((r) => (
-            <li key={JSON.stringify(r)}>
-              <Tag {...(r === "not_covered" ? { tone: "wait" as const } : {})}><span dir="auto">{reason(r)}</span></Tag>
-            </li>
-          ))}
-          {c.gone && (
-            <li>
-              <Tag>{t("Removed")}</Tag>
-            </li>
-          )}
-        </ul>
         <ChangedLines lines={c.lines} path={c.path} />
         <p className="small covered-by">
           {c.check ? t("It is a check itself, and it ran.") : c.ran_by.length > 0 ? t("Its changed lines ran, as measured by {checks}.", { checks: some(c.ran_by) }) : c.unknown ? t("Nothing says whether any check runs it.") : t("No evidence touches it.")}{" "}
@@ -107,7 +107,7 @@ function CodeToRead(p: { of: Page; on: string; here: string }) {
   const unread = left.filter((o) => o.check || o.ran_by.length > 0);
   const untouched = critical.others.filter((o) => !o.check && o.ran_by.length === 0 && !o.unknown);
   return (
-    <Section title={t("Critical code")}>
+    <Section id="critical-code" title={t("Critical code")}>
       <p className="muted">
         {plural(critical.shown.length, { one: "{n} piece shown.", other: "{n} pieces shown." })}{" "}
         {critical.lines_not_shown > 0 &&
@@ -189,7 +189,7 @@ function Impact(p: { of: Page["impact"] }) {
   const { effects, affected } = p.of;
   const groups = [...new Set(effects.map((e) => e.affects))];
   return (
-    <Section title={t("Impact")}>
+    <Section id="impact" title={t("Impact")}>
       <StatusMark mark={p.of.revert === "safe" ? "done" : "warn"} {...(p.of.revert === "safe" ? {} : { tone: p.of.revert === "loses" ? ("bad" as const) : ("wait" as const) })}>
         {revert[p.of.revert]}
       </StatusMark>
@@ -244,7 +244,7 @@ function Asked(p: { of: EvidenceAsked[] }) {
           </StatusMark>
           {(a.kinds?.length ?? 0) > 0 && <span className="muted small">{t("Because it changes: {kinds}", { kinds: list((a.kinds ?? []).map((k) => does[k].toLowerCase())) })}</span>}
           {a.paths.length > 0 && <span className="mono muted small">{a.paths.join(" ")}</span>}
-          {a.missing && <span className="small">{fromServer(a.missing)}</span>}
+          {a.missing && <span className="small">{plainly(a.missing)}</span>}
         </li>
       ))}
     </ul>
@@ -302,6 +302,22 @@ class Steady {
   }
 }
 
+const many = (to: string, n: number, name: (n: number) => string): [string, string][] => (n > 0 ? [[to, name(n)]] : []);
+
+/** What someone should know about the evidence at the moment they approve a change. */
+export function BeforeApproving(p: { subject: string }) {
+  const v = useRead("evidence.view", { on: p.subject }).data;
+  if (!v) return null;
+  const weaker = v.warnings.filter((w) => !w.accepted).length;
+  return (
+    <div className="aside">
+      <p>
+        {sentences(v.claims, v.claims_not_shown).join(" ")} {weaker > 0 && plural(weaker, { one: "{n} check became weaker, and nobody said why that is right.", other: "{n} checks became weaker, and nobody said why that is right." })}
+      </p>
+    </div>
+  );
+}
+
 /**
  * The evidence for a change, in the order of EV-1. A pull request gives what it knows itself: its
  * intent, comments from people, and what else belongs under the fold.
@@ -317,11 +333,34 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
         const { repo } = v.change;
         const checks = [...v.other, ...v.scenes.flatMap((x) => [x.after, x.before].flatMap((c) => (c ? [{ check: c.check }] : [])))];
         const open = v.warnings.filter((w) => !w.accepted);
+        const [first, ...others] = sentences(v.claims, v.claims_not_shown);
+        // What there is to look at, and how much of it. The page is long, and few read all of it.
+        const places: [string, string][] = [
+          ...many("weaker", v.warnings.length, (n) => plural(n, { one: "{n} weaker check", other: "{n} weaker checks" })),
+          ...many("claims", v.claims.length, (n) => plural(n, { one: "{n} claim", other: "{n} claims" })),
+          ...many("before-and-after", v.scenes.length + v.measurements.length, () => t("Before and after")),
+          ...many("critical-code", v.critical.shown.length, (n) => plural(n, { one: "{n} critical piece of code", other: "{n} critical pieces of code" })),
+          ...many("impact", v.impact.effects.length + v.impact.affected.length, () => t("Impact")),
+          ...many("from-people", p.people ? 1 : 0, () => t("From people")),
+        ];
         return (
           <div className="evidence">
-            <p className="summary">{summary(v.claims, v.claims_not_shown)}</p>
+            <div className="evidence-head">
+              <p className="summary">
+                {first} <span>{others.join(" ")}</span>
+              </p>
+              {places.length > 2 && (
+                <nav className="evidence-places" aria-label={t("On this page")}>
+                  {places.map(([to, name]) => (
+                    <a key={to} href={`#${to}`}>
+                      {name}
+                    </a>
+                  ))}
+                </nav>
+              )}
+            </div>
             {v.warnings.length > 0 && (
-              <Section title={plural(v.warnings.length, { one: "{n} check became weaker", other: "{n} checks became weaker" })}>
+              <Section id="weaker" title={plural(v.warnings.length, { one: "{n} check became weaker", other: "{n} checks became weaker" })}>
                 <ul className="warnings">
                   {v.warnings.map((w) => (
                     <Warning key={w.id} of={w} on={p.subject} here={p.subject} open={open.length < 3} />
@@ -331,6 +370,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
             )}
             {p.intent && <Section title={t("Intent")}>{p.intent}</Section>}
             <Section
+              id="claims"
               title={t("Claims")}
               actions={
                 <FormButton op="evidence.add_claim" icon={<Plus aria-hidden="true" />} input={(f) => ({ on: p.subject, text: String(f.get("text")) })}>
@@ -358,7 +398,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
               </Section>
             )}
             {(v.scenes.length > 0 || v.measurements.length > 0) && (
-              <Section title={t("Before and after")}>
+              <Section id="before-and-after" title={t("Before and after")}>
                 {v.scenes.map((s) => (
                   <Scene key={`${s.kind} ${s.name}`} scene={s} subject={p.subject} />
                 ))}
@@ -369,7 +409,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
             )}
             {v.files > 0 && <CodeToRead of={v} on={p.subject} here={p.subject} />}
             {(v.impact.effects.length > 0 || v.impact.affected.length > 0) && <Impact of={v.impact} />}
-            {p.people && <Section title={t("From people")}>{p.people}</Section>}
+            {p.people && <Section id="from-people" title={t("From people")}>{p.people}</Section>}
             {(v.other_count > 0 || p.rest) && (
               <Section title={t("Everything else")}>
                 <Rest of={v} />

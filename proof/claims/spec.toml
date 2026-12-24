@@ -513,3 +513,75 @@ covers = "model"
 file = "spec/lean/Plumbline/Authors.lean"
 check = "within_used"
 limits = "The rule only. Each version that something stays on is a component of its own."
+
+[[claim]]
+supports = ["LIFE-8"]
+claim = "Every state of an agent can be reached, and none is a dead end that should not be one."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Life.lean"
+check = "agent_sound"
+limits = "Which moves exist, not who may make them or when. Copied from PRODUCT.md by hand."
+
+[[claim]]
+supports = ["LIFE-9"]
+claim = "Every state of a rule can be reached, and none is a dead end that should not be one."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Life.lean"
+check = "rule_sound"
+limits = "Which moves exist, not who may make them or when. Copied from PRODUCT.md by hand."
+
+[[claim]]
+supports = ["LIFE-10"]
+claim = "Every state of a flag can be reached, and none is a dead end that should not be one."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Life.lean"
+check = "flag_sound"
+limits = "Which moves exist, not who may make them or when. Copied from PRODUCT.md by hand."
+
+[[claim]]
+supports = ["LIFE-10", "FAC-30"]
+claim = "While policy holds results, a version that a person judged a problem goes out only if a person has since judged that flag harmless, however many flags there are."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Oversight.lean"
+check = "bad_version_waits"
+limits = "The rule only. Versions have one order across all work, and it assumes that the runs behind each are recorded completely. Repairing by a revert is left out."
+
+[[claim]]
+supports = ["LIFE-8", "CODE-18"]
+claim = "An agent is paused exactly while something still holds it or an agent that counts for it, also where agents changed themselves or each other."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Pauses.lean"
+check = "paused_iff"
+limits = "The rule only. That each cause is noticed and ends when it should is left out."
+
+[[claim]]
+supports = ["LIFE-8"]
+claim = "An agent that a person paused stays paused, whatever the system or other agents do, until a person lifts it."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Pauses.lean"
+check = "person_pause_stays"
+limits = "The rule only. That its runs are paused with it is left out."
+
+[[claim]]
+supports = ["CODE-18", "LIFE-8"]
+claim = "What a retired agent counts for stays paused until a person takes it over."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Pauses.lean"
+check = "retired_holds"
+limits = "The rule only. Who may take over is left out."
+
+[[claim]]
+supports = ["G17"]
+claim = "Every run leads, in finitely many steps, to one person who asked for it or was accountable for what started it."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Origins.lean"
+check = "every_run_traced"
+limits = "The rule only. That every way of starting a run records what started it is a property of the code."

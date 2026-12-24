@@ -298,8 +298,9 @@ impl Command for Dispute {
         let mut s = state(tx, &repo, &c.id)?;
         s.disputed = if i.undo { None } else { Some(said(tx, &repo, &i.why, "Say what is wrong with it.")?) };
         tx.as_system("commenting is enough, which was checked", |tx| tx.put(&s))?;
-        let e = ClaimDisputed { repo, claim: c.id.clone(), disputed: !i.undo };
+        let e = ClaimDisputed { repo: repo.clone(), claim: c.id.clone(), disputed: !i.undo };
         tx.emit(&s.scope(), &subject(&c.id), &e)?;
+        standing::changed(tx, &repo, None)?;
         Ok(s)
     }
 }

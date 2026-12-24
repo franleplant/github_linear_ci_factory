@@ -932,6 +932,7 @@ It answers:
 |---|---|---|
 | `change` | {subject, repo, base, head, target, together, stage, producers, open} |  |
 | `summary` | text | One sentence about all of it, worked out from the evidence. |
+| `position` | {summary, claims, claims_not_shown, failing, supported, not_reviewed, asserted, disputed, weakened, good} | The same in numbers, and in fewer words. |
 | `warnings` | list of {id, kind, path, line, about, before, after, accepted} |  |
 | `claims` | list of {claim, state, standing, support, reviews} |  |
 | `claims_not_shown` | number | Claims of tickets that you cannot see. They count all the same. |

@@ -85,6 +85,7 @@ A person directs agents and judges results, so the menu shows few places and not
 | One action | `Act`. It has the operation's name and key, is in the command menu, shows refusals, and can be copied as an MCP request. |
 | An action that needs input | `FormButton`, or `Form` on a page, with `TextField`, `SelectField`, `CheckField`, `Picker` |
 | Text people wrote | `Said`. Markdown, references, any script. Never put it on the page raw. |
+| A sentence from the server | `fromServer`, or `plainly` where it may name an operation as agents do. `plainly` gives the words that are on the button. |
 | A name, a time, a link to an object | `Who`, `Time`, `Reference`, and `Commit` for a commit by its short id. For who did or wrote something, keep `tx.actor().author()` in the record and show it with `By`. It names the program that acted for a person, so that it never passes for them (ACC-11), and who answers for an agent (ACC-5). |
 | Who can reach a place: a repository, team, project, channel | `PlaceAccess`, with `LevelSelect` where only a level is chosen |
 | Something to copy: a command, an address, a secret shown once | `Copyable`. Make the secret with `useSecret`, and send only its hash. |
