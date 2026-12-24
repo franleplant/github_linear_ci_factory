@@ -5150,7 +5150,7 @@ export type SameQuestion = {
   /** Its own decision, such as `decision:x7k2`. */
   about: string;
   /** Who asks. */
-  by: string;
+  by: Author;
   /** What the answer affects there, such as `ticket:k3f9`. */
   affects: (string)[];
   /** What this one will do, for each of the `actions`, in the same order. */
