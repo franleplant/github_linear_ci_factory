@@ -327,6 +327,7 @@ It answers:
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
