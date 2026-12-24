@@ -10,6 +10,7 @@ pub mod compact;
 pub mod context;
 pub mod cycles;
 pub mod dates;
+pub mod direction;
 pub mod documents;
 pub mod flow;
 pub mod insights;
@@ -46,6 +47,17 @@ macro_rules! operation {
             const NAME: &'static str = $op;
             const TITLE: &'static str = $title;
             const ABOUT: &'static str = $about;
+            type In = $in;
+            type Out = $out;
+        }
+    };
+    ($name:ident: $in:ty => $out:ty, $op:literal, $title:literal, $about:literal, NEEDS_PERSON) => {
+        pub struct $name;
+        impl kernel::Operation for $name {
+            const NAME: &'static str = $op;
+            const TITLE: &'static str = $title;
+            const ABOUT: &'static str = $about;
+            const NEEDS_PERSON: bool = true;
             type In = $in;
             type Out = $out;
         }
@@ -157,12 +169,18 @@ pub fn register(r: Registry) -> Registry {
         .command::<projects::EditInitiative>()
         .query::<projects::GetInitiative>()
         .query::<projects::Roadmap>()
+        .command::<direction::Propose>()
+        .query::<direction::Get>()
+        .query::<direction::List>()
+        .command::<direction::Alter>()
+        .command::<direction::Agree>()
+        .command::<direction::Drop>()
         .timer("tickets.cycle", cycles::ring)
         .timer("tickets.compact", compact::ring)
         .timer("tickets.hold", life::hold_may_end)
         .timer("tickets.date", links::date_came)
         .timer("tickets.temporary", temporary::over);
-    let r = documents::register_events(r);
+    let r = direction::register_events(documents::register_events(r));
     let r = targets::register_events(recurring::register_events(intake::register_events(r)));
     let r = projects::register_events(cycles::register_events(views::register_events(r)));
     let r = memory::register_events(proposals::register_events(templates::register_events(r)));

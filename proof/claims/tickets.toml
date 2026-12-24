@@ -978,3 +978,58 @@ covers = "code"
 file = "web/e2e/work-plans.spec.ts"
 check = "a goal says by itself that it moves, waits for a person, or is not what was said about it"
 limits = "One goal in one browser. A stuck goal is not in it, because that takes a day."
+
+[[claim]]
+supports = ["PLAN-16"]
+claim = "A change of direction reaches a ticket only for a person who was shown exactly what is there and may change it. What they may not change waits for someone else, and nothing is done twice."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/direction.rs"
+check = "a_goal_changes_only_what_a_person_saw_and_may_change"
+limits = "The rule, for every combination of its five facts. That each fact is worked out right is tested by the claims below."
+
+[[claim]]
+supports = ["PLAN-16"]
+claim = "Changing a goal is refused for an agent and when any ticket, hold or plan is not as it was shown, with what is different. Agreed, it cancels, rewrites, sets aside and creates tickets where the person may, and leaves the rest to someone who may. Every version of the goal is kept."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "a_goal_changes_only_as_a_person_was_shown_and_for_what_they_may_change"
+limits = "One project of two teams with six tickets. A pull request that gets new commits meanwhile is compared in the same way and is not in the test."
+
+[[claim]]
+supports = ["PLAN-16"]
+claim = "Whoever cannot see private work is told nothing about it, not even that something is left, and whoever can see it finds it waiting. Work that was stopped is taken up again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "a_change_of_direction_says_nothing_about_private_work"
+limits = "One private team with one ticket. A run in a private place goes on until someone who can see it agrees."
+
+[[claim]]
+supports = ["PLAN-16"]
+claim = "An agent at work is paused and keeps its place, goes on with the ticket when work is taken up again, and starts over when that was agreed, and is told what changed and why."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "agents_stop_start_over_and_go_on_when_the_direction_changes"
+limits = "One agent, one ticket, and a model whose answers are written in the test. Agents that run elsewhere are told in their inbox and cannot be paused from here."
+
+[[claim]]
+supports = ["PLAN-16", "LIFE-4"]
+claim = "Taking up work on a goal again continues only the runs that stopping it had paused. One that a person had paused before stays paused."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_change_of_direction_continues_only_what_it_stopped"
+limits = "One run, paused by the same person who then changes the direction."
+
+[[claim]]
+supports = ["PLAN-16"]
+claim = "A person says what the goal becomes, sees what it means for each ticket, alters that, is told what changed meanwhile, and agrees. The project shows the goal it had before, with who changed it and why."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-plans.spec.ts"
+check = "a person changes a goal after seeing what it means for each ticket"
+limits = "One project with four tickets in one browser, and an agent without a run. Pausing a run is tested by the claim above."
+completes = true

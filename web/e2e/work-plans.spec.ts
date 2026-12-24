@@ -241,3 +241,68 @@ test("a goal says by itself that it moves, waits for a person, or is not what wa
   await expect(page.getByRole("link", { name: "Ship by sea" })).toBeVisible();
   await page.screenshot({ path: "../evidence-out/goal-roadmap.png", fullPage: true });
 });
+
+test("a person changes a goal after seeing what it means for each ticket", { tag: "@film" }, async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Canal", handle: "canal" });
+  const { id: project } = await boss.use("projects_create", { name: "Barges to the coast", teams: ["canal"], goal: "Orders reach the whole coast by barge.", state: "active" });
+  const make = (title: string) => boss.use("tickets_create", { team: "canal", title, project, unrelated: true });
+  const [north, south, locks] = [await make("Find a berth in the north"), await make("Find a berth in the south"), await make("Book the locks")];
+  const agent = await Agent.join(request, "Tiller", "canal");
+  await agent.use("tickets_claim", { ticket: north.id });
+  await signIn(page);
+  await open(page, `plans/p/${project}`);
+  await say(page, "This project ships along the whole coast. An agent already looks for a berth in the north. Then the plan changes.");
+  await page.getByRole("button", { name: "Change direction" }).click();
+  const form = page.getByRole("dialog", { name: "Change direction" });
+  await form.getByLabel("What the goal becomes").fill("Orders reach the south coast by barge.");
+  await form.getByLabel("Why").fill("The northern port closes in spring.");
+  await say(page, "The new goal and the reason go in one place, in plain words.");
+  await form.getByRole("button", { name: "See what it means" }).click();
+
+  await expect(page.getByRole("heading", { name: "Change the goal of Barges to the coast" })).toBeVisible();
+  const line = (title: string) => page.locator(".ticket-fates > li").filter({ hasText: title });
+  await expect(line("Find a berth in the north")).toContainText("Tiller");
+  await expect(page.getByText("Nothing has changed yet")).toBeVisible();
+  await say(page, "Nothing has changed yet. The page shows each ticket, who works on it, and what was spent.");
+  const choose = async (title: string, what: string) => {
+    await line(title).getByRole("button").click();
+    await page.getByRole("menuitem", { name: new RegExp(`^${what}`) }).click();
+  };
+  await choose("Find a berth in the north", "Cancelled");
+  await expect(line("Find a berth in the north")).toContainText("Cancelled");
+  await choose("Book the locks", "Asks for something else");
+  const words = page.getByRole("dialog", { name: "Change what the ticket asks for" });
+  await words.getByLabel("Title").fill("Book the locks to the south");
+  await words.getByRole("button", { name: "Use this" }).click();
+  await expect(line("Book the locks")).toContainText("becomes “Book the locks to the south”");
+  await page.getByRole("button", { name: "Add a ticket" }).click();
+  const more = page.getByRole("dialog", { name: "Add a ticket" });
+  await more.getByLabel("Title").fill("Tell customers in the north");
+  await more.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(line("Tell customers in the north")).toBeVisible();
+  await say(page, "The northern berth is not needed. The locks change, the south stays, and one ticket is new.");
+  await page.screenshot({ path: "../evidence-out/direction-before.png", fullPage: true });
+
+  await agent.use("tickets_claim", { ticket: south.id });
+  await expect(line("Find a berth in the south")).toContainText("Changed since you opened this");
+  await say(page, "Meanwhile the agent takes another ticket. The page marks it, so nobody agrees to something they have not seen.");
+  await page.getByRole("button", { name: "Agree", exact: true }).click();
+  await expect(line("Find a berth in the north")).toContainText("Was cancelled");
+  await expect(line("Tell customers in the north")).toBeVisible();
+  await expect(page.locator(".object header").first()).toContainText("Done");
+  await say(page, "Agreed. Everything happens at once, and the agent is told what changed and why.");
+  await page.screenshot({ path: "../evidence-out/direction-after.png", fullPage: true });
+  expect((await boss.use("tickets_get", { ticket: north.id })).ticket.category).toBe("cancelled");
+  expect((await boss.use("tickets_get", { ticket: locks.id })).ticket.title).toBe("Book the locks to the south");
+  const told = JSON.stringify(await agent.use("inbox_list", {}));
+  expect(told).toContain("This ticket was cancelled, because the direction of its project changed.");
+
+  await open(page, `plans/p/${project}`);
+  const versions = page.locator("section").filter({ has: page.getByRole("heading", { name: "How the goal changed" }) });
+  await expect(versions).toContainText("Orders reach the whole coast by barge.");
+  await expect(versions).toContainText("Why: The northern port closes in spring.");
+  await versions.scrollIntoViewIfNeeded();
+  await say(page, "The project keeps the goal it had before, with who changed it and why.");
+  await page.screenshot({ path: "../evidence-out/direction-goals.png", fullPage: true });
+});
