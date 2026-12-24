@@ -942,6 +942,11 @@ fn nothing_tells_what_is_in_a_private_place() {
             ("chat.add_members", json!({ "channel": c, "members": [ben] })),
             ("chat.remove_member", json!({ "channel": c, "who": { "member": ada } })),
             ("chat.mute_channel", json!({ "channel": c, "muted": true, "bots_muted": true })),
+            ("chat.arrange_channels", json!({ "channels": [c], "favorite": true })),
+            ("chat.save_section", json!({ "name": "Mine", "channels": [c] })),
+            ("chat.mute_channels", json!({ "channels": [c], "muted": true })),
+            ("chat.leave_channels", json!({ "channels": [c] })),
+            ("chat.keep_channels", json!({ "channels": [c] })),
             ("chat.share_channel", json!({ "channel": c, "hash": hash })),
             ("chat.stop_sharing", json!({ "share": share })),
             ("chat.search", json!({ "text": "hidden", "channel": c })),
@@ -1005,6 +1010,7 @@ fn nothing_tells_what_is_in_a_private_place() {
         "chat.groups",
         "chat.save_group",
         "chat.delete_group",
+        "chat.delete_section",
         "chat.emoji",
         "chat.add_emoji",
         "chat.remove_emoji",
@@ -1122,4 +1128,130 @@ fn a_thread_can_be_caught_up_on() {
     assert_eq!(up["messages"], 6);
     let first = &up["highlights"][0];
     assert_eq!((&first["why"], &first["message"]["id"]), (&json!("mentions_you"), &asked["id"]), "{up}");
+}
+
+/// How a channel shows at the side of `who`.
+fn at_side(o: &Org, who: &str, c: &str) -> Value {
+    let all = o.ask(who, "chat.overview", json!({}));
+    let found = all["channels"].as_array().unwrap().iter().find(|l| l["channel"]["id"] == bare(c));
+    found.unwrap_or_else(|| panic!("{c} is not there: {all}")).clone()
+}
+
+#[test]
+fn channels_go_into_sections_of_ones_own_that_nobody_else_sees() {
+    let o = Org::new();
+    let (ada, ben) = (o.person("Ada"), o.person("Ben"));
+    let all: Vec<String> = ["bikes", "food", "trains"].iter().map(|n| o.channel(&ada, n, &[&ben])).collect();
+    let ids: Vec<&str> = all.iter().map(|c| bare(c)).collect();
+    let travel = o.ask(&ben, "chat.save_section", json!({ "name": "Travel", "channels": [ids[0], ids[2]] }));
+    let home = o.ask(&ben, "chat.save_section", json!({ "name": "Home", "at": 0 }));
+    o.ask(&ben, "chat.arrange_channels", json!({ "channels": [ids[1]], "favorite": true, "section": home["id"] }));
+    let sections = |who: &str| o.ask(who, "chat.overview", json!({}))["sections"].clone();
+    assert_eq!(sections(&ben), json!([home, travel]));
+    assert_eq!(at_side(&o, &ben, &all[2])["section"], travel["id"]);
+    assert_eq!((at_side(&o, &ben, &all[1])["favorite"].clone()), json!(true));
+    // Ada is in the same channels, and sees none of it.
+    assert_eq!(sections(&ada), json!([]));
+    assert_eq!(at_side(&o, &ada, &all[1])["favorite"], false);
+    assert!(at_side(&o, &ada, &all[2]).get("section").is_none());
+    o.refused(&ada, "chat.delete_section", json!({ "section": home["id"] }));
+    o.refused(&ada, "chat.arrange_channels", json!({ "channels": [ids[0]], "section": travel["id"] }));
+    // One name, one section. Its own name with another capital is no clash.
+    assert!(o.refused(&ben, "chat.save_section", json!({ "name": "travel" })).contains("already"));
+    o.ask(&ben, "chat.save_section", json!({ "name": "TRAVEL", "section": travel["id"], "at": 0 }));
+    assert_eq!(sections(&ben)[0], json!({ "id": travel["id"], "name": "TRAVEL" }));
+    // Without its section a channel is still theirs.
+    o.ask(&ben, "chat.delete_section", json!({ "section": travel["id"] }));
+    assert!(at_side(&o, &ben, &all[2]).get("section").is_none());
+    // Whoever leaves and comes back starts afresh.
+    o.ask(&ben, "chat.leave_channel", json!({ "channel": ids[1] }));
+    o.ask(&ben, "chat.join_channel", json!({ "channel": ids[1] }));
+    assert_eq!(at_side(&o, &ben, &all[1])["favorite"], false);
+}
+
+#[test]
+fn several_channels_are_muted_or_left_at_once() {
+    let o = Org::new();
+    let (ada, ben) = (o.person("Ada"), o.person("Ben"));
+    let (a, b, other) = (o.channel(&ada, "a", &[&ben]), o.channel(&ada, "b", &[&ben]), o.channel(&ada, "other", &[]));
+    o.ask(&o.owner, "access.create_team", json!({ "handle": "crew", "name": "Crew" }));
+    o.ask(&o.owner, "access.add_to_team", json!({ "team": "crew", "member": ben }));
+    let team = o.channel(&ada, "crew", &[&ben]);
+    o.ask(&ada, "chat.add_members", json!({ "channel": bare(&team), "teams": ["crew"] }));
+    // All or none: one that Ben is not in changes nothing.
+    let with_other = json!({ "channels": [bare(&a), bare(&other)], "muted": true });
+    o.refused(&ben, "chat.mute_channels", with_other);
+    assert_eq!(at_side(&o, &ben, &a)["muted"], false);
+    o.ask(&ben, "chat.mute_channels", json!({ "channels": [bare(&a), bare(&b)], "muted": true }));
+    assert_eq!(
+        (at_side(&o, &ben, &a)["muted"].clone(), at_side(&o, &ben, &b)["muted"].clone()),
+        (json!(true), json!(true))
+    );
+    assert_eq!(at_side(&o, &ada, &a)["muted"], false);
+    // Whoever muted only automation before finds that as it was, until they want to hear everything.
+    o.ask(&ben, "chat.mute_channel", json!({ "channel": bare(&a), "muted": false, "bots_muted": true }));
+    for muted in [true, false] {
+        o.ask(&ben, "chat.mute_channels", json!({ "channels": [bare(&a)], "muted": muted }));
+        let line = at_side(&o, &ben, &a);
+        assert_eq!((&line["muted"], &line["bots_muted"]), (&json!(muted), &json!(muted)));
+    }
+    let left = o.ask(&ben, "chat.leave_channels", json!({ "channels": [bare(&a), bare(&b), bare(&team)] }));
+    let still: Vec<_> = left.as_array().unwrap().iter().filter(|x| x.get("still_in").is_some()).collect();
+    assert_eq!(still.len(), 1, "{left}");
+    assert_eq!(still[0]["name"], "crew");
+    assert!(still[0]["still_in"].as_str().unwrap().contains("team"));
+    let mine = o.ask(&ben, "chat.channels", json!({ "joined": true }));
+    let names: Vec<_> = mine["items"].as_array().unwrap().iter().map(|c| c["name"].clone()).collect();
+    assert_eq!(names, ["crew"]);
+}
+
+#[test]
+fn channels_are_found_by_what_they_are_for_and_private_ones_are_not_told_of() {
+    let o = Org::new();
+    let (ada, ben) = (o.person("Ada"), o.person("Ben"));
+    let c = o.ask(&ada, "chat.create_channel", json!({ "name": "wheels", "purpose": "Everything about Bicycles" }));
+    o.post(&ada, &format!("channel:{}", id(&c)), "Hello");
+    o.private(&ada, "bicycle-prices", &[]);
+    let found = |who: &str, more: Value| {
+        let mut input = json!({ "text": "bicycle" });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.ask(who, "chat.channels", input)["items"].as_array().unwrap().clone()
+    };
+    let seen = found(&ben, json!({}));
+    assert_eq!(seen.len(), 1);
+    assert_eq!(
+        (seen[0]["name"].clone(), seen[0]["joined"].clone(), seen[0]["members"].clone()),
+        (json!("wheels"), json!(false), json!(1))
+    );
+    assert!(seen[0]["last_at"].as_u64().unwrap() > 0);
+    assert_eq!(found(&ada, json!({})).len(), 2);
+    assert_eq!(found(&ada, json!({ "joined": false })).len(), 0);
+}
+
+#[test]
+fn leaving_is_suggested_only_for_what_waits_unread_for_a_month() {
+    let o = Org::new();
+    let (ada, ben) = (o.person("Ada"), o.person("Ben"));
+    let (read, not, quiet) =
+        (o.channel(&ada, "read", &[&ben]), o.channel(&ada, "not", &[&ben]), o.channel(&ada, "quiet", &[&ben]));
+    o.post(&ada, &read, "One");
+    let first = o.post(&ada, &not, "Two");
+    o.ask(&ben, "chat.mark_read", json!({ "conversation": read }));
+    let old = |who: &str, c: &str| at_side(&o, who, c).get("unread_since").cloned();
+    o.wait(29 * DAY);
+    o.post(&ada, &not, "Three");
+    assert_eq!(old(&ben, &not), None);
+    o.wait(DAY);
+    // Since the first that waits, however new the last one is.
+    assert_eq!(old(&ben, &not), Some(first["at"].clone()));
+    // Not where Ben read everything, where nothing was said, or for whoever wrote it.
+    assert_eq!((old(&ben, &read), old(&ben, &quiet), old(&ada, &not)), (None, None, None));
+    // Not again for a while after they said that they want to stay.
+    o.ask(&ben, "chat.keep_channels", json!({ "channels": [bare(&not)] }));
+    assert_eq!(old(&ben, &not), None);
+    o.wait(91 * DAY);
+    assert_eq!(old(&ben, &not), Some(first["at"].clone()));
+    // Nor for a favorite.
+    o.ask(&ben, "chat.arrange_channels", json!({ "channels": [bare(&not)], "favorite": true }));
+    assert_eq!(old(&ben, &not), None);
 }
