@@ -974,7 +974,10 @@ fn what_stands_in_the_way_of_taking_it_back_follows_what_comes_later() {
     let (mut l, main, head) = lab();
     let (boss, ada) = (l.boss.clone(), l.ada.clone());
     let later = |l: &mut Lab| {
-        let all = l.view(&ada, "pull:1")["impact"]["revert"].clone();
+        let impact = l.view(&ada, "pull:1")["impact"].clone();
+        // The one word that programs read before. It never calls anything safe.
+        assert_eq!(impact["revert"], "care");
+        let all = impact["obstacles"].clone();
         assert_eq!((&all[0]["found"], &all[1]["found"]), (&json!("not_found"), &json!("not_found")), "{all}");
         (all[2]["found"].clone(), all[2]["because"].clone(), all[2]["places"].clone(), all[2]["changes"].clone())
     };

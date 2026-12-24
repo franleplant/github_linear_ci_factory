@@ -1,0 +1,21 @@
+about = "Breaks any goal into the same three linked tickets, named after the goal."
+try = "Under Tickets, have a goal broken down, such as: Customers can order a gift."
+when = ["You break a goal into tickets that people and agents can pick up"]
+tools = ["use", "finish"]
+find.proposal = 'proposal:([a-z0-9]+)'
+
+[[says]]
+thought = "I read the goal."
+uses = [["use", { operation = "proposals.get", input = { proposal = "<<proposal>>" } }]]
+[[says]]
+find.goal = '"goal":\s*"((?:[^"\\]|\\.)*)"'
+thought = "What is least certain comes first."
+uses = [["use", { operation = "proposals.write", input = { proposal = "<<proposal>>", remarks = "These are prepared. A practice model gives every goal the same three tickets.", changes = [
+  { create = { name = "decide", title = "Decide what is in the first version: <<goal|first>>", criteria = ["It is written down what the first version does, and what it leaves out."] } },
+  { create = { name = "build", title = "Build the first version: <<goal|first>>", criteria = ["Someone can do it from beginning to end.", "Each thing it does has a test."] } },
+  { create = { name = "watch", title = "See how people use it: <<goal|first>>", criteria = ["After a week, it is known how many people used it and where they stopped."] } },
+  { link = { ticket = "$build", kind = "blocked_by", other = "$decide" } },
+  { link = { ticket = "$watch", kind = "blocked_by", other = "$build" } },
+] } }]]
+[[says]]
+uses = [["finish", { outcome = "done", summary = "I proposed three tickets that follow one another. They are prepared, and the same for every goal.", attention = ["Change them before you create them."] }]]

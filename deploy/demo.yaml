@@ -1,0 +1,50 @@
+# A Plumbline to look around in, on one's own computer. scripts/demo.py starts it and fills it. Not
+# for real work: it has no encryption and no backups. deploy/compose.yaml is for that.
+name: plumbline-demo
+services:
+  database:
+    image: postgres:16-bookworm
+    environment: { POSTGRES_USER: plumbline, POSTGRES_PASSWORD: demo }
+    volumes: ["database:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "plumbline", "-h", "127.0.0.1"]
+      interval: 2s
+      start_period: 60s
+
+  server:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: server }
+    image: plumbline
+    depends_on: { database: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgres://plumbline:demo@database/plumbline
+      # Browsers allow passkeys without encryption only on localhost.
+      PUBLIC_URL: http://localhost:${DEMO_PORT:-8080}
+      # The practice model, which is not encrypted either.
+      REACH_INSIDE: practice
+      ADVISORIES: "off"
+    ports: ["127.0.0.1:${DEMO_PORT:-8080}:8080"]
+    volumes: ["files:/var/lib/plumbline"]
+    stop_grace_period: 40s
+
+  practice:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: practice }
+    image: plumbline-practice
+    # So that people can follow what an agent does.
+    command: ["serve", "--listen", "0.0.0.0:9100", "--thinks", "1500"]
+
+  # Does the work of agents and workflows. scripts/demo.py starts it once it has a key.
+  runner:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: runner }
+    image: plumbline-runner
+    profiles: [work]
+    # Each step gets a box of its own.
+    privileged: true
+    environment: { RUNNER_KEY: }
+    command: ["start", "--server", "http://server:8080", "--org", "tea-house", "--machine", "${DEMO_MACHINE:-}", "--at-once", "3"]
+    volumes: ["runner:/var/lib/plumbline-runner"]
+    restart: unless-stopped
+
+volumes:
+  database:
+  files:
+  runner:

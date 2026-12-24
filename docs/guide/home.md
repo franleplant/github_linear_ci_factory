@@ -1,6 +1,6 @@
 # Now
 
-Plumbline opens on Now. It shows what needs you, in the order of who is held up: people first, then agents, then other work.
+Plumbline opens on Now. It shows what needs you. What may be going wrong comes first: open flags, and deployments to production that failed. Then comes what people wait for, then what agents wait for, and then the rest. In each group, what has waited longest is on top.
 
 ```sh
 ME=$(plumbline access me --only id)
@@ -14,6 +14,8 @@ It has decisions, reviews, tickets, changes, and messages that wait for you, and
 A decision is there if it names you, with an operation for each option. The one that whoever asked would take comes first. A conversation is there if it has something unread that was meant for you: a direct message, or a mention. Other unread messages are only in Talk.
 
 A deployment that you can approve is there with what it brings, until enough people approved it or someone refused it.
+
+A deployment to production that failed is there for whoever manages the place, with what went wrong. It leaves when it goes on, goes back to the version before, or another one is live.
 
 Below that is what the agents you answer for are doing.
 

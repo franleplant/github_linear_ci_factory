@@ -82,6 +82,21 @@ pub struct Obstacle {
     /// Pull requests that depend on it, such as `pull:12`, as far as you can see them.
     pub changes: Vec<String>,
 }
+/// What taking a change back asks for, in one word. There is none for safe, since that cannot be known.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "RevertSafety")]
+pub enum Caution {
+    /// Read what stands in the way, and what could not be found out.
+    Care,
+    /// It deletes something that taking it back does not bring back.
+    Loses,
+}
+impl Caution {
+    pub fn of(all: &[Obstacle]) -> Self {
+        if all.iter().any(|o| o.because == Because::DataLost) { Caution::Loses } else { Caution::Care }
+    }
+}
 /// How many places are named.
 const PLACES: usize = 10;
 /// How many files may have changed since for them to be looked through.

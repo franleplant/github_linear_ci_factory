@@ -58,6 +58,7 @@ It answers:
 | `began_at` | number | Optional. |
 | `live_at` | number | Optional. |
 | `ended_at` | number | Optional. |
+| `failed_at` | number | Optional. Since when it is paused because something failed. Absent when it goes on. |
 | `given` | JSON | What the steps before it gave, for its commands. Going back to it needs the same again. |
 
 ```sh
@@ -88,8 +89,8 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `deployment` | {id, place, target, state, note, reason, run, at, step, workflow, version, name, contents, asked_by, parts, done, next, not_before, doing, runs, urgent, approvals, previous, created_at, created_seq, began_at, live_at, ended_at, given} |  |
-| `previous` | {id, place, target, state, note, reason, run, at, step, workflow, version, name, contents, asked_by, parts, done, next, not_before, doing, runs, urgent, approvals, previous, created_at, created_seq, began_at, live_at, ended_at, given} | Optional. What it would go back to. |
+| `deployment` | {id, place, target, state, note, reason, run, at, step, workflow, version, name, contents, asked_by, parts, done, next, not_before, doing, runs, urgent, approvals, previous, created_at, created_seq, began_at, live_at, ended_at, failed_at, given} |  |
+| `previous` | {id, place, target, state, note, reason, run, at, step, workflow, version, name, contents, asked_by, parts, done, next, not_before, doing, runs, urgent, approvals, previous, created_at, created_seq, began_at, live_at, ended_at, failed_at, given} | Optional. What it would go back to. |
 | `commits` | list of text | The commits that it brings, newest first, since the version that was live before. Empty for those who cannot read the code. |
 | `brings` | list of {pull, tickets} | The pull requests those commits came from, and the tickets that they closed. |
 | `undoes` | list of text | Commits of the live version that it does not have, so that it would undo them. |
@@ -126,7 +127,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, place, target, state, note, reason, run, at, step, workflow, version, name, contents, asked_by, parts, done, next, not_before, doing, runs, urgent, approvals, previous, created_at, created_seq, began_at, live_at, ended_at, given} |  |
+| `items` | list of {id, place, target, state, note, reason, run, at, step, workflow, version, name, contents, asked_by, parts, done, next, not_before, doing, runs, urgent, approvals, previous, created_at, created_seq, began_at, live_at, ended_at, failed_at, given} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -186,6 +187,7 @@ It answers:
 | `began_at` | number | Optional. |
 | `live_at` | number | Optional. |
 | `ended_at` | number | Optional. |
+| `failed_at` | number | Optional. Since when it is paused because something failed. Absent when it goes on. |
 | `given` | JSON | What the steps before it gave, for its commands. Going back to it needs the same again. |
 
 ```sh
@@ -242,6 +244,7 @@ It answers:
 | `began_at` | number | Optional. |
 | `live_at` | number | Optional. |
 | `ended_at` | number | Optional. |
+| `failed_at` | number | Optional. Since when it is paused because something failed. Absent when it goes on. |
 | `given` | JSON | What the steps before it gave, for its commands. Going back to it needs the same again. |
 
 ```sh
@@ -299,6 +302,7 @@ It answers:
 | `began_at` | number | Optional. |
 | `live_at` | number | Optional. |
 | `ended_at` | number | Optional. |
+| `failed_at` | number | Optional. Since when it is paused because something failed. Absent when it goes on. |
 | `given` | JSON | What the steps before it gave, for its commands. Going back to it needs the same again. |
 
 ```sh
@@ -357,6 +361,7 @@ It answers:
 | `began_at` | number | Optional. |
 | `live_at` | number | Optional. |
 | `ended_at` | number | Optional. |
+| `failed_at` | number | Optional. Since when it is paused because something failed. Absent when it goes on. |
 | `given` | JSON | What the steps before it gave, for its commands. Going back to it needs the same again. |
 
 ```sh
@@ -413,6 +418,7 @@ It answers:
 | `began_at` | number | Optional. |
 | `live_at` | number | Optional. |
 | `ended_at` | number | Optional. |
+| `failed_at` | number | Optional. Since when it is paused because something failed. Absent when it goes on. |
 | `given` | JSON | What the steps before it gave, for its commands. Going back to it needs the same again. |
 
 ```sh
@@ -470,6 +476,7 @@ It answers:
 | `began_at` | number | Optional. |
 | `live_at` | number | Optional. |
 | `ended_at` | number | Optional. |
+| `failed_at` | number | Optional. Since when it is paused because something failed. Absent when it goes on. |
 | `given` | JSON | What the steps before it gave, for its commands. Going back to it needs the same again. |
 
 ```sh
@@ -526,6 +533,7 @@ It answers:
 | `began_at` | number | Optional. |
 | `live_at` | number | Optional. |
 | `ended_at` | number | Optional. |
+| `failed_at` | number | Optional. Since when it is paused because something failed. Absent when it goes on. |
 | `given` | JSON | What the steps before it gave, for its commands. Going back to it needs the same again. |
 
 ```sh

@@ -753,7 +753,9 @@ export type ChangeByRun = {
 export type ChangeImpact = {
   effects: (ImpactEffect)[];
   /** What stands in the way of taking it back: stored data, what was sent outside, and later changes, each found, not found, or not known. None of it says that taking it back is safe. */
-  revert: (RevertObstacle)[];
+  obstacles: (RevertObstacle)[];
+  /** The same in one word, for programs that read it before `obstacles` was there. */
+  revert: RevertSafety;
   /** Repositories, services and teams it is likely to affect. */
   affected: (AffectedPlace)[];
 };
@@ -1608,6 +1610,8 @@ export type DeployPolicy = {
   own?: boolean;
   /** Keep older deployments in line when a newer one arrives, instead of withdrawing them. */
   keep_older?: boolean;
+  /** People depend on what runs here, so when a deployment fails, that is the first thing whoever manages the place sees on Now. If this is not said, it is so for a target named `production`. */
+  production?: boolean | null;
 };
 /** Somewhere that software runs, such as production. */
 export type DeployTarget = {
@@ -1663,6 +1667,8 @@ export type Deployment = {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 };
@@ -2428,6 +2434,8 @@ export type FoundThing = {
   place: Scope;
   /** Whether it is still open. Absent for what never ends. */
   open?: boolean | null;
+  /** Whether it is still open, or how it ended. */
+  stands?: ThingStands | null;
   /** When it last changed, in milliseconds since 1970. */
   at: number;
   /** It comes first because it is connected to what you are looking at. */
@@ -3506,6 +3514,8 @@ export type ModelProvider = {
   since: number;
   /** The last thing that went wrong with it, in words, until it answers again. */
   trouble?: string | null;
+  /** How it went when someone last tried it with `providers.try`, since its settings changed. */
+  tried?: ProviderTry | null;
 };
 /** An answer exactly as the provider gave it. It goes back unchanged in every later request, which providers check, and which keeps what they have cached usable. */
 export type ModelRaw = {
@@ -3620,6 +3630,8 @@ export type Need = {
   since: number;
   /** What settles it or takes it a step further, the likeliest first. Empty if you have to look at it before you can decide, as with a review. */
   actions: (NeedAction)[];
+  /** Everyone who asks this, if several ask the same. The actions answer all of them. To answer one separately, leave its decision out of the input. */
+  same?: (SameQuestion)[];
 };
 /** Something you can do about it right there. */
 export type NeedAction = {
@@ -3633,7 +3645,7 @@ export type NeedAction = {
   /** Whoever asks would take this one. */
   recommended?: boolean;
 };
-export type NeedKind = "decision" | "review" | "change" | "ticket" | "conversation" | "request";
+export type NeedKind = "decision" | "review" | "change" | "ticket" | "conversation" | "request" | "look" | "failure";
 /** One thing that is still needed. */
 export type Needed = {
   what: NeededWhat;
@@ -4122,6 +4134,18 @@ export type Provider = {
 };
 /** The kind of service a model is reached through. */
 export type ProviderKind = "anthropic" | "compatible";
+/** How trying a model went. */
+export type ProviderTry = {
+  state: ProviderTryState;
+  /** The model that was asked. */
+  model: string;
+  at: number;
+  /** In millionths of a dollar. */
+  cost: number;
+  /** What was set aside for it until it answers. */
+  aside?: number;
+};
+export type ProviderTryState = "asked" | "works" | "failed";
 export type PublishingItem = {
   workflow: string;
   /** Left out if you cannot see the workflow. */
@@ -4832,6 +4856,8 @@ export type RevertPlace = {
   line?: number | null;
   text?: string | null;
 };
+/** What taking a change back asks for, in one word. There is none for safe, since that cannot be known. */
+export type RevertSafety = "care" | "loses";
 /** What a reviewer said, about which version, having seen which evidence. */
 export type Review = {
   pull: number;
@@ -5154,6 +5180,19 @@ export type SaidAbout = {
   at: number;
   why: string;
   origin: Origin;
+};
+/** One of several who ask the same question. */
+export type SameQuestion = {
+  /** Its own decision, such as `decision:x7k2`. */
+  about: string;
+  /** Who asks. */
+  by: string;
+  /** What the answer affects there, such as `ticket:k3f9`. */
+  affects: (string)[];
+  /** What this one will do, for each of the `actions`, in the same order. */
+  then: (string)[];
+  /** Milliseconds since 1970. */
+  since: number;
 };
 export type SampleEvent = {
   /** Such as `branch.moved`, or `schedule` or `request`. */
@@ -5744,6 +5783,8 @@ export type There = {
   /** How long messages are kept: the shorter time of the two organizations. */
   keep_days?: number | null;
 };
+/** How something stands: still open, or how it ended. */
+export type ThingStands = "open" | "merged" | "closed" | "done" | "cancelled" | "answered" | "expired" | "withdrawn" | "refused" | "succeeded" | "failed" | "live" | "replaced" | "rolled_back" | "archived" | "duplicate";
 export type ThreadInfo = {
   /** Read it with `chat.read`. */
   conversation: string;
@@ -9833,6 +9874,19 @@ export interface Ops {
   closed_at?: number | null;
   comment?: string;
 } };
+  /** Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself. */
+  "decisions.answer_together": { input: {
+  /** 1 to 100 open decisions. Leave out any that should have another answer. */
+  decisions: (string)[];
+  /** Counted from 0. */
+  option: number;
+  /** Why, for whoever reads it later. */
+  comment?: string;
+}; output: {
+  answered: (Decision)[];
+  /** Those that were over already, so this answer does not count for them. */
+  over: (Decision)[];
+} };
   /** Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time. */
   "decisions.ask": { input: {
   /** Where to ask: `channel:…`, `thread:…`, or the object it is about, such as `ticket:k3f9`. */
@@ -9998,6 +10052,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10071,6 +10127,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10117,6 +10175,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10164,6 +10224,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10213,6 +10275,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10259,6 +10323,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10306,6 +10372,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10352,6 +10420,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -11369,9 +11439,9 @@ export interface Ops {
   /** When your last visit was, in milliseconds since 1970. */
   last_visit: number;
 } };
-  /** What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit. */
+  /** What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit. */
   "home.show": { input: Record<string, never>; output: {
-  /** What needs you, whoever is held up first. */
+  /** What needs you: open flags and failures in production, then what people wait for, then what agents wait for, then the rest, each by how long. */
   needs: (Need)[];
   /** How many more there are. */
   more: number;
@@ -13213,6 +13283,8 @@ export interface Ops {
   since: number;
   /** The last thing that went wrong with it, in words, until it answers again. */
   trouble?: string | null;
+  /** How it went when someone last tried it with `providers.try`, since its settings changed. */
+  tried?: ProviderTry | null;
 } };
   /** Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing. */
   "providers.disconnect": { input: {
@@ -13230,12 +13302,35 @@ export interface Ops {
   since: number;
   /** The last thing that went wrong with it, in words, until it answers again. */
   trouble?: string | null;
+  /** How it went when someone last tried it with `providers.try`, since its settings changed. */
+  tried?: ProviderTry | null;
 } };
   /** The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys. */
   "providers.list": { input: Record<string, never>; output: {
   items: (ModelProvider)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Asks a connected model one short question, to find out whether its key, address and name are right and whether it can use tools, as agents have to. It costs a small part of a cent at most providers. Read how it went with providers.list, in `tried` and `trouble`. */
+  "providers.try": { input: {
+  provider: string;
+  /** Which of its models to ask. The first if left out. */
+  model?: string | null;
+}; output: {
+  id: string;
+  name: string;
+  kind: ProviderKind;
+  /** Where it is reached. */
+  address: string;
+  models: (Model)[];
+  has_key: boolean;
+  connected_by: Author;
+  /** The position in the log at which it was connected. Earlier ones are preferred. */
+  since: number;
+  /** The last thing that went wrong with it, in words, until it answers again. */
+  trouble?: string | null;
+  /** How it went when someone last tried it with `providers.try`, since its settings changed. */
+  tried?: ProviderTry | null;
 } };
   /** Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets. */
   "pulls.accept_content": { input: {
@@ -18447,6 +18542,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "cycles.get": { title: "Cycle", about: "One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets.", query: true, destructive: false, needs: ["cycle"], fields: {"cycle":"text"} },
   "cycles.list": { title: "Cycles", about: "The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text"} },
+  "decisions.answer_together": { title: "Answer together", about: "Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.", query: false, destructive: false, needs: ["decisions","option"], fields: {"decisions":"texts","option":"json","comment":"text"} },
   "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
   "decisions.get": { title: "Decision", about: "A decision, its options, and how it ended.", query: true, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","closed":"flag","text":"text","after":"text"} },
@@ -18522,7 +18618,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "flags.watched": { title: "What is watched for", about: "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.", query: true, destructive: false, needs: [], fields: {} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
-  "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
+  "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
   "imports.accept": { title: "Accept import", about: "Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","only_members":"flag"} },
   "imports.begin": { title: "Import", about: "Writes what an import found, or goes on with one that was stopped. Work goes on meanwhile, and nobody is notified of what arrives.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","twice":"flag"} },
   "imports.conflicts": { title: "Import conflicts", about: "Fields that were changed both here and there since the last import. They stay as they are here until someone decides.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
@@ -18621,6 +18717,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "providers.connect": { title: "Connect model provider", about: "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives what agents that use it read and write, and nothing else.", query: false, destructive: false, needs: ["kind"], fields: {"provider":"text","kind":"text","name":"text","address":"text","key":"text","models":"json"} },
   "providers.disconnect": { title: "Disconnect model provider", about: "Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing.", query: false, destructive: true, needs: ["provider"], fields: {"provider":"text"} },
   "providers.list": { title: "Model providers", about: "The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
+  "providers.try": { title: "Try model provider", about: "Asks a connected model one short question, to find out whether its key, address and name are right and whether it can use tools, as agents have to. It costs a small part of a cent at most providers. Read how it went with providers.list, in `tried` and `trouble`.", query: false, destructive: false, needs: ["provider"], fields: {"provider":"text","model":"text"} },
   "pulls.accept_content": { title: "Accept commits from outside", about: "Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
   "pulls.accept_rules": { title: "Accept change to rules", about: "Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
   "pulls.apply_suggestions": { title: "Apply suggestion", about: "Changes the lines as suggested, in one commit on the pull request's branch, and settles those comments.", query: false, destructive: false, needs: ["pull","head","threads"], fields: {"pull":"json","head":"text","threads":"texts"} },
@@ -18953,6 +19050,7 @@ export const events: Record<string, string> = {
   "proposal.written": "Tickets were proposed for a goal, or the proposal was edited.",
   "provider.connected": "A model provider was connected, or its settings were changed.",
   "provider.disconnected": "A model provider was disconnected.",
+  "provider.tried": "Someone had a model provider tried, or it is known how that went.",
   "publishing.changed": "Someone allowed a workflow to publish what it reads in a place, or stopped that.",
   "pull.accepted": "A person accepted content from outside, or a change to the rules for judging changes.",
   "pull.auto_merge": "Someone asked for a pull request to merge once it is ready, or took that back.",

@@ -1,0 +1,20 @@
+about = "Writes the same small workflow for every description: it asks someone about each new ticket."
+try = "Under Agents, describe a new workflow in a sentence."
+when = ["You write workflows for Plumbline"]
+tools = ["propose"]
+find.team = 'The workflow belongs to team:([\w-]+)\.'
+
+[[says]]
+uses = [["propose", { about = "A practice model wrote this, and it writes the same for every description: when a ticket is created in this team, it is given the label new. Connect a real model to have your own words turned into a workflow.", text = """
+name = "Label new tickets"
+about = "Gives each new ticket the label new"
+on = [{ event = "ticket.created" }]
+
+[may]
+write = ["team:<<team>>"]
+
+[[steps]]
+id = "label"
+name = "Give it the label"
+act = { op = "tickets.update", input = { ticket = "{{ event.data.ticket }}", labels = ["new"] } }
+""" }]]

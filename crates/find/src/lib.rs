@@ -18,7 +18,56 @@ pub use index::{Entry, Hit, Index, Wanted};
 
 use kernel::tx::Happened;
 use kernel::*;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+
+/// How something stands: still open, or how it ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "ThingStands")]
+pub enum Stands {
+    Open,
+    Merged,
+    Closed,
+    Done,
+    Cancelled,
+    /// There is another one for the same.
+    Duplicate,
+    Answered,
+    Expired,
+    Withdrawn,
+    Refused,
+    Succeeded,
+    Failed,
+    Live,
+    Replaced,
+    RolledBack,
+    Archived,
+}
+impl Stands {
+    /// In words, for a model.
+    pub(crate) fn words(self) -> &'static str {
+        match self {
+            Stands::Open => "still open",
+            Stands::Merged => "merged",
+            Stands::Closed => "closed",
+            Stands::Done => "done",
+            Stands::Cancelled => "cancelled",
+            Stands::Duplicate => "closed as a duplicate",
+            Stands::Answered => "answered",
+            Stands::Expired => "ended without an answer",
+            Stands::Withdrawn => "withdrawn",
+            Stands::Refused => "refused",
+            Stands::Succeeded => "succeeded",
+            Stands::Failed => "failed",
+            Stands::Live => "live",
+            Stands::Replaced => "replaced by a later one",
+            Stands::RolledBack => "rolled back",
+            Stands::Archived => "archived",
+        }
+    }
+}
 
 /// Something that can be found, as it is now.
 #[derive(Clone, Debug, PartialEq)]
@@ -30,10 +79,16 @@ pub struct Thing {
     pub place: Scope,
     /// Members who made it or work on it.
     pub who: Vec<String>,
-    /// Whether it is still going on. Nothing for what never ends.
-    pub open: Option<bool>,
+    /// Whether it is still going on, or how it ended. Nothing for what never ends.
+    pub stands: Option<Stands>,
     /// When it last changed.
     pub at: u64,
+}
+
+impl Thing {
+    pub fn is_open(&self) -> Option<bool> {
+        self.stands.map(|s| s == Stands::Open)
+    }
 }
 
 /// What there is to find. `crates/app` fills it in.
