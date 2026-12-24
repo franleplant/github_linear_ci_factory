@@ -89,6 +89,7 @@ test("a person connects a model, describes an agent, and watches it work on a ne
     await panel.getByRole("button", { name: "event.subject" }).click();
     await expect(panel.getByLabel("Task")).toHaveValue(/The report is \{\{ event\.subject \}\}$/);
     await expect(page.getByText("No mistakes")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
     await page.screenshot({ path: "../evidence-out/builder.png" });
     await say(page, "Plumbline checks it all the time, and says what it could do.");
     await panel.getByRole("button", { name: "The whole workflow" }).click();
@@ -96,6 +97,7 @@ test("a person connects a model, describes an agent, and watches it work on a ne
     await page.getByRole("button", { name: "Save workflow" }).click();
     await say(page, "It does nothing until it is turned on.");
     await page.getByRole("button", { name: "Turn on" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Turn on" }).click();
     await expect(page.getByRole("button", { name: "Pause workflow" })).toBeVisible();
     await page.getByRole("navigation", { name: "Main screens" }).getByRole("link", { name: "Agents" }).click();
     await say(page, "Now every new Support ticket goes to Sorter. Someone reports a problem.");

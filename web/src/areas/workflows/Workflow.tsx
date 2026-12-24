@@ -22,7 +22,10 @@ import { starters } from "./starters";
 
 type Detail = Ops["workflows.get"]["output"];
 
-/** Checks a text a moment after the last change. The answer before stays until the next. */
+/**
+ * Checks a text a moment after the last change. The answer before stays until the next: without it the
+ * drawing would go for a moment, and with it what is chosen there and what can be undone.
+ */
 function useChecked(place: string, text: string) {
   const [settled, setSettled] = useState(text);
   useEffect(() => {
@@ -30,7 +33,11 @@ function useChecked(place: string, text: string) {
     return () => clearTimeout(timer);
   }, [text]);
   const now = useRead("workflows.check", { place, text: settled });
-  return { read: now, checked: useDeferredValue(now.data) };
+  const [before, setBefore] = useState(now.data);
+  useEffect(() => {
+    if (now.data) setBefore(now.data);
+  }, [now.data]);
+  return { read: now, checked: useDeferredValue(now.data ?? before) };
 }
 
 /** What a workflow could do, in words, for whoever turns it on (WF-9). */
@@ -62,7 +69,7 @@ function Problems(p: { problems: WorkflowProblem[] }) {
     <ul className="workflows-problems">
       {p.problems.map((x, i) => (
         <li key={i}>
-          {(x.line || x.step !== null) && (
+          {(x.line || x.step != null) && (
             <span className="muted">
               {x.line ? t("Line {n}", { n: x.line }) : t("Step {n}", { n: (x.step ?? 0) + 1 })}
               {x.field && (
@@ -189,7 +196,7 @@ function Write(p: Writing) {
         <span role="status">{blank ? <span className="muted small">{t("Nothing here yet")}</span> : checked && <Verdict problems={problems} />}</span>
         <div className="actions">{p.actions(!busy && !blank)}</div>
       </div>
-      {!checked && <Loaded read={read}>{() => null}</Loaded>}
+      {checked ? <RefusalText error={read.error} /> : <Loaded read={read}>{() => null}</Loaded>}
       {p.notes}
       <Problems problems={problems} />
       {by === "text" ? (

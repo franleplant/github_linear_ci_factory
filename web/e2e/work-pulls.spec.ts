@@ -350,6 +350,7 @@ test("a branch that nobody proposed yet is offered, and its commit gives the tit
   await shot(page, "branches");
   await offered.getByRole("button", { name: /opening-hours/ }).click();
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Say when the shop is open");
+  await page.getByRole("textbox", { name: "What was asked, and what this changes" }).fill("People came when nobody was there.");
   await page.getByRole("button", { name: "Open pull request" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Say when the shop is open" })).toBeVisible();
   // It has one now, so it is not offered again.
