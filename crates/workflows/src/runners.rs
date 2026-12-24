@@ -323,6 +323,10 @@ pub struct LetIn {
     /// For a workbench that was there before: the file with what was not pushed from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unpushed: Option<String>,
+    /// For a workbench: an agent works in it, and what it wants done is asked for with
+    /// `machines.errand`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent: bool,
 }
 
 /// Which part of the test files is this step's. All parts divide them with [`crate::results::divide`].
@@ -391,6 +395,7 @@ impl Command for Take {
                         doing.save(tx)?;
                         continue;
                     }
+                    crate::lodging::again(tx, &doing.run)?;
                     if let Some(at) = doing.live(&a)
                         && let Ok(work) = work(tx, &doing, at)?
                     {
@@ -482,6 +487,7 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
             Some(LetIn {
                 branch: d.branch.filter(|_| is_workbench),
                 unpushed,
+                agent: is_workbench && d.opened_by.run.is_some(),
                 id: d.id,
                 kind: d.kind,
                 port: d.port,

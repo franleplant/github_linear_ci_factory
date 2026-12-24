@@ -3831,6 +3831,8 @@ export type MachineDoor = {
   branch?: string | null;
   /** For a workbench that was there before: the file with what was not pushed from it. */
   unpushed?: string | null;
+  /** For a workbench: an agent works in it, and what it wants done is asked for with `machines.errand`. */
+  agent?: boolean;
 };
 /** Something to be done on the machine of a step. Paths are inside the step's folder. */
 export type MachineErrand = {
@@ -4933,6 +4935,8 @@ export type PolicyAllows = {
   reach?: (string)[] | null;
   unattended?: PolicyUnattended;
   evidence?: PolicyEvidence;
+  /** Whether people who can read the code and not change it may open workbenches, which cost money and cannot push for them. They may not if neither the organization nor the place says so, or if one of them says no. */
+  readers_open_workbenches?: boolean | null;
 };
 /** What is asked of evidence everywhere. */
 export type PolicyEvidence = {
@@ -8235,6 +8239,10 @@ export type Workbench = {
   untrusted?: boolean;
   /** The names of the secrets that it was given when it started, which whoever opened it can read. */
   secrets?: (string)[];
+  /** The agent who opened it closed it, and works on its own machine again. */
+  left?: boolean;
+  /** Whoever opened it can read the code and not change it. So nothing can be pushed from it, and what is made there counts as coming from outside. */
+  reads_only?: boolean;
 };
 /** Someone who may have a secret, as it is now. */
 export type WorkbenchSecret = {
@@ -16564,6 +16572,8 @@ export interface Ops {
   before: (PlacePolicy)[];
   /** Whether you can change it. */
   yours: boolean;
+  /** Whether people who can only read may open workbenches here, by both together. */
+  readers_open_workbenches: boolean;
 } };
   /** Says what is allowed at most, in the whole organization or in one repository or team. It holds at once, for what is there already too. A place cannot allow more than the organization does. Rules for branches everywhere are set with `code.set_rule`. Only a person can do this. Anyone else can propose it with `rules.propose`. */
   "policy.set": { input: {
@@ -22751,7 +22761,7 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
-  /** Opens a running environment on a branch for you, with the repository's dependencies ready and a terminal. If you had one on that branch, it goes on with what you had not pushed. */
+  /** Opens a running environment on a branch for you, with the repository's dependencies ready and a terminal. If you had one on that branch, it goes on with what you had not pushed. If you are an agent, your tools for commands and files work in it from then on, in /work, until you close it with previews.close or your run ends. */
   "workbenches.open": { input: {
   repo: string;
   /** The default branch if left out. */
@@ -24269,7 +24279,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "work.list": { title: "All lengthy work", about: "What takes a while and was started in places you can see. What still goes on comes first, then the newest.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "workbenches.allow_secret": { title: "Allow secret in workbenches", about: "Lets one person have a secret in their workbenches in a repository. They will be able to read its value, and so will every program that runs there. Takes a person who manages the repository and the secret, signed in themselves.", query: false, destructive: false, needs: ["repo","member","secret"], fields: {"repo":"text","member":"text","secret":"text","they_can_read_it":"flag"} },
   "workbenches.list": { title: "Workbenches", about: "Running environments that people opened on a branch, and closed ones whose work is still kept. The newest first. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","mine":"flag","after":"text"} },
-  "workbenches.open": { title: "Open workbench", about: "Opens a running environment on a branch for you, with the repository's dependencies ready and a terminal. If you had one on that branch, it goes on with what you had not pushed.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
+  "workbenches.open": { title: "Open workbench", about: "Opens a running environment on a branch for you, with the repository's dependencies ready and a terminal. If you had one on that branch, it goes on with what you had not pushed. If you are an agent, your tools for commands and files work in it from then on, in /work, until you close it with previews.close or your run ends.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "workbenches.remove": { title: "Remove workbench", about: "Removes a closed workbench and what was not pushed from it.", query: false, destructive: true, needs: ["workbench"], fields: {"workbench":"text"} },
   "workbenches.secrets": { title: "Secrets in workbenches", about: "Who may have which secret in their workbenches, and who allowed it. Never the values. Of every repository you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
   "workbenches.take_secret": { title: "Take secret away", about: "Gives someone a secret in their workbenches no more, from the next time they open one. They may have read its value, so save a new one if they must not know it.", query: false, destructive: false, needs: ["repo","member","secret"], fields: {"repo":"text","member":"text","secret":"text"} },

@@ -7,6 +7,12 @@ pub fn may_open(level: Level, readers_may: bool) -> bool {
     level >= Level::Write || (readers_may && level >= Level::Read)
 }
 
+/// Whether people who can only read may open one, by what the organization and the place itself say. Nobody
+/// may unless one of the two says so, and a no of either holds.
+pub fn readers_may(org: Option<bool>, place: Option<bool>) -> bool {
+    org.or(place) == Some(true) && place != Some(false)
+}
+
 /// What a workbench wants to move in its repository: a branch, or anything else such as a tag.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
@@ -74,6 +80,17 @@ mod proofs {
         assert!(!may || level >= Level::Read);
         assert!(!may || readers_may || level >= Level::Write);
         assert!(may || level < Level::Write);
+    }
+
+    /// CI-20, ADM-2: nothing said is a no, and neither of the two can overrule a no of the other.
+    #[kani::proof]
+    fn readers_open_a_workbench_only_if_policy_says_so() {
+        let (org, place): (Option<bool>, Option<bool>) = (kani::any(), kani::any());
+        let may = readers_may(org, place);
+        assert!(!may || (org != Some(false) && place != Some(false)));
+        assert!(!may || org == Some(true) || place == Some(true));
+        assert!(may || org != Some(true) || place == Some(false));
+        assert!(may || place != Some(true) || org == Some(false));
     }
 
     /// CI-20, G14: a workbench moves its own branch and nothing else, only for someone who may change the

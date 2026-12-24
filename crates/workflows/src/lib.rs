@@ -19,6 +19,7 @@ pub mod hide;
 pub mod in_code;
 pub mod kept;
 pub mod kinds;
+pub mod lodging;
 pub mod logs;
 pub mod made;
 pub mod model;
@@ -51,6 +52,7 @@ use model::Check;
 
 pub fn register(r: Registry) -> Registry {
     let r = model::register_events(r);
+    let r = r.put_again::<model::Workflow>(model::BY_OWNER, None);
     let r = r.put_again::<model::StepRun>("steps on offer by place", Some("offered"));
     let r = r.put_again::<model::StepRun>("steps on offer by size", Some("offered"));
     let r = ops::register(r);
@@ -81,6 +83,7 @@ pub fn register(r: Registry) -> Registry {
         .reaction(triggers::on_event)
         .reaction(engine::on_people)
         .reaction(authors::on_people)
+        .reaction(lodging::on_run)
         .timer(engine::QUEUE, engine::on_queue)
         .timer(engine::ALARM, engine::on_alarm)
         .timer(triggers::SCHEDULE, triggers::on_due)

@@ -234,7 +234,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
-| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets} | Optional. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets, left, reads_only} | Optional. |
 
 ```sh
 plumbline machines line $MACHINE $KEY "$ATTEMPT"

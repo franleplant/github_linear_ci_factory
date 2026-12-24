@@ -168,7 +168,7 @@ impl Command for Say {
     fn prepare(v: &View, i: SayIn) -> Result<Later, Fault> {
         v.as_system(WHY, |v| {
             who(v, &i.machine)?;
-            let doing = Doing::named(v, &i.attempt)?;
+            let doing = Doing::to_look(v, &i.attempt)?;
             let found = writes_about(&doing, &i).filter(|_| i.text.len() <= PART);
             let at = found.ok_or_else(|| Fault::conflict("It is not kept."))?;
             let text = crate::secrets::hidden(v, &doing, at, &i.text)?;
@@ -182,7 +182,7 @@ impl Command for Say {
             if i.text.len() > PART {
                 return Err(Fault::invalid("A part has at most 512 KB."));
             }
-            let doing = Doing::named(tx, &i.attempt)?;
+            let doing = Doing::to_look(tx, &i.attempt)?;
             let a = &i.attempt;
             let Some(at) = writes_about(&doing, &i) else {
                 return Err(Fault::conflict("This step was given to another machine."));

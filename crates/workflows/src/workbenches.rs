@@ -1,6 +1,8 @@
 //! Places to work (CI-20): a running environment on a branch, with the repository's dependencies
 //! ready, for one person. It is a door like a preview or a terminal, and a run keeps it open.
 //!
+//! An agent can open one too, as a part of the run it works in: see [`crate::lodging`].
+//!
 //! What it is like is the step with `workbench` of a workflow of the repository. If there is none,
 //! the first who opens one gets one made from the files of the repository, as for its first checks.
 //!
@@ -11,6 +13,7 @@ use crate::definition::{Definition, Step};
 use crate::doors::{self, Behind, Door, DoorKind, DoorState};
 use crate::engine::{self, Start, version};
 use crate::in_code::Repositories;
+use crate::lodging;
 use crate::model::*;
 use crate::ops::{Done, operation};
 use files::File;
@@ -18,11 +21,10 @@ use files::store::Kept;
 use kernel::op::RefusalCode;
 use kernel::tx::Page;
 use kernel::*;
-use rules::workbenches::{Ends, Moves, Stays, Times, ends, may_open};
+use rules::workbenches::{Ends, Moves, Stays, Times, ends};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 
 /// Rings when what a closed one kept has reached its age.
 const FORGET: &str = "workflows.workbenches";
@@ -64,6 +66,13 @@ pub struct Workbench {
     /// The names of the secrets that it was given when it started, which whoever opened it can read.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub secrets: Vec<String>,
+    /// The agent who opened it closed it, and works on its own machine again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left: bool,
+    /// Whoever opened it can read the code and not change it. So nothing can be pushed from it, and what is
+    /// made there counts as coming from outside.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reads_only: bool,
 }
 
 /// Where the bytes are of what a workbench has that is not pushed. Nobody can read the place it is in,
@@ -112,11 +121,7 @@ pub fn take_out(v: &View, id: &str) -> Result<(String, File), Fault> {
 pub(crate) fn caps(v: &View, place: &Scope) -> Caps {
     let reads = v.registry().ops.iter().filter(|(_, o)| o.is_query()).map(|(name, _)| (*name).to_owned());
     let operations = reads.chain(["code.receive", "code.push"].map(str::to_owned)).collect();
-    Caps {
-        elsewhere: Level::None,
-        places: BTreeMap::from([(place.clone(), Level::Write)]),
-        operations: Some(operations),
-    }
+    Caps { elsewhere: Level::None, places: [(place.clone(), Level::Write)].into(), operations: Some(operations) }
 }
 /// The workbench that whoever asks works in, if they do.
 pub(crate) fn at_work(v: &View, who: &Actor) -> Result<Option<Door>, Fault> {
@@ -179,18 +184,24 @@ fn make(tx: &mut Tx, repo: &str, commit: &str) -> Result<(), Fault> {
     tx.as_system("a repository's workbenches are described once", |tx| crate::ops::Save::run(tx, input)).map(|_| ())
 }
 
+/// Whether someone with this level may open one in a repository, or work in one there.
+pub(crate) fn may_open(v: &View, place: &Scope, level: Level) -> Result<bool, Fault> {
+    Ok(rules::workbenches::may_open(level, v.policy(place)?.readers_open_workbenches()))
+}
 fn person(v: &View) -> Result<(), Fault> {
     let me = v.actor();
     let person = v.get::<Member>(&me.member)?.is_some_and(|m| m.kind == MemberKind::Person);
     if !person || me.run.is_some() {
-        return Err(Fault::refuse(RefusalCode::NeedsPerson, "Only a person can open a workbench."));
+        let why = "Only a person can open a workbench, or an agent in a run in Plumbline.";
+        return Err(Fault::refuse(RefusalCode::NeedsPerson, why));
     }
     Ok(())
 }
 /// Only whoever opened a workbench gets into it, because it acts for them.
 pub(crate) fn may_enter(v: &View, d: &Door) -> Result<(), Fault> {
     v.require(&d.place, Level::Read)?;
-    if v.actor().member != d.opened_by.member || v.actor().run.is_some() {
+    let me = v.actor();
+    if me.member != d.opened_by.member || me.run.is_some() || d.opened_by.run.is_some() {
         return Err(Fault::refuse(
             RefusalCode::Forbidden,
             "Only whoever opened a workbench gets into it. Open one of your own.",
@@ -200,13 +211,13 @@ pub(crate) fn may_enter(v: &View, d: &Door) -> Result<(), Fault> {
 }
 /// Whoever opened it can stop it and remove it, and so can whoever manages the repository.
 pub(crate) fn may_end(v: &View, d: &Door) -> Result<(), Fault> {
-    if v.actor().member == d.opened_by.member && v.actor().run.is_none() {
+    if v.actor().member == d.opened_by.member && v.actor().run.is_some() == d.opened_by.run.is_some() {
         return v.require(&d.place, Level::Read).map(|_| ());
     }
     v.require(&d.place, Level::Manage).map(|_| ())
 }
 
-operation!(Open: OpenIn => Door, "workbenches.open", "Open workbench", "Opens a running environment on a branch for you, with the repository's dependencies ready and a terminal. If you had one on that branch, it goes on with what you had not pushed.");
+operation!(Open: OpenIn => Door, "workbenches.open", "Open workbench", "Opens a running environment on a branch for you, with the repository's dependencies ready and a terminal. If you had one on that branch, it goes on with what you had not pushed. If you are an agent, your tools for commands and files work in it from then on, in /work, until you close it with previews.close or your run ends.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "WorkbenchOpenIn")]
 pub struct OpenIn {
@@ -219,11 +230,15 @@ impl Command for Open {
     fn run(tx: &mut Tx, i: OpenIn) -> Result<Door, Fault> {
         let place = Scope::repo(&i.repo);
         tx.require(&place, Level::Read)?;
-        person(tx)?;
-        if !may_open(tx.level(&place)?, false) {
+        let agent = lodging::is_agent_at_work(tx)?;
+        if !agent {
+            person(tx)?;
+        }
+        let level = tx.level(&place)?;
+        if !may_open(tx, &place, level)? {
             return Err(Fault::refuse(
                 RefusalCode::Forbidden,
-                "A workbench takes write access to the repository. Ask someone who manages it.",
+                "A workbench takes write access to the repository, or a policy that lets people who can read it open one. Ask someone who manages it.",
             ));
         }
         let code = tx.service::<Repositories>()?.0.clone();
@@ -232,16 +247,36 @@ impl Command for Open {
             return Err(Fault::not_found("such branch with a commit on it"));
         };
         if settings(tx, &place)?.is_none() {
+            // Whoever makes it limits what everyone's workbenches here can do (CODE-18).
+            if agent || level < Level::Write {
+                return Err(Fault::conflict(
+                    "Nothing says yet what workbenches of this repository are like. A person who can change it has to open one first. If you are an agent, use the machine that you have until then.",
+                ));
+            }
             make(tx, &i.repo, &commit)?;
         }
         let me = tx.actor().author();
         let old = tx.by::<Door>("own", &(&me.member, &i.repo, &branch), None, 1)?.items.pop();
         let d = match old {
-            Some(d) if d.state != DoorState::Closed => return Ok(d),
+            Some(d) if d.state != DoorState::Closed && d.opened_by.run != me.run => {
+                return Err(Fault::conflict(
+                    "You have this workbench open in another run. Use another branch, or wait.",
+                ));
+            }
+            Some(d) if d.state != DoorState::Closed && !d.workbench.as_ref().is_some_and(|w| w.left) => return Ok(d),
+            Some(d) if d.state != DoorState::Closed => {
+                return Err(Fault::conflict("It is still being closed. Try again in a minute."));
+            }
             Some(d) => Door { opened_by: me, ..d },
             None => fresh(tx, &place, &branch, me),
         };
-        begin(tx, d, Contents { repo: i.repo, commit })
+        if agent {
+            // Its tools work in one place at a time.
+            for other in lodging::of_run(tx, tx.actor())? {
+                lodging::leave(tx, other, "Another workbench was opened.")?;
+            }
+        }
+        begin(tx, d, Contents { repo: i.repo, commit }, level < Level::Write)
     }
 }
 fn fresh(tx: &mut Tx, place: &Scope, branch: &str, by: Author) -> Door {
@@ -277,7 +312,7 @@ fn fresh(tx: &mut Tx, place: &Scope, branch: &str, by: Author) -> Door {
     }
 }
 /// Starts one that is closed, as its repository describes it by now.
-fn begin(tx: &mut Tx, mut d: Door, contents: Contents) -> Result<Door, Fault> {
+fn begin(tx: &mut Tx, mut d: Door, contents: Contents, reads_only: bool) -> Result<Door, Fault> {
     let place = d.place.clone();
     let found = tx.as_system("whoever may open one gets what it is like", |tx| settings(tx, &place))?;
     let Some((w, def, at)) = found else {
@@ -299,6 +334,7 @@ fn begin(tx: &mut Tx, mut d: Door, contents: Contents) -> Result<Door, Fault> {
     }
     let step = &def.steps[usize::try_from(at).unwrap_or(0)];
     let asked = step.workbench.clone().unwrap_or_default();
+    let before = std::mem::take(&mut d.run);
     let old = d.workbench.take();
     d.workbench = Some(Workbench {
         idle: asked.idle(),
@@ -307,19 +343,22 @@ fn begin(tx: &mut Tx, mut d: Door, contents: Contents) -> Result<Door, Fault> {
         stopping: None,
         saved_at: old.as_ref().and_then(|w| w.saved_at),
         kept_until: None,
-        untrusted: old.as_ref().is_some_and(|w| w.untrusted),
+        untrusted: reads_only || old.as_ref().is_some_and(|w| w.untrusted),
         secrets: Vec::new(),
+        left: false,
+        reads_only,
     });
     (d.workflow, d.version, d.at, d.step) = (w.id.clone(), w.version, at, step.id.clone());
     (d.minutes, d.contents) = (asked.hours() * 60, Some(contents.clone()));
     (d.state, d.started_seq) = (DoorState::Starting, tx.seq());
     (d.opened_at, d.until, d.closed_at) = (None, None, None);
     d.note = String::new();
+    let within = lodging::within(tx, &mut d)?;
     let cause = Cause {
-        by: StartedBy::Hand,
+        by: if within.is_some() { StartedBy::Workflow } else { StartedBy::Hand },
         event: json!({ "kind": "workbench", "subject": d.subject(), "place": d.place, "data": { "branch": d.branch } }),
         author: Some(d.opened_by.clone()),
-        run: None,
+        run: d.opened_by.run.clone(),
         repeats: None,
         replays: None,
     };
@@ -330,11 +369,19 @@ fn begin(tx: &mut Tx, mut d: Door, contents: Contents) -> Result<Door, Fault> {
         behind: Some(Behind { door: d.id.clone(), kind: d.kind, at }),
         ..Start::new(cause)
     };
+    let s = match within {
+        Some(o) => o.with(s),
+        None => s,
+    };
     tx.as_system("allowed above", |tx| {
         // The run finds it when it starts.
         tx.put(&d)?;
         match engine::start(tx, &w, d.version, s)? {
             Ok(r) => {
+                // What was not pushed can come from anything that was read when it was last open.
+                if !before.is_empty() {
+                    tx.has_read_all(&r.id, &before)?;
+                }
                 d.run = r.id;
                 let untrusted = r.untrusted || d.workbench.as_ref().is_some_and(|w| w.untrusted);
                 let secrets = crate::entrusted::of(tx, &d, untrusted)?;
@@ -391,6 +438,7 @@ pub(crate) fn closing(tx: &mut Tx, d: &mut Door) -> Result<(), Fault> {
     }
     let until = tx.now() + w.keep * DAY;
     w.kept_until = Some(until);
+    lodging::ended(tx, d)?;
     tx.at(FORGET, &d.place, json!({ "door": d.id }), until).map(|_| ())
 }
 fn on_forget(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {

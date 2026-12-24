@@ -59,6 +59,8 @@ pub struct PolicyOut {
     pub before: Vec<Policy>,
     /// Whether you can change it.
     pub yours: bool,
+    /// Whether people who can only read may open workbenches here, by both together.
+    pub readers_open_workbenches: bool,
 }
 /// One thing that policy limits at a place.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -73,7 +75,9 @@ impl Query for Get {
     fn run(v: &View, i: PolicyIn) -> Result<PolicyOut, Fault> {
         let place = there(v, i.place)?;
         v.require(&place, Level::Read)?;
-        let mut from = v.policy(&place)?.from;
+        let holds = v.policy(&place)?;
+        let readers_open_workbenches = holds.readers_open_workbenches();
+        let mut from = holds.from;
         let own = from.iter().position(|p| p.place == place).map(|i| from.remove(i));
         let above = from.pop();
         let mut before = v.list::<PolicyVersion>(&(&place.0,), None, usize::MAX)?.items;
@@ -92,6 +96,7 @@ impl Query for Get {
             holds,
             before: before.into_iter().map(|p| p.0).collect(),
             yours: v.level(&place)? >= Level::Manage,
+            readers_open_workbenches,
         })
     }
 }
@@ -223,6 +228,11 @@ pub fn says(a: &Allows) -> Vec<String> {
     }
     if let Some(n) = e.keep_days {
         all.push(format!("Evidence is kept for {n} days at least."));
+    }
+    match a.readers_open_workbenches {
+        None => {}
+        Some(true) => all.push("People who can only read the code may open workbenches.".into()),
+        Some(false) => all.push("Only people who can change the code open workbenches.".into()),
     }
     all
 }

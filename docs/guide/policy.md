@@ -19,6 +19,8 @@ What is left out is not limited.
 - `unattended`: what may [merge without a person](pulls.md): how many files and lines, and how risky.
 - `evidence`: whether a pass after a retry counts, who has to accept, and how long it is kept at least.
 
+- `readers_open_workbenches`: whether people who can read the code and not change it may open [workbenches](workbenches.md). This is the other way round: they may only if the organization or the repository says `true`, and neither of them says `false`.
+
 ## For one place
 
 A repository or team can ask for more than the organization does, and never for less. What holds is both together:

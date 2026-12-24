@@ -4,7 +4,7 @@ A workbench is a running environment on a branch, with the repository's dependen
 
 ## Open one
 
-You need write access to the repository. In a browser, choose Open workbench above its files. A workbench is yours alone, because what is done there is done in your name. Others can have their own on the same branch.
+You need write access to the repository, or read access where [policy](policy.md) lets readers open one too. A reader can try and change everything in it and take that out, and cannot push. In a browser, choose Open workbench above its files. A workbench is yours alone, because what is done there is done in your name. Others can have their own on the same branch.
 
 ```sh
 REPO=$(plumbline code create shop --visibility private --only id)
@@ -97,6 +97,28 @@ plumbline workbenches take-secret $REPO $ME SHOP_KEY
 ```
 
 An open workbench keeps it until it stops. Someone who could read a secret still knows it, so save a new value if they must not.
+
+## Agents
+
+An agent that works in a run can open a workbench as well, if it may use `workbenches.open`, run commands or change files, and can change the repository. A person has to have opened one there first, because that says what they are like.
+
+```toml
+# coder.toml
+name = "Coder"
+about = "Changes the shop"
+tools = ["workbenches.open", "previews.close", "code.*"]
+hands = ["read", "change", "run"]
+may = { write = ["team:core"] }
+instructions = "Open a workbench on the branch, make the change, run the tests, and push."
+```
+
+```sh
+plumbline agents check --text - < coder.toml
+```
+
+From then on, the commands and files of the agent are those in the workbench. It is a part of the agent's run: it stays within what the agent may do, spends from the same budgets, and what is done there is on the page of the run. It closes when that run ends or is paused, or when the agent closes it and goes back to a machine of its own. What it did not push is there the next time that this agent opens a workbench on the branch, in any run. It gets no secrets.
+
+An agent that runs elsewhere, such as in your editor, has a place to work already, so it cannot open one.
 
 ## Say what it is like
 

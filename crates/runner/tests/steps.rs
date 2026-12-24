@@ -1392,3 +1392,70 @@ task = "Change it."
     let files = s.must("runs.files", json!({ "run": id })).to_string();
     assert!(files.contains("out/new.txt"), "{files}");
 }
+
+/// CI-20: an agent opens a workbench, works in it with its tools, pushes from it, and finds what it did not
+/// push when another run opens it again.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn an_agent_works_in_a_workbench() {
+    let s = Site::new("lodging");
+    let code = s.push("shop", &[("a.txt", "one\n")]);
+    let model = json!({ "name": "big", "context": 200_000, "output": 4000, "sees": true });
+    s.must(
+        "providers.connect",
+        json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model] }),
+    );
+    let repo = code["repo"].as_str().unwrap();
+    let place = format!("repo:{repo}");
+    let text = format!(
+        "name = 'Places'\n[[steps]]\nid = 'w'\nimage = '{GIT}'\nsetup = 'echo set up > /tmp/is; false'\nworkbench = {{}}\n"
+    );
+    s.must("workflows.save", json!({ "place": place, "text": text, "on": true }));
+    let agent = format!(
+        "name = 'Coder'\ninstructions = 'Change code.'\nhands = ['read', 'change', 'run']\n\
+         tools = ['workbenches.open', 'code.*']\nmay = {{ write = ['{place}'] }}"
+    );
+    s.must("agents.save", json!({ "text": agent }));
+    let w = s.workflow(&format!(
+        "name = 'Change'\non = [{{ by_hand = true }}]\nmay = {{ write = ['{place}'] }}\n\
+         [[steps]]\nid = 'change'\n[steps.agent]\nagent = 'Coder'\ntask = 'Change it.'\n"
+    ));
+    let run = |c: &str| ("run", json!({ "command": c }));
+    let open =
+        || ("use", json!({ "operation": "workbenches.open", "input": { "repo": code["repo"], "branch": "main" } }));
+    let finish = || vec![("finish", json!({ "outcome": "done", "summary": "Changed it.", "produced": [] }))];
+    let works = |lines: Vec<Vec<(&'static str, Value)>>| {
+        let from = s.model.heard.lock().unwrap().len();
+        s.model.says(lines.into_iter().chain([finish()]).collect());
+        let id = s.start(&w, &code);
+        let r = s.ended(&id);
+        assert_eq!(step(&r, 0)["state"], "succeeded", "{r}\n{}", s.log(&id, 0));
+        let heard = s.model.heard.lock().unwrap();
+        let last = heard[from..].last().unwrap();
+        let results = last.turns.iter().filter_map(|t| if let Turn::Results(all) = t { Some(all) } else { None });
+        results.flatten().map(|d| d.text.clone()).collect::<Vec<_>>()
+    };
+    let said = works(vec![
+        vec![open(), run("cat /tmp/is; git branch --show-current; git log --format=%an -1")],
+        vec![
+            ("edit", json!({ "path": "a.txt", "old": "one", "new": "two" })),
+            run("git commit -qam Two && git push -q; echo pushed $?; git push -q origin main:other; echo other $?"),
+            run("git switch -qc later; echo three > a.txt; git commit -qam Three; echo four > b.txt"),
+        ],
+    ]);
+    assert!(
+        said[1].starts_with("(Getting the workbench ready failed:") && said[1].contains("set up\nmain\n"),
+        "{said:?}"
+    );
+    assert_eq!(said[2], "Changed a.txt in 1 place.");
+    assert!(said[3].contains("pushed 0") && said[3].contains("other 1"), "{said:?}");
+    let file = s.must("code.file", json!({ "repo": repo, "path": "a.txt" }));
+    assert!(file.to_string().contains("two"), "{file}");
+
+    let d = s.must("workbenches.list", json!({ "place": place }))["items"][0].clone();
+    let closed = reaches(&s, &d, "closed");
+    assert_eq!(closed["note"], "The run it was a part of ended.");
+    let said =
+        works(vec![vec![open(), run("git branch --show-current; cat a.txt b.txt; git log --format='by %an' -1")]]);
+    assert!(said[1].contains("later\nthree\nfour\nby Coder"), "{said:?}");
+}
