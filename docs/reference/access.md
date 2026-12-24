@@ -799,6 +799,9 @@ It answers:
 | `by` | {member, client, run} | Optional. |
 | `at` | number | Optional. |
 
+```sh
+plumbline access review-rules
+```
 
 ## Access reviews
 
@@ -827,6 +830,9 @@ It answers:
 | `items` | list of {review, yours} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline access reviews
+```
 
 ## Revoke access token
 
@@ -949,6 +955,9 @@ It answers:
 | `by` | {member, client, run} | Optional. |
 | `at` | number | Optional. |
 
+```sh
+plumbline access set-review-rules --every-days 90 --ends --reason "Our auditor asks for it"   # refused
+```
 
 ## Change role
 
@@ -1124,6 +1133,9 @@ It answers:
 | `unanswered` | number | What nobody answered for, when the time was over. |
 | `lapsed` | number | How much of that ended by itself. |
 
+```sh
+plumbline access start-review --days 14
+```
 
 ## Team
 
