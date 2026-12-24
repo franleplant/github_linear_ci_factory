@@ -1,7 +1,8 @@
 //! Reads the log from where it was, and keeps what it found, in one commit.
 
 use crate::ops::NotAllowed;
-use crate::tickets::Tickets;
+use crate::queue::{self, Queues};
+use crate::tickets::{self, Tickets};
 use crate::{Judged, Verdict};
 use kernel::log::sha256_hex;
 use kernel::op::ACCOUNTS;
@@ -11,7 +12,40 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const NAME: &str = "conformance";
-pub const MODEL: &str = "Tickets";
+
+/// A model that a server holds its log against.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Which {
+    Tickets,
+    MergeQueue,
+}
+impl Which {
+    pub const ALL: [Which; 2] = [Which::Tickets, Which::MergeQueue];
+    pub fn name(self) -> &'static str {
+        match self {
+            Which::Tickets => "Tickets",
+            Which::MergeQueue => "MergeQueue",
+        }
+    }
+    /// Which text of it judges: the beginning of its SHA-256 hash.
+    pub fn version(self) -> String {
+        let text = match self {
+            Which::Tickets => tickets::TEXT,
+            Which::MergeQueue => queue::TEXT,
+        };
+        sha256_hex(text.as_bytes())[..12].to_owned()
+    }
+    /// Whether an event may say something to it.
+    fn concerns(self, kind: &str) -> bool {
+        match self {
+            Which::Tickets => kind.starts_with("ticket."),
+            Which::MergeQueue => {
+                kind.starts_with("queue.")
+                    || matches!(kind, "branch.moved" | "branch.deleted" | "pull.updated" | "pull.merged")
+            }
+        }
+    }
+}
 
 /// How many commands are read at once.
 const AT_ONCE: usize = 500;
@@ -67,37 +101,64 @@ impl Record for Found {
     }
 }
 
-/// Which text of the model judges.
-pub fn version() -> String {
-    sha256_hex(crate::tickets::TEXT.as_bytes())[..12].to_owned()
-}
-pub fn reached(v: &View) -> Result<Reached, Fault> {
-    let new = Reached { model: MODEL.into(), ..Reached::default() };
-    Ok(v.get::<Reached>(&MODEL.to_owned())?.unwrap_or(new))
+pub fn reached(v: &View, which: Which) -> Result<Reached, Fault> {
+    let new = Reached { model: which.name().into(), ..Reached::default() };
+    Ok(v.get::<Reached>(&new.model)?.unwrap_or(new))
 }
 
 /// What came of reading a stretch of the log. Nothing if there is no hurry.
 struct Read {
     from: u64,
     to: Reached,
-    changed: Vec<crate::tickets::Known>,
+    keep: Keep,
     found: Vec<Found>,
 }
 
-fn read(v: &View) -> Result<Option<Read>, Fault> {
-    let before = reached(v)?;
+/// What is known now of what the model speaks about.
+enum Keep {
+    Tickets(Vec<tickets::Known>),
+    Queues(Vec<queue::Queue>, Vec<queue::Landed>),
+}
+impl Keep {
+    fn put(&self, tx: &mut Tx) -> Result<(), Fault> {
+        match self {
+            Keep::Tickets(all) => tx.put_all(all.iter()),
+            Keep::Queues(all, landed) => {
+                tx.put_all(all.iter())?;
+                tx.put_all(landed.iter())
+            }
+        }
+    }
+}
+
+fn read(v: &View, which: Which) -> Result<Option<Read>, Fault> {
+    let before = reached(v, which)?;
     let (all, to) = v.events(before.seq, AT_ONCE)?;
-    let concerns = |h: &&Happened| h.event.kind.starts_with("ticket.");
+    let concerns = |h: &&Happened| which.concerns(&h.event.kind);
     let long_ago = all.iter().find(concerns).is_some_and(|h| h.at + TOGETHER <= v.now());
     let full = to - before.seq >= AT_ONCE as u64;
     if !(long_ago || full || to - before.seq >= IDLE) {
         return Ok(None);
     }
-    let mut tickets = Tickets::new(v);
+    let commands = all.chunk_by(|a, b| a.seq == b.seq);
     let mut judged: Vec<Judged> = Vec::new();
-    for did in all.chunk_by(|a, b| a.seq == b.seq) {
-        judged.extend(tickets.read(did)?);
-    }
+    let keep = match which {
+        Which::Tickets => {
+            let mut tickets = Tickets::new(v);
+            for did in commands {
+                judged.extend(tickets.read(did)?);
+            }
+            Keep::Tickets(tickets.changed.into_values().collect())
+        }
+        Which::MergeQueue => {
+            let mut queues = Queues::new(v);
+            for did in commands {
+                judged.extend(queues.read(did)?);
+            }
+            let landed = queues.landed.into_iter().map(|pull| queue::Landed { pull }).collect();
+            Keep::Queues(queues.changed.into_values().collect(), landed)
+        }
+    };
     let mut next = Reached { seq: to, ..before.clone() };
     let mut found: Vec<Found> = Vec::new();
     for j in judged {
@@ -109,21 +170,28 @@ fn read(v: &View) -> Result<Option<Read>, Fault> {
                 next.not_allowed += 1;
                 let nth = found.iter().filter(|f| f.seq == j.seq).count() as u64;
                 let Judged { seq, at, subject, step, .. } = j;
-                found.push(Found { model: MODEL.into(), version: version(), seq, nth, at, subject, step });
+                found.push(Found { model: which.name().into(), version: which.version(), seq, nth, at, subject, step });
             }
         }
     }
-    Ok(Some(Read { from: before.seq, to: next, changed: tickets.changed.into_values().collect(), found }))
+    Ok(Some(Read { from: before.seq, to: next, keep, found }))
 }
 
 /// Any number of servers can do this at once. The model is asked while nothing waits, and only the
 /// answers are kept in a commit.
 pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
+    let mut any = false;
+    for which in Which::ALL {
+        any |= one(engine, realm, now, which)?;
+    }
+    Ok(any)
+}
+fn one(engine: &Engine, realm: &str, now: u64, which: Which) -> Result<bool, Fault> {
     if realm == ACCOUNTS {
         return Ok(false);
     }
     let nobody = Actor::nobody("system");
-    let (read, _) = engine.look(realm, nobody, now, |v| v.as_system("only references are kept", read))?;
+    let (read, _) = engine.look(realm, nobody, now, |v| v.as_system("only references are kept", |v| read(v, which)))?;
     let Some(read) = read else { return Ok(false) };
     for f in &read.found {
         // Whoever runs the server sees it too.
@@ -132,13 +200,12 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     }
     engine.system(realm, "conformance.keep", now, move |tx| {
         // Otherwise another server was faster.
-        if reached(tx)?.seq == read.from {
-            for k in &read.changed {
-                tx.put(k)?;
-            }
+        if reached(tx, which)?.seq == read.from {
+            read.keep.put(tx)?;
             for f in &read.found {
                 tx.put(f)?;
-                let e = NotAllowed { subject: f.subject.clone(), step: f.step.clone(), seq: f.seq };
+                let e =
+                    NotAllowed { model: f.model.clone(), subject: f.subject.clone(), step: f.step.clone(), seq: f.seq };
                 tx.emit(&Scope::org(), &f.subject, &e)?;
             }
             tx.put(&read.to)?;

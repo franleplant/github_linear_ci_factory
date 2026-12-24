@@ -110,7 +110,12 @@ fn parts(text: &str) -> Result<Vec<Part>, String> {
                         (value, q == '/')
                     }
                     _ if q == '/' => (word_of(&mut rest), false),
-                    _ => return Err("A quotation mark is missing at the end of a text.".into()),
+                    _ => {
+                        return Err(
+                            "A quotation mark is missing at the end of a text. Add it, or take out the one before."
+                                .into(),
+                        );
+                    }
                 }
             }
             _ => (word_of(&mut rest), false),

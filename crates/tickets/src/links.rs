@@ -119,7 +119,7 @@ pub fn check(tx: &mut Tx, change: &Change<String>) -> Result<(), Fault> {
             Item::Pull(p) => tx.get::<Pull>(&p)?.map(|p| json!({ "pull_request": p.id, "title": p.title })),
         });
     }
-    Err(Fault::conflict("This would make work wait on itself in a circle, so none of it could start.")
+    Err(Fault::conflict("This would make work wait on itself in a circle, so none of it could start. Remove one of the links in the circle first.")
         .with(json!({ "cycle": seen })))
 }
 

@@ -346,7 +346,10 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     let by_agent = || Ok::<_, Fault>(!authors::held(tx, &made, &[], None)?.agents.is_empty());
     let has_agent = !alone && (d.steps.iter().any(|s| s.kind() == Kind::Agent) || by_agent()?);
     if has_agent && stopped(tx, &w.place)? {
-        return Ok(Err((Reason::Emergency, "All agent activity here is stopped.".into())));
+        return Ok(Err((
+            Reason::Emergency,
+            "All agent activity here is stopped. Someone who manages this place can lift the stop.".into(),
+        )));
     }
     if let Ok(r) = tx.service::<Repositories>()
         && r.0.is_at_rest(tx, &w.place)?
@@ -848,7 +851,7 @@ pub fn resume(tx: &mut Tx, run: &str, how: runs::End) -> Result<Result<(), Strin
         return Ok(Err(why));
     }
     let Some(to) = doing.would(tx, RunMove::Resume)? else {
-        return Ok(Err("This run cannot be continued now.".into()));
+        return Ok(Err("This run cannot be continued now. Look at its page for what holds it.".into()));
     };
     doing.run.pause = None;
     doing.run.note = String::new();
@@ -1092,13 +1095,12 @@ pub struct Doing {
 }
 impl Doing {
     pub fn load(tx: &View, run: &str) -> Result<Self, Fault> {
-        Self::read(tx, run, true)
+        let run = tx.get::<Run>(&run.to_owned())?;
+        Self::read(tx, run.ok_or_else(|| Fault::not_found("such run"))?, true)
     }
     /// `limits` says whether to look up what holds it back because of who made the workflow. That is
     /// long where there are thousands of places.
-    fn read(tx: &View, run: &str, limits: bool) -> Result<Self, Fault> {
-        // A machine can name any run, so this is not a defect.
-        let run = tx.get::<Run>(&run.to_owned())?.ok_or_else(|| Fault::not_found("such run"))?;
+    fn read(tx: &View, run: Run, limits: bool) -> Result<Self, Fault> {
         let workflow = tx.get::<Workflow>(&run.workflow)?.ok_or_else(|| broken("a workflow is missing"))?;
         let mut d = trial::definition(tx, &run)?;
         let steps = tx.list::<StepRun>(&(&run.id,), None, usize::MAX)?.items;
@@ -1162,8 +1164,9 @@ impl Doing {
         Self::read_named(tx, a, false)
     }
     fn read_named(tx: &View, a: &Attempt, limits: bool) -> Result<Self, Fault> {
+        // A machine can name any run, so this is not a defect.
         match tx.get::<Run>(&a.run)? {
-            Some(_) => Self::read(tx, &a.run, limits),
+            Some(run) => Self::read(tx, run, limits),
             None => Err(Fault::conflict("This step is no longer yours.")),
         }
     }
@@ -2106,7 +2109,7 @@ impl Doing {
         };
         let Value::Array(list) = list else { return Ok(Err("What each goes through is not a list.".into())) };
         if list.len() > crate::definition::MOST || self.steps.len() + list.len() > MOST_STEPS {
-            return Ok(Err(format!("There are too many items: {}.", list.len())));
+            return Ok(Err(format!("There are too many items: {}. Divide them among several runs.", list.len())));
         }
         let at = self.steps[i].at;
         // Items that a repeat kept. They are only good for the same item of the same list.

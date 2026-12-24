@@ -34,6 +34,9 @@ CONSTANTS = {
                          "MaxReopen": "2", "Managers": "{s3}", "MaxHand": "12"},
     "MergeQueue": {"PRs": "{p1, p2, p3}", "MaxVer": "2", "Window": "3", "MaxDirect": "0", "MaxCrash": "1",
                    "MaxPolicy": "2", "MaxOvertake": "0"},
+    # Where the queue does what it can at once, for the product.
+    "MergeQueueAtOnce": {"PRs": "{p1, p2, p3, p4}", "MaxVer": "3", "Window": "3", "MaxDirect": "1", "MaxCrash": "0",
+                         "MaxPolicy": "3", "MaxOvertake": "0"},
     "Workflows": {"Roots": "{e1, e2}", "MaxDepth": "1", "Overlap": '"wait"', "MaxStall": "2", "MaxToggle": "2",
                   "MaxPause": "1", "Steps": "{1, 2}", "GateStep": "2", "Runners": "{r1, r2}", "MaxRedeliver": "2"},
     "Messages": {"Messages": "{m1, m2, m3}", "Readers": "{r1, r2}", "MaxCrash": "2"},
@@ -99,15 +102,16 @@ def parse(text):
 
 def behaviours(name):
     constants = CONSTANTS[name]
-    model = name.removesuffix("OtherWays")
+    model = name.removesuffix("OtherWays").removesuffix("AtOnce")
+    spec, depth = ("AtOnceSpec", 2 * DEPTH) if name.endswith("AtOnce") else ("TraceSpec", DEPTH)
     with tempfile.TemporaryDirectory() as tmp:
         for name in (model, f"{model}Trace"):
             shutil.copy(HERE / "tla" / f"{name}.tla", tmp)
-        cfg = check.config("TraceSpec", constants, "none")
+        cfg = check.config(spec, constants, "none")
         (Path(tmp) / f"{model}Trace.cfg").write_text(cfg)
         done = subprocess.run(
             ["java", "-Djava.io.tmpdir=" + tmp, "-cp", str(Path(check.JAR).resolve()), "tlc2.TLC", "-workers", "1",
-             "-simulate", f"file=trace,num={BEHAVIOURS}", "-depth", str(DEPTH), "-seed", str(SEED),
+             "-simulate", f"file=trace,num={BEHAVIOURS}", "-depth", str(depth), "-seed", str(SEED),
              "-metadir", "states", f"{model}Trace.tla"], capture_output=True, text=True, cwd=tmp)
         files = sorted(Path(tmp).glob("trace_*"), key=lambda p: [int(n) for n in re.findall(r"\d+", p.name)])
         if not files:

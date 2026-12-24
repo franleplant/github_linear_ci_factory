@@ -4,9 +4,11 @@ For everyone who builds a screen. The parts are in `web/src/ui`, and `web/src/ar
 
 ## What it should feel like
 
-A precise tool that someone uses all day. It is calm, it is fast, and it shows a lot without being loud. Nothing on it is decoration: whatever is drawn says something, or it goes.
+A precise tool that someone uses all day. It is calm, it is fast, and it shows little at a time: what you came for, and what needs you. Nothing on it is decoration: whatever is drawn says something, or it goes.
 
 **Only what matters stands out.** Ink on white, three weights of one typeface, and few lines. A screen with nothing wrong on it has almost no color on it. So when something is wrong, you see it before you read it.
+
+**One thing at a time.** A page shows what someone opened it for, what someone has to do about it, and one next step. Everything else is one click away: facts, connections, history, filters, and what is rarely done. See "What is shown, and what waits for a click".
 
 **What repeats lines up.** In a list, the same fact is always in the same column, so one glance down answers a question. What is usual is left out, and what is said above a group is not repeated in its rows.
 
@@ -74,12 +76,30 @@ A person directs agents and judges results, so the menu shows few places and not
 - Can an agent do it? Then show the result, and not the tool.
 - Does it answer a doubt about something on screen? Then it opens from that thing: first why it is right, then how that is known, then exactly what happened.
 
+## What is shown, and what waits for a click
+
+For each part of a page, ask what someone does differently because they saw it. If most people who open the page do nothing with it, it waits for a click.
+
+| On a page | Shown | One click away |
+|---|---|---|
+| `ObjectPage` | title, state, `needs`, `actions`, and what it is | `more` and `side`, behind Details. `Follow`, Save, Copy link and connections are there by themselves. |
+| `Page` | title, the one or two `actions` that people come for, the list | `more`, behind the button with three dots |
+| `Tabs` | the two to five that people open every day | the others, with `rare: true`, behind More |
+| `Section` | what the page is about | with `folded`, what answers a question that few have. Its heading stays, and `note` says how much is in it. |
+| `Rows` | what it is, whose it is, and what makes someone act now | everything else, on the page that the row opens |
+
+- **What stops work or warns is never behind a click** (NAV-12). A refusal, a hold, a weaker check, a flag, a question: give it as `needs`, or put it in the page above everything else.
+- **What is closed says what it holds**, with a number where there is one: "Critical code 3".
+- `actions` holds the next step for this person now, and usually only one. If there is none, it is empty.
+- What is behind Details or the three dots keeps its key and its place in the command menu. Those who use something often do not need the button.
+- Details stay as someone left them, on every page. "Show everything right away" under Appearance opens all of it, for those who want that.
+
 ## Building a page
 
 | For | Use |
 |---|---|
 | A list, settings, a board | `Page` with `title`, `actions`, `tabs` |
-| One object | `ObjectPage`. State under the title, actions at the top end, facts at the side, conversation at the bottom. Every area, always there. |
+| One object | `ObjectPage`. State under the title, one next step at the top end, and conversation at the bottom. Facts, connections and all other actions are behind Details, which every area has in the same place, on the full stop key. |
 | Reading | `useRead(op, input)` in a `Loaded`. It stays current by itself. |
 | Lists | They come in pages of about 100. `useAll(op, input)` reads all of it, for choosing or finding a name. For a list that grows with every day of work, `useRead` and a `More`. A check finds screens that stop after the first page. |
 | One action | `Act`. It has the operation's name and key, is in the command menu, shows refusals, and can be copied as an MCP request. |

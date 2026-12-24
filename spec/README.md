@@ -89,9 +89,9 @@ Ticket refusals are `unknown_ticket`, `exists`, `cycle`, `not_ready`, `held`, `s
 **The traces** in `traces/*.jsonl` are behaviours of the TLA+ models for replay against real code. Each line is one
 behaviour, whose steps give an action, its arguments, and the state after it. Rewrite them with
 `python3 spec/traces.py write` after changing a model. `crates/sim/tests/traces.rs` repeats those of tickets with the
-shipped code, and `crates/sim/tests/chat.rs` those of messages.
+shipped code, `queue_traces.rs` those of the merge queue, and `chat.rs` those of messages.
 
-**A running server** reads what it recorded as a behaviour of `tla/Tickets.tla`, all the time. See The models in the
+**A running server** reads what it recorded as a behaviour of `tla/Tickets.tla` and `tla/MergeQueue.tla`, all the time. See The models in the
 running product in [docs/PROOF.md](../docs/PROOF.md). It reads the models with `crates/tla`, which knows only the part of
 TLA+ that they use. When a model needs something new, `cargo test -p tla` says so. `tla/states.json` holds how many states
 TLC and that reader both have to find.

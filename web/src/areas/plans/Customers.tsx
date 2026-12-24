@@ -214,11 +214,15 @@ function Page(p: { of: CustomerDetail; onGone: () => void }) {
       ]}
       actions={
         can_edit && (
-          <>
             <FormButton op="customers.ask" primary label={t("Record a request")} icon={<MessageSquareQuote aria-hidden="true" />} submit={t("Record")} input={(form) => ({ customer: c.id, ...requestOf(form), about: links(form) })}>
               <RequestFields customer={c.id} />
               <ThingsField name="about" label={t("Tickets and projects")} kinds={["ticket", "project"]} />
             </FormButton>
+        )
+      }
+      more={
+        can_edit && (
+          <>
             <FormButton op="customers.save" label={t("Edit customer")} icon={<Pencil aria-hidden="true" />} submit={t("Save")} editing={`customer:${c.id}`} input={(form) => ({ customer: c.id, ...customerOf(form) })}>
               <CustomerFields of={c} />
             </FormButton>

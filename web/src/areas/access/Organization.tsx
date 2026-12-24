@@ -315,37 +315,44 @@ function HeldUp() {
   );
 }
 
-/** Whether what happened here is allowed by the model that Plumbline was checked with (G3 to G5). */
-function Model() {
+const models: Record<string, string> = { Tickets: t("Tickets"), MergeQueue: t("Merge queues") };
+
+/** Whether what happened here is allowed by the models that Plumbline was checked with (G1 to G5). */
+function Models() {
   const read = useRead("conformance.get", {});
-  const c = read.data;
-  if (!c || c.allowed + c.not_allowed === 0) return null;
-  if (c.not_allowed === 0)
+  const all = read.data?.models.filter((m) => m.allowed + m.not_allowed > 0) ?? [];
+  if (!read.data || all.length === 0) return null;
+  const wrong = all.reduce((n, m) => n + m.not_allowed, 0);
+  const covered = all.map((m) => (
+    <p key={m.model} className="muted small">
+      <strong>{models[m.model] ?? m.model}</strong>: {plural(m.allowed, { one: "{n} step allowed.", other: "{n} steps allowed." })}{" "}
+      {m.unknown + m.too_large > 0 && plural(m.unknown + m.too_large, { one: "{n} more could not be judged.", other: "{n} more could not be judged." })}{" "}
+      {fromServer(m.covers)}
+    </p>
+  ));
+  if (wrong === 0)
     return (
       <details className="model-check">
         <summary>
           <StatusMark mark="done" tone="good">
-            {plural(c.allowed, { one: "The model of tickets allows the only step so far", other: "The model of tickets allows all {n} steps so far" })}
+            {t("Plumbline kept its own rules: its models allow every step")}
           </StatusMark>
         </summary>
-        <p className="muted small">{fromServer(c.covers)}</p>
-        {c.unknown + c.too_large > 0 && (
-          <p className="muted small">{plural(c.unknown + c.too_large, { one: "{n} more could not be judged.", other: "{n} more could not be judged." })}</p>
-        )}
+        {covered}
       </details>
     );
   return (
-    <Notice title={plural(c.not_allowed, { one: "Plumbline broke its own rules {n} time", other: "Plumbline broke its own rules {n} times" })} state="error">
-      <p>{t("The model that Plumbline was checked with does not allow these steps. That is a mistake in Plumbline and not something a person did. Look at whether the tickets are as they should be, and report it with the position and the version.")}</p>
+    <Notice title={plural(wrong, { one: "Plumbline broke its own rules {n} time", other: "Plumbline broke its own rules {n} times" })} state="error">
+      <p>{t("The models that Plumbline was checked with do not allow these steps. That is a mistake in Plumbline and not something a person did. Look at whether everything is as it should be there, and report it with the position and the version.")}</p>
       <ul className="held-up">
-        {c.items.slice(0, 5).map((x) => (
-          <li key={`${x.seq} ${x.subject} ${x.step}`}>
+        {read.data.items.slice(0, 5).map((x) => (
+          <li key={`${x.model} ${x.seq} ${x.subject} ${x.step}`}>
             <Reference subject={x.subject} /> <Tag>{x.step}</Tag> <Time at={x.at} />{" "}
             <span className="muted small">{t("Position {seq}, version {version}", { seq: x.seq, version: x.version })}</span>
           </li>
         ))}
       </ul>
-      <p className="muted small">{fromServer(c.covers)}</p>
+      {covered}
     </Notice>
   );
 }
@@ -367,7 +374,7 @@ function Audit() {
   return (
     <>
       <HeldUp />
-      <Model />
+      <Models />
       <form className="filters" aria-label={t("Which entries")} onChange={change} onSubmit={(e) => e.preventDefault()}>
         <SelectField
           name="event"

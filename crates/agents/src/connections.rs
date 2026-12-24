@@ -415,7 +415,7 @@ operation!(Connect: ConnectIn => Connection, "connections.connect", "Connect a s
 impl Command for Connect {
     fn run(tx: &mut Tx, i: ConnectIn) -> Result<Connection, Fault> {
         if tx.actor().run.is_some() {
-            return Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot connect services."));
+            return Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot connect services. Ask a person to do it."));
         }
         let old = match &i.connection {
             Some(id) => Some(tx.get::<Connection>(id)?.ok_or_else(|| Fault::not_found("such connection"))?),
@@ -531,7 +531,9 @@ fn look(tx: &mut Tx, id: &str) -> Result<(), Fault> {
 }
 fn choose(tools: &[Tool], chosen: &[String]) -> Result<Vec<Tool>, Fault> {
     if let Some(no) = chosen.iter().find(|n| !tools.iter().any(|t| t.name == **n)) {
-        return Err(Fault::invalid(format!("It has no tool called {no}.")));
+        return Err(Fault::invalid(format!(
+            "It has no tool called {no}. Choose among those that are listed with the service."
+        )));
     }
     let set = |t: &Tool| {
         let allowed = chosen.contains(&t.name);
@@ -560,7 +562,7 @@ impl Command for Allow {
 fn managed(tx: &Tx, id: &str) -> Result<Connection, Fault> {
     let c = tx.get::<Connection>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such connection"))?;
     if tx.actor().run.is_some() {
-        return Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot change connections."));
+        return Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot change connections. Ask a person to do it."));
     }
     tx.require(&place(id), Level::Manage)?;
     Ok(c)

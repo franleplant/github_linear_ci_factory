@@ -64,7 +64,8 @@ pub fn save<O: Objects>(
         None => {
             let s = spot::find::<O>(tx, &a.conversation)?.ok_or_else(|| Fault::not_found("such conversation"))?;
             let mut c = line(tx, &s.id)?.unwrap_or_else(|| messages::begin(&s));
-            let n = rules::chat::next(c.last).ok_or_else(|| Fault::conflict("This conversation is full."))?;
+            let n = rules::chat::next(c.last)
+                .ok_or_else(|| Fault::conflict("This conversation is full. Begin a new one."))?;
             let m = Message {
                 workflow: false,
                 hidden: None,

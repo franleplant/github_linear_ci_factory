@@ -4,7 +4,7 @@ import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { Movement, Ops } from "../../api/ops.gen";
 import { dayAt, plural, rich, t } from "../../text";
-import { By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Rows, Said, Section, SelectField, Share, SteerButton, Steered, Tabs, TextField, Timeline, Who } from "../../ui";
+import { By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Rows, Said, Section, SelectField, Share, SteerButton, Steered, Tabs, TextField, Timeline, Who, usePrefs } from "../../ui";
 import { dayName } from "../tickets/state";
 import { Customers, NewCustomer, OneCustomer } from "./Customers";
 import { Cycles, OneCycle, SetUpCycles } from "./Cycles";
@@ -19,23 +19,25 @@ import "./plans.css";
 type Lane = Ops["initiatives.roadmap"]["output"][number];
 type Short = Lane["projects"][number];
 
-function Frame(p: { at: string; wide?: boolean; actions: ReactNode; children: ReactNode }) {
+function Frame(p: { at: string; wide?: boolean; actions: ReactNode; more?: ReactNode; children: ReactNode }) {
   return (
     <Page
       title={t("Plans")}
       wide={p.wide ?? false}
       actions={p.actions}
+      more={p.more}
       tabs={
         <Tabs
           label={t("Which plans")}
           at={p.at}
           tabs={[
-            { to: "/plans", name: t("Roadmap") },
+            { to: "/plans", name: t("Goals") },
             { to: "/plans/projects", name: t("Projects") },
-            { to: "/plans/cycles", name: t("Cycles") },
-            { to: "/plans/insights", name: t("Insights") },
-            { to: "/plans/customers", name: t("Customers") },
-            { to: "/plans/dashboards", name: t("Dashboards") },
+            { to: "/plans/cycles", name: t("Cycles"), rare: true },
+            { to: "/plans/dates", name: t("Roadmap"), rare: true },
+            { to: "/plans/insights", name: t("Insights"), rare: true },
+            { to: "/plans/customers", name: t("Customers"), rare: true },
+            { to: "/plans/dashboards", name: t("Dashboards"), rare: true },
           ]}
         />
       }
@@ -83,8 +85,9 @@ function Workers(p: { now: Movement }) {
 }
 
 function ProjectRows(p: { label: string; projects: Short[] }) {
+  const { full } = usePrefs();
   return (
-    <Rows label={p.label} className="project-rows">
+    <Rows label={p.label} className={full ? "project-rows" : "project-rows few"}>
       {p.projects.map((s) => (
         <li key={s.project.id} className="row">
           <span className="project-title">
@@ -95,12 +98,12 @@ function ProjectRows(p: { label: string; projects: Short[] }) {
             </Link>
             <Doubted now={s.now} />
             <Late late={s.likely_late} />
-            {(s.project.wanted ?? 0) > 0 && <span className="meta">{plural(s.project.wanted ?? 0, { one: "1 customer wants it", other: "{n} customers want it" })}</span>}
+            {full && (s.project.wanted ?? 0) > 0 && <span className="meta">{plural(s.project.wanted ?? 0, { one: "1 customer wants it", other: "{n} customers want it" })}</span>}
           </span>
           <Standing now={s.now} over={isOver(s.project)} />
-          <span className="meta project-workers">{s.now.workers.length > 0 && <Workers now={s.now} />}</span>
+          {full && <span className="meta project-workers">{s.now.workers.length > 0 && <Workers now={s.now} />}</span>}
           <Share percent={s.percent} label={t("{n} percent of {tickets}", { n: s.percent, tickets: plural(s.tickets, { one: "1 ticket", other: "{n} tickets" }) })} />
-          <span className="meta project-date">{s.forecast ? likely(s.forecast) : s.project.target ? t("Target {day}", { day: dayName(s.project.target) }) : t("No date")}</span>
+          {full && <span className="meta project-date">{s.forecast ? likely(s.forecast) : s.project.target ? t("Target {day}", { day: dayName(s.project.target) }) : t("No date")}</span>}
         </li>
       ))}
     </Rows>
@@ -113,14 +116,17 @@ const noProjects = (
   </Notice>
 );
 
-function Roadmap() {
+/** The goals, each with the projects that serve it. How they lie in time is one click further. */
+function Roadmap(p: { dates?: boolean }) {
   const read = useRead("initiatives.roadmap", {});
+  const { full } = usePrefs();
+  const onDates = full || Boolean(p.dates);
   return (
     <Loaded read={read}>
       {(lanes) => {
         const all = lanes.flatMap((l) => l.projects);
         const name = new Map(all.map((s) => [s.project.id, s.project.name]));
-        const dated = (s: Short): boolean => Boolean(s.project.start || s.project.target || s.forecast);
+        const dated = (s: Short): boolean => onDates && Boolean(s.project.start || s.project.target || s.forecast);
         if (all.length === 0 && lanes.length === 0) return noProjects;
         return (
           <>
@@ -160,9 +166,9 @@ function Roadmap() {
               .map((l) => (
                 <section key={l.initiative?.id ?? ""} className="grouped">
                   <header>
-                    <h2>{l.initiative ? <LaneName lane={l} /> : t("Without dates")}</h2>
+                    <h2>{l.initiative || !onDates ? <LaneName lane={l} /> : t("Without dates")}</h2>
                   </header>
-                  <ProjectRows label={t("Projects without dates")} projects={l.projects.filter((s) => !dated(s))} />
+                  <ProjectRows label={onDates ? t("Projects without dates") : t("Projects")} projects={l.projects.filter((s) => !dated(s))} />
                 </section>
               ))}
             {lanes
@@ -234,7 +240,7 @@ function OneInitiative() {
             crumbs={[{ name: t("Plans"), to: "/plans" }]}
             status={<Standing now={lane.now} over={x.over} />}
             facts={x.target ? <span>{t("Target {day}", { day: dayName(x.target) })}</span> : undefined}
-            actions={
+            more={
               <>
                 <SteerButton of={`initiative:${id}`} />
                 <FormButton
@@ -341,19 +347,13 @@ function InsightsPage() {
 }
 
 export function Plans() {
-  const create = (
-    <>
-      <NewInitiative />
-      <NewProject primary />
-    </>
-  );
   return (
     <Routes>
       <Route path="p/:id" element={<OneProject />} />
       <Route path="d/:id" element={<OneDirection />} />
       <Route path="i/:id" element={<OneInitiative />} />
       <Route path="c/:id" element={<OneCycle />} />
-      <Route path="projects" element={<Frame at="/plans/projects" actions={create}><Projects /></Frame>} />
+      <Route path="projects" element={<Frame at="/plans/projects" actions={<NewProject primary />} more={<NewInitiative />}><Projects /></Frame>} />
       <Route path="cycles/:team?" element={<CyclesPage />} />
       <Route path="dashboards" element={<Frame at="/plans/dashboards" actions={<NewDashboard />}><Dashboards /></Frame>} />
       <Route path="dashboards/:id" element={<OneDashboard />} />
@@ -361,7 +361,8 @@ export function Plans() {
       <Route path="customers" element={<Frame at="/plans/customers" actions={<NewCustomer />}><Customers /></Frame>} />
       <Route path="customers/:id" element={<OneCustomer />} />
       <Route path="insights/:team?/:of?" element={<InsightsPage />} />
-      <Route path="*" element={<Frame at="/plans" wide actions={create}><Roadmap /></Frame>} />
+      <Route path="dates" element={<Frame at="/plans/dates" wide actions={<NewProject primary />} more={<NewInitiative />}><Roadmap dates /></Frame>} />
+      <Route path="*" element={<Frame at="/plans" wide actions={<NewProject primary />} more={<NewInitiative />}><Roadmap /></Frame>} />
     </Routes>
   );
 }

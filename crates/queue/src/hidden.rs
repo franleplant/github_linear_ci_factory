@@ -125,8 +125,10 @@ pub(crate) fn land(tx: &mut Tx, copy: &Repo, t: &Test, to: &Move, merge: &Merge)
         let Some(mut line) = tx.get::<Line>(&(of.id.clone(), t.branch.clone()))? else { return Ok(()) };
         line.waiting.retain(|w| *w != e.id);
         tx.put(&line)?;
+        let checks = t.checks.iter().map(|c| c.name.clone()).collect();
         let (repo, branch, entry) = (e.repo.clone(), e.branch.clone(), e.id.clone());
-        tx.emit(&of.scope(), &e.subject(), &Merged { repo, branch, entry, pulls: vec![], commit: t.commit })?;
+        let ev = Merged { repo, branch, entry, pulls: vec![], commit: t.commit, checks };
+        tx.emit(&of.scope(), &e.subject(), &ev)?;
         look_soon(tx, &of.id, &t.branch)
     })
 }

@@ -97,14 +97,14 @@ impl Command for AddToken {
     fn run(tx: &mut Tx, i: AddTokenIn) -> Result<TokenInfo, Fault> {
         let name = named(&i.name)?;
         if !is_hash(&i.hash) {
-            return Err(Fault::invalid("The hash is not a SHA-256 in lower-case hexadecimal."));
+            return Err(Fault::invalid("Give the hash as a SHA-256 in lower-case hexadecimal."));
         }
         if tx.is_taken::<Token>(&i.hash)? {
-            return Err(Fault::conflict("This token already exists."));
+            return Err(Fault::conflict("This token already exists. Create one with another secret."));
         }
         let me = tx.actor().clone();
         if me.asked_by.is_some() || me.audience.is_some() || me.run.is_some() {
-            return Err(forbidden("A run cannot create access tokens that outlive it."));
+            return Err(forbidden("A run cannot create access tokens that outlive it. Ask a person to create one."));
         }
         tx.require(&Scope::member(&me.member), Level::Write)?;
         let member = i.member.unwrap_or_else(|| me.member.clone());
@@ -112,7 +112,7 @@ impl Command for AddToken {
             return Err(forbidden("You can create tokens for yourself and for agents you answer for."));
         }
         if i.expires.is_some_and(|e| e <= tx.now()) {
-            return Err(Fault::invalid("This token would already have expired."));
+            return Err(Fault::invalid("This token would already have expired. Give a later date."));
         }
         let mut caps = me.caps;
         caps.extend(i.caps);

@@ -123,7 +123,7 @@ agent = { agent = "Error watcher", task = "Look at Sentry issue {{ event.data.bo
     expect((await owner.use("runs_list", { place: "team:store" })).items).toHaveLength(1);
 
     await open(page, `agents/a/${agent.agent.id}`);
-    const memory = page.locator("section").filter({ has: page.getByRole("heading", { name: "Memory" }) });
+    const memory = page.locator("details.folded").filter({ has: page.getByRole("heading", { name: "Memory" }) });
     await expect(memory.getByText("before it checks that there is one")).toBeVisible();
     await memory.scrollIntoViewIfNeeded();
     await say(page, "It wrote down what it learned. Because that came from outside, a person decides whether to rely on it.");

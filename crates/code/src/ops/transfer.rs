@@ -45,7 +45,7 @@ impl Command for OfferTransfer {
         }
         meant(&r, &i.confirm)?;
         if i.hash.len() != 64 || !i.hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
-            return Err(Fault::invalid("The hash is not a SHA-256 in lower-case hexadecimal."));
+            return Err(Fault::invalid("Give the hash as a SHA-256 in lower-case hexadecimal."));
         }
         let (by, at) = (tx.actor().author(), tx.now());
         // An earlier code stops working.

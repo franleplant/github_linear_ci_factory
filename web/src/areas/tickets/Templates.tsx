@@ -118,11 +118,6 @@ export function OneTemplate() {
             actions={
               !editing && (
                 <>
-                  <button type="button" className="button" onClick={() => setEditing(true)}>
-                    <Pencil aria-hidden="true" />
-                    {t("Edit")}
-                  </button>
-                  <Act op="templates.remove" input={{ template: x.id }} onDone={() => void go(back)} />
                   {x.parameters.length ? (
                     <FormButton
                       op="templates.use"
@@ -142,6 +137,17 @@ export function OneTemplate() {
                   ) : (
                     <Act op="templates.use" input={{ template: x.id }} primary icon={CopyPlus} onDone={setMade} />
                   )}
+                </>
+              )
+            }
+            more={
+              !editing && (
+                <>
+                  <button type="button" className="button" onClick={() => setEditing(true)}>
+                    <Pencil aria-hidden="true" />
+                    {t("Edit")}
+                  </button>
+                  <Act op="templates.remove" input={{ template: x.id }} onDone={() => void go(back)} />
                 </>
               )
             }

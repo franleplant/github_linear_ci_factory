@@ -206,8 +206,8 @@
 .rule-says { list-style: none; padding: 0; display: grid; gap: var(--s1); margin-block: var(--s2); }
 
 /* Who works on what: names, work and how it stands line up under every goal. */
-.who-works { display: grid; gap: var(--s4); }
-.who-works h3 { font-size: var(--body); font-weight: 500; }
+.who-works { --between: var(--s4); display: grid; gap: var(--s4); }
+.who-works :is(h2, h3) { font-size: var(--body); font-weight: 500; }
 .who-works section > h3 { margin-block-end: var(--s1); }
 .who-works-goal { border-block-end: 1px solid var(--line); }
 .who-works-goal > summary { display: flex; align-items: center; gap: var(--s3); min-block-size: 36px; }
@@ -355,6 +355,7 @@
 .roster-group h2 { font-size: var(--body); font-weight: 600; margin-block: var(--s4) var(--s1); }
 .roster-waits { list-style: none; padding: 0; display: grid; gap: var(--s1); }
 .roster > .row { display: grid; grid-template-columns: 20px minmax(0, 1.3fr) minmax(0, 1.2fr) 130px 130px 76px 76px; column-gap: var(--s3); align-items: center; }
+@media (min-width: 1001px) { .roster.few > .row { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1.2fr) 150px 48px; } }
 .roster-name, .roster-doing { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); min-inline-size: 0; }
 .roster-name > .row-main { flex: 0 1 auto; }
 .roster-purpose { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 100%; }

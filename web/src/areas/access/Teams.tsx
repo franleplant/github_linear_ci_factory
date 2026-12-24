@@ -104,7 +104,7 @@ export function OneTeam() {
               )}
             </>
           }
-          actions={
+          more={
             <>
               <SteerButton of={place.scope} />
               {can_manage && (

@@ -277,7 +277,7 @@ fn not_yours() -> Fault {
 fn steer(tx: &mut Tx, i: &WhichWork) -> Result<(Run, Session), Fault> {
     let (run, step, session) = seen(tx, i)?;
     let working = session.filter(|s| s.phase != Phase::Ended && !step.state.is_over());
-    let s = working.ok_or_else(|| Fault::conflict("This agent is not working now."))?;
+    let s = working.ok_or_else(|| Fault::conflict("This agent is not working now. Give it a new task instead."))?;
     if !may_steer(tx, &run, &s)? {
         return Err(not_yours());
     }

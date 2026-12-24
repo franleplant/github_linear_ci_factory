@@ -162,7 +162,10 @@ impl Command for Say {
             }
             let there = text_at(tx, &p, on, base)?.map(|t| t.lines().count()).unwrap_or_default();
             if on.to as usize > there {
-                return Err(Fault::invalid(format!("{} has {there} lines in that version.", on.path)));
+                return Err(Fault::invalid(format!(
+                    "{} has {there} lines in that version. Name lines among those.",
+                    on.path
+                )));
             }
         }
         if i.suggestion.is_some() && i.on.as_ref().is_none_or(|o| o.side == Side::Before) {
@@ -388,10 +391,10 @@ impl Command for Apply {
         for id in i.threads.iter().collect::<BTreeSet<_>>() {
             let t = thread(tx, p.id, id)?;
             let (Some(s), Some(on)) = (&t.suggestion, &t.on) else {
-                return Err(Fault::invalid("One of these comments suggests nothing."));
+                return Err(Fault::invalid("One of these comments suggests nothing. Leave it out."));
             };
             if t.applied.is_some() {
-                return Err(Fault::conflict("One of these suggestions was applied already."));
+                return Err(Fault::conflict("One of these suggestions was applied already. Leave it out."));
             }
             if !tx.actor().in_person && !tx.is_trusted(&p.scope(), &t.origin)? {
                 return Err(Fault::conflict(
@@ -400,7 +403,7 @@ impl Command for Apply {
             }
             let Some(at) = now(tx, &p, &t)? else {
                 return Err(Fault::conflict(format!(
-                    "The lines in {} changed since, so the suggestion does not fit any more.",
+                    "The lines in {} changed since, so the suggestion does not fit any more. Make the change by hand, or ask for a new suggestion.",
                     on.path
                 )));
             };

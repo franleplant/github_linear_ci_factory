@@ -24,7 +24,7 @@ pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
                 now,
                 move |tx| match Doing::load(tx, &before.run)?.live(&before) {
                     Some(_) => Ok(()),
-                    None => Err(Fault::conflict("The run was stopped or paused.")),
+                    None => Err(Fault::conflict("The run was stopped or paused, so nothing was done.")),
                 },
                 move |tx, output| finish_step(tx, &after, true, output.clone(), "").map(|_| ()),
             );

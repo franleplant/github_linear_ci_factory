@@ -154,7 +154,10 @@ impl Command for Choose {
     fn run(tx: &mut Tx, i: ChooseIn) -> Result<UsesOut, Fault> {
         tx.require(&Scope::org(), Level::Manage)?;
         if tx.actor().run.is_some() {
-            return Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot change what may use a model."));
+            return Err(Fault::refuse(
+                RefusalCode::Forbidden,
+                "A run cannot change what may use a model. Ask a person to do it.",
+            ));
         }
         let mut on = chosen(tx)?;
         if i.on {

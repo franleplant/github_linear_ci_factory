@@ -306,7 +306,7 @@ impl Command for AddMember {
             if tx.in_untrusted_run() {
                 return Err(Fault::refuse(
                     op::RefusalCode::Forbidden,
-                    "This run has read something from outside that nobody accepted, so it cannot add an agent.",
+                    "This run has read something from outside that nobody accepted, so it cannot add an agent. Ask a person to accept it, or to add the agent.",
                 ));
             }
             is_new_name(tx, &m.name)?;

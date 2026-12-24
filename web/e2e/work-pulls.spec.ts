@@ -178,6 +178,7 @@ test("an agent proposes a change, a person judges it, and it merges by itself", 
   await shot(page, "since");
 
   await say(page, "It may merge as soon as nothing is missing.");
+  await page.getByRole("button", { name: "Details" }).click();
   await page.getByRole("button", { name: "Merge when ready" }).click();
   await expect(page.getByText("Merges when ready").first()).toBeVisible();
   await say(page, "Ana's approval was the last thing, so it merges by itself.");
@@ -419,7 +420,9 @@ test("critical code comes first with its reason, and its owners are asked", { ta
   const priyas = page.getByRole("listitem").filter({ hasText: "Priya Nair" });
   await expect(priyas.getByText("owns some of these files")).toBeVisible();
   await tab(page, "Code").click();
-  await expect(page.locator(".changes").getByRole("heading", { name: "Critical code", level: 2 })).toBeVisible();
+  // Once in the list of files, and once above the lines themselves.
+  await expect(page.getByRole("navigation", { name: "Changed files" }).getByRole("heading", { name: "Critical code" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Critical code", level: 2 }).last()).toBeVisible();
   await say(page, "The critical lines come first, before a much larger file, with the reason why they are critical.");
   await expect(page.locator("details.change").first()).toHaveAttribute("id", "file-src/cart.ts");
   await expect(file(page, "src/cart.ts").getByText("total is critical: It decides what people pay.")).toBeVisible();
@@ -453,7 +456,7 @@ test("the evidence a reviewer had seen is kept, and what counts since is told ap
   await page.getByRole("dialog").getByRole("button", { name: "Request changes" }).click();
   await expect(page.getByRole("heading", { name: "From people" })).toHaveCount(1);
   // The order of EV-1, now that someone wrote something.
-  const parts = page.locator(".evidence > section > header, .evidence > section > h2");
+  const parts = page.locator(".evidence > section > header, .evidence > section > h2, .evidence > details > summary");
   await expect(parts).toHaveText([/became weaker/, /^Intent/, /^Claims/, /^Before and after/, /^Critical code/, /^Impact/, /^From people/, /^Everything else/]);
   const review = page.getByRole("article", { name: "Review" }).first();
   await expect(review.getByText(/items of evidence counted then/)).toBeVisible();

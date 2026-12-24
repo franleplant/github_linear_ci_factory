@@ -252,7 +252,7 @@ pub(crate) fn begin(s: &Spot) -> Conversation {
 /// Adds a message at the end of a conversation.
 fn append(tx: &mut Tx, s: &Spot, who: &Actor, new: Message) -> Result<Message, Fault> {
     let mut c = line(tx, &s.id)?.unwrap_or_else(|| begin(s));
-    let n = chat::next(c.last).ok_or_else(|| Fault::conflict("This conversation is full."))?;
+    let n = chat::next(c.last).ok_or_else(|| Fault::conflict("This conversation is full. Begin a new one."))?;
     let m = Message { n, conversation: s.id.clone(), ..new };
     c.last = n;
     c.count += 1;

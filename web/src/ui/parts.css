@@ -85,6 +85,30 @@ input[type="range"]::-moz-range-thumb { inline-size: 12px; block-size: 12px; bor
 .more-of { gap: 0; margin-inline-start: calc(-1 * var(--s2)); }
 .more-of .button { min-block-size: 28px; padding-inline: var(--s2); border-color: transparent; background: none; font-weight: 400; }
 .more-of .button:hover { background: var(--hover); }
+.more-of > .follow, .more-of > .inline-choice, .more-of .follow .inline-choice { margin-inline-start: 0; }
+.more-of .inline-choice { min-block-size: 28px; gap: 6px; padding-inline: var(--s2); }
+/* What can be done on a page now and then, behind one button. */
+.page-rest { position: relative; }
+.page-rest-list:not([hidden]) { position: absolute; z-index: 10; inset-block-start: calc(100% + 4px); inset-inline-end: 0; display: grid; justify-items: stretch; min-inline-size: 200px; padding: var(--s1); border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: var(--lift); }
+.page-rest-list :is(.button, .inline-choice) { inline-size: 100%; min-block-size: var(--control); justify-content: flex-start; margin: 0; padding-inline: var(--s2); border-color: transparent; background: none; color: var(--text); font-weight: 400; white-space: nowrap; }
+.page-rest-list :is(.button, .inline-choice):hover { background: var(--hover); }
+.details-button { color: var(--muted); }
+.details-button[aria-expanded="true"] { background: var(--chosen); color: var(--text); }
+/* What is closed says so when something in it is wrong, as nobody would look otherwise. */
+.warns { display: none; color: var(--bad); }
+.object:has(aside[hidden] :is([data-tone="bad"], [role="alert"])) .details-button > .warns, .folded:not([open]):has(> section :is([data-tone="bad"], [role="alert"])) > summary > .warns { display: inline-flex; }
+/* A part of a page of which only the name shows, until someone wants to know. */
+.noted { margin-inline: var(--s3) auto; }
+/* Several in a row are one list. `--between` is the gap of what they are in. */
+.folded { inline-size: 100%; border-block-start: 1px solid var(--line); }
+.folded + .folded { margin-block-start: calc(-1 * var(--between, var(--s6))); }
+.folded > summary { display: flex; align-items: center; gap: var(--s3); min-block-size: 44px; cursor: pointer; list-style: none; }
+.folded > summary::-webkit-details-marker { display: none; }
+.folded > summary::before { content: ""; flex: none; inline-size: 0; block-size: 0; margin-inline-end: calc(-1 * var(--s1)); border-block: 4px solid transparent; border-inline-start: 5px solid var(--muted); }
+.folded[open] > summary::before { transform: rotate(90deg); }
+.folded > summary:hover { background: var(--hover); }
+.folded > summary > h2 { font-weight: 500; }
+.folded > section { padding-block: var(--s2) var(--s5); }
 /* What an object waits on, before anything else about it. */
 .asked-about { list-style: none; padding: 0; display: grid; gap: var(--s2); }
 .asked-about li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding: var(--s3) var(--s4); border: 1px solid var(--rim); border-radius: var(--radius); }
@@ -204,9 +228,6 @@ a.row-main:focus-visible { outline: none; }
 .crumbs a:hover { color: var(--text); text-decoration: underline; }
 .crumbs .lucide { inline-size: 12px; block-size: 12px; }
 .facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); margin-block-start: var(--s1); font-size: var(--small); color: var(--muted); }
-.subject { display: inline-flex; align-items: center; gap: 4px; min-block-size: 24px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; text-align: start; overflow-wrap: anywhere; }
-.subject .lucide { inline-size: 12px; block-size: 12px; opacity: 0; }
-.subject:hover .lucide, .subject:focus-visible .lucide { opacity: 1; }
 
 /* What an object says on the left, and what is known about it beside that. */
 .object .columns { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: var(--s6); }
@@ -214,8 +235,7 @@ a.row-main:focus-visible { outline: none; }
 .object .columns { min-block-size: 70dvh; margin-block-start: calc(-1 * var(--s4)); }
 .object .columns > * { padding-block-start: var(--s5); }
 .object .columns > aside { display: grid; gap: var(--s5); align-content: start; padding-inline-start: var(--s5); border-inline-start: 1px solid var(--line); }
-.object aside:empty { display: none; }
-.object .columns:has(aside:empty) { grid-template-columns: minmax(0, 1fr); }
+.object .columns > aside[hidden] { display: none; }
 /* Its title, state and tabs stay in view. What is above the title scrolls away. */
 .object[data-sticky="true"] > header { position: sticky; z-index: 5; inset-block-start: -32px; background: var(--bg); }
 .object > header > .tabs { flex-basis: 100%; margin-inline: -10px; margin-block-end: calc(-1 * var(--s2)); }
@@ -223,8 +243,11 @@ a.row-main:focus-visible { outline: none; }
 .object[data-sticky="true"] > header > .actions { margin-block-start: 26px; }
 html:has(.object[data-sticky="true"]) { scroll-padding-block: 165px 40px; }
 .slim { display: none; }
+.object:not([data-gone="true"]) > header .once-gone { visibility: hidden; }
 .object[data-wide="true"] { max-inline-size: none; }
 .object .columns[data-alone="true"] { grid-template-columns: minmax(0, 1fr); }
+.object:not([data-wide="true"]) .columns[data-alone="true"] > .main { max-inline-size: 880px; }
+.object[data-wide="true"] .columns > aside { grid-row: 1; padding-inline-start: 0; border-inline-start: 0; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); align-items: start; }
 .page section { display: grid; gap: var(--s2); min-inline-size: 0; }
 :where(.page section > *) { min-inline-size: 0; }
 .page section > header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); min-block-size: var(--control); }
@@ -327,6 +350,7 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
 
 @media (max-width: 720px), (max-height: 500px) {
   .object[data-sticky="true"] > header { position: static; }
+  .object > header .once-gone { display: none; }
   /* The header would cover too much. Its title, state and what is missing stay, and take no room of their own. */
   .slim { display: block; position: sticky; z-index: 5; inset-block-start: 0; block-size: 0; margin-block-end: calc(-1 * var(--s4)); margin-inline: calc(-1 * var(--s4)); }
   .slim > div { padding: var(--s2) var(--s4); border-block-end: 1px solid var(--line); background: var(--bg); }
@@ -339,6 +363,8 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
   .object .columns { min-block-size: 0; }
   .object .columns > aside { padding-block-start: 0; padding-inline-start: 0; border-inline-start: 0; }
   .object .columns { grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+  /* Below everything, nobody would see that they opened. */
+  .object .columns > aside { order: -1; padding-block-end: var(--s5); border-block-end: 1px solid var(--line); }
   .facts .status { white-space: normal; }
   .object[data-sticky="true"] > header > .actions { margin-block-start: 0; }
   /* On one line, a long name would push the rest off the screen. */
@@ -360,8 +386,9 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
 .link:hover { text-decoration-color: currentColor; }
 
 /* Small layouts that several areas use. */
-.service-parts { list-style: none; padding: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s2) var(--s6); }
+.service-parts { list-style: none; padding: 0; display: grid; grid-template-columns: fit-content(60%) minmax(0, 1fr); gap: var(--s2) var(--s6); }
 .service-parts > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
+.service-parts .status { white-space: normal; }
 .side-by-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--s4); }
 .inline-choice { display: inline-flex; align-items: center; column-gap: 6px; min-block-size: 24px; max-inline-size: 100%; padding-inline: 6px; padding-block: 0; margin-inline-start: -7px; border: 1px solid transparent; border-radius: var(--radius); background: none; cursor: pointer; text-align: start; }
 .inline-choice:hover, .inline-choice[aria-expanded="true"] { border-color: var(--edge); background: var(--surface); }
@@ -388,6 +415,13 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
 .priority { grid-column: priority; inline-size: 14px; block-size: 14px; color: var(--muted); }
 .priority[data-urgent="true"] { color: var(--bad); }
 .ticket-rows .mono { grid-column: id; inline-size: auto; }
+/* A list that says only which tickets there are, and whose they are. */
+@media (min-width: 721px) {
+  .ticket-rows.few > .row, .ticket-rows.few > .row:not(:has(> .choose)), .ticket-rows.few > .row:has(> .priority) { grid-template-columns: [choose priority] 14px [id] 46px [title] minmax(0, 1fr) [state] 124px [who] clamp(116px, 14vw, 180px); }
+  .ticket-rows.few.plain-state > .row, .ticket-rows.few.plain-state > .row:not(:has(> .choose)), .ticket-rows.few.plain-state > .row:has(> .priority) { grid-template-columns: [choose priority] 14px [id] 46px [title] minmax(0, 1fr) [state who] clamp(116px, 14vw, 180px); }
+  .pull-rows.few > .row { grid-template-columns: 40px minmax(0, 1fr) minmax(190px, 300px) 180px; }
+  .pull-rows.few > .row:has(> .pull-repo) { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 112px) minmax(190px, 300px) 180px; }
+}
 .ticket-title { grid-column: title; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); min-inline-size: 0; }
 .ticket-title > .row-main { flex: 0 1 auto; min-inline-size: 0; }
 .ticket-state { grid-column: state; min-inline-size: 0; display: flex; }
@@ -535,7 +569,8 @@ li.trace-short { display: flex; flex-wrap: wrap; justify-content: space-between;
 li.trace-short > .status { color: var(--muted); }
 .trace [aria-current] .trace-title { font-weight: 500; }
 .wish-words { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; max-block-size: 8lh; overflow: auto; }
-.wish-trouble { display: grid; justify-items: start; gap: var(--s2); margin-block-end: var(--s4); }
+.wish-trouble { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s2); margin-block-end: var(--s4); }
+.wish-trouble > .status { white-space: normal; }
 .wish-serves { list-style: none; padding: 0; margin-block-start: var(--s4); display: grid; gap: var(--s1); }
 .trace-how { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); color: var(--muted); }
 

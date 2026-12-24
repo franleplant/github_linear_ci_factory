@@ -1,4 +1,4 @@
-use crate::work::{self, Found};
+use crate::work::{self, Found, Reached, Which};
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 /// Never what someone wrote, so that it can be in the audit log.
 #[derive(Serialize, JsonSchema)]
 pub struct NotAllowed {
+    pub model: String,
     pub subject: String,
     /// The name of the step in the model.
     pub step: String,
@@ -15,12 +16,21 @@ pub struct NotAllowed {
 impl EventType for NotAllowed {
     const KIND: &'static str = "conformance.not_allowed";
     const ABOUT: &'static str =
-        "Plumbline did something that its own model of tickets does not allow. That is a mistake in Plumbline.";
+        "Plumbline did something that one of its own models does not allow. That is a mistake in Plumbline.";
     const AUDITED: bool = true;
 }
 
 /// Said on the page, so that an empty list is never read as nothing being wrong.
-const COVERS: &str = "This covers what the log says about who holds a ticket, what it waits for, and when it is finished, one step after another. It does not cover times: whether a hold ran out too early or too late. It does not cover pull requests, runs, decisions and dates that a ticket waits for, or anything other than tickets. What the log does not say is not seen.";
+fn covers(which: Which) -> &'static str {
+    match which {
+        Which::Tickets => {
+            "This covers what the log says about who holds a ticket, what it waits for, and when it is finished, one step after another. It does not cover times: whether a hold ran out too early or too late. It does not cover pull requests, runs, decisions and dates that a ticket waits for. What the log does not say is not seen."
+        }
+        Which::MergeQueue => {
+            "This covers that a queue only merges what passed every check that is required at that moment, as exactly the commit that was tested on top of the branch as it is, each pull request once and with the commits it was queued with, and that nothing leaves for a failure while something ahead of it is to blame. It does not cover approvals and other policy, priorities, private fixes, merges past the queue, or whether the checks themselves were right. What the log does not say is not seen."
+        }
+    }
+}
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "ConformanceIn")]
@@ -43,51 +53,52 @@ pub struct Shown {
     /// Which text of the model said so.
     pub version: String,
 }
+/// How far the log agrees with one model.
 #[derive(Serialize, Deserialize, JsonSchema)]
-#[schemars(rename = "Conformance")]
-pub struct GetOut {
-    /// The model's name, and which text of it is in use.
+#[schemars(rename = "ConformanceModel")]
+pub struct Agrees {
+    /// Its name, and which text of it is in use.
     pub model: String,
     pub version: String,
-    /// Up to which position the log was read, and how long it is.
+    /// Up to which position the log was read.
     pub reached: u64,
-    pub length: u64,
     /// How many steps the model allows, and how many it does not.
     pub allowed: u64,
     pub not_allowed: u64,
     /// Steps that could not be judged, because an older release did not write down enough.
     pub unknown: u64,
-    /// Steps that could not be judged, because too many tickets hang together.
+    /// Steps that could not be judged, because too much hangs together.
     pub too_large: u64,
-    /// Those that are not allowed, the first ones first.
+    pub covers: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "Conformance")]
+pub struct GetOut {
+    pub models: Vec<Agrees>,
+    /// How long the log is.
+    pub length: u64,
+    /// Steps that are not allowed, the first ones first.
     pub items: Vec<Shown>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
-    pub covers: String,
 }
 
-operation!(Get: GetIn => GetOut, "conformance.get", "Check against the models", "Says whether everything that happened to tickets here is allowed by the model that Plumbline was checked with, and lists what is not. For administrators.");
+operation!(Get: GetIn => GetOut, "conformance.get", "Check against the models", "Says whether everything that happened to tickets and in merge queues here is allowed by the models that Plumbline was checked with, and lists what is not. For administrators.");
 impl Query for Get {
     fn run(v: &View, i: GetIn) -> Result<GetOut, Fault> {
         v.require(&Scope::org(), Level::Manage)?;
-        let r = work::reached(v)?;
+        let mut models = Vec::new();
+        for which in Which::ALL {
+            let Reached { model, seq, allowed, not_allowed, unknown, too_large } = work::reached(v, which)?;
+            let (version, covers) = (which.version(), covers(which).into());
+            models.push(Agrees { model, version, reached: seq, allowed, not_allowed, unknown, too_large, covers });
+        }
         let page = v.list::<Found>(&(), i.after.as_deref(), 100)?;
         let show = |f: Found| {
             let Found { subject, step, seq, at, model, version, .. } = f;
             Shown { subject, step, seq, at, model, version }
         };
-        Ok(GetOut {
-            model: r.model,
-            version: work::version(),
-            reached: r.seq,
-            length: v.position()?,
-            allowed: r.allowed,
-            not_allowed: r.not_allowed,
-            unknown: r.unknown,
-            too_large: r.too_large,
-            items: page.items.into_iter().map(show).collect(),
-            next: page.next,
-            covers: COVERS.into(),
-        })
+        let items = page.items.into_iter().map(show).collect();
+        Ok(GetOut { models, length: v.position()?, items, next: page.next })
     }
 }

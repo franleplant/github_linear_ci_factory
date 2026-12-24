@@ -40,6 +40,8 @@ pub struct Tally {
     /// Refused to queue once more without a change.
     pub worn_out: usize,
     pub by_itself: usize,
+    /// Steps in the log that the TLA+ model allows.
+    pub judged: usize,
 }
 impl Tally {
     pub fn add(&mut self, o: Tally) {
@@ -58,6 +60,7 @@ impl Tally {
         self.overtaken += o.overtaken;
         self.worn_out += o.worn_out;
         self.by_itself += o.by_itself;
+        self.judged += o.judged;
     }
 }
 
@@ -298,6 +301,9 @@ pub fn run(seed: u64, steps: usize) -> Tally {
         s.observe(step);
     }
     s.drain(steps);
+    let [_, judged] = world::conforms(&s.servers[0], REALM, s.now);
+    assert_eq!((judged.unknown, judged.too_large), (0, 0), "seed {seed}");
+    s.t.judged = usize::try_from(judged.allowed).unwrap();
     s.t
 }
 

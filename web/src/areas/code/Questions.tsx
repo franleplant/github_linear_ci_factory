@@ -163,7 +163,7 @@ export function OneQuestion() {
           crumbs={[{ name: t("Code"), to: "/code" }, { name: q.repo_name, to: links.home(q.repo_name) }, { name: t("Questions"), to: links.questions(q.repo_name) }]}
           status={<QuestionMark state={q.state} kind={q.kind} />}
           facts={<span className="muted">{rich("{who}, {time}", { who: <bdi key="w">{q.asked_by.name}</bdi>, time: <Time key="t" at={q.at} /> })}</span>}
-          actions={
+          more={
             <>
               <ToTicket q={q} />
               {q.can_change && (
@@ -190,11 +190,11 @@ export function OneQuestion() {
                   ))}
                 </Section>
               )}
-              {signedIn && <Order on={`topic:${q.id}`} by={q.by.member} mine={q.is_yours} hidden={q.hidden} />}
               {signedIn && <ModerateAside on={`topic:${q.id}`} by={q.by.member} mine={q.is_yours} hidden={q.hidden} />}
             </>
           }
         >
+          {signedIn && <Order on={`topic:${q.id}`} by={q.by.member} mine={q.is_yours} hidden={q.hidden} />}
           {q.closed && (
             <Notice title={t("This is closed")}>
               <p dir="auto">{q.closed.reason}</p>

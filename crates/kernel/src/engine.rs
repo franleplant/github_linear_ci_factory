@@ -470,7 +470,7 @@ impl Engine {
             }
             None => Err(Fault::refuse(
                 RefusalCode::SignIn,
-                "This access token is not valid. It may have expired or been revoked.",
+                "This access token is not valid. It may have expired or been revoked. Create a new one.",
             )),
         }
     }
@@ -797,7 +797,11 @@ impl Engine {
         told: &Noted,
     ) -> Answer {
         let Request { actor, input, key, expect, preview, .. } = request;
-        let asked = sha256_hex(&serde_json::to_vec(&(op.name, in_order(&input)))?);
+        // Only compared with other requests that have this key.
+        let asked = match &key {
+            Some(_) => sha256_hex(&serde_json::to_vec(&(op.name, in_order(&input)))?),
+            None => String::new(),
+        };
         let done_key = key.map(|k| encode(&("done", &actor.member, k)));
         let done = done_key.as_ref().map(|k| state.get_raw(k)).transpose()?.flatten();
         let done: Option<Done> = done.map(|d| serde_json::from_slice(&d)).transpose()?;

@@ -557,7 +557,10 @@ impl Command for TakeOver {
         let mut w = workflow(tx, &i.workflow)?;
         tx.require(&w.place, Level::Manage)?;
         if tx.actor().run.is_some() {
-            return Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot take over a workflow."));
+            return Err(Fault::refuse(
+                RefusalCode::Forbidden,
+                "A run cannot take over a workflow. Ask a person to do it.",
+            ));
         }
         let d = version(tx, &w.id, w.version)?.definition;
         may_grant(tx, &w.place, &d)?;
@@ -1190,7 +1193,7 @@ impl Command for SetBudget {
         let place = budget_place(tx, &i.budget)?;
         tx.require(&place, Level::Manage)?;
         if tx.actor().run.is_some() {
-            return Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot change a budget."));
+            return Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot change a budget. Ask a person to do it."));
         }
         if !(0.0..=1e9).contains(&i.dollars) || i.days.is_some_and(|d| d == 0 || d > 366) {
             return Err(Fault::invalid("Give a positive amount, and a period from 1 to 366 days."));
@@ -1290,7 +1293,10 @@ impl Command for Lift {
     fn run(tx: &mut Tx, i: LiftIn) -> Result<Lifted, Fault> {
         tx.require(&i.place, Level::Manage)?;
         if tx.actor().run.is_some() {
-            return Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot lift an emergency stop."));
+            return Err(Fault::refuse(
+                RefusalCode::Forbidden,
+                "A run cannot lift an emergency stop. Ask a person to do it.",
+            ));
         }
         let s = tx.get::<Stop>(&i.place.0)?.ok_or_else(|| Fault::conflict("There is no emergency stop here."))?;
         tx.remove(&s)?;

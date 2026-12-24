@@ -6,6 +6,10 @@ export type Prefs = {
   language: string;
   /** Shortcuts of one letter can get in the way of speech input, so they can be turned off (WCAG 2.1.4). */
   letterKeys: boolean;
+  /** What a page keeps one click away is open from the start. */
+  full: boolean;
+  /** Whether the details of objects are open, as they were left. */
+  details: boolean;
   /** Changed code: both versions side by side, without lines where only spaces changed, by path. */
   split: boolean;
   ignoreSpace: boolean;
@@ -13,7 +17,7 @@ export type Prefs = {
   /** Parts of the list of conversations that are closed: identifiers of sections. */
   closed: string[];
 };
-const start: Prefs = { theme: "system", language: "en", letterKeys: true, split: false, ignoreSpace: false, byPath: false, closed: [] };
+const start: Prefs = { theme: "system", language: "en", letterKeys: true, full: false, details: false, split: false, ignoreSpace: false, byPath: false, closed: [] };
 
 function read(): Prefs {
   try {

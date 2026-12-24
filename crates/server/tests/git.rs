@@ -761,7 +761,7 @@ fn owners_and_critical_code_come_from_files_in_the_repository() {
     let o = s.ask("code.owners", json!({ "repo": "app" })).unwrap();
     assert_eq!((&o["file"], &o["unowned"]), (&json!(".forge/owners"), &json!(4)), "{o}");
     let said: Vec<_> = o["problems"].as_array().unwrap().iter().map(|p| p["text"].as_str().unwrap()).collect();
-    assert_eq!(said, ["Nobody here is called @nobody.", "Nothing here is covered by lib/."]);
+    assert_eq!(said, ["Nobody here is called @nobody. Name a member or a team.", "Nothing here is covered by lib/."]);
     let c = s.ask("code.critical", json!({ "repo": "app" })).unwrap();
     assert_eq!(c["marks"].as_array().unwrap().len(), 3);
     assert_eq!(c["problems"].as_array().unwrap().iter().map(|p| p["line"].as_u64().unwrap()).collect::<Vec<_>>(), [3]);

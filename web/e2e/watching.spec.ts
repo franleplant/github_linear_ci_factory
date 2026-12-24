@@ -205,6 +205,84 @@ test("what a person does shows at once, and the page asks only for what that cha
   await expect(mine).toHaveAttribute("aria-pressed", "true");
 });
 
+test("claiming, finishing and saving show before the server has answered, and are taken back with the reason if it refuses", async ({ page, request }) => {
+  const mark = randomBytes(3).toString("hex");
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Core", handle: "core" }).catch(() => undefined);
+  const { id } = await boss.use("tickets_create", { team: "core", title: `At once ${mark}` });
+  await signIn(page);
+  await open(page, `tickets/t/${id}`);
+  const header = page.locator("main header").first();
+  const title = page.locator("main h1").first();
+  const claim = page.getByRole("button", { name: /^Claim/ });
+  const finish = page.getByRole("button", { name: /^Finish/ });
+  const edit = page.getByRole("button", { name: "Edit", exact: true });
+
+  let reasons = 0;
+  // Holds back what the server says to one action until it has been seen that the page did not wait.
+  const held = async (op: string, refuse: boolean, act: () => Promise<void>, seen: () => Promise<void>) => {
+    let answer: () => void = () => undefined;
+    const wait = new Promise<void>((done) => (answer = done));
+    const why = `Not now, for reason ${++reasons}.`;
+    const answered = page.waitForResponse(`**/${op}`);
+    await page.route(`**/${op}`, async (route) => {
+      await wait;
+      await (refuse ? route.fulfill({ status: 403, json: { code: "forbidden", message: why } }) : route.continue());
+    });
+    await act();
+    await seen();
+    answer();
+    await answered;
+    if (refuse) await expect(page.getByText(why)).toBeVisible();
+    await page.unroute(`**/${op}`);
+  };
+  const claimed = () => expect(header).toContainText("In progress");
+
+  await held("tickets.claim", true, () => claim.click(), claimed);
+  await expect(header).not.toContainText("In progress");
+  await expect(claim).toBeVisible();
+  await held("tickets.claim", false, () => claim.click(), async () => {
+    await claimed();
+    // Only the answer says how to go on with it.
+    await expect(finish).toHaveCount(0);
+  });
+  await expect(finish).toBeVisible();
+
+  const rename = async (to: string) => {
+    await edit.click();
+    await page.getByRole("dialog").getByRole("textbox", { name: "Title" }).fill(to);
+    await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  };
+  const reads = (text: string) => async () => {
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(title).toHaveText(text);
+  };
+  await held("tickets.update", true, () => rename(`Refused ${mark}`), reads(`Refused ${mark}`));
+  // It is not the title, and what was typed is still there to be saved again.
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "Title" })).toHaveValue(`Refused ${mark}`);
+  await expect(page.locator("main h1").first()).toHaveText(`At once ${mark}`);
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await reads(`Refused ${mark}`)();
+
+  // Someone else changes the same field while it is saved: the person chooses.
+  await held("tickets.update", false, () => rename(`Mine ${mark}`), async () => {
+    await reads(`Mine ${mark}`)();
+    await boss.use("tickets_update", { ticket: id, title: `Theirs ${mark}` });
+  });
+  await expect(page.getByText("Someone else changed this too")).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "Title" })).toHaveValue(`Mine ${mark}`);
+  await page.getByRole("button", { name: /^Keep mine/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await reads(`Mine ${mark}`)();
+  await expect(async () => expect((await boss.use("tickets_get", { ticket: id }) as unknown as { ticket: { title: string } }).ticket.title).toBe(`Mine ${mark}`)).toPass();
+
+  const done = () => expect(header).toContainText("Done");
+  await held("tickets.finish", true, () => finish.click(), done);
+  await expect(finish).toBeVisible();
+  await held("tickets.finish", false, () => finish.click(), done);
+  await expect(page.getByRole("button", { name: /^Reopen/ })).toBeVisible();
+});
+
 test("an open page goes on in the newer release that took the place of its own", async ({ page }) => {
   await signIn(page);
   await goTo(page, "Tickets");

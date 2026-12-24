@@ -154,7 +154,9 @@ impl<O: Objects> Command for SaveDraft<O> {
         let my = me(tx)?;
         let s = spot::spot::<O>(tx, tx.actor(), &i.conversation)?;
         if i.text.len() > 100_000 {
-            return Err(Fault::invalid("This draft is too long to be sent as a message."));
+            return Err(Fault::invalid(
+                "This draft is too long to be sent as a message. Shorten it, or send it in parts.",
+            ));
         }
         let old = own::<Draft>(tx, &(my.clone(), i.conversation.clone()))?;
         match old {
@@ -357,7 +359,9 @@ impl Command for SaveGroup {
                 let called = tx.by::<Member>("handle", &(&i.handle,), None, 1)?;
                 // Whether a hidden team has it is not said: then the team wins, for those who see it.
                 if tx.level(&Scope::team(&i.handle))? >= Level::Read || !called.items.is_empty() {
-                    return Err(Fault::conflict("A member or team is already mentioned by this name."));
+                    return Err(Fault::conflict(
+                        "A member or team is already mentioned by this name. Choose another handle.",
+                    ));
                 }
             }
         }

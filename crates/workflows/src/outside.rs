@@ -88,7 +88,7 @@ pub fn call(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     let ready = match given.output {
         Value::Bool(true) => engine.look(realm, system(), now, |v| v.as_system(WHY, |v| prepare(v, &a)))?.0,
         Value::String(why) => Err(why),
-        _ => Err("The run was stopped or paused.".into()),
+        _ => Err("The run was stopped or paused, so nothing was done.".into()),
     };
     let end = match ready {
         Err(why) => End::Failed { why, output: Value::Null },
@@ -136,7 +136,7 @@ fn ended(a: &Answer, keep: bool) -> End {
 
 fn prepare(v: &View, a: &Attempt) -> Result<Result<(Ask, bool), String>, Fault> {
     let doing = Doing::load(v, &a.run)?;
-    let Some(i) = doing.live(a) else { return Ok(Err("The run was stopped or paused.".into())) };
+    let Some(i) = doing.live(a) else { return Ok(Err("The run was stopped or paused, so nothing was done.".into())) };
     let step = doing.step(i)?;
     let Some(c) = &step.call else { return Err(Fault::Broken("a call without an address".into())) };
     let mut about = doing.about(Some(i));
@@ -149,7 +149,7 @@ fn build(c: &Call, about: &Value, reach: &[String], policy: &Holds, a: &Attempt)
     let url = address(&c.url, about)?;
     let host = url.strip_prefix("https://").and_then(|r| r.split(['/', ':', '?', '#']).next()).unwrap_or_default();
     if !reach.iter().any(|r| reaches(r, host)) {
-        return Err(format!("This workflow may not reach {host}."));
+        return Err(format!("This workflow may not reach {host}. Add it to the hosts it may reach, if it should."));
     }
     if policy.keeps_from(host).is_some() {
         return Err(format!(
