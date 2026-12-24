@@ -159,20 +159,24 @@ pub const SENDING: &str = "sending mail";
 
 /// Sends one letter that waits in this log, if any does.
 pub fn work(engine: &Engine, realm: &str, post: &Post) -> Result<bool, Fault> {
-    let account = send_next(engine, realm, MAIL, post, |e| {
+    work_at(engine, realm, post, &now)
+}
+/// The same by another clock.
+pub fn work_at(engine: &Engine, realm: &str, post: &Post, now: &dyn Fn() -> u64) -> Result<bool, Fault> {
+    let account = send_next(engine, realm, MAIL, post, now, |e| {
         let letter: Letter = serde_json::from_value(e.payload.clone())?;
         let origin = crate::auth::front(engine, |f: &Front| Ok(f.site.origin.clone()))?;
         let (subject, body) = words(&letter.mail, &origin);
         Ok(Some((letter.to, subject, body)))
     })?;
-    let ticket = send_next(engine, realm, intake::MAIL, post, |e| {
+    let ticket = send_next(engine, realm, intake::MAIL, post, now, |e| {
         let (update, _) = engine.look(realm, Actor::nobody("mail"), now(), |v| intake::update(v, &e.payload))?;
         Ok(update.map(|u| {
             let (subject, body) = update_words(&u);
             (u.to, subject, body)
         }))
     })?;
-    let notice = crate::notices::work(engine, realm, post)?;
+    let notice = crate::notices::work(engine, realm, post, now)?;
     Ok(account || ticket || notice)
 }
 
@@ -183,6 +187,7 @@ pub(crate) fn send_next(
     realm: &str,
     kind: &str,
     post: &Post,
+    now: &dyn Fn() -> u64,
     write: impl Fn(&Effect) -> Result<Option<(String, String, String)>, Fault>,
 ) -> Result<bool, Fault> {
     const HOLD: u64 = 60_000;

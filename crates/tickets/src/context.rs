@@ -158,6 +158,30 @@ impl Query for Start {
             bag.add("Acceptance criteria".into(), text, here(&t.id), "tickets.get", me());
         }
 
+        // What was agreed about it counts for more than what anyone noted before (PLAN-16).
+        if let Some((text, from)) = crate::direction::lately(v, &t)? {
+            let input = json!({ "direction": from.trim_start_matches("direction:") });
+            bag.add("The direction changed".into(), text, from, "directions.get", input);
+        }
+
+        // Others who work on the same come before what was done here (TKT-25).
+        let others = crate::overlap::overlaps(v, &t.subject())?;
+        for o in others.items.iter().take(5) {
+            let input = json!({ "about": t.subject() });
+            let text = crate::overlap::in_words(o);
+            bag.add("Others work on the same".into(), text, o.other.subject.clone(), "overlaps.list", input);
+        }
+        if others.hidden > 0 {
+            let text = "Other work in progress overlaps with this, in a place that you cannot see.".to_owned();
+            bag.add(
+                "Others work on the same".into(),
+                text,
+                here(&t.id),
+                "overlaps.list",
+                json!({ "about": t.subject() }),
+            );
+        }
+
         let notes = v.list::<Note>(&(&t.id,), None, 3)?;
         for (n, note) in notes.items.iter().enumerate() {
             let parts = [("Done", &note.progress), ("Learned", &note.findings), ("Next", &note.next)];

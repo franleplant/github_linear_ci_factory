@@ -36,3 +36,6 @@ inbox.workspace = true
 exchanges.workspace = true
 fleet.workspace = true
 find.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

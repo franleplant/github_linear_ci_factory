@@ -20,6 +20,7 @@ use kernel::*;
 use objects::{Source, diff};
 use rulebook::{Proposal, ProposalState, Question, Rule};
 use serde_json::Value;
+use tickets::direction::Direction;
 use tickets::documents::{Doc, DocEdit};
 use tickets::model::Ticket;
 use tickets::projects::Project;
@@ -43,11 +44,16 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "channel" => v.get::<Channel>(&id)?.map(|c| ::chat::channels::name_for(v, &c)).transpose()?,
         "schedule" => v.get::<Recurring>(&id)?.map(|r| r.title),
         "project" => v.get::<Project>(&id)?.map(|p| p.name),
+        "direction" => match v.get::<Direction>(&id)? {
+            Some(d) => v.get::<Project>(&d.project)?.map(|p| p.name),
+            None => None,
+        },
         "document" => v.get::<Doc>(&id)?.map(|d| d.title),
         "pull" => id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title),
         "claim" => v.by::<Claim>("id", &(&id,), None, 1)?.items.pop().map(|c| excerpt(&c.text, 120)),
         "workflow" => v.get::<Workflow>(&id)?.map(|w| w.name),
         "run" => v.get::<Run>(&id)?.map(|r| r.name),
+        "steering" => v.get::<::fleet::steer::Steering>(&id)?.map(|s| excerpt(&s.why, 120)),
         "flag" => agents::flags::called(v, &id)?,
         "rule" => v.get::<Rule>(&id)?.map(|r| rulebook::rule_out(v, r)).transpose()?.flatten().map(|r| r.reads.title),
         "rule_proposal" => {
@@ -96,15 +102,18 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     match area {
         "ticket" | "project" => ticket(tx, h),
         "document" => document(tx, h),
+        "direction" => direction(tx, h),
         "pull" => pull(tx, h),
         "message" | "chat" => said(tx, h),
         "decision" => decision(tx, h),
         "rule" => rule(tx, h),
+        "steering" => steering(tx, h),
         "run" | "workflow" | "test" | "queue" | "agent" | "flag" => automation(tx, h),
         "deployment" => deployment(tx, h),
         "claim" => evidence_wanted(tx, h),
         "access_review" => access_review(tx, h),
         "security" => security(tx, h),
+        "overlap" => overlapping(tx, h),
         _ => Ok(()),
     }
 }
@@ -192,6 +201,89 @@ fn notice(h: &Happened, kind: Kind, what: &str) -> Notice {
 /// The same, for something that waits for them to do it.
 fn asks(h: &Happened, kind: Kind, what: &str, waits_for: &str) -> Notice {
     Notice { waits_for: Some(waits_for.into()), ..notice(h, kind, what) }
+}
+
+/// Pausing, stopping or reprioritizing much work of agents at once (FAC-34).
+fn steering(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let e = &h.event;
+    let about = format!("steering:{}", text(h, "steering"));
+    match e.kind.as_str() {
+        "steering.asked" => {
+            let what = "Someone wants to steer all agent work for something, and part of it is in a place you manage.";
+            let n = asks(h, Kind::Request, what, &format!("steer:{}", text(h, "place")));
+            managers(tx, &e.scope)?.iter().try_for_each(|m| tell(tx, h, m, Why::Manages, &n))
+        }
+        "steering.answered" => {
+            settled(tx, &about, None, |w| w == format!("steer:{}", text(h, "place")))?;
+            let what = match e.data["agreed"] == true {
+                true => "Someone who manages a place agreed to what you wanted for the agent work there.",
+                false => "Someone who manages a place did not agree to what you wanted for the agent work there.",
+            };
+            tell(tx, h, &text(h, "to"), Why::Asked, &notice(h, Kind::Outcome, what))
+        }
+        "steering.ended" => settled(tx, &about, None, |w| w.starts_with("steer:")),
+        "steering.told" => {
+            let what = match (e.data["over"] == true, text(h, "kind").as_str()) {
+                (true, _) => "Agent work for this ticket goes on again. Say in a note what you will do next.",
+                (_, "pause") => "Agent work for this ticket is paused. You keep it. Say in a note where it stands.",
+                (_, "stop") => "Agent work for this ticket was stopped, and you do not hold it any more.",
+                _ => "This ticket has another priority now. Say in a note if that changes what you do.",
+            };
+            tell(tx, h, &text(h, "member"), Why::Yours, &notice(h, Kind::Outcome, what))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Whoever works on something that overlaps with other work (TKT-25).
+fn overlapping(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    if h.event.kind != "overlap.found" {
+        return Ok(());
+    }
+    let Some(t) = tickets::overlap::to_tell(tx, &text(h, "overlap"), &text(h, "side"))? else { return Ok(()) };
+    let n = notice(h, Kind::Outcome, crate::overlap::said(&t));
+    // Whoever began the later of the two should know as well, so nobody counts as having done it.
+    let h = Happened { actor: Actor::nobody("system"), ..h.clone() };
+    tell(tx, &h, &t.holder, Why::Yours, &Notice { about: t.side.clone(), place: t.place.clone(), ..n })
+}
+
+/// Changes of a goal, or of work on it, that wait for someone to agree, and those that reached the
+/// ticket someone holds (PLAN-16).
+fn direction(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let e = &h.event;
+    if e.kind == "direction.carried_out" {
+        let what = match (text(h, "fate").as_str(), text(h, "work").as_str()) {
+            ("cancel", _) => "This ticket was cancelled, because the direction of its project changed.",
+            ("aside", _) => {
+                "This ticket was set aside, because the direction of its project changed. Stop working on it."
+            }
+            (_, "stop") => "The direction of this ticket's project changed. Stop working on it.",
+            (_, "start_over") => "The direction of this ticket's project changed. Start over with it.",
+            ("rewrite", _) => {
+                "The direction of this ticket's project changed, and what it asks for with it. Read it again."
+            }
+            _ => "The direction of this ticket's project changed. Check whether your work still fits.",
+        };
+        return tell(tx, h, &text(h, "holder"), Why::Yours, &notice(h, Kind::Outcome, what));
+    }
+    settled(tx, &e.subject, None, |w| w == "agree")?;
+    let Some(d) = tx.get::<Direction>(&text(h, "direction"))?.filter(Direction::is_open) else { return Ok(()) };
+    let what = match e.kind.as_str() {
+        "direction.proposed" => {
+            "Someone wants to change the direction of this project. Nothing happens until a person agrees."
+        }
+        "direction.agreed" => "Part of a change of direction waits for someone who may make it, such as you.",
+        _ => return Ok(()),
+    };
+    let n = asks(h, Kind::Request, what, "agree");
+    let mut who = std::collections::BTreeSet::new();
+    for place in tickets::direction::waits_at(tx, &d)? {
+        who.extend(managers(tx, &place)?);
+    }
+    if d.goal_done.is_none() {
+        who.extend(tx.get::<Project>(&d.project)?.and_then(|p| p.lead));
+    }
+    who.iter().try_for_each(|m| tell(tx, h, m, Why::Manages, &n))
 }
 
 /// Whoever a review of access was put to, until they answered for all of it (ACC-16).

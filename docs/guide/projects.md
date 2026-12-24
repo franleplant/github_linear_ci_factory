@@ -54,6 +54,12 @@ NEXT=$(plumbline projects create "Checkout in the app" --teams core --after $PRO
 plumbline projects edit $PROJECT --after $NEXT   # refused
 ```
 
+## Change its direction
+
+When the goal itself is no longer right, or work on it should stop, change it in one place, with everything that hangs on it. See [Changes of direction](directions.md).
+
+## End it
+
 When it is over, set its state to `done` or `cancelled`. It leaves the list, and is found again with `--over`.
 
 ```sh

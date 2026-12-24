@@ -22,3 +22,25 @@ SCOUT=$(plumbline access add-member Scout agent --about "Looks for bugs" --only 
 plumbline fleet open-work $SCOUT
 plumbline fleet retire $SCOUT "There are no bugs left"   # refused
 ```
+
+## Steer many at once
+
+When a goal changes or something goes wrong, you can pause, stop or reprioritize all agent work for it in one action. It works for a goal (`initiative:ID`), a project, a team with those inside it, or a repository. Look first at what that covers:
+
+```sh
+plumbline fleet covers team:core pause
+PAUSE=$(plumbline fleet steer team:core pause "The design changed" --only steering.id)
+plumbline fleet steering $PAUSE
+```
+
+It takes effect where you manage the place that the work belongs to, for tasks that you started, and for agents that you answer for. A new priority needs write access. For the rest, someone who does is asked and answers with `fleet answer-steer`. Work of people is left alone.
+
+While work is paused, agents keep the tickets they hold, no new work starts, and events that would start some are kept with the reason. Each agent that holds a ticket is told, and `not caught up` lists those that have not written a note since. An agent that runs elsewhere is kept from going on in Plumbline, and its own program is not stopped.
+
+```sh
+plumbline fleet steerings
+plumbline fleet answer-steer $PAUSE team:core false
+plumbline fleet resume $PAUSE
+```
+
+Only what this pause stopped goes on. What a budget, another pause or a person stopped stays as it is.

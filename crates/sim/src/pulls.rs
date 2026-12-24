@@ -559,7 +559,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 let free = !m.pulls.iter().any(|p| p.is_open() && p.branch == b);
                 let ok = head.is_some_and(|h| free && !m.own(h).is_empty());
                 let draft = rng.one_in(4);
-                let input = json!({ "repo": repo, "branch": format!("t{b}"), "title": "T", "description": "D", "draft": draft });
+                let input = json!({ "repo": repo, "branch": format!("t{b}"), "title": "T", "description": "D", "draft": draft, "unsure": {} });
                 if let Some(made) = expect("pulls.create", input, ok) {
                     m.pulls.push(Pull {
                         id: made["pull"]["id"].as_u64().unwrap(),

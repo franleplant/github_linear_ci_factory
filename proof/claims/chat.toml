@@ -783,3 +783,58 @@ file = "web/e2e/work-standing.spec.ts"
 check = "a person settles a kind of question in advance, within limits, and is asked about the rest"
 limits = "One story. The agent is a script that uses MCP, not a model."
 completes = true
+
+[[claim]]
+supports = ["CHAT-19"]
+claim = "Sections and favorites are someone's own: nobody else sees or changes them, and whoever leaves a channel and comes back starts afresh there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "channels_go_into_sections_of_ones_own_that_nobody_else_sees"
+limits = "Two people and three channels."
+
+[[claim]]
+supports = ["CHAT-19"]
+claim = "Several channels are muted at once, all or none. Leaving several says for each that someone is still in why that is."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "several_channels_are_muted_or_left_at_once"
+limits = "Four channels, one of them through a team."
+
+[[claim]]
+supports = ["CHAT-19"]
+claim = "Channels are found by name or purpose, and private ones are not told of to whoever is not in them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "channels_are_found_by_what_they_are_for_and_private_ones_are_not_told_of"
+limits = "Two channels. Finding reads through all of them, which was not measured with thousands."
+
+[[claim]]
+supports = ["CHAT-19"]
+claim = "Leaving is suggested only where something has waited unread for a month, and not for three months after someone chose to stay."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "leaving_is_suggested_only_for_what_waits_unread_for_a_month"
+limits = "The clock is moved by the test. Channels that someone is in only through a team are never suggested."
+
+[[claim]]
+supports = ["CHAT-19"]
+claim = "In the browser, a person marks a favorite, makes a section, finds and joins a channel, and leaves two at once."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-many-channels.spec.ts"
+check = "a person puts many channels in order, and leaves several at once"
+limits = "One story with five channels."
+completes = true
+
+[[claim]]
+supports = ["CHAT-19"]
+claim = "In the browser, channels not read for a month are offered for leaving, and staying in them is one press."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-many-channels.spec.ts"
+check = "channels not read for a month are offered for leaving, and staying is one press"
+limits = "The script changes the answer of the server to say that a month has passed."

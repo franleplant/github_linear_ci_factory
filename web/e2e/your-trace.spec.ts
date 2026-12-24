@@ -27,7 +27,7 @@ test("a ticket shows who asked for it and what came of it", { tag: "@film" }, as
 
   await say(page, "Keeper, an agent, proposes a change that closes it.");
   const head = code.push("light", { "lamp.sh": "echo bright\n" }, "Light the lamp");
-  const { pull } = await agent.use("pulls_create", { repo: code.id, branch: "light", title: "Turn the lamp on", description: "It was dark.", closes: [lamp] });
+  const { pull } = await agent.use("pulls_create", { unsure: {}, repo: code.id, branch: "light", title: "Turn the lamp on", description: "It was dark.", closes: [lamp] });
   await expect(trace).toContainText("Turn the lamp on");
   await expect(trace).toContainText("Keeper");
   await trace.getByRole("listitem").last().scrollIntoViewIfNeeded();

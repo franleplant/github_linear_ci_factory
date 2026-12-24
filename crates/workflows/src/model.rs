@@ -256,6 +256,8 @@ pub enum PauseCause {
     Parent,
     /// An agent that added or changed its workflow is paused or gone (CODE-18).
     Author,
+    /// All agent work for its goal, project, team or repository is paused (FAC-34).
+    Steered,
 }
 impl PauseCause {
     pub fn note(self) -> &'static str {
@@ -266,6 +268,7 @@ impl PauseCause {
             PauseCause::Owner => "Paused, because the owner of the workflow has left.",
             PauseCause::Parent => "Paused together with the run that started it.",
             PauseCause::Author => "Paused, because an agent that added or changed the workflow is paused or gone.",
+            PauseCause::Steered => "Paused together with all agent work here.",
         }
     }
     /// What has to happen before the run can go on.
@@ -285,6 +288,9 @@ impl PauseCause {
             PauseCause::Author => {
                 "An agent that added or changed this workflow is paused or gone. Accept the workflow as it stands, and this run goes on."
             }
+            PauseCause::Steered => {
+                "All agent work here is paused, and this run goes on when that is resumed. See fleet.steerings."
+            }
         }
     }
 }
@@ -297,6 +303,7 @@ impl From<PauseCause> for rules::runs::Cause {
             PauseCause::Owner => Self::Owner,
             PauseCause::Parent => Self::Parent,
             PauseCause::Author => Self::Author,
+            PauseCause::Steered => Self::Steered,
         }
     }
 }
@@ -321,6 +328,9 @@ pub struct Pause {
     /// When it is cancelled if nobody resumes it. The clock stands still in an emergency stop.
     pub until: u64,
     pub was_cancelling: bool,
+    /// The pause of many agents that paused it, as in `fleet.steering`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steering: Option<String>,
     /// Other runs wait because of it, and the owner was told (WF-11).
     #[serde(default, skip_serializing_if = "is_false")]
     pub told: bool,

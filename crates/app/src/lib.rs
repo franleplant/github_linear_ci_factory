@@ -5,6 +5,7 @@ mod asks;
 mod away;
 mod bridges;
 mod checks;
+mod direction;
 mod evidence;
 mod exchanges;
 mod find;
@@ -14,9 +15,11 @@ mod guides;
 mod home;
 mod import;
 mod inbox;
+mod overlap;
 mod pulls;
 mod queue;
 mod reviews;
+mod steering;
 mod subjects;
 mod trace;
 mod unreliable;
@@ -69,11 +72,15 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         ]))
         .with(exchanges::areas())
         .with(home::desk())
+        .with(direction::workers())
         .with(reviews::sources())
         .with(away::away())
         .with(import::targets())
         .with(find::sources())
         .with(fleet::areas())
+        .with(steering::areas())
+        .with(::tickets::life::Pauses(steering::ticket_paused))
+        .with(workflows::engine::Pauses(steering::run_paused))
         .with(trace::links())
         .with(wish::wishes())
         .with(ask::thinker())
@@ -120,6 +127,7 @@ pub fn registry() -> Registry {
     let r = ::exchanges::register(r);
     let r = ::fleet::register(r).reaction(fleet::on_leaving);
     let r = r.reaction(asks::on_event).worker(code::map::DESCRIBE, words::work);
+    let r = r.reaction(overlap::on_event).timer(overlap::COMPARE, overlap::compare);
     r
 }
 

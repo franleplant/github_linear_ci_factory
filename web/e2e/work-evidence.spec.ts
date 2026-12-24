@@ -21,7 +21,7 @@ test("a merge does not finish a ticket until someone accepted what shows that it
 
   await made.ada.use("tickets_claim", { ticket: ticket.id });
   const head = made.push("second", "refund-a-part", "Give back a part of an order");
-  const { pull } = await made.ada.use("pulls_create", { repo: made.repo, branch: "refund-a-part", title: "Give back a part of an order", closes: [ticket.id] });
+  const { pull } = await made.ada.use("pulls_create", { unsure: {}, repo: made.repo, branch: "refund-a-part", title: "Give back a part of an order", closes: [ticket.id] });
   await link(`${ticket.id}-${ticket.criteria[0].id}`, "cargo test/refund::the_code_does_what_the_proved_rule_says", "For every list of amounts tried, the code gives back what the proved rule allows, and no more.");
   await boss.use("pulls_merge", { pull: pull.id, head });
   await expect(page.getByText("Merged", { exact: true }).first()).toBeVisible();
@@ -67,7 +67,7 @@ act = { op = "chat.post", input = { conversation = "ticket:{{ event.data.ticket 
     blocked_by: [first.id],
   });
   const head = made.push("second", "refund-a-part", "Give back a part of an order");
-  const { pull } = await boss.use("pulls_create", { repo: made.repo, branch: "refund-a-part", title: "Pay back a part", description: "Why.", closes: [ticket.id] });
+  const { pull } = await boss.use("pulls_create", { unsure: {}, repo: made.repo, branch: "refund-a-part", title: "Pay back a part", description: "Why.", closes: [ticket.id] });
   await boss.use("tickets_cancel", { ticket: first.id, reason: "The labels are fine." });
   const doc = await boss.use("documents_create", { title: "Refunds", team: "post", text: `# Refunds\n\nThis is built in #${pull.id} and asked for in #${ticket.id}.\n` });
 

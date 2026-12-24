@@ -10,8 +10,10 @@ export type Prefs = {
   split: boolean;
   ignoreSpace: boolean;
   byPath: boolean;
+  /** Parts of the list of conversations that are closed: identifiers of sections. */
+  closed: string[];
 };
-const start: Prefs = { theme: "system", language: "en", letterKeys: true, split: false, ignoreSpace: false, byPath: false };
+const start: Prefs = { theme: "system", language: "en", letterKeys: true, split: false, ignoreSpace: false, byPath: false, closed: [] };
 
 function read(): Prefs {
   try {
