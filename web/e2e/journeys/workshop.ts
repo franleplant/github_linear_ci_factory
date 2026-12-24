@@ -176,11 +176,9 @@ export async function unattended(request: APIRequestContext, shop: Shop, model: 
 export async function landing(request: APIRequestContext, shop: Pick<Shop, "repo" | "team">, model: string, reviews: User, check: string, evidence: object[]): Promise<{ workflow: string; agent: string }> {
   const { repo, team } = shop;
   const places = { team: `team:${team}`, repo: `repo:${repo}` };
-  // Someone else answers for the reviewer, so that nobody judges the work of their own agent. It also
-  // reads the tickets, which is where the criteria are.
-  const reads = (text: string) => text.replace(/^\[may\]$/m, `[may]\nread = ["team:${team}"]`);
+  // Someone else answers for the reviewer, so that nobody judges the work of their own agent.
   const judges = (text: string) => text.replace('"evidence.review_claim"', '"evidence.review_claim", "evidence.accept_match", "evidence.accept_warning", "pulls.approve"').replace(/Otherwise leave a remark[^"]*?for people\./s, "Approve it if you found nothing.");
-  const reviewer = await readyMade(reviews, "review-pull", places, (text) => reads(judges(equipped(model)(text))), reads);
+  const reviewer = await readyMade(reviews, "review-pull", places, (text) => judges(equipped(model)(text)));
   const rule = { pattern: "main", push: "nobody", queue: true, checks: [check], approvals: 1, review: { agents: "always", same_sponsor: false } };
   await asSam(request, "code_set_rule", { repo, rule, reason: "Every change is reviewed and tested as it lands." });
   await asSam(request, "queue_set", { repo, most: 5, least: 1, wait_minutes: 0, retries: 1, reason: "Tests are quick, so nobody has to wait." });
