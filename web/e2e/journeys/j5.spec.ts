@@ -126,7 +126,7 @@ act = { op = "chat.post", input = { conversation = "channel:${channel}", text = 
 
     await asker.use("tickets_create", { team: "help", title: "Is boiling water too hot for green tea?" });
     await say(page, "The next customer asks. This time it is not a test.");
-    const run = async () => (await boss.use("runs_list", { limit: 20 })).items.find((r: { workflow: string; trial?: object; event?: object }) => page.url().includes(r.workflow) && !r.trial);
+    const run = async () => (await boss.use("runs_list", {})).items.find((r: { workflow: string; trial?: object; event?: object }) => page.url().includes(r.workflow) && !r.trial);
     await eventually(async () => (await run())?.state, 60).toBe("waiting");
     await open(page, `workflows/run/${(await run()).id}`);
     await expect(page.getByText(FOUND).first()).toBeVisible();

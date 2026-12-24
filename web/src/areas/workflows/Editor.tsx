@@ -34,6 +34,9 @@ const clouds: Completion[] = [
 const kinds: Completion[] = [
   { label: "linux-x86_64", detail: "Intel, AMD" },
   { label: "linux-arm64", detail: "Arm" },
+  { label: "macos-arm64", detail: "Apple" },
+  { label: "macos-x86_64", detail: "Intel" },
+  { label: "windows-x86_64", detail: "Intel, AMD" },
 ];
 
 type Values = Record<string, () => Completion[]>;
@@ -57,6 +60,12 @@ function useValues(place: string, writes: boolean): Values {
     const event = () => Object.entries(events).map(([label, about]) => ({ label, info: t(about) }));
     const where = () => places.map((p) => ({ label: p.scope, detail: p.name }));
     const member = () => [...members.values()].filter((m) => m.active).map((m) => ({ label: m.id, detail: m.name, displayLabel: m.name }));
+    // Those built in, and the groups of machines that work for this place.
+    const machine = () => {
+      const here = (machines ?? []).map((m) => m.machine).filter((m) => m.place === "org" || m.place === place);
+      const groups = [...new Set(here.map((m) => m.group))].filter(Boolean).sort();
+      return [...kinds, ...groups.map((label) => ({ label, detail: here.filter((m) => m.group === label).map((m) => m.name).join(", ") }))];
+    };
     const own = (scope: string) => () => places.filter((p) => p.scope.startsWith(scope)).map((p) => ({ label: p.scope.slice(scope.length), detail: p.name }));
     return {
       "on.event": event,
@@ -72,11 +81,8 @@ function useValues(place: string, writes: boolean): Values {
       "may.deploy": target,
       "steps.deploy.to": target,
       "steps.ask.of": member,
-      "steps.machines": () => {
-        const here = (machines ?? []).map((m) => m.machine).filter((m) => m.place === "org" || m.place === place);
-        const groups = [...new Set(here.map((m) => m.group))].filter(Boolean).sort();
-        return [...kinds, ...groups.map((label) => ({ label, detail: here.filter((m) => m.group === label).map((m) => m.name).join(", ") }))];
-      },
+      "steps.machines": machine,
+      "may.directly": machine,
       "steps.act.op": () => (Object.keys(ops) as OpName[]).filter((o) => !ops[o].query).map((label) => ({ label, detail: t(ops[label].title), info: t(ops[label].about) })),
       "steps.act.input.conversation": () => (channels ?? []).filter((c) => c.name).map((c) => ({ label: `channel:${c.id}`, detail: c.purpose, displayLabel: `#${c.name}` })),
       "steps.act.input.team": own("team:"),

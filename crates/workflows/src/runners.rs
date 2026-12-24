@@ -588,6 +588,22 @@ pub struct Renewed {
     pub go_on: bool,
     pub hold_until: u64,
 }
+/// How a step's page names what it could reach on a machine that does not shut it in.
+const ANYWHERE: &str = "the network of its machine";
+
+/// From here on its run may work with what someone outside wrote (ACC-14, G14).
+fn connected(tx: &mut Tx, s: &mut StepRun, host: String) -> Result<(), Fault> {
+    if PACKAGES.contains(&host.as_str()) {
+        return Ok(());
+    }
+    if !tx.is_untrusted_run(&s.run)? {
+        tx.mark_untrusted(&s.run);
+    }
+    if s.reached.len() < NAMED && !s.reached.contains(&host) && host.len() <= 253 {
+        s.reached.push(host);
+    }
+    Ok(())
+}
 impl Command for Renew {
     fn run(tx: &mut Tx, i: RenewIn) -> Result<Renewed, Fault> {
         tx.as_system(WHY, |tx| {
@@ -605,14 +621,10 @@ impl Command for Renew {
                 Ok(l) => {
                     let (since, client) = s.hold.take().map_or((0, None), |h| (h.since, h.client));
                     s.hold = Some(Hold { runner: l.holder, until: l.until, since, client });
-                    if let Some(host) = i.reaches.filter(|h| !PACKAGES.contains(&h.as_str())) {
-                        // From here on it may work with what someone outside wrote (ACC-14, G14).
-                        if !tx.is_untrusted_run(&a.run)? {
-                            tx.mark_untrusted(&a.run);
-                        }
-                        if s.reached.len() < NAMED && !s.reached.contains(&host) && host.len() <= 253 {
-                            s.reached.push(host);
-                        }
+                    // Where nothing shuts it in, nobody knows what it reaches.
+                    let reaches = if crate::kinds::is_bare(&m) { Some(ANYWHERE.into()) } else { i.reaches };
+                    if let Some(host) = reaches {
+                        connected(tx, &mut s, host)?;
                     }
                     tx.put(&s)?;
                     Ok(Renewed { go_on: true, hold_until: l.until })
@@ -657,12 +669,19 @@ impl Command for Finish {
             let s = tx.get::<StepRun>(&(a.run.clone(), a.at, a.item))?;
             // The hold may have run out without anyone else taking the step yet. The work is the
             // same, so a late result is as good, and nothing is done twice.
-            let held = s.and_then(|s| s.hold).is_some_and(|h| h.runner == m.id);
+            let held = s.as_ref().and_then(|s| s.hold.as_ref()).is_some_and(|h| h.runner == m.id);
             if i.output.to_string().len() > crate::engine::OUTPUT {
                 return Err(Fault::invalid("An output has at most 64 KB. Keep larger results as files."));
             }
             if !held {
                 return Ok(Finished { counted: false });
+            }
+            // It may have ended before it was renewed for the first time.
+            if crate::kinds::is_bare(&m)
+                && let Some(mut s) = s
+            {
+                connected(tx, &mut s, ANYWHERE.into())?;
+                tx.put(&s)?;
             }
             // The runner hides secrets as well. This does not depend on it.
             let doing = Doing::load(tx, &a.run)?;

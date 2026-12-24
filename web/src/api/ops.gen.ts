@@ -3673,6 +3673,8 @@ export type MachineIs = {
   processors: number;
   /** In MB. */
   memory: number;
+  /** Commands run on it directly, and no container shuts them in. Such a machine only gets steps of workflows that may do that, by `may.directly`. */
+  bare?: boolean;
 };
 export type MachineList = {
   machine: Machine;
@@ -6754,6 +6756,8 @@ export type StepRun = {
   runner?: string | null;
   started_at?: number | null;
   ended_at?: number | null;
+  /** It may run on a machine where no container shuts it in. */
+  directly?: boolean;
   /** The addresses outside, apart from sources of packages, that its programs were connected to. The first makes the run untrusted. */
   reached?: (string)[];
   /** When its attempt, its wait, or the delay before trying again is over. */
@@ -7877,6 +7881,8 @@ export type WorkflowPermissions = {
   secrets?: (string)[];
   /** Services to which its steps can prove which workflow they are, such as `sts.amazonaws.com`, so that no key for them has to be kept as a secret. */
   prove?: (string)[];
+  /** Kinds or groups of machines on which its commands run directly, such as `macos-arm64`, because those have no containers. Nothing shuts a command in there: it can reach whatever that machine can, and leave things behind. Not needed for machines that run steps in containers. */
+  directly?: (string)[];
   /** Targets that it can deploy to, such as `production`. */
   deploy?: (string)[];
 };
@@ -19409,6 +19415,8 @@ export interface Ops {
   targets?: (Target)[];
   cycles?: CyclePlan | null;
   intake?: Intake | null;
+  /** The version that you read. If someone changed how the team works since, nothing is replaced. */
+  version?: number | null;
 }; output: {
   team?: string;
   /** In the order they are shown. Each category has at least one, and Plumbline uses the first. */
@@ -22707,7 +22715,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "targets.list": { title: "Targets", about: "Where a place deploys to: what is live on each, what is on its way, and what waits. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text"} },
   "targets.remove": { title: "Remove target", about: "Removes a target with its secrets. What runs there goes on, and its history is kept.", query: false, destructive: true, needs: ["place","name"], fields: {"place":"text","name":"text"} },
   "targets.set": { title: "Save target", about: "Adds somewhere to deploy to, such as production, or changes who approves deployments to it and which branches they can come from.", query: false, destructive: false, needs: ["place","name"], fields: {"place":"text","name":"text","url":"text","policy":"json"} },
-  "teams.set_workflow": { title: "Change team workflow", about: "Replaces how a team works. Read it first, change what you want, and send all of it back.", query: false, destructive: false, needs: [], fields: {"team":"text","statuses":"json","types":"json","fields":"json","agent_minutes":"json","person_minutes":"json","proof":"text","review_on_open":"flag","complete_on_merge":"flag","reopen_on_revert":"flag","review_hours":"json","compact_days":"json","targets":"json","cycles":"json","intake":"json"} },
+  "teams.set_workflow": { title: "Change team workflow", about: "Replaces how a team works. Read it first, change what you want, and send all of it back.", query: false, destructive: false, needs: [], fields: {"team":"text","statuses":"json","types":"json","fields":"json","agent_minutes":"json","person_minutes":"json","proof":"text","review_on_open":"flag","complete_on_merge":"flag","reopen_on_revert":"flag","review_hours":"json","compact_days":"json","targets":"json","cycles":"json","intake":"json","version":"json"} },
   "teams.workflow": { title: "Team workflow", about: "How a team works: its statuses, types and fields, how long holds last, and what happens by itself.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "templates.get": { title: "Template", about: "A ticket template: what it asks for and what it creates.", query: true, destructive: false, needs: ["template"], fields: {"template":"text"} },
   "templates.list": { title: "Templates", about: "The ticket templates of a team, by name.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","after":"text"} },
