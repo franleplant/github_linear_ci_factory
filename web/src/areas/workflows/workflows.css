@@ -5,12 +5,12 @@
 .run-meta .workflows-about { display: block; min-inline-size: 0; max-inline-size: min(48ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workflows-lead { display: inline-flex; align-items: center; min-inline-size: 104px; }
 /* In a list of runs the same fact stands in the same place on every line. */
-.row-end:has(> .meta > .run-columns) { flex: none; inline-size: min(68%, 780px); min-inline-size: 0; }
+.row-end:has(> .meta > .run-columns) { flex: 0 1 min(68%, 780px); min-inline-size: 0; }
 .meta:has(> .run-columns) { inline-size: 100%; min-inline-size: 0; }
-.run-columns { display: grid; inline-size: 100%; grid-template-columns: minmax(0, 1fr) 72px 64px 72px; align-items: center; gap: 0 var(--s4); }
-.run-columns[data-place] { grid-template-columns: minmax(0, 1fr) 72px minmax(0, 120px) 64px 72px; }
+.run-columns { display: grid; inline-size: 100%; grid-template-columns: minmax(0, 1fr) 64px 64px 48px; align-items: center; gap: 0 var(--s3); }
+.run-columns[data-place] { grid-template-columns: minmax(0, 1fr) 64px minmax(0, 120px) 64px 48px; }
 .run-columns > * { min-inline-size: 0; }
-.run-columns > .run-cause { display: flex; align-items: center; gap: 0.35em; white-space: pre-wrap; }
+.run-columns > .run-cause { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35em; white-space: pre-wrap; }
 .run-columns .workflows-about { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-columns > .run-place { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-columns > .run-took, .run-columns > time { text-align: end; white-space: nowrap; }
