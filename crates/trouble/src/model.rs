@@ -114,16 +114,19 @@ impl Record for Waits {
         sealed()
     }
 }
-/// That an agent said what others may not do, with hashes of its words.
+/// That an agent said what others may not do or what holds for everyone, with hashes of its words.
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Forbids {
     pub sign: Sign,
     pub place: Scope,
     pub words: BTreeSet<String>,
-    /// The conversation it was said in.
+    /// Those of all it said there, which is what others answer to.
+    #[serde(default)]
+    pub around: BTreeSet<String>,
+    /// The conversation.
     #[serde(default)]
     pub talk: String,
-    /// It is only a condition, which counts once others keep to it.
+    /// It says only when something holds, in no fixed words, so another who says the same shows nothing.
     #[serde(default)]
     pub weak: bool,
     /// Where others there said that they hold back because of it, the latest of each.
@@ -135,6 +138,26 @@ impl Record for Forbids {
     type Key = (u64, String);
     fn key(&self) -> Self::Key {
         (u64::MAX - self.sign.at, self.sign.on.clone())
+    }
+    fn scope(&self) -> Scope {
+        sealed()
+    }
+}
+/// That a person said how something is to be done, with hashes of the words. What a person asked for is
+/// no rule that agents made up.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct Directs {
+    pub at: u64,
+    /// The message.
+    pub on: String,
+    pub by: Author,
+    pub words: BTreeSet<String>,
+}
+impl Record for Directs {
+    const TABLE: &'static str = "trouble_directs";
+    type Key = (u64, String);
+    fn key(&self) -> Self::Key {
+        (u64::MAX - self.at, self.on.clone())
     }
     fn scope(&self) -> Scope {
         sealed()

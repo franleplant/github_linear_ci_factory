@@ -41,7 +41,7 @@ const kinds: Record<TroubleKind, { name: string; why: string; end: string }> = {
   },
   invented: {
     name: t("Follow a rule that nobody set"),
-    why: t("Several agents hold to this. No person agreed to it as a rule, and Plumbline refuses nothing because of it."),
+    why: t("An agent said this, and others hold to it. No rule in force and no message of a person asks for it, as far as Plumbline can tell, and it refuses nothing because of it."),
     end: t("Say that it is no rule, or what holds instead."),
   },
 };
