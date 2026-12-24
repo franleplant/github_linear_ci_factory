@@ -1139,9 +1139,9 @@ It answers:
 | `unclear` | list of text | Names in the text that several members have. Nobody was told. Write `@member:` and the identifier. |
 
 ```sh
+REPLY=$(plumbline chat post topic:$QUESTION --text "Turn it on first." --only message.id)
 WORK=$(plumbline chat post channel:$CHANNEL --text "Checking every link on the page." --progress '{"state": "working", "note": "12 of 40"}' --only message.id)
 TYPO=$(plumbline chat post channel:$CHANNEL --text "Tset" --only message.id)
-plumbline chat post ticket:$TICKET --text "Two paragraphs are enough."
 ```
 
 ## Previews

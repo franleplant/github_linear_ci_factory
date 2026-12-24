@@ -40,6 +40,9 @@ It answers:
 | `closed` | {by, at, reason} | Optional. |
 | `tickets` | list of text | The tickets that were made from it. |
 
+```sh
+QUESTION=$(plumbline questions ask kite "How do I start it?" "It says no." --only id)
+```
 
 ## Close question
 
@@ -76,6 +79,9 @@ It answers:
 | `closed` | {by, at, reason} | Optional. |
 | `tickets` | list of text | The tickets that were made from it. |
 
+```sh
+plumbline questions close $QUESTION "It is in the guide now"
+```
 
 ## Question
 
@@ -122,6 +128,9 @@ It answers:
 | `answered_by` | {id, name, kind} | Optional. |
 | `can_change` | yes or no | Whether you can mark an answer, rename it and close it. |
 
+```sh
+plumbline questions get $QUESTION
+```
 
 ## Questions
 
@@ -153,6 +162,9 @@ It answers:
 | `items` | list of {id, repo, kind, title, origin, message, by, at, answer, closed, tickets, state, asked_by, replies, last_at} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline questions list kite --text start
+```
 
 ## Make a ticket of a question
 
@@ -190,6 +202,9 @@ It answers:
 | `closed` | {by, at, reason} | Optional. |
 | `tickets` | list of text | The tickets that were made from it. |
 
+```sh
+plumbline questions make-ticket $QUESTION core
+```
 
 ## Mark as the answer
 
@@ -226,6 +241,9 @@ It answers:
 | `closed` | {by, at, reason} | Optional. |
 | `tickets` | list of text | The tickets that were made from it. |
 
+```sh
+plumbline questions mark-answer $QUESTION --message $REPLY
+```
 
 ## Where questions are asked
 
@@ -256,6 +274,9 @@ It answers:
 | `about` | text | Markdown. |
 | `can_manage` | yes or no |  |
 
+```sh
+plumbline questions place kite
+```
 
 ## Rename question
 
@@ -292,6 +313,9 @@ It answers:
 | `closed` | {by, at, reason} | Optional. |
 | `tickets` | list of text | The tickets that were made from it. |
 
+```sh
+plumbline questions rename $QUESTION "How do I start the kite?"
+```
 
 ## Open question again
 
@@ -327,6 +351,9 @@ It answers:
 | `closed` | {by, at, reason} | Optional. |
 | `tickets` | list of text | The tickets that were made from it. |
 
+```sh
+plumbline questions reopen $QUESTION
+```
 
 ## Take questions
 
@@ -356,3 +383,7 @@ It answers:
 | `is_public` | yes or no | Only a public repository can take questions. |
 | `about` | text | Markdown. |
 | `can_manage` | yes or no |  |
+
+```sh
+plumbline questions set-place kite --open true --about "Say which version you use."
+```
