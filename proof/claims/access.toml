@@ -610,7 +610,8 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/table.rs"
 check = "every_row_of_the_table_holds_in_the_operations_that_do_it"
-limits = "35 operations, one to five for each row, on one public repository and one public team, by people and programs of theirs. Agents are covered by the shared check, except that they are refused terminals, which the table does not say. Git pushes, and private channels, have claims of their own. An action that is not in the table is covered where its requirement is."
+limits = "35 operations, one to five for each row, on one public repository and one public team, by people and programs of theirs. Agents are covered by the shared check, except that they are refused terminals (CI-17). Git pushes, and private channels, have claims of their own. An action that is not in the table is covered where its requirement is."
+completes = true
 
 [[claim]]
 supports = ["ACC-13", "ACC-3"]
