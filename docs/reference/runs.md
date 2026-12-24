@@ -199,7 +199,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, paused_by, repairs, missed, created_at, created_by} |  |
+| `items` | list of {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, everywhere, uses, shared, held, paused_by, repairs, missed, created_at, created_by} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh

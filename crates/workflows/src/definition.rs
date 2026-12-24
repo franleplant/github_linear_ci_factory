@@ -79,6 +79,11 @@ pub struct Trigger {
     /// Where it happened, such as `team:core`. The workflow's own place if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<Scope>,
+    /// With `event`: also what happens inside that place. For the organization that is every team,
+    /// repository and channel, and for a team the teams inside it, as far as everyone who can read
+    /// the workflow's own place can read them. A run can read the place that its event was in.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub everywhere: bool,
     /// Five fields: minute, hour, day of the month, month, day of the week.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<String>,
@@ -121,6 +126,12 @@ pub struct Environment {
     pub size: Size,
     #[serde(default, skip_serializing_if = "is_default")]
     pub env: BTreeMap<String, String>,
+}
+impl Trigger {
+    /// Where its event happens, for a workflow of this place.
+    pub fn at<'a>(&'a self, own: &'a Scope) -> &'a Scope {
+        self.place.as_ref().unwrap_or(own)
+    }
 }
 impl Definition {
     /// Gives each step what its environment says, and says which steps name one that is not there.
@@ -1047,6 +1058,9 @@ pub fn problems(d: &Definition, known: &Known) -> Vec<Problem> {
         }
         if t.place.is_some() && t.event.is_none() {
             c.say("on", "Only an event has a place.");
+        }
+        if t.everywhere && t.event.is_none() {
+            c.say("on", "Only an event can be heard everywhere.");
         }
         if t.lends_access && !t.by_hand {
             c.say("on", "Only starting by hand can lend access.");

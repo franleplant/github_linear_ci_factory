@@ -155,6 +155,31 @@ Each problem says since when a step fails, and in how many runs.
 plumbline workflows problems --place team:core
 ```
 
+## Hear what happens everywhere
+
+A trigger hears what happens in the workflow's own place, or in the one that `place` names. With `everywhere = true` it hears what happens inside of that place too. For the organization that is every team, repository and channel, also those that are made later. For a team it is the teams inside it.
+
+```toml
+# greet.toml
+name = "Say hello to new tickets"
+on = [{ event = "ticket.created", everywhere = true }]
+
+[[steps]]
+id = "look"
+act = { op = "tickets.get", input = { ticket = "{{ event.data.ticket }}" } }
+```
+
+```sh
+plumbline workflows check org - < greet.toml
+plumbline workflows save --place org - --only id < greet.toml
+```
+
+It hears only of places that everyone who can read the workflow can read too. Nothing says that something was left out, because that alone would tell that it happened. To hear a private team, name it in `place` and in `may.read`.
+
+Each run can read the place that its event was in, and no other one. To change something there, the workflow still has to name the place in `may.write`. If an agent wrote the workflow, it hears only the places that this agent could read then, until a person accepts it.
+
+If you leave `everywhere` out where it would make a difference, `workflows check` says so under `notes`.
+
 ## Why did it start, or not?
 
 Everything a workflow looked at is kept, with the run it started or the reason it did not. Ask for a workflow, or for one event by its position in the log.

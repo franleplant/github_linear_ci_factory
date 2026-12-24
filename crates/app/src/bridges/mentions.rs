@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 use workflows::definition::Kind;
 use workflows::engine::{Doing, Start, version};
 use workflows::expr::cut;
-use workflows::model::{Cause, Run, RunState, StartedBy, Workflow};
-use workflows::triggers::seen;
+use workflows::model::{Cause, Run, RunState, StartedBy};
+use workflows::triggers::{listening, seen};
 
 /// Rings right after a message mentioned an agent.
 pub const MENTIONED: &str = "chat.agent_mentioned";
@@ -31,7 +31,7 @@ pub fn mentioned(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
 }
 /// Whether a workflow says what happens here when this agent is mentioned or asked.
 pub(super) fn is_taken_care_of(v: &View, e: &Event, agent: &str) -> Result<bool, Fault> {
-    for w in v.by::<Workflow>("listens", &(&e.kind, &e.scope.0), None, usize::MAX)?.items {
+    for w in listening(v, &e.kind, &e.scope)? {
         let d = version(v, &w.id, w.version)?.definition;
         if d.steps.iter().any(|s| s.kind() == Kind::Agent && s.agent.as_ref().is_some_and(|a| a.agent == agent)) {
             return Ok(true);

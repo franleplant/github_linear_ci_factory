@@ -376,7 +376,7 @@ impl Command for Try {
         }
         s.parent = me.run.as_ref().map(|r| tx.get::<Run>(r)).transpose()?.flatten();
         s.asked_by = me.asked_by.clone();
-        let (conditions, would_not) = conditions(&w, &d, by, &event);
+        let (conditions, would_not) = conditions(tx, &w, &d, by, &event)?;
         s.trial = Some((Trial { by: me.author(), changed, would_not, conditions, steps: i.steps }, d));
         crate::ops::started(tx, &w, w.version, s)
     }
@@ -485,15 +485,22 @@ fn by(kind: &str) -> StartedBy {
 }
 
 /// Every condition for starting, and why the workflow would not have started, if so.
-fn conditions(w: &Workflow, d: &Definition, by: StartedBy, event: &Value) -> (Vec<Condition>, Option<String>) {
+fn conditions(
+    v: &View,
+    w: &Workflow,
+    d: &Definition,
+    by: StartedBy,
+    event: &Value,
+) -> Result<(Vec<Condition>, Option<String>), Fault> {
+    let heard = match (event["kind"].as_str(), event["place"].as_str()) {
+        (Some(kind), Some(place)) => triggers::hearing(v, w, d, kind, &Scope(place.into()))?,
+        _ => Vec::new(),
+    };
     let listens = |t: &Trigger| match by {
         StartedBy::Hand => t.by_hand,
         StartedBy::Schedule => t.schedule.is_some(),
         StartedBy::Request => t.request.is_some() && t.request.as_deref() == event["data"]["name"].as_str(),
-        _ => {
-            t.event.as_deref() == event["kind"].as_str()
-                && json!(t.place.as_ref().unwrap_or(&w.place)) == event["place"]
-        }
+        _ => heard.contains(t),
     };
     let on: Vec<Trigger> = d.on.iter().filter(|t| listens(t)).cloned().collect();
     let about = json!({ "event": event });
@@ -509,7 +516,8 @@ fn conditions(w: &Workflow, d: &Definition, by: StartedBy, event: &Value) -> (Ve
     if d.when.is_some() {
         all.push(Condition { trigger: None, when: d.when.clone(), why_not: why(&d.when) });
     }
-    (all, triggers::why_not(d, &on, event))
+    let not = triggers::why_not(d, &on, event);
+    Ok((all, not))
 }
 
 operation!(Past: PastIn => PastOut, "workflows.past", "Past events for a test", "What happened lately that a workflow listens for, newest first, to test it with.");
@@ -543,7 +551,6 @@ impl Query for Past {
             Some(text) => definition::read(text).map_err(|p| Fault::invalid(p.message))?,
             None => version(v, &w.id, w.version)?.definition,
         };
-        let wanted = crate::ops::listens(&w.place, &d);
         let mut items = Vec::new();
         let mut until = v.position()?;
         for _ in 0..PARTS {
@@ -553,7 +560,7 @@ impl Query for Past {
             let mut last = (0, 0);
             for h in all {
                 last = if last.0 == h.seq { (h.seq, last.1 + 1) } else { (h.seq, 0) };
-                if wanted.iter().any(|(kind, place)| *kind == h.event.kind && *place == h.event.scope) {
+                if !triggers::hearing(v, &w, &d, &h.event.kind, &h.event.scope)?.is_empty() {
                     let position = Position { seq: h.seq, nth: last.1 };
                     found.push(PastEvent { position, event: triggers::past(v, &h) });
                 }
