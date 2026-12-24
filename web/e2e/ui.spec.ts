@@ -188,7 +188,7 @@ test("two edit one ticket at once, and nobody's change disappears", { tag: "@fil
   await expect(description).toHaveValue("The index is missing. I am adding it.");
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Speed up the search page" })).toBeVisible();
-  expect(await now()).toMatchObject({ title: "Speed up the search page", description: "The index is missing. I am adding it." });
+  await expect.poll(now).toMatchObject({ title: "Speed up the search page", description: "The index is missing. I am adding it." });
 
   await say(page, "Sam's title and Ada's description are both saved.");
 });
@@ -209,8 +209,9 @@ test("a change the page had not heard of is not overwritten by saving", async ({
   await page.getByRole("textbox", { name: "Title" }).fill("Speed up every search");
   await ada.use("tickets_update", { ticket, description: "Added the index." });
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  // The form is gone before the server has answered.
+  await expect.poll(now).toMatchObject({ title: "Speed up every search", description: "Added the index." });
   await expect(page.getByRole("dialog")).toBeHidden();
-  expect(await now()).toMatchObject({ title: "Speed up every search", description: "Added the index." });
 
   // To the same field: asked about.
   await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -229,8 +230,8 @@ test("a change the page had not heard of is not overwritten by saving", async ({
   await page.waitForTimeout(1_500);
   expect((await now()).description).toBe("Theirs");
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(async () => (await now()).description).toBe("Mine");
   await expect(page.getByRole("dialog")).toBeHidden();
-  expect((await now()).description).toBe("Mine");
 });
 
 test("a change that arrives while a part of the page is still being read is shown in it too", async ({ page, request }) => {
