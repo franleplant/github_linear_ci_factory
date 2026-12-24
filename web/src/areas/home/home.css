@@ -30,9 +30,9 @@
 .home-options input { position: relative; z-index: 1; margin: 0; inline-size: 16px; block-size: 16px; accent-color: var(--text); outline: none; }
 .home-options li > p { padding-inline-start: 26px; }
 .home-options .keys { color: var(--muted); }
-.home-askers { border: 0; padding: 0; margin: var(--s3) 0 0; }
+.home-askers { border: 0; padding: 0; margin: 0; margin-block-start: var(--s3); }
 .home-askers legend { padding: 0; color: var(--muted); font-size: var(--small); }
-.home-askers ul { list-style: none; padding: 0; margin: var(--s1) 0; }
+.home-askers ul { list-style: none; padding: 0; margin: 0; margin-block: var(--s1); }
 .home-askers li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; align-items: center; padding-block: var(--s1); }
 .home-askers input { margin: 0; inline-size: 16px; block-size: 16px; accent-color: var(--text); }
 .home-askers li > span { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
