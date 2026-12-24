@@ -32,7 +32,7 @@ It answers:
 | `public_key` | text | Optional. What a browser is given to accept alerts from here. Absent if this installation sends none. |
 
 ```sh
-DEVICE=$(plumbline inbox add_device --name Phone --address https://push.example/send/k3f9 --key BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4 --secret BTBZMqHH6r4Tts7J_aSIgg --only items.0.id)
+DEVICE=$(plumbline inbox add-device --name Phone --address https://push.example/send/k3f9 --key BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4 --secret BTBZMqHH6r4Tts7J_aSIgg --only items.0.id)
 ```
 
 ## What just arrived
@@ -385,7 +385,7 @@ It answers:
 | `public_key` | text | Optional. What a browser is given to accept alerts from here. Absent if this installation sends none. |
 
 ```sh
-plumbline inbox remove_device $DEVICE
+plumbline inbox remove-device $DEVICE
 ```
 
 ## Notification settings

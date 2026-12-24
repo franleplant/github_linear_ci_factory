@@ -1,7 +1,6 @@
 //! How much an agent or a workflow asks of people, for whoever answers for it (NAV-14).
 
 use crate::model::*;
-use crate::reading::operation;
 use crate::spot;
 use kernel::*;
 use schemars::JsonSchema;
@@ -44,7 +43,14 @@ pub struct Questions {
     pub more: bool,
 }
 
-operation!(Count: AskerIn => Questions, "decisions.questions", "How much it asks", "How many questions an agent or a workflow asked in the last 12 weeks, how long they waited, and how often the answer was the one it had recommended. Only questions that you can read are counted. To see them, use decisions.list.");
+pub struct Count;
+impl Operation for Count {
+    const NAME: &'static str = "decisions.questions";
+    const TITLE: &'static str = "How much it asks";
+    const ABOUT: &'static str = "How many questions an agent or a workflow asked in the last 12 weeks, how long they waited, and how often the answer was the one it had recommended. Only questions that you can read are counted. To see them, use decisions.list.";
+    type In = AskerIn;
+    type Out = Questions;
+}
 impl Query for Count {
     fn run(v: &View, i: AskerIn) -> Result<Questions, Fault> {
         let since = v.now().saturating_sub(WEEKS * WEEK);

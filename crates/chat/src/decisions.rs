@@ -147,7 +147,12 @@ pub fn ask<O: Objects>(
         about,
         run: who.run.clone(),
         step,
-        workflow: who.run.as_deref().map(|r| tx.as_system("which workflow asks", |v| O::workflow(v, r))).transpose()?.flatten(),
+        workflow: who
+            .run
+            .as_deref()
+            .map(|r| tx.as_system("which workflow asks", |v| O::workflow(v, r)))
+            .transpose()?
+            .flatten(),
         instead_of: i.instead_of,
         asked_again,
         would,
@@ -459,9 +464,7 @@ impl<O: Objects> Query for Decisions<O> {
         for d in page.items {
             let d = d.at(v.now());
             // One whose deadline passed is still filed under open until the timer has rung.
-            if (!any && (d.state == Outcome::Open) == i.closed)
-                || !spot::reads(v, &d)?
-            {
+            if (!any && (d.state == Outcome::Open) == i.closed) || !spot::reads(v, &d)? {
                 continue;
             }
             let labels: Vec<&str> = d.options.iter().map(|o| o.label.as_str()).collect();
