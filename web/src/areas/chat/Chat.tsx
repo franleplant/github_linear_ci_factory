@@ -112,7 +112,7 @@ function Sidebar(p: { narrow: boolean }) {
               </NavLink>
               {old > 0 && (
                 <Link className="small" to="/chat/browse?view=mine">
-                  {plural(old, { one: "{n} you no longer read", other: "{n} you no longer read" })}
+                  {plural(old, { one: "{n} channel you no longer read", other: "{n} channels you no longer read" })}
                 </Link>
               )}
             </nav>

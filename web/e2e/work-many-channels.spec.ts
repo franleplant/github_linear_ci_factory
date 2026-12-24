@@ -81,7 +81,7 @@ test("channels not read for a month are offered for leaving, and staying is one 
   });
   await signIn(page);
   await open(page, "chat");
-  await page.getByRole("link", { name: "1 you no longer read" }).click();
+  await page.getByRole("link", { name: "1 channel you no longer read" }).click();
   const main = page.getByRole("main");
   await expect(main).toContainText("You have not read 1 of these for over a month");
   await page.screenshot({ path: "../evidence-out/channels-unread.png" });

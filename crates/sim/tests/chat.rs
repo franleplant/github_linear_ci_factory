@@ -1188,6 +1188,13 @@ fn several_channels_are_muted_or_left_at_once() {
         (json!(true), json!(true))
     );
     assert_eq!(at_side(&o, &ada, &a)["muted"], false);
+    // Whoever muted only automation before finds that as it was, until they want to hear everything.
+    o.ask(&ben, "chat.mute_channel", json!({ "channel": bare(&a), "muted": false, "bots_muted": true }));
+    for muted in [true, false] {
+        o.ask(&ben, "chat.mute_channels", json!({ "channels": [bare(&a)], "muted": muted }));
+        let line = at_side(&o, &ben, &a);
+        assert_eq!((&line["muted"], &line["bots_muted"]), (&json!(muted), &json!(muted)));
+    }
     let left = o.ask(&ben, "chat.leave_channels", json!({ "channels": [bare(&a), bare(&b), bare(&team)] }));
     let still: Vec<_> = left.as_array().unwrap().iter().filter(|x| x.get("still_in").is_some()).collect();
     assert_eq!(still.len(), 1, "{left}");

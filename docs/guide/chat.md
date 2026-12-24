@@ -126,8 +126,8 @@ Put yours into sections and mark favorites. Only you see this order. Several cha
 ```sh
 NOISE=$(plumbline chat create-channel noise --only id)
 SECTION=$(plumbline chat save-section "This month" --channels $CHANNEL --only id)
-plumbline chat arrange-channels $CHANNEL $NOISE --favorite true
-plumbline chat mute-channels $NOISE --muted true
+plumbline chat arrange-channels --channels $CHANNEL --channels $NOISE --favorite
+plumbline chat mute-channels $NOISE --muted
 plumbline chat save-section "This quarter" --section $SECTION --at 0
 plumbline chat delete-section $SECTION
 ```

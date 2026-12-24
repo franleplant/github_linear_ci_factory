@@ -114,7 +114,7 @@ It takes:
 | `section` | text | Optional. The section to put them in, or an empty text for none. |
 
 ```sh
-plumbline chat arrange-channels $CHANNEL $NOISE --favorite true
+plumbline chat arrange-channels --channels $CHANNEL --channels $NOISE --favorite
 ```
 
 ## Catch up
@@ -992,7 +992,7 @@ It takes:
 | `muted` | yes or no | False to hear everything from them again. |
 
 ```sh
-plumbline chat mute-channels $NOISE --muted true
+plumbline chat mute-channels $NOISE --muted
 ```
 
 ## New direct message
