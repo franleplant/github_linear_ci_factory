@@ -107,7 +107,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "every object has a permanent address, which opens its page"
-limits = "Objects that the other scripts leave behind, up to four pages of one kind. Compares titles. What has no page of its own, such as a secret, has no address."
+limits = "Objects that the other scripts leave behind, up to four pages of one kind. Compares titles. Decisions, releases and channels have an address, but their pages do not offer to copy it, so they are not tried. What has no page of its own, such as a secret, has no address."
 
 [[claim]]
 supports = ["NAV-7"]
