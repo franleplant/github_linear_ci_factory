@@ -37,6 +37,7 @@ It answers:
 | `last_at` | number |  |
 | `flags` | list of text | Open flags on this work. |
 | `says` | text | Optional. The first sentence of the latest retelling, written by a model. |
+| `last` | text | Optional. The beginning of the latest message that you can read, as it was written. |
 | `lines` | list of {id, kind, talk, by, at, text, gone, left_out} | The original messages, in the order they were written. |
 | `retelling` | {id, writing, failed, at, says, terms, behind} | Optional. |
 | `cannot` | text | Optional. Why nothing can be retold, and what to do about it. |
@@ -78,6 +79,7 @@ It answers:
 | `last_at` | number |  |
 | `flags` | list of text | Open flags on this work. |
 | `says` | text | Optional. The first sentence of the latest retelling, written by a model. |
+| `last` | text | Optional. The beginning of the latest message that you can read, as it was written. |
 | `lines` | list of {id, kind, talk, by, at, text, gone, left_out} | The original messages, in the order they were written. |
 | `retelling` | {id, writing, failed, at, says, terms, behind} | Optional. |
 | `cannot` | text | Optional. Why nothing can be retold, and what to do about it. |
@@ -111,7 +113,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, outcome, agents, messages, first_at, last_at, flags, says} | The latest first. |
+| `items` | list of {id, outcome, agents, messages, first_at, last_at, flags, says, last} | The latest first. |
 | `cut` | yes or no | There are older ones. |
 | `covers` | text | What this covers, and what it does not. |
 
@@ -149,6 +151,7 @@ It answers:
 | `last_at` | number |  |
 | `flags` | list of text | Open flags on this work. |
 | `says` | text | Optional. The first sentence of the latest retelling, written by a model. |
+| `last` | text | Optional. The beginning of the latest message that you can read, as it was written. |
 | `lines` | list of {id, kind, talk, by, at, text, gone, left_out} | The original messages, in the order they were written. |
 | `retelling` | {id, writing, failed, at, says, terms, behind} | Optional. |
 | `cannot` | text | Optional. Why nothing can be retold, and what to do about it. |

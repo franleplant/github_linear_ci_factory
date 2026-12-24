@@ -117,6 +117,7 @@ It takes:
 
 ```sh
 plumbline moderation hide ticket:$TICKET spam
+plumbline moderation hide topic:$QUESTION off_topic
 ```
 
 ## Limit who can take part
@@ -186,6 +187,7 @@ It answers:
 
 ```sh
 plumbline moderation lock ticket:$TICKET --reason "Everything was said."
+plumbline moderation lock topic:$QUESTION "Settled in the guide"
 ```
 
 ## Report
@@ -308,6 +310,7 @@ It takes:
 
 ```sh
 plumbline moderation show ticket:$TICKET
+plumbline moderation show topic:$QUESTION
 ```
 
 ## Unblock
@@ -353,4 +356,5 @@ It takes:
 
 ```sh
 plumbline moderation unlock ticket:$TICKET
+plumbline moderation unlock topic:$QUESTION
 ```

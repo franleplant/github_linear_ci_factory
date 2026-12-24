@@ -604,6 +604,9 @@ pub struct StepRun {
     pub started_at: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_at: Option<u64>,
+    /// It may run on a machine where no container shuts it in.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub directly: bool,
     /// The addresses outside, apart from sources of packages, that its programs were connected to. The first
     /// makes the run untrusted.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -673,6 +676,10 @@ impl Record for StepRun {
             all.push(index("offered_at", (&self.machines, &self.place.0, seq)));
             all.push(index("offered_size", (&self.machines, size, seq)));
             all.push(index("offered_size_at", (&self.machines, &self.place.0, size, seq)));
+            if self.directly {
+                all.push(index("offered_direct", (&self.machines, size, seq)));
+                all.push(index("offered_direct_at", (&self.machines, &self.place.0, size, seq)));
+            }
         }
         if let (StepState::Running, Some(h)) = (self.state, &self.hold) {
             all.push(index("held", (&h.runner,)));

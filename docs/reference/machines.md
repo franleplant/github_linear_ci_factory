@@ -32,7 +32,7 @@ It answers:
 | `place` | text | It does work only for this team or repository, or for all if this is `org`. |
 | `name` | text |  |
 | `group` | text | The group that steps can ask for with `machines`. |
-| `is` | {system, processor, processors, memory} | Optional. What it said about itself. Absent until its runner program was started once. |
+| `is` | {system, processor, processors, memory, bare} | Optional. What it said about itself. Absent until its runner program was started once. |
 | `added_by` | {member, client, run} |  |
 | `added_at` | number |  |
 | `seen_at` | number | When it last took, reported or asked for work. |
@@ -369,7 +369,7 @@ It takes:
 |---|---|---|
 | `machine` | text |  |
 | `key` | text | The key its hash was given for. |
-| `is` | {system, processor, processors, memory} | Optional. Steps can then ask for it by its kind, such as `linux-arm64`, and it gets none that are too large for it. Left out, it keeps what it said before. |
+| `is` | {system, processor, processors, memory, bare} | Optional. Steps can then ask for it by its kind, such as `linux-arm64`, and it gets none that are too large for it. Left out, it keeps what it said before. |
 
 It answers:
 
@@ -379,7 +379,7 @@ It answers:
 | `place` | text | It does work only for this team or repository, or for all if this is `org`. |
 | `name` | text |  |
 | `group` | text | The group that steps can ask for with `machines`. |
-| `is` | {system, processor, processors, memory} | Optional. What it said about itself. Absent until its runner program was started once. |
+| `is` | {system, processor, processors, memory, bare} | Optional. What it said about itself. Absent until its runner program was started once. |
 | `added_by` | {member, client, run} |  |
 | `added_at` | number |  |
 | `seen_at` | number | When it last took, reported or asked for work. |

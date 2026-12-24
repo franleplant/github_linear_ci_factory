@@ -17,6 +17,7 @@ pub mod model;
 pub mod objects;
 pub mod order;
 pub mod people;
+pub mod questions;
 pub mod reading;
 pub mod search;
 pub mod sharing;
@@ -101,6 +102,17 @@ pub fn register<O: Objects>(r: Registry) -> Registry {
         .command::<decisions::Answer<O>>()
         .command::<alike::AnswerTogether<O>>()
         .command::<decisions::Withdraw<O>>()
+        .query::<questions::GetPlace<O>>()
+        .command::<questions::SetPlace<O>>()
+        .query::<questions::Questions<O>>()
+        .query::<questions::Get<O>>()
+        .command::<questions::Ask<O>>()
+        .command::<questions::Rename<O>>()
+        .command::<questions::Mark<O>>()
+        .command::<questions::Close<O>>()
+        .command::<questions::Reopen<O>>()
+        .command::<questions::ToTicket<O>>()
+        .reaction(questions::on_message)
         .query::<asking::Count>()
         .put_again::<model::Decision>("decisions by who asked", None)
         .query::<standing::List<O>>()

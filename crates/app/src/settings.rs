@@ -477,6 +477,19 @@ pub fn settings() -> Settings {
         ),
         s(
             Of::Repository,
+            "questions",
+            "Questions from everyone",
+            "Whether anyone who signs in can ask questions about a public repository.",
+            "discussion community support ask forum",
+            &["questions.set_place"],
+            |v, at| {
+                let open = v.get::<::chat::questions::QuestionPlace>(&at.scope.0)?.is_some_and(|p| p.open);
+                Ok(Some(Now::own(open, yes(open, "Taken", "Not taken"))))
+            },
+            |at| repo(at, "questions"),
+        ),
+        s(
+            Of::Repository,
             "about",
             "Name, description and default branch",
             "What it is called, and the branch that everything starts from.",

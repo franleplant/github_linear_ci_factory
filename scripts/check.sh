@@ -3,7 +3,7 @@
 # e2e-1 and e2e-2 are the halves of e2e.
 # There is also speed, only when named, because a busy machine can fail it, and install, which needs
 # Docker and tries the images and instructions of docs/OPERATE.md. systems tries the command line
-# program for Windows and macOS. journeys does the journeys of PRODUCT.md with real containers, and
+# program and the runner for Windows and macOS. journeys does the journeys of PRODUCT.md with real containers, and
 # needs root and the network. day makes the test day of docs/PROOF.md, with 308 agents.
 # model asks a real model provider with the key in MODEL_KEY: the Claude API, or the one at MODEL_ADDRESS
 # with MODEL_NAME. It costs a small part of a cent.

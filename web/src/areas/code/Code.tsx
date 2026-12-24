@@ -21,6 +21,7 @@ import { Keys } from "./Signing";
 import { Gone, OnTheirWay, TakeOver } from "./Transfer";
 import { Visibility } from "./parts";
 import * as links from "./links";
+import { OneQuestion, Questions } from "./Questions";
 import "./code.css";
 
 function NewRepository() {
@@ -146,6 +147,7 @@ function Repository() {
           <Route path="compare" element={<Comparison repo={r} />} />
           <Route path="branches" element={<Branches repo={r} />} />
           <Route path="tags" element={<Branches repo={r} tags />} />
+          <Route path="questions" element={<Questions repo={r} />} />
           <Route path="releases" element={<Releases repo={r} />} />
           <Route path="rules" element={<Rules repo={r} />} />
           <Route path="dependencies" element={<Dependencies repo={r} />} />
@@ -166,6 +168,7 @@ export function Pages() {
       <Route path="~keys" element={<Keys />} />
       <Route path="~reports/:report" element={<ReportPage />} />
       <Route path="~deleted" element={<DeletedPage />} />
+      <Route path="~question/:id" element={<OneQuestion />} />
       <Route path="~search" element={<SearchPage />} />
       <Route path=":repo/*" element={<Repository />} />
     </Routes>

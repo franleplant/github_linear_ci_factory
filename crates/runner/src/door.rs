@@ -4,8 +4,9 @@
 
 use crate::client::{Server, call};
 use crate::log::Written;
+use crate::programs::Running;
 use crate::proxy::{self, BACK};
-use crate::sandbox::{Pod, Running};
+use crate::sandbox::Pod;
 use crate::{Result, Trouble, While};
 use network::lines::{Frame, Line, Refused, Way, connect};
 use rustix::pty::{OpenptFlags, grantpt, ioctl_tiocgptpeer, openpt, unlockpt};

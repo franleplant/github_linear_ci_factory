@@ -372,6 +372,10 @@ fn a_team_has_its_own_statuses_within_the_fixed_ones() {
     let mut f = o.ok("teams.workflow", json!({ "team": "core" }));
     f["statuses"].as_array_mut().unwrap().retain(|s| s["category"] != "in_review");
     o.no("teams.set_workflow", f);
+    // Whoever sends back what they read replaces nothing that someone changed since.
+    let read = o.ok("teams.workflow", json!({ "team": "core" }));
+    o.ok("teams.set_workflow", read.clone());
+    assert!(o.no("teams.set_workflow", read).contains("since you read it"));
     // What is in the backlog is accepted and never ready.
     let wish = o.ticket("Wish", json!({ "backlog": true }));
     assert!(!o.is_ready(&wish));
