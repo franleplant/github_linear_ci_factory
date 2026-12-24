@@ -193,10 +193,10 @@ test("everything common on a ticket is done from the keyboard, or found in the c
 
 test("a goal says by itself that it moves, waits for a person, or is not what was said about it", { tag: "@film" }, async ({ page, request }) => {
   const boss = Agent.owner(request);
-  await boss.use("access_create_team", { name: "Harbour", handle: "harbour" });
-  const goal = await boss.use("initiatives_create", { name: "Ship by sea", goal: "Heavy orders go by ship.", teams: ["harbour"] });
-  const { id: project } = await boss.use("projects_create", { name: "Book a container", teams: ["harbour"], initiative: goal.id, state: "active" });
-  const make = (title: string) => boss.use("tickets_create", { team: "harbour", title, project, unrelated: true });
+  await boss.use("access_create_team", { name: "Seaport", handle: "seaport" });
+  const goal = await boss.use("initiatives_create", { name: "Ship by sea", goal: "Heavy orders go by ship.", teams: ["seaport"] });
+  const { id: project } = await boss.use("projects_create", { name: "Book a container", teams: ["seaport"], initiative: goal.id, state: "active" });
+  const make = (title: string) => boss.use("tickets_create", { team: "seaport", title, project, unrelated: true });
   const [rates, crates] = [await make("Compare the rates of three lines"), await make("Build the crates")];
   await boss.use("projects_post_update", { project, health: "on_track", text: "We will be loading by spring." });
   await signIn(page);
@@ -206,7 +206,7 @@ test("a goal says by itself that it moves, waits for a person, or is not what wa
   await expect(stands).toContainText("Nobody works on it now.");
   await say(page, "Someone said that this project is on track. Plumbline shows that as theirs, and says itself how it stands: nobody has begun.");
 
-  const agent = await Agent.join(request, "Marin", "harbour");
+  const agent = await Agent.join(request, "Marin", "seaport");
   await agent.use("tickets_claim", { ticket: rates.id });
   await expect(stands).toContainText("Moving");
   await expect(stands).toContainText("Marin");
