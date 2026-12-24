@@ -54,7 +54,7 @@ What this costs: one organization's changes are not parallel. Reads are. Command
 | `crates/search` | The index for code search, and its query language. | objects |
 | `crates/githost` | Serves Git clients. Runs the `git` program. | code, files |
 | `crates/tla` | Reads the TLA+ models and says which steps they allow. Knows only the part of TLA+ that they use. | nothing |
-| `crates/conformance` | Holds the log of a running server against the TLA+ model of tickets. | kernel, tla |
+| `crates/conformance` | Holds the log of a running server against the TLA+ models of tickets and merge queues. | kernel, tla |
 | `crates/app` | The list of areas, and the reactions and followers that connect them. | areas |
 | `crates/store-pg` | Postgres behind the kernel's `Store` trait. | kernel |
 | `crates/server` | HTTP, MCP, live updates. Generated from the registry. | app, store-pg |
@@ -166,7 +166,7 @@ Files that decide how changes are judged are read from the branch being changed:
 
 **Trace.** `crates/app/src/trace.rs` says what comes directly before and after each thing. A trace goes back along what came before and on along what came after, and never turns around, so it holds what belongs to a piece of work and not everything that is connected to it.
 
-**Checking itself.** `crates/conformance` reads the log as a history of `spec/tla/Tickets.tla`, which is compiled into the server. It works out the answers while nothing waits, and keeps them in one commit with how far it read. It judges and never repairs. See The models in the running product in [docs/PROOF.md](docs/PROOF.md).
+**Checking itself.** `crates/conformance` reads the log as a history of `spec/tla/Tickets.tla` and of `spec/tla/MergeQueue.tla`, which are compiled into the server. It works out the answers while nothing waits, and keeps them in one commit with how far it read. It judges and never repairs. See The models in the running product in [docs/PROOF.md](docs/PROOF.md).
 
 **Inbox.** A follower of the log sorts what happened into inboxes, a hundred commands at a time and in one commit with how far it read. So no command waits for its notifications, a refused one tells nobody, and after a crash each thing is still told once. Who hears of an event is written in one place, `crates/app/src/inbox.rs`: an area adds its events there and never writes to an inbox itself. What waits for someone is named, and settled by that name when it is done. An item keeps no text that people wrote, and each line is shown only to who can read its place at that moment.
 

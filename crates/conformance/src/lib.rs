@@ -1,8 +1,8 @@
-//! Asks the TLA+ models whether what this Plumbline recorded is allowed (G3, G4, G5).
+//! Asks the TLA+ models whether what this Plumbline recorded is allowed (G1 to G5).
 //!
 //! TLC checks that the models in `spec/tla` keep their promises. The product is other code, so here
 //! the product's own log is read as a history of the same model, from the same file: every event about a
-//! ticket has to be a step that the model could take. It is done on every server, all the time, after the
+//! ticket or a merge queue has to be a step that the model could take. It is done on every server, all the time, after the
 //! fact. Nothing waits for it, and what it finds changes nothing: it is kept for people to look into.
 //!
 //! What it keeps are references and numbers, never what someone wrote.
@@ -21,11 +21,12 @@ macro_rules! operation {
 }
 
 mod ops;
+pub mod queue;
 pub mod tickets;
 mod work;
 
 pub use ops::*;
-pub use work::{Found, NAME, Reached, reached};
+pub use work::{Found, NAME, Reached, Which, reached};
 
 use kernel::Registry;
 

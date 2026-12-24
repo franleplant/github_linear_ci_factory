@@ -5,7 +5,7 @@ Everything that can be done with conformance. [The guide](../guide/conformance.m
 
 ## Check against the models
 
-Says whether everything that happened to tickets here is allowed by the model that Plumbline was checked with, and lists what is not. For administrators.
+Says whether everything that happened to tickets and in merge queues here is allowed by the models that Plumbline was checked with, and lists what is not. For administrators.
 
 Changes nothing.
 
@@ -27,17 +27,10 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `model` | text | The model's name, and which text of it is in use. |
-| `version` | text |  |
-| `reached` | number | Up to which position the log was read, and how long it is. |
-| `length` | number |  |
-| `allowed` | number | How many steps the model allows, and how many it does not. |
-| `not_allowed` | number |  |
-| `unknown` | number | Steps that could not be judged, because an older release did not write down enough. |
-| `too_large` | number | Steps that could not be judged, because too many tickets hang together. |
-| `items` | list of {subject, step, seq, at, model, version} | Those that are not allowed, the first ones first. |
+| `models` | list of {model, version, reached, allowed, not_allowed, unknown, too_large, covers} |  |
+| `length` | number | How long the log is. |
+| `items` | list of {subject, step, seq, at, model, version} | Steps that are not allowed, the first ones first. |
 | `next` | text | Optional. |
-| `covers` | text |  |
 
 ```sh
 plumbline conformance get

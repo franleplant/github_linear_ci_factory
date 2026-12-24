@@ -112,7 +112,7 @@ pub fn follow(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
 }
 /// Asks the TLA+ models whether all that happened is allowed. Gives what came of it, and panics with the
 /// steps that are not.
-pub fn conforms(engine: &Engine, realm: &str, now: u64) -> conformance::Reached {
+pub fn conforms(engine: &Engine, realm: &str, now: u64) -> [conformance::Reached; 2] {
     // What happened just now is left for later otherwise.
     loop {
         match (engine.registry().workers[conformance::NAME])(engine, realm, now + 60_000) {
@@ -122,7 +122,11 @@ pub fn conforms(engine: &Engine, realm: &str, now: u64) -> conformance::Reached 
         }
     }
     let see = |v: &kernel::View| {
-        v.as_system("a test", |v| Ok((conformance::reached(v)?, v.list::<conformance::Found>(&(), None, 20)?.items)))
+        v.as_system("a test", |v| {
+            let [tickets, queues] = conformance::Which::ALL;
+            let reached = [conformance::reached(v, tickets)?, conformance::reached(v, queues)?];
+            Ok((reached, v.list::<conformance::Found>(&(), None, 20)?.items))
+        })
     };
     let ((reached, found), _) = loop {
         match engine.look(realm, Actor::nobody("test"), now, see) {
@@ -137,14 +141,15 @@ pub fn conforms(engine: &Engine, realm: &str, now: u64) -> conformance::Reached 
         let about = |h: &&kernel::tx::Happened| found.iter().any(|f| f.subject == h.event.subject);
         all.iter().filter(about).map(|h| format!("\n{} {} {}", h.seq, h.event.kind, h.event.data)).collect::<String>()
     };
-    assert!(found.is_empty(), "the model does not allow {found:#?}{}", told());
+    assert!(found.is_empty(), "a model does not allow {found:#?}{}", told());
     reached
 }
 /// The same, for the end of a test, as it drops what it worked with. A test that failed already says why.
 pub fn conforms_after_all(engine: &Engine, realm: &str) {
     if !std::thread::panicking() {
         // Long after everything in it.
-        let r = conforms(engine, realm, 1 << 42);
-        assert_eq!((r.unknown, r.too_large), (0, 0), "some steps could not be judged");
+        for r in conforms(engine, realm, 1 << 42) {
+            assert_eq!((r.unknown, r.too_large), (0, 0), "{}: some steps could not be judged", r.model);
+        }
     }
 }

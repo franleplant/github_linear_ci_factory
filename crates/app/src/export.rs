@@ -421,6 +421,8 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("code_to_index", AGAIN),
     ("code_to_tidy", AGAIN),
     ("conformance_found", AGAIN),
+    ("conformance_landed", AGAIN),
+    ("conformance_queue", AGAIN),
     ("conformance_reached", AGAIN),
     ("conformance_ticket", AGAIN),
     ("connection_heard", AGAIN),
