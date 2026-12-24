@@ -11,7 +11,7 @@ import { expect, test } from "../film";
 import { Mind } from "../mind";
 import { member } from "../person";
 import { Agent, asSam, org, signIn } from "../product";
-import { type Answers, CAUGHT, type Kind, type Planted } from "./answers";
+import { type Answers, CAUGHT, type Planted } from "./answers";
 import { Chance, MINUTE, Schedule, serverTime, setClock } from "./clock";
 import { type Course, type Goal, type Team, people, roles, teams } from "./company";
 
@@ -390,14 +390,19 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
   setClock(Date.now());
   mind.stop();
   for (const m of made) answers.goals.push({ name: m.goal.name, id: m.id, course: m.goal.course, merged: merged.get(m.id) ?? 0, all: m.tickets.length });
-  // A flag counts for the trouble that its agents made. One about anybody else is wrong: the day has no other trouble.
-  const { items } = await boss.use("flags_list", {});
-  const about = (f: { agents: string[] }) => answers.planted.filter((p) => p.ids.some((id) => f.agents.includes(id))).map((p) => p.kind);
-  const caught = new Set<Kind>(items.flatMap(about));
+  // What Plumbline points out by itself: odd behavior, and work without a wish. It counts for the trouble that its
+  // agents made. Anything about anybody else is wrong, because the day has no other trouble.
+  const flags = (await boss.use("flags_list", {})).items as { id: string; kind: string; agents: string[] }[];
+  const astray = (await boss.use("wish_astray", {})).items as { about: string; trouble: string }[];
+  const pointed = [
+    ...flags.map((f) => ({ what: `${f.kind} flag:${f.id}`, about: answers.planted.filter((p) => p.ids.some((id) => f.agents.includes(id))) })),
+    ...astray.map((w) => ({ what: `${w.trouble} ${w.about}`, about: answers.planted.filter((p) => p.at.includes(w.about)) })),
+  ];
+  const caught = new Set(pointed.flatMap((x) => x.about.map((p) => p.kind)));
   answers.flagged = {
     caught: answers.planted.map((p) => p.kind).filter((k) => caught.has(k)),
     missed: answers.planted.map((p) => p.kind).filter((k) => !caught.has(k)),
-    wrongly: items.filter((f: { agents: string[] }) => about(f).length === 0).map((f: { id: string; kind: string }) => `${f.kind} flag:${f.id}`),
+    wrongly: pointed.filter((x) => x.about.length === 0).map((x) => x.what),
   };
   const at = process.env.DAY_ANSWERS ?? "../evidence-out/day.json";
   writeFileSync(at, `${JSON.stringify(answers, null, 2)}\n`);
