@@ -52,7 +52,7 @@ It answers:
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, until, was_cancelling, told} | Optional. |
+| `pause` | {cause, by, at, also, until, was_cancelling, told} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_at` | number | Optional. |
@@ -197,7 +197,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, repairs, missed, created_at, created_by} |  |
+| `items` | list of {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, paused_by, repairs, missed, created_at, created_by} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -420,7 +420,7 @@ It answers:
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, until, was_cancelling, told} | Optional. |
+| `pause` | {cause, by, at, also, until, was_cancelling, told} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_at` | number | Optional. |
@@ -492,7 +492,7 @@ It answers:
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, until, was_cancelling, told} | Optional. |
+| `pause` | {cause, by, at, also, until, was_cancelling, told} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_at` | number | Optional. |
@@ -560,7 +560,7 @@ It answers:
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, until, was_cancelling, told} | Optional. |
+| `pause` | {cause, by, at, also, until, was_cancelling, told} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_at` | number | Optional. |
@@ -581,7 +581,7 @@ plumbline runs rerun $RUN
 
 ## Resume run
 
-Lets a paused run go on from where it was.
+Lets a paused run go on from where it was. If something else keeps it paused too, it goes on once that is gone, and the answer says what it is.
 
 Not settled yet: it can still change without notice.
 
@@ -628,7 +628,7 @@ It answers:
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, until, was_cancelling, told} | Optional. |
+| `pause` | {cause, by, at, also, until, was_cancelling, told} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_at` | number | Optional. |

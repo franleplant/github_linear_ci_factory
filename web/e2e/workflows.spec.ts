@@ -595,6 +595,10 @@ test("a failed run is handed to an agent, and a paused one says what it holds up
   await page.getByRole("button", { name: "Ask an agent: Fix what failed" }).click();
   await expect(page.getByRole("heading", { name: "Fix what failed" })).toBeVisible();
 
+  // An agent changes it, so stopping all agents reaches its runs too.
+  const typist = await Agent.join(request, "Typist", "press");
+  await owner.use("access_give", { place: "team:press", to: { member: typist.id }, level: "manage" });
+  await typist.use("workflows_save", { workflow: w.id, text: text.replace("./press", "./press --quiet") });
   const first = await owner.use("workflows_start", { workflow: w.id });
   const second = await owner.use("workflows_start", { workflow: w.id });
   await owner.use("runs_pause", { run: first.id });
@@ -605,6 +609,17 @@ test("a failed run is handed to an agent, and a paused one says what it holds up
   await page.screenshot({ path: "../evidence-out/held-up.png", fullPage: true });
   await page.getByRole("link", { name: "Open that run" }).click();
   await expect(page.getByText("Paused by hand")).toBeVisible();
+  await owner.use("agents_stop_all", { place: "team:press" });
+  const why = page.getByRole("status").filter({ hasText: "Paused for more than one reason" });
+  await expect(why.getByRole("listitem")).toHaveText([/Paused by hand/, /Paused by an emergency stop/]);
+  await say(page, "Then all agents are stopped. The run keeps both reasons, and goes on when neither is left.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/paused-twice.png", fullPage: true });
+  await page.getByRole("button", { name: "Resume run" }).click();
+  await expect(why).toHaveCount(0);
+  await expect(page.getByText("Paused by an emergency stop")).toBeVisible();
+  await owner.use("agents_lift_stop", { place: "team:press", resume: true });
+  await expect(page.getByText("Paused by an emergency stop")).toHaveCount(0);
 });
 
 test("a change to a workflow waits for a second person", { tag: "@film" }, async ({ page, request }) => {

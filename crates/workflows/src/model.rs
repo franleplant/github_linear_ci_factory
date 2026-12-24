@@ -124,6 +124,9 @@ pub struct Workflow {
     /// It is paused because an agent is that added or changed it, and goes on with that agent.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
+    /// Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused_by: Option<Author>,
     /// Someone can start it with a run that failed, for an agent to look at (CI-9).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub repairs: bool,
@@ -131,6 +134,12 @@ pub struct Workflow {
     pub missed: u64,
     pub created_at: u64,
     pub created_by: Author,
+}
+impl Workflow {
+    /// Whether someone paused it. Who it was has not always been kept.
+    pub fn is_paused_by_hand(&self) -> bool {
+        self.status == Status::Paused && (self.paused_by.is_some() || !self.held)
+    }
 }
 impl Record for Workflow {
     const TABLE: &'static str = "workflow";
@@ -247,18 +256,91 @@ pub enum PauseCause {
     /// An agent that added or changed its workflow is paused or gone (CODE-18).
     Author,
 }
+impl PauseCause {
+    pub fn note(self) -> &'static str {
+        match self {
+            PauseCause::Person => "Paused by hand.",
+            PauseCause::Budget => "Paused, because its budget cannot cover the next step.",
+            PauseCause::Emergency => "Paused, because all agent activity here was stopped.",
+            PauseCause::Owner => "Paused, because the owner of the workflow has left.",
+            PauseCause::Parent => "Paused together with the run that started it.",
+            PauseCause::Author => "Paused, because an agent that added or changed the workflow is paused or gone.",
+        }
+    }
+    /// What has to happen before the run can go on.
+    pub fn to_do(self) -> &'static str {
+        match self {
+            PauseCause::Person => {
+                "A person paused this run, so only a person can continue it. Ask someone who manages its workflow."
+            }
+            PauseCause::Budget => "The budget of this run cannot cover its next step. Raise it first.",
+            PauseCause::Emergency => "All agent activity here is stopped. Lift the emergency stop first.",
+            PauseCause::Owner => {
+                "The owner of this workflow has left. Someone who manages it has to take it over first."
+            }
+            PauseCause::Parent => {
+                "The run that started this one is paused. Resume that one, and this one goes on with it."
+            }
+            PauseCause::Author => {
+                "An agent that added or changed this workflow is paused or gone. Accept the workflow as it stands, and this run goes on."
+            }
+        }
+    }
+}
+impl From<PauseCause> for rules::runs::Cause {
+    fn from(c: PauseCause) -> Self {
+        match c {
+            PauseCause::Person => Self::Asked,
+            PauseCause::Budget => Self::Budget,
+            PauseCause::Emergency => Self::Emergency,
+            PauseCause::Owner => Self::Owner,
+            PauseCause::Parent => Self::Parent,
+            PauseCause::Author => Self::Author,
+        }
+    }
+}
+/// One of the things that keep a run paused.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RunPausedBy")]
+pub struct PausedBy {
+    pub cause: PauseCause,
+    pub by: Option<Author>,
+    pub at: u64,
+}
+/// A run goes on when nothing keeps it paused any more (LIFE-4). The first cause is `cause`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "RunPause")]
 pub struct Pause {
     pub cause: PauseCause,
     pub by: Option<Author>,
     pub at: u64,
+    /// What else keeps it paused, in the order it came.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<PausedBy>,
     /// When it is cancelled if nobody resumes it. The clock stands still in an emergency stop.
     pub until: u64,
     pub was_cancelling: bool,
     /// Other runs wait because of it, and the owner was told (WF-11).
     #[serde(default, skip_serializing_if = "is_false")]
     pub told: bool,
+}
+
+impl Pause {
+    pub fn all(&self) -> Vec<PausedBy> {
+        let first = PausedBy { cause: self.cause, by: self.by.clone(), at: self.at };
+        [first].into_iter().chain(self.also.iter().cloned()).collect()
+    }
+    pub fn has(&self, cause: PauseCause) -> bool {
+        self.cause == cause || self.also.iter().any(|b| b.cause == cause)
+    }
+    /// The same pause, kept by these causes. `None` if there are none.
+    pub fn kept_by(self, mut causes: Vec<PausedBy>) -> Option<Self> {
+        if causes.is_empty() {
+            return None;
+        }
+        let PausedBy { cause, by, at } = causes.remove(0);
+        Some(Self { cause, by, at, also: causes, ..self })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -800,6 +882,7 @@ events! {
     HeldUp "workflow.held_up" "A paused run of a workflow keeps later ones waiting. It is said once for each pause." { workflow: String, run: String, waiting: String, owner: String }
     Looped "workflow.looped" "Workflows started each other so many times in a row that the next one was not started." { workflow: String, run: String, owner: String }
     RunMoved "run.changed" "A run was queued, started, or is waiting, paused or stopping." { run: String, workflow: String, state: RunState }
+    PauseChanged "run.pause_changed" "Something else keeps a paused run from going on too, or one of several causes is gone. It is still paused." { run: String, workflow: String }
     RunEnded "run.finished" "A run succeeded, failed, or was cancelled." { run: String, workflow: String, state: RunState }
     StepMoved "step.changed" "A step of a run started, ended, or is waiting." { run: String, step: String, item: u64, state: StepState }
     StepWorks "step.agent" "A run handed a step to an agent, or handed it back after a pause." { run: String, at: u64, item: u64, attempt: u64 }
