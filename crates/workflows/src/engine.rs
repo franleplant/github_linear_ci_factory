@@ -65,10 +65,17 @@ fn actor_of(w: &Workflow, d: &Definition, run: &Run, held: &Held) -> Actor {
         && b.kind == doors::DoorKind::Workbench
     {
         // Its own limit is among those that hold it.
+        // An agent does it within everything that limits it in its own run.
+        let (mut caps, mut helps) = (held.caps.clone(), held.agents.to_vec());
+        if let Some(w) = &run.within {
+            caps.extend(w.caps.iter().cloned());
+            helps.extend(w.helps.iter().cloned());
+        }
         return Actor {
+            audience: run.audience.clone(),
             owner: Some(w.owner.clone()),
-            helps: held.agents.to_vec(),
-            caps: held.caps.clone(),
+            helps,
+            caps,
             run: Some(run.id.clone()),
             untrusted: run.untrusted,
             when_untrusted: Some(BTreeSet::new()),
@@ -1084,7 +1091,11 @@ impl Doing {
             }
         }
         let led_to = tx.by::<Run>("cause", &(&run.id,), None, usize::MAX)?.items;
-        let helpers = led_to.into_iter().filter(|r| r.within.is_some() && !r.state.is_final()).map(|r| r.id).collect();
+        let helpers = led_to
+            .into_iter()
+            .filter(|r| r.within.is_some() && r.behind.is_none() && !r.state.is_final())
+            .map(|r| r.id)
+            .collect();
         let held = if limits { Self::limits(tx, &workflow, &d, &run)? } else { Held::nothing() };
         Ok(Doing { held, helpers, stored: steps.clone(), stored_run: run.clone(), run, workflow, d, steps, before })
     }
@@ -1358,7 +1369,11 @@ impl Doing {
         };
         self.steps[i].cost += cost;
         // The machine of an agent is paid from the agent's budget too.
-        let agent = self.steps[i].also_pays.first().and_then(|b| b.strip_prefix("agent:")).unwrap_or_default();
+        let mut agent = self.steps[i].also_pays.first().and_then(|b| b.strip_prefix("agent:")).unwrap_or_default();
+        // So is one that it opened to work in.
+        if self.run.behind.is_some() && self.run.within.is_some() {
+            agent = self.run.asked_by.as_deref().unwrap_or_default();
+        }
         let on = Spent { agent: agent.into(), ..Spent::by_run(tx, &self.run, What::Machine)? };
         settle(tx, &self.payers(i), most, cost, &on)
     }

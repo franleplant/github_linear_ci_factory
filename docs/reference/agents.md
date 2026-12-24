@@ -213,6 +213,7 @@ It answers:
 
 ```sh
 plumbline agents check --text - < triage.toml
+plumbline agents check --text - < coder.toml
 ```
 
 ## Compare versions of an agent
