@@ -4,7 +4,7 @@ A workbench is a running environment on a branch, with the repository's dependen
 
 ## Open one
 
-You need write access to the repository. In a browser, choose Open workbench above its files. A workbench is yours alone, because what is done there is done in your name. Others can have their own on the same branch.
+You need write access to the repository, or read access where [policy](policy.md) lets readers open one too. A reader can try and change everything in it and take that out, and cannot push. In a browser, choose Open workbench above its files. A workbench is yours alone, because what is done there is done in your name. Others can have their own on the same branch.
 
 ```sh
 REPO=$(plumbline code create shop --visibility private --only id)

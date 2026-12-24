@@ -6,7 +6,7 @@
 use agents::talk::Minds;
 use files::store::Files;
 use kernel::store::MemStore;
-use kernel::{Actor, Engine, Fault};
+use kernel::{Actor, Engine, Fault, View};
 use serde_json::{Value, json};
 use sim::script::Script;
 use sim::world;
@@ -160,6 +160,10 @@ fn a_run_of_a_workflow_leads_to_whoever_answers_for_it() {
     assert_eq!((&w["end"], &w["accountable"]), (&json!("workflow"), &json!({ "member": o.owner })), "{w}");
 }
 
+/// Only this, so that the runs stay where they are.
+fn kernel_puts_again(o: &Org) -> bool {
+    (o.engine.registry().workers["put_again"])(&o.engine, "r", 10).unwrap()
+}
 #[test]
 fn what_an_agent_from_outside_gives_out_ends_at_it_and_is_marked() {
     let o = Org::new();
@@ -176,6 +180,20 @@ fn what_an_agent_from_outside_gives_out_ends_at_it_and_is_marked() {
         assert_eq!((&w["trouble"], &w["steps"][0]["by"]["member"]), (&json!("unasked"), &json!(out)), "{w}");
         assert!(o.astray(&o.owner).contains(&(run, "unasked".into())));
     }
+    // Whoever answers for the agent is told of the runs, also while a new index is not complete yet.
+    let ana = o.member("Ana", "person");
+    let runs = |who: &str| {
+        let all = o.ask(who, "wish.astray", json!({ "mine": true }));
+        let about = all["items"].as_array().unwrap().iter().map(|a| text(&a["about"]));
+        about.filter(|a| a.starts_with("run:")).collect::<Vec<_>>()
+    };
+    let is_ready = |v: &View| v.is_put_again(workflows::model::BY_OWNER);
+    let is_ready = || o.engine.look("r", Actor::nobody("test"), 10, is_ready).unwrap().0;
+    assert_eq!((is_ready(), runs(&o.owner).len(), runs(&ana).len()), (false, 2, 0));
+    let going = runs(&o.owner);
+    while kernel_puts_again(&o) {}
+    assert!(is_ready());
+    assert_eq!((runs(&o.owner), runs(&ana).len()), (going, 0));
     // For something that a person asked for, it is their wish.
     let w = o.wish(&o.owner, &give(&o.ticket(&o.owner, "Paint it", json!({}))));
     assert_eq!((&w["end"], &w["trouble"]), (&json!("person"), &Value::Null), "{w}");

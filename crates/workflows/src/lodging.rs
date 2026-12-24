@@ -11,7 +11,6 @@ use crate::hands::{Came, Desk, Lent, What, tell};
 use crate::model::*;
 use crate::workbenches;
 use kernel::*;
-use rules::workbenches::may_open;
 
 /// Whether whoever asks is an agent at work in a run.
 pub(crate) fn is_agent_at_work(v: &View) -> Result<bool, Fault> {
@@ -104,8 +103,8 @@ pub fn ask(tx: &mut Tx, a: &Attempt, lent: &Lent, what: &What) -> Result<Option<
         let why = if d.note.is_empty() { "It is being stopped." } else { &d.note };
         return no(format!("Your workbench on {} was closed. {why} {again}", d.name));
     }
-    if !may_open(tx.level_for(&me, &d.place)?, false) {
-        return no("You cannot change this repository any more, so you cannot use its workbench.".into());
+    if !workbenches::may_open(tx, &d.place, tx.level_for(&me, &d.place)?)? {
+        return no("You cannot use workbenches of this repository any more.".into());
     }
     let old = tx.get::<Desk>(&key(&d))?;
     if old.is_some_and(|o| o.came.is_none()) {
