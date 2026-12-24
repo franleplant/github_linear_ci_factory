@@ -9,7 +9,7 @@ It looks for these:
 - They wait for each other in a circle, or for something that does not exist or has ended.
 - Several do the same ticket at once.
 - One fails at the same thing five times in a row.
-- They hold to a rule that nobody set.
+- They hold to a rule that nobody set: two agents say the same in their own words, or two hold back because of what a third one wrote in a channel.
 
 This is not a flag. It says nothing about who is at fault, holds nothing up, and goes away by itself when it ends. If you answer for an agent involved, or manage the organization, you see it under Agents, Odd behavior.
 

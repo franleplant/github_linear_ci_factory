@@ -6,7 +6,7 @@ import { org, useAct, useRead } from "../../api/client";
 import type { Connection, ConnectionTool, Ops, OutsideService } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
 import { Act, CheckField, Copyable, FormButton, Loaded, Notice, Page, PlaceAccess, Section, StatusMark, Tag, TextField, Time, longSecret } from "../../ui";
-import { AreaPage } from "./Agents";
+import { AreaPage } from "./AreaPage";
 
 type One = Ops["connections.get"]["output"];
 const text = (form: FormData, name: string): string => String(form.get(name) ?? "").trim();

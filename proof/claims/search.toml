@@ -264,7 +264,7 @@ limits = "Tickets and projects. Only the last 50 events of a ticket are looked a
 
 [[claim]]
 supports = ["NAV-15", "PLAN-16"]
-claim = "Work under way is listed when the goal of its project changes, until whoever works on it does something on its ticket."
+claim = "Work under way is listed when the goal of its project changes, until whoever works on it does something on its ticket. A ticket and the pull request that came of it are listed once."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/wish.rs"

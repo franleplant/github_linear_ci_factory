@@ -4,33 +4,15 @@ import { Link, useLocation } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Decision, DecisionOut, MessageShown, Need, Silence } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
+import { DecisionState } from "./DecisionState";
 import { Holding } from "./Holding";
 import { OfferStanding, SettledBy, WouldDo } from "./Standing";
-import { EVERYONE, Act, AskedFor, By, CheckField, Dialog, Form, InShort, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, Written } from "../../ui";
+import { EVERYONE, Act, AskedFor, By, CheckField, Dialog, Form, InShort, Loaded, Reference, RefusalText, Said, SelectField, Tag, TextField, Time, Written } from "../../ui";
 
 function silence(s: Silence, options: Decision["options"]): string {
   if (s === "wait") return t("If nobody answers in time, it stays open.");
   if (s === "stop") return t("If nobody answers in time, what waits for it stops.");
   return t("If nobody answers in time, this is taken: {option}.", { option: options[s.take]?.label ?? "" });
-}
-
-export function DecisionState(p: { decision: Decision }) {
-  const d = p.decision;
-  const chosen = d.options[d.chosen ?? -1]?.label ?? "";
-  if (d.state === "open")
-    return (
-      <StatusMark mark="paused" tone="wait">
-        {t("Waits for an answer")}
-      </StatusMark>
-    );
-  if (d.state === "answered")
-    return (
-      <StatusMark mark="done" tone="good">
-        {rich("Decided: {option}", { option: <bdi key="o">{chosen}</bdi> })}
-      </StatusMark>
-    );
-  if (d.state === "withdrawn") return <StatusMark mark="crossed">{t("Withdrawn")}</StatusMark>;
-  return <StatusMark mark="crossed">{chosen ? rich("Nobody answered in time. Taken: {option}", { option: <bdi key="o">{chosen}</bdi> }) : t("Nobody answered in time")}</StatusMark>;
 }
 
 /** A request for approval, whose own page says exactly what would be done (FAC-9). */

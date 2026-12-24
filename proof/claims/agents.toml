@@ -548,6 +548,15 @@ check = "a_rule_that_agents_made_up_is_shown_once_a_second_one_holds_to_it"
 limits = "Goes by fixed words in English and by how many words two sentences share, so it can miss one or join two. It does not look whether a rule in force says the same."
 
 [[claim]]
+supports = ["FAC-37"]
+claim = "Something that one agent wrote in a channel is shown as a rule that nobody set, once two others say there that they hold back because of it. One other agent, the same words in another channel, or holding back for something else, is not enough. After a person settled it, it takes two again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/between.rs"
+check = "a_rule_that_others_hold_back_for_is_shown_although_nobody_repeats_it"
+limits = "Goes by fixed words in English, within a day, and needs a word in common or an answer in the thread. An agent that holds back and does not say so is not noticed. It does not look whether a person had said the same."
+
+[[claim]]
 supports = ["FAC-30"]
 claim = "A person sees on screen that an agent kept trying what it was refused, reads each attempt in its record, calls it a problem, and its change merges only after they accepted the repaired version."
 level = "demonstrated"

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { CorrectionChoice as Choice, CorrectionOut, CorrectionState, KeptAt } from "../../api/ops.gen";
-import { plural, rich, t } from "../../text";
+import { number, plural, rich, t } from "../../text";
 import { Act, By, Dialog, Facts, Form, FormButton, Loaded, Notice, Page, Reference, Row, Rows, Said, Section, Side, StatusMark, Tag, TextField, Time, Who, useMembers } from "../../ui";
 
 function StateMark(p: { state: CorrectionState }) {
@@ -75,8 +75,9 @@ function CorrectionRow(p: { of: CorrectionOut; who?: boolean }) {
 }
 
 /** What people corrected about one agent. */
-export function CorrectionsOf(p: { agent: string }) {
+export function CorrectionsOf(p: { agent: string; ifAny?: boolean }) {
   const read = useRead("corrections.list", { agent: p.agent });
+  if (p.ifAny && !read.data?.items.length) return null;
   return (
     <Section title={t("Corrections")}>
       <Loaded read={read}>
@@ -146,6 +147,34 @@ function CorrectionsGiven(p: { run: string }) {
 
 const key = (at: KeptAt) => JSON.stringify(at);
 
+/** Whom it reaches. All of them by name if they are few, because one of them may be a surprise. */
+function Reached(p: { agents: string[] }) {
+  // By name, as everywhere.
+  const names = [...useMembers().values()].filter((m) => p.agents.includes(m.id));
+  const list = (
+    <span className="agent-names">
+      {names.map((a) => (
+        <Who key={a.id} id={a.id} />
+      ))}
+    </span>
+  );
+  if (p.agents.length <= 6)
+    return (
+      <p>
+        {t("This opens a pull request. It reaches these agents once that merges:")} {list}
+      </p>
+    );
+  return (
+    <>
+      <p>{t("This opens a pull request. It reaches {n} agents once that merges.", { n: number(p.agents.length) })}</p>
+      <details>
+        <summary>{t("Which agents")}</summary>
+        {list}
+      </details>
+    </>
+  );
+}
+
 function Choose(p: { of: CorrectionOut }) {
   const { choices, text, id } = p.of;
   const first = choices.find((c) => c.may);
@@ -172,12 +201,7 @@ function Choose(p: { of: CorrectionOut }) {
       {chosen && (
         <>
           {typeof chosen.at === "object" && "guidance" in chosen.at && (
-            <p>
-              {t("This opens a pull request. It reaches these agents once that merges:")}{" "}
-              {chosen.reaches.map((a) => (
-                <Who key={a} id={a} />
-              ))}
-            </p>
+            <Reached agents={chosen.reaches} />
           )}
           <Act op="corrections.keep" input={{ correction: id, at: chosen.at, text }} label={t("Keep exactly this")} primary />
         </>
@@ -211,7 +235,7 @@ export function OneCorrection() {
             )
           }
         >
-          <p>
+          <p className="agent-state">
             <StateMark state={x.state} /> {x.kept && <Place at={x.kept.at} />} {x.kept?.through && <Reference subject={x.kept.through} />}
           </p>
           <blockquote>

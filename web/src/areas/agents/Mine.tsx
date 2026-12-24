@@ -1,29 +1,12 @@
 // An agent of one's own (FAC-31): where one talks with it, whom it asked for what in which words, what waits
 // for a yes, and what it looks out for.
 import { MessageCircle } from "lucide-react";
-import { Link, useNavigate } from "react-router";
-import { useAct, useRead } from "../../api/client";
+import { Link } from "react-router";
+import { useRead } from "../../api/client";
 import type { HandedOut, HandedState, Standing, StandingEvery } from "../../api/ops.gen";
 import { number, t } from "../../text";
-import { Act, CheckField, FormButton, Loaded, Notice, Reference, Said, Section, SelectField, StatusMark, TextField, Time, Who, useMembers, usePlaces } from "../../ui";
-import { AreaPage } from "./Agents";
-
-/** Writes to one's own agent from elsewhere, such as the box, and goes to that conversation. */
-export function useSaying() {
-  const mine = useRead("assistant.show", {}).data?.yours;
-  const name = useMembers().get(mine?.agent ?? "")?.name;
-  const act = useAct("chat.post");
-  const go = useNavigate();
-  const say = (text: string, then: () => void) => {
-    if (!mine || act.isPending) return;
-    const onSuccess = () => {
-      then();
-      void go(`/chat/c/${mine.conversation.slice("channel:".length)}`);
-    };
-    act.mutate({ conversation: mine.conversation, text }, { onSuccess });
-  };
-  return { to: mine ? (name ?? "") : "", say, error: act.error };
-}
+import { Act, CheckField, FormButton, Loaded, Notice, Reference, Said, Section, SelectField, StatusMark, TextField, Time, Who, usePlaces } from "../../ui";
+import { AreaPage } from "./AreaPage";
 
 const every: { value: StandingEvery; name: string }[] = [
   { value: "hour", name: t("Every hour") },
@@ -160,11 +143,12 @@ export function Mine() {
             <>
               <p className="mine-who">
                 <Who id={x.yours.agent} />
-                <Link className="button" data-primary to={`/chat/c/${x.yours.conversation.slice("channel:".length)}`}>
+                <Link className="button primary" to={`/chat/c/${x.yours.conversation.slice("channel:".length)}`}>
                   <MessageCircle aria-hidden="true" />
                   {t("Talk with it")}
                 </Link>
                 <Link to={`/agents/a/${x.yours.agent}`}>{t("What it may do and spend")}</Link>
+                <Act op="assistant.end" input={{}} label={t("Let it go")} />
               </p>
               {waits.map((h) => (
                 <Waiting key={h.id} of={h} />
@@ -199,9 +183,6 @@ export function Mine() {
                   </ul>
                 )}
               </Section>
-              <p>
-                <Act op="assistant.end" input={{}} label={t("Let it go")} />
-              </p>
             </>
           );
         }}

@@ -69,6 +69,7 @@ It takes:
 |---|---|---|
 | `which` | done\|open | Optional. |
 | `agent` | text | Optional. Only work of this agent. |
+| `subject` | text | Optional. Only this piece of work, such as `pull:12`, whether someone has looked or not. |
 
 It answers:
 

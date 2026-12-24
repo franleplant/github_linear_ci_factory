@@ -137,6 +137,24 @@ check = "while_nothing_happens_nobody_asks"
 limits = "300 followers of one organization on one server. A look every 5 seconds remains, in case a notice was lost, and each checks every 15 seconds that it is still signed in, which this does not count. What pages then read again is not measured here."
 
 [[claim]]
+supports = ["QUAL-1"]
+claim = "Someone with nine tabs open can use each of them over HTTP/1.1, where a browser opens six connections to a server. The tab that is looked at stays current, and shows on coming back what happened meanwhile."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/many-tabs.spec.ts"
+check = "nine tabs all work, and the one that is looked at stays current"
+limits = "Chromium, where the script says which tab is seen, because a browser under test hides none. More than five windows side by side still share the six connections. Plumbline needs an address that browsers hold to be safe for this, such as localhost or https."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "No screen that is fetched on demand is part of what every page loads at the start."
+level = "tested"
+covers = "code"
+file = "web/check/start.test.ts"
+check = "nothing that waits until it is needed is there from the start"
+limits = "Follows imports written with a relative path. It does not measure how long a page takes, and says nothing about libraries."
+
+[[claim]]
 supports = ["FAC-13"]
 claim = "What an agent's run is told while it follows what happens counts as read by it."
 level = "tested"

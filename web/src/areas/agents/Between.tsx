@@ -5,7 +5,7 @@ import { useRead } from "../../api/client";
 import type { CoinedTerm, AgentExchange as Exchange, ExchangeLine, Ops } from "../../api/ops.gen";
 import { fromServer, number, plural, t } from "../../text";
 import { Act, FormButton, Loaded, Notice, Page, Reference, Rows, Said, Section, StatusMark, TextField, Time, useKind, useNames } from "../../ui";
-import { AreaPage } from "./Agents";
+import { AreaPage } from "./AreaPage";
 
 type ExchangeOut = Ops["exchanges.get"]["output"];
 const page = (id: string) => `/agents/between/${encodeURIComponent(id)}`;
