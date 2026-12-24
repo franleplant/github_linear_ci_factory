@@ -2172,6 +2172,8 @@ export type Delivery = {
   attempts: (Attempt)[];
   /** How often it has failed since it was made or last repeated. */
   failures: number;
+  /** How often it was put on its way, for the first time or again. */
+  turn?: number;
 };
 export type DeliveryState = "delivered" | "waiting" | "failed";
 export type Dependency = {
@@ -8548,6 +8550,11 @@ export type UsedImage = {
   /** `sha256:` and the digest that the name stood for. */
   digest: string;
 };
+/** An agent may cost no more for now. */
+export type UsedUp = {
+  /** Its budget starts again then, and its work goes on. Absent if only someone who raises it can help. */
+  until?: number | null;
+};
 export type Verdict = "approve" | "request_changes" | "comment";
 export type VersionWhy = "opened" | "pushed" | "rewritten" | "reopened";
 export type Viewed = {
@@ -10227,6 +10234,8 @@ export interface Ops {
   paused: boolean;
   /** Everything that holds it itself. It goes on when all of it is over. */
   holds: (AgentHold)[];
+  /** Something it had to do did not fit in what it may cost, so its work waits. */
+  used_up?: UsedUp | null;
   /** You can pause it and let it go on. */
   can_pause: boolean;
   /** Which agents added or changed it, and what it added or changed itself. */
@@ -17717,6 +17726,8 @@ export interface Ops {
   attempts: (Attempt)[];
   /** How often it has failed since it was made or last repeated. */
   failures: number;
+  /** How often it was put on its way, for the first time or again. */
+  turn?: number;
 } };
   /** Changes where events are sent, which ones, or whether they are sent at all. From then on it is sent what you can see. */
   "outgoing.edit": { input: {
@@ -17776,6 +17787,8 @@ export interface Ops {
   attempts: (Attempt)[];
   /** How often it has failed since it was made or last repeated. */
   failures: number;
+  /** How often it was put on its way, for the first time or again. */
+  turn?: number;
 } };
   /** Sends every request to an address again whose attempts all failed, a few at a time. Answers at once with the work, to follow or cancel. */
   "outgoing.repeat_failed": { input: {
@@ -17826,6 +17839,8 @@ export interface Ops {
   attempts: (Attempt)[];
   /** How often it has failed since it was made or last repeated. */
   failures: number;
+  /** How often it was put on its way, for the first time or again. */
+  turn?: number;
 } };
   /** Other work in progress that changes the same code as this, or seems to ask for the same thing, with who does it and what they have done so far. */
   "overlaps.list": { input: {

@@ -1,7 +1,7 @@
 // The page of one agent. The list of all of them is in `Roster.tsx`.
 import { Pause, Pencil } from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDefinition, Member, Ops, Scope } from "../../api/ops.gen";
 import { plural, t } from "../../text";
@@ -151,6 +151,26 @@ function Holds(p: { page: AgentPage }) {
   );
 }
 
+/** Its work waits because it may cost no more for now. */
+function UsedUp(p: { page: AgentPage }) {
+  const { used_up: up, can_change, member } = p.page;
+  if (!up) return null;
+  return (
+    <Notice title={t("Its budget is used up")}>
+      <p>
+        {up.until == null ? (
+          t("Its work waits until someone raises what it may cost.")
+        ) : (
+          <>
+            {t("Its work waits, and goes on when the budget starts again:")} <Time at={up.until} />
+          </>
+        )}
+      </p>
+      {can_change && <Link to={`/agents/a/${member.id}/edit`}>{t("Raise what it may cost")}</Link>}
+    </Notice>
+  );
+}
+
 /** What it added or changed itself, which pauses with it. */
 function Added(p: { page: AgentPage }) {
   const { agents, workflows } = p.page.tree;
@@ -187,7 +207,7 @@ export function OneAgent() {
             subject={`agent:${id}`}
             title={x.member.name}
             crumbs={[{ name: t("Agents"), to: "/agents/all" }]}
-            status={!x.member.active ? <StatusMark mark="failed">{t("Retired")}</StatusMark> : x.paused ? <StatusMark mark="paused" tone="wait">{x.tree.held_by || x.holds.length > 0 ? t("Paused") : t("Paused, nobody answers for it")}</StatusMark> : <DoingNow work={working} outside={!d} />}
+            status={!x.member.active ? <StatusMark mark="failed">{t("Retired")}</StatusMark> : x.paused ? <StatusMark mark="paused" tone="wait">{x.tree.held_by || x.holds.length > 0 ? t("Paused") : t("Paused, nobody answers for it")}</StatusMark> : x.used_up ? <StatusMark mark="paused" tone="wait">{t("Paused, its budget is used up")}</StatusMark> : <DoingNow work={working} outside={!d} />}
             facts={!d && <Tag>{t("Works elsewhere")}</Tag>}
             actions={
               x.member.active && (
@@ -251,6 +271,7 @@ export function OneAgent() {
             {!x.member.active && <WhyRetired agent={id} />}
             {version !== undefined && <Notice title={t("This is an earlier version")}>{t("The agent works by the latest one. To go back to this one, edit the agent and save this text again.")}</Notice>}
             {version === undefined && <Holds page={x} />}
+            {version === undefined && <UsedUp page={x} />}
             {x.member.active && <Steered of={`agent:${id}`} />}
             {d?.about && <p dir="auto">{d.about}</p>}
             {x.member.active && <WorkOf agent={id} />}

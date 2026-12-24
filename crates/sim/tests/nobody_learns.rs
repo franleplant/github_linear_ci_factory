@@ -423,11 +423,20 @@ fn history(seed: u64, met: &mut Met) {
 #[test]
 fn nobody_learns_or_changes_what_they_have_no_access_to() {
     let mut met = Met::default();
-    for seed in 0..150 {
+    let all: Vec<_> = app::registry().ops.values().filter(|o| !o.personal).map(|o| o.name).collect();
+    let never_met = |met: &Met| -> Vec<&str> {
+        let never = all.iter().filter(|o| !met.owner.contains_key(*o) && !o.starts_with("access."));
+        never.copied().collect()
+    };
+    // Every operation that is added makes each of the others rarer. So if these histories got to too few,
+    // more are tried, and what each of them finds counts as much.
+    for seed in 0..400 {
+        if seed >= 150 && never_met(&met).len() * 4 < all.len() {
+            break;
+        }
         history(seed, &mut met);
     }
-    let all: Vec<_> = app::registry().ops.values().filter(|o| !o.personal).map(|o| o.name).collect();
-    let never: Vec<_> = all.iter().filter(|o| !met.owner.contains_key(*o) && !o.starts_with("access.")).collect();
+    let never = never_met(&met);
     println!(
         "{} operations, asked {} times; an insider never got to {} of them: {never:?}",
         all.len(),
@@ -435,7 +444,7 @@ fn nobody_learns_or_changes_what_they_have_no_access_to() {
         never.len()
     );
     for op in &never {
-        let mut why: Vec<_> = met.refused.get(*op).into_iter().flatten().collect();
+        let mut why: Vec<_> = met.refused.get(op).into_iter().flatten().collect();
         why.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
         println!("  {op}: {:?}", why.iter().take(3).collect::<Vec<_>>());
     }

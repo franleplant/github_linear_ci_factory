@@ -42,6 +42,7 @@ covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "runs_keep_their_promises_through_failures"
 limits = "A stand-in model with random behaviour, two servers, a store that fails, lost answers, pauses, cancelling and emergency stops. Counts each byte as a token. No real provider, and no work on a machine."
+completes = true
 
 [[claim]]
 supports = ["FAC-2"]
@@ -69,6 +70,7 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "an_event_starts_an_agent_that_works_with_its_own_access_and_reports"
 limits = "The model says what the test wants. Work inside Plumbline only, not on code, in a browser or with outside tools."
+completes = true
 
 [[claim]]
 supports = ["FAC-14"]
@@ -87,6 +89,7 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "an_agent_never_gets_more_than_whoever_makes_it"
 limits = "Chosen cases. What the agent can do later is decided for each operation by the access rules, which are proved separately."
+completes = true
 
 [[claim]]
 supports = ["FAC-7", "FAC-13"]
@@ -123,6 +126,7 @@ covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "results_do_not_leak_through_failures"
 limits = "Random histories with a planted secret in each private place, and access that changes. Text that a model turned into other words cannot be recognized, so the rule goes by what was read and not by the text."
+completes = true
 
 [[claim]]
 supports = ["FAC-13"]
@@ -168,6 +172,7 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "an_agent_given_a_task_gets_help_within_what_it_may_do_itself"
 limits = "One level of helpers, with a stand-in model."
+completes = true
 
 [[claim]]
 supports = ["FAC-10", "LIFE-4"]
@@ -195,6 +200,7 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "a_connected_service_starts_agents_and_gives_them_only_the_tools_that_were_allowed"
 limits = "A stand-in for Sentry. None of the real services has been asked, so a mistake in how one of them is described would not show here."
+completes = true
 
 [[claim]]
 supports = ["FAC-19", "FAC-27"]
@@ -222,6 +228,7 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "ready_made_workflows_work_as_they_are"
 limits = "All 15 of FAC-20. Whether they can be turned on, not how well agents do the work."
+completes = true
 
 [[claim]]
 supports = ["FAC-1", "WF-4"]
@@ -420,6 +427,7 @@ covers = "code"
 file = "crates/rules/src/flags.rs"
 check = "nothing_goes_out_before_a_person_looked"
 limits = "The rule by itself. That every way out asks it is tested, for merging, the merge queue, deployments and connected services."
+completes = true
 
 [[claim]]
 supports = ["FAC-30"]
@@ -573,6 +581,7 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "an_agent_asks_a_person_and_goes_on_with_what_they_decide"
 limits = "A stand-in model that follows a script. Whether a real agent asks when it should, and does what was decided, is up to its model: the decision is told to it, not enforced."
+completes = true
 
 [[claim]]
 supports = ["FAC-8"]
@@ -609,6 +618,7 @@ covers = "code"
 file = "crates/rules/src/rulebook.rs"
 check = "a_proposal_binds_only_after_a_person_agreed_to_this_text"
 limits = "The decision alone. That every rule goes through it is shown by the simulation."
+completes = true
 
 [[claim]]
 supports = ["FAC-28", "LIFE-9"]
@@ -736,6 +746,7 @@ covers = "code"
 file = "crates/rules/src/approval.rs"
 check = "what_needs_approval_is_done_only_as_a_person_approved_it"
 limits = "The decision alone. That every action is compared with what was approved in the right way is shown by the simulation."
+completes = true
 
 [[claim]]
 supports = ["FAC-9"]
@@ -816,7 +827,8 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "a_paused_agent_waits_with_all_it_added_until_no_cause_is_left"
-limits = "Two people, one other cause and one agent that was added, with a scripted model. A budget that is spent pauses the runs of an agent and not the agent."
+limits = "Two people, one other cause and one agent that was added, with a scripted model. A budget that is spent is not among these causes: it holds each piece of work of the agent, as checked by an_agent_waits_when_its_month_is_spent_and_goes_on_with_more, and the page of the agent says so beside them."
+completes = true
 
 [[claim]]
 supports = ["LIFE-8"]
@@ -880,6 +892,7 @@ covers = "code"
 file = "crates/server/tests/mcp.rs"
 check = "an_agent_that_runs_elsewhere_works_as_a_member_with_a_sponsor"
 limits = "The messages are the ones an MCP client sends, but no real editor or terminal agent is connected here."
+completes = true
 
 [[claim]]
 supports = ["FAC-5"]
@@ -908,6 +921,7 @@ covers = "code"
 file = "crates/sim/tests/corrections.rs"
 check = "a_correction_reaches_the_next_run_and_says_when_it_did_not_help"
 limits = "A stand-in model. That a run was told a correction is known, not that it followed it. Whether two corrections say the same or the opposite goes by their words in English, so some are missed and some are wrong."
+completes = true
 
 [[claim]]
 supports = ["FAC-32", "FAC-5"]
@@ -935,6 +949,7 @@ covers = "code"
 file = "crates/sim/tests/spotchecks.rs"
 check = "whoever_took_no_part_is_asked_to_look_at_work_that_nobody_saw"
 limits = "Changes that an agent merged, in one repository. That a person really read what they judge cannot be known. Fewer than 20 looks are called too few, which is a rule of thumb and not statistics."
+completes = true
 
 [[claim]]
 supports = ["FAC-33"]
@@ -971,6 +986,7 @@ covers = "code"
 file = "crates/sim/tests/assistants.rs"
 check = "nothing_leaves_the_conversation_but_what_the_person_wrote_or_agreed_to"
 limits = "A stand-in model and one other agent. The text itself can say more than the person noticed when they agreed. Whoever keeps the server or its model provider can read what goes through them."
+completes = true
 
 [[claim]]
 supports = ["FAC-31"]
@@ -1007,6 +1023,7 @@ covers = "code"
 file = "crates/sim/tests/freedom.rs"
 check = "a_good_record_speaks_for_more_and_bad_results_take_it_away_until_a_person_gives_it_back"
 limits = "One agent, changes to documentation, and changes taken back. Work that is bad and that nobody took back or looked at counts as good. The count follows the event, so a change that is about to merge at that moment can still go through."
+completes = true
 
 [[claim]]
 supports = ["FAC-35"]
@@ -1043,6 +1060,7 @@ covers = "code"
 file = "crates/sim/tests/agent_programs.rs"
 check = "a_program_thinks_only_through_its_record_and_within_its_budget"
 limits = "The machine and the model are played by the test. The tokens are those that the provider reports. What the program did with a tool is known only as far as it tells its model."
+completes = true
 
 [[claim]]
 supports = ["FAC-39", "FAC-15"]
@@ -1088,6 +1106,7 @@ covers = "code"
 file = "crates/sim/tests/moves.rs"
 check = "work_goes_on_here_only_after_its_person_read_it_and_takes_the_hold_along"
 limits = "Credentials without a form of their own are not found, so the person has to look. The agent's model is played by the test."
+completes = true
 
 [[claim]]
 supports = ["FAC-38", "TKT-12"]
@@ -1295,6 +1314,7 @@ covers = "code"
 file = "crates/runner/tests/steps.rs"
 check = "an_agent_uses_a_browser_and_sees_the_page"
 limits = "One small page in one version of Chromium, with a stand-in model. Things inside frames and closed components are not listed, and a program of the organization's own cannot use this browser."
+completes = true
 
 [[claim]]
 supports = ["FAC-3", "FAC-6"]
@@ -1349,6 +1369,7 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "a_workflow_is_improved_from_its_runs_and_compared_without_changing_anything"
 limits = "A scripted model and three runs with one agent. Commands do run, on what is in the repository now, and reach the network addresses that the workflow allows, so a command that changes something elsewhere does so again. Steps that need a secret are left out, so a version can look better than it is."
+completes = true
 
 [[claim]]
 supports = ["FAC-37"]
@@ -1367,6 +1388,7 @@ covers = "code"
 file = "crates/sim/tests/between.rs"
 check = "changes_that_undo_each_other_are_not_counted_as_successes"
 limits = "Three changes of one line in one file. A change that puts back only a part of another counts as well."
+completes = true
 
 [[claim]]
 supports = ["FAC-22", "FAC-23", "FAC-24"]
@@ -1611,6 +1633,7 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "all_work_stands_at_its_stage"
 limits = "One team with four runs, on one day, with a stand-in for the model. More than 2,000 runs in one place are not all counted, and the page says so."
+completes = true
 
 [[claim]]
 supports = ["FAC-13"]
@@ -1631,10 +1654,19 @@ check = "critical_code_needs_the_approvals_that_its_rule_asks_for"
 limits = "Approvals, for a merge and for a direct change. Evidence uses the same function and is not tried. Which line of the list marks the code is on the page of the pull request and not in the refusal."
 
 [[claim]]
-supports = ["FAC-16"]
-claim = "What an agent may cost in a month holds for its tasks. When too little is left, whoever looks after it is told and its work waits, and it goes on by itself once somebody raises that."
+supports = ["FAC-16", "LIFE-8"]
+claim = "What an agent may cost in a month holds for its tasks. When too little is left, whoever looks after it is told, its page says so and its work waits. It goes on by itself once somebody raises that or the budget starts again."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "an_agent_waits_when_its_month_is_spent_and_goes_on_with_more"
 limits = "One agent with one task and a stand-in for the model. Work that waits longer than its workflow allows is cancelled, also if a new month began."
+
+[[claim]]
+supports = ["FAC-16", "LIFE-8"]
+claim = "The page of an agent whose budget is used up says that it is paused for that, and when it goes on by itself. A person who allows more there lets the task that waited finish."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-budget.spec.ts"
+check = "an agent's work waits when its budget is used up, its page says until when, and it goes on once a person allows more"
+limits = "One agent with one task and a stand-in for the model. That the budget starts again is not waited for in the browser."

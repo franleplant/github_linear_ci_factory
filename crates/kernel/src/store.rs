@@ -83,8 +83,9 @@ pub trait Store: Send + Sync {
     fn listen(&self, heard: Heard);
 }
 
-#[derive(Default)]
-struct Realm {
+/// All that a [`MemStore`] has of one organization at one moment.
+#[derive(Clone, Default)]
+pub struct Realm {
     pairs: BTreeMap<Vec<u8>, Vec<u8>>,
     log: Vec<LogRecord>,
     version: u64,
@@ -95,12 +96,19 @@ struct Realm {
 /// A store in memory, for tests and simulation.
 #[derive(Default)]
 pub struct MemStore {
-    realms: Mutex<BTreeMap<String, Realm>>,
+    realms: Mutex<BTreeMap<String, Arc<Realm>>>,
     listeners: Mutex<Vec<Heard>>,
 }
 
 impl MemStore {
-    fn lock(&self) -> MutexGuard<'_, BTreeMap<String, Realm>> {
+    /// As it is now, for a test that tries several things from the same moment.
+    pub fn moment(&self, realm: &str) -> Arc<Realm> {
+        self.lock().get(realm).cloned().unwrap_or_default()
+    }
+    pub fn go_back(&self, realm: &str, to: Arc<Realm>) {
+        self.lock().insert(realm.to_owned(), to);
+    }
+    fn lock(&self) -> MutexGuard<'_, BTreeMap<String, Arc<Realm>>> {
         self.realms.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -137,7 +145,8 @@ impl Store for MemStore {
     fn transact(&self, realm: &str, decide: &mut Decide) -> Result<(), StoreError> {
         let mut realms = self.lock();
         let state = realms.entry(realm.to_owned()).or_default();
-        if let Some(commit) = decide(state)? {
+        if let Some(commit) = decide(&**state)? {
+            let state = Arc::make_mut(state);
             state.version += 1;
             state.written.push_back(commit.writes.keys().cloned().collect());
             if state.written.len() as u64 > REMEMBERED {
@@ -159,17 +168,17 @@ impl Store for MemStore {
     }
     fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError> {
         match self.lock().get(realm) {
-            Some(state) => look(state),
+            Some(state) => look(&**state),
             None => look(&Realm::default()),
         }
     }
     fn erase(&self, realm: &str, whether: &mut Whether) -> Result<bool, StoreError> {
         let mut realms = self.lock();
         let Some(state) = realms.get_mut(realm) else { return Ok(false) };
-        if !whether(state)? {
+        if !whether(&**state)? {
             return Ok(false);
         }
-        *state = Realm { version: state.version + 1, ..Realm::default() };
+        *state = Arc::new(Realm { version: state.version + 1, ..Realm::default() });
         Ok(true)
     }
     fn realms(&self) -> Result<Vec<String>, StoreError> {
