@@ -198,3 +198,85 @@ covers = "code"
 file = "web/e2e/work-suggestions.spec.ts"
 check = "someone says what they want done, sees the exact action, and only then is it done"
 limits = "One story in one browser, with a stand-in that plays the model."
+
+[[claim]]
+supports = ["G17"]
+claim = "If every run was allowed to begin by the rule, going back from any of them ends at a person, at a workflow that someone answers for, or at an agent from outside that someone answers for."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/wish.rs"
+check = "every_run_leads_back_to_someone"
+limits = "Up to 6 runs in a row. It is about the rule, and tests show that work given to agents is asked it. Runs of workflows that people made are not asked, because their workflow has an owner."
+
+[[claim]]
+supports = ["NAV-15"]
+claim = "When a person says that work should go on, that settles whatever ended or changed before, and nothing that comes after."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/wish.rs"
+check = "a_person_settles_what_was_and_not_what_comes"
+limits = "All inputs of the rule. Finding when something ended or changed is tested and not proved."
+
+[[claim]]
+supports = ["NAV-15", "G17"]
+claim = "The work of a helper leads back through the agent that asked it to the exact words of the person, with what each was told, and names the ticket and goal it is for."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/wish.rs"
+check = "work_leads_back_through_every_agent_to_the_words_of_a_person"
+limits = "One story with two agents. The model is played by the test."
+
+[[claim]]
+supports = ["G17"]
+claim = "A run leads to whoever answered for its workflow when it started, also after someone took the workflow over."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/wish.rs"
+check = "a_run_leads_to_whoever_answered_when_it_started_also_after_someone_took_over"
+limits = "One workflow, started by hand. Runs from before this was kept show who answers now."
+
+[[claim]]
+supports = ["G17", "NAV-15"]
+claim = "Work that an agent from outside gives to another one by itself ends at that agent and whoever answers for it, and is marked. If it is for a ticket of a person, it leads to that person."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/wish.rs"
+check = "what_an_agent_from_outside_gives_out_ends_at_it_and_is_marked"
+limits = "Assigning a task directly. Mentions and claims go through the same place in the code, without a test of their own."
+
+[[claim]]
+supports = ["NAV-15", "NAV-2"]
+claim = "Open work that nobody asked for is listed and on Now for whoever answers for the agent, until a person says they want it. An agent cannot say so."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/wish.rs"
+check = "work_that_nobody_asked_for_is_marked_until_a_person_wants_it"
+limits = "One ticket. What agents do outside Plumbline is not recorded, so it cannot be listed."
+
+[[claim]]
+supports = ["NAV-15"]
+claim = "Work is listed when what was asked for changed after it began, or when its goal ended, and not for changes before it or by whoever works on it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/wish.rs"
+check = "work_whose_wish_changed_or_ended_is_listed"
+limits = "Tickets and projects. Edits to the text of a project are not noticed, and only the last 50 events of a ticket are looked at."
+
+[[claim]]
+supports = ["NAV-15", "G8"]
+claim = "Where someone cannot read a step, they are told that there is one and who answers for the work, and nothing of what it says."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/wish.rs"
+check = "a_part_that_someone_cannot_read_is_said_and_not_shown"
+limits = "One hidden ticket."
+
+[[claim]]
+supports = ["NAV-15"]
+claim = "On screen, a pull request of an agent shows whose words it serves. Work that nobody asked for is marked in lists and on Now, and one press makes it someone's wish."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-wishes.spec.ts"
+check = "someone sees whose wish work serves, and settles what nobody asked for"
+limits = "One story in one browser, with agents that work from outside."
+completes = true

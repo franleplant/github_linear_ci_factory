@@ -62,7 +62,61 @@ level = "tested"
 covers = "code"
 file = "web/e2e/work-phone.spec.ts"
 check = "a person reviews a change from a phone: what shows that it works, its code, and an answer"
-limits = "Chrome's imitation of a phone. Comments on single lines, approving, merging and settling conflicts are not tried there."
+limits = "Chrome's imitation of a phone. Settling conflicts is not tried there."
+
+[[claim]]
+supports = ["QUAL-7"]
+claim = "On a phone and with a finger, a person comments on one changed line, settles that comment, approves the change and merges it."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-phone.spec.ts"
+check = "a person comments on one line from a phone, and approves and merges the change"
+limits = "One small change without a merge queue, in Chrome's imitation of a phone and without its keyboard on screen. Several lines at once are given as numbers in a form, which is not tried."
+
+[[claim]]
+supports = ["QUAL-9"]
+claim = "Every time is shown in the reader's own time zone, which it names, and whether a day is over is decided by the reader's own calendar."
+level = "tested"
+covers = "code"
+file = "web/e2e/ui.spec.ts"
+check = "times and days are those of whoever looks, in their own time zone"
+limits = "One ticket in three time zones. That no screen writes times in another way is checked by reading the code (`web/check/text.ts`). Charts of use and of cycles count days in UTC, as the server does, and so do reminders of days that are due."
+
+[[claim]]
+supports = ["QUAL-11"]
+claim = "Access given on screen by mistake can be taken back at once, with the button that says so."
+level = "tested"
+covers = "code"
+file = "web/e2e/ui.spec.ts"
+check = "access given by mistake is taken back at once"
+limits = "A member of a team and a member's own access. What was done with the access in the meantime stays."
+
+[[claim]]
+supports = ["QUAL-11"]
+claim = "No screen carries out an operation that is marked as hard to undo without a part that says so before it is confirmed, or a way to undo it."
+level = "tested"
+covers = "code"
+file = "web/check/undo.test.ts"
+check = "no screen does what is final without saying so or offering to undo it"
+limits = "Reads the code by its text, and trusts a comment that says how an action is undone. Which operations are marked is decided by whoever writes them. Whether the sentence shown is right is not checked."
+
+[[claim]]
+supports = ["NAV-9"]
+claim = "The address that the page of any object offers to copy opens that same page."
+level = "tested"
+covers = "code"
+file = "web/e2e/every-view.spec.ts"
+check = "every object has a permanent address, which opens its page"
+limits = "Objects that the other scripts leave behind, up to four pages of one kind. Compares titles. Decisions, releases and channels have an address, but their pages do not offer to copy it, so they are not tried. What has no page of its own, such as a secret, has no address."
+
+[[claim]]
+supports = ["NAV-7"]
+claim = "The command menu finds an object that is on none of the first pages of the lists, and teams in all of their pages."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-lists.spec.ts"
+check = "the command menu finds what is on no first page"
+limits = "One ticket, with the list of tickets answered as if it had newer ones only. It takes up to a minute until something new that is on no first page is found."
 
 [[claim]]
 supports = ["QUAL-7"]

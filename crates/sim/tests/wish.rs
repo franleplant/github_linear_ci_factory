@@ -1,0 +1,250 @@
+//! Whose wish each piece of work serves, from end to end, with a model that says what each test
+//! wants it to say (G17, NAV-15).
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use agents::talk::Minds;
+use files::store::Files;
+use kernel::store::MemStore;
+use kernel::{Actor, Engine, Fault};
+use serde_json::{Value, json};
+use sim::script::Script;
+use sim::world;
+use std::cell::Cell;
+use std::sync::Arc;
+use workflows::vault::Vault;
+
+struct Org {
+    engine: Engine,
+    script: Arc<Script>,
+    now: Cell<u64>,
+    owner: String,
+}
+impl Org {
+    fn new() -> Self {
+        let script = Arc::new(Script::default());
+        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
+        let engine = engine.with(Vault::new(vec![[7; 32]]).unwrap()).with(Minds(script.clone()));
+        let owner = world::found(&engine, "r").owner;
+        let o = Org { engine, script, now: Cell::new(1_000_000), owner };
+        let model = json!({ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
+        let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model] });
+        o.boss("providers.connect", input);
+        let tools = "tools = ['tickets.*']\nmay = { write = ['team:core'] }";
+        o.boss("agents.save", json!({ "text": format!("name = 'Maker'\ninstructions = 'Make.'\n{tools}") }));
+        o.boss(
+            "agents.save",
+            json!({ "text": format!("name = 'Lead'\ninstructions = 'Lead.'\nhelpers = ['Maker']\n{tools}") }),
+        );
+        o
+    }
+    fn try_as(&self, who: &str, op: &str, input: Value) -> Result<Value, String> {
+        self.now.set(self.now.get() + 1);
+        match world::ask(&self.engine, "r", &Actor::member(who, "web"), op, input, None, self.now.get()) {
+            Ok(r) => Ok(r.output),
+            Err(Fault::Refused(r)) => Err(r.message),
+            Err(other) => panic!("{op}: {other:?}"),
+        }
+    }
+    fn ask(&self, who: &str, op: &str, input: Value) -> Value {
+        self.try_as(who, op, input.clone()).unwrap_or_else(|e| panic!("{op} {input}: {e}"))
+    }
+    fn boss(&self, op: &str, input: Value) -> Value {
+        self.ask(&self.owner, op, input)
+    }
+    fn member(&self, name: &str, kind: &str) -> String {
+        let id = id(&self.boss("access.add_member", json!({ "name": name, "kind": kind })));
+        self.boss("access.add_to_team", json!({ "team": "core", "member": id }));
+        id
+    }
+    fn ticket(&self, who: &str, title: &str, more: Value) -> String {
+        let mut input = json!({ "team": "core", "title": title });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        format!("ticket:{}", id(&self.ask(who, "tickets.create", input)))
+    }
+    fn claim(&self, who: &str, ticket: &str) {
+        self.ask(who, "tickets.claim", json!({ "ticket": ticket.strip_prefix("ticket:").unwrap() }));
+    }
+    fn settle(&self) {
+        let (e, now) = (&self.engine, self.now.get());
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+    }
+    fn wish(&self, who: &str, of: &str) -> Value {
+        self.ask(who, "wish.show", json!({ "of": of }))
+    }
+    /// What is astray, and why.
+    fn astray(&self, who: &str) -> Vec<(String, String)> {
+        let all = self.ask(who, "wish.astray", json!({}));
+        let one = |a: &Value| (text(&a["about"]), text(&a["trouble"]));
+        all["items"].as_array().unwrap().iter().map(one).collect()
+    }
+}
+fn id(v: &Value) -> String {
+    text(&v["id"])
+}
+fn text(v: &Value) -> String {
+    v.as_str().unwrap_or_default().to_owned()
+}
+fn steps(w: &Value, part: &str) -> Vec<String> {
+    w["steps"].as_array().unwrap().iter().map(|s| text(&s[part])).collect()
+}
+fn done() -> Vec<(&'static str, Value)> {
+    vec![("finish", json!({ "outcome": "done", "summary": "Done.", "produced": [] }))]
+}
+
+#[test]
+fn work_leads_back_through_every_agent_to_the_words_of_a_person() {
+    let o = Org::new();
+    let ana = o.member("Ana", "person");
+    let goal =
+        id(&o.boss("projects.create", json!({ "name": "Harbor", "goal": "Ships find the way.", "teams": ["core"] })));
+    let t = o.ticket(&ana, "Light the lamp", json!({ "project": goal }));
+    let make = json!({ "operation": "tickets.create", "input": { "team": "core", "title": "Buy oil" } });
+    o.script.says(vec![
+        vec![("helper", json!({ "agent": "Maker", "task": "Find out what the lamp burns, and note it down." }))],
+        vec![("use", make)],
+        done(),
+        done(),
+    ]);
+    o.ask(&ana, "agents.assign", json!({ "agent": "Lead", "task": "Get the lamp lit by Friday.", "about": t }));
+    o.settle();
+    let all = o.boss("tickets.list", json!({ "team": "core" }));
+    let oil = all["items"].as_array().unwrap().iter().find(|t| t["title"] == "Buy oil").expect("made by the helper");
+    let w = o.wish(&ana, &format!("ticket:{}", id(oil)));
+    assert_eq!((&w["end"], &w["accountable"]), (&json!("person"), &json!({ "member": ana })), "{w}");
+    // Each step has what was asked for there, so that a change on the way shows.
+    let words = steps(&w, "words");
+    assert!(words[0].starts_with("Get the lamp lit by Friday."), "{words:?}");
+    assert!(words[1].starts_with("Find out what the lamp burns"), "{words:?}");
+    assert_eq!(steps(&w, "title"), ["Lead", "Maker", "Buy oil"]);
+    // And the ticket and the goal it is all for.
+    let serves: Vec<String> = w["serves"].as_array().unwrap().iter().map(|s| text(&s["about"])).collect();
+    assert_eq!(serves, [t, format!("project:{goal}")]);
+}
+
+#[test]
+fn a_run_of_a_workflow_leads_to_whoever_answers_for_it() {
+    let o = Org::new();
+    let text = "name = 'Tidy'\n[[on]]\nschedule = '0 9 * * *'\n[[on]]\nby_hand = true\n[[steps]]\nid = 'look'\n[steps.agent]\nagent = 'Maker'\ntask = 'Tidy up.'\n";
+    let w = o.boss("workflows.save", json!({ "place": "team:core", "text": text }));
+    o.boss("workflows.turn_on", json!({ "workflow": w["id"] }));
+    let out = o.member("Out", "agent");
+    let run = o.ask(&out, "workflows.start", json!({ "workflow": w["id"] }));
+    let w = o.wish(&o.owner, &format!("run:{}", id(&run)));
+    assert_eq!((&w["end"], &w["accountable"]), (&json!("workflow"), &json!({ "member": o.owner })), "{w}");
+}
+
+#[test]
+fn what_an_agent_from_outside_gives_out_ends_at_it_and_is_marked() {
+    let o = Org::new();
+    let out = o.member("Out", "agent");
+    let give = |about: &str| {
+        let input = json!({ "agent": "Maker", "task": "Go.", "about": about, "place": "team:core" });
+        format!("run:{}", id(&o.ask(&out, "agents.assign", input)))
+    };
+    let own = o.ticket(&out, "Paint it red", json!({}));
+    for about in ["", &own] {
+        let run = give(about);
+        let w = o.wish(&o.owner, &run);
+        assert_eq!((&w["end"], &w["accountable"]), (&json!("agent"), &json!({ "member": o.owner })), "{w}");
+        assert_eq!((&w["trouble"], &w["steps"][0]["by"]["member"]), (&json!("unasked"), &json!(out)), "{w}");
+        assert!(o.astray(&o.owner).contains(&(run, "unasked".into())));
+    }
+    // For something that a person asked for, it is their wish.
+    let w = o.wish(&o.owner, &give(&o.ticket(&o.owner, "Paint it", json!({}))));
+    assert_eq!((&w["end"], &w["trouble"]), (&json!("person"), &Value::Null), "{w}");
+}
+
+#[test]
+fn a_run_leads_to_whoever_answered_when_it_started_also_after_someone_took_over() {
+    let o = Org::new();
+    let ana = o.member("Ana", "person");
+    o.boss("access.give", json!({ "place": "team:core", "to": { "member": ana }, "level": "manage" }));
+    let text = "name = 'Tidy'\n[[on]]\nby_hand = true\n[[steps]]\nid = 'look'\n[steps.agent]\nagent = 'Maker'\ntask = 'Tidy up.'\n";
+    let w = o.boss("workflows.save", json!({ "place": "team:core", "text": text }));
+    o.boss("workflows.turn_on", json!({ "workflow": w["id"] }));
+    let out = o.member("Out", "agent");
+    let run = format!("run:{}", id(&o.ask(&out, "workflows.start", json!({ "workflow": w["id"] }))));
+    let said = |now: Value| {
+        let w = o.wish(&ana, &run);
+        assert_eq!((&w["end"], &w["accountable"]), (&json!("workflow"), &json!({ "member": o.owner })), "{w}");
+        assert_eq!(w["accountable_now"], now, "{w}");
+    };
+    said(Value::Null);
+    o.ask(&ana, "workflows.take_over", json!({ "workflow": w["id"] }));
+    said(json!({ "member": ana }));
+}
+
+#[test]
+fn work_that_nobody_asked_for_is_marked_until_a_person_wants_it() {
+    let o = Org::new();
+    let (out, ana) = (o.member("Out", "agent"), o.member("Ana", "person"));
+    let asked = o.ticket(&ana, "Paint it", json!({}));
+    let own = o.ticket(&out, "Rewrite everything", json!({}));
+    o.claim(&out, &asked);
+    o.claim(&out, &own);
+    assert_eq!(o.astray(&ana), [(own.clone(), "unasked".into())]);
+    assert_eq!(o.wish(&ana, &own)["end"], "agent");
+
+    // Its sponsor is asked on Now. Ana does not answer for it.
+    let needs = |who: &str| o.ask(who, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+    let first = needs(&o.owner).into_iter().find(|n| n["about"] == json!(own)).expect("on Now");
+    assert_eq!(first["what"], "Nobody asked for this work.");
+    assert!(needs(&ana).iter().all(|n| n["about"] != json!(own)));
+
+    // An agent cannot wish for its own work, and a person can.
+    assert!(o.try_as(&out, "wish.want", json!({ "of": own })).unwrap_err().starts_with("Only a person"));
+    let press = &first["actions"][0];
+    let w = o.boss(press["op"].as_str().unwrap(), press["input"].clone());
+    assert_eq!((&w["end"], &w["steps"][0]["by"]["member"]), (&json!("person"), &json!(o.owner)), "{w}");
+    assert!(o.astray(&ana).is_empty());
+    assert!(needs(&o.owner).iter().all(|n| n["about"] != json!(own)));
+}
+
+#[test]
+fn work_whose_wish_changed_or_ended_is_listed() {
+    let o = Org::new();
+    let (out, ana) = (o.member("Out", "agent"), o.member("Ana", "person"));
+    let goal = id(&o.boss("projects.create", json!({ "name": "Harbor", "goal": "Ships.", "teams": ["core"] })));
+    let t = o.ticket(&ana, "Paint it red", json!({ "project": goal }));
+    let edit = |who: &str, title: &str| {
+        o.ask(who, "tickets.update", json!({ "ticket": t.strip_prefix("ticket:"), "title": title }))
+    };
+    // What it said before anyone began does not count, and neither does what the holder wrote.
+    edit(&ana, "Paint it blue");
+    o.claim(&out, &t);
+    edit(&out, "Paint it blue, twice");
+    assert!(o.astray(&ana).is_empty(), "{:?}", o.astray(&ana));
+    edit(&ana, "Paint it green");
+    assert_eq!(o.astray(&ana), [(t.clone(), "changed".into())]);
+    o.ask(&ana, "wish.want", json!({ "of": t }));
+    assert!(o.astray(&ana).is_empty());
+    // The goal ends, and the work does not.
+    o.boss("projects.edit", json!({ "project": goal, "state": "cancelled" }));
+    assert_eq!(o.astray(&ana), [(t.clone(), "over".into())]);
+    let w = o.wish(&ana, &t);
+    assert_eq!(w["because"], json!(format!("project:{goal}")));
+    assert_eq!(w["serves"][0]["over"], true);
+}
+
+#[test]
+fn a_part_that_someone_cannot_read_is_said_and_not_shown() {
+    let o = Org::new();
+    let (out, ana) = (o.member("Out", "agent"), o.member("Ana", "person"));
+    o.boss("access.create_team", json!({ "handle": "secret", "name": "Secret" }));
+    o.boss("access.change_team", json!({ "team": "secret", "visibility": "private" }));
+    o.boss("access.add_to_team", json!({ "team": "secret", "member": out }));
+    let input = json!({ "team": "secret", "title": "Buy the island", "description": "Quietly." });
+    let hidden = id(&o.boss("tickets.create", input));
+    let part = o.ticket(&out, "Measure the pier", json!({ "parent": hidden }));
+    o.claim(&out, &part);
+    let w = o.wish(&ana, &part);
+    assert_eq!((&w["end"], &w["accountable"]), (&json!("hidden"), &json!({ "member": o.owner })), "{w}");
+    assert_eq!(w["steps"][0], json!({ "title": "", "what": "You cannot read this part." }));
+    assert!(!w.to_string().contains("island") && !w.to_string().contains("Quietly"));
+    // It is not said to be nobody's wish either.
+    assert!(o.astray(&ana).is_empty());
+    assert_eq!(o.wish(&o.owner, &part)["end"], "person");
+}
