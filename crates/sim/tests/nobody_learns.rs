@@ -60,6 +60,20 @@ fn mark(rng: &mut Rng, v: &mut Value, field: &str, word: &str) {
     }
 }
 
+/// What chance hardly ever finds: a time that is still to come, and the name of the repository, typed
+/// again to confirm. Without it an owner is refused every time, and what they do is never looked at.
+fn fit(rng: &mut Rng, input: &mut Value, op: &str, now: u64) {
+    let (field, with) = match op {
+        "chat.schedule" => ("at", json!(now + 100_000)),
+        "inbox.put_off" => ("until", json!(now + 100_000)),
+        "code.offer_transfer" => ("confirm", json!("hush0")),
+        _ => return,
+    };
+    if input.is_object() && !rng.one_in(4) {
+        input[field] = with;
+    }
+}
+
 /// A model that is done at once, and repeats every word it was told. It cannot give away more than
 /// that, so what it says is only hidden from someone if something it read is.
 struct Model;
@@ -207,8 +221,15 @@ impl Org {
             json!({ "agent": "Helper", "place": "team:core", "work": { "next": "hush0", "conversation": said } }),
         );
         learn("fleet.steer", json!({ "of": "team:core", "kind": "priority", "priority": 1, "why": "hush0" }));
+        let bead = json!({ "id": "bd-1", "title": "hush0", "description": "hush0", "status": "open", "priority": 2, "issue_type": "task" });
+        let bead = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, format!("{bead}\n"));
+        let file = learn("files.put", json!({ "name": "issues.jsonl", "base64": bead }));
+        let import = learn("imports.start", json!({ "from": "beads", "team": "core", "file": file }));
+        let channel = learn("chat.create_channel", json!({ "name": "hush0", "private": true }));
         let draft = learn("agents.draft", json!({ "what": "agent", "wish": "hush0" }));
         let both = learn("agents.compare", json!({ "agent": "Helper", "first": 1, "second": 2, "dollars": 0.1 }));
+        seen.add("import", import.as_str().unwrap());
+        seen.add("channels", channel.as_str().unwrap());
         seen.add("draft", draft.as_str().unwrap());
         seen.add("comparison", both.as_str().unwrap());
         let batch = ask("evidence.list", json!({ "repo": id }))["batches"][0]["id"].clone();
@@ -344,6 +365,7 @@ fn history(seed: u64, met: &mut Met) {
             org.work(met);
         }
         mark(&mut rng, &mut input, "", &format!("hush{n}"));
+        fit(&mut rng, &mut input, op.name, org.now);
         let before = org.position();
         let r = match org.ask(&org.insiders[rng.below(2)], op.name, &input) {
             Ok(r) => r,
