@@ -356,6 +356,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         contents: s.contents,
         inputs: s.inputs,
         output: Value::Null,
+        partly: false,
         depth,
         asked_by: s.asked_by,
         answers,

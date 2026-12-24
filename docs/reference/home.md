@@ -78,7 +78,7 @@ plumbline home look
 
 ## Now
 
-What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.
+What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit.
 
 Changes nothing.
 
@@ -92,7 +92,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `needs` | list of {about, title, place, kind, what, part_of, said, holds_up, work, urgent, due, since, actions} | What needs you, whoever is held up first. |
+| `needs` | list of {about, title, place, kind, what, part_of, said, holds_up, work, urgent, due, since, actions, same} | What needs you: open flags and failures in production, then what people wait for, then what agents wait for, then the rest, each by how long. |
 | `more` | number | How many more there are. |
 | `agents` | list of {agent, work} | What your agents are doing, those that are stuck first. |
 | `more_agents` | number | How many more agents you answer for. Those shown are the ones that do something, as far as there are any. |

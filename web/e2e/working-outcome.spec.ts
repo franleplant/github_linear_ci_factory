@@ -42,7 +42,7 @@ test("a run says when only a part of the work was done, and when what its agent 
     await page.screenshot({ path: "../evidence-out/run-worth-a-look.png" });
 
     await open(page, "home");
-    const list = page.getByRole("list", { name: "Agents did something worth a look" });
+    const list = page.getByRole("list", { name: "Look at this first" });
     await list.getByRole("link", { name: "Archivist says that tests passed, and none ran" }).click();
     const shown = page.getByRole("article");
     await expect(shown.getByText("Says that tests passed, but no command ran in this work.")).toBeVisible();

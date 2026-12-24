@@ -16,6 +16,7 @@ use sim::rng::Rng;
 use sim::world;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use workflows::outside::{Answer as Reached, Ask, Network, Outside, Unanswered};
 use workflows::vault::Vault;
 
 const TEXTS: &[&str] = &[
@@ -43,6 +44,14 @@ const HELPER: &str = "name = 'Helper'\ninstructions = 'Help.'";
 const KEY: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f";
 const REPORT: &str =
     "<testsuite name='hush0'><testcase classname='hush0' name='hush0'><failure>hush0</failure></testcase></testsuite>";
+
+/// No other service answers here.
+struct Nowhere;
+impl Network for Nowhere {
+    fn call(&self, _: &Ask) -> Result<Reached, Unanswered> {
+        Err(Unanswered { may_have_arrived: false, why: "Nothing is there.".into() })
+    }
+}
 
 /// The words in some text, by number.
 fn words(text: &str) -> BTreeSet<usize> {
@@ -90,6 +99,7 @@ impl Org {
         let files = Files::memory();
         let engine = app::engine(Arc::new(MemStore::default()), files.clone())
             .with(Vault::new(vec![[7; 32]]).unwrap())
+            .with(Outside(Arc::new(Nowhere)))
             .with(Minds(Arc::new(Model)));
         let w = world::found(&engine, "r");
         let owner = Actor { in_person: true, ..Actor::member(&w.owner, "web") };

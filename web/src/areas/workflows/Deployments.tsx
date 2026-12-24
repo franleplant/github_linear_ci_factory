@@ -34,15 +34,23 @@ function TargetFields(p: { target?: TargetNow["target"] }) {
         hint={t("Otherwise a newer one takes the place of those that wait.")}
         defaultChecked={policy.keep_older ?? false}
       />
+      <CheckField
+        name="production"
+        label={t("People depend on what runs there")}
+        hint={t("If a deployment fails, it is the first thing that whoever manages the place sees on Now.")}
+        defaultChecked={policy.production ?? p.target?.name === "production"}
+      />
     </>
   );
 }
-const policyOf = (form: FormData, before: DeployPolicy = {}): DeployPolicy => ({
+const policyOf = (form: FormData, before?: DeployPolicy): DeployPolicy => ({
   ...before,
   approvals: Number(form.get("approvals")),
   branches: words(form, "branches"),
   own: form.get("own") !== null,
   keep_older: form.get("keep_older") !== null,
+  // A new one that is called production is, whether or not that was ticked.
+  ...(before || form.get("production") !== null ? { production: form.get("production") !== null } : {}),
 });
 
 function InTarget(p: { label: string; deployment: Deployment | null | undefined; none: string }) {

@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# Only for the test day of scripts/day.sh: what time it is can be said in a file.
+moved-clock = []
+
 [lints]
 workspace = true
 

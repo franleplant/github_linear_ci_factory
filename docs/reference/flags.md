@@ -168,6 +168,36 @@ plumbline flags list --decided
 plumbline flags list
 ```
 
+## Flags on runs
+
+Which of several runs have flags that wait for a person or were called a problem. A run can succeed and still be worth a look, so check this before you rely on what it says.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `flags_on_runs` |
+| Command line | `plumbline flags on-runs` |
+| API | `POST /api/v1/ORGANIZATION/flags.on_runs` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `runs` | list of text | Up to 100 runs. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {run, open, problems} | Only runs that you can see and that have such a flag. |
+
+```sh
+plumbline flags on-runs '["RUN"]'   # with the runs that `plumbline runs list` names
+```
+
 ## Change what is watched for
 
 Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.

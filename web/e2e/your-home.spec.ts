@@ -23,7 +23,9 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await expect(page.getByRole("heading", { name: "Now", exact: true })).toBeVisible();
   const waiting = page.getByRole("list", { name: "Agents wait for you" }).getByRole("listitem").filter({ hasText: "Choose a winch" });
   const open = page.getByRole("article");
-  // Whoever is held up first is open beside the list.
+  // The first one is open beside the list. What other scripts left for Sam can have waited longer.
+  await expect(open.getByRole("heading")).toHaveText((await page.locator("main ul.rows > li").first().locator("a.row-main").textContent()) ?? "");
+  await waiting.getByRole("link").click();
   await expect(open.getByRole("heading")).toHaveText("Choose a winch for the jetty");
   await expect(open).toContainText("Porter");
   await expect(open).toContainText("1 ticket waits for it");
@@ -32,13 +34,12 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await say(page, "The storm flag is urgent, but it holds nobody up, so it comes after.");
   await page.screenshot({ path: "../evidence-out/home.png" });
   // J goes through all of the lists as one.
+  const at = page.locator("main ul.rows a.row-main:focus");
   await page.keyboard.press("j");
-  await expect(page.locator("main ul.rows > li").first().locator("a.row-main")).toBeFocused();
-  await page.keyboard.press("j");
-  const second = page.locator("main ul.rows > li").nth(1).locator("a.row-main");
-  await expect(second).toBeFocused();
-  await expect(open.getByRole("heading")).toHaveText((await second.textContent()) ?? "");
+  await expect(at).not.toHaveText("Choose a winch for the jetty");
+  await expect(open.getByRole("heading")).toHaveText((await at.textContent()) ?? "");
   await page.keyboard.press("k");
+  await expect(open.getByRole("heading")).toHaveText("Choose a winch for the jetty");
 
   await say(page, "Sam chooses a winch, takes the ticket and finishes it, all from here.");
   await open.getByRole("button", { name: "Claim" }).click();

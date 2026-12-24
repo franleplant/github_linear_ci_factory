@@ -1,0 +1,47 @@
+about = "Looks at a pull request, runs its tests and leaves a remark. It judges nothing but that."
+try = "It starts by itself with each pull request in the demo."
+when = ["You review a change so that people have less to read"]
+tools = ["use", "run", "finish"]
+find.pull = 'Review pull:(\d+)'
+find.repo = 'in the repository ([\w-]+)'
+
+[[says]]
+thought = "What is it for?"
+uses = [["use", { operation = "pulls.get", input = { pull = "<<pull|number>>" } }]]
+then = [{ heard = 'Count every tea in the sum', scene = "sum" }]
+[[says]]
+find.head = '"head":\s*"([0-9a-f]{40,64})"'
+thought = "I run its tests."
+uses = [["run", { command = "git clone -q $FORGE_URL/git/$FORGE_ORG/<<repo>> . && git checkout -q <<head>> && git diff --stat origin/HEAD...HEAD && node --test 2>&1 | tail -12", seconds = 300 }]]
+then = [{ heard = '(?m)^. fail 0$', scene = "passes" }]
+[[says]]
+uses = [["use", { operation = "pulls.remark", input = { pull = "<<pull|number>>", head = "<<head>>", text = "I ran the tests, and they do not all pass. I am a practice model, so I did not read the change." } }]]
+[[says]]
+uses = [["finish", { outcome = "partly", summary = "The tests do not all pass. As a practice model I did not read the change.", not_done = ["Reading the change. It needs a real model."], tests = "failed" }]]
+
+[[scenes.passes]]
+uses = [["use", { operation = "pulls.remark", input = { pull = "<<pull|number>>", head = "<<head>>", text = "I ran the tests, and all pass. I am a practice model, so I did not read the change." } }]]
+[[scenes.passes]]
+uses = [["finish", { outcome = "partly", summary = "All tests pass. As a practice model I did not read the change.", not_done = ["Reading the change. It needs a real model."], tests = "passed" }]]
+
+[[scenes.sum]]
+find.head = '"head":\s*"([0-9a-f]{40,64})"'
+thought = "I look for a case that it gets wrong: more than two, and different teas together."
+uses = [["run", { command = """
+git clone -q $FORGE_URL/git/$FORGE_ORG/<<repo>> . && git checkout -q <<head>> && git diff --stat origin/HEAD...HEAD
+node --input-type=module -e '
+import { add, total } from "./src/cart.js";
+const green = { name: "g", price: 450 }, black = { name: "b", price: 380 };
+const all = total([green, green, green, black, black].reduce(add, []));
+if (all !== 3 * 450 + 2 * 380) throw new Error(`wrong: ${all}`);
+console.log("three and two: right");'""", seconds = 300 }]]
+then = [{ heard = 'three and two: right', scene = "right" }]
+[[scenes.sum]]
+uses = [["use", { operation = "pulls.request_changes", input = { pull = "<<pull|number>>", head = "<<head>>", text = "Three green teas and two black ones do not come to 21.10." } }]]
+[[scenes.sum]]
+uses = [["finish", { outcome = "done", summary = "The sum is still wrong for three and two teas. I asked for a change.", tests = "failed" }]]
+
+[[scenes.right]]
+uses = [["use", { operation = "pulls.remark", input = { pull = "<<pull|number>>", head = "<<head>>", text = "I found nothing wrong. Three green teas and two black ones come to the right sum as well." } }]]
+[[scenes.right]]
+uses = [["finish", { outcome = "done", summary = "I found nothing wrong, also with other numbers of teas.", tests = "passed" }]]

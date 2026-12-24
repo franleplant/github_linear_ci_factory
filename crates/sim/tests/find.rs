@@ -234,6 +234,9 @@ fn what_was_said_and_decided_is_found_by_those_who_were_there() {
     let answer = json!({ "decision": d, "option": 0, "comment": "Before the regatta" });
     o.at(&ada, "decisions.answer", answer).unwrap();
     assert_eq!(found(&ada, json!({ "text": "regatta", "open": false })), [oil]);
+    // It says how it ended, and not only that it did.
+    let stands = |text: &str| o.at(&ada, "search.find", json!({ "text": text })).unwrap()["items"][0]["stands"].clone();
+    assert_eq!(stands("regatta"), "answered");
     o.ok("chat.edit", json!({ "message": second, "text": "Who hears it?" }));
     o.ok("chat.delete", json!({ "message": first }));
     assert_eq!(found(&ada, json!({})), [oil]);

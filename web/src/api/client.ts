@@ -194,8 +194,11 @@ function sent(client: QueryClient, data: string): void {
   }
 }
 
+/** Takes any input, because telling the compiler which of all inputs it is would be too much for it. */
+const keyOf = (op: OpName, input: unknown): QueryKey => [op, input];
+
 const reading = <O extends OpName>(op: O, input: Ops[O]["input"], enabled: boolean) => ({
-  queryKey: [op, input] as QueryKey,
+  queryKey: keyOf(op, input),
   queryFn: async ({ client, queryKey }: { client: QueryClient; queryKey: QueryKey }) => (await read(client, queryKey)) as Ops[O]["output"],
   retry: (_: number, e: Error) => again(e),
   retryDelay: (n: number) => Math.min(500 * 2 ** n, 5000),
@@ -489,7 +492,7 @@ export const plainly = (sentence: string): string => fromServer(sentence).replac
  */
 export function useGathered<O extends OpName, T>(op: O, input: Ops[O]["input"], gather: () => Promise<T>, enabled = true) {
   return useQuery<T, Refused>({
-    queryKey: [op, input] as QueryKey,
+    queryKey: keyOf(op, input),
     queryFn: gather,
     retry: (_, e) => again(e),
     retryDelay: (n) => Math.min(500 * 2 ** n, 5000),

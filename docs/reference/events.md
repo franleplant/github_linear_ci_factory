@@ -1323,6 +1323,15 @@ A model provider was disconnected.
 | `provider` | text |  |
 
 
+## provider.tried
+
+Someone had a model provider tried, or it is known how that went.
+
+| Field | Value | |
+|---|---|---|
+| `provider` | text |  |
+
+
 ## publishing.changed
 
 Someone allowed a workflow to publish what it reads in a place, or stopped that.
@@ -1594,6 +1603,16 @@ A pull request, or a stack of them, was added to a merge queue.
 | `branch` | text |  |
 | `entry` | text |  |
 | `pulls` | list of number |  |
+
+
+## queue.agents_let_pause
+
+Someone let agents pause a merge queue or freeze its merges again, before a day had passed since one did.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
 
 
 ## queue.cases_let_go

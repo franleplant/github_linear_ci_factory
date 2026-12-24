@@ -1616,6 +1616,8 @@ export type DeployPolicy = {
   own?: boolean;
   /** Keep older deployments in line when a newer one arrives, instead of withdrawing them. */
   keep_older?: boolean;
+  /** People depend on what runs here, so when a deployment fails, that is the first thing whoever manages the place sees on Now. If this is not said, it is so for a target named `production`. */
+  production?: boolean | null;
 };
 /** Somewhere that software runs, such as production. */
 export type DeployTarget = {
@@ -1671,6 +1673,8 @@ export type Deployment = {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 };
@@ -1826,6 +1830,8 @@ export type Door = {
 };
 export type DoorKind = "preview" | "terminal";
 export type DoorState = "open" | "closed" | "starting";
+/** Where the record says something else than a person did. */
+export type Doubt = "work_is_left" | "is_worked_on" | "is_stuck" | "is_late" | "is_finished";
 /** Something not sent yet, on every device of whoever wrote it. */
 export type Draft = {
   member: string;
@@ -2345,6 +2351,8 @@ export type FlowAgent = {
 };
 export type FlowCount = {
   succeeded: number;
+  /** How many of those did only a part of the work. */
+  partly: number;
   failed: number;
   cancelled: number;
   /** In millionths of a dollar. */
@@ -2359,6 +2367,8 @@ export type FlowItem = {
   run: string;
   stage: FlowStage;
   state: RunState;
+  /** It succeeded, but an agent in it did only a part of its work. */
+  partly: boolean;
   place: Scope;
   /** What it is about, such as `ticket:k3f9`. */
   about?: string | null;
@@ -2457,6 +2467,8 @@ export type FoundThing = {
   place: Scope;
   /** Whether it is still open. Absent for what never ends. */
   open?: boolean | null;
+  /** Whether it is still open, or how it ended. */
+  stands?: ThingStands | null;
   /** When it last changed, in milliseconds since 1970. */
   at: number;
   /** It comes first because it is connected to what you are looking at. */
@@ -2468,6 +2480,7 @@ export type FromOutside = {
   email?: string | null;
   said: (Exchange)[];
 };
+export type GoalStand = "empty" | "not_begun" | "moves" | "waits_for_person" | "stuck" | "finished";
 /** Access given to a member or a team. */
 export type Grant = {
   scope: Scope;
@@ -2757,6 +2770,8 @@ export type Initiative = {
   owner: string;
   target?: string | null;
   over: boolean;
+  /** Who marked it as over. */
+  over_by?: Author | null;
   created_at: number;
   origin: Origin;
 };
@@ -2861,6 +2876,8 @@ export type LandedWhy = "yours" | "followed" | "your_agent";
 export type Lane = {
   /** Absent for projects that serve no larger goal. */
   initiative?: Initiative | null;
+  /** Whether it moves, waits for a person or is stuck, and who works on it, over all its projects that you can see. */
+  now: Movement;
   /** The average of its projects, by how many tickets they have. */
   percent: number;
   projects: (ProjectBrief)[];
@@ -3530,6 +3547,8 @@ export type ModelProvider = {
   since: number;
   /** The last thing that went wrong with it, in words, until it answers again. */
   trouble?: string | null;
+  /** How it went when someone last tried it with `providers.try`, since its settings changed. */
+  tried?: ProviderTry | null;
 };
 /** An answer exactly as the provider gave it. It goes back unchanged in every later request, which providers check, and which keeps what they have cached usable. */
 export type ModelRaw = {
@@ -3590,6 +3609,24 @@ export type MovedTo = {
   /** Milliseconds since 1970. */
   at: number;
 };
+/** How a goal stands, worked out from its tickets that the reader can see. */
+export type Movement = {
+  stand: GoalStand;
+  /** Who holds its tickets now, people and agents. */
+  workers: (string)[];
+  /** How many of its tickets wait for an answer or a review. */
+  waiting: number;
+  /** What they wait for, such as `decision:…` or `pull:…`. The first few that the reader can see. */
+  waits_for: (string)[];
+  /** Tickets that anyone could start now. */
+  ready: number;
+  /** Tickets that wait on other work. */
+  blocked: number;
+  /** When a ticket was last begun, handed on or finished. Only for a goal that nobody works on. */
+  quiet_since?: number | null;
+  /** What was typed about it disagrees with this. */
+  doubt?: Doubt | null;
+};
 /** What a value in the input stands for. */
 export type Named = {
   /** As it is in the input, such as `k3f9`. */
@@ -3628,6 +3665,8 @@ export type Need = {
   since: number;
   /** What settles it or takes it a step further, the likeliest first. Empty if you have to look at it before you can decide, as with a review. */
   actions: (NeedAction)[];
+  /** Everyone who asks this, if several ask the same. The actions answer all of them. To answer one separately, leave its decision out of the input. */
+  same?: (SameQuestion)[];
 };
 /** Something you can do about it right there. */
 export type NeedAction = {
@@ -3641,7 +3680,7 @@ export type NeedAction = {
   /** Whoever asks would take this one. */
   recommended?: boolean;
 };
-export type NeedKind = "decision" | "review" | "change" | "ticket" | "conversation" | "request" | "look";
+export type NeedKind = "decision" | "review" | "change" | "ticket" | "conversation" | "request" | "look" | "failure";
 /** One thing that is still needed. */
 export type Needed = {
   what: NeededWhat;
@@ -4024,11 +4063,16 @@ export type Project = {
   created_at: number;
   changed_at: number;
   ended_at?: number | null;
+  /** Who set its state, and when. Absent if nobody has since it was created. */
+  state_by?: Author | null;
+  state_at?: number | null;
   origin: Origin;
 };
 /** One line about a project. */
 export type ProjectBrief = {
   project: Project;
+  /** Whether it moves, waits for a person or is stuck, and who works on it. */
+  now: Movement;
   percent: number;
   tickets: number;
   forecast?: Forecast | null;
@@ -4115,6 +4159,18 @@ export type Provider = {
 };
 /** The kind of service a model is reached through. */
 export type ProviderKind = "anthropic" | "compatible";
+/** How trying a model went. */
+export type ProviderTry = {
+  state: ProviderTryState;
+  /** The model that was asked. */
+  model: string;
+  at: number;
+  /** In millionths of a dollar. */
+  cost: number;
+  /** What was set aside for it until it answers. */
+  aside?: number;
+};
+export type ProviderTryState = "asked" | "works" | "failed";
 export type PublishingItem = {
   workflow: string;
   /** Left out if you cannot see the workflow. */
@@ -4395,6 +4451,8 @@ export type QueueHalt = {
   at: number;
   /** When it ends by itself. A pause that a person set can go on until someone ends it. */
   until?: number | null;
+  /** An agent set it. Only a person can make it last longer. */
+  by_agent?: boolean;
 };
 /** Something that happened to an entry. */
 export type QueueNote = {
@@ -4465,6 +4523,8 @@ export type QueueSettings = {
   failures?: number | null;
   /** A test that takes longer than this has failed. */
   test_minutes?: number;
+  /** How many hours a pause or a freeze by an agent can last. 0 if agents cannot set one. */
+  agent_hours?: number;
 };
 export type QueueShort = {
   repo: string;
@@ -5001,6 +5061,8 @@ export type Run = {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -5056,6 +5118,14 @@ export type RunCause = {
   repeats?: string | null;
   /** It was started again on purpose from an event considered before (G10). */
   replays?: string | null;
+};
+/** How many flags are on one run. */
+export type RunFlags = {
+  run: string;
+  /** Those that a person has not decided about. */
+  open: number;
+  /** Those that a person called a problem. */
+  problems: number;
 };
 /** What a run does for a deployment. Such a run has only the deploying step in it. */
 export type RunForDeployment = {
@@ -5117,6 +5187,19 @@ export type SaidAbout = {
   at: number;
   why: string;
   origin: Origin;
+};
+/** One of several who ask the same question. */
+export type SameQuestion = {
+  /** Its own decision, such as `decision:x7k2`. */
+  about: string;
+  /** Who asks. */
+  by: string;
+  /** What the answer affects there, such as `ticket:k3f9`. */
+  affects: (string)[];
+  /** What this one will do, for each of the `actions`, in the same order. */
+  then: (string)[];
+  /** Milliseconds since 1970. */
+  since: number;
 };
 export type SampleEvent = {
   /** Such as `branch.moved`, or `schedule` or `request`. */
@@ -5707,6 +5790,8 @@ export type There = {
   /** How long messages are kept: the shorter time of the two organizations. */
   keep_days?: number | null;
 };
+/** How something stands: still open, or how it ended. */
+export type ThingStands = "open" | "merged" | "closed" | "done" | "cancelled" | "answered" | "expired" | "withdrawn" | "refused" | "succeeded" | "failed" | "live" | "replaced" | "rolled_back" | "archived" | "duplicate";
 export type ThreadInfo = {
   /** Read it with `chat.read`. */
   conversation: string;
@@ -7241,6 +7326,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -9796,6 +9883,19 @@ export interface Ops {
   closed_at?: number | null;
   comment?: string;
 } };
+  /** Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself. */
+  "decisions.answer_together": { input: {
+  /** 1 to 100 open decisions. Leave out any that should have another answer. */
+  decisions: (string)[];
+  /** Counted from 0. */
+  option: number;
+  /** Why, for whoever reads it later. */
+  comment?: string;
+}; output: {
+  answered: (Decision)[];
+  /** Those that were over already, so this answer does not count for them. */
+  over: (Decision)[];
+} };
   /** Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time. */
   "decisions.ask": { input: {
   /** Where to ask: `channel:…`, `thread:…`, or the object it is about, such as `ticket:k3f9`. */
@@ -9961,6 +10061,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10034,6 +10136,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10080,6 +10184,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10127,6 +10233,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10176,6 +10284,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10222,6 +10332,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10269,6 +10381,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10315,6 +10429,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -11307,6 +11423,14 @@ export interface Ops {
   /** There are more than these. */
   cut: boolean;
 } };
+  /** Which of several runs have flags that wait for a person or were called a problem. A run can succeed and still be worth a look, so check this before you rely on what it says. */
+  "flags.on_runs": { input: {
+  /** Up to 100 runs. */
+  runs: (string)[];
+}; output: {
+  /** Only runs that you can see and that have such a flag. */
+  items: (RunFlags)[];
+} };
   /** Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this. */
   "flags.watch": { input: {
   policy: FlagPolicy;
@@ -11348,9 +11472,9 @@ export interface Ops {
   /** When your last visit was, in milliseconds since 1970. */
   last_visit: number;
 } };
-  /** What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit. */
+  /** What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit. */
   "home.show": { input: Record<string, never>; output: {
-  /** What needs you, whoever is held up first. */
+  /** What needs you: open flags and failures in production, then what people wait for, then what agents wait for, then the rest, each by how long. */
   needs: (Need)[];
   /** How many more there are. */
   more: number;
@@ -12013,6 +12137,8 @@ export interface Ops {
   owner: string;
   target?: string | null;
   over: boolean;
+  /** Who marked it as over. */
+  over_by?: Author | null;
   created_at: number;
   origin: Origin;
 } };
@@ -12032,21 +12158,25 @@ export interface Ops {
   owner: string;
   target?: string | null;
   over: boolean;
+  /** Who marked it as over. */
+  over_by?: Author | null;
   created_at: number;
   origin: Origin;
 } };
-  /** A larger goal, every project that serves it, and how far they have come. */
+  /** A larger goal, whether it moves, waits for a person or is stuck, who works on it, every project that serves it, and how far they have come. */
   "initiatives.get": { input: {
   initiative: string;
 }; output: {
   /** Absent for projects that serve no larger goal. */
   initiative?: Initiative | null;
+  /** Whether it moves, waits for a person or is stuck, and who works on it, over all its projects that you can see. */
+  now: Movement;
   /** The average of its projects, by how many tickets they have. */
   percent: number;
   projects: (ProjectBrief)[];
   version: number;
 } };
-  /** Every larger goal and its projects, with their dates, what each has to wait for, and when each is likely to be done. */
+  /** Every larger goal and its projects, whether each moves, waits for a person or is stuck, with their dates, what each has to wait for, and when each is likely to be done. */
   "initiatives.roadmap": { input: {
   /** Also goals that were reached or given up, and projects that are over. */
   over?: boolean;
@@ -12950,6 +13080,9 @@ export interface Ops {
   created_at: number;
   changed_at: number;
   ended_at?: number | null;
+  /** Who set its state, and when. Absent if nobody has since it was created. */
+  state_by?: Author | null;
+  state_at?: number | null;
   origin: Origin;
 } };
   /** Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project. */
@@ -12995,13 +13128,18 @@ export interface Ops {
   created_at: number;
   changed_at: number;
   ended_at?: number | null;
+  /** Who set its state, and when. Absent if nobody has since it was created. */
+  state_by?: Author | null;
+  state_at?: number | null;
   origin: Origin;
 } };
-  /** A project with its goal, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. */
+  /** A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. */
   "projects.get": { input: {
   project: string;
 }; output: {
   project: Project;
+  /** Whether it moves, waits for a person or is stuck, and who works on it. */
+  now: Movement;
   progress: HowFar;
   /** Absent where too little has been finished to say. */
   forecast?: Forecast | null;
@@ -13178,6 +13316,8 @@ export interface Ops {
   since: number;
   /** The last thing that went wrong with it, in words, until it answers again. */
   trouble?: string | null;
+  /** How it went when someone last tried it with `providers.try`, since its settings changed. */
+  tried?: ProviderTry | null;
 } };
   /** Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing. */
   "providers.disconnect": { input: {
@@ -13195,12 +13335,35 @@ export interface Ops {
   since: number;
   /** The last thing that went wrong with it, in words, until it answers again. */
   trouble?: string | null;
+  /** How it went when someone last tried it with `providers.try`, since its settings changed. */
+  tried?: ProviderTry | null;
 } };
   /** The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys. */
   "providers.list": { input: Record<string, never>; output: {
   items: (ModelProvider)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Asks a connected model one short question, to find out whether its key, address and name are right and whether it can use tools, as agents have to. It costs a small part of a cent at most providers. Read how it went with providers.list, in `tried` and `trouble`. */
+  "providers.try": { input: {
+  provider: string;
+  /** Which of its models to ask. The first if left out. */
+  model?: string | null;
+}; output: {
+  id: string;
+  name: string;
+  kind: ProviderKind;
+  /** Where it is reached. */
+  address: string;
+  models: (Model)[];
+  has_key: boolean;
+  connected_by: Author;
+  /** The position in the log at which it was connected. Earlier ones are preferred. */
+  since: number;
+  /** The last thing that went wrong with it, in words, until it answers again. */
+  trouble?: string | null;
+  /** How it went when someone last tried it with `providers.try`, since its settings changed. */
+  tried?: ProviderTry | null;
 } };
   /** Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets. */
   "pulls.accept_content": { input: {
@@ -14311,11 +14474,11 @@ export interface Ops {
   /** Tests that failed before and kept it out because they were not tried again, by name, the first 20. They have to pass, or `queue.let_cases_go` accepts that they are gone. */
   lost: (string)[];
 } };
-  /** Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends. */
+  /** Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends. Freezing again while it lasts changes its end, which only a person can do if an agent is involved. A freeze by an agent ends after a day at most, unless the settings say otherwise, and only a person can let an agent set another within a day of it. */
   "queue.freeze": { input: {
   repo: string;
   branch?: string | null;
-  /** Milliseconds since 1970, at most 90 days from now. */
+  /** Milliseconds since 1970, at most 90 days from now. For an agent, at most as far away as the settings allow, which is a day unless a person changed it. */
   until: number;
   /** Everyone who has something in line sees this. */
   reason: string;
@@ -14330,6 +14493,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -14360,6 +14525,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -14382,6 +14549,38 @@ export interface Ops {
   items: (QueueRow)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Lets an agent pause the queue or freeze its merges once more, though one did so within the last day. Only a person who manages the repository can do this. */
+  "queue.let_agents_pause": { input: {
+  /** The repository, by name or identifier. */
+  repo: string;
+  /** The default branch if left out. */
+  branch?: string | null;
+}; output: {
+  repo: string;
+  repo_name: string;
+  branch: string;
+  /** The branch changes only through the queue. */
+  required: boolean;
+  /** The checks that have to pass. */
+  checks: (string)[];
+  settings: QueueSettings;
+  paused?: QueueHalt | null;
+  frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
+  /** Everyone in line, the first to merge first. */
+  entries: (QueueRow)[];
+  /** What is being tested, in the same order. */
+  tests: (QueueTestShown)[];
+  /** The latest that merged or left. */
+  recent: (QueueRow)[];
+  /** How long a test usually takes, in milliseconds. */
+  usual?: number | null;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
 } };
   /** Accepts that tests which failed before for a pull request can no longer be tried, for example because they were removed on purpose. The pull request can then be queued without them. If one of them fails again later, it has to pass again. */
   "queue.let_cases_go": { input: {
@@ -14416,11 +14615,11 @@ export interface Ops {
   /** Checks that failed and then passed on the same contents, most often first. */
   unreliable: (QueueCheckCount)[];
 } };
-  /** Stops testing and merging until a time you set, or until someone resumes the queue. A pause by an agent needs an end. Everyone keeps their place, and tests that run already go on. */
+  /** Stops testing and merging until a time you set, or until someone resumes the queue. Everyone keeps their place, and tests that run already go on. A pause by an agent ends after a day at most, unless the settings say otherwise. Only a person can make it longer, by pausing again while it lasts, or let an agent set another within a day of it. */
   "queue.pause": { input: {
   repo: string;
   branch?: string | null;
-  /** When the queue goes on by itself, in milliseconds since 1970, at most 90 days from now. An agent has to give this. Left out by a person, the pause lasts until someone ends it. */
+  /** When the queue goes on by itself, in milliseconds since 1970, at most 90 days from now. An agent has to give this, at most as far away as the settings allow, which is a day unless a person changed it. Left out by a person, the pause lasts until someone ends it. */
   until?: number | null;
   /** Everyone who has something in line sees this. */
   reason: string;
@@ -14435,6 +14634,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -14519,6 +14720,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -14552,6 +14755,8 @@ export interface Ops {
   failures?: number | null;
   /** A test that takes longer than this has failed. At most a day. */
   test_minutes?: number | null;
+  /** How many hours a pause or a freeze by an agent can last, up to 2160, which is 90 days. 0 so that agents cannot set one. */
+  agent_hours?: number | null;
   /** Why, for whoever it affects. */
   reason: string;
 }; output: {
@@ -14565,6 +14770,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -14595,6 +14802,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -14887,6 +15096,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -15096,6 +15307,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -15172,6 +15385,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -15246,6 +15461,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -15318,6 +15535,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -17753,6 +17972,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -17924,6 +18145,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -18053,6 +18276,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -18366,6 +18591,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "cycles.get": { title: "Cycle", about: "One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets.", query: true, destructive: false, needs: ["cycle"], fields: {"cycle":"text"} },
   "cycles.list": { title: "Cycles", about: "The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text"} },
+  "decisions.answer_together": { title: "Answer together", about: "Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.", query: false, destructive: false, needs: ["decisions","option"], fields: {"decisions":"texts","option":"json","comment":"text"} },
   "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
   "decisions.get": { title: "Decision", about: "A decision, its options, and how it ended.", query: true, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","closed":"flag","text":"text","after":"text"} },
@@ -18437,12 +18663,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "flags.decide": { title: "Decide about a flag", about: "Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.", query: false, destructive: false, needs: ["flag","harmless","reason"], fields: {"flag":"text","harmless":"flag","reason":"text"} },
   "flags.get": { title: "Flag", about: "What agents did, in order, with where to read each action, and what people decided about it.", query: true, destructive: false, needs: ["flag"], fields: {"flag":"text"} },
   "flags.list": { title: "Flags on the work of agents", about: "What agents did that a person should look at, the latest first. A flag is a reason to look, and does not say that something is wrong.", query: true, destructive: false, needs: [], fields: {"run":"text","decided":"flag"} },
+  "flags.on_runs": { title: "Flags on runs", about: "Which of several runs have flags that wait for a person or were called a problem. A run can succeed and still be worth a look, so check this before you rely on what it says.", query: true, destructive: false, needs: ["runs"], fields: {"runs":"texts"} },
   "flags.watch": { title: "Change what is watched for", about: "Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.", query: false, destructive: false, needs: ["policy","reason"], fields: {"policy":"json","reason":"text"} },
   "flags.watched": { title: "What is watched for", about: "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.", query: true, destructive: false, needs: [], fields: {} },
   "home.agents": { title: "Who works on what", about: "What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
-  "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
+  "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
   "imports.accept": { title: "Accept import", about: "Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","only_members":"flag"} },
   "imports.begin": { title: "Import", about: "Writes what an import found, or goes on with one that was stopped. Work goes on meanwhile, and nobody is notified of what arrives.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","twice":"flag"} },
   "imports.conflicts": { title: "Import conflicts", about: "Fields that were changed both here and there since the last import. They stay as they are here until someone decides.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
@@ -18472,8 +18699,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "inbox.settings": { title: "Notification settings", about: "What reaches you in the app, in the browser, by email and in the daily summary, for each kind of thing and whoever caused it.", query: true, destructive: false, needs: [], fields: {} },
   "initiatives.create": { title: "New initiative", about: "Creates a larger goal that several projects serve.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","goal":"text","teams":"texts","target":"text"} },
   "initiatives.edit": { title: "Edit initiative", about: "Changes what you give and leaves the rest.", query: false, destructive: false, needs: ["initiative"], fields: {"initiative":"text","name":"text","goal":"text","target":"text","over":"flag"} },
-  "initiatives.get": { title: "Initiative", about: "A larger goal, every project that serves it, and how far they have come.", query: true, destructive: false, needs: ["initiative"], fields: {"initiative":"text"} },
-  "initiatives.roadmap": { title: "Roadmap", about: "Every larger goal and its projects, with their dates, what each has to wait for, and when each is likely to be done.", query: true, destructive: false, needs: [], fields: {"over":"flag"} },
+  "initiatives.get": { title: "Initiative", about: "A larger goal, whether it moves, waits for a person or is stuck, who works on it, every project that serves it, and how far they have come.", query: true, destructive: false, needs: ["initiative"], fields: {"initiative":"text"} },
+  "initiatives.roadmap": { title: "Roadmap", about: "Every larger goal and its projects, whether each moves, waits for a person or is stuck, with their dates, what each has to wait for, and when each is likely to be done.", query: true, destructive: false, needs: [], fields: {"over":"flag"} },
   "insights.team": { title: "Insights", about: "How a team's work went: pace, time in each state, age of open work, work by people and by agents, reopened work, and how a plan changed. Every number comes with the tickets it counts.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","weeks":"json","project":"text","cycle":"text"} },
   "intake.add": { title: "Add to message", about: "Adds something to what you sent through a public form. Needs only the code from when you sent it.", query: false, destructive: false, needs: ["code","text"], fields: {"code":"text","text":"text"} },
   "intake.form": { title: "Public form", about: "What a team's public form says. Anyone can read it, without signing in.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
@@ -18528,7 +18755,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "programs.set_rules": { title: "Set allowed programs", about: "Decides which programs people in this organization may connect. Programs that are connected and no longer allowed are disconnected at once.", query: false, destructive: true, needs: ["local"], fields: {"hosts":"texts","local":"flag"} },
   "projects.create": { title: "New project", about: "Creates a project for one or more teams, with a goal and, if you like, dates, milestones, and projects that come first.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts"} },
   "projects.edit": { title: "Edit project", about: "Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project.", query: false, destructive: false, needs: ["project"], fields: {"project":"text","name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts","clear":"texts"} },
-  "projects.get": { title: "Project", about: "A project with its goal, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
+  "projects.get": { title: "Project", about: "A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.list": { title: "Projects", about: "Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others.", query: true, destructive: false, needs: [], fields: {"team":"text","over":"flag","after":"text"} },
   "projects.post_update": { title: "Post update", about: "Says how a project is going, for everyone who follows it.", query: false, destructive: false, needs: ["project","health","text"], fields: {"project":"text","health":"text","text":"text"} },
   "projects.tickets": { title: "Tickets of project", about: "Every ticket in a project that you can see, also closed ones.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
@@ -18541,6 +18768,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "providers.connect": { title: "Connect model provider", about: "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives what agents that use it read and write, and nothing else.", query: false, destructive: false, needs: ["kind"], fields: {"provider":"text","kind":"text","name":"text","address":"text","key":"text","models":"json"} },
   "providers.disconnect": { title: "Disconnect model provider", about: "Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing.", query: false, destructive: true, needs: ["provider"], fields: {"provider":"text"} },
   "providers.list": { title: "Model providers", about: "The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
+  "providers.try": { title: "Try model provider", about: "Asks a connected model one short question, to find out whether its key, address and name are right and whether it can use tools, as agents have to. It costs a small part of a cent at most providers. Read how it went with providers.list, in `tried` and `trouble`.", query: false, destructive: false, needs: ["provider"], fields: {"provider":"text","model":"text"} },
   "pulls.accept_content": { title: "Accept commits from outside", about: "Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
   "pulls.accept_rules": { title: "Accept change to rules", about: "Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
   "pulls.apply_suggestions": { title: "Apply suggestion", about: "Changes the lines as suggested, in one commit on the pull request's branch, and settles those comments.", query: false, destructive: false, needs: ["pull","head","threads"], fields: {"pull":"json","head":"text","threads":"texts"} },
@@ -18592,18 +18820,19 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "queue.add": { title: "Add to merge queue", about: "Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","stack":"flag","bypass":"text"} },
   "queue.allow_try": { title: "Allow one more try", about: "Lets a pull request into the merge queue once more although it failed too often with the same contents, for example because the machines that run checks had failed. If that try fails too, it is refused again.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "queue.entry": { title: "Queue entry", about: "One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it.", query: true, destructive: false, needs: [], fields: {"entry":"text","pull":"json"} },
-  "queue.freeze": { title: "Freeze merging", about: "Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends.", query: false, destructive: false, needs: ["repo","until","reason"], fields: {"repo":"text","branch":"text","until":"json","reason":"text"} },
+  "queue.freeze": { title: "Freeze merging", about: "Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends. Freezing again while it lasts changes its end, which only a person can do if an agent is involved. A freeze by an agent ends after a day at most, unless the settings say otherwise, and only a person can let an agent set another within a day of it.", query: false, destructive: false, needs: ["repo","until","reason"], fields: {"repo":"text","branch":"text","until":"json","reason":"text"} },
   "queue.get": { title: "Merge queue", about: "The merge queue of a branch: who is in line and why, what is being tested on top of what, when each should merge, and what happened last.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "queue.history": { title: "Queue history", about: "What merged through a queue and what left it, newest first, with the reasons.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text","after":"text"} },
+  "queue.let_agents_pause": { title: "Let agents pause again", about: "Lets an agent pause the queue or freeze its merges once more, though one did so within the last day. Only a person who manages the repository can do this.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "queue.let_cases_go": { title: "Accept lost tests", about: "Accepts that tests which failed before for a pull request can no longer be tried, for example because they were removed on purpose. The pull request can then be queued without them. If one of them fails again later, it has to pass again.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "queue.list": { title: "Merge queues", about: "The branches that change only through a merge queue, with how many entries wait in each.", query: true, destructive: false, needs: [], fields: {"repo":"text"} },
   "queue.measures": { title: "Queue measures", about: "How a merge queue did over a time: how long merging took, how much failed and why, how often entries were tested again, and what it cost.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text","days":"json"} },
-  "queue.pause": { title: "Pause merge queue", about: "Stops testing and merging until a time you set, or until someone resumes the queue. A pause by an agent needs an end. Everyone keeps their place, and tests that run already go on.", query: false, destructive: false, needs: ["repo","reason"], fields: {"repo":"text","branch":"text","until":"json","reason":"text"} },
+  "queue.pause": { title: "Pause merge queue", about: "Stops testing and merging until a time you set, or until someone resumes the queue. Everyone keeps their place, and tests that run already go on. A pause by an agent ends after a day at most, unless the settings say otherwise. Only a person can make it longer, by pausing again while it lasts, or let an agent set another within a day of it.", query: false, destructive: false, needs: ["repo","reason"], fields: {"repo":"text","branch":"text","until":"json","reason":"text"} },
   "queue.preview": { title: "Try another priority", about: "Shows where an entry would go with another priority, or as an urgent fix, and how many entries would have to be tested again. Changes nothing.", query: true, destructive: false, needs: ["entry"], fields: {"entry":"text","priority":"text","urgent":"flag"} },
   "queue.prioritize": { title: "Change queue priority", about: "Gives an entry another priority, or puts an urgent fix ahead of everything, for a reason. An entry passes only those with a lower priority, and each of them only so many times.", query: false, destructive: true, needs: ["entry","reason"], fields: {"entry":"text","priority":"text","urgent":"flag","reason":"text"} },
   "queue.remove": { title: "Remove from merge queue", about: "Takes an entry out of the queue. What is behind it is tested again without it. The pull request stays open.", query: false, destructive: false, needs: ["entry"], fields: {"entry":"text","reason":"text"} },
   "queue.resume": { title: "Resume merge queue", about: "Lets a paused queue go on where it was.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
-  "queue.set": { title: "Change queue settings", about: "Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: false, needs: ["repo","reason"], fields: {"repo":"text","branch":"text","most":"json","least":"json","wait_minutes":"json","at_once":"json","retries":"json","overtakes":"json","failures":"json","test_minutes":"json","reason":"text"} },
+  "queue.set": { title: "Change queue settings", about: "Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: false, needs: ["repo","reason"], fields: {"repo":"text","branch":"text","most":"json","least":"json","wait_minutes":"json","at_once":"json","retries":"json","overtakes":"json","failures":"json","test_minutes":"json","agent_hours":"json","reason":"text"} },
   "queue.thaw": { title: "End freeze", about: "Lets the queue merge again before the freeze would have ended.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "recurring.get": { title: "Repeating ticket", about: "One ticket that a team creates on a schedule: what it says, its days, the tickets it made, and why none came the last time if something has to be changed.", query: true, destructive: false, needs: ["schedule"], fields: {"schedule":"text"} },
   "recurring.list": { title: "Repeating tickets", about: "The tickets a team creates on a schedule, by when the next one comes.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
@@ -18872,6 +19101,7 @@ export const events: Record<string, string> = {
   "proposal.written": "Tickets were proposed for a goal, or the proposal was edited.",
   "provider.connected": "A model provider was connected, or its settings were changed.",
   "provider.disconnected": "A model provider was disconnected.",
+  "provider.tried": "Someone had a model provider tried, or it is known how that went.",
   "publishing.changed": "Someone allowed a workflow to publish what it reads in a place, or stopped that.",
   "pull.accepted": "A person accepted content from outside, or a change to the rules for judging changes.",
   "pull.auto_merge": "Someone asked for a pull request to merge once it is ready, or took that back.",
@@ -18895,6 +19125,7 @@ export const events: Record<string, string> = {
   "pull.tried": "The files a pull request would leave on its target branch are ready for checks to run on.",
   "pull.updated": "A pull request has new commits.",
   "queue.added": "A pull request, or a stack of them, was added to a merge queue.",
+  "queue.agents_let_pause": "Someone let agents pause a merge queue or freeze its merges again, before a day had passed since one did.",
   "queue.cases_let_go": "Someone accepted that tests which failed before for a pull request can no longer be tried again.",
   "queue.changed": "Someone changed how a merge queue works.",
   "queue.explained": "It was found out which other pull request an entry did not go together with.",

@@ -647,7 +647,9 @@ impl Query for OnTheseRuns {
                 continue;
             }
             let (mut open, mut problems) = (0, 0);
-            for f in v.as_system("only of runs they can see", |v| v.by::<Flag>("run", &(&run,), None, usize::MAX))?.items {
+            for f in
+                v.as_system("only of runs they can see", |v| v.by::<Flag>("run", &(&run,), None, usize::MAX))?.items
+            {
                 if v.level(&f.place)? >= Level::Read {
                     open += u32::from(f.is_open());
                     problems += u32::from(f.decisions.last().is_some_and(|d| !d.harmless));

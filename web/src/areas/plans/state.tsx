@@ -1,7 +1,7 @@
 // How projects look wherever they appear.
-import type { Forecast, Health, Project, ProjectState } from "../../api/ops.gen";
-import { t } from "../../text";
-import { type Mark, StatusMark, Tag, type Tone } from "../../ui";
+import type { Doubt, Forecast, Health, Movement, ProjectState, Project, GoalStand } from "../../api/ops.gen";
+import { plural, t } from "../../text";
+import { type Mark, Notice, Reference, StatusMark, Tag, Time, type Tone, Who } from "../../ui";
 import { dayName } from "../tickets/state";
 
 export const states: Record<ProjectState, { mark: Mark; name: string; tone?: Tone }> = {
@@ -18,14 +18,80 @@ export const healths: Record<Health, { mark: Mark; name: string; tone: Tone }> =
 };
 export const isOver = (p: Pick<Project, "state">): boolean => p.state === "done" || p.state === "cancelled";
 
-/** Where a project stands. While it goes on, what its lead says about it is worth more than that it does. */
-export function Standing(p: { project: Pick<Project, "state" | "health"> }) {
-  const { state, health } = p.project;
-  const { mark, name, tone } = state === "active" && health ? healths[health] : states[state];
+const stands: Record<GoalStand, { mark: Mark; name: string; tone?: Tone }> = {
+  empty: { mark: "dashed", name: t("No tickets") },
+  not_begun: { mark: "empty", name: t("Not begun") },
+  moves: { mark: "half", name: t("Moving"), tone: "active" },
+  waits_for_person: { mark: "paused", name: t("Waits for a person"), tone: "wait" },
+  stuck: { mark: "warn", name: t("Stuck"), tone: "bad" },
+  finished: { mark: "done", name: t("Finished"), tone: "good" },
+};
+const doubts: Record<Doubt, string> = {
+  work_is_left: t("Marked as over, but work is left"),
+  is_worked_on: t("Not marked as active, but worked on"),
+  is_stuck: t("Said to be going, but stuck"),
+  is_late: t("Said to be on track, but likely late"),
+  is_finished: t("Said to be in trouble, but finished"),
+};
+
+/** How a goal stands by what happened to its tickets. What someone typed about it is shown elsewhere, as theirs. */
+export function Standing(p: { now: Movement; over?: boolean }) {
+  // One that is over only stands out when the record disagrees.
+  const { mark, name, tone } = p.over && !p.now.doubt ? { mark: "done" as const, name: t("Over"), tone: undefined } : stands[p.now.stand];
   return (
     <StatusMark mark={mark} {...(tone ? { tone } : {})}>
       {name}
     </StatusMark>
+  );
+}
+export const Doubted = (p: { now: Movement }) => (p.now.doubt ? <Tag tone="wait">{doubts[p.now.doubt]}</Tag> : null);
+
+/** Why a goal stands as it does, and who works on it. */
+export function HowItStands(p: { now: Movement; over: boolean }) {
+  const { stand, workers, waiting, waits_for, ready, blocked, quiet_since, doubt } = p.now;
+  return (
+    <div className="stacked">
+      {doubt && (
+        <Notice title={doubts[doubt]}>
+          <p>{t("What someone set or said is kept as theirs. This comes from what happened to its tickets.")}</p>
+        </Notice>
+      )}
+      <Standing now={p.now} over={p.over} />
+      {waiting > 0 && (
+        <div className="stacked">
+          <p>{plural(waiting, { one: "1 ticket waits for an answer or a review.", other: "{n} tickets wait for an answer or a review." })}</p>
+          <ul className="plain">
+            {waits_for.map((s) => (
+              <li key={s}>
+                <Reference subject={s} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {workers.length > 0 ? (
+        <p className="ticket-meta">
+          <span className="muted">{t("Working on it")}</span>
+          {workers.map((w) => (
+            <Who key={w} id={w} />
+          ))}
+        </p>
+      ) : (
+        !p.over && ["stuck", "not_begun", "moves"].includes(stand) && (
+          <p className="ticket-meta muted">
+            <span>{t("Nobody works on it now.")}</span>
+            {ready > 0 && <span>{plural(ready, { one: "1 ticket is ready to be taken.", other: "{n} tickets are ready to be taken." })}</span>}
+            {ready === 0 && blocked > 0 && <span>{plural(blocked, { one: "1 ticket waits on other work.", other: "{n} tickets wait on other work." })}</span>}
+            {ready === 0 && blocked === 0 && <span>{t("What is left is not ready to be taken.")}</span>}
+          </p>
+        )
+      )}
+      {quiet_since && !p.over && (
+        <p className="muted">
+          {t("Something last moved")} <Time at={quiet_since} />
+        </p>
+      )}
+    </div>
   );
 }
 

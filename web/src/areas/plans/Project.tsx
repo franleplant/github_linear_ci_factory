@@ -10,7 +10,7 @@ import { By, Day, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Reference
 import { TicketRows, dayName, isClosed } from "../tickets/state";
 import { DocumentRows, NewDocument } from "../documents/Documents";
 import { ProjectFields, cleared, fieldsOf } from "./fields";
-import { Late, Standing, healths, isOver, likely, states } from "./state";
+import { Doubted, HowItStands, Late, Standing, healths, isOver, likely, states } from "./state";
 
 type Detail = Ops["projects.get"]["output"];
 
@@ -179,6 +179,8 @@ export function OneProject() {
               choices={(Object.keys(states) as ProjectState[]).map((s) => ({ name: states[s].name, chosen: s === x.state, run: () => change.mutate({ project: id, state: s }) }))}
             />,
           ],
+          ...(x.state_by ? [[t("Set by"), <By key="by" of={x.state_by} />] as [string, ReactNode]] : []),
+          ...(d.updates[0] ? [[t("Last said"), <span key="said" className="stacked"><span>{healths[d.updates[0].health].name}</span><By of={d.updates[0].by} /></span>] as [string, ReactNode]] : []),
           [t("Lead"), x.lead ? <Who key="lead" id={x.lead} /> : t("Nobody")],
           [t("Teams"), <span key="teams" className="stacked">{x.teams.map((team) => <Link key={team} to={`/tickets/${team}/views?project=${id}`}><bdi>{team}</bdi></Link>)}</span>],
           ...(x.start ? [[t("Start"), <Day key="start" day={x.start} />] as [string, ReactNode]] : []),
@@ -195,8 +197,13 @@ export function OneProject() {
               { name: t("Plans"), to: "/plans" },
               { name: t("Projects"), to: "/plans/projects" },
             ]}
-            status={<Standing project={x} />}
-            facts={<Late late={d.likely_late} />}
+            status={<Standing now={d.now} over={isOver(x)} />}
+            facts={
+              <>
+                <Doubted now={d.now} />
+                <Late late={d.likely_late} />
+              </>
+            }
             actions={
                 <FormButton op="projects.edit" icon={<Pencil aria-hidden="true" />} editing={`project:${id}`} submit={t("Save")} input={(form) => ({ project: id, clear: cleared(form), ...fieldsOf(form) })}>
                   <ProjectFields project={x} />
@@ -210,6 +217,9 @@ export function OneProject() {
             }
           >
             {x.goal && <Said text={x.goal} />}
+            <Section title={t("How it stands")}>
+              <HowItStands now={d.now} over={isOver(x)} />
+            </Section>
             <Section title={t("Progress")}>
               <Progress detail={d} />
             </Section>

@@ -2,7 +2,7 @@
 // (FAC-6, FAC-7, FAC-11, FAC-13). `AgentStep` is also part of the page of a run.
 import { useLocation } from "react-router";
 import { ArrowRight, Wrench } from "lucide-react";
-import { type ReactNode, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
 import { type AgentWork, type OpName, type StepRun, type ToolResult, type TranscriptEntry, ops } from "../../api/ops.gen";
 import { duration, fromServer, number, plural, t } from "../../text";
