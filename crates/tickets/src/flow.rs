@@ -18,7 +18,30 @@ pub struct StatusDef {
 pub struct TypeDef {
     pub id: String,
     pub name: String,
+    /// What the description of a new one starts with, such as headings to fill in.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    /// Acceptance criteria of a new one, if none are given.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub criteria: Vec<String>,
+    /// What has to be filled in: `description`, `criteria`, `labels`, `estimate`, `due`, or
+    /// one of the team's own fields, such as `fields.severity`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub required: Vec<String>,
 }
+impl TypeDef {
+    pub fn new(id: String, name: String) -> Self {
+        TypeDef { id, name, description: String::new(), criteria: vec![], required: vec![] }
+    }
+}
+/// What a type can require, and what it is called.
+const CAN_REQUIRE: [(&str, &str); 5] = [
+    ("description", "a description"),
+    ("criteria", "acceptance criteria"),
+    ("labels", "a label"),
+    ("estimate", "an estimate"),
+    ("due", "a due date"),
+];
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FieldType {
@@ -143,7 +166,7 @@ impl Default for Flow {
             types: types
                 .map(|(i, n)| {
                     let (id, name) = named(i, n);
-                    TypeDef { id, name }
+                    TypeDef::new(id, name)
                 })
                 .into(),
             fields: Vec::new(),
@@ -193,6 +216,42 @@ impl Flow {
         }
         let known: Vec<&str> = self.types.iter().map(|t| t.id.as_str()).collect();
         Err(Fault::invalid(format!("This team has no type \"{id}\". It has {}.", known.join(", "))))
+    }
+    /// What tickets of its type require and this one does not have. A description that still says
+    /// only what the template says is not filled in.
+    pub fn lacks(&self, t: &Ticket) -> Vec<String> {
+        // One that an agent keeps for its own steps is nobody else's to read (TKT-19).
+        if t.temporary_until.is_some() {
+            return vec![];
+        }
+        let Some(of) = self.types.iter().find(|x| x.id == t.kind) else { return vec![] };
+        let is_there = |name: &String| match name.as_str() {
+            "description" => !t.description.trim().is_empty() && t.description.trim() != of.description.trim(),
+            "criteria" => !t.criteria.is_empty(),
+            "labels" => !t.labels.is_empty(),
+            "estimate" => t.estimate.is_some(),
+            "due" => t.due.is_some(),
+            own => own.strip_prefix("fields.").is_none_or(|f| t.fields.contains_key(f)),
+        };
+        of.required.iter().filter(|r| !is_there(r)).cloned().collect()
+    }
+    /// Refuses a ticket that lacks any of this, and says what to fill in.
+    pub fn refuse_without(&self, t: &Ticket, lacks: &[String]) -> Result<(), Fault> {
+        if lacks.is_empty() {
+            return Ok(());
+        }
+        let name = |id: &String| {
+            let own = id.strip_prefix("fields.").and_then(|f| self.fields.iter().find(|x| x.id == f));
+            let built_in = CAN_REQUIRE.iter().find(|(x, _)| x == id).map(|(_, name)| (*name).to_owned());
+            own.map(|f| f.name.clone()).or(built_in).unwrap_or_else(|| id.clone())
+        };
+        let mut names: Vec<String> = lacks.iter().map(name).collect();
+        let last = names.pop().unwrap_or_default();
+        let names = if names.is_empty() { last } else { format!("{} and {last}", names.join(", ")) };
+        let of = self.types.iter().find(|x| x.id == t.kind);
+        let (kind, starts) = of.map(|k| (k.name.clone(), k.description.clone())).unwrap_or_default();
+        let said = format!("In this team, a ticket of the type {kind} needs {names}. Fill that in first.");
+        Err(Fault::invalid(said).with(serde_json::json!({ "missing": lacks, "description_starts_with": starts })))
     }
     pub fn check_field(&self, id: &str, v: &Value) -> Result<(), Fault> {
         let Some(f) = self.fields.iter().find(|f| f.id == id) else {
@@ -254,6 +313,23 @@ impl Flow {
         }
         if self.types.is_empty() {
             return Err(Fault::invalid("A team needs at least one type of ticket."));
+        }
+        for k in &self.types {
+            if k.description.len() > 20_000 || k.criteria.len() > 100 {
+                let said = "The template of a type has a description of up to 20,000 bytes and up to 100 criteria.";
+                return Err(Fault::invalid(said));
+            }
+            for r in &k.required {
+                let own = r.strip_prefix("fields.").is_some_and(|f| self.fields.iter().any(|x| x.id == f));
+                if !own && !CAN_REQUIRE.iter().any(|(x, _)| x == r) {
+                    let known: Vec<&str> = CAN_REQUIRE.iter().map(|(x, _)| *x).collect();
+                    return Err(Fault::invalid(format!(
+                        "{} requires \"{r}\", which tickets here do not have. A type can require {}, or a field of the team, such as fields.severity.",
+                        k.name,
+                        known.join(", ")
+                    )));
+                }
+            }
         }
         for m in [Some(self.agent_minutes), self.person_minutes].into_iter().flatten() {
             check_minutes(m)?;

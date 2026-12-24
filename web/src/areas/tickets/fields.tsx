@@ -1,7 +1,8 @@
 // The fields of a ticket, for adding and for editing one.
-import type { FieldDef } from "../../api/ops.gen";
+import { useRef, useState } from "react";
+import type { FieldDef, TypeDef } from "../../api/ops.gen";
 import type { Flow, Ops, Ticket } from "./types";
-import { t } from "../../text";
+import { list, t } from "../../text";
 import { type Option, SelectField, TextField, useMembers } from "../../ui";
 import { priorities } from "./state";
 
@@ -76,25 +77,55 @@ function OwnField(p: { field: FieldDef; now: unknown }) {
   }
 }
 
+/** What a type of ticket can require, apart from the team's own fields. */
+export const requirable: [string, string][] = [
+  ["description", t("Description")],
+  ["criteria", t("Acceptance criteria")],
+  ["labels", t("Labels")],
+  ["estimate", t("Estimate")],
+  ["due", t("Due")],
+];
+export const requiredNames = (flow: Flow, of: TypeDef): string[] =>
+  (of.required ?? []).map((id) => requirable.find(([r]) => r === id)?.[1] ?? flow.fields.find((f) => `fields.${f.id}` === id)?.name ?? id);
+
 export function TicketFields(p: { flow: Flow | undefined; ticket?: Ticket }) {
   const x = p.ticket;
+  const types = p.flow?.types ?? [];
+  const [kind, setKind] = useState(x?.type ?? types[0]?.id ?? "task");
+  const now = types.find((k) => k.id === kind);
+  const around = useRef<HTMLDivElement>(null);
+  // Another type starts with another text, as long as nobody typed their own.
+  const change = (id: string) => {
+    const next = types.find((k) => k.id === id);
+    const swap = (name: string, was: string, to: string) => {
+      const field = around.current?.querySelector<HTMLTextAreaElement>(`textarea[name="${name}"]`);
+      if (field && (field.value.trim() === "" || field.value.trim() === was.trim())) field.value = to;
+    };
+    if (!x) {
+      swap("description", now?.description ?? "", next?.description ?? "");
+      swap("criteria", (now?.criteria ?? []).join("\n"), (next?.criteria ?? []).join("\n"));
+    }
+    setKind(id);
+  };
+  const needs = p.flow && now ? requiredNames(p.flow, now) : [];
   return (
-    <>
+    <div className="ticket-fields" ref={around}>
       <TextField name="title" label={t("Title")} required maxLength={500} autoFocus defaultValue={x?.title ?? ""} />
-      <TextField name="description" label={t("Description")} rows={5} defaultValue={x?.description ?? ""} />
+      <TextField name="description" label={t("Description")} rows={5} defaultValue={x?.description ?? now?.description ?? ""} />
       <TextField
         name="criteria"
         label={t("Acceptance criteria")}
         hint={t("What has to be true for this to be done, one on each line. Evidence is asked for each.")}
         rows={3}
-        defaultValue={x?.criteria.map((c) => c.text).join("\n") ?? ""}
+        defaultValue={(x ? x.criteria.map((c) => c.text) : (now?.criteria ?? [])).join("\n")}
       />
       <div className="side-by-side">
         <SelectField name="priority" label={t("Priority")} defaultValue={String(x?.priority ?? 2)} options={priorities.map((name, i) => ({ value: String(i), name }))} />
-        <SelectField name="type" label={t("Type")} defaultValue={x?.type ?? "task"} options={(p.flow?.types ?? [{ id: "task", name: t("Task") }]).map((k) => ({ value: k.id, name: t(k.name) }))} />
+        <SelectField name="type" label={t("Type")} onChange={change} defaultValue={kind} options={(p.flow?.types ?? [{ id: "task", name: t("Task") }]).map((k) => ({ value: k.id, name: t(k.name) }))} />
         <TextField name="due" label={t("Due")} type="date" defaultValue={x?.due ?? ""} />
         <TextField name="estimate" label={t("Estimate")} type="number" defaultValue={x?.estimate?.toString() ?? ""} />
       </div>
+      {needs.length > 0 && <p className="small muted">{t("Has to be filled in: {fields}", { fields: list(needs) })}</p>}
       {(p.flow?.fields.length ?? 0) > 0 && (
         <div className="side-by-side">
           {p.flow?.fields.map((f) => (
@@ -103,6 +134,6 @@ export function TicketFields(p: { flow: Flow | undefined; ticket?: Ticket }) {
         </div>
       )}
       <TextField name="labels" label={t("Labels")} hint={t("Separated by commas.")} defaultValue={x?.labels.join(", ") ?? ""} />
-    </>
+    </div>
   );
 }
