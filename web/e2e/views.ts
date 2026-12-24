@@ -1,7 +1,7 @@
 // Finding every view there is, by following links as a person would.
-import { readFileSync, writeFileSync } from "node:fs";
+import { globSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Page, Request } from "@playwright/test";
 import { expect, test } from "./film";
 import { open, org, signIn } from "./product";
@@ -13,6 +13,21 @@ export const shape = (path: string): string => {
   const [area, , what] = path.split("/");
   return what ? `${area}/*/${what} ${/\.\w+$/.exec(path)?.[0] ?? ""}` : path;
 };
+/** Every kind of page that the areas declare, such as `tickets proposal/:id`. */
+const kinds = globSync("src/areas/*/area.ts*").flatMap((file) => {
+  const area = /^ {2}path: "([^"]+)"/m.exec(readFileSync(file, "utf8"))?.[1];
+  return globSync(`${dirname(file)}/*.tsx`).flatMap((f) =>
+    [...readFileSync(f, "utf8").matchAll(/<Route path="([^"]*)" element=\{<(\w+)/g)].flatMap(([, path = "", to]) => {
+      // One that leads on to another is no page.
+      if (!area || path === "*" || to === "Navigate") return [];
+      const like = path.replace(/^\//, "").replaceAll(/:\w+\?/g, "[^/]*").replaceAll(/:\w+/g, "[^/]+").replace("/*", "(/.*)?");
+      return [{ name: `${area} ${path}`, like: new RegExp(`^${area}/(.*/)?${like}$`), exact: path.split("/").filter((x) => x && !/^[:*]/.test(x)).join("/").length }];
+    }),
+  );
+});
+/** Which kind of page an address leads to: the one that says the most about it. */
+const kind = (path: string) => kinds.filter((k) => k.like.test(path)).sort((a, b) => b.exact - a.exact)[0]?.name;
+
 /** Only the views of one area, such as `pulls`, for whoever works on that. */
 const only = process.env.VIEWS ?? "";
 type View = { path: string; reads: string[] };
@@ -50,6 +65,7 @@ export async function crawl(page: Page): Promise<void> {
   const known = new Set(waiting);
   const alike = new Map<string, number>();
   const out: View[] = [];
+  const stuck: string[] = [];
   for (let path = waiting.shift(); path !== undefined; path = waiting.shift()) {
     const reads = new Set<string>();
     const listen = (r: Request) => {
@@ -58,7 +74,7 @@ export async function crawl(page: Page): Promise<void> {
     };
     page.on("request", listen);
     await open(page, path);
-    await settle(page);
+    await settle(page).catch((e: Error) => stuck.push(`${path || "/"}: ${e.message.split("\n")[0]}`));
     page.off("request", listen);
     if (path) out.push({ path, reads: [...reads] });
     const links = await page.locator("a[href]").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
@@ -66,19 +82,24 @@ export async function crawl(page: Page): Promise<void> {
       const next = link.startsWith(`/${org}/`) ? link.slice(org.length + 2) : "";
       const cut = next.lastIndexOf("/") + 1;
       // Objects are counted apart from the lists beside them: `pulls/12` is not like `pulls/open`.
-      const parent = next.slice(0, cut) + (cut > 0 && /\d/.test(next.slice(cut)) ? "1" : "");
+      const what = kind(next);
+      const parent = what ? "" : next.slice(0, cut) + (cut > 0 && /\d/.test(next.slice(cut)) ? "1" : "");
       const n = alike.get(parent) ?? 0;
-      const same = alike.get(shape(next)) ?? 0;
+      const like = what ? `${what} ${/\.\w+$/.exec(next)?.[0] ?? ""}` : shape(next);
+      const same = alike.get(like) ?? 0;
       if (!next || known.has(next) || (parent && n >= ALIKE) || same >= ALIKE) continue;
       known.add(next);
       alike.set(parent, n + 1);
-      alike.set(shape(next), same + 1);
+      alike.set(like, same + 1);
       waiting.push(next);
     }
   }
   expect(out.length, "the crawl found the areas").toBeGreaterThan(3);
   expect(out.filter((v) => v.reads.length > 0).length, "the crawl saw what views read").toBeGreaterThan(3);
   writeFileSync(kept, JSON.stringify(out));
+  expect.soft(stuck, "pages that never show anything").toEqual([]);
+  const reached = new Set(out.map((v) => kind(v.path)));
+  expect(kinds.map((k) => k.name).filter((k) => !reached.has(k)), "a page that nothing leads to").toEqual([]);
 }
 
 export async function fits(page: Page, where: string): Promise<void> {
