@@ -43,7 +43,7 @@ It answers:
 | `origin` | {hash, untrusted} |  |
 
 ```sh
-ASKED=$(plumbline customers ask $ANN "Can I print it?" important elsewhere --about '["ticket:'$WISH'"]' --only id)
+ASKED=$(plumbline customers ask $ANN "Can I print it?" important elsewhere --about ticket:$WISH --only id)
 ```
 
 ## Customer
