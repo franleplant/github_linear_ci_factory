@@ -82,6 +82,8 @@ test("a document and a message offer tickets by their words and people by their 
   const channel = await owner.use("chat_create_channel", { name: "foundry-talk", members: [] });
   await open(page, `chat/c/${channel.id}`);
   const box = page.getByRole("textbox", { name: "Write to foundry-talk" });
+  // Before that it is there, but hidden, and cannot take the focus.
+  await expect(box).toBeVisible();
   await box.pressSequentially("Who takes #cupola");
   await page.getByRole("option", { name: /Reline the cupola furnace/ }).waitFor();
   await page.screenshot({ path: "../evidence-out/naming-message.png" });
