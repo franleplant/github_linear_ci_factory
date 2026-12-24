@@ -39,10 +39,10 @@ const views: Record<string, { name: string; show: () => ReactNode }> = {
 /** What is set up once. */
 const rare = new Set(["components", "machines", "secrets", "budgets", "usage"]);
 
-function List() {
+function List(p: { lost?: boolean }) {
   const { view = "runs" } = useParams();
   const where = useWhere();
-  const known = views[view] ? view : "runs";
+  const known = !p.lost && Object.hasOwn(views, view) ? views[view] : undefined;
   return (
     <Page
       title={t("Workflows")}
@@ -59,12 +59,16 @@ function List() {
       tabs={
         <Tabs
           label={t("What to show")}
-          at={inPlace(`/workflows/${known}`, where)}
+          at={known ? inPlace(`/workflows/${view}`, where) : ""}
           tabs={Object.entries(views).map(([path, x]) => ({ to: inPlace(`/workflows/${path}`, where), name: x.name, rare: rare.has(path) }))}
         />
       }
     >
-      {views[known]?.show()}
+      {known?.show() ?? (
+        <Notice title={t("Not here")}>
+          <p>{t("There is nothing at this address. Choose one of the lists above, or find what you were looking for.")}</p>
+        </Notice>
+      )}
     </Page>
   );
 }
@@ -135,7 +139,8 @@ export function Workflows() {
       <Route path="deployment/:id" element={<OneDeployment />} />
       <Route path="preview/:id" element={<OnePreview />} />
       <Route path=":view" element={<List />} />
-      <Route path="*" element={<List />} />
+      <Route index element={<List />} />
+      <Route path="*" element={<List lost />} />
     </Routes>
   );
 }

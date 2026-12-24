@@ -205,6 +205,9 @@ test("a deployment waits for approval, goes out in parts, and goes back", { tag:
 
 test("a machine, a secret and a budget are added, and nobody can read the secret", async ({ page }) => {
   await signIn(page);
+  // An address with nothing behind it says so.
+  await open(page, "workflows/runs/none");
+  await expect(page.getByText("There is nothing at this address.")).toBeVisible();
   await open(page, "workflows/machines");
   await page.getByRole("button", { name: "Attach machine" }).click();
   await page.getByRole("textbox", { name: "Name" }).fill("gpu-1");

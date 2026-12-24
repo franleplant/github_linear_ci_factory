@@ -836,7 +836,7 @@ plumbline workflows start $FLOW --contents "{\"repo\": \"$SHOP\", \"commit\": \"
 
 ## Take over
 
-Makes you accountable for a workflow. From then on it can do no more than you can.
+Makes you accountable for a workflow. From then on it can do no more than you can, and runs go on that waited because its owner had left.
 
 Not settled yet: it can still change without notice.
 
