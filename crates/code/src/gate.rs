@@ -357,6 +357,27 @@ pub struct Verdict {
     pub asked_by: Vec<(String, Vec<Need>)>,
     pub rules: Vec<Rule>,
     kind: Kind,
+    critical: bool,
+}
+impl Verdict {
+    /// The rules behind what is missing, as `rulebook` knows them. Where a branch asks for more because
+    /// of critical code, so is what marks that code.
+    fn behind(&self, repo: &Repo) -> Vec<String> {
+        let mut all: Vec<String> = self.asked_by.iter().map(|(r, _)| crate::ops::rules::rule_id(r)).collect();
+        let marks = |(id, needs): &(String, Vec<Need>)| {
+            let rule = self.rules.iter().find(|r| r.id == *id).map(|r| &r.rule);
+            let more = |n: &Need| match n {
+                Need::Approvals(_) => rule.is_some_and(BranchRule::more_approvals),
+                Need::Evidence => rule.is_some_and(BranchRule::more_evidence),
+                _ => false,
+            };
+            needs.iter().any(more)
+        };
+        if self.critical && self.asked_by.iter().any(marks) {
+            all.push(crate::ops::rules::marks_id(&repo.id));
+        }
+        all
+    }
 }
 
 /// Judges a move of a branch from where it is now. `to` is a commit in the repository, or nothing
@@ -401,7 +422,7 @@ pub fn judge_in(
             }
         }
     }
-    Ok(Verdict { missing, reported, asked_by, rules, kind: f.kind })
+    Ok(Verdict { missing, reported, asked_by, rules, kind: f.kind, critical: f.critical })
 }
 
 fn say(n: &Need, branch: &str) -> String {
@@ -618,8 +639,7 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
         if !verdict.missing.is_empty() {
             let e = refusal(&verdict.missing, b);
             let about = subject(repo, &m.name);
-            let rules: Vec<String> = verdict.asked_by.iter().map(|(r, _)| crate::ops::rules::rule_id(r)).collect();
-            return Err(rulebook::because(tx, e, &rules, &about, &repo.scope())?);
+            return Err(rulebook::because(tx, e, &verdict.behind(repo), &about, &repo.scope())?);
         }
         for (rule, missing) in verdict.reported {
             note(tx, (repo, &verdict.rules), &rule, (b, m.to), &missing)?;

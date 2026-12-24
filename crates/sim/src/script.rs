@@ -42,7 +42,7 @@ impl Models for Script {
             Some((_, lines)) => lines.pop_front(),
             None => self.lines.lock().unwrap().pop_front(),
         };
-        let next = next.expect("the script is over");
+        let next = next.unwrap_or_else(|| panic!("the script is over, after {:?}", ask.turns.last()));
         let block = |(n, (name, input)): (usize, (&str, Value))| match name {
             "say" => Block::Text(input.as_str().unwrap_or_default().into()),
             _ => Block::Use(Use { id: format!("{}-{n}", ask.turns.len()), name: name.into(), input }),

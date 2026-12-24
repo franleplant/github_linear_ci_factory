@@ -8,6 +8,7 @@ use ::pulls::Pull;
 use code::critical::{self, MarkedPart};
 use code::gate::{CRITICAL, OWNERS};
 use code::model::{HEADS, Ref, Repo, RepoState};
+use code::ops::rules::MARKED;
 use code::owners;
 use code::packs::Reader;
 use kernel::tx::Happened;
@@ -18,7 +19,6 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 
 const OWNED: &str = "code_owners";
-const MARKED: &str = "critical_code";
 /// The most lines of a file that are read out.
 const LINES: usize = 50;
 

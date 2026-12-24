@@ -354,9 +354,17 @@ impl BranchRule {
         let more = self.critical.as_ref().filter(|_| critical).map_or(0, |c| c.approvals);
         self.approvals.max(more)
     }
+    /// Whether it asks for more approvals than elsewhere because a change touches critical code.
+    pub fn more_approvals(&self) -> bool {
+        self.approvals_for(true) > self.approvals
+    }
+    /// Whether it asks for more evidence than elsewhere because a change touches critical code.
+    pub fn more_evidence(&self) -> bool {
+        self.critical.as_ref().is_some_and(|c| c.evidence.is_some())
+    }
     /// Whether a change needs any evidence, by whether it touches critical code.
     pub fn asks_evidence(&self, critical: bool) -> bool {
-        !self.evidence.is_empty() || critical && self.critical.as_ref().is_some_and(|c| c.evidence.is_some())
+        !self.evidence.is_empty() || critical && self.more_evidence()
     }
 }
 
