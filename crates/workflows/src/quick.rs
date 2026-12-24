@@ -2,7 +2,7 @@
 //! looked at. What they say is used if it is plain, such as a version number, and never as a part of a
 //! command: the text that is proposed holds nothing that somebody in the repository could have worded.
 
-use crate::in_code::Repositories;
+use crate::in_code::{Code, Repositories};
 use crate::model::{Status, Workflow};
 use crate::ops::operation;
 use kernel::*;
@@ -57,15 +57,101 @@ impl Query for Propose {
         let already = v.by::<Workflow>("place", &(&place.0,), None, 100)?.items;
         let already = already.iter().filter(|w| w.status != Status::Removed).count();
         let Some(commit) = code.newest(v, &i.repo)? else { return Ok(Proposal { already, ..Proposal::default() }) };
-        let files = code.files(v, &i.repo, &commit)?;
-        let mut texts = BTreeMap::new();
-        for path in files.iter().filter(|f| place_of(f).is_some_and(|(_, name)| READ.contains(&name))).take(60) {
-            if let Some(t) = code.text(v, &i.repo, &commit, path)? {
-                texts.insert(path.clone(), t);
+        let (files, texts) = look(v, code.as_ref(), &i.repo, &commit)?;
+        Ok(Proposal { commit: Some(commit), already, ..propose(&files, &texts) })
+    }
+}
+type Seen = (BTreeSet<String>, BTreeMap<String, String>);
+fn look(v: &View, code: &dyn Code, repo: &str, commit: &str) -> Result<Seen, Fault> {
+    let files = code.files(v, repo, commit)?;
+    let mut texts = BTreeMap::new();
+    for path in files.iter().filter(|f| place_of(f).is_some_and(|(_, name)| READ.contains(&name))).take(60) {
+        if let Some(t) = code.text(v, repo, commit, path)? {
+            texts.insert(path.clone(), t);
+        }
+    }
+    Ok((files.into_iter().collect(), texts))
+}
+
+/// The workflow that describes the workbenches of a repository, made from what is in it (CI-20).
+pub(crate) fn workbench(v: &View, code: &dyn Code, repo: &str, commit: &str) -> Result<String, Fault> {
+    let (files, texts) = look(v, code, repo, commit)?;
+    let mut found = projects(&files, &texts, true).0;
+    // What policy keeps out of reach would keep it from being turned on.
+    let policy = v.policy(&Scope::repo(repo))?;
+    for (.., w) in &mut found {
+        w.reach.retain(|r| policy.of(&[(*r).to_owned()]).len() == 1);
+    }
+    Ok(environment(&found))
+}
+/// The commands of a check that only prepare what the others need.
+const PREPARES: [&str; 13] = [
+    "npm install",
+    "npm ci",
+    "corepack ",
+    "pnpm install",
+    "yarn install",
+    "bun install",
+    "rustup component",
+    "pip install",
+    "uv sync",
+    "poetry install",
+    "poetry run pip",
+    "bundle install",
+    "composer install",
+];
+fn environment(found: &[Found]) -> String {
+    let mut t = String::from(
+        "name = \"Workbenches\"\nabout = \"What people get who open a workbench here\"\n\
+         # Nothing starts it. Change it as you like: whoever opens a workbench next gets the new one.\n",
+    );
+    // One image has the tools for one kind of project. The nearest to the top decides.
+    let first = found.iter().min_by_key(|f| f.1.matches('/').count());
+    let image = first.map_or("docker.io/library/buildpack-deps:stable", |f| &f.3.image);
+    let (with, without): (Vec<&Found>, Vec<&Found>) = found.iter().partition(|f| f.3.image == image);
+    let reach: BTreeSet<&str> = with.iter().flat_map(|f| f.3.reach.iter().copied()).collect();
+    if !reach.is_empty() {
+        let _ = write!(
+            t,
+            "\n# Where it fetches what it needs. It cannot reach anything else.\n[may]\nreach = [{}]\n",
+            list(reach)
+        );
+    }
+    let _ = write!(t, "\n[[steps]]\nid = \"workbench\"\nimage = \"{image}\"\n");
+    let mut setup = String::new();
+    let mut caches = Vec::new();
+    for (step, folder, from, w) in &with {
+        let ready: Vec<&String> = w.commands.iter().filter(|c| PREPARES.iter().any(|p| c.starts_with(p))).collect();
+        if !ready.is_empty() {
+            let _ = writeln!(setup, "# From {from}");
+            let there = folder.trim_end_matches('/');
+            let (open, close) = if there.is_empty() { (String::new(), "") } else { (format!("(cd {there} && "), ")") };
+            for c in ready {
+                let _ = writeln!(setup, "{open}{c}{close}");
             }
         }
-        Ok(Proposal { commit: Some(commit), already, ..propose(&files.into_iter().collect(), &texts) })
+        for (name, paths) in &w.cache {
+            // What is in its own folder is the work itself, and is not put in place of it.
+            let paths: Vec<&str> = paths.iter().copied().filter(|p| p.starts_with('/')).collect();
+            if !paths.is_empty() {
+                let key = w.key.iter().map(|k| format!("{folder}{k}"));
+                let cache = format!("{{ name = \"{step}-{name}\", paths = [{}], key = [{}] }}", list(paths), list(key));
+                caches.push(cache);
+            }
+        }
     }
+    if !setup.is_empty() {
+        let _ = write!(t, "setup = \"\"\"\n{setup}\"\"\"\n");
+    }
+    if !caches.is_empty() {
+        let _ = writeln!(t, "cache = [{}]", caches.join(", "));
+    }
+    t.push_str("# It stops when nobody used it for so many minutes, and keeps what was not pushed for so many days.\n");
+    t.push_str("workbench = { idle = 30, keep = 14 }\n");
+    for (_, _, from, _) in without {
+        let _ = writeln!(t, "# {from} needs another image, so nothing is prepared for it.");
+    }
+    t
 }
 
 /// The files whose contents matter.
@@ -122,6 +208,8 @@ fn number(s: &str) -> Option<String> {
 }
 
 struct Folder<'a> {
+    /// Also what says nothing about how to test it.
+    anyway: bool,
     at: &'a str,
     files: &'a BTreeSet<String>,
     texts: &'a BTreeMap<String, String>,
@@ -167,7 +255,7 @@ fn node(f: &Folder) -> Option<Way> {
     let script = |n: &str| package["scripts"][n].as_str().filter(|s| !s.contains("no test specified")).is_some();
     let wanted: Vec<&str> =
         ["lint", "typecheck", "type-check", "build", "test"].into_iter().filter(|s| script(s)).collect();
-    if wanted.is_empty() {
+    if wanted.is_empty() && !f.anyway {
         return None;
     }
     let said = [f.text(".nvmrc"), f.text(".node-version"), package["engines"]["node"].as_str().unwrap_or("")];
@@ -240,7 +328,7 @@ fn python(f: &Folder) -> Option<Way> {
         let name = p.rsplit('/').next().unwrap_or(p);
         p.ends_with(".py") && (name.starts_with("test_") || name.ends_with("_test.py") || name == "tests.py")
     };
-    if !f.any(is_test) {
+    if !f.any(is_test) && !f.anyway {
         return None;
     }
     let project: toml::Table = f.text("pyproject.toml").parse().unwrap_or_default();
@@ -324,6 +412,8 @@ fn ruby(f: &Folder) -> Option<Way> {
         "bundle exec rspec"
     } else if f.has("Rakefile") && f.any(|p| p.starts_with("test/") && p.ends_with(".rb")) {
         "bundle exec rake test"
+    } else if f.anyway {
+        ""
     } else {
         return None;
     };
@@ -335,7 +425,9 @@ fn ruby(f: &Folder) -> Option<Way> {
     Some(w)
 }
 fn php(f: &Folder) -> Option<Way> {
-    f.first(&["phpunit.xml", "phpunit.xml.dist"])?;
+    if !f.anyway {
+        f.first(&["phpunit.xml", "phpunit.xml.dist"])?;
+    }
     let hosts = ["repo.packagist.org", "api.github.com", "codeload.github.com"];
     let mut w = Way::new("docker.io/library/composer:2", &hosts);
     w.run(&["composer install --no-interaction", "vendor/bin/phpunit --log-junit results.xml"]);
@@ -371,9 +463,11 @@ const KINDS: [(&str, &[&str], Finds); 9] = [
     ("dotnet", &["global.json"], dotnet),
 ];
 
-/// What to propose for these files, given the contents of those named in [`READ`].
-pub fn propose(files: &BTreeSet<String>, texts: &BTreeMap<String, String>) -> Proposal {
-    let mut found: Vec<(String, String, String, Way)> = Vec::new(); // step, folder, file, way
+/// The step, the folder, the file that shows how, and what to do.
+type Found = (String, String, String, Way);
+/// The projects in a repository, and the files of those that say nothing about how to test them.
+fn projects(files: &BTreeSet<String>, texts: &BTreeMap<String, String>, anyway: bool) -> (Vec<Found>, Vec<String>) {
+    let mut found: Vec<Found> = Vec::new();
     let mut without = Vec::new();
     for (kind, marks, how) in KINDS {
         // The shallowest file of a folder speaks for the folders in it.
@@ -387,7 +481,7 @@ pub fn propose(files: &BTreeSet<String>, texts: &BTreeMap<String, String>) -> Pr
         at.retain(|(f, _)| all.iter().all(|(o, _)| o == f || !f.starts_with(o)));
         for (folder, name) in at.into_iter().take(4) {
             let path = format!("{folder}{name}");
-            match how(&Folder { at: folder, files, texts }) {
+            match how(&Folder { anyway, at: folder, files, texts }) {
                 Some(way) => {
                     let id: String = folder.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
                     let id = format!("{}{kind}", id.to_lowercase());
@@ -398,8 +492,13 @@ pub fn propose(files: &BTreeSet<String>, texts: &BTreeMap<String, String>) -> Pr
             }
         }
     }
+    (found, without)
+}
+/// What to propose for these files, given the contents of those named in [`READ`].
+pub fn propose(files: &BTreeSet<String>, texts: &BTreeMap<String, String>) -> Proposal {
+    let (mut found, without) = projects(files, texts, false);
     if found.is_empty()
-        && let Some(way) = make(&Folder { at: "", files, texts })
+        && let Some(way) = make(&Folder { anyway: false, at: "", files, texts })
     {
         found.push(("make".into(), String::new(), "Makefile".into(), way));
     }
@@ -423,7 +522,7 @@ fn list<S: AsRef<str>>(all: impl IntoIterator<Item = S>) -> String {
     all.into_iter().map(|s| format!("{:?}", s.as_ref())).collect::<Vec<_>>().join(", ")
 }
 /// All that goes in here is made of plain characters, so that `{:?}` writes it as TOML does.
-fn write(found: &[(String, String, String, Way)]) -> String {
+fn write(found: &[Found]) -> String {
     let mut t = String::from(
         "name = \"Checks\"\nabout = \"Tests each new version of any branch\"\n\
          on = [{ event = \"branch.moved\" }, { by_hand = true }]\n\
@@ -511,6 +610,26 @@ mod tests {
         assert_eq!(made(&[("Makefile", "all:\ntest: all\n")]).parts[0].commands, ["make test"]);
         assert_eq!(made(&[("Makefile", "test:\n"), ("go.mod", "module x\n\ngo 1.24\n")]).parts[0].step, "go");
         assert_eq!(made(&[("README.md", "")]), Proposal::default());
+    }
+
+    #[test]
+    fn a_workbench_has_what_the_nearest_project_needs() {
+        let files = |all: &[&str]| all.iter().map(|f| (*f).to_owned()).collect::<BTreeSet<_>>();
+        let of = |all: &[&str]| environment(&projects(&files(all), &BTreeMap::new(), true).0);
+        let sound = |t: &str| {
+            let d = read(t).unwrap();
+            let known = Known { event: &|_| true, op: &|_| true };
+            assert_eq!(problems(&d, &known), [], "{t}");
+            d.steps[0].clone()
+        };
+        let s = sound(&of(&[]));
+        assert_eq!((s.setup, s.image.as_deref()), (None, Some("docker.io/library/buildpack-deps:stable")));
+        assert_eq!(
+            sound(&of(&["requirements.txt"])).setup.unwrap(),
+            "# From requirements.txt\npip install -r requirements.txt\npip install pytest\n"
+        );
+        let both = sound(&of(&["go.mod", "deep/web/package.json", "tools/go.mod"]));
+        assert_eq!((both.setup, both.cache.len()), (None, 1));
     }
 
     const NAMES: [&str; 34] = [

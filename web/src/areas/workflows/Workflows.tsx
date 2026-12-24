@@ -19,6 +19,7 @@ import { Secrets } from "./Secrets";
 import { UnreliableTests } from "./Tests";
 import { Usage } from "./Usage";
 import { NewWorkflow, OneWorkflow } from "./Workflow";
+import { OneWorkbench, Workbenches } from "./Workbenches";
 import { ChoosePlace, PlaceName, inPlace, useWhere } from "./common";
 import { WorkflowMark } from "./marks";
 import { RunPages } from "./rows";
@@ -30,6 +31,7 @@ const views: Record<string, { name: string; show: () => ReactNode }> = {
   components: { name: t("Components"), show: () => <Catalog /> },
   targets: { name: t("Deployments"), show: () => <Targets /> },
   previews: { name: t("Previews"), show: () => <Previews /> },
+  workbenches: { name: t("Workbenches"), show: () => <Workbenches /> },
   tests: { name: t("Unreliable tests"), show: () => <UnreliableTests /> },
   machines: { name: t("Machines"), show: () => <Machines /> },
   secrets: { name: t("Secrets"), show: () => <Secrets /> },
@@ -140,6 +142,7 @@ export function Workflows() {
       <Route path="component/:id" element={<OneComponent />} />
       <Route path="deployment/:id" element={<OneDeployment />} />
       <Route path="preview/:id" element={<OnePreview />} />
+      <Route path="workbench/:id" element={<OneWorkbench />} />
       <Route path=":view" element={<List />} />
       <Route index element={<List />} />
       <Route path="*" element={<List lost />} />

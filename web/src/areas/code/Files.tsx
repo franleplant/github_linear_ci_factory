@@ -5,12 +5,13 @@ import { cloneUrl, org, rawUrl, useRead } from "../../api/client";
 import type { Ops, RepoView, What } from "../../api/ops.gen";
 import { number, plural, rich, t } from "../../text";
 import { Code, CodeSnippet, Diagram, Dialog, Loaded, Menu, Notice, Said, Time, rangeHash, rangeIn, toast, useCommand } from "../../ui";
+import { OpenWorkbench } from "../workflows/Workbenches";
 import { Notebook } from "./Notebook";
 import { DeleteFile, UploadFiles, useBranch } from "./Edit";
 import { AboutFile } from "./Owned";
 import { Names, SearchBox, hasNames } from "./Search";
 import { ForkButton, Forked } from "./Settings";
-import { Behind, FileFinder, PathLinks, RepoPage, VersionFinder, short, useAt } from "./parts";
+import { Behind, FileFinder, PathLinks, RepoPage, VersionFinder, isCommit, short, useAt } from "./parts";
 import { useNoteRead } from "./Map";
 import * as links from "./links";
 
@@ -424,6 +425,7 @@ export function Files(p: { repo: RepoView; authors?: boolean }) {
         )}
         {!path && <ForkButton repo={repo} />}
         {!path && <Clone repo={repo} />}
+        {!path && !isCommit(at) && (repo.access === "write" || repo.access === "manage") && <OpenWorkbench repo={repo.id} branch={at ?? repo.default_branch} />}
       </span>
     </div>
   );

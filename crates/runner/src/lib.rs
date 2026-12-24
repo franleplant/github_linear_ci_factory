@@ -36,6 +36,8 @@ pub mod proofs;
 pub mod proxy;
 #[cfg(target_os = "linux")]
 pub mod sandbox;
+#[cfg(target_os = "linux")]
+pub mod workbench;
 
 use client::{Server, call};
 use job::Here;

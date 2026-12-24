@@ -317,6 +317,12 @@ pub struct LetIn {
     pub port: u16,
     /// For a terminal: run the command before anyone can type.
     pub command_first: bool,
+    /// For a workbench: the branch it is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// For a workbench that was there before: the file with what was not pushed from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unpushed: Option<String>,
 }
 
 /// Which part of the test files is this step's. All parts divide them with [`crate::results::divide`].
@@ -465,7 +471,22 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
     let door = match &doing.run.behind {
         Some(b) => {
             let d = crate::doors::load(v, &b.door)?;
-            Some(LetIn { id: d.id, kind: d.kind, port: d.port, command_first: d.command_first })
+            let is_workbench = d.kind == crate::doors::DoorKind::Workbench;
+            let unpushed = if is_workbench { crate::workbenches::unpushed(v, &d.id)? } else { None };
+            if is_workbench && let Some(m) = v.get::<Member>(&d.opened_by.member)? {
+                for who in ["AUTHOR", "COMMITTER"] {
+                    env.entry(format!("GIT_{who}_NAME")).or_insert_with(|| m.name.clone());
+                    env.entry(format!("GIT_{who}_EMAIL")).or_insert_with(|| format!("{}@members.invalid", m.id));
+                }
+            }
+            Some(LetIn {
+                branch: d.branch.filter(|_| is_workbench),
+                unpushed,
+                id: d.id,
+                kind: d.kind,
+                port: d.port,
+                command_first: d.command_first,
+            })
         }
         None => None,
     };
@@ -580,6 +601,9 @@ pub struct RenewIn {
     /// anything can come back from there, and does not connect it without an answer.
     #[serde(default)]
     pub reaches: Option<String>,
+    /// Somebody typed in the workbench that it holds, or something was shown there, since the last time.
+    #[serde(default)]
+    pub used: bool,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineRenewed")]
@@ -587,6 +611,9 @@ pub struct Renewed {
     /// If not, stop at once. The run was stopped or paused, or the step was given to another.
     pub go_on: bool,
     pub hold_until: u64,
+    /// A workbench has to stop: send what is not pushed, and finish the step.
+    #[serde(default)]
+    pub close: bool,
 }
 /// How a step's page names what it could reach on a machine that does not shut it in.
 const ANYWHERE: &str = "the network of its machine";
@@ -611,7 +638,7 @@ impl Command for Renew {
             m.seen_at = tx.now();
             tx.put(&m)?;
             let a = &i.attempt;
-            let gone = Renewed { go_on: false, hold_until: 0 };
+            let gone = Renewed { go_on: false, hold_until: 0, close: false };
             let Some(mut s) = tx.get::<StepRun>(&(a.run.clone(), a.at, a.item))? else { return Ok(gone) };
             if s.state != StepState::Running {
                 return Ok(gone);
@@ -627,7 +654,9 @@ impl Command for Renew {
                         connected(tx, &mut s, host)?;
                     }
                     tx.put(&s)?;
-                    Ok(Renewed { go_on: true, hold_until: l.until })
+                    let run = tx.get::<Run>(&a.run)?.filter(|r| r.behind.is_some());
+                    let close = run.map(|r| crate::workbenches::beat(tx, &r, i.used)).transpose()?.unwrap_or(false);
+                    Ok(Renewed { go_on: true, hold_until: l.until, close })
                 }
             }
         })

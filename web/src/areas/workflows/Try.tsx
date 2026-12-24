@@ -30,6 +30,7 @@ const kinds: Record<StepRun["kind"], string> = {
   command: t("Command"),
   deploy: t("Deployment"),
   preview: t("Preview"),
+  workbench: t("Workbench"),
   agent: t("Agent"),
   ask: t("Question"),
   act: t("Action"),
@@ -38,7 +39,7 @@ const kinds: Record<StepRun["kind"], string> = {
   workflow: t("Workflow"),
 };
 const kindOf = (s: Step): StepRun["kind"] =>
-  s.deploy ? "deploy" : s.preview ? "preview" : s.run ? "command" : s.agent ? "agent" : s.ask ? "ask" : s.act ? "act" : s.call ? "call" : s.workflow ? "workflow" : "wait";
+  s.deploy ? "deploy" : s.preview ? "preview" : s.workbench ? "workbench" : s.run ? "command" : s.agent ? "agent" : s.ask ? "ask" : s.act ? "act" : s.call ? "call" : s.workflow ? "workflow" : "wait";
 
 type Source = "past" | "hand" | "sample";
 const sources: Record<Source, string> = { past: t("Something that happened"), hand: t("Started by hand"), sample: t("A made-up event") };

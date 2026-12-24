@@ -174,6 +174,7 @@ fn deed(s: &Step) -> Result<Value, Fault> {
         Kind::Command => json!({ "run": s.run, "image": s.image, "env": s.env }),
         Kind::Deploy => json!({ "deploy": s.deploy, "run": s.run }),
         Kind::Preview => json!({ "preview": s.preview, "run": s.run }),
+        Kind::Workbench => json!({ "workbench": s.workbench, "image": s.image, "setup": s.setup }),
     })
 }
 
@@ -397,7 +398,7 @@ fn may_act(tx: &Tx, w: &Workflow, d: &Definition, step: &Step, changed: bool) ->
         };
         crate::person::may_use_secrets(tx, &w.place, force.as_ref(), d)?;
     }
-    if changed && matches!(step.kind(), Kind::Deploy | Kind::Preview) {
+    if changed && matches!(step.kind(), Kind::Deploy | Kind::Preview | Kind::Workbench) {
         let why = format!("{} can only act as the saved text says. Save the workflow first.", step.title());
         return Err(Fault::conflict(why));
     }

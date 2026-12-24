@@ -5,7 +5,7 @@ Everything that can be done with previews. [The guide](../guide/previews.md) exp
 
 ## Close preview
 
-Ends a preview or terminal now, and gives its machine back.
+Ends a preview, terminal or workbench now, and gives its machine back. What was not pushed from a workbench is kept.
 
 Not settled yet: it can still change without notice.
 
@@ -27,8 +27,8 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `place` | text |  |
-| `kind` | preview\|terminal |  |
-| `state` | open\|closed\|starting |  |
+| `kind` | preview\|terminal\|workbench |  |
+| `state` | open\|closed\|starting\|stopping |  |
 | `name` | text |  |
 | `note` | text | In words, why it was closed. |
 | `from` | text | The run and step it was made from. |
@@ -52,10 +52,12 @@ It answers:
 | `closed_at` | number | Optional. |
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted} | Optional. |
 
 ```sh
 plumbline previews close $TERMINAL
 plumbline previews close $PREVIEW
+plumbline previews close $WORKBENCH
 ```
 
 ## Enter preview
@@ -82,8 +84,8 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `place` | text |  |
-| `kind` | preview\|terminal |  |
-| `state` | open\|closed\|starting |  |
+| `kind` | preview\|terminal\|workbench |  |
+| `state` | open\|closed\|starting\|stopping |  |
 | `name` | text |  |
 | `note` | text | In words, why it was closed. |
 | `from` | text | The run and step it was made from. |
@@ -107,6 +109,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted} | Optional. |
 
 ```sh
 plumbline previews enter $PREVIEW
@@ -138,8 +141,8 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `place` | text |  |
-| `kind` | preview\|terminal |  |
-| `state` | open\|closed\|starting |  |
+| `kind` | preview\|terminal\|workbench |  |
+| `state` | open\|closed\|starting\|stopping |  |
 | `name` | text |  |
 | `note` | text | In words, why it was closed. |
 | `from` | text | The run and step it was made from. |
@@ -163,9 +166,11 @@ It answers:
 | `closed_at` | number | Optional. |
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted} | Optional. |
 
 ```sh
 plumbline previews get $PREVIEW
+plumbline previews get $WORKBENCH
 ```
 
 ## Previews
@@ -194,7 +199,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, place, kind, state, name, note, from, at, item, step, workflow, version, about, branch, contents, run, port, opened_by, created_at, created_seq, started_seq, opened_at, minutes, until, closed_at, command_first, each} |  |
+| `items` | list of {id, place, kind, state, name, note, from, at, item, step, workflow, version, about, branch, contents, run, port, opened_by, created_at, created_seq, started_seq, opened_at, minutes, until, closed_at, command_first, each, workbench} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -226,8 +231,8 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `place` | text |  |
-| `kind` | preview\|terminal |  |
-| `state` | open\|closed\|starting |  |
+| `kind` | preview\|terminal\|workbench |  |
+| `state` | open\|closed\|starting\|stopping |  |
 | `name` | text |  |
 | `note` | text | In words, why it was closed. |
 | `from` | text | The run and step it was made from. |
@@ -251,6 +256,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted} | Optional. |
 
 ```sh
 plumbline previews start-again $PREVIEW

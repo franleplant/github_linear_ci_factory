@@ -301,6 +301,10 @@ impl Code for Trust {
         let head = v.get::<Ref>(&(r.id.clone(), format!("{HEADS}{}", r.default_branch)))?;
         Ok(head.map(|h| h.target().to_string()))
     }
+    fn tip(&self, v: &View, repo: &str, branch: &str) -> Result<Option<String>, Fault> {
+        let head = v.get::<Ref>(&(repo.to_owned(), format!("{HEADS}{branch}")))?;
+        Ok(head.map(|h| h.target().to_string()))
+    }
     fn branch(&self, v: &View, repo: &str, name: Option<&str>) -> Result<(String, Option<String>), Fault> {
         let r = v.get::<Repo>(&repo.to_owned())?.ok_or_else(|| Fault::not_found("such repository"))?;
         let name = name.map_or(r.default_branch, str::to_owned);

@@ -371,6 +371,11 @@ pub struct Step {
     /// pull request or branch is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview: Option<Preview>,
+    /// Describes what people get who open a workbench in this repository: an environment on a branch
+    /// with a terminal, made ready by `setup`. It is the only step of its workflow, which nothing
+    /// starts by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workbench: Option<Workbench>,
     /// Files in the repository that the command depends on, such as `src/**`. If they and everything
     /// else it is given are as in an earlier run, that result is used again. Name all of them: the
     /// command is given these files and no others, and no Git history. Evidence that it makes stays
@@ -490,6 +495,33 @@ pub struct Preview {
     /// How long it stays open. 8 if left out, and 168 at most. It holds a machine for that long.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hours: Option<u64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "StepWorkbench")]
+pub struct Workbench {
+    /// It stops when nobody typed and nothing was shown for so many minutes. 30 if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle: Option<u64>,
+    /// How many days what was not pushed is kept after it stopped. 14 if left out, and 90 at most.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep: Option<u64>,
+    /// It stops after so many hours, also while it is used. 8 if left out, and 24 at most. What was
+    /// not pushed is there when it is opened again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hours: Option<u64>,
+}
+impl Workbench {
+    pub fn idle(&self) -> u64 {
+        self.idle.unwrap_or(30)
+    }
+    pub fn keep(&self) -> u64 {
+        self.keep.unwrap_or(14)
+    }
+    pub fn hours(&self) -> u64 {
+        self.hours.unwrap_or(8)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -688,6 +720,7 @@ pub enum Kind {
     Command,
     Deploy,
     Preview,
+    Workbench,
     Agent,
     Ask,
     Act,
@@ -728,6 +761,7 @@ impl Step {
         let all = [
             (self.deploy.is_some(), Kind::Deploy),
             (self.preview.is_some(), Kind::Preview),
+            (self.workbench.is_some(), Kind::Workbench),
             (self.run.is_some() && self.deploy.is_none() && self.preview.is_none(), Kind::Command),
             (self.agent.is_some(), Kind::Agent),
             (self.ask.is_some(), Kind::Ask),
@@ -751,7 +785,7 @@ impl Step {
     }
     /// Whether what it does happens on a machine, in this run or in one that it starts.
     fn has_machine(&self) -> bool {
-        self.needs_runner() || matches!(self.kind(), Kind::Deploy | Kind::Preview)
+        self.needs_runner() || matches!(self.kind(), Kind::Deploy | Kind::Preview | Kind::Workbench)
     }
     pub fn is_repeatable(&self) -> bool {
         self.repeatable.unwrap_or_else(|| {
@@ -1180,6 +1214,17 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
         if p.hours.is_some_and(|h| h == 0 || h > 7 * 24) {
             c.say("preview.hours", "A preview lasts from an hour to a week.");
         }
+    }
+    if let Some(w) = &s.workbench {
+        if c.d.steps.len() != 1 || !c.d.on.is_empty() {
+            c.say("workbench", "A workbench is the only step of its workflow, and nothing starts it. People open it.");
+        }
+        if s.is_many() || s.cleanup || !s.secrets.is_empty() || !s.prove.is_empty() || !s.keep.is_empty() {
+            c.say("workbench", "Leave out each, matrix, split, cleanup, secrets, prove and keep.");
+        }
+        c.between("workbench.idle", w.idle, 5, 8 * 60);
+        c.between("workbench.keep", w.keep, 1, 90);
+        c.between("workbench.hours", w.hours, 1, 24);
     }
     if s.without.iter().any(|w| w.is_empty() || w.keys().any(|k| !s.matrix.contains_key(k))) {
         c.say("without", "Name settings that are in the matrix.");
