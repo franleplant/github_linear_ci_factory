@@ -16,6 +16,14 @@ A service of your own works too, if it speaks the chat completions protocol. Say
 OWN=$(plumbline providers connect compatible --name "Our own" --address https://models.example.com/v1 --models '[{"name": "house-model", "title": "House model", "context": 128000, "output": 8000}]' --only id)
 ```
 
+## Try one
+
+This asks it one short question, so that a wrong key, address or name shows at once, and a model that cannot use tools. On screen it happens by itself when you connect one.
+
+```sh
+plumbline providers try $OWN
+```
+
 ## See them
 
 ```sh
@@ -33,4 +41,8 @@ plumbline providers connect compatible --provider $OWN --name "House models"
 plumbline providers disconnect $OWN
 ```
 
-Agents that used a model it had go on with their fallback. Without one, they stop and say what is missing.
+Agents that name no model use the first one that was connected. Agents that used a model it had go on with their fallback. Without one, they stop and say what is missing.
+
+## Without a key
+
+`practice` is a program that comes with the source. It answers like a provider, but with answers that were written beforehand, for a few tasks. For anything else it says that it has none. Use it for tests and demos: `cargo run -p practice -- serve`, and connect `http://127.0.0.1:9100/v1` with the model `practice`. The server needs `REACH_INSIDE=127.0.0.1`. `scripts/demo.py` starts a whole Plumbline that uses it.

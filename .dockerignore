@@ -7,3 +7,4 @@ evidence-out
 plumbline-files
 plumbline-copies
 deploy/.env
+deploy/demo.env

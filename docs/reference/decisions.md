@@ -53,6 +53,37 @@ It answers:
 plumbline decisions answer $ASKED 0 --comment "The shops cannot replace their signs this year"
 ```
 
+## Answer together
+
+Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `decisions_answer_together` |
+| Command line | `plumbline decisions answer-together` |
+| API | `POST /api/v1/ORGANIZATION/decisions.answer_together` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `decisions` | list of text | 1 to 100 open decisions. Leave out any that should have another answer. |
+| `option` | number | Counted from 0. |
+| `comment` | text | Optional. Why, for whoever reads it later. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `answered` | list of {id, question, options, recommended, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, instead_of, state, chosen, closed_by, closed_at, comment} |  |
+| `over` | list of {id, question, options, recommended, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, instead_of, state, chosen, closed_by, closed_at, comment} | Those that were over already, so this answer does not count for them. |
+
+```sh
+plumbline decisions answer-together --option 0 --decisions $ONE --decisions $TWO
+```
+
 ## Ask for a decision
 
 Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.
@@ -108,8 +139,9 @@ It answers:
 | `comment` | text | Optional. |
 
 ```sh
+TWO=$(plumbline decisions ask ticket:$TICKET "May I order paint?" '[{"label": "Yes"}, {"label": "No"}]' --only id)
+ONE=$(plumbline decisions ask ticket:$TICKET "May I order paint?" '[{"label": "Yes"}, {"label": "No"}]' --only id)
 AGAIN=$(plumbline decisions ask ticket:$TICKET "Which color, now that the signs are paid for?" '[{"label": "Blue"}, {"label": "Green"}]' --instead-of $ASKED --only id)
-ASKED=$(plumbline decisions ask ticket:$TICKET "Which color?" '[{"label": "Blue", "consequence": "As on the old signs"}, {"label": "Green", "consequence": "New signs for every shop"}]' --recommended 0 --only id)
 ```
 
 ## Decision

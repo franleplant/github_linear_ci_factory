@@ -4,7 +4,7 @@ import { CircleHelp, Hand, MessageCircleQuestion, Search as SearchIcon, X } from
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { Link, Route, Routes, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
-import type { FoundThing } from "../../api/ops.gen";
+import type { FoundThing, ThingStands } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Keys, Loaded, More, Notice, Page, Reference, RefusalText, Rows, Tag, Time, useCommand, useKind, useMembers, useTeams } from "../../ui";
 import { CodeResults, InCode } from "../code/Search";
@@ -45,6 +45,25 @@ function Where(p: { place: string }) {
   return null;
 }
 
+/** How it ended. What is still open is not marked. */
+const ended = (): Record<Exclude<ThingStands, "open">, string> => ({
+  merged: t("Merged"),
+  closed: t("Closed"),
+  done: t("Done"),
+  cancelled: t("Cancelled"),
+  duplicate: t("Duplicate"),
+  answered: t("Answered"),
+  expired: t("Not answered in time"),
+  withdrawn: t("Withdrawn"),
+  refused: t("Refused"),
+  succeeded: t("Succeeded"),
+  failed: t("Failed"),
+  live: t("Live"),
+  replaced: t("Replaced"),
+  rolled_back: t("Rolled back"),
+  archived: t("Archived"),
+});
+
 function Found(p: { thing: FoundThing }) {
   const { thing } = p;
   const { kind, id } = useKind(thing.subject);
@@ -72,7 +91,7 @@ function Found(p: { thing: FoundThing }) {
         )}
       </div>
       <span className="row-end">
-        {thing.open === false && <Tag>{t("Closed")}</Tag>}
+        {thing.stands && thing.stands !== "open" && <Tag>{ended()[thing.stands]}</Tag>}
         <span className="meta found-where">
           {!thing.subject.startsWith("repo:") && <Where place={thing.place} />}
           {thing.at > 0 && <Time at={thing.at} style="age" />}

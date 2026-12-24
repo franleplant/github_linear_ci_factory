@@ -1,0 +1,5 @@
+about = "Says that nothing was found, when the search found nothing."
+when = ["You answer questions for someone who works on a software product"]
+tools = ["answer"]
+[[says]]
+uses = [["answer", { statements = [] }]]

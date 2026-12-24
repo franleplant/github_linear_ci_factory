@@ -1,0 +1,5 @@
+about = "Says that it did not understand anything else that someone wants done."
+when = ["You help someone who works on a software product in Plumbline"]
+tools = ["none"]
+[[says]]
+uses = [["none", { why = "not_clear" }]]

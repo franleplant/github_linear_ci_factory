@@ -46,7 +46,7 @@ export async function signInHere(page: Page): Promise<void> {
 async function signInTo(page: Page, name: string, path = ""): Promise<void> {
   // A passkey counts how often it was used, so scripts that run at the same time cannot share one,
   // and only Chromium has pretend passkeys. The others get a browser where Sam is signed in already.
-  const alone = ["scripts", "journeys"].includes(test.info().project.name);
+  const alone = ["scripts", "journeys", "day"].includes(test.info().project.name);
   if (alone) await bringPasskey(page);
   else await page.context().addCookies(sam().cookies);
   await page.goto(`/${name}/${path}`);
@@ -112,14 +112,14 @@ export class Agent {
     return (await response.json()).id;
   }
 
-  /** Adds an agent sponsored by the owner, with write access to a team, all through MCP. */
-  static async join(request: APIRequestContext, name: string, team: string): Promise<Agent> {
-    return Agent.at(request, name, `team:${team}`);
+  /** Adds an agent with write access to a team, all through MCP. The owner answers for it. */
+  static async join(request: APIRequestContext, name: string, team: string, about = ""): Promise<Agent> {
+    return Agent.at(request, name, `team:${team}`, about);
   }
   /** The same for any place, such as `repo:k3f9`. */
-  static async at(request: APIRequestContext, name: string, place: string): Promise<Agent> {
+  static async at(request: APIRequestContext, name: string, place: string, about = ""): Promise<Agent> {
     const boss = new Agent(request, owner);
-    const member = await boss.use("access_add_member", { name, kind: "agent" });
+    const member = await boss.use("access_add_member", { name, kind: "agent", about });
     await boss.use("access_give", { place, to: { member: member.id }, level: "write" });
     const token = randomBytes(32).toString("hex");
     const hash = createHash("sha256").update(token).digest("hex");
@@ -142,7 +142,9 @@ export class Agent {
         params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} }, name: tool, arguments: input },
       },
     });
-    const { result, error } = await response.json();
+    const answer = await response.json();
+    const { result, error } = answer;
+    if (!error && !result) throw new Error(`${tool}: ${JSON.stringify(answer)}`);
     if (error || result.isError) throw new Error(error?.message ?? result.content[0].text);
     return result.structuredContent;
   }

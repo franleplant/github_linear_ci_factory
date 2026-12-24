@@ -38,7 +38,6 @@ function FlagRow(p: { flag: FlagOut }) {
   const f = p.flag;
   return (
     <Row
-      id={`flag:${f.id}`}
       to={`/agents/flag/${f.id}`}
       title={flagNames[f.kind]}
       meta={
