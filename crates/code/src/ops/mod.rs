@@ -20,6 +20,7 @@ pub mod edit;
 pub mod keys;
 pub mod large;
 pub mod life;
+pub mod map;
 pub mod mirror;
 pub mod parts;
 pub mod push;
@@ -77,6 +78,11 @@ pub fn register(r: Registry) -> Registry {
         .query::<browse::CommitDiff>()
         .query::<browse::Blame>()
         .query::<browse::FindRef>()
+        .query::<map::Map>()
+        .query::<map::GetPart>()
+        .command::<map::Describe>()
+        .command::<map::AskWords>()
+        .command::<map::NoteRead>()
         .command::<edit::Edit>()
         .query::<parts::Dependencies>()
         .query::<parts::Vulnerabilities>()

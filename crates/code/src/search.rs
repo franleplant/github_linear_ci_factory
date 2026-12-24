@@ -95,11 +95,12 @@ pub(crate) fn forget(tx: &mut Tx, repo: &str, _: usize) -> Result<usize, Fault> 
     Ok(n)
 }
 
-/// Asks for a repository to be indexed, and for what it is made of to be read, soon.
+/// Asks for a repository to be indexed, and for what it is made of and its map to be read, soon.
 pub(crate) fn soon(tx: &mut Tx, repo: &Repo) -> Result<(), Fault> {
     let new = ToIndex { repo: repo.id.clone() };
     tx.as_system("the index follows the code", |tx| tx.put(&new))?;
-    crate::parts::soon(tx, repo)
+    crate::parts::soon(tx, repo)?;
+    crate::map::soon(tx, repo)
 }
 
 pub(crate) struct Stored(Arc<dyn Contents>);
