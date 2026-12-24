@@ -253,6 +253,15 @@ check = "a_secret_for_some_branches_or_places_is_given_to_no_other"
 limits = "Chosen examples. The branch is taken from the event that started the run. Secrets of deployment targets are in a claim of their own."
 
 [[claim]]
+supports = ["G14", "WF-17"]
+claim = "A secret limited to a branch is not given to a run for a version that the merge queue only tests for that branch."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/given.rs"
+check = "a_secret_of_a_branch_is_not_given_to_what_is_only_meant_for_it"
+limits = "One history, with one entry in the queue. The machine is simulated."
+
+[[claim]]
 supports = ["G14"]
 claim = "No run is given a secret after it kept an answer from an outside service, and no secret stays in a run's record when a service says it back."
 level = "tested"
@@ -354,7 +363,7 @@ limits = "One sequence of pushes with the real git program. A change that was ac
 
 [[claim]]
 supports = ["CODE-18", "ACC-13", "G14"]
-claim = "Only a person signed in themselves lets a workflow use a secret, changes a step that is given one, or opens a secret to more branches than before. A token of the same person cannot, and can do everything else to workflows that they can."
+claim = "Only a person signed in themselves lets a workflow use a secret, tries out a text that uses one, changes a step that is given one, or opens a secret to more branches than before. A token of the same person cannot, and can do everything else to workflows that they can."
 level = "tested"
 covers = "code"
 file = "crates/server/tests/workflows.rs"

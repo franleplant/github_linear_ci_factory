@@ -254,9 +254,11 @@ pub fn find(v: &View, place: &Scope, name: &str) -> Result<Option<Secret>, Fault
 
 /// The branch a run is for, if that is known for certain.
 fn branch(run: &Run) -> Option<&str> {
-    // Inputs, and values someone typed when starting it by hand, are not evidence of a branch.
-    let known = run.cause.by == StartedBy::Event;
-    run.cause.event["data"]["branch"].as_str().filter(|_| known)
+    // Inputs, and values someone typed when starting or trying it by hand, are not evidence of a branch.
+    // What the merge queue tests names the branch it is meant for, and is not on it yet.
+    let event = &run.cause.event;
+    let known = run.cause.by == StartedBy::Event && run.trial.is_none() && event["kind"] == "branch.moved";
+    event["data"]["branch"].as_str().filter(|_| known)
 }
 
 /// The secrets a step is to be given, or in words why it cannot have them.
