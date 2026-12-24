@@ -118,6 +118,8 @@
 .live-actions { display: flex; gap: var(--s1); }
 
 .decision { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); inline-size: min(560px, 100%); padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.holding { display: grid; gap: var(--s2); }
+.holding-does { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .decision > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
 .decision .question { font-weight: 600; }
 .choices-of { display: grid; gap: var(--s1); padding: 0; list-style: none; }

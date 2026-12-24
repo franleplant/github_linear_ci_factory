@@ -197,3 +197,12 @@
 .rules .so-far details ul { list-style: none; padding: 0; margin-block-start: var(--s2); gap: var(--s2); }
 .so-far details li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); }
 .rule-missing { display: grid; justify-items: start; gap: var(--s1); }
+
+/* Questions about a repository. */
+.questions-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-block-end: var(--s4); }
+.questions-head > .actions { margin-inline-start: auto; }
+.question-find { position: relative; flex: 1 1 200px; max-inline-size: 320px; }
+.question-find > .lucide { position: absolute; inset-block-start: calc(50% - 8px); inset-inline-start: 10px; color: var(--muted); }
+.field.question-find input { padding-inline-start: 34px; }
+.question-answer { padding: var(--s3) var(--s4); border: 1px solid var(--line); border-inline-start: 2px solid var(--good); border-radius: var(--radius); }
+.question-about { display: inline-flex; flex-wrap: wrap; gap: 0 var(--s4); }

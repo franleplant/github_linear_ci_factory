@@ -5,6 +5,7 @@
 //! now. So where something can be read, it is, and the event only says when to look.
 
 use ::chat::model::{Alert, Channel, Decision, Outcome, Why as Said};
+use ::chat::questions::Question as Topic;
 use ::chat::spot::message_by_id;
 use ::chat::text::excerpt;
 use ::code::packs::fault;
@@ -40,6 +41,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
     let id = id.to_owned();
     Ok(match kind {
         "ticket" => v.get::<Ticket>(&id)?.map(|t| t.title),
+        "topic" => v.get::<Topic>(&id)?.map(|q| q.title),
         "decision" => v.get::<Decision>(&id)?.map(|d| excerpt(&d.question, 120)),
         "message" => message_by_id(v, &id)?.filter(|m| m.deleted_by.is_none()).map(|m| excerpt(&m.text, 120)),
         "channel" => v.get::<Channel>(&id)?.map(|c| ::chat::channels::name_for(v, &c)).transpose()?,
@@ -122,6 +124,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "pull" => pull(tx, h),
         "message" | "chat" => said(tx, h),
         "decision" => decision(tx, h),
+        "question" => topic(tx, h),
         "rule" => rule(tx, h),
         "steering" => steering(tx, h),
         "run" | "workflow" | "test" | "queue" | "agent" | "flag" => automation(tx, h),
@@ -689,6 +692,7 @@ fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         }
         let n = asks(h, Kind::Decision, "You were asked to decide this.", "answer");
         for to in &d.ask {
+            let to = &::chat::holding::who_has(tx, &d, to)?;
             let quiet = message_by_id(tx, &d.message)?
                 .map(|m| tx.get::<Alert>(&(to.clone(), m.conversation, m.n)))
                 .transpose()?
@@ -697,6 +701,34 @@ fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         }
         return Ok(());
     }
+    let (from, to) = (text(h, "from"), text(h, "to"));
+    match h.event.kind.as_str() {
+        "decision.handed" => {
+            if from.is_empty() {
+                // It moved on, and whoever had it before no longer has to.
+                settled(tx, &h.event.subject, None, |w| w == "answer")?;
+            } else {
+                settled(tx, &h.event.subject, Some(&from), |w| w == "answer")?;
+            }
+            if !::chat::holding::waits_for(tx, &d)?.contains(&to) {
+                return Ok(());
+            }
+            let what = if from.is_empty() {
+                "Nobody took this question in time, so it is your turn to decide it."
+            } else {
+                "This question was handed to you to decide."
+            };
+            return tell(tx, h, &to, Why::Asked, &asks(h, Kind::Decision, what, "answer"));
+        }
+        "decision.taken" => {
+            // The others need not think of it any more.
+            for m in d.ask.iter().chain(&d.told).filter(|m| d.taken.as_ref().is_some_and(|t| t != *m)) {
+                settled(tx, &h.event.subject, Some(m), |w| w == "answer")?;
+            }
+            return Ok(());
+        }
+        _ => {}
+    }
     over(tx, &h.event.subject)?;
     let what = match h.event.kind.as_str() {
         "decision.answered" => "Your question was answered.",
@@ -704,6 +736,26 @@ fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         _ => return Ok(()),
     };
     tell(tx, h, &d.asked_by.member, Why::Yours, &notice(h, Kind::Outcome, what))
+}
+
+/// Whoever asked in public hears what the answer is, and whoever wrote it that it helped. Those who
+/// follow the repository hear of new questions.
+fn topic(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let Some(q) = tx.get::<Topic>(&text(h, "question"))? else { return Ok(()) };
+    match h.event.kind.as_str() {
+        "question.asked" => news(tx, h, &q.subject(), &h.event.scope, "Someone asked this about the repository."),
+        "question.answered" => {
+            // As it is now: the mark may have been taken back, or the message deleted.
+            let Some(a) = q.answer.as_ref().filter(|a| a.message == text(h, "message")) else { return Ok(()) };
+            let Some(m) = message_by_id(tx, &a.message)?.filter(|m| m.deleted_by.is_none()) else { return Ok(()) };
+            tell(tx, h, &q.by.member, Why::Yours, &notice(h, Kind::Outcome, "Your question has an answer."))?;
+            if m.by == q.by.member {
+                return Ok(());
+            }
+            tell(tx, h, &m.by, Why::Yours, &notice(h, Kind::Outcome, "What you wrote was marked as the answer."))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Whoever can approve a deployment is asked, and whoever started it hears if it needs them.

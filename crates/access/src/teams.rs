@@ -7,9 +7,19 @@ use rules::access as rule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-operation!(Teams: Paging => Page<Place>, "access.teams", "Teams", "The teams you can see.");
+/// A team, and what you may do in it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TeamView {
+    #[serde(flatten)]
+    pub place: Place,
+    /// Your own level: `read`, `write` or `manage`.
+    #[serde(with = "names::level")]
+    #[schemars(with = "names::LevelName")]
+    pub access: rule::Level,
+}
+operation!(Teams: Paging => Page<TeamView>, "access.teams", "Teams", "The teams you can see, and what you may do in each.");
 impl Query for Teams {
-    fn run(view: &View, i: Paging) -> Result<Page<Place>, Fault> {
+    fn run(view: &View, i: Paging) -> Result<Page<TeamView>, Fault> {
         // Places are in the order of their kinds, and an organization can have any number of
         // repositories before its first team.
         let mut page: Page<Place> = match &i.after {
@@ -21,7 +31,12 @@ impl Query for Teams {
         if page.items.len() < read {
             page.next = None;
         }
-        Ok(page)
+        let next = page.next.take();
+        let mut items = Vec::with_capacity(page.items.len());
+        for place in page.items {
+            items.push(TeamView { access: view.level(&place.scope)?, place });
+        }
+        Ok(Page { items, next })
     }
 }
 

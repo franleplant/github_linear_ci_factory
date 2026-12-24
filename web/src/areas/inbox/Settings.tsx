@@ -6,6 +6,7 @@ import { useAct, useRead } from "../../api/client";
 import type { NoticeRoutes, Ops, RouteShown } from "../../api/ops.gen";
 import { fullTime, moment, t } from "../../text";
 import { Loaded, RefusalText, Section } from "../../ui";
+import { StandIn } from "../chat/Holding";
 import { Devices } from "./Devices";
 import { canNotify, mayNotify, useMayNotify } from "./notify";
 import { kinds, sources } from "./words";
@@ -187,6 +188,7 @@ export function Settings() {
           <Table settings={settings} />
           <Devices />
           <Daily settings={settings} />
+          <StandIn />
           <TakingPart settings={settings} />
         </div>
       )}

@@ -576,7 +576,7 @@ limits = "150 random histories of 60 steps with three agents and three people, w
 
 [[claim]]
 supports = ["FAC-29"]
-claim = "Messages, notes and shared facts about the same ticket are one exchange, one that led to nothing is listed too, and what agents say in channels or to people is not in it."
+claim = "Messages, notes and shared facts about the same ticket are one exchange with its latest words, one that led to nothing is listed too, and what agents say in channels or to people is not in it."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/exchanges.rs"
@@ -603,7 +603,7 @@ limits = "One run with two helpers, one of which did something that is flagged. 
 
 [[claim]]
 supports = ["FAC-29"]
-claim = "A person finds what came of a conversation, has it retold, goes from a statement to its message, and corrects a made up word."
+claim = "A person finds what came of a conversation among talks between agents, apart from notes that no agent answered, has it retold, goes from a statement to its message, and corrects a made up word."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/working-between.spec.ts"

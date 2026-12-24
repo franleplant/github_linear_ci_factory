@@ -7,14 +7,17 @@
 pub mod alike;
 pub mod answers;
 pub mod arrive;
+pub mod asking;
 pub mod cards;
 pub mod channels;
 pub mod decisions;
+pub mod holding;
 pub mod messages;
 pub mod model;
 pub mod objects;
 pub mod order;
 pub mod people;
+pub mod questions;
 pub mod reading;
 pub mod search;
 pub mod sharing;
@@ -99,6 +102,19 @@ pub fn register<O: Objects>(r: Registry) -> Registry {
         .command::<decisions::Answer<O>>()
         .command::<alike::AnswerTogether<O>>()
         .command::<decisions::Withdraw<O>>()
+        .query::<questions::GetPlace<O>>()
+        .command::<questions::SetPlace<O>>()
+        .query::<questions::Questions<O>>()
+        .query::<questions::Get<O>>()
+        .command::<questions::Ask<O>>()
+        .command::<questions::Rename<O>>()
+        .command::<questions::Mark<O>>()
+        .command::<questions::Close<O>>()
+        .command::<questions::Reopen<O>>()
+        .command::<questions::ToTicket<O>>()
+        .reaction(questions::on_message)
+        .query::<asking::Count>()
+        .put_again::<model::Decision>("decisions by who asked", None)
         .query::<standing::List<O>>()
         .command::<standing::Set<O>>()
         .command::<standing::End>()
@@ -107,6 +123,12 @@ pub fn register<O: Objects>(r: Registry) -> Registry {
         .timer(people::SEND, people::on_send::<O>)
         .timer(people::EXPIRE, people::on_expire)
         .timer(decisions::DEADLINE, decisions::on_deadline)
+        .command::<holding::Take>()
+        .command::<holding::GiveBack>()
+        .command::<holding::HandOver>()
+        .query::<holding::ShowStandIns>()
+        .command::<holding::SetStandIn>()
+        .timer(holding::MOVE_ON, holding::on_move)
         .reaction(channels::on_access);
     model::events(r)
 }

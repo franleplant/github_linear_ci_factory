@@ -158,6 +158,22 @@ pub fn goes_on(now: u64, agreed: bool, answers: &[Limits]) -> bool {
     agreed || answers.iter().any(|a| a.cover(now))
 }
 
+/// Whether a question can go from someone who may answer it to someone else (NAV-14). Whoever gets it
+/// is a person who could have answered it had it named nobody, so nobody gains by being handed one.
+pub fn may_pass(from: Answerer, to: Answerer, is_person: bool) -> bool {
+    let from_may = match from.named {
+        Some(named) => named && from.level >= Level::Read,
+        None => from.level >= Level::Write,
+    };
+    from_may && is_person && to.level >= Level::Write
+}
+
+/// Whether a question that names nobody moves on to another person at `now`. `since` is when it came
+/// to whoever has it, and `taken` whether they said that they will answer it.
+pub fn moves_on(state: State, deadline: Option<u64>, now: u64, since: u64, wait: u64, taken: bool) -> bool {
+    at(state, deadline, now) == State::Open && !taken && now.saturating_sub(since) >= wait
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
@@ -201,6 +217,34 @@ mod proofs {
             assert!(w.level >= Level::Read && w.named != Some(false));
             assert!(w.named == Some(true) || w.level >= Level::Write);
             assert!(!person || w.in_person);
+        }
+    }
+
+    /// NAV-14, LIFE-6. All cases: a question goes only from someone who may answer it, and whoever gets
+    /// it may answer it as well, with their own sign-in where that is needed.
+    #[kani::proof]
+    fn whoever_is_handed_a_question_may_answer_it() {
+        let (from, to, person, options) = (who(), who(), kani::any(), kani::any());
+        let (deadline, now, choice, needs) = (kani::any(), kani::any(), kani::any(), kani::any());
+        kani::assume(at(State::Open, deadline, now) == State::Open && choice < options);
+        if may_pass(from, to, person) {
+            assert!(person);
+            assert!(answer(State::Open, deadline, now, options, choice, false, from).is_ok());
+            let to = Answerer { named: Some(true), ..to };
+            assert!(answer(State::Open, deadline, now, options, choice, needs, to).is_ok() == (!needs || to.in_person));
+            // It would have been theirs to answer had nobody been named.
+            assert!(answer(State::Open, deadline, now, options, choice, false, Answerer { named: None, ..to }).is_ok());
+        }
+    }
+
+    /// NAV-14. All cases: only an open question that nobody took moves on, and not before its time.
+    #[kani::proof]
+    fn a_question_that_someone_took_stays_with_them() {
+        let (s, deadline, now, since, wait, taken) =
+            (state(), kani::any(), kani::any(), kani::any(), kani::any(), kani::any());
+        if moves_on(s, deadline, now, since, wait, taken) {
+            assert!(!taken && at(s, deadline, now) == State::Open);
+            assert!(wait == 0 || now >= since && now - since >= wait);
         }
     }
 

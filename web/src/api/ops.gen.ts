@@ -13,6 +13,8 @@ export type About = {
   /** Whether you follow this thread or discussion. */
   follows: boolean;
   can_write: boolean;
+  /** Why you cannot write here although you otherwise could: it is locked, you were blocked, or only some take part for now. */
+  held?: string | null;
   can_manage: boolean;
   /** Messages go after this many days. */
   keep_days?: number | null;
@@ -232,6 +234,8 @@ export type AgentExchange = {
   flags: (string)[];
   /** The first sentence of the latest retelling, written by a model. */
   says?: string | null;
+  /** The beginning of the latest message that you can read, as it was written. */
+  last?: string | null;
 };
 /** A file in a repository that says how to work there. */
 export type AgentGuide = {
@@ -1793,6 +1797,8 @@ export type Decision = {
   /** The run and step that wait for it. */
   run?: string | null;
   step?: string | null;
+  /** The workflow of the run that asked. */
+  workflow?: string | null;
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
   /** A person asked again what was settled before, so only a person settles it now. */
@@ -1801,6 +1807,10 @@ export type Decision = {
   would?: (DecisionWould)[];
   /** It was settled by a standing answer, and nobody was asked. */
   settled?: DecisionSettled | null;
+  /** Who said that they will answer it. The others are not reminded of it any more. */
+  taken?: string | null;
+  /** How it came to whoever has it now, if not by being asked. Oldest first. */
+  handed?: (DecisionHanded)[];
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
@@ -1815,12 +1825,22 @@ export type DecisionDoes = {
   /** What it is given each time. 1 to 100. */
   inputs: (unknown)[];
 };
+/** A question went from one person to another (NAV-14). */
+export type DecisionHanded = {
+  /** Whose it was. Absent if it was a team's and nobody took it in time. */
+  from?: string | null;
+  to: string;
+  why?: string;
+  at: number;
+};
 export type DecisionOut = {
   decision: Decision;
   /** Whether you can answer it now. */
   can_answer: boolean;
   asked_by: Writer;
   closed_by?: Writer | null;
+  /** Who has it now: whoever took it, or else those it was asked of, or who stands in for them. Empty if anyone who can write may answer, and once it is over. */
+  waits_for: (Writer)[];
   /** Whose standing answer settled it, if one did. */
   settled_by?: Writer | null;
   /** You have answered this kind of question the same way several times. This would settle it from now on. Set it with `decisions.set_standing`, with these limits or your own. */
@@ -5103,6 +5123,44 @@ export type QualityWeek = {
   until: number;
   quality: Quality;
 };
+export type QuestionAnswer = {
+  message: string;
+  marked_by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+};
+export type QuestionClosed = {
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  reason: string;
+};
+export type QuestionKind = "question" | "discussion";
+export type QuestionLine = {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+  state: QuestionState;
+  asked_by: Writer;
+  replies: number;
+  /** When something was last said, in milliseconds since 1970. */
+  last_at: number;
+};
+export type QuestionState = "open" | "answered" | "closed";
 export type QueueCauseCount = {
   cause: QueueRemovalCause;
   times: number;
@@ -6464,6 +6522,13 @@ export type Stand = {
   /** Why newer ones could not be fetched, if so. */
   problem?: string | null;
 };
+export type StandInOut = {
+  /** Whose questions they are, and who answers them. */
+  member: Writer;
+  to: Writer;
+  /** Milliseconds since 1970. */
+  until: number;
+};
 /** A standing answer that someone could set, worked out from what they answered. */
 export type StandingOffer = {
   operation: string;
@@ -6873,6 +6938,14 @@ export type TargetNow = {
   waiting: (Deployment)[];
 };
 export type TaskState = "working" | "done" | "failed";
+/** A team, and what you may do in it. */
+export type TeamView = {
+  scope: Scope;
+  name: string;
+  visibility: VisibilityName;
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+};
 export type Template = {
   id: string;
   team: string;
@@ -8585,12 +8658,12 @@ export interface Ops {
   access: (Grant)[];
   can_manage: boolean;
 } };
-  /** The teams you can see. */
+  /** The teams you can see, and what you may do in each. */
   "access.teams": { input: {
   /** The `next` value of the page before. */
   after?: string | null;
 }; output: {
-  items: (Place)[];
+  items: (TeamView)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
@@ -11667,6 +11740,8 @@ export interface Ops {
   /** The run and step that wait for it. */
   run?: string | null;
   step?: string | null;
+  /** The workflow of the run that asked. */
+  workflow?: string | null;
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
   /** A person asked again what was settled before, so only a person settles it now. */
@@ -11675,6 +11750,10 @@ export interface Ops {
   would?: (DecisionWould)[];
   /** It was settled by a standing answer, and nobody was asked. */
   settled?: DecisionSettled | null;
+  /** Who said that they will answer it. The others are not reminded of it any more. */
+  taken?: string | null;
+  /** How it came to whoever has it now, if not by being asked. Oldest first. */
+  handed?: (DecisionHanded)[];
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
@@ -11742,6 +11821,8 @@ export interface Ops {
   /** The run and step that wait for it. */
   run?: string | null;
   step?: string | null;
+  /** The workflow of the run that asked. */
+  workflow?: string | null;
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
   /** A person asked again what was settled before, so only a person settles it now. */
@@ -11750,6 +11831,10 @@ export interface Ops {
   would?: (DecisionWould)[];
   /** It was settled by a standing answer, and nobody was asked. */
   settled?: DecisionSettled | null;
+  /** Who said that they will answer it. The others are not reminded of it any more. */
+  taken?: string | null;
+  /** How it came to whoever has it now, if not by being asked. Oldest first. */
+  handed?: (DecisionHanded)[];
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
@@ -11787,10 +11872,112 @@ export interface Ops {
   can_answer: boolean;
   asked_by: Writer;
   closed_by?: Writer | null;
+  /** Who has it now: whoever took it, or else those it was asked of, or who stands in for them. Empty if anyone who can write may answer, and once it is over. */
+  waits_for: (Writer)[];
   /** Whose standing answer settled it, if one did. */
   settled_by?: Writer | null;
   /** You have answered this kind of question the same way several times. This would settle it from now on. Set it with `decisions.set_standing`, with these limits or your own. */
   offer?: StandingOffer | null;
+} };
+  /** Gives back a decision that you took, so that it waits for everyone who was asked again. */
+  "decisions.give_back": { input: {
+  decision: string;
+}; output: {
+  id: string;
+  question: string;
+  options: (PollChoice)[];
+  /** The option that whoever asks would take, counted from 0. */
+  recommended?: number | null;
+  /** Who should answer. With nobody named, anyone with write access. */
+  ask: (string)[];
+  /** Whom it waits on although anyone who can write may answer. */
+  told?: (string)[];
+  /** Only a person can answer it, with their own sign-in. */
+  needs_person: boolean;
+  deadline?: number | null;
+  on_silence: Silence;
+  asked_by: Author;
+  asked_at: number;
+  conversation: string;
+  message: string;
+  place: Scope;
+  /** What the answer affects: a ticket, a pull request, a run. */
+  about: (string)[];
+  /** The run and step that wait for it. */
+  run?: string | null;
+  step?: string | null;
+  /** The workflow of the run that asked. */
+  workflow?: string | null;
+  /** An earlier decision that this one replaces. */
+  instead_of?: string | null;
+  /** A person asked again what was settled before, so only a person settles it now. */
+  asked_again?: boolean;
+  /** What the options would do, for those that say so. */
+  would?: (DecisionWould)[];
+  /** It was settled by a standing answer, and nobody was asked. */
+  settled?: DecisionSettled | null;
+  /** Who said that they will answer it. The others are not reminded of it any more. */
+  taken?: string | null;
+  /** How it came to whoever has it now, if not by being asked. Oldest first. */
+  handed?: (DecisionHanded)[];
+  state: Outcome;
+  /** The option that was chosen, or taken when nobody answered. */
+  chosen?: number | null;
+  closed_by?: Author | null;
+  closed_at?: number | null;
+  comment?: string;
+} };
+  /** Hands an open decision that waits for you to another person, who has to be able to write where it was asked. Whoever asked sees who has it now. */
+  "decisions.hand_over": { input: {
+  decision: string;
+  /** The person who should answer instead of you. */
+  to: string;
+  /** Why them, or what they should know. */
+  why?: string;
+}; output: {
+  id: string;
+  question: string;
+  options: (PollChoice)[];
+  /** The option that whoever asks would take, counted from 0. */
+  recommended?: number | null;
+  /** Who should answer. With nobody named, anyone with write access. */
+  ask: (string)[];
+  /** Whom it waits on although anyone who can write may answer. */
+  told?: (string)[];
+  /** Only a person can answer it, with their own sign-in. */
+  needs_person: boolean;
+  deadline?: number | null;
+  on_silence: Silence;
+  asked_by: Author;
+  asked_at: number;
+  conversation: string;
+  message: string;
+  place: Scope;
+  /** What the answer affects: a ticket, a pull request, a run. */
+  about: (string)[];
+  /** The run and step that wait for it. */
+  run?: string | null;
+  step?: string | null;
+  /** The workflow of the run that asked. */
+  workflow?: string | null;
+  /** An earlier decision that this one replaces. */
+  instead_of?: string | null;
+  /** A person asked again what was settled before, so only a person settles it now. */
+  asked_again?: boolean;
+  /** What the options would do, for those that say so. */
+  would?: (DecisionWould)[];
+  /** It was settled by a standing answer, and nobody was asked. */
+  settled?: DecisionSettled | null;
+  /** Who said that they will answer it. The others are not reminded of it any more. */
+  taken?: string | null;
+  /** How it came to whoever has it now, if not by being asked. Oldest first. */
+  handed?: (DecisionHanded)[];
+  state: Outcome;
+  /** The option that was chosen, or taken when nobody answered. */
+  chosen?: number | null;
+  closed_by?: Author | null;
+  closed_at?: number | null;
+  comment?: string;
 } };
   /** Decisions you can see, newest first: those still open, those waiting on you, or those about an object. */
   "decisions.list": { input: {
@@ -11800,6 +11987,8 @@ export interface Ops {
   about?: string | null;
   /** Only those that this standing answer settled. */
   standing?: string | null;
+  /** Only those that this agent, person or workflow asked, such as `member:k3f9` or `workflow:k3f9`, open or not. */
+  by?: string | null;
   /** Those that are over, instead of those still open. */
   closed?: boolean;
   /** Only those with all of these words in the question, an option or the comment. */
@@ -11809,6 +11998,32 @@ export interface Ops {
   items: (DecisionOut)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** How many questions an agent or a workflow asked in the last 12 weeks, how long they waited, and how often the answer was the one it had recommended. Only questions that you can read are counted. To see them, use decisions.list. */
+  "decisions.questions": { input: {
+  /** Who asked, such as `member:k3f9` or `workflow:k3f9`. */
+  by: string;
+}; output: {
+  asked: number;
+  /** A person or an agent chose an option. */
+  answered: number;
+  /** Settled by a standing answer, so nobody was asked. */
+  settled: number;
+  /** Nobody answered in time. */
+  expired: number;
+  /** Taken back, or whoever asked had ended. */
+  withdrawn: number;
+  open: number;
+  /** How long half of the answered ones waited at most, in milliseconds. */
+  waited?: number | null;
+  /** How long the longest of the answered ones waited, in milliseconds. */
+  longest?: number | null;
+  /** Answered ones that recommended an option. */
+  recommended: number;
+  /** Those of them where that option was chosen. */
+  followed: number;
+  /** There were more, and only the newest are counted. */
+  more: boolean;
 } };
   /** Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person. */
   "decisions.set_standing": { input: {
@@ -11841,8 +12056,75 @@ export interface Ops {
   set_at: number;
   removed?: boolean;
 } };
+  /** Hands all questions that wait for you, and those that come, to another person until a time you choose, such as while you are on leave. A question where they cannot write still waits for you, and you can always answer yourself. */
+  "decisions.stand_in": { input: {
+  /** The person who answers for you. Left out, you answer yourself again. */
+  to?: string | null;
+  /** Until when, in milliseconds since 1970. */
+  until?: number | null;
+}; output: {
+  /** Who answers for you. */
+  yours?: StandInOut | null;
+  /** For whom you answer. */
+  others: (StandInOut)[];
+} };
+  /** Who answers your questions for a while, and for whom you do. */
+  "decisions.stand_ins": { input: Record<string, never>; output: {
+  /** Who answers for you. */
+  yours?: StandInOut | null;
+  /** For whom you answer. */
+  others: (StandInOut)[];
+} };
   /** The questions that people have settled in advance, where you can see them: which action, where, how much, until when, whose answer it is and how often it was used. To see the questions that one settled, use decisions.list. */
   "decisions.standing": { input: Record<string, never>; output: (StandingOut)[] };
+  /** Says that you will answer an open decision, so that the others who were asked need not. They see that you have it, and it waits only for you. */
+  "decisions.take": { input: {
+  decision: string;
+}; output: {
+  id: string;
+  question: string;
+  options: (PollChoice)[];
+  /** The option that whoever asks would take, counted from 0. */
+  recommended?: number | null;
+  /** Who should answer. With nobody named, anyone with write access. */
+  ask: (string)[];
+  /** Whom it waits on although anyone who can write may answer. */
+  told?: (string)[];
+  /** Only a person can answer it, with their own sign-in. */
+  needs_person: boolean;
+  deadline?: number | null;
+  on_silence: Silence;
+  asked_by: Author;
+  asked_at: number;
+  conversation: string;
+  message: string;
+  place: Scope;
+  /** What the answer affects: a ticket, a pull request, a run. */
+  about: (string)[];
+  /** The run and step that wait for it. */
+  run?: string | null;
+  step?: string | null;
+  /** The workflow of the run that asked. */
+  workflow?: string | null;
+  /** An earlier decision that this one replaces. */
+  instead_of?: string | null;
+  /** A person asked again what was settled before, so only a person settles it now. */
+  asked_again?: boolean;
+  /** What the options would do, for those that say so. */
+  would?: (DecisionWould)[];
+  /** It was settled by a standing answer, and nobody was asked. */
+  settled?: DecisionSettled | null;
+  /** Who said that they will answer it. The others are not reminded of it any more. */
+  taken?: string | null;
+  /** How it came to whoever has it now, if not by being asked. Oldest first. */
+  handed?: (DecisionHanded)[];
+  state: Outcome;
+  /** The option that was chosen, or taken when nobody answered. */
+  chosen?: number | null;
+  closed_by?: Author | null;
+  closed_at?: number | null;
+  comment?: string;
+} };
   /** Closes a decision you asked for that is no longer needed. */
   "decisions.withdraw": { input: {
   decision: string;
@@ -11870,6 +12152,8 @@ export interface Ops {
   /** The run and step that wait for it. */
   run?: string | null;
   step?: string | null;
+  /** The workflow of the run that asked. */
+  workflow?: string | null;
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
   /** A person asked again what was settled before, so only a person settles it now. */
@@ -11878,6 +12162,10 @@ export interface Ops {
   would?: (DecisionWould)[];
   /** It was settled by a standing answer, and nobody was asked. */
   settled?: DecisionSettled | null;
+  /** Who said that they will answer it. The others are not reminded of it any more. */
+  taken?: string | null;
+  /** How it came to whoever has it now, if not by being asked. Oldest first. */
+  handed?: (DecisionHanded)[];
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
@@ -13261,6 +13549,8 @@ export interface Ops {
   flags: (string)[];
   /** The first sentence of the latest retelling, written by a model. */
   says?: string | null;
+  /** The beginning of the latest message that you can read, as it was written. */
+  last?: string | null;
   /** The original messages, in the order they were written. */
   lines: (ExchangeLine)[];
   retelling?: RetoldOut | null;
@@ -13287,6 +13577,8 @@ export interface Ops {
   flags: (string)[];
   /** The first sentence of the latest retelling, written by a model. */
   says?: string | null;
+  /** The beginning of the latest message that you can read, as it was written. */
+  last?: string | null;
   /** The original messages, in the order they were written. */
   lines: (ExchangeLine)[];
   retelling?: RetoldOut | null;
@@ -13325,6 +13617,8 @@ export interface Ops {
   flags: (string)[];
   /** The first sentence of the latest retelling, written by a model. */
   says?: string | null;
+  /** The beginning of the latest message that you can read, as it was written. */
+  last?: string | null;
   /** The original messages, in the order they were written. */
   lines: (ExchangeLine)[];
   retelling?: RetoldOut | null;
@@ -17228,6 +17522,232 @@ export interface Ops {
   /** Someone wants a person to merge it, so no policy does. */
   by_hand: boolean;
   policies: (UnattendedJudged)[];
+} };
+  /** Asks a question about a public repository, or starts a discussion there. Everyone can read it, also without signing in. */
+  "questions.ask": { input: {
+  /** The name or identifier of a repository that takes questions. */
+  repo: string;
+  /** The question in one line. */
+  title: string;
+  /** What you tried, what happened and what you expected, in Markdown. */
+  text: string;
+  kind?: QuestionKind;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** Closes a question that is not one, was asked before, or no longer matters. It stays readable. Whoever asked can, and everyone who can write to the repository. */
+  "questions.close": { input: {
+  question: string;
+  /** Why, for whoever asked and whoever finds it later. */
+  reason: string;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** One question: what is asked, the answer if one is marked, and what was made from it. Its conversation is topic: and its identifier. */
+  "questions.get": { input: {
+  question: string;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+  state: QuestionState;
+  asked_by: Writer;
+  replies: number;
+  /** When something was last said, in milliseconds since 1970. */
+  last_at: number;
+  repo_name: string;
+  /** What is asked, in Markdown. */
+  text: string;
+  /** What the answer says, and who wrote it. */
+  answer_text?: string | null;
+  answered_by?: Writer | null;
+  /** Whether you can mark an answer, rename it and close it. */
+  can_change: boolean;
+  /** Whether you asked it. */
+  is_yours: boolean;
+} };
+  /** The questions and discussions about a repository, newest first. Look here before you ask. */
+  "questions.list": { input: {
+  /** The name or identifier of a repository. */
+  repo: string;
+  /** Only those that are open, answered or closed. */
+  state?: QuestionState | null;
+  /** Only those with all these words in the title. */
+  text?: string | null;
+  after?: string | null;
+}; output: {
+  items: (QuestionLine)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Creates a ticket in a team from what is asked and from the answer, if there is one. Each links to the other. Whoever asked can, and everyone who can write to the repository, if they can create tickets in that team. What someone from outside wrote stays marked as untrusted. */
+  "questions.make_ticket": { input: {
+  question: string;
+  team: string;
+  /** The title of the question, if left out. */
+  title?: string | null;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** Says which reply answers a question, or that none does. Whoever asked can, and everyone who can write to the repository. */
+  "questions.mark_answer": { input: {
+  question: string;
+  /** A reply to the question. Left out, it has no answer any more. */
+  message?: string | null;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** Whether a repository takes questions from anyone who is signed in, and what to know before asking. */
+  "questions.place": { input: {
+  /** The name or identifier of a repository. */
+  repo: string;
+}; output: {
+  /** Whether people can ask now. */
+  open: boolean;
+  /** Only a public repository can take questions. */
+  is_public: boolean;
+  /** Markdown. */
+  about: string;
+  can_manage: boolean;
+} };
+  /** Changes the title of a question, so that others find it. Whoever asked can, and everyone who can write to the repository. To change what it says, edit its first message. */
+  "questions.rename": { input: {
+  question: string;
+  title: string;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** Opens a closed question again. Its answer is as it was. */
+  "questions.reopen": { input: {
+  question: string;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** Lets anyone who is signed in ask questions about a public repository, or ends that. Questions that are there stay readable. */
+  "questions.set_place": { input: {
+  /** The name or identifier of a public repository. */
+  repo: string;
+  open: boolean;
+  /** What to know before asking, in Markdown. As it is, if left out. */
+  about?: string | null;
+}; output: {
+  /** Whether people can ask now. */
+  open: boolean;
+  /** Only a public repository can take questions. */
+  is_public: boolean;
+  /** Markdown. */
+  about: string;
+  can_manage: boolean;
 } };
   /** Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it. */
   "queue.add": { input: {
@@ -21622,7 +22142,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.single_sign_on": { title: "Single sign-on", about: "How members sign in through the organization's identity provider.", query: true, destructive: false, needs: [], fields: {} },
   "access.start_review": { title: "Review access now", about: "Puts everything that gives access to the people who manage it, to keep or to end. For administrators. What happens to what nobody confirms is said by the rules for reviews.", query: false, destructive: false, needs: [], fields: {"kinds":"texts","days":"json"} },
   "access.team": { title: "Team", about: "One team: who is in it and what it can reach.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
-  "access.teams": { title: "Teams", about: "The teams you can see.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
+  "access.teams": { title: "Teams", about: "The teams you can see, and what you may do in each.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "access.tokens": { title: "Access tokens", about: "Access tokens of you or an agent you answer for: what each is limited to and when it was last used.", query: true, destructive: false, needs: [], fields: {"member":"text"} },
   "access.who": { title: "Who did this", about: "The names to show beside something: the member, their sponsor if it is an agent, and the program that acted for them.", query: true, destructive: false, needs: ["member"], fields: {"member":"text","client":"text","run":"text"} },
   "access.withdraw_invitation": { title: "Withdraw invitation", about: "Stops an invitation from being accepted.", query: false, destructive: true, needs: ["invitation"], fields: {"invitation":"text"} },
@@ -21833,9 +22353,15 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
   "decisions.end_standing": { title: "End a standing answer", about: "Asks people again from now on, also in runs that it already let go on: what they have not done yet, they ask again. What was done stays.", query: false, destructive: false, needs: ["id","reason"], fields: {"id":"text","reason":"text"} },
   "decisions.get": { title: "Decision", about: "A decision, its options, and how it ended.", query: true, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
-  "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","standing":"text","closed":"flag","text":"text","after":"text"} },
+  "decisions.give_back": { title: "Give back", about: "Gives back a decision that you took, so that it waits for everyone who was asked again.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
+  "decisions.hand_over": { title: "Hand over", about: "Hands an open decision that waits for you to another person, who has to be able to write where it was asked. Whoever asked sees who has it now.", query: false, destructive: false, needs: ["decision","to"], fields: {"decision":"text","to":"text","why":"text"} },
+  "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","standing":"text","by":"text","closed":"flag","text":"text","after":"text"} },
+  "decisions.questions": { title: "How much it asks", about: "How many questions an agent or a workflow asked in the last 12 weeks, how long they waited, and how often the answer was the one it had recommended. Only questions that you can read are counted. To see them, use decisions.list.", query: true, destructive: false, needs: ["by"], fields: {"by":"text"} },
   "decisions.set_standing": { title: "Set a standing answer", about: "Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.", query: false, destructive: false, needs: ["operation","places","most","until","reason"], fields: {"id":"text","operation":"text","places":"texts","most":"json","until":"json","reason":"text"} },
+  "decisions.stand_in": { title: "Let someone answer for you", about: "Hands all questions that wait for you, and those that come, to another person until a time you choose, such as while you are on leave. A question where they cannot write still waits for you, and you can always answer yourself.", query: false, destructive: false, needs: [], fields: {"to":"text","until":"json"} },
+  "decisions.stand_ins": { title: "Who answers for whom", about: "Who answers your questions for a while, and for whom you do.", query: true, destructive: false, needs: [], fields: {} },
   "decisions.standing": { title: "Standing answers", about: "The questions that people have settled in advance, where you can see them: which action, where, how much, until when, whose answer it is and how often it was used. To see the questions that one settled, use decisions.list.", query: true, destructive: false, needs: [], fields: {} },
+  "decisions.take": { title: "Take", about: "Says that you will answer an open decision, so that the others who were asked need not. They see that you have it, and it waits only for you.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "decisions.withdraw": { title: "Withdraw", about: "Closes a decision you asked for that is no longer needed.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "deployments.approve": { title: "Approve deployment", about: "Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.", query: false, destructive: false, needs: ["deployment","commit","approve"], fields: {"deployment":"text","commit":"text","approve":"flag","why":"text"} },
   "deployments.get": { title: "Deployment", about: "One deployment: what it changes, how far it is, who approved it, and what it would go back to.", query: true, destructive: false, needs: ["deployment"], fields: {"deployment":"text"} },
@@ -22103,6 +22629,16 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.versions": { title: "Versions", about: "Every version of a pull request's commits, with who pushed it and when.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.viewed": { title: "Files you viewed", about: "Which files of a pull request you have marked as viewed, and what was in them then.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.why_unattended": { title: "Whether it merges by itself", about: "What each policy for merging without a person says about a pull request, and why it does not cover it.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "questions.ask": { title: "Ask a question", about: "Asks a question about a public repository, or starts a discussion there. Everyone can read it, also without signing in.", query: false, destructive: false, needs: ["repo","title","text"], fields: {"repo":"text","title":"text","text":"text","kind":"text"} },
+  "questions.close": { title: "Close question", about: "Closes a question that is not one, was asked before, or no longer matters. It stays readable. Whoever asked can, and everyone who can write to the repository.", query: false, destructive: false, needs: ["question","reason"], fields: {"question":"text","reason":"text"} },
+  "questions.get": { title: "Question", about: "One question: what is asked, the answer if one is marked, and what was made from it. Its conversation is topic: and its identifier.", query: true, destructive: false, needs: ["question"], fields: {"question":"text"} },
+  "questions.list": { title: "Questions", about: "The questions and discussions about a repository, newest first. Look here before you ask.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","state":"text","text":"text","after":"text"} },
+  "questions.make_ticket": { title: "Make a ticket of a question", about: "Creates a ticket in a team from what is asked and from the answer, if there is one. Each links to the other. Whoever asked can, and everyone who can write to the repository, if they can create tickets in that team. What someone from outside wrote stays marked as untrusted.", query: false, destructive: false, needs: ["question","team"], fields: {"question":"text","team":"text","title":"text"} },
+  "questions.mark_answer": { title: "Mark as the answer", about: "Says which reply answers a question, or that none does. Whoever asked can, and everyone who can write to the repository.", query: false, destructive: false, needs: ["question"], fields: {"question":"text","message":"text"} },
+  "questions.place": { title: "Where questions are asked", about: "Whether a repository takes questions from anyone who is signed in, and what to know before asking.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "questions.rename": { title: "Rename question", about: "Changes the title of a question, so that others find it. Whoever asked can, and everyone who can write to the repository. To change what it says, edit its first message.", query: false, destructive: false, needs: ["question","title"], fields: {"question":"text","title":"text"} },
+  "questions.reopen": { title: "Open question again", about: "Opens a closed question again. Its answer is as it was.", query: false, destructive: false, needs: ["question"], fields: {"question":"text"} },
+  "questions.set_place": { title: "Take questions", about: "Lets anyone who is signed in ask questions about a public repository, or ends that. Questions that are there stay readable.", query: false, destructive: false, needs: ["repo","open"], fields: {"repo":"text","open":"flag","about":"text"} },
   "queue.add": { title: "Add to merge queue", about: "Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","stack":"flag","bypass":"text"} },
   "queue.allow_try": { title: "Allow one more try", about: "Lets a pull request into the merge queue once more although it failed too often with the same contents, for example because the machines that run checks had failed. If that try fails too, it is refused again.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "queue.entry": { title: "Queue entry", about: "One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it.", query: true, destructive: false, needs: [], fields: {"entry":"text","pull":"json"} },
@@ -22340,6 +22876,9 @@ export const events: Record<string, string> = {
   "decision.answered": "A decision was made by choosing an option.",
   "decision.asked": "A decision was asked for.",
   "decision.expired": "Nobody answered a decision in time, and what was announced for that case applies.",
+  "decision.handed": "A decision was handed to someone else to answer, or moved on to them because nobody took it.",
+  "decision.stand_in": "Someone chose who answers what they are asked for a while, or ended that.",
+  "decision.taken": "Someone said that they will answer a decision, or gave it back.",
   "decision.withdrawn": "A decision is no longer needed.",
   "deployment.moved": "A deployment changed state, such as awaiting approval, live, or rolled back.",
   "deployment.went_on": "Something about a deployment changed, but not its state, such as how much of it is out.",
@@ -22464,6 +23003,10 @@ export const events: Record<string, string> = {
   "pull.tried": "The files a pull request would leave on its target branch are ready for checks to run on.",
   "pull.unsure_said": "Someone said what they tried, assumed or were least sure of in a pull request.",
   "pull.updated": "A pull request has new commits.",
+  "question.answered": "A reply was marked as the answer to a question, or no longer is.",
+  "question.asked": "Someone asked a question about a repository, or started a discussion.",
+  "question.changed": "A question was renamed, closed, opened again, or became a ticket.",
+  "question.place_changed": "A repository began or stopped taking questions.",
   "queue.added": "A pull request, or a stack of them, was added to a merge queue.",
   "queue.agents_let_pause": "Someone let agents pause a merge queue or freeze its merges again, before a day had passed since one did.",
   "queue.cases_let_go": "Someone accepted that tests which failed before for a pull request can no longer be tried again.",
