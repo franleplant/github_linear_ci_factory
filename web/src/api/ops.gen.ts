@@ -500,6 +500,34 @@ export type Auto = {
   /** Nobody asked, and this policy covers it. */
   under?: UnderPolicy | null;
 };
+/** One thing that happened, or how one thing stands. */
+export type AwayLine = {
+  /** What it opens, such as `pull:12`. */
+  about: string;
+  title: string;
+  /** In one sentence of Plumbline's own. */
+  what: string;
+  /** The answer that was given, in the words of whoever asked. */
+  answer?: string | null;
+  /** Whoever did it. Absent if nobody did. */
+  by?: Author | null;
+  /** Milliseconds since 1970. */
+  at: number;
+};
+export type AwayPart = {
+  lines: (AwayLine)[];
+  /** How many more there are. */
+  more: number;
+  /** There can be even more, because not everything from so long ago was looked at. */
+  at_least?: boolean;
+};
+export type AwaySpent = {
+  /** In millionths of a dollar. */
+  cost: number;
+  runs: number;
+  /** Since the beginning of this day, in milliseconds since 1970, because it is added up by day. */
+  since: number;
+};
 export type Became = "merged" | "open" | "reverted" | "abandoned";
 /** The same thing before the change and after it (EV-14). */
 export type BeforeAfter = {
@@ -2518,6 +2546,16 @@ export type FromOutside = {
   at: number;
   email?: string | null;
   said: (Exchange)[];
+};
+/** How a goal moved. */
+export type GoalMoved = {
+  /** Such as `project:x7k2`. */
+  about: string;
+  title: string;
+  /** Tickets that were finished meanwhile, those that were added, and those still open now. */
+  done: number;
+  added: number;
+  open: number;
 };
 export type GoalStand = "empty" | "not_begun" | "moves" | "waits_for_person" | "stuck" | "finished";
 /** Access given to a member or a team. */
@@ -11866,6 +11904,26 @@ export interface Ops {
   not_watched: (string)[];
   can_change: boolean;
 } };
+  /** What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out. */
+  "home.away": { input: {
+  /** Milliseconds since 1970. Your last visit, if left out. */
+  since?: number | null;
+}; output: {
+  since: number;
+  /** What waits for you now, whenever it began. */
+  waits: AwayPart;
+  /** What was decided without you, and by whom or by which default. */
+  decided: AwayPart;
+  /** The goals you lead or follow, those that moved most first. */
+  goals: (GoalMoved)[];
+  more_goals: number;
+  /** What merged or was deployed with no person involved. */
+  alone: AwayPart;
+  /** Flags on work of agents that you may see, those still open first. */
+  flags: AwayPart;
+  /** What the runs that you can see took. */
+  spent: AwaySpent;
+} };
   /** How many things need you now. Quicker than reading them all. */
   "home.count": { input: Record<string, never>; output: {
   /** How many things need you. */
@@ -19077,6 +19135,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "flags.list": { title: "Flags on the work of agents", about: "What agents did that a person should look at, the latest first. A flag is a reason to look, and does not say that something is wrong.", query: true, destructive: false, needs: [], fields: {"run":"text","decided":"flag"} },
   "flags.watch": { title: "Change what is watched for", about: "Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.", query: false, destructive: false, needs: ["policy","reason"], fields: {"policy":"json","reason":"text"} },
   "flags.watched": { title: "What is watched for", about: "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.", query: true, destructive: false, needs: [], fields: {} },
+  "home.away": { title: "Since you were away", about: "What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out.", query: true, destructive: false, needs: [], fields: {"since":"json"} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
   "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },

@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-594 views and actions. 552 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+590 views and actions. 548 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -21,7 +21,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What is held up | access | `access_held_up` | `plumbline access held-up` |
 | Invitations | access | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
-| Who am I | access, agents, chat, code, everywhere, pulls, tickets, workflows | `access_me` | `plumbline access me` |
+| Who am I | access, agents, chat, everywhere, pulls, tickets, workflows | `access_me` | `plumbline access me` |
 | Member | access | `access_member` | `plumbline access member` |
 | Members | access, chat, everywhere | `access_members` | `plumbline access members` |
 | Organization | access, everywhere | `access_organization` | `plumbline access organization` |
@@ -200,7 +200,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Delete release | code | `code_delete_release` | `plumbline code delete-release` |
 | Deleted repositories | code | `code_deleted` | `plumbline code deleted` |
 | Dependencies | code | `code_dependencies` | `plumbline code dependencies` |
-| Describe a part | code | `code_describe_part` | `plumbline code describe-part` |
 | Changed lines | code | `code_diff` | `plumbline code diff` |
 | Dismiss vulnerability | code | `code_dismiss_vulnerability` | `plumbline code dismiss-vulnerability` |
 | Draft release notes | code | `code_draft_notes` | `plumbline code draft-notes` |
@@ -219,14 +218,11 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Keys | code | `code_keys` | `plumbline code keys` |
 | Lock file | Not on screen | `code_lock_file` | `plumbline code lock-file` |
 | Look up name | code | `code_look_up` | `plumbline code look-up` |
-| Map | code | `code_map` | `plumbline code map` |
 | Mirror now | code | `code_mirror_now` | `plumbline code mirror-now` |
 | Mirrors | code | `code_mirrors` | `plumbline code mirrors` |
-| Note that you read a file | code | `code_note_read` | `plumbline code note-read` |
 | Transfer repository | code | `code_offer_transfer` | `plumbline code offer-transfer` |
 | Offered transfer | code | `code_offered_transfer` | `plumbline code offered-transfer` |
 | Code owners | code | `code_owners` | `plumbline code owners` |
-| Part of the map | code | `code_part` | `plumbline code part` |
 | Move branches | code | `code_push` | `plumbline code push` |
 | Releases | code | `code_releases` | `plumbline code releases` |
 | Remove key | code | `code_remove_key` | `plumbline code remove-key` |
@@ -250,7 +246,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Take back dismissal | code | `code_undismiss_vulnerability` | `plumbline code undismiss-vulnerability` |
 | Unlock file | Not on screen | `code_unlock_file` | `plumbline code unlock-file` |
 | Known vulnerabilities | code | `code_vulnerabilities` | `plumbline code vulnerabilities` |
-| Have a model describe parts | code | `code_write_descriptions` | `plumbline code write-descriptions` |
 
 ## components
 
@@ -401,6 +396,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Since you were away | home | `home_away` | `plumbline home away` |
 | How much needs you | home | `home_count` | `plumbline home count` |
 | Look at what needs you | home | `home_look` | `plumbline home look` |
 | Now | home | `home_show` | `plumbline home show` |
