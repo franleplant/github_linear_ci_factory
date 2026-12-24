@@ -222,10 +222,15 @@
   .write-text, .workflows-versions { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
-  .step-line { grid-template-columns: 16px minmax(0, 1fr) auto; row-gap: 0; }
+  .step-line { grid-template-columns: 16px minmax(0, 1fr) auto; row-gap: 0; padding-block: var(--s2); }
   .step-line > .step-name { grid-column: 2; }
   .step-line > .status { grid-column: 3; }
-  .step-line > .step-time, .step-line > .step-cost, .step-line > .length, .step-line > .tag, .step-line > .muted { display: none; }
+  .step-line > .length, .step-line > :empty { display: none; }
+  /* How long it took, what it cost and what is special about it stand below. */
+  .step-line > .step-time { grid-area: 2 / 2; text-align: start; }
+  .step-line > .step-cost { grid-area: 2 / 3; }
+  .step-line > .tag { grid-area: 3 / 2 / auto / -1; justify-self: start; }
+  .step-line > .muted { grid-area: 4 / 2 / auto / -1; }
   .workflows-steps .workflows-steps, .step-inside { padding-inline-start: var(--s3); }
   .test-history > li { grid-template-columns: 80px minmax(0, 1fr) auto; }
   .test-history .length, .test-history li > .muted { display: none; }

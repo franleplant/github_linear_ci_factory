@@ -225,12 +225,16 @@ pub struct Around {
     pub holds: fn(&View, &Repo) -> Result<Vec<Holds>, Fault>,
     /// What people reviewed before there was a map.
     pub seen: fn(&View, &Repo) -> Result<Vec<Seen>, Fault>,
-    /// Whether there is a model that can describe parts.
-    pub can_write: fn(&View) -> Result<bool, Fault>,
+    /// Why no model can describe parts, if that is so.
+    pub no_model: fn(&View) -> Result<Option<String>, Fault>,
 }
 impl Default for Around {
     fn default() -> Self {
-        Around { holds: |_, _| Ok(vec![]), seen: |_, _| Ok(vec![]), can_write: |_| Ok(false) }
+        Around {
+            holds: |_, _| Ok(vec![]),
+            seen: |_, _| Ok(vec![]),
+            no_model: |_| Ok(Some("Nothing here can ask a model.".into())),
+        }
     }
 }
 

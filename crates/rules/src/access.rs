@@ -84,6 +84,16 @@ pub fn own_copy(role: Role, visibility: Visibility) -> Option<Standing> {
     }
 }
 
+/// What someone outside the organization has at a private place that they were let into, such as
+/// their own report of a vulnerability (CODE-20): they read and answer there, as anyone does at a
+/// public place, and nothing else.
+pub fn let_in(role: Role, visibility: Visibility) -> Option<Standing> {
+    match (role, visibility) {
+        (Role::Outsider, Visibility::Private) => Some(Standing { level: Level::Read, inside: false }),
+        _ => None,
+    }
+}
+
 /// Whether a member belongs at a place, rather than reading it as anyone could.
 pub fn is_inside(role: Role, visibility: Visibility, granted: Level) -> bool {
     match (role, visibility) {
@@ -346,6 +356,17 @@ mod proofs {
         let anyone = Standing { level: Level::Read, inside: false };
         let person: bool = kani::any();
         assert!(allowed(action, has, true, person).is_ok() == allowed(action, anyone, true, person).is_ok());
+    }
+
+    /// G8, CODE-20. All cases: whoever was let in from outside can do there what they can at a public
+    /// place, and nobody is let into a sealed one.
+    #[kani::proof]
+    fn someone_let_in_from_outside_reads_and_answers_and_no_more() {
+        let (role, visibility, action) = (role(), visibility(), action());
+        let Some(has) = let_in(role, visibility) else { return };
+        assert!(role == Role::Outsider && visibility == Visibility::Private);
+        let ok = allowed(action, has, kani::any(), kani::any()).is_ok();
+        assert!(!ok || matches!(action, Action::View | Action::Comment));
     }
 
     /// ACC-3 and ACC-13. All cases.

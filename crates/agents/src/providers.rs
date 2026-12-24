@@ -3,16 +3,23 @@
 
 use crate::definition::millionths;
 use crate::talk::{Connection, Kind};
+use crate::uses::{self, ModelUse};
 use crate::{event, operation};
 use kernel::tx::Page;
 use kernel::*;
 use rules::agents::Price;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use workflows::vault::Vault;
 
 pub(crate) fn register(r: Registry) -> Registry {
-    r.command::<Connect>().query::<List>().command::<Disconnect>().event::<ProviderSet>().event::<ProviderGone>()
+    crate::uses::register(r)
+        .command::<Connect>()
+        .query::<List>()
+        .command::<Disconnect>()
+        .event::<ProviderSet>()
+        .event::<ProviderGone>()
 }
 event!(ProviderSet "provider.connected" "A model provider was connected, or its settings were changed." { provider: String });
 event!(ProviderGone "provider.disconnected" "A model provider was disconnected." { provider: String });
@@ -168,7 +175,7 @@ fn bound(p: &Provider) -> String {
 
 const CLAUDE: &str = "https://api.anthropic.com";
 
-operation!(Connect: ConnectIn => Provider, "providers.connect", "Connect model provider", "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives what agents that use it read and write, and nothing else.");
+operation!(Connect: ConnectIn => Provider, "providers.connect", "Connect model provider", "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives only what the parts of Plumbline send that you turn on.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ConnectIn {
     /// To change one that is connected. A new one if left out.
@@ -189,6 +196,10 @@ pub struct ConnectIn {
     /// The models agents can use. Known already for the Claude API.
     #[serde(default)]
     pub models: Option<Vec<Model>>,
+    /// Which parts of Plumbline may send content to a model from now on. `providers.uses` says what
+    /// each sends. If left out this stays as it is, and with a first provider only agents may.
+    #[serde(default)]
+    pub uses: Option<BTreeSet<ModelUse>>,
 }
 impl Command for Connect {
     fn run(tx: &mut Tx, i: ConnectIn) -> Result<Provider, Fault> {
@@ -271,6 +282,9 @@ impl Command for Connect {
         }
         tx.put(&p)?;
         tx.emit(&Scope::org(), &subject(&p), &ProviderSet { provider: p.id.clone() })?;
+        if let Some(on) = i.uses {
+            uses::set(tx, on)?;
+        }
         Ok(p)
     }
 }
@@ -278,7 +292,7 @@ impl Command for Connect {
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "ProvidersIn")]
 pub struct ListIn {}
-operation!(List: ListIn => Page<Provider>, "providers.list", "Model providers", "The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys.");
+operation!(List: ListIn => Page<Provider>, "providers.list", "Model providers", "The services whose models agents think with: which models each has, what they cost, and whether it answers. What each receives is in providers.uses. Never their keys.");
 impl Query for List {
     fn run(v: &View, _: ListIn) -> Result<Page<Provider>, Fault> {
         v.require(&Scope::org(), Level::Read)?;
@@ -305,8 +319,11 @@ impl Command for Disconnect {
     }
 }
 
-/// The provider that has this model, or the first model there is.
-pub fn find(v: &View, model: Option<&str>) -> Result<Option<(Provider, Model)>, Fault> {
+/// The provider that has this model, or the first model there is. None for what may not use one.
+pub fn find(v: &View, what: ModelUse, model: Option<&str>) -> Result<Option<(Provider, Model)>, Fault> {
+    if !uses::is_on(v, what)? {
+        return Ok(None);
+    }
     for p in v.by::<Provider>("since", &(), None, usize::MAX)?.items {
         let m = p.models.iter().find(|m| model.is_none_or(|name| m.name == name)).cloned();
         if let Some(m) = m {
@@ -315,8 +332,17 @@ pub fn find(v: &View, model: Option<&str>) -> Result<Option<(Provider, Model)>, 
     }
     Ok(None)
 }
-/// How to reach it. For the server itself, never for an answer. Runs as the system.
-pub fn connection(v: &View, p: &Provider) -> Result<Connection, Fault> {
+/// How to reach a provider for this use, as things are at this moment. If it was disconnected or the
+/// use was turned off, this leads nowhere, and [`crate::talk::Minds`] says so without sending anything.
+/// For the server itself, never for an answer. Runs as the system.
+pub fn way(v: &View, what: ModelUse, provider: &str) -> Result<Connection, Fault> {
+    match v.get::<Provider>(&provider.to_owned())? {
+        Some(p) if uses::is_on(v, what)? => connection(v, &p),
+        _ => Ok(Connection { kind: Kind::Compatible, address: String::new(), key: String::new() }),
+    }
+}
+/// Only for trying whether it works, which sends nothing of the organization's.
+pub(crate) fn connection(v: &View, p: &Provider) -> Result<Connection, Fault> {
     let key = match v.get::<Key>(&p.id)? {
         Some(k) => v.service::<Vault>()?.open(&bound(p), &k.sealed)?,
         None => String::new(),

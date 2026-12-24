@@ -25,8 +25,18 @@ files=$(mktemp -d)
 E2E_TOKEN=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
 # Mail is written there, for the scripts to read as a person would.
 export E2E_TOKEN PUBLIC_URL="$E2E_URL" MAIL_DIR="$files/mail" ADVISORIES="$PWD/web/e2e/advisories"
+if [ "${JOURNEYS:-}" = 1 ]; then
+  # The service that a team moves away from has a certificate of its own, as inside a company.
+  export ELSEWHERE_CERT="$files/elsewhere.pem" ELSEWHERE_KEY="$files/elsewhere.key"
+  ec=(-newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2)
+  openssl req -x509 "${ec[@]}" -subj "/CN=Harbour" -keyout "$files/ca.key" -out "$files/ca.pem" 2>/dev/null
+  openssl req -x509 "${ec[@]}" -CA "$files/ca.pem" -CAkey "$files/ca.key" -subj /CN=localhost \
+    -addext subjectAltName=DNS:localhost -addext basicConstraints=critical,CA:FALSE \
+    -keyout "$ELSEWHERE_KEY" -out "$ELSEWHERE_CERT" 2>/dev/null
+  trust=(env "SSL_CERT_FILE=$files/ca.pem")
+fi
 # The stand-in for a model provider and the receiver of outgoing web requests are on this machine too.
-REACH_INSIDE=127.0.0.1 ALLOW_PRIVATE_ADDRESSES=1 "$BUILT/server" serve --listen "127.0.0.1:${E2E_URL##*:}" --web web/dist --files "$files" --copies "$files/copies" --ssh "127.0.0.1:$((${E2E_URL##*:} + 9000))" --ssh-name "localhost:$((${E2E_URL##*:} + 9000))" &
+REACH_INSIDE=127.0.0.1,localhost ALLOW_PRIVATE_ADDRESSES=1 ${trust[@]+"${trust[@]}"} "$BUILT/server" serve --listen "127.0.0.1:${E2E_URL##*:}" --web web/dist --files "$files" --copies "$files/copies" --ssh "127.0.0.1:$((${E2E_URL##*:} + 9000))" --ssh-name "localhost:$((${E2E_URL##*:} + 9000))" &
 server=$!
 trap 'kill $server; rm -rf "$files"' EXIT
 for _ in $(seq 50); do curl -sf "$E2E_URL/api/catalog" >/dev/null && break; sleep 0.1; done
