@@ -247,6 +247,7 @@ fn known(tx: &mut Tx, repo: &str, path: &str) -> Result<(InCode, Workflow), Faul
         shared: false,
         repairs: false,
         held: false,
+        paused_by: None,
         missed: 0,
         created_at: tx.now(),
         created_by: me,
@@ -510,6 +511,7 @@ impl Command for Accept {
             crate::ops::go_on(&mut w);
             tx.put(&w)?;
             tx.emit(&w.place, &subject(&w.id), &Accepted { workflow: w.id.clone(), version: i.version })?;
+            crate::ops::runs_go_on(tx, &w)?;
             return Ok(w);
         };
         let d = version(tx, &w.id, i.version)?.definition;
@@ -546,6 +548,7 @@ fn accept(tx: &mut Tx, w: &mut Workflow, q: Waits, by: &str, mine: Could) -> Res
         crate::ops::go_on(w);
         tx.put(w)?;
         tx.emit(&w.place, &subject(&w.id), &Accepted { workflow: w.id.clone(), version: q.version })?;
+        crate::ops::runs_go_on(tx, w)?;
         return Ok((None, true));
     }
     let helped = missing.len() < had.map_or_else(|| needs.beyond_nothing(), |h| needs.beyond(&h).len());
