@@ -230,6 +230,9 @@ impl Command for Save {
             None => (create(tx, &me, &d, i.sponsor)?, None),
         };
         let mut now = Member { name: d.name.trim().to_owned(), ..m.clone() };
+        if now.name != m.name || i.agent.is_none() {
+            ::access::members::is_new_name(tx, &now.name)?;
+        }
         if me.is_agent() && i.agent.is_some() {
             now.changed_by.insert(me.id.clone());
         }

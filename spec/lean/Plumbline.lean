@@ -10,5 +10,6 @@ import Plumbline.Members
 import Plumbline.Authors
 import Plumbline.Pauses
 import Plumbline.Origins
+import Plumbline.Standing
 import Plumbline.Runs
 import Plumbline.Log
