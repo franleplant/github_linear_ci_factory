@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-672 views and actions. 628 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+682 views and actions. 638 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -63,7 +63,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Signed-in devices | account | `account_devices` | `plumbline account devices` |
 | Edit your name | account | `account_edit` | `plumbline account edit` |
 | Join organization | account | `account_join` | `plumbline account join` |
-| Your account | account, everywhere | `account_me` | `plumbline account me` |
+| Your account | account, code, everywhere | `account_me` | `plumbline account me` |
 | Your organizations | account, code, everywhere | `account_organizations` | `plumbline account organizations` |
 | Remove email address | account | `account_remove_email` | `plumbline account remove-email` |
 | Remove passkey | account | `account_remove_passkey` | `plumbline account remove-passkey` |

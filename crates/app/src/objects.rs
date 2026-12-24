@@ -140,7 +140,7 @@ fn report_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
     Ok(plain(r.subject(), "Private report", r.title, state, format!("/code/~reports/{id}")))
 }
 /// The page of each kind that has one, and the kind.
-const PAGES: [(&str, &str); 5] = [
+const PAGES: [(&str, &str); 6] = [
     ("/docs/d/", "document"),
     ("/plans/p/", "project"),
     ("/plans/i/", "initiative"),

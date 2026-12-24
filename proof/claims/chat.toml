@@ -892,3 +892,4 @@ covers = "code"
 file = "web/e2e/work-public-questions.spec.ts"
 check = "someone from outside asks, gets an answer, and it becomes a ticket"
 limits = "One story. Hiding and blocking are tested without a browser."
+completes = true
