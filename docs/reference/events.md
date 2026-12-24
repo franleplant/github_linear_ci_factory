@@ -564,6 +564,76 @@ An agent used a tool of a connected service.
 | `member` | text |  |
 
 
+## customer.asked
+
+Something that a customer asks for was recorded or edited.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+| `request` | text |  |
+
+
+## customer.news_drafted
+
+What a customer asked for is done, and a message to them waits to be sent.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+| `news` | text |  |
+| `contact` | text |  |
+
+
+## customer.news_ended
+
+A message to a customer was sent, or will not be.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+| `news` | text |  |
+| `state` | sent\|draft\|dropped |  |
+
+
+## customer.removed
+
+A customer was removed, with everything they asked for.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+
+
+## customer.request_removed
+
+A request of a customer was removed.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+| `request` | text |  |
+
+
+## customer.saved
+
+A customer was added or edited.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+
+
+## customer.sender_changed
+
+A person said whether a workflow may send messages to customers.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `allowed` | yes or no |  |
+
+
 ## cycle.ended
 
 A cycle of a team ended, and its unfinished tickets went on to the next.

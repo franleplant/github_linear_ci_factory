@@ -147,6 +147,9 @@ pub struct Ticket {
     pub waiting: bool,
     /// The latest time it or a parent is put off until. 0 if neither is.
     pub later: u64,
+    /// How many customers want it.
+    #[serde(default)]
+    pub wanted: u32,
     /// The log position at which it was last reopened. What merged before then no longer completes it.
     #[serde(default)]
     pub reopened: u64,
@@ -246,6 +249,7 @@ impl Ticket {
             rolled_over: t.rolled_over,
             parent: t.parent,
             waiting: t.waiting,
+            wanted: t.wanted,
             put_off: (t.later > now).then_some(t.later),
             created_at: t.created_at,
             updated_at: t.updated_at,
@@ -289,6 +293,9 @@ pub struct Brief {
     /// How many acceptance criteria it has, and how many are supported by evidence.
     pub criteria: u32,
     pub supported: u32,
+    /// How many customers want it.
+    #[serde(default)]
+    pub wanted: u32,
     pub created_at: u64,
     pub updated_at: u64,
     pub closed_at: Option<u64>,
