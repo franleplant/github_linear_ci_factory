@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDoing } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Loaded, Reference, Rows, Section, StatusMark, Time, Who, useKind } from "../../ui";
+import { Loaded, NameOf, Reference, Rows, Section, StatusMark, Time, Who, useKind } from "../../ui";
 
 type Doing = { agent: string; work: AgentDoing };
 
@@ -119,9 +119,10 @@ function Goal(p: { goal: string; items: Doing[]; open: boolean }) {
   return (
     <details className="who-works-goal" open={p.open}>
       <summary>
-        <strong>{p.goal ? <Reference subject={p.goal} plain /> : t("For no goal")}</strong>
+        <strong>{p.goal ? <NameOf of={p.goal} /> : t("For no goal")}</strong>
         <span className="muted small">{plural(agentsIn(p.items), { one: "{n} agent", other: "{n} agents" })}</span>
       </summary>
+      {p.goal && <Reference subject={p.goal} />}
       <Some label={p.goal ? t("Work for a goal") : t("For no goal")} items={p.items} />
     </details>
   );

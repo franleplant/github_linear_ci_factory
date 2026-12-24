@@ -228,9 +228,10 @@ html:has(.object[data-sticky="true"]) { scroll-padding-block: 165px 40px; }
 .object[data-wide="true"] { max-inline-size: none; }
 .object .columns[data-alone="true"] { grid-template-columns: minmax(0, 1fr); }
 .page section { display: grid; gap: var(--s2); min-inline-size: 0; }
-.page section > header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); min-block-size: var(--control); }
+.page section { min-inline-size: 0; }
+.page section > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s3); min-block-size: var(--control); }
 .main section > .form { padding: 0; margin-block-start: var(--s3); }
-summary { cursor: pointer; }
+summary { cursor: pointer; min-block-size: 24px; }
 .side-block h2 { font-weight: 600; }
 .connected { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s1); }
 /* One that stands by itself is large enough for a finger. In running text it follows the line. */
