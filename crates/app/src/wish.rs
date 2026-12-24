@@ -336,6 +336,26 @@ fn initiative(v: &View, i: Initiative) -> Result<Link, Fault> {
     })
 }
 
+/// The runs that go on, of workflows that these people and agents answer for if `of_whom` asks for
+/// theirs. Hundreds can go on, and everyone's start page asks for their own (QUAL-1).
+fn going(v: &View, of_whom: Option<Whose>, agents: &[Member]) -> Result<Vec<Run>, Fault> {
+    let whose = if v.is_put_again(workflows::model::BY_OWNER)? { of_whom } else { None };
+    let Some((me, _)) = whose else {
+        return Ok(v.by::<Run>("going", &(), None, usize::MAX)?.items);
+    };
+    let mut all = Vec::new();
+    for owner in agents.iter().map(|a| a.id.as_str()).chain([me]) {
+        let theirs = v.as_system("only which runs to look at, each as whoever asks", |v| {
+            v.by::<Workflow>(workflows::model::BY_OWNER, &(owner,), None, usize::MAX)
+        })?;
+        for w in theirs.items {
+            let runs = v.by::<Run>("unfinished", &(&w.id,), None, usize::MAX)?.items;
+            all.extend(runs.into_iter().filter(|r| r.trial.is_none()));
+        }
+    }
+    Ok(all)
+}
+
 fn open(v: &View, of_whom: Option<Whose>) -> Result<Vec<Open>, Fault> {
     let is_theirs = |s: Option<&Subject>| match (of_whom, s) {
         (None, _) => true,
@@ -354,13 +374,13 @@ fn open(v: &View, of_whom: Option<Whose>) -> Result<Vec<Open>, Fault> {
             found
         }
     };
-    for a in agents.into_iter().filter(Member::is_agent) {
+    for a in agents.iter().filter(|a| a.is_agent()) {
         let mine = |about: String| Open { about, by: a.id.clone() };
         let held = v.by::<Ticket>("holder", &(&a.id,), None, MOST)?.items;
         all.extend(held.into_iter().map(|t| t.at(v.now())).filter(|t| t.hold.is_some()).map(|t| mine(t.subject())));
         all.extend(v.by::<Pull>("author", &(&a.id, false), None, MOST)?.items.iter().map(|p| mine(p.subject())));
     }
-    for r in v.by::<Run>("going", &(), None, usize::MAX)?.items.into_iter().filter(|r| r.has_agent) {
+    for r in going(v, of_whom, &agents)?.into_iter().filter(|r| r.has_agent) {
         let w = v.as_system("who answers for the workflow is told to whoever sees its run", |v| {
             v.get::<Workflow>(&r.workflow)
         })?;

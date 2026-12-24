@@ -397,6 +397,24 @@ fn turn(tx: &mut Tx, t: &Target, give_up: Option<&str>, why: Option<&str>) -> Re
     let now = tx.now();
     ring(tx, &t.place, json!({ "place": t.place, "target": t.name, "give_up": give_up, "why": why }), now)
 }
+const HELD: &str = "It waits until a person has looked at odd behavior in the work that it brings.";
+/// Whether something that it would put there waits for a person (FAC-30).
+fn is_held(v: &View, d: &Deployment) -> Result<bool, Fault> {
+    let Ok(code) = v.service::<Repositories>() else { return Ok(false) };
+    let c = &d.contents;
+    let before = d.previous.as_ref().map(|p| load(v, p)).transpose()?;
+    let old = before.as_ref().map(|p| &p.contents).filter(|p| p.repo == c.repo).map(|p| p.commit.as_str());
+    v.as_system(WHY, |v| code.0.is_held(v, &c.repo, &code.0.between(v, &c.repo, old, &c.commit)?))
+}
+/// Has every deployment that is under way see whether it can go on. Call it as the system.
+pub fn look_again(tx: &mut Tx) -> Result<(), Fault> {
+    for t in tx.list::<Target>(&(), None, usize::MAX)?.items {
+        if t.busy.is_some() {
+            turn(tx, &t, None, None)?;
+        }
+    }
+    Ok(())
+}
 /// A step stopped waiting for its deployment for another reason, such as being cancelled.
 pub(crate) fn left(tx: &mut Tx, deployment: &str, why: &str) -> Result<(), Fault> {
     let Some(d) = tx.get::<Deployment>(&deployment.to_owned())? else { return Ok(()) };
@@ -503,6 +521,15 @@ impl Site {
             if let Some(then) = d.not_before.filter(|t| *t > tx.now()) {
                 let t = json!({ "place": self.t.place, "target": self.t.name });
                 return ring(tx, &self.t.place, t, then);
+            }
+            // Going back is always possible. What is new waits, at every part, and is looked at again
+            // when a person decided something: see [`look_again`].
+            if d.next == Phase::Part && is_held(tx, &d)? {
+                if d.note != HELD {
+                    d.note = HELD.into();
+                    went_on(tx, &d)?;
+                }
+                return Ok(());
             }
             match self.start(tx, &mut d)? {
                 Ok(()) => return Ok(()),

@@ -10,8 +10,8 @@ use crate::mirror::Mirrors;
 use crate::now;
 use crate::pictures::Camera;
 use githost::Host;
-use kernel::{Engine, Fault};
-use std::collections::BTreeSet;
+use kernel::{Engine, Fault, Looked};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -25,9 +25,11 @@ const TOGETHER: Duration = Duration::from_millis(20);
 const TURN: usize = 50;
 
 /// Runs `one` in every organization until it has nothing to do there, then rests, except where
-/// something happens. Never returns. How it goes is part of the server's health.
+/// something it read is written. Never returns. How it goes is part of the server's health.
 pub(crate) fn keep(engine: &Engine, name: &str, one: &dyn Fn(&str) -> Result<bool, Fault>) {
     let health = engine.service::<Health>().ok();
+    // What it read where there was nothing to do.
+    let mut idle: BTreeMap<String, Looked> = BTreeMap::new();
     // Where it failed the last time it looked, and whether it could not even tell where to look.
     let (mut failing, mut lost) = (BTreeSet::new(), false);
     let (tell, told) = channel();
@@ -39,7 +41,8 @@ pub(crate) fn keep(engine: &Engine, name: &str, one: &dyn Fn(&str) -> Result<boo
     let mut sweep = Instant::now();
     let mut again: BTreeSet<String> = BTreeSet::new();
     loop {
-        if sweep <= Instant::now() {
+        let everything = sweep <= Instant::now();
+        if everything {
             let all = engine.realms();
             lost = all.is_err();
             match all {
@@ -49,15 +52,24 @@ pub(crate) fn keep(engine: &Engine, name: &str, one: &dyn Fn(&str) -> Result<boo
             sweep = Instant::now() + REST;
         }
         for realm in std::mem::take(&mut again) {
+            // What falls due by itself or comes from outside the store is found by the sweep.
+            if !everything && idle.get(&realm).is_some_and(|looked| engine.is_same(&realm, looked)) {
+                continue;
+            }
+            idle.remove(&realm);
             failing.remove(&realm);
             for n in 1.. {
-                match one(&realm) {
+                let (found, looked) = engine.watching(&realm, || one(&realm));
+                match found {
                     Ok(true) if n == TURN => {
                         again.insert(realm);
                         break;
                     }
                     Ok(true) => {}
-                    Ok(false) => break,
+                    Ok(false) => {
+                        idle.extend(looked.map(|l| (realm, l)));
+                        break;
+                    }
                     Err(e) => {
                         eprintln!("{name} in {realm}: {e:?}");
                         failing.insert(realm);
@@ -105,10 +117,9 @@ pub fn start(engine: &Arc<Engine>, post: Arc<Post>, camera: Camera) {
     std::thread::spawn(move || keep(&e, "mail", &|realm| mail::work(&e, realm, &post)));
     let e = Arc::clone(engine);
     std::thread::spawn(move || {
-        let kinds: Vec<&str> = e.registry().timers.keys().copied().collect();
         keep(&e, "timers", &|realm| {
             let mut rang = Ok(false);
-            for kind in &kinds {
+            for kind in e.timers_due(realm, now())? {
                 // One kind that fails must not hold up those after it.
                 match e.ring(realm, kind, now()) {
                     Ok(true) if rang.is_ok() => rang = Ok(true),
@@ -122,5 +133,73 @@ pub fn start(engine: &Arc<Engine>, post: Arc<Post>, camera: Camera) {
     for (&name, &work) in &engine.registry().workers {
         let e = Arc::clone(engine);
         std::thread::spawn(move || keep(&e, name, &|realm| work(&e, realm, now())));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kernel::Visibility;
+    use kernel::access::{Place, Scope};
+    use kernel::op::Registry;
+    use kernel::store::MemStore;
+    use serde_json::Value;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn put(e: &Engine, id: &str, name: &str) {
+        let scope = Scope(format!("team:{id}"));
+        let place = Place { scope, name: name.into(), visibility: Visibility::Public };
+        e.system("r", "put", 1, move |tx| tx.put(&place).map(|()| Value::Null)).unwrap();
+    }
+    fn waits(e: &Engine) -> bool {
+        let work = "team:work".to_owned();
+        let look = |v: &kernel::View| {
+            let place = v.as_system("a test", |v| v.get::<Place>(&work))?;
+            Ok(place.is_some_and(|p| p.name == "waits"))
+        };
+        e.look("r", kernel::Actor::nobody("system"), 1, look).unwrap().0
+    }
+
+    /// QUAL-1: what has nothing to do with it costs a worker no look, and its own work does not wait
+    /// for the sweep.
+    #[test]
+    fn a_worker_looks_when_something_it_read_was_written() {
+        let e = Arc::new(Engine::new(Registry::default(), Arc::new(MemStore::default())));
+        put(&e, "work", "done");
+        let looks = Arc::new(AtomicUsize::new(0));
+        let (engine, counted) = (Arc::clone(&e), Arc::clone(&looks));
+        std::thread::spawn(move || {
+            keep(&engine, "test", &|_| {
+                counted.fetch_add(1, Ordering::SeqCst);
+                let found = waits(&engine);
+                if found {
+                    put(&engine, "work", "done");
+                }
+                Ok(found)
+            });
+        });
+        std::thread::sleep(REST / 2);
+        let (began, before) = (Instant::now(), looks.load(Ordering::SeqCst));
+        for n in 0..50 {
+            put(&e, "other", &n.to_string());
+            std::thread::sleep(TOGETHER * 2);
+        }
+        let sweeps = began.elapsed().as_secs() as usize + 1;
+        let looked = looks.load(Ordering::SeqCst) - before;
+        assert!(looked <= sweeps, "looked {looked} times in {sweeps} sweeps");
+
+        let mut took: Vec<Duration> = (0..9)
+            .map(|_| {
+                put(&e, "work", "waits");
+                let began = Instant::now();
+                while waits(&e) {
+                    assert!(began.elapsed() < REST * 10, "the work was never done");
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                began.elapsed()
+            })
+            .collect();
+        took.sort();
+        assert!(took[4] < REST / 4, "{took:?}");
     }
 }

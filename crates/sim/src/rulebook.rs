@@ -33,6 +33,8 @@ struct Proposal {
     texts: Vec<Option<u64>>,
     by: String,
     open: bool,
+    /// The rule it was written for is another one by now, or gone (LIFE-9).
+    dropped: bool,
 }
 
 pub fn run(seed: u64, steps: usize) -> Tally {
@@ -102,23 +104,30 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                     tally.proposed += 1;
                     let written_for = rule.as_ref().map(|r| rules[r].version);
                     let p = p["id"].as_str().unwrap().to_owned();
-                    proposals
-                        .insert(p, Proposal { rule, written_for, texts: vec![n], by: who.member.clone(), open: true });
+                    proposals.insert(
+                        p,
+                        Proposal {
+                            rule,
+                            written_for,
+                            texts: vec![n],
+                            by: who.member.clone(),
+                            open: true,
+                            dropped: false,
+                        },
+                    );
                 }
             }
             what if !proposals.is_empty() => {
                 let id = proposals.keys().nth(rng.below(proposals.len())).unwrap().clone();
                 let p = proposals.get_mut(&id).unwrap();
                 let in_force = p.rule.as_ref().and_then(|r| rules.get(r)).map(|r| r.version);
-                let gone = p.rule.is_some() && in_force.is_none();
                 match what {
                     5 if p.texts[0].is_some() => {
                         let input = json!({ "proposal": id, "input": text(&p.rule, Some(n)), "reason": "Better." });
                         let answer = ask(who, "rules.amend", input);
-                        assert_eq!(answer.is_ok(), writes && p.open && !gone, "{why}: {answer:?}");
+                        assert_eq!(answer.is_ok(), writes && p.open, "{why}: {answer:?}");
                         if answer.is_ok() {
                             p.texts.push(Some(n));
-                            p.written_for = in_force;
                             p.by = who.member.clone();
                         }
                     }
@@ -137,7 +146,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                         assert_eq!(answer.is_ok(), may && p.open && shown == now && fits, "{why}: {answer:?}");
                         tally.not_a_person += usize::from(manages && !who.in_person && p.open);
                         tally.other_text += usize::from(may && p.open && shown != now);
-                        tally.other_rule += usize::from(may && p.open && shown == now && !fits);
+                        tally.other_rule += usize::from(may && p.dropped && shown == now && !fits);
                         if let Ok(r) = answer {
                             tally.agreed += 1;
                             p.open = false;
@@ -157,6 +166,11 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 }
             }
             _ => {}
+        }
+        for p in proposals.values_mut().filter(|p| p.open) {
+            let now = p.rule.as_ref().and_then(|r| rules.get(r)).map(|r| r.version);
+            p.dropped = p.written_for != now;
+            p.open = !p.dropped;
         }
         // What holds is what was agreed to, and the page of all rules says the same.
         let hold = ask(&boss, "code.rules", json!({ "repo": repo })).unwrap();

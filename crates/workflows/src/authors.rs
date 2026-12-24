@@ -312,7 +312,7 @@ pub(crate) fn accepted_change(tx: &mut Tx, w: &Workflow, number: u64, could: Cou
 /// What something may do or asks for, as far as it matters who allows it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Needs {
-    places: BTreeMap<Scope, Level>,
+    places: kernel::access::Places,
     reach: Vec<String>,
     /// The operations it carries out. None if it can be any, because a command or an agent decides.
     acts: Option<BTreeSet<String>>,
@@ -348,7 +348,7 @@ impl Needs {
     }
     /// What is left of it within a limit.
     fn within(mut self, c: &Could) -> Needs {
-        for (at, level) in &mut self.places {
+        for (at, level) in self.places.iter_mut() {
             *level = narrowed(*level, &[c.caps.at(at)]);
         }
         if let Some(r) = &c.reach {
@@ -427,7 +427,7 @@ pub(crate) fn needed(v: &View, w: &Workflow, d: &Definition) -> Result<Needs, Fa
             Default::default()
         };
         let mut all = Needs::of(v, &w.place, d)?;
-        for (at, level) in &mut all.places {
+        for (at, level) in all.places.iter_mut() {
             if said.places.get(at).is_some_and(|l| *l >= *level) {
                 *level = narrowed(*level, &[can.places.get(at).copied().unwrap_or(Level::None)]);
             }
@@ -466,7 +466,10 @@ pub(crate) fn held(v: &View, made: &[(String, u64)], own: &[Scope], heard: Optio
     let with = |mut c: Caps, places: &mut dyn Iterator<Item = &Scope>| {
         for p in places {
             let has = c.at(p);
-            c.places.insert(p.clone(), has.max(Level::Read));
+            // Changing it means a copy of all places.
+            if c.places.get(p).is_none_or(|l| *l < Level::Read) {
+                c.places.insert(p.clone(), has.max(Level::Read));
+            }
         }
         c
     };
@@ -486,6 +489,10 @@ pub(crate) fn held(v: &View, made: &[(String, u64)], own: &[Scope], heard: Optio
     Ok(held)
 }
 impl Held {
+    /// For something that must not act.
+    pub fn nothing() -> Self {
+        Held { caps: vec![Caps::only(Level::None)], reach: vec![Vec::new()], ..Held::default() }
+    }
     pub fn reach(&self, stated: &[String]) -> Vec<String> {
         self.reach.iter().fold(stated.to_vec(), |all, r| within(&all, r))
     }

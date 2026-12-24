@@ -10,7 +10,9 @@ import { DoingNow, WorkOf } from "./AtWork";
 import { Comparisons } from "./Compare";
 import { effortNames, levelNames } from "./Editor";
 import { Improve } from "./Improve";
+import { CorrectionsOf } from "./Corrections";
 import { Memory } from "./Memory";
+import { Freedom } from "./Freedom";
 import { Quality } from "./Quality";
 import { Retire, WhyRetired } from "./Retire";
 import { toolName } from "./tools";
@@ -116,6 +118,16 @@ function AddedBy(p: { page: AgentPage }) {
   );
 }
 
+/** `because` is what the reason begins with, for someone who comes from what went wrong. */
+export function PauseAgent(p: { agent: string; elsewhere?: boolean; name?: string; because?: string }) {
+  return (
+    <FormButton op="agents.pause" icon={<Pause aria-hidden="true" />} label={p.name ? t("Pause {name}", { name: p.name }) : t("Pause")} submit={t("Pause")} input={(form) => ({ agent: p.agent, why: String(form.get("why")) })}>
+      <p>{p.elsewhere ? t("It can do nothing here until you let it go on. Its own program does not stop.") : t("It starts nothing new, and its runs wait. So does all that it added.")}</p>
+      <TextField name="why" label={t("Why")} hint={t("Whoever wonders why it does nothing reads it.")} rows={2} required autoFocus {...(p.because !== undefined && { defaultValue: p.because })} />
+    </FormButton>
+  );
+}
+
 /** Everything that holds it. It goes on when all of it is over. */
 function Holds(p: { page: AgentPage }) {
   const { member, can_pause } = p.page;
@@ -181,12 +193,7 @@ export function OneAgent() {
               x.member.active && (
                 <>
                   <Retire agent={x.member} />
-                  {x.can_pause && (
-                    <FormButton op="agents.pause" icon={<Pause aria-hidden="true" />} label={t("Pause")} submit={t("Pause")} input={(form) => ({ agent: id, why: String(form.get("why")) })}>
-                      <p>{d ? t("It starts nothing new, and its runs wait. So does all that it added.") : t("It can do nothing here until you let it go on. Its own program does not stop.")}</p>
-                      <TextField name="why" label={t("Why")} hint={t("Whoever wonders why it does nothing reads it.")} rows={2} required autoFocus />
-                    </FormButton>
-                  )}
+                  {x.can_pause && !x.holds.some((h) => h.cause.startsWith("hand:")) && <PauseAgent agent={id} elsewhere={!d} />}
                   {d && x.can_change && (
                     <button type="button" className="button" onClick={() => void go(`/agents/a/${id}/edit`)}>
                       <Pencil aria-hidden="true" />
@@ -248,6 +255,7 @@ export function OneAgent() {
             {d?.about && <p dir="auto">{d.about}</p>}
             {x.member.active && <WorkOf agent={id} />}
             {version === undefined && <AddedBy page={x} />}
+            {version === undefined && <Freedom agent={id} />}
             {d ? (
               <>
                 <Section title={t("Instructions")} actions={x.can_change && !x.paused && <Improve agent={id} />}>
@@ -257,6 +265,7 @@ export function OneAgent() {
                 <Added page={x} />
                 <Quality agent={id} />
                 <Comparisons agent={id} versions={versions.map((v) => v.number)} />
+                <CorrectionsOf agent={id} />
                 <Memory agent={id} name={x.member.name} on={d.memory ?? false} />
                 {x.text && (
                   <details>

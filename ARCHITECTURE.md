@@ -108,6 +108,8 @@ An operation may use the file store directly, through `view.service::<Files>()`,
 
 A page never asks whether something changed. While the server works out an answer, the kernel notes which keys it read and which stretches it looked through (`kernel::watch`). After a commit, a server knows which keys were written, so it knows which answers of its open pages can have changed. It works those out again, once for all pages of the same person that ask the same, and sends each page only the answers that are different.
 
+What the server does by itself, such as ringing timers and running workers, uses the same notes (`Engine::watching`). A part that found nothing to do looks again only when something it read was written, or after a second, because time and outside services are not in the notes.
+
 This rests on one rule: an answer depends on nothing but the state of its organization. So a query reads everything through `View`, and does not decide by what time it is where a page has to notice. `useRead` does the rest in the web app. The same goes for what a page asks with `call` while it puts several answers together: when one of them is another one, the page asks for all of them again. A question the server no longer remembers, or that is now refused, is asked again by the page itself, and so are all of them after the connection was gone. A server keeps at most 100 questions for a page and sends answers of up to 256 KB. A longer one is only announced, and the page asks for it.
 
 ## Storage

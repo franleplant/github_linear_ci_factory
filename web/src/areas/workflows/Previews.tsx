@@ -97,6 +97,7 @@ export function OnePreview() {
       {(d) => {
         const terminal = d.kind === "terminal";
         const facts: [string, ReactNode][] = [
+          ...(d.taken_from ? [[t("Machine of"), <By key="m" of={{ member: d.taken_from }} />] as [string, ReactNode]] : []),
           [t("Made from"), <Reference key="f" subject={`run:${d.from}`} plain />],
           ...(d.each ? [[t("Part"), <bdi key="i">{itemName(d.each)}</bdi>] as [string, ReactNode]] : []),
           [t("Where"), <PlaceName key="p" scope={d.place} />],
@@ -126,10 +127,10 @@ export function OnePreview() {
             actions={
               <>
                 {d.state === "open" && !terminal && <OpenIt door={d} primary />}
-                {d.state === "closed" ? (
+                {d.state === "closed" && d.taken_from ? null : d.state === "closed" ? (
                   <Act op="previews.start_again" input={{ preview: d.id }} primary {...(terminal ? { label: t("Open it again") } : {})} />
                 ) : (
-                  <Act op="previews.close" input={{ preview: d.id }} {...(terminal ? { label: t("Close terminal") } : {})} />
+                  <Act op="previews.close" input={{ preview: d.id }} {...(terminal ? { label: d.taken_from ? t("Hand the machine back") : t("Close terminal") } : {})} />
                 )}
               </>
             }
@@ -144,7 +145,7 @@ export function OnePreview() {
                 <Told text={d.note} />
               </p>
             )}
-            {d.state === "starting" && <p className="muted">{terminal ? t("A machine is getting the step's environment ready.") : t("A machine is getting it ready. It can be opened as soon as it answers.")}</p>}
+            {d.state === "starting" && <p className="muted">{d.taken_from ? t("The agent's machine lets you in within a few seconds.") : terminal ? t("A machine is getting the step's environment ready.") : t("A machine is getting it ready. It can be opened as soon as it answers.")}</p>}
             {d.state === "open" && terminal && (
               <Suspense fallback={<p className="muted">{t("Connecting to the machine.")}</p>}>
                 <Terminal key={d.run} id={d.id} name={d.name} />
@@ -160,7 +161,7 @@ export function OnePreview() {
             {!terminal && <EvidenceOf subject={`preview:${d.id}`} />}
             {!(terminal && d.state === "open") && d.run && (
               <Section title={terminal ? t("What was typed and shown") : t("What it writes")}>
-                <Log key={d.run} run={d.run} at={d.at} item={0} attempt={1} live={d.state !== "closed"} failed={false} label={t("Log of {step}", { step: d.name })} />
+                <Log key={d.run} run={d.run} at={d.at} item={d.taken_from ? d.item : 0} attempt={d.attempt ?? 1} live={d.state !== "closed"} failed={false} label={t("Log of {step}", { step: d.name })} />
               </Section>
             )}
           </ObjectPage>

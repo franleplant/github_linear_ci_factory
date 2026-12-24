@@ -177,6 +177,11 @@ pub struct Failure {
 /// The way to the providers. Given to the engine as [`Minds`].
 pub trait Models: Send + Sync {
     fn answer(&self, ask: &Ask) -> Result<Answer, Failure>;
+    /// Hands on a request that an agent's own program made (FAC-39). Gives what it says, and the whole
+    /// answer as the provider gave it.
+    fn pass(&self, to: &Connection, _body: &Value) -> Result<(Answer, Value), Failure> {
+        crate::program::no_way(to)
+    }
 }
 #[derive(Clone)]
 pub struct Minds(Arc<dyn Models>);
@@ -186,12 +191,21 @@ impl Minds {
     }
     /// Asks, unless `to` leads nowhere. Then nothing is sent.
     pub fn answer(&self, ask: &Ask) -> Result<Answer, Failure> {
-        if ask.to.address.is_empty() {
-            let why = "Its provider was disconnected, or this may not use a model any more. Nothing was sent.";
-            return Err(Failure { trouble: Trouble::Invalid, why: why.into(), may_cost: false });
-        }
+        reachable(&ask.to)?;
         self.0.answer(ask)
     }
+    /// Hands on what an agent's own program asks, unless `to` leads nowhere.
+    pub fn pass(&self, to: &Connection, body: &Value) -> Result<(Answer, Value), Failure> {
+        reachable(to)?;
+        self.0.pass(to, body)
+    }
+}
+fn reachable(to: &Connection) -> Result<(), Failure> {
+    if !to.address.is_empty() {
+        return Ok(());
+    }
+    let why = "Its provider was disconnected, or this may not use a model any more. Nothing was sent.";
+    Err(Failure { trouble: Trouble::Invalid, why: why.into(), may_cost: false })
 }
 /// The longest one request may take, in milliseconds.
 pub const PATIENCE: u64 = 10 * 60_000;

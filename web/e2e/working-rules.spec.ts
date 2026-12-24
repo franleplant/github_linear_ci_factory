@@ -33,7 +33,7 @@ test("an agent proposes a rule, a person reads what would change and agrees, and
   await say(page, "Now it counts. Whoever it stops can read why it is there, who proposed it, and which person agreed.");
   await page.screenshot({ path: "../evidence-out/rules-one.png", fullPage: true });
 
-  await bot.use("rules_question", { rule: (await owner.use("rules_list", {})).rules.find((r: { reads: { title: string } }) => r.reads.title === "Branch main of checkout-desk").id, text: "Does this hold for the opening hours too?" });
+  await bot.use("rules_question", { rule: (await owner.use("rules_list", { place: `repo:${repo}` })).rules.find((r: { reads: { title: string } }) => r.reads.title === "Branch main of checkout-desk").id, text: "Does this hold for the opening hours too?" });
   await expect(page.getByText("Does this hold for the opening hours too?")).toBeVisible();
   await say(page, "An agent that the rule stopped asks about it, right there.");
   await page.getByRole("button", { name: "Answer" }).click();

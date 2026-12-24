@@ -6,11 +6,13 @@
 //! right person. What each kind of rule is, and how it reads in plain words, comes from [`Kinds`],
 //! which `crates/app` fills in.
 
+mod built_in;
 #[macro_use]
 mod model;
 mod ops;
 mod stops;
 
+pub use built_in::BuiltInRule;
 pub use model::*;
 pub use ops::*;
 pub use stops::*;
@@ -52,7 +54,7 @@ type ToCopy = fn(&View, &Rule, repo: &str) -> Result<Option<Value>, Fault>;
 pub struct Kind {
     /// What identifiers of these rules begin with.
     pub name: &'static str,
-    /// The operations that set and end one.
+    /// The operations that set and end one. None if it is kept elsewhere, such as in a file.
     pub ops: &'static [&'static str],
     /// Checks a text without saving it.
     pub about: fn(&View, op: &str, &Value) -> Result<About, Fault>,
@@ -97,7 +99,36 @@ pub fn saved(tx: &mut Tx, s: Saving) -> Result<(), Fault> {
     steps.push(step);
     let r = Rule { id: s.id, place: s.place, steps };
     tx.put(&r)?;
-    tx.emit(&r.place, &r.subject(), &RuleChanged { rule: r.id.clone(), version: s.version, ended: s.removed })
+    tx.emit(&r.place, &r.subject(), &RuleChanged { rule: r.id.clone(), version: s.version, ended: s.removed })?;
+    ops::drop_others(tx, &r)
+}
+/// A rule that came into force outside Plumbline's own forms, such as in a file of a repository.
+pub struct Brought {
+    pub id: String,
+    pub place: Scope,
+    pub removed: bool,
+    pub reason: Option<String>,
+    pub by: Author,
+    /// The person who agreed, if that is known.
+    pub agreed_by: Option<String>,
+}
+/// Keeps a rule that is in force already. Without a reason or a person, whoever can change it is asked.
+pub fn brought(tx: &mut Tx, b: Brought) -> Result<(), Fault> {
+    let mut steps = tx.get::<Rule>(&b.id)?.map(|r| r.steps).unwrap_or_default();
+    let version = steps.last().map_or(0, |s| s.version) + 1;
+    let reason = b.reason.map(|r| r.trim().chars().take(LONGEST).collect::<String>()).filter(|r| !r.is_empty());
+    steps.push(Step {
+        version,
+        reason,
+        proposed_by: b.by,
+        agreed_by: b.agreed_by.unwrap_or_default(),
+        at: tx.now(),
+        removed: b.removed,
+    });
+    let r = Rule { id: b.id, place: b.place, steps };
+    tx.put(&r)?;
+    tx.emit(&r.place, &r.subject(), &RuleChanged { rule: r.id.clone(), version, ended: b.removed })?;
+    ops::drop_others(tx, &r)
 }
 /// The rules that a place has of its own and that a new repository can have too, with how each reads
 /// and what sets the same one in `repo` (CODE-21).
@@ -133,11 +164,14 @@ pub fn ended(tx: &mut Tx, id: &str, why: &str) -> Result<(), Fault> {
     let version = last.version + 1;
     r.steps.push(Step { version, reason: Some(why.to_owned()), at: tx.now(), removed: true, ..last });
     tx.put(&r)?;
-    tx.emit(&r.place, &r.subject(), &RuleChanged { rule: r.id.clone(), version, ended: true })
+    tx.emit(&r.place, &r.subject(), &RuleChanged { rule: r.id.clone(), version, ended: true })?;
+    ops::drop_others(tx, &r)
 }
+/// How long a reason can be.
+const LONGEST: usize = 2000;
 fn reason(text: &str) -> Result<String, Fault> {
     let text = text.trim();
-    if text.is_empty() || text.len() > 2000 {
+    if text.is_empty() || text.len() > LONGEST {
         return Err(Fault::invalid(
             "Say why, in up to 2,000 characters. Whoever the rule stops reads it, so that they can tell what it is for.",
         ));

@@ -145,6 +145,8 @@ impl Workflow {
         self.status == Status::Paused && (self.paused_by.is_some() || !self.held)
     }
 }
+/// The workflows that someone answers for.
+pub const BY_OWNER: &str = "workflows by owner";
 impl Record for Workflow {
     const TABLE: &'static str = "workflow";
     type Key = String;
@@ -155,10 +157,12 @@ impl Record for Workflow {
         self.place.clone()
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        // Also when it is removed, while its runs end.
+        let mut all = vec![index(BY_OWNER, (&self.owner, &self.id))];
         if self.status == Status::Removed {
-            return Vec::new();
+            return all;
         }
-        let mut all = vec![index("place", (&self.place.0, &self.name))];
+        all.push(index("place", (&self.place.0, &self.name)));
         if self.status != Status::Draft {
             // Once for each event and place, so that finding who listens reads only those.
             all.extend(self.listens.iter().map(|(kind, place)| index("listens", (kind, &place.0))));
@@ -967,6 +971,7 @@ events! {
     RunEnded "run.finished" "A run succeeded, failed, or was cancelled." { run: String, workflow: String, state: RunState }
     StepMoved "step.changed" "A step of a run started, ended, or is waiting." { run: String, step: String, item: u64, state: StepState }
     StepWorks "step.agent" "A run handed a step to an agent, or handed it back after a pause." { run: String, at: u64, item: u64, attempt: u64 }
+    HandedBack "step.handed_back" "A person gave the machine of an agent back to it." { run: String, at: u64, item: u64, attempt: u64, door: String }
     Errand "step.errand" "A machine did what an agent wanted done on it." { run: String, at: u64, item: u64, attempt: u64, number: u64 }
     Blocked "step.blocked" "A machine blocked a connection to an address that the step may not reach." { run: String, at: u64, item: u64 }
     StepAsks "step.asks" "A run asked for a decision and waits for it." { run: String, at: u64, item: u64, attempt: u64 }

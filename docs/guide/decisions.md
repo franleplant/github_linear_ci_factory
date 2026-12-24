@@ -12,6 +12,8 @@ plumbline decisions get $ASKED
 
 Say what each option means for whoever is asked, because they may read nothing else. The question appears in that conversation, and reaches those named in `--ask`. With nobody named, anyone who can write there may answer.
 
+`for` in the answer says what the question is for: its ticket, the goal of the project or initiative above that ticket, and what waits for an answer. Nobody has to write that. It is found from `--about`, or from the run that asks, so name the ticket, pull request or run that the question is about.
+
 Look for the answer before you ask, and say where you looked in `--looked-up`. Whoever is asked sees that, and also what a person answered earlier to nearly the same question, if you could have read it.
 
 ```sh

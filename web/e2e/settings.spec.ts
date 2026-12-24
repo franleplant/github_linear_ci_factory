@@ -28,9 +28,10 @@ test("a policy holds in every repository, and settings say where a value comes f
   await say(page, "A policy says what is allowed at most, in every repository and team at once.");
   await page.getByLabel("Nothing is public").check();
   await page.getByLabel("Nothing merges without a person").check();
+  await page.getByLabel("Who may open workbenches").selectOption({ label: "People who can only read it too" });
   await page.getByLabel("Why").fill("We are not ready to show our work");
   await page.getByRole("button", { name: "Save policy" }).click();
-  await expect(page.getByRole("list", { name: "What holds here" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "What holds here" })).toContainText("People who can only read the code may open workbenches.");
 
   await page.goto(`/${name}/settings?in=repo:${repo.id}`);
   await expect(page.locator(".every-setting")).toContainText("From the organization");

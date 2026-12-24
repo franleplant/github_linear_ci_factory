@@ -69,8 +69,13 @@ impl Record for Rule {
 #[serde(rename_all = "snake_case")]
 pub enum ProposalState {
     Open,
+    /// It is a rule now.
     Agreed,
+    /// It was a proposal to end a rule, and that rule ended.
+    CarriedOut,
     Declined,
+    /// Taken back, or the rule it would change is another one by now.
+    Dropped,
 }
 /// A rule that someone would like. It binds nobody.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -160,6 +165,6 @@ macro_rules! events {
 events! {
     RuleChanged "rule.changed" "A person set, changed, confirmed or ended a rule." { rule: String, version: u64, ended: bool }
     RuleProposed "rule.proposed" "Someone proposed a rule, or changed the text of a proposal. It binds nobody yet." { proposal: String, version: u64 }
-    ProposalClosed "rule.proposal_closed" "A proposed rule was agreed to, declined or taken back." { proposal: String, agreed: bool }
+    ProposalClosed "rule.proposal_closed" "A proposed rule was agreed to, declined or dropped." { proposal: String, agreed: bool }
     RuleQuestioned "rule.questioned" "Someone asked about a rule, or was answered." { rule: String, question: String, answered: bool }
 }

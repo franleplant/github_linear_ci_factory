@@ -77,10 +77,9 @@ pub fn compare(seed: u64, oracle: &mut Oracle, seen: &mut Seen) {
             2 if !all.is_empty() => {
                 let i = rng.below(all.len());
                 let p = &mut all[i];
-                // Changing a text also brings it up to date here. There it has to be proposed again.
-                let up_to_date =
-                    ask(&boss, "rules.get", json!({ "rule": p.id })).unwrap()["proposal"]["out_of_date"] == false;
-                if !p.open || p.texts[0].is_none() || !up_to_date {
+                // One whose rule changed since is over here. There its text can still change, and never counts.
+                let is_open = ask(&boss, "rules.get", json!({ "rule": p.id })).unwrap()["proposal"]["state"] == "open";
+                if p.texts[0].is_none() || !is_open {
                     continue;
                 }
                 (told["proposal"], told["text"]) = (json!(i), json!(text(Some(n))));

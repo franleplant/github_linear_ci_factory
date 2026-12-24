@@ -98,6 +98,14 @@ pub fn push(e: &Engine, kept: &Files, realm: &str, who: &Actor, p: &Pushing, now
     Ok(id)
 }
 
+/// What followers failed at. They try again later, so a test that never looks at this does not notice.
+pub fn behind(engine: &Engine, realm: &str, now: u64) -> Vec<String> {
+    let all = engine
+        .look(realm, Actor::nobody("test"), now, |v| v.as_system("a test", |v| kernel::follow::behind(v, 100)))
+        .unwrap()
+        .0;
+    all.into_iter().map(|b| format!("{} at {} {}", b.follower, b.happened.event.kind, b.happened.event.data)).collect()
+}
 /// One step of everything that follows the log, such as inboxes. Says whether there was anything.
 pub fn follow(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     (engine.registry().workers["follow"])(engine, realm, now)

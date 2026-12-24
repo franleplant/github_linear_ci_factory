@@ -6,6 +6,7 @@
 //! up in the same state. Two things are not covered: what depends on the time alone, and what a
 //! service such as the file store says.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
@@ -38,6 +39,42 @@ impl Footprint {
         self.log && !written.is_empty()
             || written.iter().any(|k| self.keys.contains(k) || self.scans.iter().any(|s| s.has(k)))
     }
+}
+
+/// What is read on this thread, while somebody wants to know.
+struct Watching {
+    realm: String,
+    /// The oldest version that was read.
+    at: Option<u64>,
+    from: Footprint,
+    /// More happened than can be told.
+    lost: bool,
+}
+thread_local! {
+    static WATCHING: RefCell<Option<Watching>> = const { RefCell::new(None) };
+}
+pub(crate) fn is_watching() -> bool {
+    WATCHING.with_borrow(Option::is_some)
+}
+pub(crate) fn note(realm: &str, version: u64, read: &Footprint) {
+    WATCHING.with_borrow_mut(|w| {
+        let Some(w) = w else { return };
+        w.lost |= w.realm != realm;
+        w.at = Some(w.at.map_or(version, |at| at.min(version)));
+        w.from.keys.extend(read.keys.iter().cloned());
+        w.from.scans.extend(read.scans.iter().cloned());
+        w.from.log |= read.log;
+    });
+}
+pub(crate) fn lose() {
+    WATCHING.with_borrow_mut(|w| w.iter_mut().for_each(|w| w.lost = true));
+}
+pub(crate) fn during<T>(realm: &str, f: impl FnOnce() -> T) -> (T, Option<(u64, Footprint)>) {
+    let new = Watching { realm: realm.to_owned(), at: None, from: Footprint::default(), lost: false };
+    WATCHING.set(Some(new));
+    let done = f();
+    let seen = WATCHING.take().filter(|w| !w.lost);
+    (done, seen.and_then(|w| Some((w.at?, w.from))))
 }
 
 /// What the latest commits wrote, for an answer that was still being worked out when they came.

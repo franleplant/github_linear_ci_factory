@@ -28,6 +28,8 @@ win32job.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 app.workspace = true
 files.workspace = true
+futures-util.workspace = true
+tokio-tungstenite.workspace = true
 russh.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
 
@@ -38,5 +40,3 @@ agents.workspace = true
 files.workspace = true
 githost.workspace = true
 axum.workspace = true
-futures-util.workspace = true
-tokio-tungstenite.workspace = true

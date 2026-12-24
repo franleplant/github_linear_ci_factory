@@ -155,7 +155,7 @@ pub fn tell(tx: &mut Tx, run: &str, by: Author, text: &str, untrusted: bool) -> 
 }
 fn tell_one(tx: &mut Tx, mut s: Session, by: Author, text: &str, untrusted: bool) -> Result<bool, Fault> {
     let over = tx.get::<StepRun>(&s.key())?.is_none_or(|s| s.state.is_over());
-    if over || s.phase == work::Phase::Ended || s.told.len() >= 50 {
+    if over || s.program.is_some() || s.phase == work::Phase::Ended || s.told.len() >= 50 {
         return Ok(false);
     }
     if untrusted {
@@ -264,7 +264,8 @@ pub(crate) fn known(v: &View, name: &str) -> Result<Result<(Member, Agent), Stri
     Ok(match v.as_system("only to find it", |v| work::agent(v, name))? {
         Some((m, a)) if m.active && !v.is_paused(&m)? => Ok((m, a)),
         Some((m, _)) if m.active => Err(crate::added::why_paused(v, &m)?),
-        Some((m, _)) => Err(format!("{} was removed.", m.name)),
+        // Its name may say something that whoever asks was not told.
+        Some(_) => Err("This agent was removed.".into()),
         None => Err(format!("There is no agent called {name} that Plumbline runs.")),
     })
 }

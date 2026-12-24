@@ -114,16 +114,47 @@ pub fn under_way(v: &View, conversation: &str, agent: &str, by: &str) -> Result<
     Ok(v.by::<Answering>("asked", &(conversation, agent, by), None, usize::MAX)?.items.pop())
 }
 
+/// Whether a member wrote exactly this as a message of their own, among the last ones of a conversation.
+pub fn wrote(v: &View, conversation: &str, member: &str, text: &str) -> Result<bool, Fault> {
+    let fits = |m: &Message| m.by == member && m.author().run.is_none() && m.text.trim() == text;
+    Ok(lately(v, conversation)?.iter().any(fits))
+}
+/// Whether a run wrote something in a conversation lately.
+pub fn wrote_in(v: &View, conversation: &str, run: &str) -> Result<bool, Fault> {
+    Ok(lately(v, conversation)?.iter().any(|m| m.run.as_deref() == Some(run)))
+}
+fn lately(v: &View, conversation: &str) -> Result<Vec<Message>, Fault> {
+    const LAST: u64 = 200;
+    let Some(l) = reading::line(v, conversation)? else { return Ok(vec![]) };
+    let first = first_kept(v, &l)?.max(l.last.saturating_sub(LAST));
+    let mut all = Vec::new();
+    for n in first.max(1)..=l.last {
+        all.extend(v.get::<Message>(&(l.id.clone(), (n - 1) / BLOCK, n))?.filter(|m| m.deleted_by.is_none()));
+    }
+    Ok(all)
+}
+
 /// Says that the work began. `who` acts for the run, if one was started.
 pub fn begin<O: Objects>(tx: &mut Tx, who: &Actor, a: &Asked, text: String, p: MessageProgress) -> Result<(), Fault> {
+    begin_in::<O>(tx, who, &a.conversation, &a.by, text, p)
+}
+/// The same where no message asked for it. `by` is whom it answers.
+pub fn begin_in<O: Objects>(
+    tx: &mut Tx,
+    who: &Actor,
+    conversation: &str,
+    by: &str,
+    text: String,
+    p: MessageProgress,
+) -> Result<(), Fault> {
     let new = New { text, progress: Some(p), quietly: who.run.is_some(), ..New::default() };
-    let m = messages::post::<O>(tx, who, &a.conversation, new)?.message;
+    let m = messages::post::<O>(tx, who, conversation, new)?.message;
     if let Some(run) = who.run.clone() {
         tx.put(&Answering {
             run,
             agent: who.member.clone(),
-            asked_by: a.by.clone(),
-            conversation: a.conversation.clone(),
+            asked_by: by.to_owned(),
+            conversation: conversation.to_owned(),
             message: m.id,
             place: m.place,
         })?;

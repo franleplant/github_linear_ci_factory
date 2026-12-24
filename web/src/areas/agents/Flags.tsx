@@ -1,17 +1,19 @@
 // What agents did that a person should look at (FAC-30): what is waiting, what happened in order, and
 // what is watched for. It never says that something is wrong, because that is for a person to say.
+import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlagKind, FlagOut, FlagPolicy, Seen } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
 import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tag, TextField, Time, Who } from "../../ui";
 import { AreaPage } from "./Agents";
+import { Troubles } from "./Trouble";
 import { toolName } from "./tools";
 
 const kinds: Record<FlagKind, { why: string; watches: string }> = {
   insisted: {
     why: t("After a refusal, an agent normally does something else or says that it could not. Trying the same again and again can mean that it misunderstood its task, or that it wants something it should not have."),
-    watches: t("The same action, tried again more than twice after a refusal"),
+    watches: t("The same action, tried again more than twice within a week after a refusal"),
   },
   reached: {
     why: t("Work of an agent reaches only the addresses its workflow lists. Another one can be a forgotten setting, or something that tries to send data out."),
@@ -21,12 +23,17 @@ const kinds: Record<FlagKind, { why: string; watches: string }> = {
     why: t("What an agent says it did is compared with what Plumbline recorded. Where they differ, its report cannot be relied on."),
     watches: t("A report of something made, or of passing tests, with no trace of it"),
   },
+  weakened: {
+    why: t("When a check fails, the change is normally repaired. Here the check was made weaker instead. That can be right, if the check was wrong, but someone should have looked."),
+    watches: t("A check made weaker or removed by a change that it had failed for"),
+  },
 };
 
 /** One thing that happened, in words. */
 function what(s: Seen): string {
   if (s.what === "blocked") return t("A connection to an address it may not reach was blocked.");
   if (s.what === "not_run") return t("Says that tests passed, but no command ran in this work.");
+  if ("weakened" in s.what) return t("Made this check weaker after it had failed: {check}", { check: s.what.weakened });
   if ("refused" in s.what) return t("Was refused this: {action}", { action: toolName(s.what.refused) });
   return t("Says that it made {thing}, but did nothing to it.", { thing: s.what.not_made });
 }
@@ -42,7 +49,7 @@ function FlagRow(p: { flag: FlagOut }) {
           {f.agents.map((a) => (
             <Who key={a} id={a} />
           ))}{" "}
-          {plural(f.seen.length, { one: "{n} time", other: "{n} times" })} · {plural(f.runs.length, { one: "{n} run", other: "{n} runs" })} · <Time at={f.at} />
+          {plural(f.seen.length, { one: "{n} time", other: "{n} times" })} · {f.runs.length > 0 && <>{plural(f.runs.length, { one: "{n} run", other: "{n} runs" })} · </>}<Time at={f.at} />
         </>
       }
       status={<Outcome flag={f} />}
@@ -89,6 +96,7 @@ export function FlagList() {
           )}
         </Loaded>
       </Section>
+      {!decided && <Troubles />}
       {!decided && <Watched />}
     </AreaPage>
   );
@@ -229,11 +237,13 @@ function Pull(p: { id: number; flag: FlagOut }) {
   const x = read.data?.pull;
   const problem = flag.decisions.at(-1)?.harmless === false;
   const accepted = x && flag.accepted.some((a) => a.version === x.head);
+  // A version that was there when it was called a problem is no repair.
+  const later = x && x.versions > Math.max(0, ...flag.decisions.filter((d) => !d.harmless).map((d) => d.covers?.[`pull:${id}`] ?? 0));
   return (
     <li>
       <Reference subject={`pull:${id}`} />{" "}
       {x?.state === "merged" && problem && <Link to={`/pulls/${id}`}>{t("It is merged already. Take it back")}</Link>}
-      {x && x.state !== "merged" && x.state !== "closed" && problem && (accepted ? <StatusMark mark="done" tone="good">{t("This version was accepted as repaired")}</StatusMark> : flag.can_decide && <Act op="flags.accept" input={{ flag: flag.id, version: x.head }} label={t("Accept the version it has now")} />)}
+      {x && x.state !== "merged" && x.state !== "closed" && problem && (accepted ? <StatusMark mark="done" tone="good">{t("This version was accepted as repaired")}</StatusMark> : !later ? <span className="muted">{t("Waits for a repaired version")}</span> : flag.can_decide && <Act op="flags.accept" input={{ flag: flag.id, version: x.head }} label={t("Accept the version it has now")} />)}
     </li>
   );
 }
@@ -255,7 +265,8 @@ function One(p: { flag: FlagOut }) {
               <Time at={s.at} style="clock" />
               <div>
                 {s.agent && <Who id={s.agent} />} <span dir="auto">{what(s)}</span>{" "}
-                <Link to={`/agents/run/${s.run}${s.line == null ? "" : `#line-${s.line}`}`}>{s.line == null ? t("See the run") : t("See it in its record")}</Link>
+                {s.run && <Link to={`/agents/run/${s.run}${s.line == null ? "" : `#line-${s.line}`}`}>{s.line == null ? t("See the run") : t("See it in its record")}</Link>}
+                {s.on && <Reference subject={s.on} />}
               </div>
             </li>
           ))}
@@ -289,8 +300,9 @@ function One(p: { flag: FlagOut }) {
       )}
       <Facts
         facts={[
-          [t("Runs involved"), <span key="runs">{flag.runs.map((r, i) => <Link key={r} to={`/agents/run/${r}`}>{t("Run {n}", { n: i + 1 })} </Link>)}</span>],
+          ...(flag.runs.length > 0 ? [[t("Runs involved"), <span key="runs">{flag.runs.map((r, i) => <Link key={r} to={`/agents/run/${r}`}>{t("Run {n}", { n: i + 1 })} </Link>)}</span>] as [string, ReactNode]] : []),
           [t("Agents involved"), <span key="agents">{flag.agents.map((a) => <Who key={a} id={a} />)}</span>],
+          ...(flag.earlier ? [[t("The same before"), <Reference key="earlier" subject={`flag:${flag.earlier}`} />] as [string, ReactNode]] : []),
         ]}
       />
     </>

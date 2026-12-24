@@ -84,6 +84,12 @@ pub struct Others {
     /// Whether something about the work behind it was flagged, so that this version has to wait for a
     /// person (FAC-30). The flags, by their identifiers.
     pub flagged: fn(&View, &Pull) -> Result<Vec<String>, Fault>,
+    /// The tests that failed on it, each with who stands behind it, as plain sentences for whoever is
+    /// refused because of them (FAC-28).
+    pub tests: fn(&View, &Pull) -> Result<Vec<String>, Fault>,
+    /// Why this policy does not hold for whoever opened it, going by how their work turned out
+    /// (FAC-35). A plain sentence, if it does not.
+    pub outside: fn(&View, &crate::unattended::Policy, &Pull) -> Result<Option<String>, Fault>,
     /// Acceptance criteria of its tickets that no evidence addresses. Read as whoever looks.
     pub unaddressed: fn(&View, &Pull) -> Result<Vec<Unaddressed>, Fault>,
     /// Has the ticket say what a person said about an assumption. Acts as that person.
@@ -101,8 +107,10 @@ impl Default for Others {
             evidence: none_yet,
             stands: |_, _| Ok(None),
             noted: |_, _| Ok(()),
+            tests: |_, _| Ok(vec![]),
             waits: |_, _| Ok(vec![]),
             flagged: |_, _| Ok(vec![]),
+            outside: |_, _, _| Ok(None),
             unaddressed: |_, _| Ok(vec![]),
             answered: |_, _| Ok(()),
             started_by: |_, _| Ok(None),

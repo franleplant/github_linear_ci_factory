@@ -41,7 +41,7 @@ const LAST_DAY = "9999-12-31";
 
 /** One line of text, or several with `rows`. `known` is offered while typing, and anything else can be typed. */
 export function TextField(
-  p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "search" | "password" | "email" | "url" | "number" | "date" | "datetime-local"; autoComplete?: string; mono?: boolean; known?: string[]; pattern?: string; fractions?: boolean; placeholder?: string; onChange?: (value: string) => void },
+  p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "search" | "password" | "email" | "url" | "number" | "date" | "datetime-local"; autoComplete?: string; mono?: boolean; known?: string[]; pattern?: string; fractions?: boolean; min?: number; max?: number; placeholder?: string; onChange?: (value: string) => void },
 ) {
   const id = useId();
   const shared = {
@@ -61,7 +61,7 @@ export function TextField(
   };
   return (
     <Labelled label={p.label} hint={p.hint} id={id} required={p.required} search={p.type === "search"}>
-      {p.rows ? p.mono ? <textarea {...shared} rows={p.rows} /> : <NamingArea {...shared} rows={p.rows} /> : <input {...shared} list={p.known?.length ? `${id}-known` : undefined} type={p.type ?? "text"} pattern={p.pattern} max={p.type === "date" ? LAST_DAY : undefined} step={p.fractions ? "any" : undefined} />}
+      {p.rows ? p.mono ? <textarea {...shared} rows={p.rows} /> : <NamingArea {...shared} rows={p.rows} /> : <input {...shared} list={p.known?.length ? `${id}-known` : undefined} type={p.type ?? "text"} pattern={p.pattern} min={p.min} max={p.type === "date" ? LAST_DAY : p.max} step={p.fractions ? "any" : undefined} />}
       {Boolean(p.known?.length) && (
         <datalist id={`${id}-known`}>
           {p.known?.map((x) => (

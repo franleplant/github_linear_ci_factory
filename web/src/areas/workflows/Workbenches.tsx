@@ -5,7 +5,7 @@ import { useNavigate, useParams } from "react-router";
 import { unpushedUrl, useAll, useRead } from "../../api/client";
 import type { Door } from "../../api/ops.gen";
 import { list, plural, rich, t } from "../../text";
-import { Act, By, CodeSnippet, Facts, Loaded, Notice, ObjectPage, Reference, Row, Rows, Section, Side, Time } from "../../ui";
+import { Act, By, CodeSnippet, Facts, Loaded, Notice, ObjectPage, Reference, Row, Rows, Section, Side, Time, Who } from "../../ui";
 import { Log } from "./Log";
 import { Commit, PlaceName, Told, Untrusted, useWhere } from "./common";
 import { DoorMark } from "./marks";
@@ -98,6 +98,7 @@ export function OneWorkbench() {
       {(d) => {
         const w = d.workbench;
         const mine = d.opened_by.member === me;
+        const agents = d.opened_by.run != null;
         const { repo = "" } = d.contents ?? {};
         const branch = d.branch ?? "";
         const facts: [string, ReactNode][] = [
@@ -124,7 +125,7 @@ export function OneWorkbench() {
             facts={
               <>
                 <PlaceName scope={d.place} />
-                {w?.untrusted && <Untrusted />}
+                {w?.untrusted && !w.reads_only && <Untrusted />}
               </>
             }
             actions={
@@ -148,7 +149,15 @@ export function OneWorkbench() {
             )}
             {d.state === "starting" && <p className="muted">{t("A machine is getting the branch and its dependencies ready.")}</p>}
             {d.state === "stopping" && <p className="muted">{t("It is stopping. Its machine sends what was not pushed first.")}</p>}
-            {d.state === "open" && !mine && <p>{t("Only whoever opened it gets into it. You can open one of your own on the same branch.")}</p>}
+            {agents && d.state !== "closed" && (
+              <p>
+                {rich("{agent} works here, as a part of {run}. It closes when that ends.", {
+                  agent: <Who id={d.opened_by.member} />,
+                  run: <Reference subject={`run:${d.opened_by.run}`} />,
+                })}
+              </p>
+            )}
+            {d.state === "open" && !mine && !agents && <p>{t("Only whoever opened it gets into it. You can open one of your own on the same branch.")}</p>}
             {d.state === "open" && mine && (
               <>
                 <Suspense fallback={<p className="muted">{t("Connecting to the machine.")}</p>}>
@@ -156,7 +165,9 @@ export function OneWorkbench() {
                 </Suspense>
                 {w && (
                   <p className="small">
-                    {w.untrusted
+                    {w.reads_only
+                      ? t("You can read this repository and not change it, so nothing can be pushed from here. You can take what you made out below.")
+                      : w.untrusted
                       ? t("Something from outside that nobody accepted is on this branch, and programs in a workbench can do what you do. So nothing can be pushed from here. You can take it out below, look at it, and push it yourself.")
                       : t("Push to {branch} with git push. No other branch can be pushed from here.", { branch })}
                   </p>
@@ -186,8 +197,8 @@ export function OneWorkbench() {
                 <CodeSnippet language="sh" text={`git fetch origin\ngit fetch ~/Downloads/${branch.replaceAll("/", "-")}.bundle refs/unpushed\ngit restore --source FETCH_HEAD --staged --worktree :/`} />
               </Section>
             )}
-            {d.state !== "open" && d.run && (
-              <Section title={t("How it was made ready")}>
+            {(agents || d.state !== "open") && d.run && (
+              <Section title={agents ? t("What was done here") : t("How it was made ready")}>
                 <Log key={d.run} run={d.run} at={d.at} item={0} attempt={1} live={d.state !== "closed"} failed={false} label={t("Log of {step}", { step: branch })} />
               </Section>
             )}

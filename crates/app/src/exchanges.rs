@@ -21,13 +21,13 @@ const FAR: usize = 6;
 const MOST: usize = 100;
 
 pub fn areas() -> Areas {
-    Areas { wants, said, text, is_there, gone, made, led_to, became, flags: open_flags }
+    Areas { wants, said, text: line_text, is_there, gone, made, led_to, became, flags: open_flags }
 }
 
 fn id(e: &Event, field: &str) -> String {
     e.data[field].as_str().unwrap_or_default().to_owned()
 }
-fn is_agent(v: &View, member: &str) -> Result<bool, Fault> {
+pub(crate) fn is_agent(v: &View, member: &str) -> Result<bool, Fault> {
     Ok(v.get::<Member>(&member.to_owned())?.is_some_and(|m| m.is_agent()))
 }
 
@@ -35,7 +35,9 @@ fn wants(v: &View, e: &Event) -> Result<bool, Fault> {
     Ok(match e.kind.as_str() {
         "message.posted" => is_agent(v, &id(e, "by"))?,
         "message.deleted" | "message.became" | "ticket.noted" | "memory.saved" => true,
-        "run.changed" | "run.finished" => v.get::<Run>(&id(e, "run"))?.is_some_and(|r| r.within.is_some()),
+        "run.changed" | "run.finished" => {
+            v.get::<Run>(&id(e, "run"))?.is_some_and(|r| r.within.is_some() && r.behind.is_none())
+        }
         _ => false,
     })
 }
@@ -46,7 +48,7 @@ fn made(h: &Happened) -> Option<(String, String)> {
     (h.event.kind == "message.became").then(|| (format!("message:{}", id(&h.event, "message")), id(&h.event, "object")))
 }
 
-fn said(v: &View, h: &Happened) -> Result<Vec<Line>, Fault> {
+pub(crate) fn said(v: &View, h: &Happened) -> Result<Vec<Line>, Fault> {
     let e = &h.event;
     match e.kind.as_str() {
         "message.posted" => Ok(message(v, &id(e, "message"))?.into_iter().collect()),
@@ -123,7 +125,7 @@ fn helper(v: &View, id: &str) -> Result<Vec<Line>, Fault> {
     Ok(all)
 }
 
-fn text(v: &View, l: &Line) -> Result<Option<String>, Fault> {
+pub(crate) fn line_text(v: &View, l: &Line) -> Result<Option<String>, Fault> {
     let Some((kind, id)) = l.source.split_once(':') else { return Ok(None) };
     match kind {
         "message" => match spot::message_by_id(v, id)? {
@@ -159,7 +161,7 @@ fn is_there(v: &View, l: &Line) -> Result<bool, Fault> {
         // Whether someone may know a run or a fact is another question.
         "asked" | "reported" => v.get::<Run>(&id.to_owned())?.is_some(),
         "memory" => v.get::<Fact>(&id.to_owned())?.is_some(),
-        _ => text(v, l)?.is_some(),
+        _ => line_text(v, l)?.is_some(),
     })
 }
 

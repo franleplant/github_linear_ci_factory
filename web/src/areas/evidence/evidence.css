@@ -222,3 +222,7 @@
   max-inline-size: 40rem;
   margin-block: var(--s2);
 }
+.evidence-stopping { padding-inline-start: 20px; }
+.evidence-stopping ul { list-style: none; margin: var(--s2) 0 0; padding: 0; display: grid; gap: var(--s3); }
+.evidence-stopping li { display: grid; gap: var(--s1); justify-items: start; }
+.evidence-stopping p { margin: 0; overflow-wrap: anywhere; }

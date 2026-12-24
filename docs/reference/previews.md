@@ -52,7 +52,9 @@ It answers:
 | `closed_at` | number | Optional. |
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
-| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets} | Optional. |
+| `taken_from` | text | Optional. The agent at work whose machine this is. It waits until the person hands the machine back. |
+| `attempt` | number | Optional. Which attempt of its step it is at. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets, left, reads_only} | Optional. |
 
 ```sh
 plumbline previews close $TERMINAL
@@ -109,7 +111,9 @@ It answers:
 | `closed_at` | number | Optional. |
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
-| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets} | Optional. |
+| `taken_from` | text | Optional. The agent at work whose machine this is. It waits until the person hands the machine back. |
+| `attempt` | number | Optional. Which attempt of its step it is at. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets, left, reads_only} | Optional. |
 
 ```sh
 plumbline previews enter $PREVIEW
@@ -166,7 +170,9 @@ It answers:
 | `closed_at` | number | Optional. |
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
-| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets} | Optional. |
+| `taken_from` | text | Optional. The agent at work whose machine this is. It waits until the person hands the machine back. |
+| `attempt` | number | Optional. Which attempt of its step it is at. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets, left, reads_only} | Optional. |
 
 ```sh
 plumbline previews get $PREVIEW
@@ -199,7 +205,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, place, kind, state, name, note, from, at, item, step, workflow, version, about, branch, contents, run, port, opened_by, created_at, created_seq, started_seq, opened_at, minutes, until, closed_at, command_first, each, workbench} |  |
+| `items` | list of {id, place, kind, state, name, note, from, at, item, step, workflow, version, about, branch, contents, run, port, opened_by, created_at, created_seq, started_seq, opened_at, minutes, until, closed_at, command_first, each, taken_from, attempt, workbench} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -256,7 +262,9 @@ It answers:
 | `closed_at` | number | Optional. |
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
-| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets} | Optional. |
+| `taken_from` | text | Optional. The agent at work whose machine this is. It waits until the person hands the machine back. |
+| `attempt` | number | Optional. Which attempt of its step it is at. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets, left, reads_only} | Optional. |
 
 ```sh
 plumbline previews start-again $PREVIEW

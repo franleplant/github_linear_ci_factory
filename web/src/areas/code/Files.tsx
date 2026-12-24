@@ -402,6 +402,10 @@ export function Files(p: { repo: RepoView; authors?: boolean }) {
   const isFile = p.authors || refused || (known === here && !folder.data);
   const file = useRead("code.file", input, !repo.empty && isFile);
   const branch = useBranch(repo, at);
+  // Whoever can only read it may open a workbench where policy says so.
+  const mayChange = repo.access === "write" || repo.access === "manage";
+  const policy = useRead("policy.get", { place: `repo:${repo.id}` }, repo.access === "read" && !path);
+  const mayWork = mayChange || policy.data?.readers_open_workbenches === true;
   if (repo.empty)
     return (
       <RepoPage repo={repo} at="files">
@@ -425,7 +429,7 @@ export function Files(p: { repo: RepoView; authors?: boolean }) {
         )}
         {!path && <ForkButton repo={repo} />}
         {!path && <Clone repo={repo} />}
-        {!path && !isCommit(at) && (repo.access === "write" || repo.access === "manage") && <OpenWorkbench repo={repo.id} branch={at ?? repo.default_branch} />}
+        {!path && !isCommit(at) && mayWork && <OpenWorkbench repo={repo.id} branch={at ?? repo.default_branch} />}
       </span>
     </div>
   );
