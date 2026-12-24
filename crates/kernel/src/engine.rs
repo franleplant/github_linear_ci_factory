@@ -179,6 +179,17 @@ fn noticing(tx: &mut Tx, told: &Noted, f: impl FnOnce(&mut Tx) -> Result<Value, 
     output
 }
 
+/// Carries out a command and has what it did looked at.
+fn guarded(tx: &mut Tx, op: &str, f: impl FnOnce(&mut Tx) -> Result<Value, Fault>) -> Result<Value, Fault> {
+    let from = tx.events.len();
+    let output = f(tx)?;
+    let did = tx.events[from..].to_vec();
+    for g in tx.registry().guards.clone() {
+        tx.as_system("whether something forbids it, whoever did it", |tx| g(tx, op, &did))?;
+    }
+    Ok(output)
+}
+
 impl Engine {
     pub fn new(registry: Registry, store: Arc<dyn Store>) -> Self {
         Engine { registry, store, services: Services::default(), lines: Mutex::default() }
@@ -302,7 +313,7 @@ impl Engine {
             }
             tx.as_system("keeping track of who asked for this", before)?;
             let output = noticing(tx, &told, |tx| match run {
-                Run::Command(f) => f(tx, input),
+                Run::Command(f) => guarded(tx, name, |tx| f(tx, input)),
                 Run::Query(f) => f(tx, input),
             })?;
             tx.as_system("keeping track of who asked for this", |tx| after(tx, &output))?;
@@ -699,7 +710,7 @@ impl Engine {
                 }
             }
             tx.prepared = prepared;
-            noticing(tx, told, |tx| f(tx, input))
+            noticing(tx, told, |tx| guarded(tx, op.name, |tx| f(tx, input)))
         })
         .and_then(|reply| {
             if let (Some(k), false) = (done_key, preview) {

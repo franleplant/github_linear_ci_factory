@@ -106,8 +106,7 @@ fn prepare(v: &View, w: &Wish) -> Result<Result<Option<Prepared>, String>, Fault
     let Some((s, what)) = work::undone(v, w)? else { return Ok(Ok(None)) };
     let Some(mut actor) = work::actor(v, &s)? else { return Ok(Ok(None)) };
     if what.name == people::TOOL {
-        // Any agent may ask in the discussion of its own run, whatever else it was given.
-        (actor.caps, actor.when_untrusted) = (Vec::new(), None);
+        people::may_ask(v, &s, &what, &mut actor)?;
         let input = people::question(v, &s, &what)?;
         return Ok(
             input.map(|input| Some(Prepared { actor, op: people::ASK.into(), input, rehearsed: false, asks: true }))

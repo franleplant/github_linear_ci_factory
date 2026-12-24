@@ -45,6 +45,9 @@ pub struct Card {
 pub trait Objects: 'static {
     /// Kinds that are recognised in text by their plain name, such as `ticket` in `ticket:k3f9`.
     const KINDS: &'static [&'static str];
+    /// The operations that a standing answer can be about (NAV-14): everyday work that can be put
+    /// right afterwards. Anything that is not named here is always asked.
+    const MAY_STAND: &'static [&'static str];
     /// Where the object lives, which decides who can read its conversation. Called without access
     /// checks, and nothing about the answer is shown. `None` when there is no such object.
     fn place(v: &View, object: &str) -> Result<Option<Scope>, Fault>;
