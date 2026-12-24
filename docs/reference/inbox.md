@@ -32,7 +32,7 @@ It answers:
 | `public_key` | text | Optional. What a browser is given to accept alerts from here. Absent if this installation sends none. |
 
 ```sh
-DEVICE=$(plumbline inbox add_device --name Phone --address https://push.example/send/k3f9 --key BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4 --secret BTBZMqHH6r4Tts7J_aSIgg --only items.0.id)
+DEVICE=$(plumbline inbox add-device --name Phone --address https://push.example/send/k3f9 --key BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4 --secret BTBZMqHH6r4Tts7J_aSIgg --only items.0.id)
 ```
 
 ## What just arrived
@@ -322,7 +322,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {about, title, notifications, part, at, until, done, by_hand} | Newest first. Those put off: soonest first. |
+| `items` | list of {about, title, notifications, part, at, until, done, by_hand, same_as} | Newest first. Those put off: soonest first. |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 | `seen` | number | Pass it on when clearing, so that what arrives after you read this is not cleared with it. |
 
@@ -385,7 +385,76 @@ It answers:
 | `public_key` | text | Optional. What a browser is given to accept alerts from here. Absent if this installation sends none. |
 
 ```sh
-plumbline inbox remove_device $DEVICE
+plumbline inbox remove-device $DEVICE
+```
+
+## Save for later
+
+Keeps any object or message for later, with a note that only you see. Reminds you of it in your inbox at a time, when anything happens to it, or when it is over. Saving it again replaces the note and the reminder.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_save` |
+| Command line | `plumbline inbox save` |
+| API | `POST /api/v1/ORGANIZATION/inbox.save` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `about` | text | Any object, such as `ticket:k3f9`, `pull:12` or `message:k3f9`. |
+| `note` | text | Optional. For yourself. Nobody else sees it. |
+| `remind_at` | number | Optional. Remind me then, in milliseconds since 1970. |
+| `remind_when` | changes\|over | Optional. Remind me when this happens. With `remind_at` too, both remind you. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `about` | text | The object, such as `pull:12`. |
+| `title` | text | Optional. What it is called now. Absent if it is gone or you can no longer read it. |
+| `note` | text | Your own note. |
+| `at` | number | Milliseconds since 1970, as the times below. |
+| `remind_at` | number | Optional. |
+| `remind_when` | changes\|over | Optional. |
+| `reminded` | number | Optional. When you were last reminded. |
+
+```sh
+plumbline inbox save ticket:$TICKET --note "Ask the shop first" --remind-when over
+```
+
+## Saved
+
+What you saved for later, newest first, with your notes and when you will be reminded.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_saved` |
+| Command line | `plumbline inbox saved` |
+| API | `POST /api/v1/ORGANIZATION/inbox.saved` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `about` | text | Optional. Only this object, such as `pull:12`. |
+| `after` | text | Optional. `next` from the page before. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {about, title, note, at, remind_at, remind_when, reminded} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+```sh
+plumbline inbox saved
 ```
 
 ## Notification settings
@@ -411,4 +480,32 @@ It answers:
 
 ```sh
 plumbline inbox settings
+```
+
+## Do not keep
+
+Takes something off what you saved, with its note and its reminder.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_unsave` |
+| Command line | `plumbline inbox unsave` |
+| API | `POST /api/v1/ORGANIZATION/inbox.unsave` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `about` | text | The object, such as `pull:12`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `about` | text |  |
+
+```sh
+plumbline inbox unsave ticket:$TICKET
 ```

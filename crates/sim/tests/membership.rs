@@ -84,6 +84,9 @@ fn an_invitation_opens_only_for_whom_it_is_meant() {
     let teams = o.ok(&guest.id, "access.teams", json!({}));
     let names: Vec<&str> = teams["items"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["Ops"]);
+    assert_eq!(teams["items"][0]["access"], "write", "what they may do there themselves");
+    let managed = o.ok(&o.owner, "access.teams", json!({}));
+    assert!(managed["items"].as_array().unwrap().iter().all(|t| t["access"] == "manage"));
     let seen = o.ok(&guest.id, "access.members", json!({}))["items"].as_array().unwrap().len();
     assert_eq!(seen, 2, "the owner, who manages it, and themselves");
     // In parts of any size, everyone is there once.

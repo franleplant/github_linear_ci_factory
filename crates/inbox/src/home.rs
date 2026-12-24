@@ -57,6 +57,20 @@ pub struct Action {
     /// Whoever asks would take this one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub recommended: bool,
+    /// You gave this answer to the same question before, somewhere else or earlier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<GivenBefore>,
+}
+/// When you decided the same question, and for whom.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct GivenBefore {
+    /// Such as `decision:k3f9`.
+    pub about: String,
+    /// What the team, repository or channel is called where it was asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
+    /// Milliseconds since 1970.
+    pub at: u64,
 }
 /// One of several who ask the same question.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]

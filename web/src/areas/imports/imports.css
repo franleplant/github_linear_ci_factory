@@ -3,5 +3,8 @@
 .import-counts :is(th, td):first-child { text-align: start; }
 .import-counts th { font-weight: inherit; }
 .import-counts thead th { color: var(--muted); font-size: var(--small); }
+@media (max-width: 720px) {
+  .import-counts :is(th, td) { padding-inline-end: var(--s2); }
+}
 .import-missed { display: grid; gap: var(--s1); padding-block: var(--s3); overflow-wrap: anywhere; }
 .import-file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }

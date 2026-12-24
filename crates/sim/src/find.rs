@@ -127,7 +127,11 @@ pub fn run(seed: u64, steps: usize) -> Tally {
             3 if !all.is_empty() => {
                 let t = &mut all[some];
                 let op = if t.open { "tickets.cancel" } else { "tickets.reopen" };
-                ask(&mut rng, &boss, op, json!({ "ticket": t.id, "reason": "So" }));
+                let mut input = json!({ "ticket": t.id });
+                if t.open {
+                    input["reason"] = json!("So");
+                }
+                ask(&mut rng, &boss, op, input);
                 t.open = !t.open;
             }
             4 => {

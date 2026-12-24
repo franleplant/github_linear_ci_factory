@@ -3,6 +3,7 @@
 use crate::access::{self, Actor, Here, Scope, Token};
 use crate::closing;
 use crate::event::Event;
+use crate::fields;
 use crate::key::encode;
 use crate::log::{LogRecord, sha256_hex};
 use crate::op::{Fault, OpInfo, Prepare, RefusalCode, Registry, Run};
@@ -221,6 +222,7 @@ impl Engine {
             Run::Query(f) => self
                 .look(realm, request.actor, now, |view| {
                     access::may_run(view.state, view.actor(), op.name)?;
+                    fields::check(&op, &request.input)?;
                     f(view, request.input.clone())
                 })
                 .map(|(output, seq)| Reply { seq, output, events: Vec::new(), repeated: false }),
@@ -251,6 +253,7 @@ impl Engine {
     fn prepare(&self, realm: &str, op: &OpInfo, prepare: Prepare, request: &Request, now: u64) -> Result<Value, Fault> {
         let look = |view: &View| {
             access::may_run(view.state, view.actor(), op.name)?;
+            fields::check(op, &request.input)?;
             prepare(view, request.input.clone())
         };
         match self.look(realm, request.actor.clone(), now, look).and_then(|(later, _)| later()) {
@@ -305,6 +308,7 @@ impl Engine {
         if needs_person && !actor.in_person {
             return Err(Fault::needs_person());
         }
+        fields::check(op, &input)?;
         let (who, learned) = (actor.clone(), Noted::default());
         let told = Arc::clone(&learned);
         let all = move |tx: &mut Tx| {
@@ -375,6 +379,7 @@ impl Engine {
         op.belongs_in(realm)?;
         let ask = |view: &View| {
             access::may_run(view.state, view.actor(), op.name)?;
+            fields::check(op, input)?;
             f(view, input.clone())
         };
         let from = |version, state: State| (version, state.into_footprint());
@@ -718,6 +723,7 @@ impl Engine {
                 ))
             };
         }
+        fields::check(op, &input)?;
         // After the keys, so that a program that asked can learn what came of it once the person
         // confirmed it.
         if op.needs_person && !actor.in_person {

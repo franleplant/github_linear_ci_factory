@@ -19,7 +19,7 @@ It takes:
 |---|---|---|
 | `team` | text | Optional. |
 | `statuses` | list of {id, name, category} | Optional. In the order they are shown. Each category has at least one, and Plumbline uses the first. |
-| `types` | list of {id, name} | Optional. |
+| `types` | list of {id, name, description, criteria, required} | Optional. |
 | `fields` | list of {id, name, type, options} | Optional. |
 | `agent_minutes` | number | Optional. How long an agent's hold lasts without a sign of life. |
 | `person_minutes` | number | Optional. The same for people. Absent, as it is at first, if theirs do not run out. |
@@ -32,6 +32,7 @@ It takes:
 | `targets` | list of {name, priority, kind, label, answer_hours, resolve_hours} | Optional. |
 | `cycles` | {first_day, weeks, capacity} | Optional. |
 | `intake` | {introduction, form, email} | Optional. |
+| `version` | number | Optional. The version that you read. If someone changed how the team works since, nothing is replaced. |
 
 It answers:
 
@@ -39,7 +40,7 @@ It answers:
 |---|---|---|
 | `team` | text | Optional. |
 | `statuses` | list of {id, name, category} | Optional. In the order they are shown. Each category has at least one, and Plumbline uses the first. |
-| `types` | list of {id, name} | Optional. |
+| `types` | list of {id, name, description, criteria, required} | Optional. |
 | `fields` | list of {id, name, type, options} | Optional. |
 | `agent_minutes` | number | Optional. How long an agent's hold lasts without a sign of life. |
 | `person_minutes` | number | Optional. The same for people. Absent, as it is at first, if theirs do not run out. |
@@ -54,9 +55,9 @@ It answers:
 | `intake` | {introduction, form, email} | Optional. |
 
 ```sh
+plumbline teams set-workflow --team core --types '[{"id": "task", "name": "Task"}, {"id": "bug", "name": "Bug", "description": "What happens:", "required": ["description"]}]'
 plumbline teams set-workflow --team core --agent-minutes 45 --proof supported
 plumbline teams set-workflow --team core --cycles '{"first_day": "2026-01-05", "weeks": 2, "capacity": 20}'
-plumbline teams set-workflow --team core --intake '{"introduction": "Tell us what does not work.", "form": true, "email": "help@shop.example.com"}'
 ```
 
 ## Team workflow
@@ -83,7 +84,7 @@ It answers:
 |---|---|---|
 | `team` | text | Optional. |
 | `statuses` | list of {id, name, category} | Optional. In the order they are shown. Each category has at least one, and Plumbline uses the first. |
-| `types` | list of {id, name} | Optional. |
+| `types` | list of {id, name, description, criteria, required} | Optional. |
 | `fields` | list of {id, name, type, options} | Optional. |
 | `agent_minutes` | number | Optional. How long an agent's hold lasts without a sign of life. |
 | `person_minutes` | number | Optional. The same for people. Absent, as it is at first, if theirs do not run out. |

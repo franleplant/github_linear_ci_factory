@@ -29,6 +29,7 @@ It answers:
 | `question` | text |  |
 | `options` | list of {label, consequence, approves, does} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
+| `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
 | `told` | list of text | Optional. Whom it waits on although anyone who can write may answer. |
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
@@ -42,10 +43,13 @@ It answers:
 | `about` | list of text | What the answer affects: a ticket, a pull request, a run. |
 | `run` | text | Optional. The run and step that wait for it. |
 | `step` | text | Optional. |
+| `workflow` | text | Optional. The workflow of the run that asked. |
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `asked_again` | yes or no | Optional. A person asked again what was settled before, so only a person settles it now. |
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
+| `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
+| `handed` | list of {from, to, why, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
 | `closed_by` | {member, client, run} | Optional. |
@@ -80,8 +84,8 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `answered` | list of {id, question, options, recommended, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, instead_of, asked_again, would, settled, state, chosen, closed_by, closed_at, comment} |  |
-| `over` | list of {id, question, options, recommended, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, instead_of, asked_again, would, settled, state, chosen, closed_by, closed_at, comment} | Those that were over already, so this answer does not count for them. |
+| `answered` | list of {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment} |  |
+| `over` | list of {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment} | Those that were over already, so this answer does not count for them. |
 
 ```sh
 plumbline decisions answer-together --option 0 --decisions $ONE --decisions $TWO
@@ -105,6 +109,7 @@ It takes:
 | `question` | text |  |
 | `options` | list of {label, consequence, approves, does} | 2 to 9 options. |
 | `recommended` | number | Optional. The option you would take, counted from 0. |
+| `looked_up` | list of text | Optional. Where you looked for the answer first, and what it said, one sentence each. An object such as `ticket:k3f9` becomes a link. An agent should always say this. |
 | `ask` | list of text | Optional. Members who should answer. With nobody named, anyone with write access can. |
 | `needs_person` | yes or no | Optional. Only a person can answer, with their own sign-in. |
 | `deadline` | number | Optional. Milliseconds since 1970. |
@@ -121,6 +126,7 @@ It answers:
 | `question` | text |  |
 | `options` | list of {label, consequence, approves, does} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
+| `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
 | `told` | list of text | Optional. Whom it waits on although anyone who can write may answer. |
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
@@ -134,10 +140,13 @@ It answers:
 | `about` | list of text | What the answer affects: a ticket, a pull request, a run. |
 | `run` | text | Optional. The run and step that wait for it. |
 | `step` | text | Optional. |
+| `workflow` | text | Optional. The workflow of the run that asked. |
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `asked_again` | yes or no | Optional. A person asked again what was settled before, so only a person settles it now. |
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
+| `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
+| `handed` | list of {from, to, why, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
 | `closed_by` | {member, client, run} | Optional. |
@@ -145,9 +154,9 @@ It answers:
 | `comment` | text | Optional. |
 
 ```sh
+OPEN=$(plumbline decisions ask ticket:$TICKET "Which hinge?" '[{"label": "Brass"}, {"label": "Steel"}]' --only id)
 TWO=$(plumbline decisions ask ticket:$TICKET "May I order paint?" '[{"label": "Yes"}, {"label": "No"}]' --only id)
 ONE=$(plumbline decisions ask ticket:$TICKET "May I order paint?" '[{"label": "Yes"}, {"label": "No"}]' --only id)
-plumbline decisions ask ticket:$TWICE "Cancel this duplicate?" '[{"label": "Leave it"}, {"label": "Cancel it", "does": {"operation": "tickets.cancel", "inputs": [{"ticket": "'$TWICE'", "reason": "Twice"}]}}]'
 ```
 
 ## End a standing answer
@@ -209,15 +218,133 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `decision` | {id, question, options, recommended, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, instead_of, asked_again, would, settled, state, chosen, closed_by, closed_at, comment} |  |
+| `decision` | {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment} |  |
 | `can_answer` | yes or no | Whether you can answer it now. |
 | `asked_by` | {id, name, kind} |  |
 | `closed_by` | {id, name, kind} | Optional. |
+| `waits_for` | list of {id, name, kind} | Who has it now: whoever took it, or else those it was asked of, or who stands in for them. Empty if anyone who can write may answer, and once it is over. |
+| `decided_before` | list of {about, question, option, comment, by, place, at} | Optional. What people decided earlier about nearly the same question, where both you and whoever asks can read it. Only for one question that is still open. |
 | `settled_by` | {id, name, kind} | Optional. Whose standing answer settled it, if one did. |
 | `offer` | {operation, places, place_names, most, until, times} | Optional. You have answered this kind of question the same way several times. This would settle it from now on. Set it with `decisions.set_standing`, with these limits or your own. |
 
 ```sh
 plumbline decisions get $ASKED
+```
+
+## Give back
+
+Gives back a decision that you took, so that it waits for everyone who was asked again.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `decisions_give_back` |
+| Command line | `plumbline decisions give-back` |
+| API | `POST /api/v1/ORGANIZATION/decisions.give_back` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `question` | text |  |
+| `options` | list of {label, consequence, approves, does} |  |
+| `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
+| `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
+| `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
+| `told` | list of text | Optional. Whom it waits on although anyone who can write may answer. |
+| `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
+| `deadline` | number | Optional. |
+| `on_silence` | stop\|wait\|{take} |  |
+| `asked_by` | {member, client, run} |  |
+| `asked_at` | number |  |
+| `conversation` | text |  |
+| `message` | text |  |
+| `place` | text |  |
+| `about` | list of text | What the answer affects: a ticket, a pull request, a run. |
+| `run` | text | Optional. The run and step that wait for it. |
+| `step` | text | Optional. |
+| `workflow` | text | Optional. The workflow of the run that asked. |
+| `instead_of` | text | Optional. An earlier decision that this one replaces. |
+| `asked_again` | yes or no | Optional. A person asked again what was settled before, so only a person settles it now. |
+| `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
+| `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
+| `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
+| `handed` | list of {from, to, why, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
+| `state` | open\|answered\|withdrawn\|expired |  |
+| `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
+| `closed_by` | {member, client, run} | Optional. |
+| `closed_at` | number | Optional. |
+| `comment` | text | Optional. |
+
+```sh
+plumbline decisions give-back $OPEN
+```
+
+## Hand over
+
+Hands an open decision that waits for you to another person, who has to be able to write where it was asked. Whoever asked sees who has it now.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `decisions_hand_over` |
+| Command line | `plumbline decisions hand-over` |
+| API | `POST /api/v1/ORGANIZATION/decisions.hand_over` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `to` | text | The person who should answer instead of you. |
+| `why` | text | Optional. Why them, or what they should know. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `question` | text |  |
+| `options` | list of {label, consequence, approves, does} |  |
+| `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
+| `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
+| `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
+| `told` | list of text | Optional. Whom it waits on although anyone who can write may answer. |
+| `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
+| `deadline` | number | Optional. |
+| `on_silence` | stop\|wait\|{take} |  |
+| `asked_by` | {member, client, run} |  |
+| `asked_at` | number |  |
+| `conversation` | text |  |
+| `message` | text |  |
+| `place` | text |  |
+| `about` | list of text | What the answer affects: a ticket, a pull request, a run. |
+| `run` | text | Optional. The run and step that wait for it. |
+| `step` | text | Optional. |
+| `workflow` | text | Optional. The workflow of the run that asked. |
+| `instead_of` | text | Optional. An earlier decision that this one replaces. |
+| `asked_again` | yes or no | Optional. A person asked again what was settled before, so only a person settles it now. |
+| `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
+| `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
+| `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
+| `handed` | list of {from, to, why, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
+| `state` | open\|answered\|withdrawn\|expired |  |
+| `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
+| `closed_by` | {member, client, run} | Optional. |
+| `closed_at` | number | Optional. |
+| `comment` | text | Optional. |
+
+```sh
+plumbline decisions hand-over $OPEN $ZOE --why "Zoe chose the last ones"
 ```
 
 ## Decisions
@@ -239,6 +366,7 @@ It takes:
 | `mine` | yes or no | Optional. Only those that name you. |
 | `about` | text | Optional. Only those that affect this object, such as `ticket:k3f9`, open or not. |
 | `standing` | text | Optional. Only those that this standing answer settled. |
+| `by` | text | Optional. Only those that this agent, person or workflow asked, such as `member:k3f9` or `workflow:k3f9`, open or not. |
 | `closed` | yes or no | Optional. Those that are over, instead of those still open. |
 | `text` | text | Optional. Only those with all of these words in the question, an option or the comment. |
 | `after` | text | Optional. |
@@ -247,13 +375,53 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {decision, can_answer, asked_by, closed_by, settled_by, offer} |  |
+| `items` | list of {decision, can_answer, asked_by, closed_by, waits_for, decided_before, settled_by, offer} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
+plumbline decisions list --by member:$BOT
 plumbline decisions list --standing $STANDING
 plumbline decisions list --about ticket:$TICKET
-plumbline decisions list --mine
+```
+
+## How much it asks
+
+How many questions an agent or a workflow asked in the last 12 weeks, how long they waited, and how often the answer was the one it had recommended. Only questions that you can read are counted. To see them, use decisions.list.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `decisions_questions` |
+| Command line | `plumbline decisions questions` |
+| API | `POST /api/v1/ORGANIZATION/decisions.questions` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `by` | text | Who asked, such as `member:k3f9` or `workflow:k3f9`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `asked` | number |  |
+| `answered` | number | A person or an agent chose an option. |
+| `settled` | number | Settled by a standing answer, so nobody was asked. |
+| `expired` | number | Nobody answered in time. |
+| `withdrawn` | number | Taken back, or whoever asked had ended. |
+| `open` | number |  |
+| `waited` | number | Optional. How long half of the answered ones waited at most, in milliseconds. |
+| `longest` | number | Optional. How long the longest of the answered ones waited, in milliseconds. |
+| `recommended` | number | Answered ones that recommended an option. |
+| `followed` | number | Those of them where that option was chosen. |
+| `more` | yes or no | There were more, and only the newest are counted. |
+
+```sh
+plumbline decisions questions member:$BOT
 ```
 
 ## Set a standing answer
@@ -299,6 +467,62 @@ It answers:
 plumbline decisions set-standing tickets.cancel '["team:core"]' 5 $UNTIL "Duplicates can always be reopened"   # refused, so do it on its page
 ```
 
+## Let someone answer for you
+
+Hands all questions that wait for you, and those that come, to another person until a time you choose, such as while you are on leave. A question where they cannot write still waits for you, and you can always answer yourself.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `decisions_stand_in` |
+| Command line | `plumbline decisions stand-in` |
+| API | `POST /api/v1/ORGANIZATION/decisions.stand_in` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `to` | text | Optional. The person who answers for you. Left out, you answer yourself again. |
+| `until` | number | Optional. Until when, in milliseconds since 1970. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `yours` | {member, to, until} | Optional. Who answers for you. |
+| `others` | list of {member, to, until} | For whom you answer. |
+
+```sh
+plumbline decisions stand-in
+plumbline decisions stand-in --to $ZOE --until $UNTIL
+```
+
+## Who answers for whom
+
+Who answers your questions for a while, and for whom you do.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `decisions_stand_ins` |
+| Command line | `plumbline decisions stand-ins` |
+| API | `POST /api/v1/ORGANIZATION/decisions.stand_ins` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `yours` | {member, to, until} | Optional. Who answers for you. |
+| `others` | list of {member, to, until} | For whom you answer. |
+
+```sh
+plumbline decisions stand-ins
+```
+
 ## Standing answers
 
 The questions that people have settled in advance, where you can see them: which action, where, how much, until when, whose answer it is and how often it was used. To see the questions that one settled, use decisions.list.
@@ -316,6 +540,63 @@ Not settled yet: it can still change without notice.
 ```sh
 plumbline decisions standing
 STANDING=$(plumbline decisions standing --only 0.id)
+```
+
+## Take
+
+Says that you will answer an open decision, so that the others who were asked need not. They see that you have it, and it waits only for you.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `decisions_take` |
+| Command line | `plumbline decisions take` |
+| API | `POST /api/v1/ORGANIZATION/decisions.take` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `question` | text |  |
+| `options` | list of {label, consequence, approves, does} |  |
+| `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
+| `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
+| `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
+| `told` | list of text | Optional. Whom it waits on although anyone who can write may answer. |
+| `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
+| `deadline` | number | Optional. |
+| `on_silence` | stop\|wait\|{take} |  |
+| `asked_by` | {member, client, run} |  |
+| `asked_at` | number |  |
+| `conversation` | text |  |
+| `message` | text |  |
+| `place` | text |  |
+| `about` | list of text | What the answer affects: a ticket, a pull request, a run. |
+| `run` | text | Optional. The run and step that wait for it. |
+| `step` | text | Optional. |
+| `workflow` | text | Optional. The workflow of the run that asked. |
+| `instead_of` | text | Optional. An earlier decision that this one replaces. |
+| `asked_again` | yes or no | Optional. A person asked again what was settled before, so only a person settles it now. |
+| `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
+| `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
+| `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
+| `handed` | list of {from, to, why, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
+| `state` | open\|answered\|withdrawn\|expired |  |
+| `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
+| `closed_by` | {member, client, run} | Optional. |
+| `closed_at` | number | Optional. |
+| `comment` | text | Optional. |
+
+```sh
+plumbline decisions take $OPEN
 ```
 
 ## Withdraw
@@ -342,6 +623,7 @@ It answers:
 | `question` | text |  |
 | `options` | list of {label, consequence, approves, does} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
+| `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
 | `told` | list of text | Optional. Whom it waits on although anyone who can write may answer. |
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
@@ -355,10 +637,13 @@ It answers:
 | `about` | list of text | What the answer affects: a ticket, a pull request, a run. |
 | `run` | text | Optional. The run and step that wait for it. |
 | `step` | text | Optional. |
+| `workflow` | text | Optional. The workflow of the run that asked. |
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `asked_again` | yes or no | Optional. A person asked again what was settled before, so only a person settles it now. |
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
+| `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
+| `handed` | list of {from, to, why, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
 | `closed_by` | {member, client, run} | Optional. |

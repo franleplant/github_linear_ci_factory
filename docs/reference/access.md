@@ -427,7 +427,7 @@ It answers:
 ```sh
 plumbline access give team:payments "{\"member\": \"$ADA\"}" write
 plumbline access give team:payments "{\"member\": \"$ADA\"}" write --preview
-plumbline access give repo:$WEB "{\"member\": \"$ADA\"}" write
+plumbline access give customers '{"team":"core"}' write
 ```
 
 ## Groups of the identity provider
@@ -1275,7 +1275,7 @@ plumbline access team payments
 
 ## Teams
 
-The teams you can see.
+The teams you can see, and what you may do in each.
 
 Changes nothing.
 
@@ -1295,7 +1295,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {scope, name, visibility} |  |
+| `items` | list of {scope, name, visibility, access} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh

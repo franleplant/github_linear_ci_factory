@@ -1,5 +1,5 @@
-//! Standing answers: a person settles a kind of question in advance, within limits, and only that
-//! (NAV-14, LIFE-6).
+//! Fewer questions (NAV-14, LIFE-6): a person settles a kind of question in advance, within limits, and
+//! only that; and a question goes to whoever can answer it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -94,6 +94,81 @@ fn state(d: &Value) -> &str {
     d["state"].as_str().unwrap()
 }
 
+/// NAV-14: a question comes with where the agent looked, and with what a person answered before.
+#[test]
+fn a_question_comes_with_what_is_known_already() {
+    let o = Org::new();
+    let (ada, bot) = (o.me(&o.ada), o.in_run("a"));
+    let core = o.tickets("core", 1);
+    let ops = o.tickets("ops", 1);
+    let ask = |on: &str, question: &str, looked: &[&str]| {
+        let options = json!([{ "label": "Drop it" }, { "label": "Keep it" }]);
+        let q = json!({ "conversation": format!("ticket:{on}"), "question": question, "options": options, "looked_up": looked });
+        id(&o.ok(&bot, "decisions.ask", q))
+    };
+    let get = |d: &str| o.ok(&ada, "decisions.get", json!({ "decision": d }));
+    let first = ask(&core[0], "May I drop the old table?", &["The ticket does not say.", " "]);
+    assert_eq!(get(&first)["decision"]["looked_up"], json!(["The ticket does not say."]));
+    assert_eq!(get(&first)["decided_before"], Value::Null, "nobody answered it yet");
+    o.ok(&ada, "decisions.answer", json!({ "decision": first, "option": 1, "comment": "Reports use it." }));
+
+    let again = get(&ask(&ops[0], "May I drop the old table now?", &[]));
+    let before = &again["decided_before"];
+    assert_eq!(before.as_array().map(Vec::len), Some(1), "{again}");
+    assert_eq!((&before[0]["option"], &before[0]["comment"]), (&json!("Keep it"), &json!("Reports use it.")));
+    assert_eq!(before[0]["about"], json!(format!("decision:{first}")));
+    assert_eq!(get(&ask(&core[0], "Which color should the logo have?", &[]))["decided_before"], Value::Null);
+    // What the agent could not have read is not held against it.
+    let owner = o.me(&o.owner);
+    o.ok(&owner, "access.create_team", json!({ "handle": "secret", "name": "Secret" }));
+    o.ok(&owner, "access.change_team", json!({ "team": "secret", "visibility": "private" }));
+    o.give(&o.ada, "secret", "manage");
+    let hidden = o.tickets("secret", 1);
+    let options = json!([{ "label": "Two" }, { "label": "Three" }]);
+    let q = json!({ "conversation": format!("ticket:{}", hidden[0]), "question": "How many islands do we buy?", "options": options });
+    let d = id(&o.ok(&owner, "decisions.ask", q.clone()));
+    o.ok(&ada, "decisions.answer", json!({ "decision": d, "option": 1 }));
+    let later = ask(&ops[0], "How many islands do we buy?", &[]);
+    assert_eq!(get(&later)["decided_before"], Value::Null);
+    let theirs = id(&o.ok(&owner, "decisions.ask", q));
+    assert_eq!(get(&theirs)["decided_before"][0]["option"], "Three");
+}
+
+/// NAV-14: whoever answers for an agent sees how much it asks and what came of it.
+#[test]
+fn the_questions_of_an_agent_are_counted() {
+    let o = Org::new();
+    let (ada, bot) = (o.me(&o.ada), o.in_run("a"));
+    let core = o.tickets("core", 3);
+    let of = |who: &Actor| o.ok(who, "decisions.questions", json!({ "by": format!("member:{}", o.bot) }));
+    assert_eq!(of(&ada)["asked"], 0);
+    let answer = |more: Value, wait: u64, option: usize| {
+        let d = id(&o.ask(&bot, &core[..1], more));
+        o.now.set(o.now.get() + wait);
+        o.ok(&ada, "decisions.answer", json!({ "decision": d, "option": option }));
+    };
+    answer(json!({ "recommended": 1 }), 5 * 60_000, 1);
+    answer(json!({ "recommended": 1 }), 60_000, 0);
+    answer(json!({}), 9 * 60_000, 0);
+    let last = id(&o.ask(&bot, &core[..1], json!({})));
+    let q = of(&ada);
+    assert_eq!((&q["asked"], &q["answered"], &q["open"]), (&json!(4), &json!(3), &json!(1)), "{q}");
+    assert_eq!((&q["recommended"], &q["followed"]), (&json!(2), &json!(1)), "{q}");
+    let minutes = |f: &str| q[f].as_u64().unwrap() / 60_000;
+    assert_eq!((minutes("waited"), minutes("longest")), (5, 9), "{q}");
+    o.ok(&bot, "decisions.withdraw", json!({ "decision": last }));
+    assert_eq!((&of(&ada)["withdrawn"], &of(&ada)["open"]), (&json!(1), &json!(0)));
+    let listed = o.ok(&ada, "decisions.list", json!({ "by": format!("member:{}", o.bot) }));
+    assert_eq!(listed["items"].as_array().unwrap().len(), 4);
+    // Somebody who may not read them does not learn how many there are.
+    let new = json!({ "name": "Guest", "kind": "person", "role": "guest" });
+    let guest = id(&o.ok(&o.me(&o.owner), "access.add_member", new));
+    assert_eq!(of(&o.me(&guest))["asked"], 0);
+    // And after 12 weeks they no longer count.
+    o.now.set(o.now.get() + 85 * DAY);
+    assert_eq!(of(&ada)["asked"], 0);
+}
+
 /// NAV-14: it settles only what it covers, compared with what would really be done.
 #[test]
 fn a_standing_answer_settles_what_it_covers_and_nothing_else() {
@@ -111,7 +186,7 @@ fn a_standing_answer_settles_what_it_covers_and_nothing_else() {
     let does = json!({ "ticket": core[0], "reason": "Twice." });
     o.ok(&bot, "tickets.cancel", does);
     assert!(closed().is_u64());
-    o.ok(&ada, "tickets.reopen", json!({ "ticket": core[0], "reason": "It was needed." }));
+    o.ok(&ada, "tickets.reopen", json!({ "ticket": core[0] }));
 
     let s = o.set(&ada, json!({})).unwrap();
     let n = |run: &str| o.in_run(run);
@@ -364,4 +439,112 @@ fn after_like_answers_one_is_offered() {
     );
     o.set(&ada, json!({ "most": offer["most"], "until": offer["until"] })).unwrap();
     assert_eq!(state(&o.ask(&o.in_run("x"), &core[..3], json!({}))), "answered");
+}
+
+impl Org {
+    /// Asks something plain, of those named or of the team.
+    fn question(&self, ask: &[&str]) -> String {
+        self.question_in("core", ask)
+    }
+    fn question_in(&self, team: &str, ask: &[&str]) -> String {
+        let t = &self.tickets(team, 1)[0];
+        let q = json!({ "conversation": format!("ticket:{t}"), "question": format!("Shall we do {t}?"), "options": [{ "label": "Yes" }, { "label": "No" }], "ask": ask });
+        id(&self.ok(&self.in_run("q"), "decisions.ask", q))
+    }
+    /// The questions that Now has for someone.
+    fn now_for(&self, who: &str) -> Vec<String> {
+        let all = self.ok(&self.me(who), "home.show", json!({}));
+        let needs = all["needs"].as_array().unwrap().iter().map(|n| n["about"].as_str().unwrap().to_owned());
+        needs.filter_map(|a| a.strip_prefix("decision:").map(Into::into)).collect()
+    }
+    fn waits_for(&self, d: &str) -> Vec<String> {
+        let d = self.ok(&self.in_run("q"), "decisions.get", json!({ "decision": d }));
+        d["waits_for"].as_array().unwrap().iter().map(|w| w["name"].as_str().unwrap().to_owned()).collect()
+    }
+    fn person(&self, name: &str, level: &str) -> String {
+        let p = id(&self.ok(&self.me(&self.owner), "access.add_member", json!({ "name": name, "kind": "person" })));
+        self.give(&p, "core", level);
+        p
+    }
+}
+
+/// NAV-14: one question goes from one person to another, who can then answer it, and to nobody else.
+#[test]
+fn a_question_is_handed_to_someone_who_may_answer_it() {
+    let o = Org::new();
+    let (ben, eve) = (o.person("Ben", "write"), o.person("Eve", "read"));
+    let d = o.question(&[&o.ada]);
+    assert_eq!((o.now_for(&o.ada), o.now_for(&ben)), (vec![d.clone()], vec![]));
+    let hand = |from: &str, to: &str| {
+        o.tried(&o.me(from), "decisions.hand_over", json!({ "decision": d, "to": to, "why": "Ben knows the oven." }))
+    };
+    assert!(hand(&o.ada, &eve).unwrap_err().contains("cannot write"), "she could not have answered it");
+    assert!(hand(&o.ada, &o.bot).unwrap_err().contains("Only a person"));
+    assert!(hand(&ben, &o.owner).unwrap_err().contains("Only someone who may answer"), "it is not his to give");
+    hand(&o.ada, &ben).unwrap();
+    assert_eq!((o.now_for(&o.ada), o.now_for(&ben), o.waits_for(&d)), (vec![], vec![d.clone()], vec!["Ben".into()]));
+    let answer = json!({ "decision": d, "option": 0 });
+    assert!(o.tried(&o.me(&o.ada), "decisions.answer", answer.clone()).is_err(), "it is no longer hers");
+    o.ok(&o.me(&ben), "decisions.answer", answer);
+}
+
+/// NAV-14: all of someone's questions go to another person for a while, and come back after it.
+#[test]
+fn someone_answers_for_another_for_a_while() {
+    let o = Org::new();
+    let ben = o.person("Ben", "write");
+    let before = o.question(&[&o.ada]);
+    o.ok(&o.me(&o.ada), "decisions.stand_in", json!({ "to": ben, "until": o.now.get() + DAY }));
+    let after = o.question(&[&o.ada]);
+    // One where Ben cannot write stays with Ada.
+    let elsewhere = o.question_in("ops", &[&o.ada]);
+    assert_eq!(o.now_for(&ben), [before.clone(), after.clone()]);
+    assert_eq!(o.now_for(&o.ada), [elsewhere]);
+    assert_eq!(o.waits_for(&after), ["Ben"]);
+    let e = o.tried(&o.me(&ben), "decisions.stand_in", json!({ "to": o.ada, "until": o.now.get() + DAY }));
+    assert!(e.unwrap_err().contains("someone else answer"), "or nobody would be left");
+    o.ok(&o.me(&ben), "decisions.answer", json!({ "decision": after, "option": 1 }));
+
+    o.now.set(o.now.get() + 2 * DAY);
+    assert_eq!((o.now_for(&ben), o.waits_for(&before)), (vec![], vec!["Ada".into()]));
+    let late = o.tried(&o.me(&ben), "decisions.answer", json!({ "decision": before, "option": 1 }));
+    assert!(late.is_err(), "his time is over");
+}
+
+/// NAV-14: a team's question is taken by one person, and moves on to each other one if nobody does.
+#[test]
+fn a_question_to_a_team_is_taken_by_one_person_or_moves_on() {
+    let o = Org::new();
+    let ben = o.person("Ben", "write");
+    o.person("Eve", "read");
+    let ring = |hours: u64| {
+        o.now.set(o.now.get() + hours * 3_600_000);
+        while o.engine.ring("r", "decisions.move_on", o.now.get()).unwrap() {}
+    };
+    let (taken, left) = (o.question(&[]), o.question(&[]));
+    o.ok(&o.me(&ben), "decisions.take", json!({ "decision": taken }));
+    let twice = o.tried(&o.me(&o.ada), "decisions.take", json!({ "decision": taken }));
+    assert!(twice.unwrap_err().contains("Ben took this"));
+    ring(3);
+    assert_eq!((o.waits_for(&taken), o.waits_for(&left)), (vec!["Ben".into()], vec![]));
+    // It goes round everyone who can answer, and never to Eve, who cannot, or to the agent.
+    let mut had = Vec::new();
+    for _ in 0..5 {
+        ring(4);
+        had.extend(o.waits_for(&left));
+    }
+    had.dedup();
+    let mut names = had.clone();
+    names.sort();
+    names.dedup();
+    assert_eq!((had.len(), names.len()), (3, 3), "{had:?}");
+    assert!(names.contains(&"Ada".into()) && names.contains(&"Ben".into()), "{names:?}");
+    assert_eq!(o.waits_for(&taken), ["Ben"]);
+    // Anyone who may can still answer, and what was given back moves on again.
+    o.ok(&o.me(&ben), "decisions.give_back", json!({ "decision": taken }));
+    ring(4);
+    assert_eq!(o.waits_for(&taken).len(), 1);
+    o.ok(&o.me(&o.ada), "decisions.answer", json!({ "decision": taken, "option": 0 }));
+    ring(4);
+    assert_eq!(o.waits_for(&taken).len(), 0);
 }

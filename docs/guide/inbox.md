@@ -55,6 +55,18 @@ plumbline inbox following
 plumbline inbox follow ticket:$TICKET automatic
 ```
 
+## Save something for later
+
+Keep any object or message for later, with a note that only you see. Plumbline can remind you of it at a time, when anyone does anything to it, or when it is over, such as merged or done. The reminder arrives in your inbox. Saving it again replaces the note and the reminder.
+
+```sh
+plumbline inbox save ticket:$TICKET --note "Ask the shop first" --remind-when over
+plumbline inbox saved
+plumbline inbox unsave ticket:$TICKET
+```
+
+Something that is gone, or that you can no longer read, stays in the list with your note and without its name.
+
 ## Choose how it reaches you
 
 For each kind of thing, and for whether a person, an agent or Plumbline caused it, choose between the app, the browser, email, and one summary a day or a week.
@@ -80,11 +92,11 @@ The company behind the browser passes alerts on. It learns the address of your P
 plumbline inbox devices
 ```
 
-A browser gives the address and the keys that `add_device` takes. These are made up.
+A browser gives the address and the keys that `inbox add-device` takes. These are made up.
 
 ```sh
-DEVICE=$(plumbline inbox add_device --name Phone --address https://push.example/send/k3f9 --key BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4 --secret BTBZMqHH6r4Tts7J_aSIgg --only items.0.id)
-plumbline inbox remove_device $DEVICE
+DEVICE=$(plumbline inbox add-device --name Phone --address https://push.example/send/k3f9 --key BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4 --secret BTBZMqHH6r4Tts7J_aSIgg --only items.0.id)
+plumbline inbox remove-device $DEVICE
 ```
 
 A program that shows notifications at once asks for what arrived since it last asked.

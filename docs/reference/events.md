@@ -579,6 +579,76 @@ An agent used a tool of a connected service.
 | `member` | text |  |
 
 
+## customer.asked
+
+Something that a customer asks for was recorded or edited.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+| `request` | text |  |
+
+
+## customer.news_drafted
+
+What a customer asked for is done, and a message to them waits to be sent.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+| `news` | text |  |
+| `contact` | text |  |
+
+
+## customer.news_ended
+
+A message to a customer was sent, or will not be.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+| `news` | text |  |
+| `state` | sent\|draft\|dropped |  |
+
+
+## customer.removed
+
+A customer was removed, with everything they asked for.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+
+
+## customer.request_removed
+
+A request of a customer was removed.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+| `request` | text |  |
+
+
+## customer.saved
+
+A customer was added or edited.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+
+
+## customer.sender_changed
+
+A person said whether a workflow may send messages to customers.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `allowed` | yes or no |  |
+
+
 ## cycle.ended
 
 A cycle of a team ended, and its unfinished tickets went on to the next.
@@ -645,6 +715,37 @@ Nobody answered a decision in time, and what was announced for that case applies
 | `stop` | yes or no |  |
 | `run` | text | Optional. |
 | `step` | text | Optional. |
+
+
+## decision.handed
+
+A decision was handed to someone else to answer, or moved on to them because nobody took it.
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `from` | text | Optional. |
+| `to` | text |  |
+
+
+## decision.stand_in
+
+Someone chose who answers what they are asked for a while, or ended that.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `to` | text | Optional. |
+
+
+## decision.taken
+
+Someone said that they will answer a decision, or gave it back.
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `by` | text | Optional. |
 
 
 ## decision.withdrawn
@@ -995,6 +1096,15 @@ A browser that alerts someone was added or taken off.
 ## inbox.follow_changed
 
 Someone chose what they follow.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
+## inbox.saved_changed
+
+Someone saved something for later, or took it off again.
 
 | Field | Value | |
 |---|---|---|
@@ -1906,6 +2016,47 @@ A pull request has new commits.
 | `repo` | text |  |
 | `version` | number |  |
 | `head` | text |  |
+
+
+## question.answered
+
+A reply was marked as the answer to a question, or no longer is.
+
+| Field | Value | |
+|---|---|---|
+| `question` | text |  |
+| `repo` | text |  |
+| `message` | text | Optional. |
+
+
+## question.asked
+
+Someone asked a question about a repository, or started a discussion.
+
+| Field | Value | |
+|---|---|---|
+| `question` | text |  |
+| `repo` | text |  |
+
+
+## question.changed
+
+A question was renamed, closed, opened again, or became a ticket.
+
+| Field | Value | |
+|---|---|---|
+| `question` | text |  |
+| `repo` | text |  |
+
+
+## question.place_changed
+
+A repository began or stopped taking questions.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `open` | yes or no |  |
 
 
 ## queue.added

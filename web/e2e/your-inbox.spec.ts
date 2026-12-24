@@ -68,11 +68,11 @@ test("what needs someone reaches them once, says why, and leaves when it is deal
 
   await say(page, "Several things about one ticket are one item.");
   await agent.use("tickets_cancel", { ticket: lamp, reason: "It was the bulb." });
-  await agent.use("tickets_reopen", { ticket: lamp, reason: "It flickers again." });
+  await agent.use("tickets_reopen", { ticket: lamp });
   await look(page);
   await boss.use("inbox_choose", { routes: [{ kind: "news", source: "agent", routes: { app: true, browser: false, email: false, summary: false } }] });
   await agent.use("tickets_cancel", { ticket: lamp, reason: "Sold the lamp." });
-  await agent.use("tickets_reopen", { ticket: lamp, reason: "It came back." });
+  await agent.use("tickets_reopen", { ticket: lamp });
   await agent.use("tickets_update", { ticket: lamp, assignee: null });
   await agent.use("tickets_update", { ticket: lamp, assignee: me });
   await expect(row("The lamp over")).toContainText("This ticket was opened again.");

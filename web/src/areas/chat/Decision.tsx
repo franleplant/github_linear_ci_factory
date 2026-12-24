@@ -4,8 +4,9 @@ import { Link } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Decision, DecisionOut, MessageShown, Need, Silence } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
+import { Holding } from "./Holding";
 import { OfferStanding, SettledBy, WouldDo } from "./Standing";
-import { EVERYONE, Act, By, CheckField, Dialog, Form, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, useNames } from "../../ui";
+import { EVERYONE, Act, By, CheckField, Dialog, Form, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time } from "../../ui";
 
 function silence(s: Silence, options: Decision["options"]): string {
   if (s === "wait") return t("If nobody answers in time, it stays open.");
@@ -39,7 +40,6 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
   const [comment, setComment] = useState("");
   const [again, setAgain] = useState(false);
   const me = useRead("access.me", {}).data?.id;
-  const name = useNames();
   const open = d.state === "open";
   return (
     <div role="group" className="decision" data-decision={d.id} data-state={d.state} aria-label={t("Decision")}>
@@ -49,6 +49,7 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
         {d.needs_person && <Tag>{t("A person decides")}</Tag>}
       </header>
       {p.alone ? <Said text={d.question} /> : <div className="question"><Said text={d.question} /></div>}
+      {open && <Known out={p.out} />}
       <ol className="choices-of">
         {d.options.map((o, i) => (
           <li key={i} data-chosen={d.chosen === i}>
@@ -71,11 +72,8 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
         <input type="text" className="why" aria-label={t("Why, if it helps")} placeholder={t("Why, if it helps")} dir="auto" value={comment} onChange={(e) => setComment(e.target.value)} />
       )}
       <RefusalText error={answer.error} />
-      {open && (
-        <p className="muted small">
-          {d.ask.length > 0 && t("For {names}.", { names: d.ask.map(name).join(", ") })} {d.deadline && silence(d.on_silence, d.options)}
-        </p>
-      )}
+      {open && d.deadline && <p className="muted small">{silence(d.on_silence, d.options)}</p>}
+      {open && <Holding out={p.out} />}
       {!open && (
         <p className="muted small">
           {p.out.settled_by ? <SettledBy out={p.out} /> : closed_by && d.closed_at ? rich("{who}, {time}", { who: <bdi key="w">{closed_by.name}</bdi>, time: <Time key="t" at={d.closed_at} /> }) : d.closed_at && <Time at={d.closed_at} />}
@@ -109,6 +107,36 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
         <AskDecision conversation={d.conversation} instead={d} onClose={() => setAgain(false)} />
       </Dialog>
       {open && asked_by.id === me && <Act op="decisions.withdraw" input={{ decision: d.id }} />}
+    </div>
+  );
+}
+/** What is known already: where whoever asks looked, and what a person answered to nearly the same question. */
+function Known(p: { out: DecisionOut }) {
+  const { decision: d, decided_before: before = [], asked_by } = p.out;
+  const looked = d.looked_up ?? [];
+  const silent = looked.length === 0 && asked_by.kind === "agent";
+  if (!silent && looked.length + before.length === 0) return null;
+  return (
+    <div className="decision-known small">
+      {before.map((b) => (
+        <p key={b.about}>
+          {rich("{who} answered this before, {time}: {option}", { who: <bdi key="w">{b.by.name}</bdi>, time: <Time key="t" at={b.at} />, option: <strong key="o" dir="auto">{b.option}</strong> })}
+          {b.comment && <bdi className="comment">{b.comment}</bdi>} <Link to={`/at/${b.about}`}>{t("That question")}</Link>
+        </p>
+      ))}
+      {looked.length > 0 && (
+        <details open={looked.length < 3}>
+          <summary>{t("Where it looked first")}</summary>
+          <ul>
+            {looked.map((l) => (
+              <li key={l}>
+                <Said text={l} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {silent && <p className="muted">{t("It did not say where it looked for the answer first.")}</p>}
     </div>
   );
 }

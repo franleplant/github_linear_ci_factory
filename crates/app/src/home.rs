@@ -6,8 +6,11 @@ use ::chat::decisions::may_answer;
 use ::chat::model::{Decision, Outcome, Why};
 use ::chat::text::excerpt;
 use ::fleet::steer::SteerKind;
-use ::inbox::home::{Action, AgentNow, AgentWork, AllFinished, Desk, Finished, Need, NeedKind, SameQuestion};
+use ::inbox::home::{
+    Action, AgentNow, AgentWork, AllFinished, Desk, Finished, GivenBefore, Need, NeedKind, SameQuestion,
+};
 use ::pulls::model::Review;
+use ::pulls::ready::{Asking, Waits, standing};
 use ::pulls::{Pull, State};
 use kernel::*;
 use serde_json::{Value, json};
@@ -28,13 +31,24 @@ const MERGED: usize = 1000;
 pub fn desk() -> Desk {
     Desk {
         needs,
-        kinds: &["ticket", "pull", "decision", "deployment", "flag", "rule", "rule_proposal", "direction", "steering"],
+        kinds: &[
+            "ticket",
+            "pull",
+            "decision",
+            "deployment",
+            "flag",
+            "rule",
+            "rule_proposal",
+            "direction",
+            "steering",
+            "customer",
+        ],
         doing,
         finished,
     }
 }
 fn action(op: &str, input: Value) -> Action {
-    Action { label: None, op: op.into(), input, then: None, recommended: false }
+    Action { label: None, op: op.into(), input, then: None, recommended: false, before: None }
 }
 
 fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
@@ -42,11 +56,14 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     let mut all = reviews(v, &me, teams)?;
     all.extend(decisions(v, &me)?);
     all.extend(conversations(v)?);
+    let known: BTreeSet<String> = all.iter().map(|n| n.about.clone()).collect();
+    all.extend(nobody_asked(v, &me, teams)?.into_iter().filter(|n| !known.contains(&n.about)));
     all.extend(flags(v)?);
     all.extend(rules(v, &me)?);
     all.extend(steering(v)?);
     all.extend(deployments(v, &me)?);
     all.extend(directions(v, &me)?);
+    all.extend(customers(v, &me)?);
     all.extend(failures(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
@@ -62,6 +79,44 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     Ok(all)
 }
 
+/// Longer letters are read, and sent, on the customer's page.
+const WHOLE_LETTER: usize = 1000;
+/// Messages to customers they are in touch with, that what was asked for is there (PLAN-17).
+fn customers(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let mut all: Vec<Need> = Vec::new();
+    for (c, n) in tickets::customers::drafts_for(v, me)? {
+        // One is enough: the others are on the customer's page.
+        if all.iter().any(|a| a.about == c.subject()) {
+            continue;
+        }
+        let mut actions = Vec::new();
+        if c.email.is_some() && n.text.len() <= WHOLE_LETTER {
+            let send = action("customers.tell", json!({ "news": n.id, "how": "email" }));
+            actions.push(Action { label: Some("Send as it is".into()), ..send });
+        }
+        let told = action("customers.tell", json!({ "news": n.id, "how": "yourself" }));
+        actions.push(Action { label: Some("I told them".into()), ..told });
+        all.push(Need {
+            about: c.subject(),
+            title: Some(c.name),
+            place: tickets::customers::place(),
+            kind: NeedKind::Request,
+            what: "What this customer asked for is done, and a message to them waits.".into(),
+            // The whole letter: nobody should send what they have not read.
+            said: Some(if n.text.len() <= WHOLE_LETTER { n.text } else { excerpt(&n.text, WHOLE_LETTER) }),
+            work: 0,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since: n.at,
+            actions,
+            same: vec![],
+            part_of: vec![],
+        });
+    }
+    Ok(all)
+}
+
 /// How much of a question or a message is shown.
 const BEGINNING: usize = 200;
 
@@ -69,7 +124,7 @@ const BEGINNING: usize = 200;
 /// once, and one answer settles it for all of them (NAV-14).
 fn decisions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
     let mut open = Vec::new();
-    for d in v.by::<Decision>("asked", &(me,), None, MOST)?.items {
+    for d in ::chat::holding::waiting(v, me, MOST)? {
         let d = d.at(v.now());
         if d.state == Outcome::Open && may_answer(v, &d)? {
             open.push(d);
@@ -84,6 +139,14 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
     // What all of them would take comes first.
     let recommended = first.recommended.filter(|r| same.iter().all(|d| d.recommended == Some(*r)));
     options.sort_by_key(|i| Some(*i) != recommended);
+    // The same in another team is another question, but the answer is likely the same.
+    let mine = match ::chat::asking::before(v, first)?.into_iter().find(|b| b.by.id == me) {
+        Some(b) => {
+            let place = v.get::<Place>(&b.place.0)?.map(|p| p.name);
+            Some((b.option, GivenBefore { about: b.about, place, at: b.at }))
+        }
+        None => None,
+    };
     let ids: Vec<&String> = same.iter().map(|d| &d.id).collect();
     let actions = options.iter().map(|&i| {
         let o = &first.options[i];
@@ -98,12 +161,19 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
             input,
             then: Some(o.consequence.clone()).filter(|c| alike && !c.trim().is_empty()),
             recommended: recommended == Some(i),
+            before: mine.as_ref().filter(|(label, _)| *label == o.label && !o.approves).map(|(_, b)| b.clone()),
         }
     });
     let what = match (one, first.ask.len()) {
         (false, _) => {
             "Several ask the same, with the same options, in the same place and about the same kind of thing. One answer settles it for all of them."
         }
+        (true, _) if first.taken.is_some() => "You took this, so it waits only for you.",
+        (true, _) if first.handed.last().is_some_and(|h| h.to == me && h.from.is_none()) => {
+            "Nobody took this in time, so it is your turn to decide it."
+        }
+        (true, _) if first.handed.last().is_some_and(|h| h.to == me) => "This was handed to you to decide.",
+        (true, n) if n > 0 && !first.ask.iter().any(|m| m == me) => "You answer this for someone who is away or busy.",
         (true, 1) => "Only you were asked to decide this.",
         _ => "You and others were asked to decide this. The first answer counts.",
     };
@@ -494,6 +564,44 @@ fn reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
                 same: vec![],
                 title: Some(p.title),
             });
+        }
+    }
+    Ok(all)
+}
+
+/// What their agents made that waits for a person whom nobody asked, such as a change that makes a
+/// check weaker. Whoever answers for the agent is the one to look, or to find someone.
+fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
+    let mut all = Vec::new();
+    for (kind, id) in [("member", me)].into_iter().chain(teams.iter().map(|t| ("team", t.as_str()))) {
+        for agent in v.by::<Member>("sponsor", &(kind, id), None, usize::MAX)?.items {
+            for p in v.by::<Pull>("author", &(&agent.id, false), None, MOST)?.items {
+                let is_asked = !p.reviewers.is_empty() || !p.owners_asked.is_empty();
+                if p.state != State::Open || p.needs_work || is_asked || v.level(&p.scope())? < Level::Write {
+                    continue;
+                }
+                let missing = standing(v, &p, &Asking::default())?.items;
+                if !missing.iter().any(|i| matches!(i.waits, Waits::Writer | Waits::Reviewers)) {
+                    continue;
+                }
+                all.push(Need {
+                    about: p.subject(),
+                    place: p.scope(),
+                    kind: NeedKind::Review,
+                    what: "A person has to look at this before it can merge, and nobody was asked.".into(),
+                    part_of: part_of(v, &p.closes)?,
+                    said: None,
+                    work: open(v, p.closes)?.len() as u64,
+                    holds_up: vec![p.author.member],
+                    urgent: false,
+                    due: None,
+                    since: p.updated_at,
+                    // Nobody should accept what they have not looked at.
+                    actions: vec![],
+                    same: vec![],
+                    title: Some(p.title),
+                });
+            }
         }
     }
     Ok(all)

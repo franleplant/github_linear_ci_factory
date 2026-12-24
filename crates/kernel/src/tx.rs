@@ -5,6 +5,7 @@ use crate::access::{
     Within,
 };
 use crate::event::{Event, EventType};
+use crate::fields;
 use crate::key::{KeyPart, encode};
 use crate::log::{LogRecord, sha256_hex};
 use crate::op::{Fault, Refusal, RefusalCode, Registry, Run};
@@ -869,7 +870,7 @@ impl<'a> Tx<'a> {
             done = done.and(Err(Fault::needs_person()));
         }
         for i in inputs {
-            done = done.and_then(|()| run(self, i.clone()).map(|_| ()));
+            done = done.and_then(|()| fields::check(op, i)).and_then(|()| run(self, i.clone()).map(|_| ()));
         }
         let events = self.events.split_off(had);
         let accepts = std::mem::replace(&mut self.accepted, accepted);

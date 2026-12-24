@@ -267,6 +267,11 @@ pub struct May {
     /// that no key for them has to be kept as a secret.
     #[serde(default, skip_serializing_if = "is_default")]
     pub prove: Vec<String>,
+    /// Kinds or groups of machines on which its commands run directly, such as `macos-arm64`, because
+    /// those have no containers. Nothing shuts a command in there: it can reach whatever that machine
+    /// can, and leave things behind. Not needed for machines that run steps in containers.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub directly: Vec<String>,
     /// Targets that it can deploy to, such as `production`.
     #[serde(default, skip_serializing_if = "is_default")]
     pub deploy: Vec<String>,
@@ -1052,6 +1057,9 @@ pub fn problems(d: &Definition, known: &Known) -> Vec<Problem> {
         |s: &&String| s.is_empty() || s.len() > 600 || s.contains(|c: char| c.is_whitespace() || "*{}".contains(c));
     if let Some(s) = d.may.prove.iter().find(exact) {
         c.say("may.prove", format!("{s} is not the exact name of a service, such as sts.amazonaws.com. The service says which name it expects, often as its audience."));
+    }
+    for k in d.may.directly.iter().filter(|k| !is_name(k)) {
+        c.say("may.directly", format!("{k} is not a kind or a group of machines, such as macos-arm64."));
     }
     for a in d.may.reach.iter().filter(|a| !is_address(a)) {
         c.say("may.reach", format!("{a} is not an address such as registry.npmjs.org or *.npmjs.org."));

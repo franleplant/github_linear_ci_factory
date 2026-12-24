@@ -46,6 +46,14 @@ pub(crate) fn may_use_secrets(
         );
         return allow(tx, Action::AllowSecret, place, &why);
     }
+    let ran = |k: &String| before.is_some_and(|b| b.may.directly.contains(k));
+    if let Some(k) = after.may.directly.iter().find(|k| !ran(k)) {
+        let why = format!(
+            "With this, commands of the workflow run directly on {k} machines, where nothing shuts them in, so a person who manages {} has to allow it. Ask one to save it and turn it on, signed in themselves.",
+            place.0
+        );
+        return allow(tx, Action::AllowSecret, place, &why);
+    }
     let same = |id: &str| before.and_then(|b| b.step(id));
     match after.steps.iter().find(|s| has_secret(s) && same(&s.id) != Some(s)) {
         None => Ok(()),

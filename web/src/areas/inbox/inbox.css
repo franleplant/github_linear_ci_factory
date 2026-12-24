@@ -22,7 +22,7 @@
 .inbox-times .option:is(:hover, :focus-visible) { background: var(--chosen); }
 .inbox-time { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3); padding: var(--s4) var(--s5) var(--s5); border-block-start: 1px solid var(--line); }
 
-.inbox-settings { display: grid; gap: var(--s5); max-inline-size: 760px; }
+.inbox-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); max-inline-size: 760px; }
 .inbox-ways { inline-size: 100%; overflow-x: auto; }
 .inbox-ways table { inline-size: 100%; border-collapse: collapse; }
 .inbox-ways th { font-weight: 500; text-align: start; }
@@ -34,6 +34,7 @@
 .inbox-ways td { text-align: center; }
 .inbox-ways label { display: grid; place-items: center; min-block-size: var(--row); cursor: pointer; }
 .inbox-ways input { inline-size: 18px; block-size: 18px; accent-color: var(--chalk); }
+.inbox-settings > section { grid-template-columns: minmax(0, 1fr); }
 .inbox-daily { max-inline-size: 480px; }
 .inbox-devices { list-style: none; margin: 0; margin-block-end: var(--s3); padding: 0; }
 .inbox-devices li { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-block-size: 44px; border-block-end: 1px solid var(--line); }

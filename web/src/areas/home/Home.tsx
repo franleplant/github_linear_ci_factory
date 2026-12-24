@@ -81,7 +81,7 @@ function NeedRow(p: { need: Need; here: boolean; twin: boolean; onAgain: () => v
 /** The options of a decision, each with what happens then. An answer is final, so one is chosen first and then given. */
 function Options(p: { need: Need }) {
   const { actions } = p.need;
-  const [at, setAt] = useState(() => Math.max(0, actions.findIndex((a) => a.recommended)));
+  const [at, setAt] = useState(() => Math.max(0, actions.findIndex((a) => a.before), actions.some((a) => a.before) ? 0 : actions.findIndex((a) => a.recommended)));
   const [apart, setApart] = useState<string[]>([]);
   const same = p.need.same ?? [];
   const box = useRef<HTMLDivElement>(null);
@@ -167,6 +167,14 @@ function Option(p: { action: NeedAction; n: number; chosen: boolean; onChoose: (
       <p id={id} className="muted">
         {action.recommended && <>{t("Recommended")}. </>}
         <bdi>{action.then}</bdi>
+        {action.before && (
+          <>
+            {" "}
+            {action.before.place
+              ? rich("You answered this for {place}, {time}.", { place: <bdi key="p">{action.before.place}</bdi>, time: <Time key="t" at={action.before.at} /> })
+              : rich("You answered this before, {time}.", { time: <Time key="t" at={action.before.at} /> })}
+          </>
+        )}
       </p>
     </li>
   );
@@ -457,7 +465,7 @@ function Shown(p: { home: Screen }) {
   const groups = useGroups(home.needs);
   const { need, asked } = useOpen(groups.flatMap((g) => g.needs));
   return (
-    <div className="home" data-open={asked}>
+    <div className="home" data-open={asked} data-calm={!need}>
       <div className="home-list">
         <Needs groups={groups} more={home.more} open={need} />
         {home.landed.length > 0 && <Landed home={home} />}
@@ -466,11 +474,20 @@ function Shown(p: { home: Screen }) {
       {need ? (
         <NeedOpen key={keyOf(need)} need={need} />
       ) : (
-        <div className="home-open home-nothing">
+        <div className="home-nothing">
           <Notice title={t("Nobody waits for you")}>
-            <p>
-              {t("Decisions, reviews and tickets that need you appear here, whoever is held up first.")} <Link to="/tickets">{t("Find something to work on")}</Link>
-            </p>
+            <p>{t("Decisions, reviews and tickets that need you appear here, whoever is held up first.")}</p>
+            <div className="actions">
+              <Link className="button" to="/plans">
+                {t("See the goals")}
+              </Link>
+              <Link className="button" to="/agents">
+                {t("See what agents do")}
+              </Link>
+              <Link className="button" to="/tickets">
+                {t("Find a ticket")}
+              </Link>
+            </div>
           </Notice>
         </div>
       )}

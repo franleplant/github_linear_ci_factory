@@ -270,7 +270,7 @@ impl Command for Create {
                 "Without write access to this team you can say what the ticket is, and the team decides the rest. Leave out links, assignee and temporary_hours.",
             ));
         }
-        create(tx, i, inside)
+        if inside { create_whole(tx, i) } else { create(tx, i, false) }
     }
 }
 pub fn create(tx: &mut Tx, i: CreateIn, inside: bool) -> Result<Ticket, Fault> {
@@ -344,6 +344,7 @@ fn draft(
         put_off: None,
         waiting: false,
         later: 0,
+        wanted: 0,
         reopened: 0,
         reason: None,
         completed_anyway: false,
@@ -353,14 +354,42 @@ fn draft(
         home: String::new(),
         changed: BTreeMap::new(),
     };
+    if inside && i.temporary_hours.is_none() {
+        // What the team wants to know of this type of ticket is in the text, to be filled in.
+        let kind = i.set.kind.as_ref().unwrap_or(&t.kind);
+        if let Some(of) = flow.types.iter().find(|k| k.id == *kind) {
+            if i.set.description.as_deref().unwrap_or_default().trim().is_empty() && !of.description.is_empty() {
+                i.set.description = Some(of.description.clone());
+            }
+            if i.set.criteria.is_none() && !of.criteria.is_empty() {
+                i.set.criteria = Some(of.criteria.clone());
+            }
+        }
+    }
     apply(tx, &mut t, None, std::mem::take(&mut i.set))?;
+    if inside && i.temporary_hours.is_none() && !flow.lacks(&t).is_empty() {
+        // Whoever creates it refuses this, if someone is there to fill it in. If not, it waits in
+        // triage until someone does.
+        (t.category, t.status) = (Category::Triage, flow.first(Category::Triage));
+    }
     t.origin = tx.origin(&place, &t.content(), None)?;
     t.changed.clear();
     Ok((t, working_on))
 }
 /// Refuses what creating the ticket would refuse, and writes nothing.
 pub fn check_new(tx: &mut Tx, mut i: CreateIn) -> Result<(), Fault> {
-    draft(tx, &mut i, true, None).map(|_| ())
+    let (t, _) = draft(tx, &mut i, true, None)?;
+    is_whole(tx, &t)
+}
+fn is_whole(tx: &Tx, t: &Ticket) -> Result<(), Fault> {
+    let flow = Flow::of(tx, &t.team)?;
+    flow.refuse_without(t, &flow.lacks(t))
+}
+/// Creates a ticket for someone who can fill in what its type requires, and refuses it without (TKT-18).
+pub fn create_whole(tx: &mut Tx, i: CreateIn) -> Result<Ticket, Fault> {
+    let t = create(tx, i, true)?;
+    is_whole(tx, &t)?;
+    Ok(t)
 }
 /// The same, for a ticket that was given its identifier without a connection.
 pub fn create_as(tx: &mut Tx, mut i: CreateIn, inside: bool, known_as: Option<String>) -> Result<Ticket, Fault> {
@@ -699,6 +728,12 @@ pub fn update(tx: &mut Tx, i: UpdateIn) -> Result<Ticket, Fault> {
     let fields = differences(tx, &mut t, &before)?;
     if fields.is_empty() {
         return Ok(t);
+    }
+    // What was missing before may stay so: whoever changes something else is not the one to ask.
+    if t.category != Category::Triage {
+        let (flow, had) = (Flow::of(tx, &t.team)?, Flow::of(tx, &old.team)?.lacks(&old));
+        let lacks: Vec<String> = flow.lacks(&t).into_iter().filter(|x| !had.contains(x)).collect();
+        flow.refuse_without(&t, &lacks)?;
     }
     life::sign_of_life(tx, &mut t);
     if fields.iter().any(|f| ["title", "description", "criteria"].contains(&f.as_str())) {

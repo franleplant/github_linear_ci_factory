@@ -6,6 +6,7 @@ import type { Movement, Ops } from "../../api/ops.gen";
 import { dayAt, plural, rich, t } from "../../text";
 import { By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Rows, Said, Section, SelectField, Share, SteerButton, Steered, Tabs, TextField, Timeline, Who } from "../../ui";
 import { dayName } from "../tickets/state";
+import { Customers, NewCustomer, OneCustomer } from "./Customers";
 import { Cycles, OneCycle, SetUpCycles } from "./Cycles";
 import { OneDirection } from "./Direction";
 import { OneProject } from "./Project";
@@ -32,6 +33,7 @@ function Frame(p: { at: string; wide?: boolean; actions: ReactNode; children: Re
             { to: "/plans/projects", name: t("Projects") },
             { to: "/plans/cycles", name: t("Cycles") },
             { to: "/plans/insights", name: t("Insights") },
+            { to: "/plans/customers", name: t("Customers") },
           ]}
         />
       }
@@ -42,6 +44,7 @@ function Frame(p: { at: string; wide?: boolean; actions: ReactNode; children: Re
 }
 function NewProject(p: { primary?: boolean }) {
   const go = useNavigate();
+  if (useTeams().length === 0) return null;
   return (
     <FormButton op="projects.create" primary={p.primary ?? false} icon={<Plus aria-hidden="true" />} submit={t("Create project")} input={fieldsOf} onDone={(x) => void go(`/plans/p/${x.id}`)}>
       <ProjectFields />
@@ -50,6 +53,7 @@ function NewProject(p: { primary?: boolean }) {
 }
 function NewInitiative() {
   const teams = useTeams();
+  if (teams.length === 0) return null;
   return (
     <FormButton
       op="initiatives.create"
@@ -89,6 +93,7 @@ function ProjectRows(p: { label: string; projects: Short[] }) {
             </Link>
             <Doubted now={s.now} />
             <Late late={s.likely_late} />
+            {(s.project.wanted ?? 0) > 0 && <span className="meta">{plural(s.project.wanted ?? 0, { one: "1 customer wants it", other: "{n} customers want it" })}</span>}
           </span>
           <Standing now={s.now} over={isOver(s.project)} />
           <span className="meta project-workers">{s.now.workers.length > 0 && <Workers now={s.now} />}</span>
@@ -348,6 +353,8 @@ export function Plans() {
       <Route path="c/:id" element={<OneCycle />} />
       <Route path="projects" element={<Frame at="/plans/projects" actions={create}><Projects /></Frame>} />
       <Route path="cycles/:team?" element={<CyclesPage />} />
+      <Route path="customers" element={<Frame at="/plans/customers" actions={<NewCustomer />}><Customers /></Frame>} />
+      <Route path="customers/:id" element={<OneCustomer />} />
       <Route path="insights/:team?/:of?" element={<InsightsPage />} />
       <Route path="*" element={<Frame at="/plans" wide actions={create}><Roadmap /></Frame>} />
     </Routes>

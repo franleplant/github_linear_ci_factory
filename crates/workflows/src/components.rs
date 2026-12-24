@@ -180,6 +180,8 @@ fn expand(mut d: Definition, find: impl Fn(&str) -> Option<Definition>) -> (Defi
         add("may.secrets", c.may.secrets.clone(), &had);
         let had = d.may.prove.iter().map(String::as_str).collect();
         add("may.prove", c.may.prove.clone(), &had);
+        let had = d.may.directly.iter().map(String::as_str).collect();
+        add("may.directly", c.may.directly.clone(), &had);
         for (field, need, have) in [
             ("may.read", &c.may.read, &d.may.read),
             ("may.write", &c.may.write, &d.may.write),

@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-673 views and actions. 629 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+702 views and actions. 658 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -25,7 +25,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What is held up | access | `access_held_up` | `plumbline access held-up` |
 | Invitations | access | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
-| Who am I | access, agents, chat, code, everywhere, exports, pulls, tickets, workflows | `access_me` | `plumbline access me` |
+| Who am I | access, agents, chat, code, everywhere, exports, plans, pulls, tickets, workflows | `access_me` | `plumbline access me` |
 | Member | access, agents | `access_member` | `plumbline access member` |
 | Members | access, chat, everywhere | `access_members` | `plumbline access members` |
 | Organization | access, everywhere | `access_organization` | `plumbline access organization` |
@@ -48,7 +48,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Review access now | access | `access_start_review` | `plumbline access start-review` |
 | Team | access | `access_team` | `plumbline access team` |
-| Teams | access, agents, chat, everywhere, evidence, home, outgoing, plans, programs, pulls, tickets, workflows | `access_teams` | `plumbline access teams` |
+| Teams | access, agents, chat, code, everywhere, evidence, home, outgoing, plans, programs, pulls, tickets, workflows | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
 | Who did this | access, everywhere | `access_who` | `plumbline access who` |
 | Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
@@ -63,7 +63,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Signed-in devices | account | `account_devices` | `plumbline account devices` |
 | Edit your name | account | `account_edit` | `plumbline account edit` |
 | Join organization | account | `account_join` | `plumbline account join` |
-| Your account | account, everywhere | `account_me` | `plumbline account me` |
+| Your account | account, code, everywhere | `account_me` | `plumbline account me` |
 | Your organizations | account, code, everywhere | `account_organizations` | `plumbline account organizations` |
 | Remove email address | account | `account_remove_email` | `plumbline account remove-email` |
 | Remove passkey | account | `account_remove_passkey` | `plumbline account remove-passkey` |
@@ -288,6 +288,21 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Receive from a service | Not on screen | `connections_receive` | `plumbline connections receive` |
 | Services to connect | agents | `connections_services` | `plumbline connections services` |
 
+## customers
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Record a request | plans | `customers_ask` | `plumbline customers ask` |
+| Customer | plans | `customers_get` | `plumbline customers get` |
+| Let a workflow write to customers | plans | `customers_let_send` | `plumbline customers let-send` |
+| Customers | plans | `customers_list` | `plumbline customers list` |
+| Remove customer | plans | `customers_remove` | `plumbline customers remove` |
+| Remove request | plans | `customers_remove_request` | `plumbline customers remove-request` |
+| Save customer | plans | `customers_save` | `plumbline customers save` |
+| Workflows that write to customers | plans | `customers_senders` | `plumbline customers senders` |
+| Tell customer | plans | `customers_tell` | `plumbline customers tell` |
+| Who wants it | plans | `customers_wanting` | `plumbline customers wanting` |
+
 ## cycles
 
 | View or action | On screen | MCP | Command line |
@@ -304,9 +319,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |
 | End a standing answer | chat | `decisions_end_standing` | `plumbline decisions end-standing` |
 | Decision | chat | `decisions_get` | `plumbline decisions get` |
+| Give back | chat | `decisions_give_back` | `plumbline decisions give-back` |
+| Hand over | chat | `decisions_hand_over` | `plumbline decisions hand-over` |
 | Decisions | chat, tickets | `decisions_list` | `plumbline decisions list` |
+| How much it asks | everywhere | `decisions_questions` | `plumbline decisions questions` |
 | Set a standing answer | chat | `decisions_set_standing` | `plumbline decisions set-standing` |
+| Let someone answer for you | chat | `decisions_stand_in` | `plumbline decisions stand-in` |
+| Who answers for whom | chat | `decisions_stand_ins` | `plumbline decisions stand-ins` |
 | Standing answers | chat | `decisions_standing` | `plumbline decisions standing` |
+| Take | chat | `decisions_take` | `plumbline decisions take` |
 | Withdraw | chat | `decisions_withdraw` | `plumbline decisions withdraw` |
 
 ## deployments
@@ -497,7 +518,10 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Inbox | inbox | `inbox_list` | `plumbline inbox list` |
 | Put off | inbox | `inbox_put_off` | `plumbline inbox put-off` |
 | Stop alerts in a browser | inbox | `inbox_remove_device` | `plumbline inbox remove-device` |
+| Save for later | everywhere | `inbox_save` | `plumbline inbox save` |
+| Saved | everywhere, inbox | `inbox_saved` | `plumbline inbox saved` |
 | Notification settings | inbox | `inbox_settings` | `plumbline inbox settings` |
+| Do not keep | everywhere | `inbox_unsave` | `plumbline inbox unsave` |
 
 ## initiatives
 
@@ -719,6 +743,21 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Versions | pulls | `pulls_versions` | `plumbline pulls versions` |
 | Files you viewed | pulls | `pulls_viewed` | `plumbline pulls viewed` |
 | Whether it merges by itself | Not on screen | `pulls_why_unattended` | `plumbline pulls why-unattended` |
+
+## questions
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Ask a question | code | `questions_ask` | `plumbline questions ask` |
+| Close question | code | `questions_close` | `plumbline questions close` |
+| Question | chat, code | `questions_get` | `plumbline questions get` |
+| Questions | code | `questions_list` | `plumbline questions list` |
+| Make a ticket of a question | code | `questions_make_ticket` | `plumbline questions make-ticket` |
+| Mark as the answer | chat | `questions_mark_answer` | `plumbline questions mark-answer` |
+| Where questions are asked | code | `questions_place` | `plumbline questions place` |
+| Rename question | code | `questions_rename` | `plumbline questions rename` |
+| Open question again | code | `questions_reopen` | `plumbline questions reopen` |
+| Take questions | code | `questions_set_place` | `plumbline questions set-place` |
 
 ## queue
 
@@ -967,7 +1006,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What it considered | workflows | `workflows_history` | `plumbline workflows history` |
 | Workflows in code | workflows | `workflows_in_code` | `plumbline workflows in-code` |
 | How workflows are written | workflows | `workflows_language` | `plumbline workflows language` |
-| Workflows | agents, everywhere, workflows | `workflows_list` | `plumbline workflows list` |
+| Workflows | agents, everywhere, plans, workflows | `workflows_list` | `plumbline workflows list` |
 | Past events for a test | workflows | `workflows_past` | `plumbline workflows past` |
 | Pause workflow | workflows | `workflows_pause` | `plumbline workflows pause` |
 | What fails now | workflows | `workflows_problems` | `plumbline workflows problems` |
@@ -1011,6 +1050,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Remove branch rule. Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Set branch rule. Adds a rule for branches, or changes one, with a reason. All rules that cover a branch apply together. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
+- Let a workflow write to customers. Allows a workflow to send messages to customers without a person looking at each, or no longer. Everything it sends is on the customer's page.
 - Set a standing answer. Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.
 - Approve deployment. Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.
 - Agree to a change of direction. Makes it happen, for everything that you may change yourself. The rest waits for someone who may. Agents at work are told, and go on, stop or start over as agreed. Refused if anything is not as you were shown, and says what.

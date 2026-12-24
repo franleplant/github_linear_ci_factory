@@ -12,6 +12,12 @@ plumbline decisions get $ASKED
 
 Say what each option means for whoever is asked, because they may read nothing else. The question appears in that conversation, and reaches those named in `--ask`. With nobody named, anyone who can write there may answer.
 
+Look for the answer before you ask, and say where you looked in `--looked-up`. Whoever is asked sees that, and also what a person answered earlier to nearly the same question, if you could have read it.
+
+```sh
+plumbline decisions ask ticket:$TICKET "Which color for the signs?" '[{"label": "Blue"}, {"label": "Green"}]' --looked-up '["ticket:'$TICKET' does not name one.", "No document mentions signs."]'
+```
+
 Give a `--deadline` when the work cannot wait. With `--on-silence` you say what happens if nobody answers: `"wait"`, `"stop"`, or `{"take": 0}` for an option that is safe to take. No answer never counts as an approval.
 
 ## Answer
@@ -73,3 +79,36 @@ ask = { question = "Ship version 12 to customers?", options = ["Ship", "Hold"], 
 ```
 
 Without an answer within 24 hours the step fails. When the run is stopped, the question is withdrawn. [Workflows](workflows.md) has more about steps.
+
+## See how much an agent asks
+
+For an agent, or a workflow as `workflow:ID`: how many questions it asked in the last 12 weeks, how long they waited, and how often the answer was the one it had recommended. One whose advice is always taken may not need to ask.
+
+```sh
+BOT=$(plumbline access add-member Bot agent --only id)
+plumbline decisions questions member:$BOT
+plumbline decisions list --by member:$BOT
+```
+
+## Pass a question on
+
+When several people were asked, or a whole team, say that you will answer. The question then waits only for you, and the others see that you have it. Give it back if you cannot.
+
+```sh
+OPEN=$(plumbline decisions ask ticket:$TICKET "Which hinge?" '[{"label": "Brass"}, {"label": "Steel"}]' --only id)
+plumbline decisions take $OPEN
+plumbline decisions give-back $OPEN
+```
+
+A question that a team was asked and that nobody takes within 4 hours moves on to one person who may answer it, and after 4 more hours to another. It never goes to an agent.
+
+Hand a question to someone who knows better, or all of yours for a while, such as when you are on leave. Whoever gets it has to be able to write where it was asked. Whoever asked sees who has it now.
+
+```sh
+ZOE=$(plumbline access add-member Zoe person --only id)
+plumbline access give team:core '{"member": "'$ZOE'"}' write
+plumbline decisions hand-over $OPEN $ZOE --why "Zoe chose the last ones"
+plumbline decisions stand-in --to $ZOE --until $UNTIL
+plumbline decisions stand-ins
+plumbline decisions stand-in
+```

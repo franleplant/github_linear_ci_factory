@@ -522,6 +522,7 @@ fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> Ste
         runner: None,
         started_at: None,
         ended_at: None,
+        directly: false,
         reached: Vec::new(),
         until: None,
         output: Value::Null,
@@ -1246,8 +1247,7 @@ impl Doing {
             return Ok(Ok(()));
         }
         let size = self.step(i)?.size.max(least);
-        let kind = self.step(i)?.machines.clone().unwrap_or_default();
-        let (kind, note) = match crate::kinds::wanted(tx, &self.run.place, &kind, size)? {
+        let (kind, note) = match crate::kinds::wanted(tx, self, self.step(i)?, size)? {
             Ok(found) => found,
             Err(why) => return Ok(Err(Unoffered::Nobody(why))),
         };
@@ -1867,8 +1867,7 @@ impl Doing {
     }
     /// Sets money aside and lets runners take it.
     fn offer(&mut self, tx: &mut Tx, i: usize, step: &Step, short: &mut Option<String>) -> Result<bool, Fault> {
-        let asked = step.machines.as_deref().unwrap_or_default();
-        let (kind, note) = match crate::kinds::wanted(tx, &self.run.place, asked, step.size)? {
+        let (kind, note) = match crate::kinds::wanted(tx, self, step, step.size)? {
             Ok(found) => found,
             Err(why) => {
                 self.undoable(tx, i, &why)?;
@@ -1894,11 +1893,13 @@ impl Doing {
             }
             most
         };
+        let directly = crate::kinds::may_directly(self, step);
         let s = &mut self.steps[i];
         s.aside = most;
         s.offered = Some(tx.seq());
         s.offered_at = Some(tx.now());
         s.size = Some(step.size);
+        s.directly = directly;
         self.wait_for(i, kind, note);
         Ok(true)
     }

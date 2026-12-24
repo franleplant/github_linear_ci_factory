@@ -73,7 +73,7 @@ export function SelectField(p: FieldProps & { options: Option[]; defaultValue?: 
   const id = useId();
   return (
     <Labelled label={p.label} hint={p.hint} id={id} required>
-      <select id={id} name={p.name} onChange={(e) => p.onChange?.(e.target.value)} defaultValue={p.choose ? "" : p.defaultValue} data-now={p.choose ? "" : (p.defaultValue ?? p.options[0]?.value)} required={p.choose} aria-describedby={p.hint ? `${id}-hint` : undefined}>
+      <select id={id} name={p.name} onChange={(e) => p.onChange?.(e.target.value)} defaultValue={p.choose ? "" : p.defaultValue} data-now={p.choose ? "" : (p.defaultValue ?? p.options[0]?.value)} required={p.choose || p.required} aria-describedby={p.hint ? `${id}-hint` : undefined}>
         {p.choose && (
           <option value="" disabled>
             {t("Choose")}

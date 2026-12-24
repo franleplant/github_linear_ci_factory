@@ -110,7 +110,7 @@ fn a_request_clears_itself_once_it_is_dealt_with_elsewhere() {
 
     // The boss created it, and so follows it. Several things about it are one item.
     o.ok(&ada, "tickets.finish", json!({ "ticket": t, "epoch": 1 }));
-    o.ok(&ada, "tickets.reopen", json!({ "ticket": t, "reason": "Not quite" }));
+    o.ok(&ada, "tickets.reopen", json!({ "ticket": t }));
     let all = o.inbox(&o.boss);
     assert_eq!(all.len(), 1);
     assert_eq!(all[0].1[0], "This ticket was opened again.");
@@ -264,7 +264,7 @@ fn what_is_nearest_decides_what_someone_hears() {
     let open = |branch: &str, file: &str| {
         // Files in folders are pushed by the area of code. Here one name stands for its folder.
         let head = o.push(&repo, &ada, branch, Some(main), &[("a", "1"), (file, branch)]);
-        let input = json!({ "repo": repo, "branch": branch, "title": branch, "description": "Why." });
+        let input = json!({ "repo": repo, "branch": branch, "title": branch, "description": "Why.", "unsure": {} });
         (o.ok(&ada, "pulls.create", input)["pull"]["id"].as_u64().unwrap(), head)
     };
     choose(&src, "follow");
@@ -327,7 +327,7 @@ fn clearing_and_putting_off_never_hide_what_was_not_seen() {
     assert!(o.inbox(&ada).is_empty());
     assert_eq!(o.part(&ada, "later").len(), 1);
     // News waits with it. It comes back at its time, whether or not the timer has rung.
-    o.ok(&o.boss, "tickets.reopen", json!({ "ticket": t, "reason": "Yes" }));
+    o.ok(&o.boss, "tickets.reopen", json!({ "ticket": t }));
     assert!(o.inbox(&ada).is_empty());
     o.now.set(1000);
     assert_eq!(o.inbox(&ada).len(), 1);
@@ -1236,6 +1236,40 @@ fn a_failure_in_production_comes_first_until_someone_settles_it() {
     assert_eq!(kinds(&eve), ["failure", "decision"]);
 }
 
+/// A change of an agent waits for a person, and nobody was asked. Whoever answers for the agent sees it.
+#[test]
+fn a_change_that_waits_for_a_person_whom_nobody_asked_is_not_lost() {
+    let o = Org::new();
+    let (repo, main) = o.repo();
+    let (ada, bot) = (o.add("Ada", "person"), o.add("Bot", "agent"));
+    for a in [&ada, &bot] {
+        o.give(&format!("repo:{repo}"), a, "write");
+    }
+    let pull = |branch: &str| {
+        o.push(&repo, &bot, branch, Some(main), &[(branch, "2")]);
+        let input = json!({ "repo": repo, "branch": branch, "title": branch, "description": "Why.", "unsure": {} });
+        o.ok(&bot, "pulls.create", input)["pull"]["id"].as_u64().unwrap()
+    };
+    let what = |who: &Actor, p: u64| {
+        let all = o.ok(who, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        let one = all.into_iter().find(|n| n["about"] == json!(format!("pull:{p}")));
+        one.map(|n| n["what"].as_str().unwrap().to_owned()).unwrap_or_default()
+    };
+    let free = pull("free");
+    assert!(!what(&o.boss, free).contains("nobody was asked"), "it waits for nobody");
+    o.ok(
+        &o.boss,
+        "code.set_rule",
+        json!({ "repo": repo, "rule": { "pattern": "main", "approvals": 1 }, "reason": "Two look." }),
+    );
+    let held = pull("held");
+    assert!(what(&o.boss, held).contains("nobody was asked"));
+    assert_eq!(what(&ada, held), "", "it is not hers to find someone");
+    o.ok(&bot, "pulls.ask_review", json!({ "pull": held, "who": [{ "member": ada.member }] }));
+    assert_eq!(what(&ada, held), "You were asked to review this pull request.");
+    assert!(!what(&o.boss, held).contains("nobody was asked"));
+}
+
 /// Several agents ask the same. It is one question on Now, one answer settles it, and nothing that only
 /// looks alike is put with it.
 #[test]
@@ -1287,6 +1321,13 @@ fn the_same_question_from_several_is_one_and_one_answer_settles_it() {
     assert_eq!(who, all);
     assert_eq!(one["holds_up"].as_array().unwrap().len(), 3);
     assert!(needs[1..].iter().all(|n| n.get("same").is_none()));
+    // The inbox says which of them ask the same.
+    let inbox = o.part(&ada, "open");
+    let first = inbox.iter().find(|i| i["about"] == json!(format!("decision:{}", same[2]))).unwrap();
+    assert!(first.get("same_as").is_none(), "the newest is on top");
+    let others: Vec<_> = inbox.iter().filter(|i| i["same_as"] == first["about"]).map(|i| i["about"].clone()).collect();
+    assert_eq!(others, [&same[1], &same[0]].map(|d| json!(format!("decision:{d}"))));
+    assert_eq!(inbox.iter().filter(|i| i.get("same_as").is_some()).count(), 2);
 
     // Only those who were asked can answer, and only what is the same.
     let answer = |who: &Actor, ids: &[&String]| {
@@ -1309,6 +1350,16 @@ fn the_same_question_from_several_is_one_and_one_answer_settles_it() {
     assert_eq!(state(&same[2])["state"], "open");
     let left = shown().remove(0);
     assert_eq!((&left["about"], left.get("same")), (&json!(format!("decision:{}", same[2])), None));
+    // It says that she answered the same before, and an approval is not suggested that way.
+    let before = |about: &str| {
+        let all = shown();
+        let need = all.iter().find(|n| n["about"] == json!(format!("decision:{about}"))).unwrap();
+        need["actions"].as_array().unwrap().iter().map(|a| a.get("before").cloned()).collect::<Vec<_>>()
+    };
+    let given = before(&same[2]);
+    let yes = given[0].as_ref().unwrap();
+    assert_eq!((&yes["about"], &yes["place"]), (&json!(format!("decision:{}", same[0])), &json!("Core")));
+    assert_eq!((&given[1], before(&apart[2])), (&None, vec![None, None]));
 }
 
 /// Whoever was away sees on one screen what was decided, merged and moved without them, and only what
@@ -1383,7 +1434,7 @@ fn whoever_was_away_sees_what_happened_without_them() {
     assert_eq!(lines(&all, "waits"), [(d(&waits), Value::Null, Value::Null)]);
     let decided = [(d(&late), json!("Yes"), Value::Null), (d(&taken), json!("No"), json!(ada.member))];
     assert_eq!(lines(&all, "decided"), decided);
-    assert_eq!(lines(&all, "alone"), [(alone, Value::Null, json!(bot.member))]);
+    assert_eq!(lines(&all, "alone"), [(alone.clone(), Value::Null, json!(bot.member))]);
     let about = format!("project:{}", project["id"].as_str().unwrap());
     assert_eq!(all["goals"], json!([{ "about": about, "title": "Speed", "done": 1, "added": 1, "open": 2 }]));
     assert!(o.ok(&o.boss, "tickets.get", json!({ "ticket": left })).is_object());
@@ -1394,6 +1445,21 @@ fn whoever_was_away_sees_what_happened_without_them() {
     }
     let all = away(&o.boss);
     assert_eq!((all["decided"]["lines"].as_array().unwrap().len(), &all["decided"]["more"]), (4, &json!(4)));
+    let whole = o.ok(&o.boss, "home.away", json!({ "since": since, "whole": "decided" }));
+    assert_eq!((whole["decided"]["lines"].as_array().unwrap().len(), &whole["decided"]["more"]), (8, &json!(0)));
+
+    // What nobody asked for comes before a newer change that somebody asked for.
+    let input = json!({ "repo": repo, "branch": "asked", "title": "asked", "description": "Why.", "unsure": {}, "closes": [left] });
+    let head = o.push(&repo, &bot, "asked", Some(main), &[("asked", "2")]);
+    let p = o.ok(&bot, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+    o.ok(&bot, "pulls.merge", json!({ "pull": p, "head": head }));
+    let all = away(&o.boss);
+    let said = |n: usize| all["alone"]["lines"][n]["what"].as_str().unwrap().to_owned();
+    assert_eq!(
+        [&all["alone"]["lines"][0]["about"], &all["alone"]["lines"][1]["about"]],
+        [&json!(alone), &json!(format!("pull:{p}"))]
+    );
+    assert!(said(0).starts_with("Nobody asked for this") && !said(1).starts_with("Nobody"), "{all}");
 
     // Nobody hears of what they cannot read, and what an agent did concerns whoever answers for it.
     let none = away(&eve);
@@ -1401,4 +1467,79 @@ fn whoever_was_away_sees_what_happened_without_them() {
     assert_eq!((&none["goals"], &none["more_goals"]), (&json!([]), &json!(0)));
     assert!(lines(&away(&ada), "alone").is_empty());
     assert!(o.at(&o.boss, "home.away", json!({ "since": 9_999_999 })).is_err());
+}
+
+/// NAV-16, G8: what was saved, and the reminders that were asked for.
+#[test]
+fn what_was_saved_comes_back_at_its_time_or_when_something_happens_to_it() {
+    const HOUR: u64 = 3_600_000;
+    let o = Org::new();
+    let ana = o.add("Ana", "person");
+    o.give("team:core", &ana, "write");
+    let subject = |id: &str| format!("ticket:{id}");
+    let (door, lamp) = (o.ticket(json!({ "title": "Door" })), o.ticket(json!({ "title": "Lamp" })));
+    let post = |to: &str| {
+        let m = o.ok(&o.boss, "chat.post", json!({ "conversation": to, "text": "The key is under the mat" }));
+        m["message"]["id"].as_str().unwrap().to_owned()
+    };
+    let new = json!({ "name": "oven", "members": [ana.member] });
+    let said = post(&format!("channel:{}", o.ok(&o.boss, "chat.create_channel", new)["id"].as_str().unwrap()));
+    o.inbox(&ana);
+    let save = |about: &str, more: Value| {
+        let mut input = json!({ "about": about, "note": "For Ana only" });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.at(&ana, "inbox.save", input)
+    };
+    save(&subject(&door), json!({ "remind_at": o.now.get() + HOUR })).unwrap();
+    save(&subject(&lamp), json!({ "remind_when": "over" })).unwrap();
+    save(&format!("message:{said}"), json!({ "remind_when": "changes" })).unwrap();
+    assert!(save("ticket:none", json!({})).unwrap_err().message.contains("no such object"));
+    assert!(save(&subject(&door), json!({ "remind_at": 1 })).unwrap_err().message.contains("still to come"));
+    // Nobody else sees any of it, and nothing of a note is in the log.
+    assert_eq!(o.ok(&o.boss, "inbox.saved", json!({}))["items"], json!([]));
+
+    // Something happens to the lamp, and it is not over.
+    o.ok(&o.boss, "tickets.update", json!({ "ticket": lamp, "title": "Lamp over the till" }));
+    let ring = || while o.engine.ring("r", "inbox.remind", o.now.get()).unwrap() {};
+    ring();
+    let saved = |who: &Actor| o.ok(who, "inbox.saved", json!({}))["items"].as_array().unwrap().clone();
+    let open = || o.inbox(&ana).into_iter().map(|(about, _)| about).collect::<Vec<_>>();
+    assert_eq!(open(), Vec::<String>::new());
+    assert_eq!(saved(&ana).len(), 3);
+
+    // Her own answer is not news to her. Someone else's is, once.
+    let thread = format!("thread:{said}");
+    o.ok(&ana, "chat.post", json!({ "conversation": thread, "text": "Thanks" }));
+    assert_eq!(open(), Vec::<String>::new());
+    post(&thread);
+    assert!(
+        o.inbox(&ana).iter().any(|(a, w)| *a == format!("message:{said}") && w[0].contains("asked to be reminded"))
+    );
+    let times = || o.part(&ana, "open").iter().filter(|i| i["about"] == format!("message:{said}")).count();
+    let before = o.part(&ana, "open")[0]["notifications"].clone();
+    post(&thread);
+    assert_eq!((times(), &o.part(&ana, "open")[0]["notifications"]), (1, &before), "only once");
+
+    o.ok(&o.boss, "tickets.cancel", json!({ "ticket": lamp, "reason": "It was the bulb." }));
+    assert!(open().contains(&subject(&lamp)));
+    o.now.set(o.now.get() + HOUR);
+    ring();
+    let why = o.part(&ana, "open").iter().find(|i| i["about"] == subject(&door)).unwrap()["notifications"][0].clone();
+    assert_eq!((&why["why"], &why["what"]), (&json!("reminded"), &json!("You asked to be reminded of this now.")));
+
+    // What she can no longer read stays without its name, and reminds her of nothing.
+    let secret =
+        o.ok(&o.boss, "access.create_team", json!({ "name": "Safe", "handle": "safe", "visibility": "private" }));
+    assert!(secret.is_object());
+    o.give("team:safe", &ana, "read");
+    let safe = o.ticket(json!({ "team": "safe", "title": "Change the lock" }));
+    save(&subject(&safe), json!({ "remind_when": "changes" })).unwrap();
+    o.give("team:safe", &ana, "none");
+    o.ok(&o.boss, "tickets.update", json!({ "ticket": safe, "title": "Change every lock" }));
+    assert!(!open().contains(&subject(&safe)));
+    let all = saved(&ana);
+    let one = all.iter().find(|s| s["about"] == subject(&safe)).unwrap();
+    assert!(one["title"].is_null() && one["note"] == "For Ana only", "{one}");
+    o.ok(&ana, "inbox.unsave", json!({ "about": subject(&safe) }));
+    assert_eq!(saved(&ana).len(), 3);
 }

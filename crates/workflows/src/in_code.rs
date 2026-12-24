@@ -220,6 +220,12 @@ pub fn widens(old: Option<&Definition>, new: &Definition, own: &Scope) -> Vec<St
     all.extend(new.may.secrets.iter().filter(secret).map(|s| format!("It could use the secret {s}.")));
     let service = |s: &&String| !before.may.prove.contains(s);
     all.extend(new.may.prove.iter().filter(service).map(|s| format!("It could prove to {s} which workflow it is.")));
+    let on = |k: &String| {
+        format!(
+            "It could run commands directly on {k} machines, where they can reach anything, and nothing shuts them in."
+        )
+    };
+    all.extend(new.may.directly.iter().filter(|k| !before.may.directly.contains(k)).map(on));
     let target = |t: &&String| !before.may.deploy.contains(t);
     all.extend(new.may.deploy.iter().filter(target).map(|t| format!("It could deploy to {t}.")));
     for s in &new.steps {

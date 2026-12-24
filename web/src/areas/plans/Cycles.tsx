@@ -25,6 +25,7 @@ function Load(p: { cycle: Cycle }) {
 export function SetUpCycles(p: { team: string; primary?: boolean }) {
   const flow = useFlow(p.team);
   if (!flow) return null;
+  const { version, ...set } = flow;
   const now = flow.cycles;
   return (
     <FormButton
@@ -33,9 +34,9 @@ export function SetUpCycles(p: { team: string; primary?: boolean }) {
       primary={p.primary ?? false}
       icon={<CalendarSync aria-hidden="true" />}
       submit={t("Save")}
-      editing={`team:${p.team}`}
+      editing={{ subject: `team:${p.team}`, version }}
       input={(form) => ({
-        ...flow,
+        ...set,
         cycles: form.get("stop") ? null : { first_day: String(form.get("first")), weeks: Number(form.get("weeks")), capacity: form.get("capacity") ? Number(form.get("capacity")) : null },
       })}
     >

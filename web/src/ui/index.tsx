@@ -13,6 +13,7 @@ export { Given } from "./given";
 export { More, Row, Rows, Tabs } from "./list";
 export { type Choice, Menu } from "./menu";
 export { Anchored, type Crumb, Facts, Nowhere, ObjectPage, Page, Section, Side, copyLink } from "./page";
+export { Save, SaveDialog, Unsave } from "./save";
 export { type Screen, screen } from "./screen";
 export { Copyable, longSecret, useSecret, writtenSecret } from "./secret";
 export { Said, references } from "./said";
@@ -27,6 +28,7 @@ export { SteerButton, Steered, SteeringCard } from "./steer";
 export { UNDO_SECONDS, toast } from "./toast";
 export { OutcomeOf, PartlyMark, RunMark, outcomeIn, runStates, useRunFlags } from "./run";
 export { EVERYONE, Avatar, By, Who, WhoByName, useMembers, useNames } from "./who";
+export { Questions } from "./questions";
 export { WishMark } from "./wish";
 export { type Prefs, setPrefs, usePrefs } from "./prefs";
 

@@ -513,7 +513,9 @@ pub fn run(seed: u64, steps: usize) -> Tally {
             (0 | 1, _) if m.tickets.len() < 6 => {
                 let private = rng.one_in(3);
                 let in_project = !private && rng.one_in(2);
-                let mut input = json!({ "team": if private { "h" } else { "core" }, "title": "T" });
+                // They have nothing in common, so nobody is told that their work overlaps.
+                let title = ["Anchor", "Bridge", "Canvas", "Dune", "Ember", "Flint"][m.tickets.len()];
+                let mut input = json!({ "team": if private { "h" } else { "core" }, "title": title });
                 if in_project {
                     input["project"] = json!(id);
                 }
@@ -546,7 +548,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 drop(s.ask(&mut rng, &actor, "tickets.cancel", input, now));
             }
             (7 | 8, Some(_)) if can => {
-                let input = json!({ "ticket": ticket, "reason": "Yes." });
+                let input = json!({ "ticket": ticket });
                 drop(s.ask(&mut rng, &actor, "tickets.reopen", input, now));
             }
             (9 | 10, _) => {

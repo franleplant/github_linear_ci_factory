@@ -155,6 +155,9 @@ mod tests {
         fn card(_: &View, _: &str) -> Result<Option<crate::Card>, Fault> {
             Ok(None)
         }
+        fn repository(_: &View, _: &str) -> Result<Scope, Fault> {
+            Err(Fault::not_found("such repository"))
+        }
         fn written(word: &str) -> Option<String> {
             word.strip_prefix('#').map(|id| format!("ticket:{id}"))
         }
@@ -166,6 +169,9 @@ mod tests {
         }
         fn first_run(_: &View, run: &str) -> Result<String, Fault> {
             Ok(run.into())
+        }
+        fn workflow(_: &View, _: &str) -> Result<Option<String>, Fault> {
+            Ok(None)
         }
         fn make_ticket(_: &mut Tx, _: &str, _: &str, _: &str) -> Result<String, Fault> {
             Err(Fault::invalid("Not here."))

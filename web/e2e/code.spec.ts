@@ -349,6 +349,34 @@ test("a rule says who can go past it and how reviews count, and changing one par
   await expect(page.getByText("Only Sam can push directly.")).toBeVisible();
 });
 
+test("changing a rule twice in a row works also where reading the page again takes long", async ({ page }) => {
+  await signIn(page);
+  await open(page, "code");
+  await page.getByRole("button", { name: "New repository" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("jetty");
+  await page.getByRole("button", { name: "Create repository" }).click();
+  await expect(page.getByText("Nothing has been pushed yet")).toBeVisible();
+  await page.getByRole("link", { name: "Rules" }).click();
+  const save = async (approvals: string) => {
+    await page.getByRole("spinbutton", { name: "Approvals optional", exact: true }).fill(approvals);
+    await page.getByLabel("Why", { exact: true }).fill("Two pairs of eyes");
+    await page.getByRole("button", { name: "Save rule" }).click();
+    await expect(page.getByText(`${approvals} approvals are needed.`)).toBeVisible();
+  };
+  await page.getByRole("button", { name: "Add a rule" }).click();
+  await save("2");
+  // The server sends what changed at once, and the page's own questions are answered later.
+  await page.route(/\/api\/v1\/[^/]+\/(?!code\.set_rule)[\w.]+$/, async (r) => {
+    await new Promise((done) => setTimeout(done, 600));
+    await r.continue();
+  });
+  for (const approvals of ["3", "4", "5"]) {
+    await page.getByRole("button", { name: "Change", exact: true }).click();
+    await save(approvals);
+  }
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("a rule is tried first, shows what it would have refused, and then holds", { tag: "@film" }, async ({ page }) => {
   await signIn(page);
   await open(page, "code");

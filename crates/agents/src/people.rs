@@ -32,6 +32,8 @@ struct Question {
     #[serde(default)]
     recommended: Option<usize>,
     #[serde(default)]
+    looked_up: Vec<String>,
+    #[serde(default)]
     ask: Vec<String>,
     #[serde(default)]
     hours: Option<f64>,
@@ -93,7 +95,7 @@ pub(crate) fn question(v: &View, s: &Session, what: &Use) -> Result<Result<Value
     let deadline = q.hours.map(|h| v.now() + (h.clamp(0.0, 8760.0) * 3_600_000.0) as u64);
     Ok(Ok(json!({
         "conversation": run_subject(&s.run), "question": q.question, "options": q.options,
-        "recommended": q.recommended, "ask": ask, "needs_person": approves, "deadline": deadline,
+        "recommended": q.recommended, "looked_up": q.looked_up, "ask": ask, "needs_person": approves, "deadline": deadline,
         "on_silence": on_silence, "about": about,
     })))
 }

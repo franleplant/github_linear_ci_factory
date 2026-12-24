@@ -162,6 +162,10 @@ pub fn enter(tx: &mut Tx, t: &mut Ticket, to: Category, cause: Cause, status: Op
             .with(json!({ "category": t.category })));
     }
     let flow = Flow::of(tx, &t.team)?;
+    let someone = matches!(cause, Cause::Planned | Cause::Claimed | Cause::TakenOver | Cause::ByHand);
+    if t.category == Category::Triage && !to.is_closed() && someone {
+        flow.refuse_without(t, &flow.lacks(t))?;
+    }
     let (from, was) = (t.category, t.status.clone());
     if !from.is_held() && to.is_held() {
         t.home = if from == Category::NotStarted { t.status.clone() } else { flow.first(Category::NotStarted) };
@@ -197,6 +201,9 @@ pub fn enter(tx: &mut Tx, t: &mut Ticket, to: Category, cause: Cause, status: Op
     if from != to {
         crate::intake::moved(tx, t, from)?;
         crate::overlap::asks(tx, t)?;
+        if t.wanted > 0 && (from.is_closed() || to.is_closed()) {
+            crate::customers::moved(tx, &t.subject(), to.is_closed())?;
+        }
     }
     if to.is_closed() {
         tx.emit(&t.scope(), &t.subject(), &said::Closed { ticket: t.id.clone(), category: to })?;

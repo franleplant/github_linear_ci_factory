@@ -5,6 +5,7 @@
 //! now. So where something can be read, it is, and the event only says when to look.
 
 use ::chat::model::{Alert, Channel, Decision, Outcome, Why as Said};
+use ::chat::questions::Question as Topic;
 use ::chat::spot::message_by_id;
 use ::chat::text::excerpt;
 use ::code::packs::fault;
@@ -20,6 +21,7 @@ use kernel::*;
 use objects::{Source, diff};
 use rulebook::{Proposal, ProposalState, Question, Rule};
 use serde_json::Value;
+use tickets::customers::Customer;
 use tickets::direction::Direction;
 use tickets::documents::{Doc, DocEdit};
 use tickets::model::Ticket;
@@ -31,7 +33,7 @@ use workflows::deploy::{self, Deployment};
 use workflows::model::{DeploymentState, Run, RunState, Workflow};
 
 pub fn sources() -> Sources {
-    Sources { hear, title, around, paths }
+    Sources { hear, title, is_over, same, around, paths }
 }
 
 fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
@@ -39,6 +41,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
     let id = id.to_owned();
     Ok(match kind {
         "ticket" => v.get::<Ticket>(&id)?.map(|t| t.title),
+        "topic" => v.get::<Topic>(&id)?.map(|q| q.title),
         "decision" => v.get::<Decision>(&id)?.map(|d| excerpt(&d.question, 120)),
         "message" => message_by_id(v, &id)?.filter(|m| m.deleted_by.is_none()).map(|m| excerpt(&m.text, 120)),
         "channel" => v.get::<Channel>(&id)?.map(|c| ::chat::channels::name_for(v, &c)).transpose()?,
@@ -49,6 +52,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
             None => None,
         },
         "document" => v.get::<Doc>(&id)?.map(|d| d.title),
+        "customer" => v.get::<Customer>(&id)?.map(|c| c.name),
         "pull" => id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title),
         "claim" => v.by::<Claim>("id", &(&id,), None, 1)?.items.pop().map(|c| excerpt(&c.text, 120)),
         "workflow" => v.get::<Workflow>(&id)?.map(|w| w.name),
@@ -71,7 +75,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
             let repo = v.get::<::code::Repo>(&id.to_owned())?;
             repo.map(|r| path.map_or(r.name.clone(), |p| format!("{}/{p}", r.name)))
         }
-        _ => None,
+        _ => (crate::find::sources().thing)(v, subject)?.map(|t| t.title),
     })
 }
 
@@ -84,6 +88,19 @@ fn budget_title(v: &View, id: &str) -> Result<String, Fault> {
         _ => None,
     };
     Ok(name.map_or_else(|| "The organization's budget".into(), |n| format!("The budget of {n}")))
+}
+fn is_over(v: &View, subject: &str) -> Result<bool, Fault> {
+    let thing = (crate::find::sources().thing)(v, subject)?;
+    Ok(thing.and_then(|t| t.is_open()) == Some(false))
+}
+
+fn same(v: &View, all: &[String]) -> Result<Vec<Vec<String>>, Fault> {
+    let mut open = Vec::new();
+    for id in all.iter().filter_map(|a| a.strip_prefix("decision:")) {
+        open.extend(v.get::<Decision>(&id.to_owned())?.filter(|d| d.state == Outcome::Open));
+    }
+    let named = |g: Vec<Decision>| g.into_iter().map(|d| format!("decision:{}", d.id)).collect();
+    Ok(::chat::alike::together(open).into_iter().filter(|g| g.len() > 1).map(named).collect())
 }
 
 fn around(v: &View, subject: &str) -> Result<Vec<String>, Fault> {
@@ -120,6 +137,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "pull" => pull(tx, h),
         "message" | "chat" => said(tx, h),
         "decision" => decision(tx, h),
+        "question" => topic(tx, h),
         "rule" => rule(tx, h),
         "steering" => steering(tx, h),
         "run" | "workflow" | "test" | "queue" | "agent" | "flag" => automation(tx, h),
@@ -131,6 +149,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "access_review" => access_review(tx, h),
         "security" => security(tx, h),
         "overlap" => overlapping(tx, h),
+        "customer" => customer_news(tx, h),
         _ => Ok(()),
     }
 }
@@ -333,6 +352,22 @@ fn overlapping(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     // Whoever began the later of the two should know as well, so nobody counts as having done it.
     let h = Happened { actor: Actor::nobody("system"), ..h.clone() };
     tell(tx, &h, &t.holder, Why::Yours, &Notice { about: t.side.clone(), place: t.place.clone(), ..n })
+}
+
+/// Whoever is in touch with a customer, until the message to them was sent or dropped (PLAN-17).
+fn customer_news(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let waits = format!("news:{}", text(h, "news"));
+    match h.event.kind.as_str() {
+        "customer.news_drafted" => {
+            let what = "What this customer asked for is done. Read the message to them, and send it.";
+            // It waits for them also when they did the work themselves.
+            let h = Happened { actor: Actor::nobody("system"), ..h.clone() };
+            tell(tx, &h, &text(&h, "contact"), Why::Yours, &asks(&h, Kind::Request, what, &waits))
+        }
+        "customer.news_ended" => settled(tx, &h.event.subject, None, |w| w == waits),
+        "customer.removed" => settled(tx, &h.event.subject, None, |_| true),
+        _ => Ok(()),
+    }
 }
 
 /// Changes of a goal, or of work on it, that wait for someone to agree, and those that reached the
@@ -670,6 +705,7 @@ fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         }
         let n = asks(h, Kind::Decision, "You were asked to decide this.", "answer");
         for to in &d.ask {
+            let to = &::chat::holding::who_has(tx, &d, to)?;
             let quiet = message_by_id(tx, &d.message)?
                 .map(|m| tx.get::<Alert>(&(to.clone(), m.conversation, m.n)))
                 .transpose()?
@@ -678,6 +714,34 @@ fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         }
         return Ok(());
     }
+    let (from, to) = (text(h, "from"), text(h, "to"));
+    match h.event.kind.as_str() {
+        "decision.handed" => {
+            if from.is_empty() {
+                // It moved on, and whoever had it before no longer has to.
+                settled(tx, &h.event.subject, None, |w| w == "answer")?;
+            } else {
+                settled(tx, &h.event.subject, Some(&from), |w| w == "answer")?;
+            }
+            if !::chat::holding::waits_for(tx, &d)?.contains(&to) {
+                return Ok(());
+            }
+            let what = if from.is_empty() {
+                "Nobody took this question in time, so it is your turn to decide it."
+            } else {
+                "This question was handed to you to decide."
+            };
+            return tell(tx, h, &to, Why::Asked, &asks(h, Kind::Decision, what, "answer"));
+        }
+        "decision.taken" => {
+            // The others need not think of it any more.
+            for m in d.ask.iter().chain(&d.told).filter(|m| d.taken.as_ref().is_some_and(|t| t != *m)) {
+                settled(tx, &h.event.subject, Some(m), |w| w == "answer")?;
+            }
+            return Ok(());
+        }
+        _ => {}
+    }
     over(tx, &h.event.subject)?;
     let what = match h.event.kind.as_str() {
         "decision.answered" => "Your question was answered.",
@@ -685,6 +749,26 @@ fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         _ => return Ok(()),
     };
     tell(tx, h, &d.asked_by.member, Why::Yours, &notice(h, Kind::Outcome, what))
+}
+
+/// Whoever asked in public hears what the answer is, and whoever wrote it that it helped. Those who
+/// follow the repository hear of new questions.
+fn topic(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let Some(q) = tx.get::<Topic>(&text(h, "question"))? else { return Ok(()) };
+    match h.event.kind.as_str() {
+        "question.asked" => news(tx, h, &q.subject(), &h.event.scope, "Someone asked this about the repository."),
+        "question.answered" => {
+            // As it is now: the mark may have been taken back, or the message deleted.
+            let Some(a) = q.answer.as_ref().filter(|a| a.message == text(h, "message")) else { return Ok(()) };
+            let Some(m) = message_by_id(tx, &a.message)?.filter(|m| m.deleted_by.is_none()) else { return Ok(()) };
+            tell(tx, h, &q.by.member, Why::Yours, &notice(h, Kind::Outcome, "Your question has an answer."))?;
+            if m.by == q.by.member {
+                return Ok(());
+            }
+            tell(tx, h, &m.by, Why::Yours, &notice(h, Kind::Outcome, "What you wrote was marked as the answer."))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Whoever can approve a deployment is asked, and whoever started it hears if it needs them.

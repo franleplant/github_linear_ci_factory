@@ -13,6 +13,7 @@ pub mod home;
 pub mod model;
 pub mod ops;
 pub mod routes;
+pub mod saved;
 pub mod sort;
 pub mod tell;
 
@@ -45,6 +46,10 @@ pub fn register(r: Registry) -> Registry {
         .effect(device::PUSH, device::sent)
         .timer(routes::GO, routes::go)
         .effect(routes::MAIL, |_, _, _| Ok(()))
+        .query::<saved::List>()
+        .command::<saved::Save>()
+        .command::<saved::Unsave>()
+        .timer(saved::REMIND, saved::ring)
         .timer(ops::BACK, ops::is_back)
         .timer(ops::FORGET, ops::forget)
         .follower(sort::NAME, sort::wants, sort::hear)

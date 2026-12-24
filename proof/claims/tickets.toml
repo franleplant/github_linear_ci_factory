@@ -175,6 +175,24 @@ limits = "Two templates of three tickets."
 
 [[claim]]
 supports = ["TKT-18"]
+claim = "A ticket of a type starts with the team's text and criteria. It is not created, accepted from triage or edited so that something the team requires is missing."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_tools.rs"
+check = "what_a_type_requires_is_there_before_work_on_it_can_begin"
+limits = "One type that requires its description and one field. Tickets that were there before the team required something stay as they are, and so do imported ones. One that was created without a connection, by a schedule or by a reaction waits in triage if something is missing."
+
+[[claim]]
+supports = ["TKT-18"]
+claim = "Someone sets what bugs start with and what they require. A new bug starts with that text, and is refused until it is filled in."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/tools.spec.ts"
+check = "a type of ticket starts with a text and says what it needs"
+limits = "One type in one team, in Chromium."
+
+[[claim]]
+supports = ["TKT-18"]
 claim = "A person writes a template, uses it, and gets the linked tickets."
 level = "demonstrated"
 covers = "code"
@@ -1097,3 +1115,49 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "an_agent_at_work_is_told_of_work_that_overlaps_with_its_own"
 limits = "One agent whose model's answers are written in the test. What it does about it is not looked at."
+
+[[claim]]
+supports = ["PLAN-17"]
+claim = "Nothing goes to a customer unless a person sends it, or a workflow that a person let, and nothing goes twice."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/customers.rs"
+check = "a_customer_hears_only_what_a_person_or_an_allowed_workflow_sends"
+limits = "The rule. That every way of sending follows it is tested by the two claims below. What someone writes to a customer outside Plumbline is not seen."
+
+[[claim]]
+supports = ["PLAN-17"]
+claim = "A ticket and a project show how many customers want them, and views sort by it. Only those who were let in learn who they are. When the work is done, whoever is in touch with a customer gets one draft, which is dropped if the work is taken up again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/customers.rs"
+check = "what_customers_ask_for_is_counted_for_all_and_named_for_few"
+limits = "Two customers, one ticket and one project. Someone who may read a private ticket's number of customers learns that number, and not whose it is. Done means closed as done, which is not always when it is deployed."
+
+[[claim]]
+supports = ["PLAN-17", "PLAN-15"]
+claim = "What a customer writes to a team by email is recorded as a request of theirs, as something from outside, and what others write is not."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/customers.rs"
+check = "what_a_customer_writes_to_a_team_is_a_request_of_theirs"
+limits = "A customer is known by the address the mail server reports. Requests from chat and from connected services are recorded by a person or an agent, with a link to where it was said."
+
+[[claim]]
+supports = ["PLAN-17"]
+claim = "A workflow cannot send a message to a customer until a person let it, and only a person can let it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/customers.rs"
+check = "a_workflow_writes_to_customers_only_once_a_person_let_it"
+limits = "One workflow with one step. That the email arrives is the mail server's part."
+
+[[claim]]
+supports = ["PLAN-17"]
+claim = "Someone records what a customer asks for on a ticket. Another person sees that a customer wants it and not who. Once it is done, a draft waits under Now, and goes out when it is sent."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-with-customers.spec.ts"
+check = "a customer's wish is counted, and they hear when it is there"
+limits = "One customer and one ticket, in Chromium. The email is caught by a test server."
+completes = true

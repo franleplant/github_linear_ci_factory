@@ -42,6 +42,19 @@ async fn every_operation_is_a_tool() {
     }
 }
 
+/// A field that would be lost is refused by name, or an agent that misspells one believes it was set.
+#[tokio::test]
+async fn no_operation_passes_over_a_field_it_does_not_take() {
+    let s = Side::new().await;
+    for way in WAYS {
+        for op in s.engine.registry().ops.keys() {
+            let refused = s.ask(way, "owner", op, &json!({ "no_such_field": 1 }), &How::default()).await.unwrap_err();
+            let message = refused["message"].as_str().unwrap();
+            assert!(message.starts_with(&format!("{op} takes no field called no_such_field")), "{way:?}: {message}");
+        }
+    }
+}
+
 /// The same random requests, by three members, over every route.
 #[tokio::test(flavor = "multi_thread")]
 async fn every_route_gives_the_same_results() {
@@ -308,6 +321,7 @@ fn backwards(v: &Value) -> Value {
 async fn actions_with_consequences_say_so() {
     // Clients offer a preview first for these (MCP-10), so an area has to mark them.
     let telling = ["delete", "remove", "merge", "deploy", "revoke", "give", "purge", "transfer"];
+    let mut silent = Vec::new();
     for op in app::registry().ops.values() {
         let verb = op.name.split_once('.').unwrap().1;
         // These can be taken back, or change nothing that anyone would miss.
@@ -318,14 +332,17 @@ async fn actions_with_consequences_say_so() {
             "chat.remove_member",
             "code.cancel_transfer",
             "code.offered_transfer",
+            "decisions.give_back",
+            "inbox.remove_device",
         ];
         if mild.contains(&op.name) {
             continue;
         }
-        if telling.iter().any(|t| verb.split('_').any(|w| w == *t)) && !op.is_query() {
-            assert!(op.destructive, "{} needs DESTRUCTIVE = true", op.name);
+        if telling.iter().any(|t| verb.split('_').any(|w| w == *t)) && !op.is_query() && !op.destructive {
+            silent.push(op.name);
         }
     }
+    assert!(silent.is_empty(), "these need DESTRUCTIVE = true: {silent:?}");
 }
 
 #[tokio::test]
