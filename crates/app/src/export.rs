@@ -371,6 +371,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("agent_change_failed", AGAIN),
     ("agent_thought", AGAIN),
     ("move_pushed", AGAIN),
+    ("trouble_directs", AGAIN),
     ("trouble_failures", AGAIN),
     ("trouble_forbids", AGAIN),
     ("trouble_turns", AGAIN),
