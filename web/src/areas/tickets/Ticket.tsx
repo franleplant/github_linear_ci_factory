@@ -6,6 +6,7 @@ import { type Refused, useAct, useActNow, useAll, useRead, useStart } from "../.
 import { type LinkKind, type Ops, type Project, type RelationKind } from "../../api/ops.gen";
 import { fromServer, plural, rich, t } from "../../text";
 import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, useTeams } from "../../ui";
+import { SpotCheck } from "../agents/SpotChecks";
 import { Moderate, Order } from "../moderation/parts";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
@@ -596,6 +597,7 @@ export function One() {
             }
           >
             <ConflictsOf ticket={x.id} />
+            {isClosed(x.category) && <SpotCheck subject={`ticket:${x.id}`} />}
             {d.untrusted && (
               <Notice title={t("This came from outside")}>
                 <p>{t("Someone who cannot write here wrote it, or an agent that had read such text. An agent that reads it cannot use secrets, until a person says that the text is fine as it is.")}</p>

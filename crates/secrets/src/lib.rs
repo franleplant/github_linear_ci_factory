@@ -5,8 +5,8 @@
 //! found is never shown or kept. It is known by the start of its SHA-256.
 
 use aho_corasick::{AhoCorasick, AhoCorasickKind};
-use kernel::log::sha256_hex;
 use regex::bytes::{Regex, RegexBuilder};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
@@ -134,10 +134,10 @@ fn made_up(kind: &str, s: &[u8]) -> bool {
     different.len() < 8
 }
 
-/// The credentials in a file, by line. The same one twice is found twice.
-pub fn find(data: &[u8]) -> Vec<Found> {
+/// Where credentials are in a text, what each is, and the start of its hash.
+fn spans(data: &[u8]) -> Vec<(std::ops::Range<usize>, &'static str, String)> {
     let Some(known) = KNOWN.as_ref() else { return Vec::new() };
-    let mut at: Vec<(usize, &'static str, String)> = Vec::new();
+    let mut at = Vec::new();
     let mut there: BTreeSet<usize> = BTreeSet::new();
     for m in known.marks.find_overlapping_iter(data) {
         there.extend(known.of.get(m.pattern().as_usize()));
@@ -150,19 +150,45 @@ pub fn find(data: &[u8]) -> Vec<Found> {
         for c in re.captures_iter(data) {
             let Some(s) = c.name("s").or_else(|| c.get(0)) else { continue };
             if !made_up(kind, s.as_bytes()) {
-                at.push((s.start(), kind, sha256_hex(s.as_bytes()).chars().take(16).collect()));
+                at.push((
+                    s.range(),
+                    *kind,
+                    Sha256::digest(s.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect(),
+                ));
             }
         }
     }
-    at.sort();
+    at.sort_by(|a, b| (a.0.start, a.1, &a.2).cmp(&(b.0.start, b.1, &b.2)));
+    at
+}
+
+/// The credentials in a file, by line. The same one twice is found twice.
+pub fn find(data: &[u8]) -> Vec<Found> {
     let (mut line, mut seen) = (1, 0);
     let mut out = Vec::new();
-    for (start, kind, id) in at {
-        line += data[seen..start].iter().filter(|b| **b == b'\n').count() as u32;
-        seen = start;
+    for (at, kind, id) in spans(data) {
+        line += data[seen..at.start].iter().filter(|b| **b == b'\n').count() as u32;
+        seen = at.start;
         out.push(Found { id, kind, line });
     }
     out
+}
+
+/// The text with a word in place of every credential, and how many there were.
+pub fn without(text: &str) -> (String, u64) {
+    let (mut out, mut from, mut n) = (String::with_capacity(text.len()), 0, 0);
+    for (at, ..) in spans(text.as_bytes()) {
+        let (start, end) = (at.start.max(from), at.end);
+        if at.start < from && at.end <= from {
+            continue;
+        }
+        let (Some(before), true) = (text.get(from..start), text.is_char_boundary(end)) else { continue };
+        out.push_str(before);
+        out.push_str("[A credential was here]");
+        (from, n) = (end, n + 1);
+    }
+    out.push_str(text.get(from..).unwrap_or_default());
+    (out, n)
 }
 
 #[cfg(test)]
@@ -170,5 +196,16 @@ mod tests {
     #[test]
     fn every_form_can_be_used() {
         assert!(super::KNOWN.is_some());
+    }
+    #[test]
+    fn what_is_taken_out_is_gone_and_the_rest_stays() {
+        let token = format!("ghp_{}", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8");
+        let body = "MIIEowIBAAKCAQEAvu9dq83xKfR7mZpL2sWnT4bYcH6gJ1oE5iUaXrV0NdQtBzPw".repeat(2);
+        let key = |body: &str| format!("-----BEGIN RSA PRIVATE KEY-----{body}-----END RSA PRIVATE KEY-----");
+        let text = format!("Größe {token} and {token}\n{}\nand so on", key(&body));
+        let (clean, n) = super::without(&text);
+        let gone = "[A credential was here]";
+        assert_eq!((clean, n), (format!("Größe {gone} and {gone}\n{}\nand so on", key(gone)), 3));
+        assert_eq!(super::without("Nothing here."), ("Nothing here.".into(), 0));
     }
 }

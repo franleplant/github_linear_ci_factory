@@ -1,0 +1,372 @@
+use crate::against::{against, same};
+use crate::model::*;
+use ::access::tokens::answers_for;
+use kernel::op::RefusalCode;
+use kernel::*;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, JsonSchema)]
+pub struct CorrectionChanged {
+    pub correction: String,
+}
+impl EventType for CorrectionChanged {
+    const KIND: &'static str = "correction.changed";
+    const ABOUT: &'static str = "A correction of an agent was proposed, kept, changed or retired.";
+}
+
+const WHY: &str = "each is shown only to those who can read what it is about";
+/// The longest one can be, in bytes. An agent reads all of them before every task.
+const LONGEST: usize = 1_000;
+/// How many corrections of one agent, and runs that got one, are looked at.
+const MOST: usize = 300;
+
+/// Runs that began, and what they were told.
+pub(crate) fn wants(_: &View, e: &Event) -> Result<bool, Fault> {
+    Ok(e.kind == "agent.worked")
+}
+pub(crate) fn hear(tx: &mut Tx, h: &kernel::tx::Happened) -> Result<(), Fault> {
+    let Some(s) = (tx.service::<Places>()?.start)(tx, &h.event)? else { return Ok(()) };
+    for c in tx.by::<Correction>("latest", &(), None, usize::MAX)?.items {
+        // Guidance and rules reach others than the one who was corrected.
+        if c.kept.is_some() && c.ended.is_none() && s.told.contains(&c.text) {
+            tx.put(&Given { run: s.run.clone(), correction: c.id, at: h.at })?;
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CorrectionState {
+    /// Nobody agreed to it yet, so no agent gets it.
+    Proposed,
+    /// It waits for its pull request to merge, or for its rule to be agreed to.
+    Waits,
+    Holds,
+    /// It was taken out where it was kept.
+    Gone,
+    /// A person ended it, or declined it.
+    Retired,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Before {
+    pub correction: String,
+    /// The run that was corrected had been given it. None if it is not known which run that was.
+    pub given: Option<bool>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CorrectionOut {
+    #[serde(flatten)]
+    pub correction: Correction,
+    pub state: CorrectionState,
+    /// Where it can be kept, the narrowest place first, and which agents it would reach there.
+    pub choices: Vec<Choice>,
+    /// Someone said much the same before, so that did not work.
+    pub before: Option<Before>,
+    /// Others that hold or are proposed for the same agent and seem to say the opposite.
+    pub against: Vec<String>,
+    /// How many runs began with it, and the latest of them that you can read.
+    pub given: usize,
+    pub runs: Vec<String>,
+}
+fn state(v: &View, c: &Correction) -> Result<CorrectionState, Fault> {
+    Ok(match (&c.ended, &c.kept) {
+        (Some(_), _) => CorrectionState::Retired,
+        (None, None) => CorrectionState::Proposed,
+        (None, Some(k)) => {
+            let stands = v.service::<Places>()?.stands;
+            match v.as_system("only whether it is still there", |v| stands(v, c, k))? {
+                Standing::Waits => CorrectionState::Waits,
+                Standing::Holds => CorrectionState::Holds,
+                Standing::Gone => CorrectionState::Gone,
+            }
+        }
+    })
+}
+/// Others about the same agent that count, or would.
+fn others(v: &View, c: &Correction) -> Result<Vec<Correction>, Fault> {
+    let all = v.as_system(WHY, |v| v.by::<Correction>("agent", &(&c.agent,), None, MOST))?.items;
+    Ok(all.into_iter().filter(|o| o.id != c.id && o.ended.is_none()).collect())
+}
+fn out(v: &View, c: Correction) -> Result<CorrectionOut, Fault> {
+    let places = v.service::<Places>()?;
+    let mut opposed = Vec::new();
+    if c.ended.is_none() {
+        for o in others(v, &c)? {
+            if against(&o.text, &c.text) && v.level(&o.place)? >= Level::Read {
+                opposed.push(o.id);
+            }
+        }
+    }
+    let given = v.as_system("counted. Each run is shown only to those who can read it", |v| {
+        Ok(v.by::<Given>("correction", &(&c.id,), None, MOST)?.items)
+    })?;
+    let mut runs = Vec::new();
+    for g in given.iter().take(20) {
+        if (places.work)(v, &format!("run:{}", g.run))?.is_some() {
+            runs.push(g.run.clone());
+        }
+    }
+    let before = match &c.again {
+        Some(b) => {
+            let was = c.run.as_ref().map(|r| {
+                v.as_system("only whether the corrected run had it", |v| {
+                    Ok(v.get::<Given>(&(r.clone(), b.clone()))?.is_some())
+                })
+            });
+            Some(Before { correction: b.clone(), given: was.transpose()? })
+        }
+        None => None,
+    };
+    Ok(CorrectionOut {
+        state: state(v, &c)?,
+        choices: if c.kept.is_none() && c.ended.is_none() { (places.choices)(v, &c)? } else { vec![] },
+        before,
+        against: opposed,
+        given: given.len(),
+        runs,
+        correction: c,
+    })
+}
+fn find(v: &View, id: &str) -> Result<Correction, Fault> {
+    let c = v
+        .as_system(WHY, |v| v.get::<Correction>(&id.to_owned()))?
+        .ok_or_else(|| Fault::not_found("such correction"))?;
+    if v.level(&c.place)? < Level::Read {
+        return Err(Fault::not_found("such correction"));
+    }
+    Ok(c)
+}
+fn is_person(v: &View) -> Result<bool, Fault> {
+    Ok(v.actor().run.is_none() && v.get::<Member>(&v.actor().member)?.is_some_and(|m| m.is_active_person()))
+}
+fn text(t: &str) -> Result<String, Fault> {
+    let t = t.trim();
+    if t.is_empty() || t.len() > LONGEST {
+        return Err(Fault::invalid(
+            "Say in up to 1,000 characters what should hold from now on, as you would tell the agent.",
+        ));
+    }
+    Ok(t.to_owned())
+}
+fn save(tx: &mut Tx, c: Correction) -> Result<CorrectionOut, Fault> {
+    tx.as_system("whether they may was just checked", |tx| {
+        tx.put(&c)?;
+        tx.emit(&c.place, &c.subject(), &CorrectionChanged { correction: c.id.clone() })
+    })?;
+    out(tx, c)
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct CorrectionsIn {
+    /// Only those of this agent.
+    #[serde(default)]
+    pub agent: Option<String>,
+    /// Only those about this, such as `pull:12`.
+    #[serde(default)]
+    pub about: Option<String>,
+    /// Only those that this run began with.
+    #[serde(default)]
+    pub run: Option<String>,
+    /// Those that a person ended, instead of the others.
+    #[serde(default)]
+    pub ended: bool,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct Corrections {
+    /// The latest first.
+    pub items: Vec<CorrectionOut>,
+    /// There are more than these.
+    pub cut: bool,
+}
+operation!(List: CorrectionsIn => Corrections, "corrections.list", "Corrections", "What people said that agents should do from now on: what is proposed, what is kept and where, and which runs were given it. Can be narrowed to an agent, to what was corrected, or to a run.");
+impl Query for List {
+    fn run(v: &View, i: CorrectionsIn) -> Result<Corrections, Fault> {
+        const SHOWN: usize = 100;
+        v.require(&Scope::org(), Level::Read)?;
+        let (all, cut) = v.as_system(WHY, |v| {
+            Ok(match (&i.run, &i.about, &i.agent) {
+                (Some(r), ..) => {
+                    let mut all = Vec::new();
+                    for g in v.list::<Given>(&(r,), None, MOST)?.items {
+                        all.extend(v.get::<Correction>(&g.correction)?);
+                    }
+                    (all, false)
+                }
+                (_, Some(a), _) => page(v.by("about", &(a,), None, MOST)?),
+                (_, _, Some(a)) => page(v.by("agent", &(a,), None, MOST)?),
+                _ => page(v.by("latest", &(), None, MOST)?),
+            })
+        })?;
+        let mut items = Vec::new();
+        for c in all {
+            let fits =
+                i.agent.as_ref().is_none_or(|a| *a == c.agent) && (i.run.is_some() || c.ended.is_some() == i.ended);
+            if fits && items.len() <= SHOWN && v.level(&c.place)? >= Level::Read {
+                items.push(out(v, c)?);
+            }
+        }
+        let cut = cut || items.len() > SHOWN;
+        items.truncate(SHOWN);
+        Ok(Corrections { items, cut })
+    }
+}
+fn page(p: kernel::tx::Page<Correction>) -> (Vec<Correction>, bool) {
+    (p.items, p.next.is_some())
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct WhichCorrection {
+    pub correction: String,
+}
+operation!(Get: WhichCorrection => CorrectionOut, "corrections.get", "Correction", "One correction: its exact text, where it can be kept and which agents it would reach there, or where it is kept and which runs were given it.");
+impl Query for Get {
+    fn run(v: &View, i: WhichCorrection) -> Result<CorrectionOut, Fault> {
+        out(v, find(v, &i.correction)?)
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ProposeCorrectionIn {
+    /// The work that you correct, such as `pull:12`, `run:k3f9` or `message:k3f9`.
+    pub about: String,
+    /// What should hold from now on, exactly as the agent should read it.
+    pub text: String,
+}
+operation!(Propose: ProposeCorrectionIn => CorrectionOut, "corrections.propose", "Correct an agent for good", "Says what an agent should do from now on, because of something it did. Answers with where that can be kept and which agents it would reach there. Nothing changes until someone who may change that place agrees with corrections.keep.");
+impl Command for Propose {
+    fn run(tx: &mut Tx, i: ProposeCorrectionIn) -> Result<CorrectionOut, Fault> {
+        let text = text(&i.text)?;
+        if !is_person(tx)? {
+            return Err(Fault::refuse(
+                RefusalCode::Forbidden,
+                "Only a person can correct an agent for good. An agent keeps what it learns with memory.save, or proposes a rule with rules.propose.",
+            ));
+        }
+        let work = (tx.service::<Places>()?.work)(tx, &i.about)?;
+        let w = work.ok_or_else(|| {
+            Fault::not_found(
+                "work of an agent with that name. Give a pull request, a run or a message of an agent, such as pull:12",
+            )
+        })?;
+        let untrusted = tx.level(&w.place)? < Level::Write && !answers_for(tx, &w.agent)?;
+        let mut c = Correction {
+            id: tx.new_id(),
+            agent: w.agent,
+            about: i.about,
+            place: w.place,
+            run: w.run,
+            text,
+            by: tx.actor().author(),
+            at: tx.now(),
+            untrusted,
+            again: None,
+            kept: None,
+            ended: None,
+        };
+        for o in others(tx, &c)? {
+            let is_seen = tx.level(&o.place)? >= Level::Read;
+            if is_seen
+                && same(&o.text, &c.text)
+                && !against(&o.text, &c.text)
+                && state(tx, &o)? == CorrectionState::Holds
+            {
+                c.again = Some(o.id);
+                break;
+            }
+        }
+        save(tx, c)
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct KeepCorrectionIn {
+    pub correction: String,
+    /// One of its `choices`.
+    pub at: KeptAt,
+    /// The text that you agree to. Refused if it says something else by now.
+    pub text: String,
+}
+operation!(Keep: KeepCorrectionIn => CorrectionOut, "corrections.keep", "Keep a correction", "Agrees to exactly this text and puts it where you say: what the agent remembers, its instructions, or the guidance of a repository, which opens a pull request. Needs the right to change that place.", NEEDS_PERSON);
+impl Command for Keep {
+    fn run(tx: &mut Tx, i: KeepCorrectionIn) -> Result<CorrectionOut, Fault> {
+        let mut c = find(tx, &i.correction)?;
+        if c.kept.is_some() || c.ended.is_some() {
+            return Err(Fault::conflict("This was decided already. Change it, or propose another."));
+        }
+        if c.text != i.text.trim() {
+            return Err(Fault::conflict("Its text changed since you read it. Read it again."));
+        }
+        let through = (tx.service::<Places>()?.keep)(tx, &c, &i.at)?;
+        c.kept = Some(Kept { at: i.at, by: tx.actor().author(), when: tx.now(), through });
+        save(tx, c)
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ChangeCorrectionIn {
+    pub correction: String,
+    pub text: String,
+}
+operation!(Change: ChangeCorrectionIn => CorrectionOut, "corrections.change", "Change a correction", "Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.", NEEDS_PERSON);
+impl Command for Change {
+    fn run(tx: &mut Tx, i: ChangeCorrectionIn) -> Result<CorrectionOut, Fault> {
+        let mut c = find(tx, &i.correction)?;
+        let new = text(&i.text)?;
+        if c.ended.is_some() {
+            return Err(Fault::conflict("This was retired. Propose another."));
+        }
+        match c.kept.clone() {
+            Some(mut k) => {
+                if let Some(pull) = (tx.service::<Places>()?.change)(tx, &c, &k, Some(&new))? {
+                    k.through = Some(pull);
+                }
+                (k.by, k.when) = (tx.actor().author(), tx.now());
+                c.kept = Some(k);
+            }
+            None => may_decide(tx, &c)?,
+        }
+        c.text = new;
+        save(tx, c)
+    }
+}
+/// Before anybody agreed: whoever said it, and whoever could agree to it somewhere.
+fn may_decide(tx: &Tx, c: &Correction) -> Result<(), Fault> {
+    if c.by.member == tx.actor().member || (tx.service::<Places>()?.choices)(tx, c)?.iter().any(|x| x.may) {
+        return Ok(());
+    }
+    Err(Fault::refuse(
+        RefusalCode::Forbidden,
+        "Only whoever proposed this, answers for the agent, or can change the repository can do this.",
+    ))
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct RetireCorrectionIn {
+    pub correction: String,
+    pub why: String,
+}
+operation!(Retire: RetireCorrectionIn => CorrectionOut, "corrections.retire", "Retire a correction", "Ends a correction, with a reason, and takes it out where it is kept. In the guidance of a repository that is a pull request. Also declines one that nobody agreed to yet. It stays on record.", NEEDS_PERSON);
+impl Command for Retire {
+    fn run(tx: &mut Tx, i: RetireCorrectionIn) -> Result<CorrectionOut, Fault> {
+        let mut c = find(tx, &i.correction)?;
+        if c.ended.is_some() {
+            return Err(Fault::conflict("This was retired already."));
+        }
+        if i.why.trim().is_empty() {
+            return Err(Fault::invalid("Say why, for whoever wonders later."));
+        }
+        match c.kept.clone() {
+            Some(mut k) => {
+                if let Some(pull) = (tx.service::<Places>()?.change)(tx, &c, &k, None)? {
+                    k.through = Some(pull);
+                    c.kept = Some(k);
+                }
+            }
+            None => may_decide(tx, &c)?,
+        }
+        c.ended = Some(Ended { by: tx.actor().author(), at: tx.now(), why: i.why.trim().to_owned() });
+        save(tx, c)
+    }
+}

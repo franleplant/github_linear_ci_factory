@@ -6,6 +6,7 @@ import { t } from "../../text";
 const areaNames: Record<string, string> = {
   access: t("Members, teams and access"),
   agents: t("Agents"),
+  agent_programs: t("Agent programs"),
   budgets: t("Budgets"),
   chat: t("Chat"),
   checks: t("Checks"),
@@ -27,6 +28,12 @@ const areaNames: Record<string, string> = {
   teams: t("Teams"),
   tests: t("Tests"),
   tickets: t("Tickets"),
+  assistant: t("Your own agent"),
+  freedom: t("What agents may do alone"),
+  moves: t("Moving work"),
+  spotchecks: t("Spot checks"),
+  corrections: t("Corrections of agents"),
+  trouble: t("Agents in each other's way"),
   views: t("Views"),
   workflows: t("Workflows"),
 };

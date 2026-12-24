@@ -43,6 +43,13 @@ pub fn holds(d: Decided) -> bool {
     !matches!(d, Decided::Harmless | Decided::Problem { accepted: true })
 }
 
+/// Whether a version can be a repair. `numbers` are all places it has in the history of what came of
+/// the work, because going back to an earlier version gives that another one. `covered` is how long the
+/// history was when it was last called a problem.
+pub fn is_later(numbers: &[u64], covered: u64) -> bool {
+    !numbers.is_empty() && numbers.iter().all(|n| *n > covered)
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
@@ -64,6 +71,26 @@ mod proofs {
         let d: Decided = kani::any();
         if !holds(d) {
             assert!(d != Decided::No && d != Decided::Problem { accepted: false });
+        }
+    }
+
+    /// FAC-30, LIFE-10. A version that was there when it was called a problem is no repair, also when it
+    /// comes back later. All histories of up to 4 versions.
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn what_was_called_a_problem_is_never_its_own_repair() {
+        let history: [u8; 4] = kani::any();
+        let (covered, version): (usize, u8) = (kani::any(), kani::any());
+        kani::assume(covered <= 4);
+        let (mut numbers, mut n) = ([0; 4], 0);
+        for (i, v) in history.iter().enumerate() {
+            if *v == version {
+                numbers[n] = i as u64 + 1;
+                n += 1;
+            }
+        }
+        if is_later(&numbers[..n], covered as u64) {
+            assert!(!history[..covered].contains(&version) && history.contains(&version));
         }
     }
 

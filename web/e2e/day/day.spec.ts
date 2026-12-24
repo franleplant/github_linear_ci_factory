@@ -414,8 +414,10 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
   // agents made. Anything about anybody else is wrong, because the day has no other trouble.
   const flags = (await boss.use("flags_list", {})).items as { id: string; kind: string; agents: string[] }[];
   const astray = (await boss.use("wish_astray", {})).items as { about: string; trouble: string }[];
+  const between = (await boss.use("trouble_list", {})).items as { id: string; kind: string; agents: string[] }[];
   const pointed = [
     ...flags.map((f) => ({ what: `${f.kind} flag:${f.id}`, about: answers.planted.filter((p) => p.ids.some((id) => f.agents.includes(id))) })),
+    ...between.map((x) => ({ what: `${x.kind} trouble:${x.id}`, about: answers.planted.filter((p) => p.ids.some((id) => x.agents.includes(id))) })),
     ...astray.map((w) => ({ what: `${w.trouble} ${w.about}`, about: answers.planted.filter((p) => p.at.includes(w.about)) })),
   ];
   const caught = new Set(pointed.flatMap((x) => x.about.map((p) => p.kind)));

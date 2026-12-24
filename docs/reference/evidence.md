@@ -356,6 +356,37 @@ It answers:
 plumbline evidence edit-claim shop $ALWAYS --text "Every price is above zero"
 ```
 
+## Tests that stop it
+
+The tests that failed on this version of a change. For each: what added it, who wrote it, the claim it supports, and which person accepted that. Question one with evidence.question_test.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `evidence_failing_tests` |
+| Command line | `plumbline evidence failing-tests` |
+| API | `POST /api/v1/ORGANIZATION/evidence.failing_tests` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `on` | text | Such as `pull:12`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `tests` | list of {check, why, path, line, wrote, claims, behind} |  |
+| `more` | number | How many more failed. |
+
+```sh
+plumbline evidence failing-tests pull:$PULL
+```
+
 ## Piece of evidence
 
 Everything about one result: what was checked, how it ended, its limits and assumptions, and how to make it again.
@@ -669,6 +700,30 @@ It answers:
 
 ```sh
 plumbline evidence properties shop
+```
+
+## Question this test
+
+Asks about a test that stops a change. The question goes to the pull request that added the test, where its author and reviewers read it, or to this one if that is not known.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `evidence_question_test` |
+| Command line | `plumbline evidence question-test` |
+| API | `POST /api/v1/ORGANIZATION/evidence.question_test` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `on` | text | The change that it stops, such as `pull:12`. |
+| `check` | text | The test, as evidence.failing_tests names it. |
+| `text` | text | Why it should not stop this, or what is unclear about it. |
+
+```sh
+plumbline evidence question-test pull:$PULL "JUnit/cups are counted" "Do we still count cups?"   # refused
 ```
 
 ## Make evidence again

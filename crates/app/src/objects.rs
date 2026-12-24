@@ -6,8 +6,9 @@ use ::pulls::model::Review;
 use ::pulls::{Pull, State};
 use access::model::MemberAdded;
 use approvals::Approval;
+use chat::model::{Decision, Outcome};
 use chat::questions::{Question, QuestionKind, QuestionState};
-use chat::{Card, CardAction, Objects, Tone};
+use chat::{Card, CardAction, Objects, Serves, Tone};
 use code::advice::Advice;
 use kernel::{Command, Fault, Level, Member, MemberKind, Record, Role, Scope, Tx, View};
 use security::Report;
@@ -16,7 +17,7 @@ use tickets::cycles::Cycle;
 use tickets::documents;
 use tickets::documents::Doc;
 use tickets::flow::Flow;
-use tickets::model::{Category, Ticket};
+use tickets::model::{Await, Category, OutsideKind, Ticket};
 use tickets::ops::{Create, CreateIn, Fields};
 use tickets::projects::{Health, Initiative, Project, ProjectState};
 use tickets::proposals::{Proposal, ProposalState};
@@ -88,6 +89,65 @@ fn template_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
         path: format!("/tickets/template/{id}"),
         actions: Vec::new(),
     }))
+}
+
+/// The ticket a question was asked for: it names it, or it is about a change or a run for one.
+fn ticket_of(v: &View, d: &Decision) -> Result<Option<Ticket>, Fault> {
+    let mut about = d.about.clone();
+    about.extend(d.run.iter().map(|r| format!("run:{r}")));
+    // Helpers are asked by a run, which was asked by another one, and so on.
+    let mut at = 0;
+    while let Some(o) = about.get(at).filter(|_| at < 20).cloned() {
+        at += 1;
+        match o.split_once(':') {
+            Some(("ticket", id)) => {
+                if let Some(t) = v.get::<Ticket>(&id.to_owned())? {
+                    return Ok(Some(t));
+                }
+            }
+            Some(("pull", id)) => {
+                about.extend(pull(v, id)?.into_iter().flat_map(|p| p.closes).map(|t| format!("ticket:{t}")));
+            }
+            Some(("run", id)) => {
+                let Some(r) = v.get::<Run>(&id.to_owned())? else { continue };
+                about.extend(r.cause.event["subject"].as_str().map(str::to_owned));
+                about.push(r.about);
+                about.extend(r.cause.run.map(|r| format!("run:{r}")));
+            }
+            _ => {}
+        }
+    }
+    Ok(None)
+}
+pub fn serves(v: &View, d: &Decision) -> Result<Serves, Fault> {
+    let ticket = ticket_of(v, d)?;
+    let project = match ticket.as_ref().and_then(|t| t.project.clone()) {
+        Some(p) => v.get::<Project>(&p)?,
+        None => None,
+    };
+    let initiative = match project.as_ref().and_then(|p| p.initiative.clone()) {
+        Some(i) => v.get::<Initiative>(&i)?,
+        None => None,
+    };
+    let said = |goal: &String| Some(goal.trim().to_owned()).filter(|g| !g.is_empty());
+    // The nearest one that says what it is for.
+    let own = project.map(|p| (format!("project:{}", p.id), said(&p.goal), p.name));
+    let above = initiative.map(|i| (format!("initiative:{}", i.id), said(&i.goal), i.name));
+    let (within, goal) = match (own, above) {
+        (Some((id, Some(goal), _)), _) | (Some((_, None, _)), Some((id, Some(goal), _))) => (Some(id), Some(goal)),
+        (Some((id, None, name)), _) => (Some(id), Some(name)),
+        (None, _) => (None, None),
+    };
+    let mut waits = Vec::new();
+    if d.state == Outcome::Open {
+        let kind = OutsideKind::Decision.name();
+        for a in v.by::<Await>("on", &(kind, &d.id), None, 20)?.items {
+            waits.push(format!("ticket:{}", a.ticket));
+        }
+        waits.extend(d.run.iter().map(|r| format!("run:{r}")));
+    }
+    let goal = goal.map(|g| ::chat::text::excerpt(&g, 300));
+    Ok(Serves { ticket: ticket.map(|t| format!("ticket:{}", t.id)), within, goal, waits })
 }
 
 /// An object with nothing to do to it from here.
@@ -330,6 +390,10 @@ impl Objects for Product {
             Some(("claim", id)) => Ok(glance::claim(v, id)?.map(|g| g.scope)),
             _ => Ok(None),
         }
+    }
+
+    fn serves(v: &View, d: &Decision) -> Result<Serves, Fault> {
+        serves(v, d)
     }
 
     fn card(v: &View, object: &str) -> Result<Option<Card>, Fault> {

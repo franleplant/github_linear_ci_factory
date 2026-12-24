@@ -132,7 +132,8 @@ pub(crate) fn remember(tx: &mut Tx, s: &Session, text: &str) -> Result<Result<()
     if before.iter().any(|e| e.text == text && e.sources == sources) {
         return Ok(Ok(()));
     }
-    for old in before.iter().skip(MOST - 1) {
+    // What a person told it for good stays.
+    for old in before.iter().filter(|e| e.corrected_by.is_none()).skip(MOST - 1) {
         tx.remove(old)?;
     }
     let id = tx.new_id()[..8].to_owned();
@@ -199,9 +200,65 @@ pub(crate) fn drop_one(tx: &mut Tx, s: &Session, id: &str) -> Result<Result<(), 
         (Some(e), Some(me)) if may_recall(kept(tx, &me, &e)?, tx.is_untrusted_run(&s.run)?) => e,
         _ => return Ok(Err("You remember nothing with that name. Use the one in brackets.".into())),
     };
+    if found.corrected_by.is_some() {
+        return Ok(Err(
+            "A person told you this, so it is theirs to take back. Say what is wrong with it when you finish.".into(),
+        ));
+    }
     tx.remove(&found)?;
     changed(tx, &s.agent)?;
     Ok(Ok(()))
+}
+
+/// Whether the actor may say what an agent remembers for good.
+pub fn may_teach(v: &View, agent: &str) -> Result<bool, Fault> {
+    let sponsor = v.get::<Member>(&agent.to_owned())?.map_or(Ok(false), |m| answers_for(v, &m))?;
+    Ok(sponsor || v.level(&Scope::org())? >= Level::Manage)
+}
+/// Whether the agent remembers exactly this.
+pub fn knows(v: &View, agent: &str, text: &str) -> Result<bool, Fault> {
+    Ok(all(v, agent)?.iter().any(|e| e.text == text))
+}
+/// Has an agent remember what a person told it (FAC-32), in place of what they told it before.
+/// Nothing in its place takes it out. `from` is what could be read there, so it is used only for
+/// those who can read that.
+pub fn teach(
+    tx: &mut Tx,
+    agent: &str,
+    old: Option<&str>,
+    new: Option<&str>,
+    from: &Scope,
+    run: Option<&str>,
+) -> Result<(), Fault> {
+    if !may_teach(tx, agent)? {
+        return Err(Fault::refuse(
+            op::RefusalCode::Forbidden,
+            "Only whoever answers for this agent, or manages the organization, can decide what it remembers.",
+        ));
+    }
+    if new.is_some() && !tx.get::<crate::ops::Agent>(&agent.to_owned())?.is_some_and(|a| a.definition.memory) {
+        return Err(Fault::conflict("This agent keeps no memory. Put it in its instructions instead."));
+    }
+    let known = all(tx, agent)?;
+    let e = new.map(|text| Entry {
+        id: tx.new_id()[..8].to_owned(),
+        agent: agent.into(),
+        text: text.into(),
+        sources: vec![Source { place: from.clone(), left: None }],
+        untrusted: false,
+        accepted: None,
+        run: run.unwrap_or_default().into(),
+        corrected_by: Some(tx.actor().author()),
+        at: tx.now(),
+        seq: tx.seq(),
+    });
+    tx.as_system("whether they may was just checked", |tx| {
+        for x in known.iter().filter(|x| Some(x.text.as_str()) == old) {
+            tx.remove(x)?;
+        }
+        e.iter().try_for_each(|e| tx.put(e))
+    })?;
+    changed(tx, agent)
 }
 
 /// What it starts a task with: the latest that everyone who sees its work can read. The rest it

@@ -26,7 +26,7 @@ pub mod standing;
 pub mod text;
 
 use kernel::Registry;
-pub use objects::{Card, CardAction, Objects, Tone};
+pub use objects::{Card, CardAction, Objects, Serves, Tone};
 
 /// Chat needs to know about the rest of the product, which is `O`.
 pub fn register<O: Objects>(r: Registry) -> Registry {

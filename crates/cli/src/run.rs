@@ -2,7 +2,7 @@
 
 use crate::command::{self, HOW, How};
 use crate::config::{self, Connection};
-use crate::{PROGRAM, connect, offline, show, sign_in};
+use crate::{PROGRAM, connect, moving, offline, show, sign_in};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Write};
@@ -81,6 +81,8 @@ Everything in Plumbline, from the command line.
   plumbline follow                         Print what happens, as it happens.
   plumbline clone REPOSITORY               Clone a repository with Git, with a copy of its tickets inside.
   plumbline offline                        Work on tickets without a connection.
+  plumbline send-work FILE                 Let an agent there go on with work from here.
+  plumbline take-work RUN                  Go on here with the work of an agent there.
   plumbline connect WORKBENCH              Let SSH, and so your own editor, in to a workbench of yours.
   plumbline connect --setup                Print the settings for SSH that do this for every workbench.
   plumbline new-secret                     Print a random secret for a new access token.
@@ -178,6 +180,14 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
             });
             Ok(())
         }
+        ["send-work", ..] => {
+            let here = here()?;
+            moving::send(&args[1..], io, &here)
+        }
+        ["take-work", ..] => {
+            let here = here()?;
+            moving::take(&args[1..], io, &here)
+        }
         ["follow", ..] => {
             let schema = json!({ "properties": { "after": { "type": "integer" } } });
             let (given, _) =
@@ -185,11 +195,13 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
             follow(&|| sign_in::current(io.env), given["after"].as_u64(), how.json, io.out)
         }
         [area] | [area, "help"] => {
-            let catalog = sign_in::current(io.env)?.area(area)?;
-            say(&area_help(&catalog, area)?);
+            let area = area.replace('-', "_");
+            let catalog = sign_in::current(io.env)?.area(&area)?;
+            say(&area_help(&catalog, &area)?);
             Ok(())
         }
         [area, action, ..] => {
+            let area = &area.replace('-', "_");
             let client = sign_in::current(io.env)?;
             let catalog = client.area(area)?;
             let name = format!("{area}.{}", action.replace('-', "_"));
@@ -343,7 +355,10 @@ fn area_help(catalog: &Value, area: &str) -> Result<String> {
         }
     }
     if out.is_empty() {
-        return Err(misused(format!("There is no area called {area}. There are {}.", areas(catalog).join(", "))));
+        return Err(misused(format!(
+            "There is no area called {area}. There are {}.",
+            areas(catalog).join(", ").replace('_', "-")
+        )));
     }
     Ok(out)
 }

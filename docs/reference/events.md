@@ -122,12 +122,13 @@ An agent added another one, or changed what it is. Whoever answers for it is tol
 
 ## agent.compared
 
-Two versions of an agent began to do the same past tasks, to compare them.
+Two versions of an agent or a workflow began to do the same past tasks, to compare them.
 
 | Field | Value | |
 |---|---|---|
 | `comparison` | text |  |
 | `agent` | text |  |
+| `workflow` | text | Optional. |
 
 
 ## agent.draft_moved
@@ -139,6 +140,36 @@ A workflow or an agent that is being written from a description got further.
 | `draft` | text |  |
 
 
+## agent.freedom_asked
+
+An agent changed, so a person has to agree again that a policy holds for it.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `policy` | text |  |
+
+
+## agent.freedom_given
+
+A person let a policy hold for an agent again.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `policy` | text |  |
+
+
+## agent.freedom_lost
+
+A policy that lets work go on without a person stopped holding for an agent.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `policy` | text |  |
+
+
 ## agent.judged
 
 A person said which version did a task better.
@@ -147,6 +178,7 @@ A person said which version did a task better.
 |---|---|---|
 | `comparison` | text |  |
 | `agent` | text |  |
+| `workflow` | text | Optional. |
 
 
 ## agent.let_go
@@ -229,6 +261,16 @@ An agent went a step further in a run.
 | `entry` | number |  |
 
 
+## agent_program.changed
+
+Someone chose an agent program, another version of one, or removed one.
+
+| Field | Value | |
+|---|---|---|
+| `program` | text |  |
+| `version` | number |  |
+
+
 ## approval.answered
 
 A person approved or refused one action, or the request lapsed.
@@ -267,6 +309,24 @@ An approved action was done. The approval does not count again.
 | Field | Value | |
 |---|---|---|
 | `approval` | text |  |
+
+
+## assistant.changed
+
+Something changed about someone's own agent: it began or ended, handed on work, or was given a standing request.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
+## assistant.policy_changed
+
+Someone changed whether people may have an agent of their own, or what one may spend.
+
+| Field | Value | |
+|---|---|---|
+| `allowed` | yes or no |  |
 
 
 ## branch.deleted
@@ -668,6 +728,15 @@ An agent used a tool of a connected service.
 | `tool` | text |  |
 | `run` | text |  |
 | `member` | text |  |
+
+
+## correction.changed
+
+A correction of an agent was proposed, kept, changed or retired.
+
+| Field | Value | |
+|---|---|---|
+| `correction` | text |  |
 
 
 ## customer.asked
@@ -1156,7 +1225,7 @@ Something that agents did was flagged for a person to look at.
 | Field | Value | |
 |---|---|---|
 | `flag` | text |  |
-| `about` | insisted\|reached\|claimed |  |
+| `about` | insisted\|reached\|claimed\|weakened |  |
 
 
 ## flag.watching
@@ -2667,7 +2736,7 @@ A person set, changed, confirmed or ended a rule.
 
 ## rule.proposal_closed
 
-A proposed rule was agreed to, declined or taken back.
+A proposed rule was agreed to, declined or dropped.
 
 | Field | Value | |
 |---|---|---|
@@ -2970,6 +3039,33 @@ A key stopped being recognized.
 | `key` | text |  |
 
 
+## spot_check.looked
+
+A person said whether they would have accepted work that nobody had looked at.
+
+| Field | Value | |
+|---|---|---|
+| `subject` | text |  |
+
+
+## spot_check.picked
+
+Work that no person had looked at was picked for one to look at.
+
+| Field | Value | |
+|---|---|---|
+| `subject` | text |  |
+
+
+## spot_check.policy_changed
+
+Someone changed how much of the work that no person looked at is picked for one.
+
+| Field | Value | |
+|---|---|---|
+| `subject` | text |  |
+
+
 ## steering.answered
 
 Whoever manages a place agreed to steering the agent work there, or not.
@@ -3082,6 +3178,19 @@ A machine did what an agent wanted done on it.
 | `item` | number |  |
 | `attempt` | number |  |
 | `number` | number |  |
+
+
+## step.handed_back
+
+A person gave the machine of an agent back to it.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `at` | number |  |
+| `item` | number |  |
+| `attempt` | number |  |
+| `door` | text |  |
 
 
 ## tag.deleted
@@ -3646,6 +3755,15 @@ An access token was revoked.
 | `client` | text |  |
 
 
+## trouble.noticed
+
+Agents get in each other's way, or a person settled it.
+
+| Field | Value | |
+|---|---|---|
+| `trouble` | text |  |
+
+
 ## unattended_policy.changed
 
 A policy for merging without a person was set, changed or removed.
@@ -3703,6 +3821,17 @@ Something that takes a while finished, failed or was cancelled.
 |---|---|---|
 | `work` | text |  |
 | `state` | going\|finished\|cancelled\|failed |  |
+
+
+## work.moved
+
+Work with an agent was sent here from someone's own machine, accepted or declined, or was taken back there.
+
+| Field | Value | |
+|---|---|---|
+| `here` | yes or no | It arrived here, or it left. |
+| `state` | declined\|waits\|accepted | Optional. |
+| `run` | text | Optional. |
 
 
 ## work.started

@@ -1,6 +1,7 @@
 //! What chat needs from the rest of the product. `crates/app` fills it in, so that chat knows
 //! nothing about tickets, pull requests or runs.
 
+use crate::model::Decision;
 use kernel::{Fault, Member, Scope, Tx, View};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -42,6 +43,24 @@ pub struct Card {
     pub actions: Vec<CardAction>,
 }
 
+/// What a question is for, as far as the reader may see it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "AskedFor")]
+pub struct Serves {
+    /// The ticket that it was asked for, such as `ticket:k3f9`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<String>,
+    /// The project or initiative that this is part of, such as `project:p2x1`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within: Option<String>,
+    /// What that is meant to achieve, in the words someone wrote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
+    /// What cannot go on without an answer: tickets, and the run that asked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waits: Vec<String>,
+}
+
 pub trait Objects: 'static {
     /// Kinds that are recognised in text by their plain name, such as `ticket` in `ticket:k3f9`.
     const KINDS: &'static [&'static str];
@@ -53,6 +72,8 @@ pub trait Objects: 'static {
     fn place(v: &View, object: &str) -> Result<Option<Scope>, Fault>;
     /// The object as the reader may see it. `None` when they may not, or when it is not there.
     fn card(v: &View, object: &str) -> Result<Option<Card>, Fault>;
+    /// What a decision is for, as the reader may see it (FAC-8).
+    fn serves(v: &View, d: &Decision) -> Result<Serves, Fault>;
     /// The repository with this name or identifier, if the reader may see it.
     fn repository(v: &View, which: &str) -> Result<Scope, Fault>;
     /// Which object a word refers to that is not its plain name: `#k3f9` or `/acme/at/ticket:k3f9`.

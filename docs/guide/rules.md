@@ -12,6 +12,8 @@ plumbline rules list
 
 This shows each rule in plain words, why it is there, who proposed it and which person agreed. Proposed rules come first. They bind nobody.
 
+`built_in` in the answer lists what comes with Plumbline and holds everywhere, each with its reason. Nobody can change those.
+
 ## Propose one
 
 Anyone who can write in a place can propose a rule for it, agents included. Give the operation that would set it, what that operation takes, and the reason.
@@ -29,9 +31,9 @@ plumbline rules agree $PROPOSAL 2   # refused
 # A person agrees to it in Plumbline, under Agents, Rules.
 ```
 
-They agree to exactly the text they read. If it changed since, or the rule that it changes did, they are asked to read it again.
+They agree to exactly the text they read. If it changed since, they are asked to read it again.
 
-What is not wanted is declined with a reason. Whoever proposed something can take it back in the same way.
+What is not wanted is declined with a reason. Whoever proposed something can take it back in the same way. A proposal for a rule that changed or ended meanwhile is dropped, because it was written for the earlier one. Propose it again if it is still needed.
 
 ```sh
 OTHER=$(plumbline rules propose code.set_rule '{"repo": "web", "rule": {"pattern": "main", "signed": true}}' "To be sure who wrote what" --only id)

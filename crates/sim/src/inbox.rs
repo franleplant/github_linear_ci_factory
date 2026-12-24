@@ -429,18 +429,20 @@ impl Servers {
             }
         }
     }
-    /// The emails that go out now, as whoever gets them reads them.
-    fn emails(&self, rng: &mut Rng, now: u64) -> Vec<(String, Email)> {
+    /// The emails that go out now, as whoever gets them reads them. Time goes on while a worker
+    /// waits for one that another holds, and an organization's clock never goes back.
+    fn emails(&self, rng: &mut Rng, clock: &mut u64) -> Vec<(String, Email)> {
+        let now = *clock;
         self.ring(inbox::routes::GO, now);
-        let (mut out, mut at) = (vec![], now);
+        let mut out = vec![];
         loop {
             let one = &self.all[rng.below(2)];
-            let e = match one.take_effect(REALM, inbox::routes::MAIL, "mail", 60_000, at) {
+            let e = match one.take_effect(REALM, inbox::routes::MAIL, "mail", 60_000, *clock) {
                 Ok(Some(e)) => e,
                 Ok(None) => return out,
                 Err(Fault::Store(_)) => {
                     // It may be held by a worker that never heard so, and is free again after that.
-                    at += 60_000;
+                    *clock += 60_000;
                     continue;
                 }
                 Err(e) => panic!("{e:?}"),
@@ -707,9 +709,10 @@ pub fn run(seed: u64, steps: usize) -> Tally {
             m.tally.browser += new.len();
         }
         if rng.one_in(2) {
-            let mut sent = s.emails(&mut rng, now);
+            let rung = now;
+            let mut sent = s.emails(&mut rng, &mut now);
             for (i, a) in who.iter().enumerate() {
-                let mut expected = m.sends(i, now);
+                let mut expected = m.sends(i, rung);
                 let mut mine: Vec<Email> = sent.iter().filter(|(to, _)| *to == a.member).map(|x| x.1.clone()).collect();
                 sent.retain(|(to, _)| *to != a.member);
                 mine.sort();

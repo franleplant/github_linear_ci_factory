@@ -1,6 +1,6 @@
 //! A stand-in for a model that says what a test wants it to say.
 
-use agents::talk::{Answer, Ask, Block, Failure, Kind, Models, Raw, Stop, Use, Used};
+use agents::talk::{Answer, Ask, Block, Connection, Done, Effort, Failure, Kind, Models, Raw, Stop, Turn, Use, Used};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Mutex;
@@ -53,4 +53,79 @@ impl Models for Script {
         let stop = if blocks.iter().any(|b| matches!(b, Block::Use(_))) { Stop::Use } else { Stop::End };
         Ok(Answer { blocks, raw, stop, used })
     }
+    /// The same for an agent program, which speaks to a provider in the provider's own words.
+    fn pass(&self, to: &Connection, body: &Value) -> Result<(Answer, Value), Failure> {
+        let ask = Ask {
+            to: to.clone(),
+            model: body["model"].as_str().unwrap_or_default().into(),
+            sees: true,
+            effort: Effort::Medium,
+            system: system(body),
+            tools: vec![],
+            turns: turns(body),
+            most: body["max_tokens"].as_u64().unwrap_or_default(),
+        };
+        let a = self.answer(&ask)?;
+        let whole = match to.kind {
+            Kind::Anthropic => {
+                let block = |b: &Block| match b {
+                    Block::Text(t) | Block::Thought(t) => json!({ "type": "text", "text": t }),
+                    Block::Use(u) => json!({ "type": "tool_use", "id": u.id, "name": u.name, "input": u.input }),
+                };
+                json!({
+                    "id": "msg_1", "type": "message", "role": "assistant", "model": body["model"],
+                    "content": a.blocks.iter().map(block).collect::<Vec<_>>(),
+                    "stop_reason": if a.stop == Stop::Use { "tool_use" } else { "end_turn" }, "stop_sequence": null,
+                    "usage": { "input_tokens": a.used.input, "output_tokens": a.used.output },
+                })
+            }
+            Kind::Compatible => {
+                let mut message = json!({ "role": "assistant", "content": "" });
+                for b in &a.blocks {
+                    match b {
+                        Block::Text(t) | Block::Thought(t) => message["content"] = json!(t),
+                        Block::Use(u) => {
+                            let f = json!({ "name": u.name, "arguments": u.input.to_string() });
+                            message["tool_calls"] = json!([{ "id": u.id, "type": "function", "function": f }]);
+                        }
+                    }
+                }
+                let reason = if a.stop == Stop::Use { "tool_calls" } else { "stop" };
+                json!({ "id": "c1", "choices": [{ "index": 0, "message": message, "finish_reason": reason }], "usage": {} })
+            }
+        };
+        Ok((a, whole))
+    }
+}
+fn text(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Array(all) => all.iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n"),
+        _ => String::new(),
+    }
+}
+fn system(body: &Value) -> String {
+    let messages = body["messages"].as_array().into_iter().flatten();
+    messages.filter(|m| m["role"] == "system").map(|m| text(&m["content"])).chain([text(&body["system"])]).collect()
+}
+fn turns(body: &Value) -> Vec<Turn> {
+    let done = |id: &Value, v: &Value| Done {
+        id: id.as_str().unwrap_or_default().into(),
+        text: text(v),
+        failed: false,
+        picture: None,
+    };
+    let mut out = Vec::new();
+    for m in body["messages"].as_array().into_iter().flatten() {
+        let blocks = m["content"].as_array().into_iter().flatten();
+        let results: Vec<Done> =
+            blocks.filter(|b| b["type"] == "tool_result").map(|b| done(&b["tool_use_id"], &b["content"])).collect();
+        match m["role"].as_str() {
+            Some("tool") => out.push(Turn::Results(vec![done(&m["tool_call_id"], &m["content"])])),
+            Some("user") if !results.is_empty() => out.push(Turn::Results(results)),
+            Some("user") => out.push(Turn::Told(text(&m["content"]))),
+            _ => {}
+        }
+    }
+    out
 }

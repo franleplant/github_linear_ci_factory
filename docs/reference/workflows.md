@@ -367,6 +367,7 @@ It answers:
 
 ```sh
 plumbline workflows list --place team:core
+FLOW=$(plumbline workflows list --only items.0.id)
 ```
 
 ## Past events for a test

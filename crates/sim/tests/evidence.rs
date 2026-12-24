@@ -1270,6 +1270,80 @@ fn the_recording_of_a_claim_is_shown_first() {
     assert_eq!(scenes(&mut l), ["Paying", "Browsing"]);
 }
 
+/// FAC-28: a test may stop everybody without a person ever having agreed to it. Whoever it stops learns
+/// which test it is, what added it, what it is for, and whether a person accepted that, and can ask there.
+#[test]
+fn whoever_a_test_stops_learns_who_stands_behind_it() {
+    let (mut l, main, head) = lab();
+    let (boss, ada, ben, repo) = (l.boss.clone(), l.ada.clone(), l.ben.clone(), l.repo.clone());
+    let ben = Actor { in_person: true, ..ben };
+    let failing = |l: &mut Lab, on: &str| l.ask(&boss, "evidence.failing_tests", json!({ "on": on })).unwrap();
+    let c = claim(&mut l, &ada, "A cap never lets more than 100 through");
+    link(&mut l, &ada, &c, CHECK);
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    assert_eq!(failing(&mut l, "pull:1")["tests"], json!([]), "one that passed stops nothing");
+    l.ask(&ada, "pulls.merge", json!({ "pull": 1, "head": head })).unwrap();
+
+    // Someone else breaks what it shows.
+    let files = |cap: &'static str| [("README.md", "Shop\n"), ("src/cap.rs", cap), ("src/proofs.rs", PROOF)];
+    let base = l.tip("main").unwrap();
+    let broken = l.push(&ben, "pr-2", &[base], &files("pub fn cap(x: u32) -> u32 { x }\n"));
+    l.ran(&Ran { exit: Exit::Failure, ..Ran::new(broken, Format::Kani, FAIL) });
+    let t = failing(&mut l, "pull:2")["tests"][0].clone();
+    assert_eq!((&t["check"], &t["path"]), (&json!(CHECK), &json!("src/proofs.rs")), "{t}");
+    let w = &t["wrote"];
+    assert_eq!((&w["change"], &w["here"], &w["by"]["member"]), (&json!("pull:1"), &json!(false), &json!(ada.member)));
+    assert_eq!((&t["claims"][0]["claim"], &t["claims"][0]["accepted_by"]), (&json!(c), &Value::Null));
+    assert_eq!(t["behind"], "No person accepted it.");
+
+    // The refusal says so by itself.
+    let rule = json!({ "repo": repo, "rule": { "pattern": "main", "checks": ["proofs"] }, "reason": "We agreed." });
+    l.ask(&boss, "code.set_rule", rule).unwrap();
+    let trial = l.ask(&ben, "pulls.get", json!({ "pull": 2 })).unwrap()["pull"]["trial"].clone();
+    let tree: Oid = trial["tree"].as_str().unwrap().parse().unwrap();
+    l.system(move |tx| {
+        let r = code::ops::find(tx, &repo)?;
+        code::checks::report(tx, &r, tree, "proofs", false, "run1").map(|()| Value::Null)
+    })
+    .unwrap();
+    let no = refused(l.ask(&ben, "pulls.merge", json!({ "pull": 2, "head": broken })));
+    let said =
+        format!("The test {CHECK} failed. Ada added it with pull:1. It is for claim {c}. No person accepted it.");
+    assert!(no.contains(&said), "{no}");
+
+    // A question goes to where it came from.
+    let ask = |check: &str, text: &str| json!({ "on": "pull:2", "check": check, "text": text });
+    assert!(refused(l.ask(&ben, "evidence.question_test", ask(CHECK, " "))).contains("Say why"));
+    assert!(refused(l.ask(&ben, "evidence.question_test", ask("Kani/other", "Why?"))).contains("does not stop"));
+    l.ask(&ben, "evidence.question_test", ask(CHECK, "Do we still want the cap?")).unwrap();
+    let there = |l: &mut Lab, p: u64| {
+        l.ask(&boss, "pulls.threads", json!({ "pull": p })).unwrap()["threads"].as_array().unwrap().len()
+    };
+    assert_eq!((there(&mut l, 1), there(&mut l, 2)), (1, 0));
+
+    // A person accepts it. An agent's word would not be enough.
+    let robot = l.member("Robot", "agent", "write");
+    let agree = json!({ "on": "pull:2", "claim": c, "check": CHECK });
+    let _ = l.ask(&robot, "evidence.accept_match", agree.clone());
+    assert_eq!(failing(&mut l, "pull:2")["tests"][0]["claims"][0]["accepted_by"], Value::Null);
+    l.ask(&boss, "evidence.accept_match", agree).unwrap();
+    let t = failing(&mut l, "pull:2")["tests"][0].clone();
+    assert_eq!(t["claims"][0]["accepted_by"]["member"], json!(boss.member), "{t}");
+    assert_eq!(t["behind"], "A person accepted that it shows what it is for.");
+
+    // One that the change brings itself, and that is for nothing.
+    let own =
+        "#[cfg(kani)]\nmod more {\n    #[kani::proof]\n    fn always_fails() {\n        assert!(false);\n    }\n}\n";
+    let own = l.push(&ada, "pr-3", &[main], &[("README.md", "Shop\n"), ("src/more.rs", own)]);
+    l.ran(&Ran {
+        exit: Exit::Failure,
+        ..Ran::new(own, Format::Kani, &FAIL.replace("proofs::a_cap_holds", "more::always_fails"))
+    });
+    let t = failing(&mut l, "pull:3")["tests"][0].clone();
+    assert_eq!((&t["wrote"]["here"], &t["claims"]), (&json!(true), &json!([])), "{t}");
+    assert_eq!(t["behind"], "This change added it. It supports no claim, and no person accepted it.");
+}
+
 /// PR-1, PR-4: that no rule holds a change back is never said without how its evidence stands, and a
 /// list says both that and what each waits for.
 #[test]

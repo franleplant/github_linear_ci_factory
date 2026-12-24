@@ -3,22 +3,27 @@
 mod approve;
 mod ask;
 mod asks;
+mod assistant;
 mod away;
 mod bridges;
 mod checks;
+mod corrections;
 mod dashboards;
 mod direction;
 mod evidence;
 mod exchanges;
 pub mod export;
+mod file_rules;
 mod find;
 mod fleet;
+mod freedom;
 mod guidance;
 mod guides;
 mod home;
 mod import;
 mod inbox;
 mod moderation;
+mod moves;
 mod overlap;
 mod pulls;
 mod queue;
@@ -26,11 +31,14 @@ mod reviews;
 pub mod sample;
 mod settings;
 mod sizes;
+mod spotchecks;
 mod steering;
 mod subjects;
 mod template;
 mod trace;
+mod trouble;
 mod unreliable;
+mod weakened;
 pub use evidence::links;
 mod waits;
 mod wish;
@@ -70,6 +78,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(agents::owed::Owes(evidence::owed))
         .with(pulls::others())
         .with(queue::others())
+        .with(moves::ways())
         .with(code::gate::Guard { may_push: pulls::may_push, stays_clean: workflows::workbenches::stays_clean })
         .with(inbox::sources())
         .with(rulebook::Kinds(vec![
@@ -77,12 +86,23 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
             ::pulls::unattended::RULES,
             ::evidence::policy::RULES,
             ::queue::ops::RULES,
+            file_rules::OWNERS_OF_CODE,
+            file_rules::CRITICAL_CODE,
             agents::flags::RULES,
             approvals::RULES,
+            ::spotchecks::RULES,
+            ::assistants::RULES,
             admin::policy::RULES,
             chat::standing::rules::<objects::Product>(),
         ]))
         .with(exchanges::areas())
+        .with(weakened::watch())
+        .with(agents::flags::Versions(pulls::versions))
+        .with(trouble::watch())
+        .with(corrections::places())
+        .with(assistant::ways())
+        .with(freedom::ways())
+        .with(spotchecks::sources())
         .with(home::desk())
         .with(direction::workers())
         .with(reviews::sources())
@@ -152,6 +172,13 @@ pub fn registry() -> Registry {
     let r = ::import::register(r);
     let r = agents::register(r);
     let r = ::exchanges::register(r);
+    let r = ::trouble::register(r);
+    let r = ::corrections::register(r);
+    let r = ::spotchecks::register(r);
+    let r = ::assistants::register(r);
+    let r = ::moves::register(r);
+    let r = file_rules::connect(r);
+    let r = freedom::connect(::freedom::register(r));
     let r = ::fleet::register(r).reaction(fleet::on_leaving);
     let r = r.reaction(asks::on_event).worker(code::map::DESCRIBE, words::work);
     let r = r.reaction(overlap::on_event).timer(overlap::COMPARE, overlap::compare);
