@@ -7,8 +7,6 @@ Everything that can be done with queue. [The guide](../guide/queue.md) explains 
 
 Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `queue_add` |
@@ -47,8 +45,6 @@ ENTRY=$(plumbline queue add $PULL $HEAD --only entry.id)
 
 Lets a pull request into the merge queue once more although it failed too often with the same contents, for example because the machines that run checks had failed. If that try fails too, it is refused again.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `queue_allow_try` |
@@ -78,8 +74,6 @@ plumbline queue allow-try $PULL "The machine had no space left"   # refused, as 
 One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -116,8 +110,6 @@ plumbline queue entry --pull $PULL
 ## Freeze merging
 
 Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends. Freezing again while it lasts changes its end, which only a person can do if an agent is involved. A freeze by an agent ends after a day at most, unless the settings say otherwise, and only a person can let an agent set another within a day of it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -164,8 +156,6 @@ The merge queue of a branch: who is in line and why, what is being tested on top
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `queue_get` |
@@ -208,8 +198,6 @@ plumbline queue get web
 What merged through a queue and what left it, newest first, with the reasons.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -283,8 +271,6 @@ plumbline queue let-agents-pause web   # refused, as a person has to confirm it
 
 Accepts that tests which failed before for a pull request can no longer be tried, for example because they were removed on purpose. The pull request can then be queued without them. If one of them fails again later, it has to pass again.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `queue_let_cases_go` |
@@ -315,8 +301,6 @@ The branches that change only through a merge queue, with how many entries wait 
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `queue_list` |
@@ -344,8 +328,6 @@ plumbline queue list
 How a merge queue did over a time: how long merging took, how much failed and why, how often entries were tested again, and what it cost.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -378,8 +360,6 @@ plumbline queue measures web --days 30
 ## Pause merge queue
 
 Stops testing and merging until a time you set, or until someone resumes the queue. Everyone keeps their place, and tests that run already go on. A pause by an agent ends after a day at most, unless the settings say otherwise. Only a person can make it longer, by pausing again while it lasts, or let an agent set another within a day of it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -426,8 +406,6 @@ Shows where an entry would go with another priority, or as an urgent fix, and ho
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `queue_preview` |
@@ -460,8 +438,6 @@ Gives an entry another priority, or puts an urgent fix ahead of everything, for 
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `queue_prioritize` |
@@ -492,8 +468,6 @@ plumbline queue prioritize $ENTRY "The shop shows the wrong hours" --priority hi
 ## Remove from merge queue
 
 Takes an entry out of the queue. What is behind it is tested again without it. The pull request stays open.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -530,8 +504,6 @@ plumbline queue remove $ENTRY --reason "The hours are not decided yet"
 ## Resume merge queue
 
 Lets a paused queue go on where it was.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -573,8 +545,6 @@ plumbline queue resume web
 ## Change queue settings
 
 Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays. Only a person can do this. Anyone else can propose it with `rules.propose`.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -626,8 +596,6 @@ plumbline queue set web --most 10 --reason "Many small changes arrive at once"  
 ## End freeze
 
 Lets the queue merge again before the freeze would have ended.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

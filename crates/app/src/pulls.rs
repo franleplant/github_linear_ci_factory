@@ -10,6 +10,7 @@ use chat::model::Message;
 use code::brought::{Included, Merged};
 use code::model::Repo;
 use kernel::*;
+use serde_json::json;
 use std::collections::BTreeSet;
 use tickets::links::On;
 use tickets::model::{Pull as Known, PullState, Ticket};
@@ -21,6 +22,7 @@ pub fn others() -> Others {
         flagged,
         started_by,
         evidence: crate::evidence::lacks,
+        noted: |tx, p| ::evidence::position::note(tx, &p.subject()),
         enqueue: Some(::queue::enqueue),
         chat: Some(Chat { post, change }),
     }
@@ -191,6 +193,18 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
                 code::brought::note(tx, &repo, l.before, l.commit, &p.subject())?;
             }
             Ok(())
+        }
+        // What a ticket asks for is claimed by the pull requests that close it.
+        "ticket.changed" if e.data["fields"].as_array().is_some_and(|f| f.contains(&json!("criteria"))) => {
+            let ticket = e.data["ticket"].as_str().unwrap_or_default().to_owned();
+            tx.as_system("who edits a ticket need not see its pull requests", |tx| {
+                for p in tx.by::<Known>("closes", &(ticket,), None, usize::MAX)?.items {
+                    if let Ok(id) = p.id.parse() {
+                        ::pulls::life::touched(tx, id)?;
+                    }
+                }
+                Ok(())
+            })
         }
         "pull.reverted" => tickets::outside::pull_reverted(tx, &pull().to_string()),
         // Those that merge by themselves may have waited for this.

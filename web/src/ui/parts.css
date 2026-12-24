@@ -487,8 +487,10 @@ main > .waiting, main > .notice, main > [role="alert"] { padding: var(--s5); max
 .trace > li:has([aria-current])::before { background: var(--chalk); border-color: var(--chalk); }
 .trace-stage { color: var(--muted); font-size: var(--tiny); }
 .trace ul { list-style: none; padding: 0; display: grid; gap: var(--s2); }
-.trace ul > li { display: grid; gap: 1px; min-inline-size: 0; }
+.trace ul > li:not(.trace-short) { display: grid; gap: 1px; min-inline-size: 0; }
 .trace ul > li > :first-child { overflow-wrap: anywhere; }
+li.trace-short { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--s2); min-block-size: 24px; }
+li.trace-short > .status { color: var(--muted); }
 .trace [aria-current] .trace-title { font-weight: 500; }
 .trace-how { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); color: var(--muted); }
 

@@ -117,22 +117,22 @@
 .unreliable-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); }
 .unreliable-facts > span { display: inline-flex; flex-wrap: wrap; min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; gap: 0 0.35em; align-items: center; white-space: pre-wrap; }
 
-.starters { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--s2); }
-.starter { display: grid; gap: 2px; align-content: start; padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: none; text-align: start; cursor: pointer; }
-.starter:hover { border-color: var(--edge); }
-.starter[aria-pressed="true"] { background: var(--surface); border-color: var(--text); }
-.write { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s5); align-items: start; }
+.starters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.starter { min-block-size: var(--control); padding: 0 var(--s3); border: 1px solid var(--line); border-radius: 999px; background: none; cursor: pointer; font-size: var(--small); }
+.starter:hover { background: var(--hover); }
+.starter[aria-pressed="true"] { background: var(--chosen); border-color: var(--edge); font-weight: 500; }
+.starters > a { margin-inline-start: var(--s2); font-size: var(--small); }
+.write { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
 .object .columns:has(.write) { grid-template-columns: minmax(0, 1fr); }
 .object .columns:has(.write) > .main { padding-inline-start: 0; border: 0; }
-.write-main { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s3); }
-.write-main > :not(fieldset) { inline-size: 100%; }
-/* A drawing has the details of what is chosen beside it, so the rest goes above. */
-.write[data-by="drawing"] { grid-template-columns: minmax(0, 1fr); }
-.write[data-by="drawing"] > aside { order: -1; position: static; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: var(--s5); }
-.write > aside { display: grid; gap: var(--s4); position: sticky; inset-block-start: var(--s5); }
-.write-actions { display: grid; gap: var(--s2); justify-items: start; }
-.workflows-problems { display: grid; gap: var(--s2); }
-.workflows-problems ul { list-style: none; padding: 0; display: grid; gap: var(--s2); font-size: var(--small); }
+/* Drawing or text, whether it is right, and what to do with it: one line above both. */
+.write-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); min-block-size: var(--control); }
+.write-bar > span { display: inline-flex; }
+.write-bar > .actions { margin-inline-start: auto; }
+.write-text { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--s5); align-items: start; }
+.workflows-could { display: grid; gap: var(--s2); font-size: var(--small); }
+.workflows-could h3 { font-size: var(--small); font-weight: 500; }
+.workflows-problems { list-style: none; padding: var(--s3) var(--s4); display: grid; gap: var(--s2); border-radius: var(--radius); background: var(--bad-soft); font-size: var(--small); }
 .abilities { padding-inline-start: var(--s4); display: grid; gap: var(--s1); overflow-wrap: anywhere; }
 .workflows-editor { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: clip; min-inline-size: 0; }
 .workflows-editor[data-writes="true"]:focus-within { border-color: var(--chalk); }
@@ -176,6 +176,10 @@
 .failing li { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); align-items: baseline; }
 .proposed { list-style: none; padding: 0; display: grid; gap: var(--s4); }
 .proposed p { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; margin-block-end: var(--s2); }
+.converted { display: grid; gap: var(--s3); justify-items: start; padding-block: var(--s3); border-block-end: 1px solid var(--line); }
+.converted > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); }
+.converted details { inline-size: 100%; min-inline-size: 0; }
+.converted-notes { list-style: none; padding: 0; display: grid; gap: var(--s3); max-inline-size: 72ch; overflow-wrap: anywhere; }
 .origin { display: grid; gap: var(--s3); justify-items: start; }
 .origin label:focus-within { outline: 2px solid var(--chalk); outline-offset: 2px; }
 .hash { overflow-wrap: anywhere; }
@@ -215,8 +219,7 @@
 .budgets .money { flex: 1 1 200px; }
 
 @media (max-width: 900px) {
-  .write, .write[data-by="drawing"] > aside, .workflows-versions { grid-template-columns: minmax(0, 1fr); }
-  .write > aside { position: static; }
+  .write-text, .workflows-versions { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
   .step-line { grid-template-columns: 16px minmax(0, 1fr) auto; row-gap: 0; }
