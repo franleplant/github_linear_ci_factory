@@ -283,7 +283,7 @@ test("a new organization is told what to do on every view", async ({ page }) => 
     await settle(page);
     await accessible(page, `${path}, empty`);
     const notice = page.locator('#main [data-state="empty"]').first();
-    const something = page.locator("#main .row, #main .told > li, #main .start-with > li, #main dl").first();
+    const something = page.locator("#main .row, #main .told > li, #main .start-with > li, #main .every-setting > li, #main dl").first();
     await expect(notice.or(something).first(), `${path} shows something`).toBeVisible();
     if (await notice.isVisible()) await expect.soft(notice.locator("p"), `${path} says what to do`).not.toHaveCount(0);
   }

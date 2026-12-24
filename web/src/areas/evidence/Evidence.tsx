@@ -594,7 +594,7 @@ function One({ id }: { id: string }) {
                     [t("Tool"), <bdi key="v">{[r.tool, r.version].filter(Boolean).join(" ")}</bdi>],
                     [t("From"), <By key="w" of={r.by} />],
                     [t("When"), <Time key="t" at={r.at} />],
-                    ...(v.kept_for ? [[t("Kept for"), v.kept_for] as [string, string]] : []),
+                    ...(v.kept_for ? [[t("Kept for"), <Reference key="k" subject={v.kept_for} />] as [string, React.ReactNode]] : []),
                   ]}
                 />
               </Side>
