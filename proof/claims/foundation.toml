@@ -34,7 +34,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "an_agent_is_never_above_its_sponsor_or_its_limits"
-limits = "200 random cases. No workflows yet."
+limits = "200 random cases. No workflows take part."
 
 [[claim]]
 supports = ["G11", "MCP-9"]
@@ -88,7 +88,7 @@ level = "tested"
 covers = "code"
 file = "crates/kernel/tests/kernel.rs"
 check = "work_outside_the_log_has_its_effect_once"
-limits = "One fixed history. There is no real worker yet."
+limits = "One fixed history. The worker is made up for the test."
 
 [[claim]]
 supports = ["MCP-9", "QUAL-10"]

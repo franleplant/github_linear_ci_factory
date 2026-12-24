@@ -41,7 +41,7 @@ level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/tickets.rs"
 check = "the_clock_runs_only_when_the_holder_has_something_to_do"
-limits = "All inputs, for one event. What a pull request needs is reported by its area, which does not exist yet."
+limits = "All inputs, for one event. What a pull request needs is worked out by the area of pull requests, and is given here."
 
 [[claim]]
 supports = ["G4", "TKT-9"]

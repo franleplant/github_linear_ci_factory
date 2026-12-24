@@ -41,7 +41,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/your-search.spec.ts"
 check = "one search finds everything someone can read, and nothing else"
-limits = "One story, with tickets, in one browser. Code is not in this search yet."
+limits = "One story, with tickets, in one browser. Code in the same search is shown by a script of its own."
 
 [[claim]]
 supports = ["NAV-5"]
@@ -59,7 +59,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/inbox.rs"
 check = "a_trace_leads_from_who_asked_to_the_merge_and_back_and_to_nothing_else"
-limits = "One story. Deployments are not in a trace yet."
+limits = "One story. Deployments are not in this story."
 
 [[claim]]
 supports = ["NAV-8"]
