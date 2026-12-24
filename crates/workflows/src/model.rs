@@ -1,6 +1,7 @@
 //! What is stored about workflows, runs, steps, checks and money.
 
 use crate::definition::{Definition, Kind, Limits, Size};
+use kernel::access::Subject;
 use kernel::record::index;
 use kernel::{Author, EventType, Record, Scope};
 use rules::budget;
@@ -302,6 +303,10 @@ pub struct Run {
     /// lends its access.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_by: Option<String>,
+    /// Who answered for its workflow when it started, or for the agent outside Plumbline that asked for
+    /// it. It stays so when someone takes over, so a run always leads back to the same (G17).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<Subject>,
     /// Where its result will be read, if it sees only what everyone there may see (CHAT-8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audience: Option<Scope>,

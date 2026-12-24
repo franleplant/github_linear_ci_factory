@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import type { Brief, Category, FieldType, ProposalState, Ticket } from "../../api/ops.gen";
 import { useRead } from "../../api/client";
 import { dayAt, plural, rich, shortDate, t } from "../../text";
-import { type Mark, Reference, Rows, StatusMark, Tag, Time, type Tone, Who, useNames } from "../../ui";
+import { type Mark, Reference, Rows, StatusMark, Tag, Time, type Tone, Who, WishMark, useNames } from "../../ui";
 import { Choose } from "./Choose";
 import type { Flow } from "./types";
 
@@ -172,6 +172,7 @@ export function TicketRows(p: { label: string; tickets: Brief[]; fields?: string
                 </span>
               </Link>
               {hasMeta(x, beside) && <Meta ticket={x} fields={beside} />}
+              {x.holder && <WishMark subject={`ticket:${x.id}`} />}
               {p.plain && x.waiting && <Tag tone="wait">{t("Waiting")}</Tag>}
             </span>
             {!p.plain && (
