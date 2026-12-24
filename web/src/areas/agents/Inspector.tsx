@@ -4,7 +4,7 @@ import { type FocusEvent, type ReactNode, useRef, useState } from "react";
 import { type Shape, titleOf, useAll, useCatalog, useRead } from "../../api/client";
 import type { ActStep, OpName, Scope, StepAfter, WorkflowDefinition, WorkflowInput, WorkflowLimits, WorkflowPermissions, WorkflowProblem, WorkflowTrigger } from "../../api/ops.gen";
 import { t } from "../../text";
-import { type Option, Picker } from "../../ui";
+import { type Option, Picker, usePlaces } from "../../ui";
 import { type Selected, kinds, sayTrigger } from "./Canvas";
 import { Amount, Anything, Choose, Line, Pairs, Several, Tick } from "./fields";
 import { type Step, before, canWaitFor, freeId, kindOf, needsOf, rename, setNeeds } from "./graph";
@@ -164,6 +164,7 @@ function OfStart(p: Props) {
   const { definition: d } = p;
   const on = d.on ?? [];
   const events = useEvents();
+  const places = usePlaces();
   const set = (next: WorkflowTrigger[]) => p.onChange({ ...d, on: next });
   return (
     <>
@@ -180,7 +181,7 @@ function OfStart(p: Props) {
             {source === "event" && (
               <>
                 <EventChoice value={x.event ?? ""} events={events} onChange={(event) => one({ event })} problem={problem("event")} />
-                <Line label={t("Where")} mono hint={t("Such as team:core or repo:site. Its own place if empty.")} value={x.place ?? ""} onChange={(place) => one({ place: orNone(place) as Scope | null })} />
+                <Choose label={t("Where")} options={[{ value: "", name: t("Where it belongs") }, { value: "org", name: t("Anywhere in the organization") }, ...places]} value={x.place ?? ""} onChange={(place) => one({ place: orNone(place) as Scope | null })} />
               </>
             )}
             {source === "service" && <OfService x={x} onChange={one} />}

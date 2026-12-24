@@ -177,7 +177,7 @@ test("a limited token does only what it was made for, and the log shows who and 
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name").fill("Weekly report");
   await dialog.getByLabel("At most").selectOption("read");
-  await dialog.getByLabel("Only in").fill("team:payments");
+  await dialog.getByLabel("Only in").selectOption("Payments");
   await dialog.getByLabel("Only these operations").fill("tickets.*");
   await dialog.getByLabel("Works for").selectOption("7");
   await dialog.getByRole("button", { name: "Create access token" }).click();
