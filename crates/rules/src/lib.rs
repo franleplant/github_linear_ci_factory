@@ -30,6 +30,7 @@ pub mod runs;
 pub mod splice;
 pub mod sync;
 pub mod target;
+pub mod teams;
 pub mod tickets;
 pub mod trust;
 pub mod unattended;
