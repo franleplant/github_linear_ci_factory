@@ -455,6 +455,73 @@ fn whoever_answers_for_many_agents_sees_those_at_work_and_how_many_more_there_ar
     assert_eq!((&shown[0]["agent"], &shown[1]["agent"]), (&json!(first.member), &json!(last.member)));
 }
 
+/// NAV-2, FAC-6: what an agent does that works in a program elsewhere, step by step, for whoever may see it.
+#[test]
+fn everyone_sees_what_an_agent_is_doing_and_whom_it_waits_for() {
+    let o = Org::new();
+    let (repo, main) = o.repo();
+    let [ada, eve] = ["Ada", "Eve"].map(|n| o.add(n, "person"));
+    let [bot, idle] = ["Scout", "Idler"].map(|n| o.add(n, "agent"));
+    o.ok(&o.boss, "access.create_team", json!({ "name": "Den", "handle": "den", "visibility": "private" }));
+    for a in [&ada, &bot] {
+        o.give(&format!("repo:{repo}"), a, "write");
+        o.give("team:den", a, "write");
+    }
+    let goal = json!({ "name": "Refunds", "teams": ["den"], "goal": "Nobody waits for a refund." });
+    let goal = format!("project:{}", o.ok(&o.boss, "projects.create", goal)["id"].as_str().unwrap());
+    let t = o.ticket(json!({ "team": "den", "project": goal.strip_prefix("project:").unwrap() }));
+    let of = |who: &Actor| {
+        o.sort();
+        let all = o.ok(who, "home.agents", json!({}));
+        assert_eq!(o.ok(who, "home.agents", json!({ "agent": idle.member }))["agents"], json!([]));
+        all
+    };
+    let work = |who: &Actor| of(who)["agents"][0]["work"][0].clone();
+    assert_eq!((&of(&ada)["agents"], &of(&ada)["others"]), (&json!([]), &json!(2)));
+
+    // It takes a ticket. Ada does not answer for it, and sees it all the same.
+    o.ok(&bot, "tickets.claim", json!({ "ticket": t }));
+    assert_eq!(work(&ada)["goal"], Value::Null, "she cannot see the goal yet");
+    o.give(&goal, &ada, "read");
+    let w = work(&ada);
+    assert_eq!(of(&ada)["agents"][0]["agent"], bot.member.as_str());
+    assert_eq!((&w["about"], &w["stuck"], &w["goal"]), (&json!(format!("ticket:{t}")), &json!(false), &json!(goal)));
+
+    // Whoever may see none of it is told of nobody at work (G8).
+    let hidden = of(&eve);
+    assert_eq!((&hidden["agents"], &hidden["others"]), (&json!([]), &json!(2)), "{hidden}");
+
+    // It asks something about it: still one piece of work, which waits for her.
+    let ask = json!({
+        "conversation": format!("ticket:{t}"), "question": "In full?", "options": [{ "label": "Yes" }, { "label": "No" }],
+        "ask": [ada.member], "about": [format!("ticket:{t}")],
+    });
+    let d = o.ok(&bot, "decisions.ask", ask)["id"].as_str().unwrap().to_owned();
+    let w = work(&ada);
+    assert_eq!(of(&ada)["agents"][0]["work"].as_array().unwrap().len(), 1);
+    assert_eq!((&w["about"], &w["stuck"]), (&json!(format!("ticket:{t}")), &json!(true)));
+    assert_eq!((&w["waits_for"], &w["asked"]), (&json!([ada.member]), &json!(format!("decision:{d}"))));
+    // What waits for her says what it is for.
+    let need = o.ok(&ada, "home.show", json!({}))["needs"][0].clone();
+    assert_eq!((&need["kind"], &need["part_of"]), (&json!("decision"), &json!([format!("ticket:{t}"), goal])));
+    o.ok(&ada, "decisions.answer", json!({ "decision": d, "option": 0 }));
+    assert_eq!((&work(&ada)["stuck"], &work(&ada)["asked"]), (&json!(false), &Value::Null));
+
+    // Its pull request takes the place of the ticket, and waits for whoever has not reviewed it yet.
+    o.push(&repo, &bot, "fix", Some(main), &[("a", "2")]);
+    let input = json!({ "repo": repo, "branch": "fix", "title": "A fix", "description": "Why.", "closes": [t] });
+    let p = o.ok(&bot, "pulls.create", input)["pull"].clone();
+    o.ok(&bot, "pulls.ask_review", json!({ "pull": p["id"], "who": [{ "member": ada.member }] }));
+    let all = of(&ada)["agents"][0]["work"].clone();
+    assert_eq!(all.as_array().unwrap().len(), 1, "{all}");
+    assert_eq!((&all[0]["about"], &all[0]["waits_for"]), (&json!(format!("pull:{}", p["id"])), &json!([ada.member])));
+    assert_eq!(all[0]["goal"], json!(goal));
+    o.ok(&ada, "pulls.approve", json!({ "pull": p["id"], "head": p["head"] }));
+    assert_eq!(work(&ada)["waits_for"], Value::Null);
+    // Anyone may see the repository, but not the goal behind the change.
+    assert_eq!(work(&eve)["goal"], Value::Null);
+}
+
 #[test]
 fn what_landed_since_the_last_visit_is_shown_until_the_next() {
     let o = Org::new();

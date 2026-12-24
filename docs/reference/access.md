@@ -322,6 +322,41 @@ It answers:
 plumbline access explain $ADA team:payments --action edit
 ```
 
+## Follow a group
+
+Makes the people in a team those in a group of the identity provider, now and whenever the group changes, or stops that. Agents in the team stay. The answer says who joins, who leaves, and who gains and loses access to what. Ask for a preview to see that first.
+
+Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `access_follow_group` |
+| Command line | `plumbline access follow-group` |
+| API | `POST /api/v1/ORGANIZATION/access.follow_group` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text | The handle of the team, such as `payments`. |
+| `group` | text | Optional. The `id` of the group. Leave it out to decide here again who is in the team. Those who are in it then stay. |
+| `why` | text | Optional. Why. Those who leave the team are shown it. An agent has to say, if anyone does. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `group` | text | Optional. |
+| `joins` | list of text | People who come into the team. |
+| `leaves` | list of text | People who leave it, because they are not in the group. |
+| `changes` | list of {place, gain, lose} | Where people's and agents' access changes. The first 200 changes. |
+| `more` | yes or no | Whether there are more changes than those. |
+| `unseen` | number | At how many more places access changes that you cannot see. |
+
+
 ## Give access
 
 Sets what a member or team can do in a team, repository or channel.
@@ -355,6 +390,30 @@ It answers:
 plumbline access give team:payments "{\"member\": \"$ADA\"}" write
 plumbline access give team:payments "{\"member\": \"$ADA\"}" write --preview
 plumbline access give repo:$WEB "{\"member\": \"$ADA\"}" write
+```
+
+## Groups of the identity provider
+
+The groups that the organization's identity provider has told about, for choosing which one a team follows. For those who manage the team.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `access_groups` |
+| Command line | `plumbline access groups` |
+| API | `POST /api/v1/ORGANIZATION/access.groups` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text | The handle of the team that would follow one of them, such as `payments`. |
+
+```sh
+plumbline access groups --team payments
 ```
 
 ## What is held up
@@ -1165,6 +1224,7 @@ It answers:
 | `members` | list of text | Who is in it, by member identifier. Not those of the teams inside it. |
 | `inside` | text | Optional. The team it is inside of, whose access it also has. |
 | `teams` | list of text | The teams directly inside it, which have its access too. |
+| `follows` | {id, name, people} | Optional. The group of the identity provider that says who is in it. Then people are added and taken out there, and only agents here. |
 | `access` | list of {scope, subject, level} | What the team was given elsewhere, where you can see it. |
 | `can_manage` | yes or no |  |
 

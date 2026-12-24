@@ -2390,6 +2390,16 @@ A team was created.
 | `team` | text |  |
 
 
+## team.follows_group
+
+A team began to follow a group of the identity provider, or stopped.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `group` | text | Optional. |
+
+
 ## team.joined
 
 A member was added to a team.
