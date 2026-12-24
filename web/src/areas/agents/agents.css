@@ -90,7 +90,7 @@
 .steer { display: grid; gap: var(--s3); }
 .transcript { display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr); }
 .record { list-style: none; padding: 0; display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr); }
-.record > li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--s3); font-size: var(--small); }
+.record > li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--s3); font-size: var(--small); }
 .record > li[data-here] { background: var(--sunk); border-radius: var(--radius); padding: var(--s2); }
 .record time { color: var(--muted); }
 .record > li > div { display: grid; gap: var(--s2); min-inline-size: 0; justify-items: start; }
@@ -268,11 +268,34 @@
 }
 
 /* What waits for an approval. */
-.approval-actions { max-block-size: 320px; overflow: auto; }
+.approval-actions { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.approval-actions > legend { padding: 0; margin-block-end: var(--s2); font-size: var(--small); font-weight: 500; }
+.approval-actions > div:last-child { max-block-size: 300px; overflow: auto; margin-block-start: var(--s2); padding: var(--s1) var(--s3); border: 1px solid var(--line); border-radius: var(--radius); }
+.approval-actions summary { display: list-item; padding-block: 5px; cursor: pointer; }
+.approval-actions .check-line { padding-inline-start: 18px; min-block-size: 28px; }
+.approval-actions [hidden] { display: none; }
 .approval-policy { padding-block: var(--s3); border-block-end: 1px solid var(--line); }
-.approval-would { padding-inline-start: 20px; }
-.approval-input > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: var(--s3); padding-block: var(--s1); border-block-end: 1px solid var(--line); }
+.approval-what { display: flex; align-items: start; justify-content: space-between; gap: var(--s4); }
+.approval-what > div { min-inline-size: 0; }
+.approval-what > .button { flex: none; }
+.approval-rows > .row { display: grid; grid-template-columns: minmax(0, 160px) minmax(0, 1fr) minmax(0, 200px) 170px 48px; column-gap: var(--s4); }
+.approval-rows .row-main { min-inline-size: 0; }
+.approval-about { position: relative; z-index: 1; min-inline-size: 0; justify-self: start; max-inline-size: 100%; }
+.approval-by { min-inline-size: 0; }
+.approval-age { text-align: end; white-space: nowrap; }
+@media (max-width: 900px) {
+  .approval-rows > .row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; padding-block: 9px; }
+  .approval-rows > .row > * { margin: 0; grid-column: 1; }
+  .approval-rows > .row > .approval-age { grid-area: 1 / 2; }
+}
+.approval-would { list-style: none; padding: 0; display: grid; gap: var(--s2); }
+.approval-would > li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); }
+.approval-input > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: var(--s3); padding-block: var(--s2); border-block-end: 1px solid var(--line); }
+.approval-input dt { color: var(--muted); }
 .approval-input dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.approval-input dd > p { margin-block-start: var(--s1); }
+.approval-short { display: grid; gap: var(--s4); margin-block: var(--s3); }
+.approval-short .approval-input > div:first-child { border-block-start: 1px solid var(--line); }
 
 /* What about the rules waits for a person, in one line. */
 .rules-short {
@@ -283,6 +306,9 @@
   padding: 0;
   list-style: none;
 }
+
+.learned-from { list-style: none; padding: 0; display: grid; gap: var(--s1); }
+.learned-from a { display: inline-flex; align-items: center; min-block-size: 24px; }
 
 /* Lines of an agent's text that go and come. */
 .agent-changed > * {

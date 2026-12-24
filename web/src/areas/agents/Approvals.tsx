@@ -1,11 +1,11 @@
 // Actions of agents and programs that wait until a person approved exactly that (FAC-9): the rule that
 // names them, what waits, and one request with all that would happen.
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { Link, useParams } from "react-router";
-import { useAll, useRead } from "../../api/client";
-import type { ApprovalOut, ApprovalPolicy, ApprovalState, Ops } from "../../api/ops.gen";
-import { fromServer, plural, rich, t } from "../../text";
-import { By, Facts, FormButton, Loaded, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, TextField, Time, Who, useAreas } from "../../ui";
+import { titleOf, useAll, useRead } from "../../api/client";
+import { type ApprovalOut, type ApprovalPolicy, type ApprovalState, type OpName, type Ops, ops } from "../../api/ops.gen";
+import { fromServer, list, plural, t } from "../../text";
+import { Act, By, Facts, FormButton, Loaded, Page, Reference, Rows, Said, Section, SelectField, StatusMark, TextField, Time, Who, useAreas } from "../../ui";
 import { areaName, toolName } from "./tools";
 
 type ApprovalPolicies = Ops["approvals.policies"]["output"];
@@ -26,6 +26,24 @@ function StateMark(p: { state: ApprovalState }) {
   }
 }
 
+/** In the order in which each group is first seen. */
+function grouped<T>(all: T[], by: (one: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const one of all) groups.set(by(one), [...(groups.get(by(one)) ?? []), one]);
+  return groups;
+}
+
+/** Such as `Tickets: Cancel ticket, Edit ticket`, with each area named once. */
+function byArea(operations: string[]): string {
+  const areas = grouped(operations, (o) => o.split(".")[0] ?? "");
+  return [...areas]
+    .map(([area, all]) => {
+      const every = all.find((o) => o.endsWith(".*"));
+      return every ? toolName(every) : t("{area}: {actions}", { area: areaName(area), actions: list(all.map((o) => (o in ops ? titleOf(o as OpName) : o))) });
+    })
+    .join("; ");
+}
+
 /** Where a rule holds, by name. */
 function usePlaces(): Map<string, string> {
   const teams = useAll("access.teams", {}).data?.items ?? [];
@@ -33,33 +51,36 @@ function usePlaces(): Map<string, string> {
   return new Map([["org", t("Everywhere")], ...teams.map((x): [string, string] => [x.scope, x.name]), ...repos.map((x): [string, string] => [`repo:${x.id}`, x.name])]);
 }
 
-/** Actions by area. Those that delete, merge or change access are open to see. */
+/** Actions by area, those that cannot be undone first. What is not looked for is hidden, and stays chosen. */
 function Actions(p: { all: ApprovalPolicies["operations"]; chosen: string[] }) {
-  const by = new Map<string, ApprovalPolicies["operations"]>();
-  for (const o of p.all) {
-    const area = o.name.split(".")[0] ?? "";
-    by.set(area, [...(by.get(area) ?? []), o]);
-  }
+  const [text, setText] = useState("");
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const isChosen = (o: { name: string }) => p.chosen.includes(o.name) || p.chosen.includes(`${o.name.split(".")[0]}.*`);
+  const areas = [...grouped(p.all, (o) => o.name.split(".")[0] ?? "")].map(([area, all]) => {
+    const fits = (o: { title: string }) => words.every((w) => `${areaName(area)} ${fromServer(o.title)}`.toLowerCase().includes(w));
+    return { area, all: [...all].sort((a, b) => Number(b.destructive) - Number(a.destructive)), fits, some: all.filter(isChosen).length };
+  });
   return (
     <fieldset className="approval-actions">
       <legend>{t("Actions that wait for a person")}</legend>
-      {[...by].map(([area, all]) => {
-        const some = all.filter((o) => p.chosen.includes(o.name) || p.chosen.includes(`${area}.*`)).length;
-        return (
-          <details key={area} open={some > 0}>
+      <TextField name="find" type="search" label={t("Find an action")} placeholder={t("Such as merge, delete or tickets")} onChange={setText} />
+      <div>
+        {areas.map(({ area, all, fits, some }) => (
+          <details key={`${area} ${words.length > 0}`} open={some > 0 || words.length > 0} hidden={!all.some(fits)}>
             <summary>
               {areaName(area)} {some > 0 && <span className="small muted">{plural(some, { one: "{n} chosen", other: "{n} chosen" })}</span>}
             </summary>
-            {[...all].sort((a, b) => Number(b.destructive) - Number(a.destructive)).map((o) => (
-              <label key={o.name} className="check-line">
-                <input type="checkbox" name="operation" value={o.name} defaultChecked={p.chosen.includes(o.name) || p.chosen.includes(`${area}.*`)} />
+            {all.map((o) => (
+              <label key={o.name} className="check-line" hidden={!fits(o)}>
+                <input type="checkbox" name="operation" value={o.name} defaultChecked={isChosen(o)} />
                 <span>{fromServer(o.title)}</span>
                 {o.destructive && <span className="small muted">{t("cannot simply be undone")}</span>}
               </label>
             ))}
           </details>
-        );
-      })}
+        ))}
+        {!areas.some((a) => a.all.some(a.fits)) && <p className="muted">{t("No action has these words.")}</p>}
+      </div>
     </fieldset>
   );
 }
@@ -81,19 +102,34 @@ function PolicyForm(p: { all: ApprovalPolicies; of?: ApprovalPolicy; places: Map
   );
 }
 
-function RequestRow(p: { of: ApprovalOut }) {
-  const x = p.of;
+/** The first thing it would touch, which tells one request from the next. */
+const aboutOf = (x: ApprovalOut): string | undefined => x.would.find((w) => w.to)?.to ?? undefined;
+
+function Requests(p: { title: string; items: ApprovalOut[] }) {
+  if (p.items.length === 0) return null;
   return (
-    <Row
-      to={`/agents/approval/${x.id}`}
-      title={fromServer(x.title)}
-      meta={
-        <>
-          <Who id={x.by.member} /> · <Time at={x.at} />
-        </>
-      }
-      status={<StateMark state={x.state} />}
-    />
+    <Section title={p.title}>
+      <Rows label={p.title} className="approval-rows">
+        {p.items.map((x) => {
+          const about = aboutOf(x);
+          return (
+            <li key={x.id} className="row">
+              <Link className="row-main" to={`/agents/approval/${x.id}`}>
+                <span className="name">{fromServer(x.title)}</span>
+              </Link>
+              <span className="approval-about">{about && <Reference subject={about} plain />}</span>
+              <span className="approval-by">
+                <Who id={x.by.member} />
+              </span>
+              <span className="approval-state">{x.state !== "waiting" && <StateMark state={x.state} />}</span>
+              <span className="approval-age muted">
+                <Time at={x.at} style="age" />
+              </span>
+            </li>
+          );
+        })}
+      </Rows>
+    </Section>
   );
 }
 
@@ -105,17 +141,11 @@ export function Approvals() {
     <Page title={t("Approvals")} crumbs={crumbs}>
       <Loaded read={list}>
         {(x) => (
-          <Section title={t("Requests")}>
-            {x.items.length === 0 ? (
-              <p className="muted">{t("No agent has asked for an approval yet.")}</p>
-            ) : (
-              <Rows label={t("Requests")}>
-                {x.items.map((a) => (
-                  <RequestRow key={a.id} of={a} />
-                ))}
-              </Rows>
-            )}
-          </Section>
+          <>
+            {!x.items.some((a) => a.state === "waiting") && <p className="muted">{t("No action waits for an approval now.")}</p>}
+            <Requests title={t("Waiting for a person")} items={x.items.filter((a) => a.state === "waiting")} />
+            <Requests title={t("Answered")} items={x.items.filter((a) => a.state !== "waiting")} />
+          </>
         )}
       </Loaded>
       <Loaded read={policies}>
@@ -126,11 +156,15 @@ export function Approvals() {
               <p className="muted">{t("They hold for agents, runs and programs. What a person does on screen needs no approval.")}</p>
               {set.map((one) => (
                 <section key={one.place} className="approval-policy" aria-label={places.get(one.place) ?? one.place}>
-                  <h3>
-                    <Link to={`/agents/rule/${encodeURIComponent(`approval_policy:${one.place}`)}`}>{places.get(one.place) ?? one.place}</Link>
-                  </h3>
-                  <p>{one.operations.map(toolName).join(", ")}</p>
-                  <PolicyForm key={one.version} all={x} of={one} places={places} />
+                  <div className="approval-what">
+                    <div>
+                      <h3>
+                        <Link to={`/agents/rule/${encodeURIComponent(`approval_policy:${one.place}`)}`}>{places.get(one.place) ?? one.place}</Link>
+                      </h3>
+                      <p className="muted">{byArea(one.operations)}</p>
+                    </div>
+                    <PolicyForm key={one.version} all={x} of={one} places={places} />
+                  </div>
                 </section>
               ))}
             </Section>
@@ -143,6 +177,86 @@ export function Approvals() {
 
 /** A value of the input, as it was given. */
 const shown = (v: unknown): string => (typeof v === "string" ? v : JSON.stringify(v, null, 2));
+/** What a field names, where it names an object by its id. */
+const NAMES: Record<string, string> = { ticket: "ticket", pull: "pull", project: "project", initiative: "initiative", cycle: "cycle", document: "document", agent: "agent", workflow: "workflow", run: "run" };
+
+/** Exactly what the action is given. Where it edits a ticket, what stands there now is beside it. */
+function Given(p: { of: ApprovalOut }) {
+  const x = p.of;
+  const input = Object.entries((x.input ?? {}) as Record<string, unknown>);
+  const id = input.find(([name]) => name === "ticket")?.[1];
+  const edits = x.operation === "tickets.update" && typeof id === "string" && (x.state === "waiting" || x.state === "approved");
+  const now = useRead("tickets.get", { ticket: String(id) }, edits).data?.ticket as Record<string, unknown> | undefined;
+  return (
+    <dl className="approval-input">
+      {input.map(([name, value]) => {
+        const kind = NAMES[name];
+        const before = now?.[name];
+        return (
+          <div key={name}>
+            <dt>{name.charAt(0).toUpperCase() + name.slice(1).replaceAll("_", " ")}</dt>
+            <dd dir="auto">
+              {kind && (typeof value === "string" || typeof value === "number") ? <Reference subject={`${kind}:${value}`} /> : shown(value)}
+              {before != null && before !== "" && name !== "ticket" && shown(before) !== shown(value) && (
+                <p className="muted small">
+                  {t("Now:")} <span dir="auto">{shown(before)}</span>
+                </p>
+              )}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+/** Who asks, why it had to wait, and what it tells others. */
+function Behind(p: { of: ApprovalOut }) {
+  const x = p.of;
+  return (
+    <>
+      <Facts
+        facts={[
+          [t("Asked by"), <span key="by"><By of={x.by} /> <Time at={x.at} /></span>],
+          ...(x.by.run ? [[t("Run"), <Reference key="run" subject={`run:${x.by.run}`} />] as [string, React.ReactNode]] : []),
+          ...x.behind.map((b): [string, React.ReactNode] => [
+            t("Why it waits"),
+            <span key={b.rule}>
+              {b.reason && <bdi>{b.reason}</bdi>} <Link to={`/agents/rule/${encodeURIComponent(b.rule)}`}>{t("Open the rule")}</Link>
+            </span>,
+          ]),
+        ]}
+      />
+      {x.tells && <p>{t("Its run read something that not everyone who could read this may see. Approve it only if they may know what it says.")}</p>}
+    </>
+  );
+}
+
+/** What someone reads before they approve it, wherever they are asked. */
+export function ApprovalInShort(p: { id: string }) {
+  const x = useRead("approvals.get", { approval: p.id }).data;
+  if (!x) return null;
+  return (
+    <div className="approval-short">
+      <Given of={x} />
+      <Behind of={x} />
+    </div>
+  );
+}
+
+/** The two answers, for whoever can give them. The question itself is below, with what people said about it. */
+function Answers(p: { decision: string }) {
+  const d = useRead("decisions.get", { decision: p.decision }).data;
+  if (!d?.can_answer || d.decision.state !== "open") return null;
+  return (
+    <>
+      <FormButton op="decisions.answer" label={t("Refuse")} submit={t("Refuse")} input={(form) => ({ decision: p.decision, option: 1, comment: String(form.get("comment")) })}>
+        <TextField name="comment" label={t("Why not?")} hint={t("Whoever asked reads it.")} rows={2} autoFocus />
+      </FormButton>
+      <Act op="decisions.answer" input={{ decision: p.decision, option: 0 }} label={t("Approve")} primary />
+    </>
+  );
+}
 
 export function OneApproval() {
   const id = useParams().id ?? "";
@@ -150,56 +264,42 @@ export function OneApproval() {
   const Discussion = useAreas().find((a) => a.discusses?.includes("approval"))?.discussion;
   return (
     <Loaded read={read}>
-      {(x) => (
-        <Page title={fromServer(x.title)} crumbs={[...crumbs, { name: t("Approvals"), to: "/agents/approvals" }]}>
-          <p>
-            <StateMark state={x.state} /> {x.answer && <><Who id={x.answer.by} /> <Time at={x.answer.at} /></>}
-          </p>
-          {x.answer?.comment && <Said text={x.answer.comment} />}
-          <Facts
-            facts={[
-              [t("Asked by"), <span key="by"><By of={x.by} /> <Time at={x.at} /></span>],
-              ...(x.by.run ? [[t("Run"), <Reference key="run" subject={`run:${x.by.run}`} />] as [string, React.ReactNode]] : []),
-              ...x.behind.map((b): [string, React.ReactNode] => [
-                t("Why it waits"),
-                <span key={b.rule}>
-                  {b.reason && <bdi>{b.reason}</bdi>} <Link to={`/agents/rule/${encodeURIComponent(b.rule)}`}>{t("Open the rule")}</Link>
-                </span>,
-              ]),
-            ]}
-          />
-          {x.tells && <p>{t("Its run read something that not everyone who could read this may see. Approve it only if they may know what it says.")}</p>}
-          {x.would.length + x.hidden > 0 && (
-            <Section title={t("What it would do")}>
-              <ul className="approval-would">
-                {x.would.map((w, i) => (
-                  <li key={`${w.event} ${w.to ?? i}`}>
-                    {w.to ? rich("{thing}: {what}", { thing: <Reference subject={w.to} />, what: fromServer(x.happens[i] ?? w.event) }) : fromServer(x.happens[i] ?? w.event)}
-                  </li>
-                ))}
-                {x.hidden > 0 && <li className="muted">{plural(x.hidden, { one: "{n} more, in a place that you cannot read", other: "{n} more, in places that you cannot read" })}</li>}
-              </ul>
+      {(x) => {
+        // Several things can happen to one object. It is named once.
+        const things = [...grouped(x.would.map((w, i) => ({ to: w.to ?? "", what: fromServer(x.happens[i] ?? w.event) })), (w) => w.to)];
+        return (
+          <Page title={fromServer(x.title)} crumbs={[...crumbs, { name: t("Approvals"), to: "/agents/approvals" }]} actions={x.state === "waiting" && x.decision && <Answers decision={x.decision} />}>
+            <p>
+              <StateMark state={x.state} /> {x.answer && <><Who id={x.answer.by} /> <Time at={x.answer.at} /></>}
+            </p>
+            {x.answer?.comment && <Said text={x.answer.comment} />}
+            <Behind of={x} />
+            <Section title={t("With exactly this")}>
+              <Given of={x} />
             </Section>
-          )}
-          <Section title={t("With exactly this")}>
-            <dl className="approval-input">
-              {Object.entries((x.input ?? {}) as Record<string, unknown>).map(([name, value]) => (
-                <div key={name}>
-                  <dt className="mono small">{name}</dt>
-                  <dd dir="auto">{shown(value)}</dd>
-                </div>
-              ))}
-            </dl>
-          </Section>
-          {Discussion && (
-            <Section title={t("Decision")}>
-              <Suspense>
-                <Discussion subject={`approval:${x.id}`} />
-              </Suspense>
-            </Section>
-          )}
-        </Page>
-      )}
+            {x.would.length + x.hidden > 0 && (
+              <Section title={t("What it would do")}>
+                <ul className="approval-would">
+                  {things.map(([to, all]) => (
+                    <li key={to}>
+                      {to && <Reference subject={to} />}
+                      <span className="muted small">{all.map((w) => w.what).join(" ")}</span>
+                    </li>
+                  ))}
+                  {x.hidden > 0 && <li className="muted">{plural(x.hidden, { one: "{n} more, in a place that you cannot read", other: "{n} more, in places that you cannot read" })}</li>}
+                </ul>
+              </Section>
+            )}
+            {Discussion && (
+              <Section title={t("Decision")}>
+                <Suspense>
+                  <Discussion subject={`approval:${x.id}`} />
+                </Suspense>
+              </Section>
+            )}
+          </Page>
+        );
+      }}
     </Loaded>
   );
 }
