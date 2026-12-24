@@ -49,6 +49,9 @@ pub(crate) struct State<'a> {
     scanned: RefCell<BTreeMap<Asked, Rc<Pairs>>>,
     /// For each part of an index, how many records to read at once the next time one is missing.
     ahead: RefCell<BTreeMap<Vec<u8>, usize>>,
+    /// The teams of those who were asked about, by themselves and through others. Someone can be in a
+    /// thousand, and every decision about them needs all.
+    teams: RefCell<BTreeMap<String, Rc<Vec<String>>>>,
     /// Whether anyone asked where the log ends.
     log: Cell<bool>,
 }
@@ -74,6 +77,7 @@ impl<'a> State<'a> {
             read: RefCell::default(),
             scanned: RefCell::default(),
             ahead: RefCell::default(),
+            teams: RefCell::default(),
             log: Cell::default(),
         }
     }
@@ -82,6 +86,7 @@ impl<'a> State<'a> {
     }
     pub fn discard(&self) {
         self.pending.borrow_mut().clear();
+        self.teams.borrow_mut().clear();
     }
     /// What the command now running has changed so far, to go back to with [`State::back_to`].
     fn so_far(&self) -> Layer {
@@ -89,6 +94,7 @@ impl<'a> State<'a> {
     }
     fn back_to(&self, so_far: Layer) {
         *self.pending.borrow_mut() = so_far;
+        self.teams.borrow_mut().clear();
     }
     /// Everything that was read, for a state that nothing was written to.
     pub fn into_footprint(self) -> Footprint {
@@ -131,7 +137,23 @@ impl<'a> State<'a> {
         }
     }
     pub fn put_raw(&self, key: Vec<u8>, value: Option<Vec<u8>>) {
+        if access::is_about_teams(&key) {
+            self.teams.borrow_mut().clear();
+        }
         self.pending.borrow_mut().insert(key, value);
+    }
+    /// What `find` gives, asked once for each member as long as no team changes.
+    pub fn teams_once(
+        &self,
+        member: &str,
+        find: impl FnOnce() -> Result<Vec<String>, Fault>,
+    ) -> Result<Rc<Vec<String>>, Fault> {
+        if let Some(known) = self.teams.borrow().get(member) {
+            return Ok(Rc::clone(known));
+        }
+        let found = Rc::new(find()?);
+        self.teams.borrow_mut().insert(member.to_owned(), Rc::clone(&found));
+        Ok(found)
     }
     pub fn scan_raw(&self, prefix: &[u8], after: Option<&[u8]>, limit: usize) -> Result<Pairs, StoreError> {
         let (accepted, pending) = (self.accepted.borrow(), self.pending.borrow());
@@ -415,11 +437,11 @@ impl<'a> View<'a> {
     /// The teams that someone is in, by themselves or through a team inside (ACC-15). Like the next
     /// two it counts teams the actor cannot see, so use it to decide and not to show.
     pub fn teams_of(&self, member: &str) -> Result<Vec<String>, Fault> {
-        access::teams_of(self.state, member)
+        Ok(access::teams_of(self.state, member)?.to_vec())
     }
     /// Whether someone is in a team, by themselves or through a team inside it.
     pub fn is_in_team(&self, member: &str, team: &str) -> Result<bool, Fault> {
-        Ok(self.teams_of(member)?.iter().any(|t| t == team))
+        Ok(access::teams_of(self.state, member)?.iter().any(|t| t == team))
     }
     /// Everyone in a team or in one inside it.
     pub fn everyone_in(&self, team: &str) -> Result<BTreeSet<String>, Fault> {
