@@ -9,16 +9,16 @@ Measured on 2026-12-24 with the database, the server, and everything that plays 
 | | Goal | Pages and requests | With 500 runs as well |
 |---|---|---|---|
 | A page shows its content, in a browser | 1 s | see [below](#pages-in-a-browser) | not measured |
-| A message is on other people's pages | 1 s | 0.86 s | **2.0 s** |
-| A search | 1 s | 0.27 to 0.39 s | 0.37 to 0.53 s |
-| An event has its workflow on a machine | 5 s | 4.3 s, with only the runs | 4.8 s |
-| An agent claims the next ticket | 1 s | 0.54 s | 0.93 s |
-| A ticket is made | | 0.32 s | 0.53 s |
-| A ticket, or a channel, is read | | 0.22 to 0.29 s | 0.35 to 0.37 s |
+| A message is on other people's pages | 1 s | 0.5 to 1.0 s | **18 s** |
+| A search | 1 s | 0.2 to 0.3 s | **8 s** |
+| An event has its workflow on a machine | 5 s | 0.8 s, with only the runs | **6.6 s** |
+| An agent claims the next ticket | 1 s | 0.4 to **1.1 s** | **12 s** |
+| A ticket is made | | 0.3 to 0.7 s | 10 s |
+| A ticket, or a channel, is read | | 0.1 to 0.4 s | 8 to 9 s |
 
-**Not reached:** messages, once 500 runs work on the same computer.
+The middle column was measured twice. The second time a browser worked on the same computer too, and gave the higher figures.
 
-**Slower when repeated:** later the same day, with other work that had landed since, 95 of 100 messages were on other pages within 1.2 to 2.0 s, the next ticket was claimed within 1.4 to 1.6 s, and a ticket was made within 0.7 to 0.8 s, all without runs. So the first two missed their goal then. It is not known how much of that comes from the new work and how much from the computer, which is shared.
+**Not reached:** everything, once 500 runs start and work on the same computer while the thousand pages are open. All changes of an organization are made one after the other, and there are more than this computer finishes. Earlier the same day, before other work landed, the same took 0.5 to 2.0 s. What was found since then is in [what made it slow](#what-made-it-slow).
 
 **Not shown:**
 
@@ -26,9 +26,17 @@ Measured on 2026-12-24 with the database, the server, and everything that plays 
 - An action shows its effect within 0.1 s, for all actions. Those that wait for the server take longer [under load](#what-someone-does).
 - A repository of 10 GB at the same time as everything else. It was [measured by itself](#large-repositories).
 
+## What made it slow
+
+Three things were found on 2026-12-24 by looking at what the server does under load, and repaired:
+
+- About ninety parts of the server look for work of their own, and each looked again after every change. A single action caused 80 to 98 looks at the database, now 14 to 27. With a thousand pages, 95 of 100 claims took 7.4 s before and 0.4 s after, messages 4.9 s and 0.5 s.
+- Each line that a step writes looked up again what everyone who changed its workflow could do then. Where there are 2,600 places, that is long. With only 500 runs, a machine had its step after 0.8 s, and after 4.3 s before.
+- Everyone's start page read all runs that go on, to find those that concern its reader.
+
 ## How much it varies
 
-The same measurement was made three times with everything at once. Once it gave the figures above, and once better ones, with messages within 0.5 s. Once it gave 5 to 10 seconds for changes and messages: the 500 runs had begun while the thousand pages were still being opened, and the server did not catch up while they ran. So this computer is at its limit there. A real installation of this size should have more processors, or a machine for the database alone. Neither was measured.
+With everything at once the figures differ a lot from one time to the next, because this computer is at its limit there: once the server falls behind, it does not catch up while the runs go on. A real installation of this size should have more processors, or a machine for the database alone. Neither was measured.
 
 ## Pages in a browser
 
