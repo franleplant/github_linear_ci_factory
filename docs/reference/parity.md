@@ -53,7 +53,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Signed-in devices | account | `account_devices` | `plumbline account devices` |
 | Edit your name | account | `account_edit` | `plumbline account edit` |
 | Join organization | account | `account_join` | `plumbline account join` |
-| Your account | account | `account_me` | `plumbline account me` |
+| Your account | account, everywhere | `account_me` | `plumbline account me` |
 | Your organizations | account, code, everywhere | `account_organizations` | `plumbline account organizations` |
 | Remove email address | account | `account_remove_email` | `plumbline account remove-email` |
 | Remove passkey | account | `account_remove_passkey` | `plumbline account remove-passkey` |
@@ -226,7 +226,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Remove key | code | `code_remove_key` | `plumbline code remove-key` |
 | Remove branch rule | code | `code_remove_rule` | `plumbline code remove-rule` |
 | Repositories | agents, code, everywhere, evidence, pulls, workflows | `code_repositories` | `plumbline code repositories` |
-| Repository | code, evidence, pulls | `code_repository` | `plumbline code repository` |
+| Repository | code, everywhere, evidence, pulls | `code_repository` | `plumbline code repository` |
 | Restore repository | code | `code_restore` | `plumbline code restore` |
 | Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
 | Branch rules | code | `code_rules` | `plumbline code rules` |
@@ -580,7 +580,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New pull request | pulls | `pulls_create` | `plumbline pulls create` |
 | Changed lines | pulls | `pulls_diff` | `plumbline pulls diff` |
 | Edit pull request | pulls | `pulls_edit` | `plumbline pulls edit` |
-| Pull request | agents, pulls, queue | `pulls_get` | `plumbline pulls get` |
+| Pull request | agents, everywhere, pulls, queue | `pulls_get` | `plumbline pulls get` |
 | Ask an agent | pulls | `pulls_hand_over` | `plumbline pulls hand-over` |
 | History | pulls | `pulls_history` | `plumbline pulls history` |
 | Pull requests | evidence, pulls, queue, tickets | `pulls_list` | `plumbline pulls list` |
