@@ -310,6 +310,7 @@ const kinds: Record<StepRun["kind"], string> = {
   command: t("Command"),
   deploy: t("Deployment"),
   preview: t("Preview"),
+  workbench: t("Workbench"),
   agent: t("Agent"),
   ask: t("Question"),
   act: t("Action in Plumbline"),

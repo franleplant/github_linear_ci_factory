@@ -6,6 +6,6 @@ export const programs: Area = {
   path: "programs",
   name: t("Connected programs"),
   icon: Plug,
-  key: "p",
+  key: "n",
   page: screen(() => import("./Programs").then((m) => m.Programs)),
 };

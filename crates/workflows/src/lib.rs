@@ -41,6 +41,7 @@ pub mod triggers;
 pub mod trouble;
 pub mod usage;
 pub mod vault;
+pub mod workbenches;
 pub mod worker;
 
 pub use engine::{Start, asked, decided, start, stop};
@@ -61,6 +62,7 @@ pub fn register(r: Registry) -> Registry {
     let r = results::register(r);
     let r = deploy::register(r);
     let r = doors::register(r);
+    let r = workbenches::register(r);
     let r = explain::register(r);
     let r = usage::register(r);
     let r = trial::register(r);

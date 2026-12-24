@@ -1,0 +1,335 @@
+//! A place to work, from opening it to its last day, with the clock and the machine in hand (CI-20).
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use files::store::Files;
+use kernel::log::sha256_hex;
+use kernel::store::MemStore;
+use kernel::*;
+use objects::Oid;
+use serde_json::{Value, json};
+use sim::world::{self, Pushing};
+use std::cell::{Cell, RefCell};
+use std::sync::Arc;
+use workflows::engine::{Attempt, Doing};
+use workflows::runners::SignedIn;
+use workflows::vault::Vault;
+
+const MINUTE: u64 = 60_000;
+const DAY: u64 = 86_400_000;
+
+struct Org {
+    engine: Engine,
+    files: Files,
+    boss: Actor,
+    repo: String,
+    machine: String,
+    now: Cell<u64>,
+    /// What the machine says it is doing.
+    doing: RefCell<Vec<Value>>,
+}
+impl Org {
+    /// With a branch `main` and a branch `next`, both at the same commit.
+    fn new() -> Self {
+        let files = Files::memory();
+        let engine = app::engine(Arc::new(MemStore::default()), files.clone()).with(Vault::new(vec![[1; 32]]).unwrap());
+        let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, "r").owner, "web") };
+        let (now, doing) = (Cell::new(10_000), RefCell::default());
+        let mut o = Org { engine, files, boss, repo: String::new(), machine: String::new(), now, doing };
+        o.repo = id(&o.ok("code.create", json!({ "name": "shop", "visibility": "private" })));
+        o.machine = id(&o.ok("machines.add", json!({ "place": "org", "name": "M", "hash": sha256_hex(b"key") })));
+        let first = o.push("main", &[]);
+        o.push("next", &[first]);
+        o
+    }
+    fn push(&self, branch: &str, parents: &[Oid]) -> Oid {
+        let files = &[("requirements.txt", "flask\n"), ("branch", branch)];
+        let p = Pushing { repo: &self.repo, branch, from: None, parents, files };
+        world::push(&self.engine, &self.files, "r", &self.boss, &p, self.now.get()).unwrap()
+    }
+    fn ask(&self, who: &Actor, op: &str, input: Value) -> Result<Value, Fault> {
+        world::ask(&self.engine, "r", who, op, input, None, self.now.get()).map(|r| r.output)
+    }
+    fn ok(&self, op: &str, input: Value) -> Value {
+        self.ask(&self.boss, op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"))
+    }
+    fn refused(&self, who: &Actor, op: &str, input: Value, why: &str) {
+        let said = format!("{:?}", self.ask(who, op, input).expect_err(op));
+        assert!(said.contains(why), "{op}: {said}, and not: {why}");
+    }
+    fn member(&self, name: &str, kind: &str, level: &str) -> Actor {
+        let mut input = json!({ "name": name, "kind": kind });
+        if kind == "agent" {
+            input["sponsor"] = json!({ "member": self.boss.member });
+        }
+        let id = id(&self.ok("access.add_member", input));
+        let grant = json!({ "place": self.place(), "to": { "member": id }, "level": level });
+        self.ok("access.give", grant);
+        Actor { in_person: true, ..Actor::member(&id, "web") }
+    }
+    fn place(&self) -> String {
+        format!("repo:{}", self.repo)
+    }
+    fn settle(&self) {
+        let (e, now) = (&self.engine, self.now.get());
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+    }
+    fn machine(&self, op: &str, mut input: Value) -> Result<Value, Fault> {
+        input["machine"] = self.machine.clone().into();
+        input["key"] = "key".into();
+        self.ask(&Actor::nobody("api"), op, input)
+    }
+    /// What the machine is given to do next, once nothing more happens by itself.
+    fn take(&self) -> Value {
+        self.settle();
+        let doing = self.doing.borrow().clone();
+        let work = self.machine("machines.take", json!({ "doing": doing })).unwrap()["work"].clone();
+        if work.is_object() {
+            self.doing.borrow_mut().push(work["attempt"].clone());
+        }
+        work
+    }
+    fn open(&self, branch: &str) -> Value {
+        self.ok("workbenches.open", json!({ "repo": self.repo, "branch": branch }))
+    }
+    /// Opens one, and its machine says that it is ready.
+    fn opened(&self, branch: &str) -> (String, Value) {
+        let d = id(&self.open(branch));
+        let work = self.take();
+        assert_eq!(work["door"]["id"], d.as_str(), "{work}");
+        self.machine("machines.ready", json!({ "attempt": work["attempt"] })).unwrap();
+        (d, work)
+    }
+    fn door(&self, d: &str) -> Value {
+        self.ok("previews.get", json!({ "preview": d }))
+    }
+    /// Its machine answers as often as machines do. Says after how many minutes it has to stop.
+    fn stops_after(&self, work: &Value, most: u64, used: impl Fn(u64) -> bool) -> Option<u64> {
+        for minute in 1..=most {
+            for _ in 0..2 {
+                self.now.set(self.now.get() + MINUTE / 2);
+                self.settle();
+                let said = json!({ "attempt": work["attempt"], "used": used(minute) });
+                let r = self.machine("machines.renew", said).unwrap();
+                if r["go_on"] != true {
+                    let d = self.ok("workbenches.list", json!({}));
+                    panic!("{minute}: {r} {}", d["items"][0])
+                }
+                if r["close"] == true {
+                    return Some(minute);
+                }
+            }
+        }
+        None
+    }
+    fn send(&self, work: &Value, what: &'static str) -> Result<(), Fault> {
+        let kept = self.files.put(&mut what.as_bytes())?;
+        let me = SignedIn { machine: self.machine.clone(), key: "key".into() };
+        let a: Attempt = serde_json::from_value(work["attempt"].clone()).unwrap();
+        let sent = move |tx: &mut Tx| workflows::kept::unpushed(tx, &me, &a, &kept);
+        self.engine.system("r", "sent", self.now.get(), sent).map(|_| ())
+    }
+    /// What a machine gets when it asks for a file while it does this.
+    fn fetch(&self, work: &Value, file: &Value) -> Result<String, Fault> {
+        let me = SignedIn { machine: self.machine.clone(), key: "key".into() };
+        let a: Attempt = serde_json::from_value(work["attempt"].clone()).unwrap();
+        let file = file.as_str().unwrap().to_owned();
+        let look = |v: &View| workflows::kept::fetch(v, &me, &a, &file).map(|f| f.hash.clone());
+        let hash = self.engine.look("r", Actor::nobody("api"), self.now.get(), look)?.0;
+        Ok(String::from_utf8(self.files.read(&hash)?).unwrap())
+    }
+    fn finish(&self, work: &Value) {
+        self.machine("machines.finish", json!({ "attempt": work["attempt"], "ok": true })).unwrap();
+        self.settle();
+    }
+}
+fn id(of: &Value) -> String {
+    of["id"].as_str().unwrap_or_else(|| panic!("{of}")).to_owned()
+}
+
+/// It starts ready, stops when nobody uses it, and has what was not pushed when it is opened again.
+#[test]
+fn a_workbench_stops_when_idle_and_goes_on_where_it_was() {
+    let o = Org::new();
+    let (d, work) = o.opened("next");
+    assert_eq!(work["door"]["kind"], "workbench");
+    assert_eq!(work["door"]["branch"], "next");
+    assert_eq!(work["door"]["unpushed"], Value::Null);
+    assert!(work["setup"].as_str().unwrap().contains("pip install -r requirements.txt"), "{work}");
+    assert_eq!(work["env"]["GIT_AUTHOR_NAME"], "Owner");
+    assert_eq!(o.door(&d)["state"], "open");
+    // Asking again while it is there gives the same one.
+    assert_eq!(id(&o.open("next")), d);
+    assert_eq!(o.take(), Value::Null);
+
+    // Used for 40 minutes, and then left. It stops half an hour after that.
+    o.send(&work, "first").unwrap();
+    assert_eq!(o.stops_after(&work, 200, |m| m <= 40), Some(70));
+    assert_eq!(o.door(&d)["state"], "stopping");
+    // It does not become open again because somebody types now.
+    assert_eq!(o.stops_after(&work, 1, |_| true), Some(1));
+    o.send(&work, "all of it").unwrap();
+    o.finish(&work);
+    let closed = o.door(&d);
+    assert_eq!((&closed["state"], &closed["note"]), (&json!("closed"), &json!("Nobody used it for 30 minutes.")));
+    assert_eq!(closed["workbench"]["kept_until"], o.now.get() + 14 * DAY);
+
+    let (again, work) = o.opened("next");
+    assert_eq!(again, d);
+    let file = work["door"]["unpushed"].clone();
+    assert_eq!(o.fetch(&work, &file).unwrap(), "all of it");
+    // Not even while it is used all the time does it go on for longer than it may.
+    assert_eq!(o.stops_after(&work, 1000, |_| true), Some(8 * 60));
+}
+
+/// What was not pushed is there until its last day, and then it is gone. Opening it starts that anew.
+#[test]
+fn what_was_not_pushed_is_kept_for_the_days_that_were_said() {
+    let o = Org::new();
+    let (d, work) = o.opened("next");
+    o.send(&work, "work").unwrap();
+    o.ok("previews.close", json!({ "preview": d }));
+    o.finish(&work);
+    let ends = o.now.get() + 14 * DAY;
+    o.now.set(ends - DAY);
+    let (_, work) = o.opened("next");
+    o.ok("previews.close", json!({ "preview": d }));
+    o.finish(&work);
+    o.now.set(ends);
+    o.settle();
+    assert_eq!(o.door(&d)["state"], "closed", "the first closing no longer counts");
+    o.now.set(ends + 13 * DAY);
+    o.settle();
+    o.refused(&o.boss, "previews.get", json!({ "preview": d }), "NotFound");
+    let (new, work) = o.opened("next");
+    assert!(new != d && work["door"]["unpushed"] == Value::Null);
+    o.refused(&o.boss, "workbenches.remove", json!({ "workbench": new }), "still open");
+    o.ok("previews.close", json!({ "preview": new }));
+    o.finish(&work);
+    o.ok("workbenches.remove", json!({ "workbench": new }));
+    o.refused(&o.boss, "previews.get", json!({ "preview": new }), "NotFound");
+}
+
+/// A machine that is gone does not hold a workbench, and what it sent before is still there.
+#[test]
+fn a_machine_that_does_not_answer_loses_nothing_that_it_sent() {
+    let o = Org::new();
+    let (d, work) = o.opened("next");
+    o.send(&work, "before").unwrap();
+    o.ok("previews.close", json!({ "preview": d }));
+    assert_eq!(o.door(&d)["state"], "stopping");
+    o.now.set(o.now.get() + 10 * MINUTE);
+    o.settle();
+    assert_eq!(o.door(&d)["state"], "closed");
+    let (_, work) = o.opened("next");
+    assert_eq!(o.fetch(&work, &work["door"]["unpushed"]).unwrap(), "before");
+}
+
+/// G8. One needs to be able to change the code, and it is for whoever opened it and nobody else.
+#[test]
+fn a_workbench_is_for_one_person_who_may_change_the_code() {
+    let o = Org::new();
+    let (ada, eve) = (o.member("Ada", "person", "write"), o.member("Eve", "person", "read"));
+    let bot = o.member("Bot", "agent", "write");
+    let which = json!({ "repo": o.repo, "branch": "next" });
+    o.refused(&eve, "workbenches.open", which.clone(), "takes write access");
+    o.refused(&bot, "workbenches.open", which.clone(), "Only a person");
+    o.refused(&ada, "workbenches.open", json!({ "repo": o.repo, "branch": "none" }), "branch");
+
+    let hers = id(&o.ask(&ada, "workbenches.open", which).unwrap());
+    let work = o.take();
+    o.machine("machines.ready", json!({ "attempt": work["attempt"] })).unwrap();
+    o.send(&work, "hers").unwrap();
+    // Each has their own, also on the same branch.
+    let mine = id(&o.open("next"));
+    assert_ne!(mine, hers);
+    let other = o.take();
+    o.refused(&eve, "previews.enter", json!({ "preview": hers }), "Only whoever opened");
+    // Not even who manages everything gets in. They can stop it.
+    o.refused(&o.boss, "previews.enter", json!({ "preview": hers }), "Only whoever opened");
+    o.ask(&ada, "previews.enter", json!({ "preview": hers })).unwrap();
+    o.refused(&eve, "previews.close", json!({ "preview": hers }), "");
+    // The work that was not pushed is given to its own machine, and to no other.
+    let again = |d: &str, work: &Value, who: &Actor| {
+        o.ask(who, "previews.close", json!({ "preview": d })).unwrap();
+        o.finish(work);
+        o.ask(who, "previews.start_again", json!({ "preview": d })).unwrap();
+        o.take()
+    };
+    let work = again(&hers, &work, &ada);
+    let file = work["door"]["unpushed"].clone();
+    assert_eq!(o.fetch(&work, &file).unwrap(), "hers");
+    assert!(o.fetch(&other, &file).is_err());
+
+    let names = |who: &Actor, input: Value| {
+        let page = o.ask(who, "workbenches.list", input).unwrap();
+        page["items"].as_array().unwrap().iter().map(id).collect::<Vec<_>>()
+    };
+    assert_eq!(names(&ada, json!({ "mine": true })), std::slice::from_ref(&hers));
+    assert_eq!(names(&o.boss, json!({ "place": o.place() })).len(), 2);
+    assert_eq!(o.ok("previews.list", json!({ "place": o.place() }))["items"], json!([]));
+    // Whoever loses the access loses the workbench, though they opened it.
+    let gone = json!({ "place": o.place(), "to": { "member": ada.member }, "level": "none" });
+    o.ok("access.give", gone);
+    assert!(o.ask(&ada, "previews.enter", json!({ "preview": hers })).is_err());
+}
+
+/// The key of a workbench reads its own repository, and that is all.
+#[test]
+fn a_workbench_can_do_no_more_than_read_its_repository() {
+    let o = Org::new();
+    let other = id(&o.ok("code.create", json!({ "name": "other", "visibility": "private" })));
+    let (_, work) = o.opened("next");
+    let a: Attempt = serde_json::from_value(work["attempt"].clone()).unwrap();
+    let look = move |tx: &mut Tx| Ok(serde_json::to_value(Doing::named(tx, &a)?.actor())?);
+    let me = o.engine.system("r", "look", o.now.get(), look).unwrap().output;
+    let me: Actor = serde_json::from_value(me).unwrap();
+    assert_eq!(me.member, o.boss.member);
+    o.ask(&me, "code.repository", json!({ "repo": o.repo })).unwrap();
+    assert!(o.ask(&me, "code.repository", json!({ "repo": other })).is_err());
+    let team = json!({ "name": "T", "handle": "t" });
+    assert!(o.ask(&me, "access.create_team", team).is_err());
+    let set = json!({ "place": o.place(), "name": "KEY", "value": "a long secret" });
+    assert!(o.ask(&me, "secrets.set", set).is_err());
+    assert!(o.ask(&me, "workbenches.open", json!({ "repo": o.repo, "branch": "main" })).is_err());
+}
+
+/// Nothing starts a workbench but somebody who opens it, and the workflow that describes it says so.
+#[test]
+fn what_a_workbench_is_like_is_a_workflow_that_nothing_starts() {
+    let o = Org::new();
+    let (d, work) = o.opened("next");
+    let w = o.door(&d)["workflow"].clone();
+    o.refused(&o.boss, "workflows.start", json!({ "workflow": w }), "cannot be started by hand");
+    o.ok("previews.close", json!({ "preview": d }));
+    o.finish(&work);
+    // The next one is as the workflow says by then.
+    let text =
+        "name = 'Workbenches'\n[[steps]]\nid = 'w'\nimage = 'alpine'\nworkbench = { idle = 5, keep = 1, hours = 1 }\n";
+    o.ok("workflows.save", json!({ "workflow": w, "text": text, "on": true }));
+    let (_, work) = o.opened("next");
+    assert_eq!(work["image"], "alpine");
+    assert_eq!(o.stops_after(&work, 60, |_| false), Some(5));
+    let bad = "name = 'W'\non = [{ by_hand = true }]\n[[steps]]\nid = 'w'\nworkbench = { idle = 1 }\n";
+    let told = o.ok("workflows.check", json!({ "place": o.place(), "text": bad })).to_string();
+    assert!(told.contains("nothing starts it") && told.contains("workbench.idle"), "{told}");
+}
+
+/// CI-14. A run may take an hour if its workflow does not say more. A preview is there for longer.
+#[test]
+fn a_preview_stays_open_for_as_long_as_it_says() {
+    let o = Org::new();
+    let text = "name = 'W'\non = [{ by_hand = true }]\n[[steps]]\nid = 'p'\nrun = 'serve'\npreview = { port = 80, hours = 3 }\n";
+    let w = id(&o.ok("workflows.save", json!({ "place": o.place(), "text": text, "on": true })));
+    o.ok("workflows.start", json!({ "workflow": w }));
+    let work = o.take();
+    o.machine("machines.ready", json!({ "attempt": work["attempt"] })).unwrap();
+    let state = || o.ok("previews.list", json!({ "place": o.place() }))["items"][0]["state"].clone();
+    assert_eq!(o.stops_after(&work, 3 * 60 - 1, |_| false), None);
+    assert_eq!(state(), "open");
+    o.now.set(o.now.get() + MINUTE);
+    o.settle();
+    assert_eq!(state(), "closed");
+}

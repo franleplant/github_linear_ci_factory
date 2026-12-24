@@ -5,7 +5,7 @@ import { Fragment, type ReactNode, useId, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import { type OpName, type Ops, type Run, type StepRun, type TrialStep, type TryEvent, type WorkflowTrigger, events, ops } from "../../api/ops.gen";
-import { fromServer, number, relative, rich, t } from "../../text";
+import { duration, fromServer, relative, rich, t } from "../../text";
 import { Facts, Loaded, More, Notice, Reference, RefusalText, Section, SelectField, StatusMark, TextField, Time, Who, runStates } from "../../ui";
 import { dollars } from "./common";
 import { saySchedule } from "./schedule";
@@ -30,6 +30,7 @@ const kinds: Record<StepRun["kind"], string> = {
   command: t("Command"),
   deploy: t("Deployment"),
   preview: t("Preview"),
+  workbench: t("Workbench"),
   agent: t("Agent"),
   ask: t("Question"),
   act: t("Action"),
@@ -38,7 +39,7 @@ const kinds: Record<StepRun["kind"], string> = {
   workflow: t("Workflow"),
 };
 const kindOf = (s: Step): StepRun["kind"] =>
-  s.deploy ? "deploy" : s.preview ? "preview" : s.run ? "command" : s.agent ? "agent" : s.ask ? "ask" : s.act ? "act" : s.call ? "call" : s.workflow ? "workflow" : "wait";
+  s.deploy ? "deploy" : s.preview ? "preview" : s.workbench ? "workbench" : s.run ? "command" : s.agent ? "agent" : s.ask ? "ask" : s.act ? "act" : s.call ? "call" : s.workflow ? "workflow" : "wait";
 
 type Source = "past" | "hand" | "sample";
 const sources: Record<Source, string> = { past: t("Something that happened"), hand: t("Started by hand"), sample: t("A made-up event") };
@@ -373,7 +374,7 @@ export function WouldDo(p: { step: StepRun }) {
         <p className="muted">{(w.ask.options ?? []).join(" / ")}</p>
       </>
     );
-  else if (w.wait) deed = <p>{w.wait.event ? t("Wait until: {event}", { event: about(w.wait.event) }) : t("Wait for {n} minutes", { n: number(w.wait.minutes ?? 0) })}</p>;
+  else if (w.wait) deed = <p>{w.wait.event ? t("Wait until: {event}", { event: about(w.wait.event) }) : t("Wait for {time}", { time: duration((w.wait.minutes ?? 0) * 60_000) })}</p>;
   else if (w.workflow)
     deed = (
       <>

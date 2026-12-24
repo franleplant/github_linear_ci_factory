@@ -59,6 +59,10 @@ pub trait Code: Send + Sync {
     fn branch(&self, _: &View, _repo: &str, name: Option<&str>) -> Result<(String, Option<String>), Fault> {
         Ok((name.unwrap_or_default().to_owned(), None))
     }
+    /// The newest version of this branch.
+    fn tip(&self, _: &View, _repo: &str, _branch: &str) -> Result<Option<String>, Fault> {
+        Ok(None)
+    }
     /// The commits that `commit` has and `old` does not, newest first. At most a few hundred.
     fn between(&self, v: &View, repo: &str, old: Option<&str>, commit: &str) -> Result<Vec<String>, Fault>;
     /// The files that differ from `base`, or from the version before if there is none.

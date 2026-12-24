@@ -122,6 +122,14 @@ const CASES: [&str; 11] = [
 const ASSERTS: [&str; 9] =
     ["assert", "expect(", "prop_assert", ".should", "t.Error", "t.Fatal", "require.", "verify(", "fail("];
 
+/// The text with some pieces of it blank, so that every line keeps its number.
+fn without<'a>(text: &str, pieces: impl Iterator<Item = &'a Symbol>) -> String {
+    let gone: Vec<(u32, u32)> = pieces.map(|s| (s.from, s.to)).collect();
+    let is_gone = |n: u32| gone.iter().any(|(from, to)| (*from..=*to).contains(&n));
+    let lines = text.lines().zip(1..).map(|(l, n)| if is_gone(n) { "" } else { l });
+    lines.collect::<Vec<_>>().join("\n")
+}
+
 /// How often a word that is one, and not part of another, appears.
 fn count(text: &str, word: &str) -> usize {
     let part = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
@@ -179,11 +187,11 @@ pub fn warnings(files: &[FileChange]) -> Vec<Warning> {
         let of = |f: &FileChange| if after { f.symbols_after() } else { f.symbols_before() };
         files.iter().flat_map(of).filter(|s| matches!(s.what, What::Test | What::Theorem)).map(|s| s.name).collect()
     };
-    let kept = tests(true);
+    let (had, kept) = (tests(false), tests(true));
     for f in files.iter().filter(|f| !f.generated) {
         special(f, &mut out);
         if let Some(l) = f.language() {
-            code(f, l, &kept, &mut out);
+            code(f, l, &had, &kept, &mut out);
         } else if f.path.ends_with(".cfg") {
             model_config(f, &mut out);
         } else {
@@ -261,7 +269,7 @@ fn steps(side: &Side) -> BTreeSet<String> {
         out.extend(more.into_iter().map(str::to_owned));
     }
 }
-fn code(f: &FileChange, l: Language, kept: &BTreeSet<String>, out: &mut Vec<Warning>) {
+fn code(f: &FileChange, l: Language, had: &BTreeSet<String>, kept: &BTreeSet<String>, out: &mut Vec<Warning>) {
     let (old, new) = (Side::of(l, f.before.as_ref()), Side::of(l, f.after.as_ref()));
     let warn = |kind, line, about: &str, before: Option<String>, after: Option<String>| Warning {
         kind,
@@ -329,11 +337,17 @@ fn code(f: &FileChange, l: Language, kept: &BTreeSet<String>, out: &mut Vec<Warn
             _ => {}
         }
     }
-    for (words, kind, comments) in
-        [(assumptions(l), Weakened::AssumptionAdded, false), (disabling(l), Weakened::CheckDisabled, true)]
-    {
+    // What a test assumes that did not exist before makes nothing weaker, and neither does what is
+    // turned off in a new file of tests. If the test only has a new name, the old one is missing.
+    let added = |s: &&Symbol| s.what == What::Test && !had.contains(&s.name);
+    let settled = without(&new.bare, new.symbols.iter().filter(added));
+    let turns_off = f.before.is_some() || !f.is_test();
+    for (words, kind, comments) in [
+        (assumptions(l), Weakened::AssumptionAdded, false),
+        (if turns_off { disabling(l) } else { &[] }, Weakened::CheckDisabled, true),
+    ] {
         for w in words {
-            let (a, b) = if comments { (old.text, new.text) } else { (old.bare.as_str(), new.bare.as_str()) };
+            let (a, b) = if comments { (old.text, new.text) } else { (old.bare.as_str(), settled.as_str()) };
             let (had, has) = (count(a, w), count(b, w));
             if has > had {
                 // The last one, if it is not clear which is new.

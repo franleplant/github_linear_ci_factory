@@ -109,7 +109,7 @@ pub fn may_send(v: &View, machine: &SignedIn, a: &Attempt) -> Result<(), Fault> 
 fn by_run(doing: &Doing) -> Author {
     Author { member: doing.workflow.owner.clone(), client: None, run: Some(doing.run.id.clone()) }
 }
-fn file(tx: &mut Tx, place: &Scope, name: &str, kept: &Kept, by: Author) -> Result<String, Fault> {
+pub(crate) fn file(tx: &mut Tx, place: &Scope, name: &str, kept: &Kept, by: Author) -> Result<String, Fault> {
     let id = tx.new_id();
     let name = name.rsplit('/').next().unwrap_or(name).to_owned();
     tx.put(&File {
@@ -174,6 +174,14 @@ pub fn keep(
             crate::results::kept(tx, &doing, a, &artifact.step, name, &kept.hash)?;
         }
         Ok(serde_json::to_value(&artifact)?)
+    })
+}
+
+/// Keeps what a workbench has that is not pushed.
+pub fn unpushed(tx: &mut Tx, machine: &SignedIn, a: &Attempt, kept: &Kept) -> Result<Value, Fault> {
+    tx.as_system(WHY, |tx| {
+        let (doing, _) = held(tx, machine, a)?;
+        crate::workbenches::keep(tx, &doing.run, kept)
     })
 }
 
@@ -292,6 +300,11 @@ pub fn fetch(v: &View, machine: &SignedIn, a: &Attempt, id: &str) -> Result<File
     v.as_system(WHY, |v| {
         let (doing, _) = held(v, machine, a)?;
         let missing = || Fault::not_found("such file");
+        if let Some(b) = &doing.run.behind
+            && crate::workbenches::unpushed(v, &b.door)?.as_deref() == Some(id)
+        {
+            return v.get::<File>(&id.to_owned())?.ok_or_else(missing);
+        }
         let f = v.get::<File>(&id.to_owned())?.filter(|f| f.place == doing.run.place).ok_or_else(missing)?;
         let of_run = crate::reuse::for_steps(v, &doing.run)?.iter().any(|x| x.file == id);
         let untrusted = doing.run.untrusted || v.is_untrusted_run(&doing.run.id)?;

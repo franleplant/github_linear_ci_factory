@@ -3,6 +3,7 @@
 //! of them, and the machine opens another in its place.
 
 use crate::client::{Server, call};
+use crate::job::Signs;
 use crate::log::Written;
 use crate::programs::Running;
 use crate::proxy::{self, BACK};
@@ -143,6 +144,7 @@ pub struct Terminal {
     ours: Arc<OwnedFd>,
     shown: Arc<Mutex<Shown>>,
     keys: SyncSender<Vec<u8>>,
+    signs: Arc<Signs>,
 }
 #[derive(Deserialize)]
 struct Resize {
@@ -155,7 +157,7 @@ fn sized(columns: u16, rows: u16) -> Winsize {
 
 impl Terminal {
     /// Gives also the side at which a program is started.
-    pub fn new() -> Result<(Terminal, OwnedFd)> {
+    pub fn new(signs: Arc<Signs>) -> Result<(Terminal, OwnedFd)> {
         let doing = "Opening a terminal";
         let ours = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC).while_(doing)?;
         grantpt(&ours).while_(doing)?;
@@ -173,27 +175,40 @@ impl Terminal {
                 }
             }
         });
-        Ok((Terminal { ours: Arc::new(ours), shown: Arc::default(), keys }, theirs))
+        Ok((Terminal { ours: Arc::new(ours), shown: Arc::default(), keys, signs }, theirs))
     }
-    /// Shows what programs write until all of them have ended, also in the log.
-    pub fn show(&self, log: &Sender<Written>) -> Result<impl FnOnce() + Send + 'static> {
+    /// Shows something that no program wrote.
+    pub fn say(&self, text: &str) {
+        self.shown.lock().unwrap_or_else(PoisonError::into_inner).add(text.as_bytes());
+    }
+    /// Shows what programs write until all of them have ended, also in the log if there is one.
+    pub fn show(&self, log: Option<&Sender<Written>>) -> Result<impl FnOnce() + Send + 'static> {
         let mut from = File::from(self.ours.try_clone().while_("Opening a terminal")?);
-        let (shown, log) = (self.shown.clone(), log.clone());
+        let (shown, log, signs) = (self.shown.clone(), log.cloned(), self.signs.clone());
         Ok(move || {
             let mut buffer = vec![0; 16 << 10];
             while let Ok(n @ 1..) = from.read(&mut buffer) {
                 shown.lock().unwrap_or_else(PoisonError::into_inner).add(&buffer[..n]);
-                let _ = log.send(Written::Bytes(buffer[..n].to_vec()));
+                signs.is_used();
+                if let Some(log) = &log {
+                    let _ = log.send(Written::Bytes(buffer[..n].to_vec()));
+                }
             }
             shown.lock().unwrap_or_else(PoisonError::into_inner).now.clear();
         })
     }
     pub fn open(&self, s: &dyn Server, a: &Attempt, go_on: &dyn Fn() -> bool) -> Result<Open> {
-        let (ours, shown, keys) = (self.ours.clone(), self.shown.clone(), self.keys.clone());
-        Open::new(s, a, go_on, move |line| visit(line, ours.clone(), shown.clone(), keys.clone()))
+        let (ours, shown, keys, signs) = (self.ours.clone(), self.shown.clone(), self.keys.clone(), self.signs.clone());
+        Open::new(s, a, go_on, move |line| visit(line, ours.clone(), shown.clone(), keys.clone(), signs.clone()))
     }
 }
-async fn visit(mut line: Line, ours: Arc<OwnedFd>, shown: Arc<Mutex<Shown>>, keys: SyncSender<Vec<u8>>) {
+async fn visit(
+    mut line: Line,
+    ours: Arc<OwnedFd>,
+    shown: Arc<Mutex<Shown>>,
+    keys: SyncSender<Vec<u8>>,
+    signs: Arc<Signs>,
+) {
     let (me, mut news) = mpsc::channel(256);
     let past: Vec<u8> = {
         let mut s = shown.lock().unwrap_or_else(PoisonError::into_inner);
@@ -213,7 +228,10 @@ async fn visit(mut line: Line, ours: Arc<OwnedFd>, shown: Arc<Mutex<Shown>>, key
             },
             f = line.receive.recv() => match f {
                 // What is typed faster than any program reads is lost, as in every terminal.
-                Some(Frame::Bytes(b)) => drop(keys.try_send(b)),
+                Some(Frame::Bytes(b)) => {
+                    signs.is_used();
+                    drop(keys.try_send(b));
+                }
                 Some(Frame::Text(t)) => if let Ok(r) = serde_json::from_str::<Resize>(&t) {
                     let _ = tcsetwinsize(&ours, sized(r.columns, r.rows));
                 },

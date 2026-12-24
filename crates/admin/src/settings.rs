@@ -127,8 +127,13 @@ impl Query for List {
                 (Of::Person, Some(me)),
             ],
         };
+        // Without being asked for, what belongs to all members is not refused to a guest, but left out.
+        let left_out = i.place.is_none() && v.level(&Scope::org())? < Level::Read;
         let mut groups = Vec::new();
         for (of, place) in places {
+            if left_out && of == Of::Organization {
+                continue;
+            }
             let at = place.as_ref().map(|p| at(v, p)).transpose()?;
             let mut settings = Vec::new();
             for s in all.iter().filter(|s| s.of == of) {

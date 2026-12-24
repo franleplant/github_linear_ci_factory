@@ -174,3 +174,16 @@ export function Moderate(p: Over) {
     </>
   );
 }
+
+/** The same beside a page that has nothing else to do seldom. Nobody can report what they wrote. */
+export function ModerateAside(p: Over) {
+  const now = useRead("moderation.get", { on: p.on }).data;
+  if (!now || (p.mine && !now.yours)) return null;
+  return (
+    <Side title={t("More")}>
+      <div className="stacked more-of">
+        <Moderate {...p} />
+      </div>
+    </Side>
+  );
+}
