@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 import { useRead } from "../../api/client";
 import type { Hidden, HiddenAs } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Act, type Choice, Dialog, Form, FormButton, SelectField, Side, TextField, Time, Who, toast } from "../../ui";
+import { Act, type Choice, Dialog, Form, FormButton, SelectField, Side, TextField, Time, Who, toast, useMembers } from "../../ui";
 
 export const whys: Record<HiddenAs, string> = {
   spam: t("Spam"),
@@ -142,8 +142,11 @@ export function Order(p: Over) {
 /** What can be done about it, for the list of rare actions on its page. */
 export function Moderate(p: Over) {
   const now = useRead("moderation.get", { on: p.on }).data;
+  const members = useMembers();
   if (!now) return null;
   const { yours, locked } = now;
+  // An agent is stopped, or put right, on its own page.
+  const isAgent = members.get(p.by ?? "")?.kind === "agent";
   return (
     <>
       {!yours && !p.mine && (
@@ -163,7 +166,7 @@ export function Moderate(p: Over) {
         </FormButton>
       )}
       {yours && p.hidden && <Act op="moderation.show" input={{ on: p.on }} />}
-      {yours && p.by && !p.mine && (
+      {yours && p.by && !p.mine && !isAgent && (
         <FormButton op="moderation.block" icon={<Ban aria-hidden="true" />} label={t("Block whoever opened it")} input={(f) => blocking(f, null, p.by)} onDone={() => toast({ text: t("Blocked") })}>
           <p>
             <Who id={p.by} />

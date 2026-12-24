@@ -158,7 +158,13 @@ fn a_goal_becomes_tickets_only_once_someone_says_so() {
     let write = |who: &Actor, changes: Value| {
         o.at(20, who, "proposals.write", json!({ "proposal": p["id"], "changes": changes }))
     };
+    let waits = || {
+        let needs = o.ok("home.show", json!({}))["needs"].clone();
+        list(&needs).iter().any(|n| n["about"] == json!(format!("proposal:{}", p["id"].as_str().unwrap())))
+    };
+    assert!(!waits(), "nothing is written yet");
     write(&ada, plan()).unwrap();
+    assert!(waits(), "whoever asked for it is told that it can be looked at");
     // A person changes it before anything exists.
     write(&o.me(), json!([{ "create": { "name": "a", "title": "Store the currency" } }, { "create": { "title": "Show it", "blocked_by": ["$a"] } }])).unwrap();
     assert_eq!(o.open(), 1);

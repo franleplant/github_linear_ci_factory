@@ -1296,7 +1296,7 @@ test("a new repository begins with what another one has, and says so first", { t
   await page.getByRole("textbox", { name: "Labels for tickets about this repository" }).fill("late: The times shown are wrong.\nscreen: It cannot be read well.");
   await look(page);
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("The times shown are wrong.")).toBeVisible();
+  await expect(page.getByText("The times shown are wrong.", { exact: true })).toBeVisible();
   await inPerson(page, "code_set_rule", { repo: "tram-stop", rule: { pattern: "main", push: "nobody", approvals: 1 }, reason: "Two people look at every change." });
 
   await say(page, "New repository from this. Before anything is created, it says what comes along and what stays behind.");

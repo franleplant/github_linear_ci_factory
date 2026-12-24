@@ -71,6 +71,8 @@ export function RulesInShort() {
   const waiting = useAll("approvals.list", { waiting: true }).data?.items.length ?? 0;
   if (!x) return null;
   const confirm = x.rules.filter((r) => r.to_confirm).length;
+  // Rules have a tab of their own. Here is only what somebody has to settle.
+  if (x.proposed.length + confirm + waiting === 0) return null;
   const parts = [
     { to: "/agents/rules", says: plural(x.rules.length, { one: "{n} rule", other: "{n} rules" }), waits: false },
     { to: "/agents/rules", says: plural(x.proposed.length, { one: "{n} proposed", other: "{n} proposed" }), waits: x.proposed.length > 0, only: true },

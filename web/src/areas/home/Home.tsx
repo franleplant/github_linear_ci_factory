@@ -32,7 +32,7 @@ function NeedRow(p: { need: Need; here: boolean; twin: boolean; onAgain: () => v
   const go = useNavigate();
   const name = useNames();
   // In one line, without anything in it to press.
-  const said = need.said?.replace(/@member:([\w-]+)/g, (_, m: string) => name(m)).replace(/\s+/g, " ");
+  const said = need.said?.replace(/@member:([\w-]+)/g, (_, m: string) => name(m)).replace(/^- /gm, "· ").replace(/\s+/g, " ");
   const place = useGlance(p.twin ? need.place : "").data?.title;
   const to = `?need=${encodeURIComponent(keyOf(need))}`;
   const Icon = kind?.icon ?? CircleHelp;
@@ -390,7 +390,7 @@ function Agents(p: { home: Screen }) {
       )}
       {others > 0 && (
         <p className="muted">
-          {idle ? plural(others, { one: "{n} agent has nothing on record right now.", other: "{n} agents have nothing on record right now." }) : plural(others, { one: "There is {n} more.", other: "There are {n} more." })}{" "}
+          {idle ? plural(others, { one: "{n} agent has no work on record.", other: "{n} agents have no work on record." }) : plural(others, { one: "There is {n} more.", other: "There are {n} more." })}{" "}
           <Link to="/agents/all">{t("See all agents")}</Link>
         </p>
       )}

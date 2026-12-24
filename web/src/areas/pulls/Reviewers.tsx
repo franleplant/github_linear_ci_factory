@@ -6,6 +6,11 @@ import { Act, Picker, RefusalText, Side, StatusMark, Who, useMembers } from "../
 import { Party, isFinished, isMember, same, verdicts } from "./state";
 import type { Detail } from "./types";
 
+/** Those who only wrote something, such as an agent that looks at every change. */
+export function remarked(reviews: Review[]): Map<string, Review> {
+  return new Map(reviews.filter((r) => r.verdict === "comment" && !r.set_aside).map((r) => [r.by.member, r]));
+}
+
 /** What each reviewer thinks now: their last review that was more than a comment. */
 export function latest(reviews: Review[]): Map<string, Review> {
   const now = new Map<string, Review>();
@@ -19,9 +24,10 @@ export function Reviewers(p: { detail: Detail; me: string | undefined }) {
   const open = !isFinished(x);
   const may = open && (access === "write" || access === "manage" || x.author.member === p.me);
   const now = latest(reviews);
+  const seen = new Map([...remarked(reviews), ...now]);
   const asked = x.reviewers.map((r) => r.who);
   // Those who came by themselves count as much.
-  const others: Subject[] = [...now.keys()].filter((m) => !asked.some((a) => isMember(a) && a.member === m)).map((member) => ({ member }));
+  const others: Subject[] = [...seen.keys()].filter((m) => !asked.some((a) => isMember(a) && a.member === m)).map((member) => ({ member }));
   const members = useMembers();
   const teams = useAll("access.teams", {}, may).data?.items ?? [];
   const suggested = (useRead("pulls.suggest_reviewers", { pull: x.id }, may && x.state !== "draft").data?.reviewers ?? [])
@@ -34,10 +40,11 @@ export function Reviewers(p: { detail: Detail; me: string | undefined }) {
   ];
   return (
     <Side title={t("Reviewers")}>
-      {asked.length + others.length === 0 && <p className="muted">{t("Nobody was asked yet.")}</p>}
+      {asked.length + others.length === 0 && <p className="muted">{open ? t("Nobody was asked yet.") : t("Nobody reviewed it.")}</p>}
       <ul className="reviewers">
         {[...asked, ...others].map((who) => {
-          const r = isMember(who) ? now.get(who.member) : undefined;
+          // Whoever was asked is waited for until they say what they think of it.
+          const r = isMember(who) ? (asked.includes(who) ? now : seen).get(who.member) : undefined;
           const v = r && verdicts[r.verdict];
           const team = x.reviewers.find((a) => same(a.who, who))?.team;
           return (

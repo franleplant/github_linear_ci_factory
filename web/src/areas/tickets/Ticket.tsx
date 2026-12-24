@@ -391,7 +391,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
                 button={x.assignee ? <Who id={x.assignee} /> : t("Nobody")}
                 choices={[
                   { name: t("Nobody"), chosen: !x.assignee, run: () => update.mutate({ ticket: x.id, clear: ["assignee"] }, act) },
-                  ...[...members.values()].filter((m) => m.active).map((m) => ({ name: m.name, chosen: m.id === x.assignee, run: () => update.mutate({ ticket: x.id, assignee: m.id }, act) })),
+                  ...[...members.values()].filter((m) => m.active).map((m) => ({ name: m.name, ...(m.kind === "agent" ? { note: t("Agent") } : {}), chosen: m.id === x.assignee, run: () => update.mutate({ ticket: x.id, assignee: m.id }, act) })),
                 ]}
               />
             ),

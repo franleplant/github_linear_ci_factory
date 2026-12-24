@@ -1,6 +1,6 @@
 import { Check, type LucideIcon } from "lucide-react";
 import { type MouseEvent, useRef, useState } from "react";
-import { type Asking, type Refused, asMcp, titleOf, useAct, usePreview, useStart } from "../api/client";
+import { type Asking, type Refused, asMcp, plainly, titleOf, useAct, usePreview, useStart } from "../api/client";
 import { type OpName, type Ops, events, ops } from "../api/ops.gen";
 import { plural, t } from "../text";
 import { Keys, useCommand } from "./commands";
@@ -33,6 +33,11 @@ export type ActProps<O extends OpName> = {
   done?: string;
   /** What to say before it is done, if it is not simply final. */
   asks?: string;
+  /**
+   * For what is final and takes nothing away: what happens, and how to put it right later. It is asked
+   * without alarm, and Enter goes ahead.
+   */
+  ahead?: string;
   /** How to take it back. Without this, a destructive action says that it is final and asks first. */
   undo?: (output: Ops[O]["output"]) => Undo;
   onDone?: (output: Ops[O]["output"]) => void;
@@ -40,19 +45,21 @@ export type ActProps<O extends OpName> = {
   why?: (why: string) => Ops[O]["input"];
 };
 
-/** What a destructive action would do, asked of the server, and a last chance to stop. */
+/** What a destructive action would do, and a last chance to stop. The server is asked if it would refuse. */
 function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: boolean; pending: boolean; onClose: () => void; onYes: (input: Ops[O]["input"]) => void }) {
   const query = usePreview(p.act.op, p.act.input, p.open);
   const reason = useRef<HTMLDivElement>(null);
   const counts = new Map<string, number>();
   for (const e of query.data ?? []) counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
+  const { ahead } = p.act;
   return (
     <Dialog open={p.open} label={p.name} onClose={p.onClose} alert>
       <div className="dialog-body">
-        {(p.act.asks || !p.act.undo) && <p>{p.act.asks ?? t("This cannot be undone.")}</p>}
+        <p>{p.act.asks ?? ahead ?? plainly(ops[p.act.op].about)}</p>
+        {!p.act.asks && !ahead && <p>{t("This cannot be undone.")}</p>}
         {counts.size > 0 && (
-          <div>
-            <p className="muted">{t("What will happen:")}</p>
+          <details>
+            <summary className="muted">{t("What goes on record")}</summary>
             <ul className="effects">
               {[...counts].map(([kind, n]) => (
                 <li key={kind}>
@@ -60,7 +67,7 @@ function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: bo
                 </li>
               ))}
             </ul>
-          </div>
+          </details>
         )}
         {p.act.why && (
           <div ref={reason}>
@@ -70,10 +77,10 @@ function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: bo
         <RefusalText error={query.error} />
       </div>
       <footer className="end">
-        <button type="button" className="button" autoFocus onClick={p.onClose}>
+        <button type="button" className="button" autoFocus={!ahead} onClick={p.onClose}>
           {t("Keep things as they are")}
         </button>
-        <button type="button" className="button danger" disabled={p.pending || query.isPending || query.isError} onClick={() => p.onYes(p.act.why ? p.act.why(reason.current?.querySelector("input")?.value ?? "") : p.act.input)}>
+        <button type="button" className={ahead ? "button primary" : "button danger"} autoFocus={ahead !== undefined} aria-disabled={p.pending || query.isPending || query.isError} onClick={() => !(p.pending || query.isPending || query.isError) && p.onYes(p.act.why ? p.act.why(reason.current?.querySelector("input")?.value ?? "") : p.act.input)}>
           {p.name}
         </button>
       </footer>

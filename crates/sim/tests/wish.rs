@@ -124,6 +124,30 @@ fn work_leads_back_through_every_agent_to_the_words_of_a_person() {
     assert_eq!(serves, [t, format!("project:{goal}")]);
 }
 
+/// A bug told in a message becomes a ticket in the run, and the agent holds it. That is one piece of
+/// work, also when the run then asks something.
+#[test]
+fn a_ticket_that_a_run_made_and_its_agent_holds_is_one_line_with_the_run() {
+    let o = Org::new();
+    let ana = o.member("Ana", "person");
+    let make = json!({ "operation": "tickets.create", "input": { "team": "core", "title": "Buy oil" } });
+    let options = json!([{ "label": "Lamp oil", "consequence": "It burns longer." }, { "label": "Olive oil", "consequence": "It smells better." }]);
+    let ask = json!({ "question": "Which oil?", "options": options, "recommended": 0 });
+    o.script.says(vec![vec![("use", make)], vec![("ask", ask)], done()]);
+    o.ask(&ana, "agents.assign", json!({ "agent": "Maker", "task": "Get oil.", "place": "team:core" }));
+    o.settle();
+    let oil = o.boss("tickets.list", json!({ "team": "core" }))["items"][0].clone();
+    let made = o.boss("tickets.get", json!({ "ticket": oil["id"] }));
+    let maker = text(&made["ticket"]["created_by"]["member"]);
+    o.boss("access.add_to_team", json!({ "team": "core", "member": maker }));
+    o.claim(&maker, &format!("ticket:{}", id(&oil)));
+    let all = o.boss("home.agents", json!({}));
+    let work = all["agents"][0]["work"].as_array().unwrap();
+    assert_eq!(work.len(), 1, "{all}");
+    assert_eq!((text(&work[0]["about"]), &work[0]["stuck"]), (format!("ticket:{}", id(&oil)), &json!(true)));
+    assert!(work[0]["asked"].is_string(), "{all}");
+}
+
 #[test]
 fn a_run_of_a_workflow_leads_to_whoever_answers_for_it() {
     let o = Org::new();

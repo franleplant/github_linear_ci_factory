@@ -181,7 +181,7 @@ function Provisioning(p: { on: boolean }) {
             next();
           }}
         />
-        {p.on && <Act op="access.set_provisioning" input={{}} label={t("Stop")} onDone={() => setShown("")} />}
+        {p.on && <Act op="access.set_provisioning" input={{}} label={t("Stop")} asks={t("The provider can no longer add or remove members, and its secret stops working. Everyone who is here stays.")} onDone={() => setShown("")} />}
       </div>
     </Section>
   );
@@ -217,7 +217,7 @@ function SigningIn() {
                 }
               />
               <div>
-                <Act op="access.set_single_sign_on" input={{}} label={t("Turn off single sign-on")} />
+                <Act op="access.set_single_sign_on" input={{}} label={t("Turn off single sign-on")} asks={t("Members sign in with their own accounts from then on. To use the provider again, set it up again.")} />
               </div>
             </Section>
           )}

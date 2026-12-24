@@ -441,7 +441,9 @@ export const Message = memo(function Message(p: { m: MessageShown; place: Place;
               <Avatar key={a.id} member={a} />
             ))}
             <strong>{plural(m.thread.replies, { one: "{n} reply", other: "{n} replies" })}</strong>
-            <span className="muted small">{rich("last {time}", { time: <Time key="t" at={m.thread.last_at} /> })}</span>
+            <span className="muted small">
+              <Time at={m.thread.last_at} />
+            </span>
           </Link>
         )}
       </div>
