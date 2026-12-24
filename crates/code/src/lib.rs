@@ -19,6 +19,7 @@ pub mod critical;
 pub mod gate;
 pub mod large;
 pub mod life;
+pub mod map;
 pub mod mirror;
 pub mod model;
 pub mod ops;
@@ -68,14 +69,17 @@ pub fn register(r: Registry) -> Registry {
         .event::<model::ReleasePublished>()
         .event::<model::ReleaseChanged>()
         .event::<model::ReleaseGone>()
+        .event::<model::PartDescribed>()
         .event::<model::FileLocked>()
         .event::<model::FileUnlocked>()
         .worker(search::WORKER, search::index)
         .worker(secrets::WORKER, secrets::look_through)
         .worker(parts::READER, parts::read)
+        .worker(map::READER, map::read)
         .worker(transfer::WORKER, transfer::work)
         .effect(parts::LICENSES, parts::licensed)
         .effect(mirror::WORK, mirror::done)
+        .effect(map::DESCRIBE, |_, _, _| Ok(()))
         .timer(life::PURGE, life::purge)
         .timer(ops::push::FORGET, ops::push::forget);
     ops::register(r)

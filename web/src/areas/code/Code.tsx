@@ -14,6 +14,7 @@ import { Rules } from "./Rules";
 import { SearchBox, SearchPage } from "./Search";
 import { DeletedPage, Settings, visibilities } from "./Settings";
 import { Dependencies } from "./Dependencies";
+import { MapPage } from "./Map";
 import { Security } from "./Security";
 import { Keys } from "./Signing";
 import { Gone, OnTheirWay, TakeOver } from "./Transfer";
@@ -94,6 +95,7 @@ function Repository() {
         <Routes>
           <Route index element={<Files repo={r} />} />
           <Route path="files/*" element={<Files repo={r} />} />
+          <Route path="map" element={<MapPage repo={r} />} />
           <Route path="authors/*" element={<Files repo={r} authors />} />
           <Route path="edit/*" element={<Edit repo={r} />} />
           <Route path="add/*" element={<Edit repo={r} add />} />

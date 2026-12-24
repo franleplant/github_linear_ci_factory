@@ -9,6 +9,8 @@ import { org } from "./product";
 export class Project {
   readonly at = mkdtempSync(join(tmpdir(), "project-"));
   private readonly name: string;
+  /** When its commits are made, if not now. */
+  when: Date | undefined;
   constructor(repo: string, name = "Sam", token = process.env.E2E_TOKEN ?? "") {
     this.name = name;
     this.git("init", "-q", "-b", "main");
@@ -20,7 +22,7 @@ export class Project {
   git(...args: string[]): string {
     const email = `${this.name.toLowerCase()}@example.com`;
     // Whatever this computer has set up for git stays out of it.
-    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_AUTHOR_NAME: this.name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: this.name, GIT_COMMITTER_EMAIL: email, GIT_TERMINAL_PROMPT: "0" };
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_AUTHOR_NAME: this.name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: this.name, GIT_COMMITTER_EMAIL: email, GIT_TERMINAL_PROMPT: "0", ...(this.when ? { GIT_AUTHOR_DATE: this.when.toISOString(), GIT_COMMITTER_DATE: this.when.toISOString() } : {}) };
     return execFileSync("git", args, { cwd: this.at, encoding: "utf8", env, stdio: "pipe" }).trim();
   }
   commit(message: string, files: Record<string, string | Buffer>): string {
