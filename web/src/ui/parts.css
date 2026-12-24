@@ -547,3 +547,9 @@ li.trace-short > .status { color: var(--muted); }
 /* What to do with everything that is chosen in a list. */
 .bulk { position: sticky; inset-block-end: var(--s4); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); inline-size: fit-content; max-inline-size: 100%; padding: var(--s2) var(--s3); border: 1px solid var(--edge); border-radius: var(--radius-large); background: var(--raised); box-shadow: var(--lift); }
 .bulk > strong { padding-inline-end: var(--s2); }
+
+/* What is already written about a question. */
+.told-already { display: grid; gap: var(--s1); }
+.told-already ul { display: grid; gap: var(--s2); padding: 0; margin: 0; list-style: none; }
+.told-already blockquote { margin: 2px 0 0; padding-inline-start: var(--s3); border-inline-start: 2px solid var(--edge); font-size: var(--small); overflow-wrap: anywhere; }
+.told-already mark { background: none; color: inherit; font-weight: 600; }

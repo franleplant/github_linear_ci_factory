@@ -6,7 +6,7 @@ use ::chat::{spot, text};
 use ::code::model::{Repo, RepoState};
 use ::code::releases::Release;
 use ::evidence::model::{Claim, Match};
-use ::find::{Sources, Stands, Thing};
+use ::find::{Asked, Sources, Stands, Thing};
 use ::pulls::model::Review;
 use ::pulls::{Pull, State};
 use kernel::tx::Happened;
@@ -35,13 +35,18 @@ const KINDS: &[&str] = &[
 ];
 
 pub fn sources() -> Sources {
-    Sources { kinds: KINDS, touched, thing }
+    Sources { kinds: KINDS, touched, thing, question }
 }
 
 /// Every event about one of them changes it. Comments and reviews are events of what they are on.
 fn touched(h: &Happened) -> Vec<String> {
     let kind = h.event.subject.split(':').next().unwrap_or_default();
     if KINDS.contains(&kind) { vec![h.event.subject.clone()] } else { vec![] }
+}
+
+fn question(v: &View, subject: &str) -> Result<Option<Asked>, Fault> {
+    let Some(id) = subject.strip_prefix("decision:") else { return Ok(None) };
+    Ok(v.get::<Decision>(&id.to_owned())?.map(|d| Asked { text: d.question, by: d.asked_by.member }))
 }
 
 fn lines(all: impl IntoIterator<Item = String>) -> String {

@@ -134,6 +134,61 @@ fn a_question_comes_with_what_is_known_already() {
     assert_eq!(get(&theirs)["decided_before"][0]["option"], "Three");
 }
 
+/// NAV-14, G8: a question comes with what is already written about it, where both sides can read that.
+#[test]
+fn a_question_comes_with_the_answer_that_is_written_down() {
+    let o = Org::new();
+    let (ada, owner, bot) = (o.me(&o.ada), o.me(&o.owner), o.in_run("a"));
+    o.ok(&owner, "access.create_team", json!({ "handle": "secret", "name": "Secret" }));
+    o.ok(&owner, "access.change_team", json!({ "team": "secret", "visibility": "private" }));
+    o.give(&o.ada, "secret", "manage");
+    let write = |team: &str, title: &str, text: &str| {
+        let d = o.ok(&ada, "documents.create", json!({ "team": team, "title": title, "text": text }));
+        format!("document:{}", id(&d))
+    };
+    let rules = write(
+        "core",
+        "Rules of the harbour",
+        "Lights go on at six.\n\nNo ferry leaves until the fog lifts, whoever asks.",
+    );
+    let hidden = write("secret", "Exceptions", "The ferry may leave before the fog lifts if the mayor is aboard.");
+    write("core", "Paint", "The ferry is painted in spring.");
+    let old = write("core", "Old rules", "The ferry leaves in any fog.");
+    o.ok(&ada, "documents.archive", json!({ "document": old.strip_prefix("document:").unwrap(), "archived": true }));
+    let on = o.tickets("core", 1).remove(0);
+    let ask = |who: &Actor, question: &str| {
+        // What whoever asks says about it is no answer.
+        let to = format!("ticket:{on}");
+        o.ok(who, "chat.post", json!({ "conversation": to, "text": "The ferry wants to leave before the fog lifts" }));
+        let options = json!([{ "label": "Yes" }, { "label": "No" }]);
+        let q = json!({ "conversation": to, "question": question, "options": options });
+        id(&o.ok(who, "decisions.ask", q))
+    };
+    let known = |who: &Actor, d: &str| {
+        while find::follow::work(&o.engine, "r", o.now.get()).unwrap() {}
+        o.tried(who, "search.known", json!({ "question": format!("decision:{d}") }))
+    };
+    let names = |v: Value| -> Vec<String> {
+        v["passages"].as_array().unwrap().iter().map(|p| p["about"].as_str().unwrap().to_owned()).collect()
+    };
+    let d = ask(&bot, "May the ferry leave before the fog lifts?");
+    let found = known(&ada, &d).unwrap();
+    let said: String =
+        found["passages"][0]["text"].as_array().unwrap().iter().map(|t| t["text"].as_str().unwrap()).collect();
+    assert!(said.contains("No ferry leaves until the fog lifts"), "{found}");
+    // Ada could read the exception, and the agent could not, so Ada is not told that it could have known.
+    assert_eq!(names(found), [rules]);
+    // What Ada asks can rest on both. Whoever cannot read one hears nothing of it.
+    let hers = ask(&ada, "Can a ferry leave before fog lifts?");
+    assert!(names(known(&ada, &hers).unwrap()).contains(&hidden));
+    assert!(!names(known(&bot, &hers).unwrap()).contains(&hidden));
+    assert!(names(known(&ada, &ask(&bot, "Which colour suits the lighthouse?")).unwrap()).is_empty());
+    // Once it is answered, nobody has to look.
+    o.ok(&ada, "decisions.answer", json!({ "decision": d, "option": 1 }));
+    assert!(names(known(&ada, &d).unwrap()).is_empty());
+    assert!(known(&ada, "none").unwrap_err().contains("There is no question here"));
+}
+
 /// NAV-14: whoever answers for an agent sees how much it asks and what came of it.
 #[test]
 fn the_questions_of_an_agent_are_counted() {
