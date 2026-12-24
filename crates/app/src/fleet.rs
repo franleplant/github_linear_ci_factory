@@ -187,6 +187,24 @@ fn unfinished(v: &View, agent: &str) -> Result<Vec<Run>, Fault> {
     Ok(runs)
 }
 
+/// Tasks that were given to an agent, and those of others in which it has a part now.
+pub fn at_work(v: &View, agent: &str) -> Result<Vec<Run>, Fault> {
+    let mut all = Vec::new();
+    for r in unfinished(v, agent)?.into_iter().filter(|r| !r.rehearsal) {
+        let own = v.get::<Workflow>(&r.workflow)?.is_some_and(|w| w.of_agent.as_deref() == Some(agent));
+        let mut has_part = own;
+        for s in v.list::<Session>(&(&r.id,), None, usize::MAX)?.items.into_iter().filter(|s| s.agent == agent) {
+            let step = v.get::<StepRun>(&(s.run, s.at, s.item))?;
+            has_part |=
+                step.is_some_and(|x| matches!(x.state, StepState::Running | StepState::Waiting | StepState::Unknown));
+        }
+        if has_part {
+            all.push(r);
+        }
+    }
+    Ok(all)
+}
+
 /// Everything an agent has open, with what becomes of it if the agent is retired (LIFE-8).
 fn open(v: &View, m: &Member) -> Result<Vec<Left>, Fault> {
     let mut all = Vec::new();

@@ -25,7 +25,7 @@ plumbline fleet retire $SCOUT "There are no bugs left"   # refused
 
 ## Steer many at once
 
-When a goal changes or something goes wrong, you can pause, stop or reprioritize all agent work for it in one action. It works for a goal (`initiative:ID`), a project, a team with those inside it, or a repository. Look first at what that covers:
+When a goal changes or something goes wrong, you can pause, stop or reprioritize all agent work for it in one action. It works for a goal (`initiative:ID`), a project, a team with those inside it, a repository, or one agent (`agent:ID`). Look first at what that covers:
 
 ```sh
 plumbline fleet covers team:core pause
@@ -44,3 +44,12 @@ plumbline fleet resume $PAUSE
 ```
 
 Only what this pause stopped goes on. What a budget, another pause or a person stopped stays as it is.
+
+If you answer for an agent or manage the organization, steering that agent covers all it does, in every place, and nobody else is asked. While it is paused it can do nothing here, and so can nothing that it added. Anyone else steers it only in the places that they manage, and asks for the others.
+
+```sh
+ROVER=$(plumbline access add-member Rover agent --about "Tidies up" --only id)
+plumbline fleet covers agent:$ROVER pause
+REST=$(plumbline fleet steer agent:$ROVER pause "It repeats itself" --only steering.id)
+plumbline fleet resume $REST
+```
