@@ -37,10 +37,12 @@ pub mod page;
 pub mod pictures;
 pub mod policy;
 pub mod position;
+pub mod revert;
 pub mod source;
 pub mod standing;
 pub mod statement;
 pub mod uses;
+pub mod usual;
 pub mod weakened;
 
 use kernel::Registry;
@@ -76,6 +78,7 @@ pub fn register(r: Registry) -> Registry {
         .query::<ops::About>()
         .query::<pictures::Show>()
         .effect(pictures::TAKE, pictures::taken)
-        .timer(intake::EXPIRE, intake::expire);
+        .timer(intake::EXPIRE, intake::expire)
+        .timer(usual::MEASURE, usual::measure);
     model::register_events(r)
 }

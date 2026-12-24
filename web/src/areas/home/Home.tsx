@@ -7,7 +7,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, Day, Keys, Loaded, Notice, Page, Rows, Said, Section, StatusMark, Tag, Time, Who, useCommand, useKind, useMembers, useNames } from "../../ui";
+import { Act, Day, Keys, Loaded, Notice, Page, Rows, Said, Section, StatusMark, Tag, Time, Who, WishMark, useCommand, useKind, useMembers, useNames } from "../../ui";
 import "./home.css";
 
 const headings = () => ({
@@ -95,6 +95,7 @@ function NeedRow(p: { need: Need; here: boolean; onAgain: () => void }) {
           </StatusMark>
         )}
         <span dir="auto">{fromServer(need.what)}</span>
+        {need.kind !== "request" && <WishMark subject={need.about} />}
       </span>
       {said && (
         <span className="home-brief" dir="auto">
@@ -306,6 +307,7 @@ function Agent(p: { now: AgentNow }) {
                 </StatusMark>
               )
             }
+            more={<WishMark subject={w.about} />}
           />
         ))}
       </Rows>

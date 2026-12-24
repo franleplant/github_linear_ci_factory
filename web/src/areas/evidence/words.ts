@@ -1,5 +1,5 @@
 // The words for what the server names, in one place.
-import type { CheckEnded, EvidenceKind, EvidenceStrength, ImpactKind, KindOfChange, PickReason, RevertSafety, WeakenedKind, WhyNotCounted } from "../../api/ops.gen";
+import type { CheckEnded, EvidenceKind, EvidenceStrength, ImpactKind, KindOfChange, PickReason, RevertBecause, RevertFinding, RevertObstacleKind, WeakenedKind, WhyNotCounted } from "../../api/ops.gen";
 import { duration, number, plural, t } from "../../text";
 
 export const strengths: Record<EvidenceStrength, string> = {
@@ -72,10 +72,30 @@ export const impacts: Record<ImpactKind, string> = {
   cost: t("Cost"),
 };
 export const does: Record<KindOfChange, string> = { ...impacts, critical_code: t("Critical code") };
-export const revert: Record<RevertSafety, string> = {
-  safe: t("Taking this change back restores how things were."),
-  care: t("Taking this change back leaves stored data or infrastructure as this change made it."),
-  loses: t("Taking this change back does not bring back what it deletes."),
+/** What can stand in the way of taking a change back. */
+export const obstacles: Record<RevertObstacleKind, string> = {
+  stored_data: t("Stored data"),
+  sent_outside: t("Sent outside"),
+  later_changes: t("Later changes"),
+};
+export const finding: Record<RevertFinding, string> = {
+  found: t("Found"),
+  not_found: t("Not found"),
+  not_known: t("Not known"),
+};
+export const because: Record<RevertBecause, string> = {
+  data_lost: t("It deletes stored data or gives it another type, which taking it back does not undo."),
+  data_changed: t("It changes stored data in a way that is not clear from here. Check that the version before can still read it."),
+  data_only_added: t("It only adds places to store something in."),
+  no_statements: t("It has no SQL and no migration. Data that code writes by itself is not looked at."),
+  sends: t("Code that it changes sends something, and what was sent stays sent."),
+  sends_nothing: t("No code that it changes calls anything known to send."),
+  unread: t("Some of its files cannot be read here."),
+  built_on: t("Its files changed again since, or something new uses what it added."),
+  stacked: t("Other pull requests build on it."),
+  not_merged: t("It is not merged, and no pull request builds on it."),
+  nothing_later: t("Nothing that came after touches its files or names what it added."),
+  cannot_tell: t("Too much changed since, or its branch is gone."),
 };
 
 export function reason(r: PickReason): string {
@@ -86,7 +106,7 @@ export function reason(r: PickReason): string {
   if (r === "not_covered") return t("No evidence runs it");
   if ("marked" in r) return r.marked || t("Marked critical");
   if ("added" in r) return r.added || t("Added by a reader");
-  return plural(r.complex, { one: "{n} branch", other: "{n} branches" });
+  return plural(r.complex, { one: "Among the most complex tenth here, {n} branch", other: "Among the most complex tenth here, {n} branches" });
 }
 
 /** What a result can be linked by: the tool, and what it calls the check. */
