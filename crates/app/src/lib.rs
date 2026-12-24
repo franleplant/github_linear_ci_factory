@@ -2,6 +2,7 @@
 
 mod ask;
 mod asks;
+mod away;
 mod bridges;
 mod checks;
 mod evidence;
@@ -45,6 +46,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(Signing::none())
         .with(Ssh(None))
         .with(pulls::merged())
+        .with(pulls::around())
         .with(Repositories(Arc::new(checks::Trust)))
         .with(workflows::person::Required(checks::is_required))
         .with(workflows::authors::AgentLimits(agents::ops::limits))
@@ -65,6 +67,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         ]))
         .with(exchanges::areas())
         .with(home::desk())
+        .with(away::away())
         .with(import::targets())
         .with(find::sources())
         .with(fleet::areas())
@@ -113,10 +116,12 @@ pub fn registry() -> Registry {
     let r = ::exchanges::register(r);
     let r = ::fleet::register(r).reaction(fleet::on_leaving);
     let r = r.reaction(asks::on_event);
+    let r = r.reaction(asks::on_event).worker(code::map::DESCRIBE, words::work);
     r
 }
 
 pub mod objects;
+pub mod words;
 
 #[cfg(test)]
 mod tests {

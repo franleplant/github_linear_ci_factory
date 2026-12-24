@@ -1,11 +1,12 @@
 //! Which repositories build on which, from the packages their main branches name (EV-18).
 
-use crate::impact::{Affects, Effect, dependencies, is_manifest};
+use crate::impact::{Affects, Effect};
 use crate::intake::{damaged, links};
 use crate::links::{Affected, Change};
 use kernel::record::index;
 use kernel::*;
 use objects::Oid;
+use outline::manifest::{dependencies, is_manifest, provides};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -29,25 +30,6 @@ impl Record for Manifest {
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         self.uses.iter().map(|u| index("uses", (u,))).collect()
-    }
-}
-
-/// The name a manifest gives its own package.
-fn provides(path: &str, text: &str) -> Option<String> {
-    match path.rsplit('/').next()? {
-        "package.json" => serde_json::from_str::<serde_json::Value>(text).ok()?["name"].as_str().map(str::to_owned),
-        "go.mod" => text.lines().find_map(|l| l.strip_prefix("module ")).map(|m| m.trim().to_owned()),
-        "Cargo.toml" | "pyproject.toml" => {
-            let mut inside = false;
-            text.lines().map(str::trim).find_map(|l| {
-                if l.starts_with('[') {
-                    inside = matches!(l, "[package]" | "[project]");
-                }
-                let (k, v) = l.split_once('=')?;
-                (inside && k.trim() == "name").then(|| v.trim().trim_matches(['"', '\'']).to_owned())
-            })
-        }
-        _ => None,
     }
 }
 

@@ -16,6 +16,9 @@ export const commit = (repo: string, id: string): string => `${home(repo)}/commi
 export const workflows = (id: string): string => `/workflows/all${query({ in: `repo:${id}` })}`;
 export const checks = (id: string, commit: string): string => `/workflows/checks/${id}/${commit}`;
 export const search = (q: string): string => `/code/~search${query({ q })}`;
+/** The map of a repository, and one part of it. The part without a name is everything else. */
+export const map = (repo: string): string => `${home(repo)}/map`;
+export const part = (repo: string, path: string): string => `${map(repo)}?${new URLSearchParams({ part: path })}`;
 export const releases = (repo: string): string => `${home(repo)}/releases`;
 export const compare = (repo: string, from?: string, to?: string): string => `${home(repo)}/compare${query({ from, to })}`;
 
