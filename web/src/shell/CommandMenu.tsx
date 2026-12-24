@@ -8,7 +8,7 @@ import { useTelling } from "../areas/search/Suggestion";
 import { t } from "../text";
 import { Dialog, Keys, RefusalText } from "../ui";
 import { useCommands } from "../ui/commands";
-import { useKinds, useViewed } from "../ui/things";
+import { type Found, useKinds, useViewed } from "../ui/things";
 
 type Line = { id: string; group: string; name: string; icon?: ReactNode; keys?: string | undefined; end?: ReactNode; run: () => void };
 
@@ -50,7 +50,11 @@ function Inside(p: { onClose: () => void }) {
         staleTime: 10_000,
       })),
   });
-  const searching = answers.some((a) => a.isFetching);
+  // Each area gives what it has at hand, at once and with what was made just now. Everything else
+  // is found by the search of everything, however old it is. Its first page has what fits best, and
+  // the last line of the menu leads to the rest.
+  const further = useRead("search.find", { text: wanted, about: about ?? null, limit: 20 }, wanted.length > 1);
+  const searching = further.isFetching || answers.some((a) => a.isFetching);
 
   const seen = new Set<string>();
   const lines: Line[] = [...commands]
@@ -61,7 +65,13 @@ function Inside(p: { onClose: () => void }) {
   // What came last is nearest on the page itself. Places keep the order of the menu at the side.
   const place = (l: Line) => (l.group === order[0] ? 0 : commands.findLastIndex((c) => c.id === l.id));
   lines.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || place(a) - place(b));
-  for (const f of answers.flatMap((a) => a.data ?? [])) {
+  const found = new Map<string, Found>();
+  for (const f of [...answers.flatMap((a) => a.data ?? []), ...(further.data?.items ?? [])]) {
+    // An agent is a member too. Its own page has more.
+    const agent = f.subject.replace(/^member:/, "agent:");
+    if (!found.has(f.subject) && !found.has(agent)) found.set(f.subject, f);
+  }
+  for (const f of found.values()) {
     const kind = kinds.find((k) => f.subject.startsWith(`${k.kind}:`));
     if (!kind) continue;
     const name = f.subject.slice(kind.kind.length + 1);

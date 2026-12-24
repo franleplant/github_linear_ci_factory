@@ -2787,6 +2787,15 @@ A view of tickets was saved or changed.
 | `view` | text |  |
 
 
+## wish.wanted
+
+A person said that they want a piece of work to go on.
+
+| Field | Value | |
+|---|---|---|
+| `about` | text |  |
+
+
 ## work.ended
 
 Something that takes a while finished, failed or was cancelled.

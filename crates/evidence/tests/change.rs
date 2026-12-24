@@ -6,8 +6,9 @@ mod common;
 
 use evidence::change::{FileChange, files, pieces};
 use evidence::critical::{Reason, few, judge};
-use evidence::impact::{Affects, Revert, effects, revert};
+use evidence::impact::{Affects, effects};
 use evidence::links::Marked;
+use evidence::revert::{Because, Found, Obstacle, built_on, sent, stored};
 use evidence::weakened::{Weakened, warnings};
 
 fn change(before: &[(&str, &str)], after: &[(&str, &str)]) -> Vec<FileChange> {
@@ -152,7 +153,7 @@ fn label(n: u32) -> String {
 fn a_few_pieces_are_picked_each_with_a_reason() {
     let after = SHOP.replace("card.take(amount)", "card.take(amount + 1)").replace("item {n}", "thing {n}");
     let c = change(&[("src/shop.rs", SHOP), ("notes.txt", "a\n")], &[("src/shop.rs", &after), ("notes.txt", "b\n")]);
-    let all = judge(&c, &[], &|_| None);
+    let all = judge(&c, &[], None, &|_| None);
     let shown = few(&all);
     assert_eq!(shown.len(), 1, "{all:#?}");
     assert_eq!((shown[0].piece.name.as_deref(), &shown[0].reasons[..]), (Some("charge"), &[Reason::Money][..]));
@@ -165,10 +166,22 @@ fn a_few_pieces_are_picked_each_with_a_reason() {
         gone: false,
         why: "Printed on every box".into(),
     };
-    let marked = judge(&c, &[label], &|p| Some(p.name.as_deref() != Some("charge")));
+    let marked = judge(&c, &[label], None, &|p| Some(p.name.as_deref() != Some("charge")));
     let shown = few(&marked);
     assert_eq!(shown[0].reasons, [Reason::Marked("Printed on every box".into())]);
     assert_eq!(shown[1].reasons, [Reason::Money, Reason::NotCovered]);
+}
+
+#[test]
+fn a_function_is_complex_only_next_to_the_others() {
+    let body = |n: usize| format!("fn pick(x: u8) -> u8 {{\n{}    x\n}}\n", "    if x > 1 { return 2; }\n".repeat(n));
+    let reasons = |n: usize, tenth: Option<u32>| {
+        judge(&change(&[], &[("a.rs", &body(n))]), &[], tenth, &|_| Some(true))[0].reasons.clone()
+    };
+    assert_eq!(reasons(6, Some(6)), [Reason::Complex(6)]);
+    assert!(reasons(6, Some(7)).is_empty() && reasons(6, None).is_empty());
+    // Three branches are not much, even where the others have none.
+    assert!(reasons(3, Some(1)).is_empty());
 }
 
 #[test]
@@ -187,7 +200,7 @@ fn every_changed_line_is_in_exactly_one_piece() {
 }
 
 #[test]
-fn what_a_change_affects_is_listed_and_whether_it_can_be_taken_back() {
+fn what_a_change_affects_is_listed() {
     let after = SHOP.replace("prices: &[i64])", "prices: &[i64], tax: i64)").replace("fn label", "pub fn label");
     let c = change(
         &[("src/shop.rs", SHOP), ("Cargo.toml", "[dependencies]\nserde = \"1\"\nold = \"2\"\n")],
@@ -205,12 +218,62 @@ fn what_a_change_affects_is_listed_and_whether_it_can_be_taken_back() {
     assert!(!e.iter().any(|e| e.what == "charge"));
     assert!(["serde", "old", "new"].iter().all(|n| has(Affects::Dependencies, n, false)), "{e:#?}");
     assert!(has(Affects::Cost, "replicas", false) && has(Affects::Permissions, "role", false));
-    assert_eq!(revert(&e), Revert::Care);
+}
 
-    let sql = |s: &str| revert(&effects(&change(&[], &[("migrations/1.sql", s)])));
-    assert_eq!(sql("ALTER TABLE a DROP COLUMN b;\n"), Revert::Loses);
-    assert_eq!(sql("CREATE TABLE a (b int);\n"), Revert::Care);
-    assert_eq!(revert(&effects(&change(&[("a.rs", "fn a() {}")], &[("a.rs", "fn a() { }")]))), Revert::Safe);
+fn says(o: &Obstacle) -> (Found, Because) {
+    (o.found, o.because)
+}
+
+#[test]
+fn stored_data_that_an_earlier_version_cannot_read_is_found_or_said_to_be_unclear() {
+    let sql = |s: &str| {
+        let c = change(&[], &[("migrations/1.sql", s)]);
+        says(&stored(&c, &effects(&c)))
+    };
+    let lost = (Found::Found, Because::DataLost);
+    assert_eq!(sql("ALTER TABLE a DROP COLUMN b;\n"), lost);
+    assert_eq!(sql("CREATE TABLE a (b int);\nDROP TABLE c;\n"), lost);
+    assert_eq!(sql("CREATE TABLE a (b int);\n"), (Found::NotFound, Because::DataOnlyAdded));
+    let unclear = (Found::NotKnown, Because::DataChanged);
+    assert_eq!(sql("UPDATE a SET b = b * 100;\n"), unclear);
+    assert_eq!(sql("ALTER TABLE a ADD COLUMN c int NOT NULL;\n"), unclear);
+    assert_eq!(sql("SELECT rebuild();\n"), unclear);
+    let c = change(&[("a.rs", "fn a() {}")], &[("a.rs", "fn a() { }")]);
+    assert_eq!(says(&stored(&c, &effects(&c))), (Found::NotFound, Because::NoStatements));
+    let c = change(&[], &[("dump.sql", "a\0b")]);
+    assert_eq!(says(&stored(&c, &effects(&c))), (Found::NotKnown, Because::Unread));
+}
+
+#[test]
+fn code_that_sends_something_outside_is_found_where_it_changed() {
+    const MAIL: &str = "import smtp\n\ndef tell(who, text):\n    note = text.strip()\n    smtp.send(who, note)\n\ndef add(a, b):\n    return a + b\n";
+    let to = |path: &str, after: &str| sent(&change(&[(path, MAIL)], &[(path, after)]));
+    // Another line of the same function, which changes what it sends.
+    let o = to("shop/mail.py", &MAIL.replace("strip()", "title()"));
+    assert_eq!((says(&o), o.places[0].line), ((Found::Found, Because::Sends), Some(5)));
+    let nothing = (Found::NotFound, Because::SendsNothing);
+    assert_eq!(says(&to("shop/mail.py", &MAIL.replace("a + b", "b + a"))), nothing);
+    // Tests send nothing to anyone. Words in comments and texts are not calls.
+    assert_eq!(says(&to("tests/test_mail.py", &MAIL.replace("strip()", "title()"))), nothing);
+    let words = change(&[], &[("a.ts", "// fetch(it)\nconst said = \"axios\";\nconst pull_requests = [1];\n")]);
+    assert_eq!(says(&sent(&words)), nothing);
+    let other = change(&[], &[("mail.rb", "Mail.deliver(x)\n")]);
+    assert_eq!(says(&sent(&other)), (Found::NotKnown, Because::Unread));
+}
+
+#[test]
+fn later_changes_that_build_on_this_one_are_found() {
+    let mine = change(&[("a.rs", "fn a() {}\n")], &[("a.rs", "fn a() {}\npub fn round(x: i64) -> i64 {\n    x\n}\n")]);
+    let e = effects(&mine);
+    let paths =
+        |since: &[FileChange]| -> Vec<String> { built_on(&mine, &e, since).into_iter().map(|p| p.path).collect() };
+    assert_eq!(paths(&change(&[("a.rs", "x\n")], &[("a.rs", "y\n")])), ["a.rs"]);
+    assert_eq!(paths(&change(&[], &[("b.rs", "fn b() -> i64 {\n    crate::a::round(2)\n}\n")])), ["b.rs"]);
+    // It says so, but does not use it.
+    assert!(paths(&change(&[], &[("b.rs", "// round it\nfn b() {}\n"), ("c.md", "round\n")])).is_empty());
+    // It used something of that name before.
+    let old = "fn b() -> i64 {\n    round(2)\n}\n";
+    assert!(paths(&change(&[("b.rs", old)], &[("b.rs", &format!("{old}fn c() {{}}\n"))])).is_empty());
 }
 
 #[test]
@@ -240,7 +303,7 @@ fn any_change_is_read_to_its_end() {
                 (p.iter().map(|p| p.added).sum::<u32>(), p.iter().map(|p| p.removed).sum::<u32>()),
                 (added, removed)
             );
-            let _ = (warnings(&c), effects(&c), judge(&c, &[], &|_| Some(false)).len());
+            let _ = (warnings(&c), effects(&c), judge(&c, &[], Some(4), &|_| Some(false)).len());
         }
     }
 }

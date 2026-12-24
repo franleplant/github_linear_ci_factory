@@ -316,7 +316,7 @@ test("a rule says who can go past it and how reviews count, and changing one par
   await page.getByRole("textbox", { name: "Files that agents can approve" }).fill("docs/**");
   await page.getByRole("combobox", { name: "Checks that another service reports" }).fill("Harbour scanner");
   await page.getByRole("option", { name: "Harbour scanner" }).click();
-  await page.getByRole("textbox", { name: "Check that Harbour scanner reports" }).fill("licenses");
+  await page.getByRole("textbox", { name: "Check that Harbour scanner (agent) reports" }).fill("licenses");
   await page.getByRole("checkbox", { name: "Conversations that people started have to be resolved" }).check();
   await page.getByRole("combobox", { name: "How pull requests go in" }).selectOption({ label: "One commit with everything" });
   await page.getByRole("combobox", { name: "Can merge without approvals or evidence" }).fill("Sam");
@@ -325,7 +325,7 @@ test("a rule says who can go past it and how reviews count, and changing one par
   await page.getByRole("button", { name: "Save rule" }).click();
   const parts = [
     "Only Sam can push directly.",
-    "licenses has to pass as Harbour scanner reports it, on exactly what goes in. Nobody can skip it.",
+    "licenses has to pass as Harbour scanner (agent) reports it, on exactly what goes in. Nobody can skip it.",
     "Approvals by agents count for changes that touch nothing but docs/**.",
     "Conversations that people started have to be resolved.",
     "How pull requests go in: One commit with everything.",

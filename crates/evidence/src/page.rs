@@ -4,13 +4,14 @@ use crate::change::{self, FileChange, Piece};
 use crate::claims::change;
 use crate::critical::{self, Reason};
 use crate::format::{Ended, Kind, Side};
-use crate::impact::{self, Effect, Revert};
+use crate::impact::{self, Effect};
 use crate::intake::{check_name, damaged, links};
 use crate::links::{Affected, Change, Does, Marked};
 use crate::measure::{self, Difference, Spread};
 use crate::model::*;
 use crate::policy::{self, Asked};
 use crate::position::{Position, Stands, position};
+use crate::revert::{self, Obstacle};
 use crate::standing::{self, Judged, Pool};
 use crate::weakened::{self, Warning, Weakened};
 use kernel::*;
@@ -146,7 +147,9 @@ pub struct Critical {
 #[schemars(rename = "ChangeImpact")]
 pub struct Impact {
     pub effects: Vec<Effect>,
-    pub revert: Revert,
+    /// What stands in the way of taking it back: stored data, what was sent outside, and later
+    /// changes, each found, not found, or not known. None of it says that taking it back is safe.
+    pub revert: Vec<Obstacle>,
     /// Repositories, services and teams it is likely to affect.
     pub affected: Vec<Affected>,
 }
@@ -224,7 +227,7 @@ impl Query for Show {
             measurements: measurements(v, &pool)?,
             critical: critical_code(v, &pool, &files, &marked, &claims)?,
             asked: policy::asked(&pool, &claims, demands, &paths, &does(&effects, &marked), matched),
-            impact: Impact { revert: impact::revert(&effects), effects, affected },
+            impact: Impact { revert: revert::obstacles(v, &pool, &files, &effects)?, effects, affected },
             claims_not_shown: hidden,
             claims,
             other,
@@ -453,10 +456,15 @@ fn critical_code(
         let named = checks.get(p.name.as_deref()?)?;
         named.iter().find(|(_, name)| critical::is_check(p, name)).map(|(r, name)| check_name(r, name))
     };
-    let judged = critical::judge(files, marked, &|p| match critical::ran_by(&by, p) {
-        Some(r) if r.is_empty() && is_check(p).is_some() => None,
-        r => r.map(|r| !r.is_empty()),
-    });
+    let judged = critical::judge(
+        files,
+        marked,
+        crate::usual::tenth(v, &pool.change.repo)?,
+        &|p| match critical::ran_by(&by, p) {
+            Some(r) if r.is_empty() && is_check(p).is_some() => None,
+            r => r.map(|r| !r.is_empty()),
+        },
+    );
     let picks = v.list::<Pick>(&(&pool.change.repo, &pool.change.subject), None, usize::MAX)?.items;
     let pick = |p: &Piece| picks.iter().find(|x| x.path == p.path && x.name == p.name);
     let few: Vec<&Piece> = critical::few(&judged).into_iter().map(|j| &j.piece).collect();

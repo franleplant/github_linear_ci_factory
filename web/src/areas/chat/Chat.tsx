@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { ChannelLine } from "../../api/ops.gen";
-import { fullTime, plural, t } from "../../text";
+import { fullTime, moment, plural, t } from "../../text";
 import { Act, Avatar, CheckField, FormButton, Loaded, Notice, TextField, Waiting, useNow } from "../../ui";
 import { Elsewhere, SharedMark } from "./Sharing";
 import { ChannelDetails } from "./Channel";
@@ -127,7 +127,7 @@ function Presences(p: { id: string }) {
     .filter((m) => m.presence && (m.presence.text || m.presence.emoji || (m.presence.quiet && (m.presence.back_at ?? 0) > now)))
     .map((m) => (
       <span key={m.author.id} className="muted small" title={m.presence?.back_at ? t("Messages reach them again {time}", { time: fullTime(m.presence.back_at) }) : undefined}>
-        {m.presence?.emoji} <bdi>{m.presence?.text}</bdi> {m.presence?.quiet && t("Off until {time}", { time: new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }).format(m.presence.back_at ?? 0) })}
+        {m.presence?.emoji} <bdi>{m.presence?.text}</bdi> {m.presence?.quiet && t("Off until {time}", { time: moment(m.presence.back_at ?? 0, { weekday: "short", hour: "numeric", minute: "2-digit" }) })}
       </span>
     ));
 }
