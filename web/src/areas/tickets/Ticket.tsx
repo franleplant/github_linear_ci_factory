@@ -15,6 +15,7 @@ import { TicketFields, cleared, fieldsOf } from "./fields";
 import { sentence } from "./history";
 import { OwnValue, State, TicketRows, categories, cycleName, dayName, isClosed, priorities, useFlow } from "./state";
 import type { Detail, Ticket } from "./types";
+import "./tickets.css";
 
 const kinds: [LinkKind, string][] = [
   ["blocked_by", t("Waits on")],
@@ -471,6 +472,31 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
       {mine !== undefined && x.category === "in_review" && <Act op="tickets.hand_back" input={{ ticket: x.id, epoch: mine }} primary />}
       {mine !== undefined && x.category === "in_progress" && <Act op="tickets.finish" input={{ ticket: x.id, epoch: mine }} primary />}
       {x.category === "not_started" && <Act op="tickets.claim" input={{ ticket: x.id }} primary />}
+    </>
+  );
+}
+
+/** What the work is and how far it is, for whoever is about to do it. What it holds up is said beside it. */
+export function TicketInShort(p: { id: string }) {
+  const d = useRead("tickets.get", { ticket: p.id }).data;
+  if (!d) return null;
+  const x = d.ticket;
+  return (
+    <>
+      {x.description && <Said text={x.description} />}
+      <LatestNote detail={d} mine={undefined} />
+      <Criteria ticket={x} pulls={d.pulls} />
+      {d.blocks.length > 0 && (
+        <Section title={t("Holds up")}>
+          <ul className="plain">
+            {d.blocks.map((b) => (
+              <li key={b.id}>
+                <Reference subject={`ticket:${b.id}`} />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
     </>
   );
 }
