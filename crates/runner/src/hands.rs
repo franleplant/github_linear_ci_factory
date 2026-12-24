@@ -221,7 +221,7 @@ impl Hands<'_> {
         self.step.note("Someone took over the machine");
         let shell = "echo \"You are on the agent's machine, in its folder. The agent waits until you hand it back.\"; \
                      if command -v bash >/dev/null 2>&1; then exec bash; fi; exec sh";
-        let (terminal, theirs) = Terminal::new()?;
+        let (terminal, theirs) = Terminal::new(self.step.signs.clone())?;
         folder::own_open(&theirs, here.users.root()).while_(doing)?;
         let p = Program {
             command: vec!["sh".into(), "-c".into(), shell.into()],
@@ -232,7 +232,7 @@ impl Hands<'_> {
         };
         let shell = self.pod.start(&format!("person-{count}"), i.image, &p)?;
         drop(theirs);
-        let reader = std::thread::spawn(terminal.show(&self.step.log)?);
+        let reader = std::thread::spawn(terminal.show(Some(&self.step.log))?);
         let open = terminal.open(self.step.s, &self.step.w.attempt, self.step.go_on)?;
         Ok(Visit { open, shell, reader, since: Instant::now() })
     }
