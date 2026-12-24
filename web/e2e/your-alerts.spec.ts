@@ -78,6 +78,8 @@ test("someone is alerted while Plumbline is closed, and answers from the alert",
     ask: [me],
   });
   await expect.poll(() => arrived.length).toBe(1);
+  // One that has only just been installed gets nothing yet.
+  await page.evaluate(() => navigator.serviceWorker.ready.then((r) => new Promise<void>((done) => (r.active?.state === "activated" ? done() : r.active?.addEventListener("statechange", () => done())))));
   await cdp.send("ServiceWorker.deliverPushMessage", { origin: new URL(page.url()).origin, registrationId, data: arrived[0]! });
   const alerts = () =>
     worker.evaluate(async () => {

@@ -50,6 +50,7 @@ test("the same question from several agents is answered once, and one can be lef
   await page.goto(`/${org}/at/decision:${again.id}`);
   const known = page.locator(".decision-known");
   await expect(known).toContainText("answered this before");
+  await expect(known.getByRole("link", { name: "That question" })).toHaveCount(3);
   await expect(known).toContainText("Cast the handles");
   await say(page, "Asked again, the question brings the earlier answers, and says where the agent looked first.");
   await page.screenshot({ path: "../evidence-out/known-already.png" });

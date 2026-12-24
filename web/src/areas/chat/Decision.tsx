@@ -121,7 +121,7 @@ function Known(p: { out: DecisionOut }) {
       {before.map((b) => (
         <p key={b.about}>
           {rich("{who} answered this before, {time}: {option}", { who: <bdi key="w">{b.by.name}</bdi>, time: <Time key="t" at={b.at} />, option: <strong key="o" dir="auto">{b.option}</strong> })}
-          {b.comment && <bdi className="comment">{b.comment}</bdi>} <Reference subject={b.about} />
+          {b.comment && <bdi className="comment">{b.comment}</bdi>} <Link to={`/at/${b.about}`}>{t("That question")}</Link>
         </p>
       ))}
       {looked.length > 0 && (
