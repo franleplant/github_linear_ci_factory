@@ -94,6 +94,7 @@ pub fn may_push(v: &View, ticket: &str, branch: &str) -> Result<(), Fault> {
     let me = &v.actor().member;
     let found = v.as_system("the hold counts for everyone who can push, also if they cannot see the ticket", |v| {
         let Some(t) = v.get::<Ticket>(&ticket.to_owned())?.filter(|t| !t.category.is_closed()) else { return Ok(None) };
+        not_paused(v, &t)?;
         let last = v.list::<Moved>(&(&t.id,), None, usize::MAX)?.items.pop();
         let last = last.filter(|m| m.cause == Some(Cause::HoldEnded)).map(|m| m.by);
         Ok(lease::may_push(&t.lease(), last.as_ref(), me, v.now()).err().map(|e| (t, e)))
@@ -195,6 +196,7 @@ pub fn enter(tx: &mut Tx, t: &mut Ticket, to: Category, cause: Cause, status: Op
     }
     if from != to {
         crate::intake::moved(tx, t, from)?;
+        crate::overlap::asks(tx, t)?;
     }
     if to.is_closed() {
         tx.emit(&t.scope(), &t.subject(), &said::Closed { ticket: t.id.clone(), category: to })?;
@@ -427,8 +429,51 @@ pub fn opened_for_review(tx: &mut Tx, id: &String, member: &str) -> Result<(), F
     review(tx, &mut t)
 }
 
+/// Says why an agent cannot go on with a ticket now, because all agent work for it is paused
+/// (FAC-34). `crates/app` fills it in.
+pub struct Pauses(pub fn(&View, &Ticket) -> Result<Option<String>, Fault>);
+
+/// Why the actor cannot go on with a ticket because of a pause. People always can.
+pub fn paused(v: &View, t: &Ticket) -> Result<Option<String>, Fault> {
+    let Ok(pauses) = v.service::<Pauses>().map(|p| p.0) else { return Ok(None) };
+    let me = v.as_system("only what kind of member they are", |v| v.get::<Member>(&v.actor().member.clone()))?;
+    if me.is_some_and(|m| m.is_agent()) { pauses(v, t) } else { Ok(None) }
+}
+/// Refuses what an agent may not do while work is paused.
+pub fn not_paused(v: &View, t: &Ticket) -> Result<(), Fault> {
+    paused(v, t)?.map_or(Ok(()), |why| Err(Fault::conflict(why)))
+}
+/// Stops the clock of an agent's hold, so that it does not lose the ticket meanwhile. Answers whether
+/// it did. Call as the system.
+pub fn pause_hold(tx: &mut Tx, id: &str, by: &str) -> Result<bool, Fault> {
+    let mut t = load(tx, id)?;
+    let now = tx.now();
+    let Some(h) = t.hold.as_mut().filter(|h| h.paused.is_none()) else { return Ok(false) };
+    let left = h.until.take().map(|u| u.saturating_sub(now));
+    h.paused = Some(PausedHold { by: by.into(), left });
+    tx.put(&t)?;
+    Ok(true)
+}
+/// Lets the clock run on, or leaves the hold to another pause. Call as the system.
+pub fn resume_hold(tx: &mut Tx, id: &str, next: Option<&str>) -> Result<(), Fault> {
+    let mut t = load(tx, id)?;
+    let now = tx.now();
+    let Some(h) = t.hold.as_mut() else { return Ok(()) };
+    let Some(p) = h.paused.take() else { return Ok(()) };
+    match next {
+        Some(by) => h.paused = Some(PausedHold { by: by.into(), ..p }),
+        None => h.until = p.left.map(|left| now.saturating_add(left)),
+    }
+    tx.put(&t)?;
+    watch(tx, &t)
+}
+
 /// Any sign of life from the holder keeps the hold (TKT-12).
 pub fn sign_of_life(tx: &mut Tx, t: &mut Ticket) {
+    // The clock stands still, and goes on with what was left.
+    if t.hold.as_ref().is_some_and(|h| h.paused.is_some()) {
+        return;
+    }
     if let Some(h) = t.hold.clone().filter(|h| h.holder == tx.actor().member)
         && let Ok(l) = lease::renew(&Some(h.lease()), &h.holder, h.epoch, tx.now(), h.duration())
     {

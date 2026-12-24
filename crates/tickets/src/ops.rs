@@ -706,6 +706,7 @@ pub fn update(tx: &mut Tx, i: UpdateIn) -> Result<Ticket, Fault> {
     tx.put(&t)?;
     if t.title != old.title {
         crate::triage::titled(tx, &t)?;
+        crate::overlap::asks(tx, &t)?;
     }
     crate::insights::planned(tx, Some(&old), &t)?;
     if (t.priority, &t.kind, &t.labels) != (old.priority, &old.kind, &old.labels) && !t.category.is_closed() {

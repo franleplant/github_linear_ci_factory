@@ -1,14 +1,13 @@
-import { CheckCheck, Hash, Search } from "lucide-react";
+import { CheckCheck, Search } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { call, useAll, useGathered, useRead } from "../../api/client";
 import type { About, Card, DecisionOut, MessageFound, Has, MessageShown, Unread as Pile, Worth } from "../../api/ops.gen";
 import { fullTime, list, plural, rich, t } from "../../text";
-import { EVERYONE, Act, Loaded, Notice, Page, Row, Rows, Tabs, Tag, Time, useGlance, useNames, Reference, Waiting } from "../../ui";
+import { EVERYONE, Act, Loaded, Notice, Page, Tabs, Tag, Time, useGlance, useNames, Reference, Waiting } from "../../ui";
 import { DecisionRow } from "./Decision";
 import { StandingAnswers } from "./Standing";
 import { Cards, Excerpt, useDo } from "./Message";
-import { excerpt } from "./parts";
 import { visits } from "./talk";
 
 /** Gives messages away from their conversation the previews of what they link to. */
@@ -34,7 +33,7 @@ function PlaceName(p: { about: About }) {
 }
 
 /** All pages of a list, one after another, as they are asked for. */
-function useMore<T>(op: "chat.mentions" | "chat.search" | "decisions.list" | "chat.channels", input: object, items: (after: string | null) => Promise<{ items: T[]; next?: string | null }>, enabled = true) {
+export function useMore<T>(op: "chat.mentions" | "chat.search" | "decisions.list" | "chat.channels", input: object, items: (after: string | null) => Promise<{ items: T[]; next?: string | null }>, enabled = true) {
   const [pages, setPages] = useState(1);
   const read = useGathered(
     op,
@@ -54,7 +53,7 @@ function useMore<T>(op: "chat.mentions" | "chat.search" | "decisions.list" | "ch
   );
   return { read, more: () => setPages(pages + 1) };
 }
-const MoreButton = (p: { next: string | null; onMore: () => void }) =>
+export const MoreButton = (p: { next: string | null; onMore: () => void }) =>
   p.next ? (
     <button type="button" className="button quiet" onClick={p.onMore}>
       {t("Show more")}
@@ -397,58 +396,6 @@ export function DecisionPage() {
               <Link to={`/chat/m/${out.decision.message}`}>{t("Where it was asked")}</Link>
             </li>
           </ul>
-        )}
-      </Loaded>
-    </Page>
-  );
-}
-
-export function Browse() {
-  const [params] = useSearchParams();
-  const archived = params.get("view") === "archived";
-  const { read, more } = useMore("chat.channels", { archived }, (after) => call("chat.channels", { archived, after }));
-  const overview = useRead("chat.overview", {});
-  const mine = new Set(overview.data?.channels.map((c) => c.channel.id));
-  return (
-    <Page
-      title={t("All channels")}
-      tabs={
-        <Tabs
-          label={t("Which channels")}
-          at={archived ? "/chat/browse?view=archived" : "/chat/browse"}
-          tabs={[
-            { to: "/chat/browse", name: t("Open") },
-            { to: "/chat/browse?view=archived", name: t("Archived") },
-          ]}
-        />
-      }
-    >
-      <Loaded
-        read={read}
-        empty={(r) =>
-          r.items.length === 0 && (
-            <Notice title={archived ? t("No archived channels") : t("No channels yet")}>
-              <p>{archived ? t("A channel that is no longer needed can be archived in its details. Everything in it can still be found.") : t("Create the first one with New channel, at the side.")}</p>
-            </Notice>
-          )
-        }
-      >
-        {(r) => (
-          <>
-            <Rows label={t("Channels")}>
-              {r.items.map((c) => (
-                <Row
-                  key={c.id}
-                  lead={<Hash className="muted" aria-hidden="true" />}
-                  title={c.name}
-                  to={`/chat/c/${c.id}`}
-                  meta={<bdi>{excerpt(c.purpose, 60)}</bdi>}
-                  actions={!archived && (mine.has(c.id) ? <Tag>{t("Joined")}</Tag> : <Act op="chat.join_channel" input={{ channel: c.id }} />)}
-                />
-              ))}
-            </Rows>
-            <MoreButton next={r.next} onMore={more} />
-          </>
         )}
       </Loaded>
     </Page>
