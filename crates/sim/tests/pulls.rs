@@ -949,6 +949,50 @@ impl Org {
     }
 }
 
+/// CODE-3: agents leave a branch behind for each change. It is done once all of it has merged, and
+/// nothing open builds on it.
+#[test]
+fn a_branch_is_done_once_all_of_it_merged_and_nothing_builds_on_it() {
+    let o = Org::new();
+    let boss = &o.boss;
+    let of = |name: &str| -> Option<(u64, String, bool, bool)> {
+        let all = o.ok(boss, "pulls.branches", json!({ "repo": o.repo }));
+        let b = all["items"].as_array().unwrap().iter().find(|b| b["name"] == name)?.clone();
+        let (pull, state) = (b["pull"].as_u64().unwrap(), b["state"].as_str().unwrap().to_owned());
+        Some((pull, state, b["moved_on"] == true, b["done"] == true))
+    };
+    let known = |pull: u64, state: &str, moved_on: bool, done: bool| Some((pull, state.to_owned(), moved_on, done));
+    let a = o.push(boss, "a", None, &[o.main], &[("a", "1"), ("new", "1")]);
+    let b = o.push(boss, "b", None, &[a], &[("a", "1"), ("new", "1"), ("b", "1")]);
+    assert_eq!((of("a"), of("main")), (None, None), "nobody proposed it");
+    let (pa, pb) = (o.open(boss, "a", "main"), o.open(boss, "b", "a"));
+    assert_eq!(of("a"), known(pa, "open", false, false));
+    // Closed is not merged.
+    o.ok(boss, "pulls.close", json!({ "pull": pa }));
+    assert_eq!(of("a"), known(pa, "closed", false, false));
+    o.ok(boss, "pulls.reopen", json!({ "pull": pa }));
+    let to_main = json!({ "pull": pb, "into": "main" });
+    o.merge(boss, pa, a).unwrap();
+    o.settle();
+    if o.get(pb)["pull"]["into"] == "a" {
+        assert_eq!(of("a"), known(pa, "merged", false, false), "another one goes into it");
+        o.ok(boss, "pulls.edit", to_main);
+    }
+    assert_eq!(of("a"), known(pa, "merged", false, true));
+    // What came later has not merged.
+    let more = o.push(boss, "a", Some(a), &[a], &[("a", "1"), ("new", "2")]);
+    assert_eq!(of("a"), known(pa, "merged", true, false));
+    let again = o.open(boss, "a", "main");
+    assert_eq!(of("a"), known(again, "open", false, false));
+    o.merge(boss, again, more).unwrap();
+    assert_eq!(of("a"), known(again, "merged", false, true), "the last one counts");
+    // Someone who may not read the repository learns nothing.
+    o.ok(boss, "code.set_visibility", json!({ "repo": o.repo, "visibility": "private", "confirm": "app" }));
+    let eve = o.add("Eve", "person", None);
+    o.no(&eve, "pulls.branches", json!({ "repo": o.repo }));
+    assert_eq!(of("b").map(|b| b.0), Some(pb), "{b}");
+}
+
 #[test]
 fn those_above_follow_when_a_lower_one_changes_or_merges() {
     for method in ["merge", "squash", "rebase"] {

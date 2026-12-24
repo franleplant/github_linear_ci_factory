@@ -4906,6 +4906,18 @@ export type NewTicket = {
   parent?: string | null;
 };
 export type NewsState = "sent" | "draft" | "dropped";
+export type NotAllowedStep = {
+  /** What it happened to, such as `ticket:k3f9`. */
+  subject: string;
+  /** The name of the step in the model. */
+  step: string;
+  /** The position in the log. */
+  seq: number;
+  at: number;
+  model: string;
+  /** Which text of the model said so. */
+  version: string;
+};
 /** Something that cannot come along, or not all of it. */
 export type NotImported = {
   /** What it is called there. */
@@ -5462,6 +5474,19 @@ export type ProposalOut = {
   can_agree: boolean;
 };
 export type ProposalState = "created" | "dropped" | "asked" | "written";
+/** The pull request that a branch was last proposed with. */
+export type ProposedBranch = {
+  name: string;
+  /** Where the branch is. */
+  commit: Oid;
+  pull: number;
+  title: string;
+  state: PullRequestState;
+  /** The branch moved after that pull request was finished, so there may be more to propose. */
+  moved_on: boolean;
+  /** All that is on the branch has merged, and nothing open builds on it. It can be deleted. */
+  done: boolean;
+};
 /** A change to an agent or a workflow that was proposed because of what went wrong (FAC-24). */
 export type ProposedImprovement = {
   text: string;
@@ -5954,6 +5979,10 @@ export type QueueShort = {
   testing: number;
   paused: boolean;
   frozen: boolean;
+  /** Checks that something in line waits for and that nothing runs. Until that is settled, it cannot merge. */
+  nobody_runs: (string)[];
+  /** Since when the first of those waits, in milliseconds since 1970. */
+  stuck_since?: number | null;
 };
 export type QueueStep = "added" | "removed" | {
   testing: {
@@ -8261,6 +8290,7 @@ export type TroubleOut = {
   kind: TroubleKind;
   /** What it is about: a conversation, a ticket, or a branch as `REPOSITORY/BRANCH`. */
   about: string;
+  place: Scope;
   at: number;
   last: number;
   agents: (string)[];
@@ -13028,6 +13058,29 @@ export interface Ops {
 }; output: {
   /** Your organization's first. */
   items: (Component)[];
+} };
+  /** Says whether everything that happened to tickets here is allowed by the model that Plumbline was checked with, and lists what is not. For administrators. */
+  "conformance.get": { input: {
+  /** From an earlier answer, for the next page. */
+  after?: string | null;
+}; output: {
+  /** The model's name, and which text of it is in use. */
+  model: string;
+  version: string;
+  /** Up to which position the log was read, and how long it is. */
+  reached: number;
+  length: number;
+  /** How many steps the model allows, and how many it does not. */
+  allowed: number;
+  not_allowed: number;
+  /** Steps that could not be judged, because an older release did not write down enough. */
+  unknown: number;
+  /** Steps that could not be judged, because too many tickets hang together. */
+  too_large: number;
+  /** Those that are not allowed, the first ones first. */
+  items: (NotAllowedStep)[];
+  next?: string | null;
+  covers: string;
 } };
   /** Says which tools of a connected service agents can use. */
   "connections.allow": { input: {
@@ -18764,6 +18817,13 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
+  /** Which pull request each branch of a repository was last proposed with, and which branches are done: all that is on them has merged, and nothing open builds on them. */
+  "pulls.branches": { input: {
+  repo: string;
+}; output: {
+  /** By name. A branch that you see no pull request of is not here. */
+  items: (ProposedBranch)[];
+} };
   /** Takes what is new on the target branch into the branch of a pull request, with a commit that joins the two. */
   "pulls.catch_up": { input: {
   pull: number;
@@ -23969,6 +24029,7 @@ export interface Ops {
   kind: TroubleKind;
   /** What it is about: a conversation, a ticket, or a branch as `REPOSITORY/BRANCH`. */
   about: string;
+  place: Scope;
   at: number;
   last: number;
   agents: (string)[];
@@ -24006,6 +24067,7 @@ export interface Ops {
   kind: TroubleKind;
   /** What it is about: a conversation, a ticket, or a branch as `REPOSITORY/BRANCH`. */
   about: string;
+  place: Scope;
   at: number;
   last: number;
   agents: (string)[];
@@ -25336,6 +25398,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.write_descriptions": { title: "Have a model describe parts", about: "Has the organization's model say what parts of a repository do, from their code. The organization pays for it. What it writes is marked, and replaces nothing that a person wrote. If you know the code, use code.describe_part and say it yourself.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","parts":"texts"} },
   "components.get": { title: "Component", about: "One component: how to use it, what it asks for and gives back, its text, and which workflows use it.", query: true, destructive: false, needs: ["component"], fields: {"component":"text","version":"json"} },
   "components.list": { title: "Components", about: "Steps and workflows that you can use in yours: those that are built in, and those that your organization shares.", query: true, destructive: false, needs: [], fields: {"search":"text"} },
+  "conformance.get": { title: "Check against the models", about: "Says whether everything that happened to tickets here is allowed by the model that Plumbline was checked with, and lists what is not. For administrators.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "connections.allow": { title: "Choose tools", about: "Says which tools of a connected service agents can use.", query: false, destructive: false, needs: ["connection","tools"], fields: {"connection":"text","tools":"texts"} },
   "connections.connect": { title: "Connect a service", about: "Connects an outside service with a key of yours, or changes one that is connected. The key is sealed and nobody can read it back. Agents can use the tools you allow, and workflows can start from what happens there.", query: false, destructive: false, needs: [], fields: {"connection":"text","service":"text","id":"text","name":"text","address":"text","key":"text","secret":"text","private":"flag","inside":"flag","tools":"texts"} },
   "connections.disconnect": { title: "Disconnect a service", about: "Removes a connection with its key. Agents can no longer use its tools, and it starts no more workflows.", query: false, destructive: true, needs: ["connection"], fields: {"connection":"text"} },
@@ -25627,6 +25690,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.approve": { title: "Approve", about: "Says that a version of a pull request should merge. It counts if you have write access and did not work on it yourself, unless the branch's rules say otherwise.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
   "pulls.ask_review": { title: "Ask for review", about: "Asks members or teams to review a pull request, or to look again after changes. Can also take a request back.", query: false, destructive: false, needs: ["pull","who"], fields: {"pull":"json","who":"json","take_back":"flag"} },
   "pulls.auto_merge": { title: "Merge when ready", about: "Merges a pull request, or adds it to the merge queue, as soon as nothing is missing any more. New commits do not stop it.", query: false, destructive: false, needs: ["pull","on"], fields: {"pull":"json","on":"flag"} },
+  "pulls.branches": { title: "What became of branches", about: "Which pull request each branch of a repository was last proposed with, and which branches are done: all that is on them has merged, and nothing open builds on them.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "pulls.catch_up": { title: "Bring up to date", about: "Takes what is new on the target branch into the branch of a pull request, with a commit that joins the two.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.changes": { title: "Changed files", about: "The files a pull request changes, most worth reading first, or only what changed since one of its versions.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json","since":"json"} },
   "pulls.checks": { title: "Checks", about: "How each check settled on exactly what this pull request would leave on its target branch, and which ones are required.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
@@ -25941,6 +26005,7 @@ export const events: Record<string, string> = {
   "claim.reviewed": "Someone examined whether a claim holds.",
   "claim.standing_changed": "How well a claim is supported on the main branch changed.",
   "claim.withdrawn": "A claim no longer counts, or counts again.",
+  "conformance.not_allowed": "Plumbline did something that its own model of tickets does not allow. That is a mistake in Plumbline.",
   "connection.changed": "An outside service was connected, or its connection was changed.",
   "connection.received": "A connected service said that something happened there.",
   "connection.removed": "An outside service was disconnected.",

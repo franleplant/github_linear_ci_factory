@@ -71,15 +71,32 @@ fn agents_that_undo_each_other_are_shown_until_a_person_says_what_stands() {
     let all = set(&mut l, &two, 0);
     assert_eq!((all.len(), signs(&all[0]).len()), (1, 4));
     assert_eq!(list(&mut l, "flags.list"), none, "it is no flag");
+    // On Now it is among what to look at first.
+    let boss = l.boss.clone();
+    let on_now = |l: &mut Lab| -> Vec<Value> {
+        let needs = l.ask(&boss, "home.show", json!({})).unwrap()["needs"].clone();
+        needs
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|n| n["about"].as_str().unwrap().starts_with("trouble:"))
+            .cloned()
+            .collect()
+    };
+    let need = on_now(&mut l);
+    assert_eq!((need.len(), &need[0]["kind"]), (1, &json!("look")));
+    assert_eq!(need[0]["title"], "Agents undo each other's changes in prices.toml");
     // It is only for those who answer for them.
     let other = l.member("Other", "person", "write");
     let theirs = l.ask(&other, "trouble.list", json!({})).unwrap();
     assert_eq!(theirs["items"], json!([]));
+    assert!(!l.ask(&other, "home.show", json!({})).unwrap().to_string().contains("trouble:"));
     l.ask(&other, "trouble.get", json!({ "trouble": all[0]["id"] })).unwrap_err();
     // Agents hear what stands, and it is over.
     l.ask(&one, "trouble.settle", json!({ "trouble": all[0]["id"], "say": "Mine stands." })).unwrap_err();
     settle(&mut l, &all[0]["id"], "Tea costs 9.");
     assert_eq!(trouble(&mut l), none);
+    assert_eq!(on_now(&mut l), none);
     for a in [&one, &two] {
         let told = l.ask(a, "chat.search", json!({ "text": "Tea costs" })).unwrap();
         assert_eq!(told["items"].as_array().unwrap().len(), 1, "{told}");

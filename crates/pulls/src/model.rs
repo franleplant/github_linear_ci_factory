@@ -372,6 +372,8 @@ impl Record for Pull {
             if self.auto.is_some() {
                 all.push(index("auto", (&self.repo,)));
             }
+        } else {
+            all.push(index("was", (&self.from.repo, &self.from.branch, newest)));
         }
         all.extend(self.after.iter().map(|a| index("after", (*a,))));
         all.extend(self.landed.iter().map(|l| index("landed", (&self.repo, l.commit.to_string()))));

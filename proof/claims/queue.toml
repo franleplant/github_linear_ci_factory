@@ -465,7 +465,7 @@ limits = "One queue and one pause. A freeze works the same way and is not shown.
 
 [[claim]]
 supports = ["MQ-9"]
-claim = "When nothing runs a check that the branch asks for, the queue says so at once, and says whether no workflow has it, the one that has it is off, or it does not start for the queue."
+claim = "When nothing runs a check that the branch asks for, the queue says so at once, and says whether no workflow has it, the one that has it is off, or it does not start for the queue. The list of queues says it too, and Now does to those who manage the repository, until something runs it."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/queue.rs"

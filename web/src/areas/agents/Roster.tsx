@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { Rostered, RosterNote, RosterState, Subject } from "../../api/ops.gen";
-import { fromServer, list, number, plural, t } from "../../text";
+import { fromServer, inOrder, list, number, plural, t } from "../../text";
 import { Avatar, Loaded, type Mark, Notice, Reference, Rows, SelectField, StatusMark, Steered, Tag, TextField, Time, type Tone, Who, useKind, useNames, useTeams } from "../../ui";
 import { AreaPage } from "./AreaPage";
 import { dollars } from "./parts";
@@ -121,7 +121,7 @@ function groupsOf(agents: Rostered[], by: Grouping, sponsorName: (s: Subject | n
       found.set(key, g);
     }
   }
-  return [...found.values()].sort((a, b) => Number(a.key === "") - Number(b.key === "") || a.name.localeCompare(b.name));
+  return [...found.values()].sort((a, b) => Number(a.key === "") - Number(b.key === "") || inOrder(a.name, b.name));
 }
 
 export function AgentList() {
@@ -158,7 +158,7 @@ export function AgentList() {
         }
       >
         {(x) => {
-          const shown = x.agents.filter(fits);
+          const shown = x.agents.filter(fits).toSorted((a, b) => inOrder(a.member.name, b.member.name));
           const look = x.agents.filter((a) => a.notes.length > 0).length;
           return (
             <>

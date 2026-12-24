@@ -1,0 +1,28 @@
+# What the TLA+ models say about the shipped code and about running servers. The format is in docs/PROOF.md.
+
+[[claim]]
+supports = ["G3", "G4", "G5", "TKT-9", "TKT-11", "TKT-12", "TKT-23"]
+claim = "The product goes through every ticket history that TLC made from the TLA+ model, step by step, and accepts exactly what the model allows on the way."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/traces.rs"
+check = "the_product_goes_through_every_history_of_the_ticket_model"
+limits = "80 random histories of up to 30 steps with 4 tickets and 3 agents, half of them with a manager, pull requests, duplicates and removed links. What anyone could ask for is claiming, finishing, cancelling and linking, tried after every fifth step. The model has no clock, and no waits for pull requests, runs, decisions or dates."
+
+[[claim]]
+supports = ["G3", "G4", "G5"]
+claim = "Every server holds its own log against the TLA+ model of tickets. In simulated histories with crashes, lost replies and two servers, the model allows everything that was recorded."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "tickets_agree_with_the_model_through_failures"
+limits = "400 random histories. Only what is in the log: not times, not refusals, and nothing but tickets. Steps with more than 60 tickets that hang together are counted as not judged."
+
+[[claim]]
+supports = ["G3", "G4", "G5"]
+claim = "Reading TLA+ in Rust gives the steps and the states that TLC gives, for the models in this repository."
+level = "tested"
+covers = "code"
+file = "crates/tla/tests/tlc.rs"
+check = "there_are_as_many_states_as_tlc_finds"
+limits = "Ten small versions of four models are compared by their number of states, and 200 exported histories step by step. Only the part of TLA+ that these models use."

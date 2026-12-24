@@ -60,6 +60,7 @@ export const said: Record<string, string | null> = {
   "claim.not_shown": t("{who} said why nothing shows a claim, or took that back"),
   "claim.report_accepted": t("{who} took a report against it as true"),
   "claim.withdrawn": t("{who} changed whether it counts"),
+  "conformance.not_allowed": t("Plumbline did something here that its own model does not allow, which is a mistake in Plumbline"),
   "connection.changed": t("{who} connected it, or changed how"),
   "connection.received": t("It said that something happened there"),
   "connection.removed": t("{who} disconnected it"),

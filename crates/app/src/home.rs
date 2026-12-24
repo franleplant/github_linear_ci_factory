@@ -49,6 +49,8 @@ pub fn desk() -> Desk {
             "direction",
             "steering",
             "customer",
+            "trouble",
+            "queue",
         ],
         doing,
         finished,
@@ -66,6 +68,8 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     let known: BTreeSet<String> = all.iter().map(|n| n.about.clone()).collect();
     all.extend(nobody_asked(v, &me, teams)?.into_iter().filter(|n| !known.contains(&n.about)));
     all.extend(flags(v)?);
+    all.extend(in_the_way(v)?);
+    all.extend(stuck_queues(v)?);
     all.extend(checks(v, &me)?);
     all.extend(passed_on(v, &me)?);
     all.extend(moved(v, &me)?);
@@ -413,6 +417,80 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
         same: vec![],
     };
     Ok(open.into_iter().filter(|f| f.can_decide).map(need).collect())
+}
+
+/// Agents they answer for that get in each other's way (FAC-37). Each merge or message looks fine by
+/// itself, so nobody comes across it.
+fn in_the_way(v: &View) -> Result<Vec<Need>, Fault> {
+    use ::trouble::TroubleKind::*;
+    let open = <::trouble::List as Query>::run(v, ::trouble::TroublesIn { ended: false })?.items;
+    let need = |t: ::trouble::TroubleOut| {
+        let says = t.signs.iter().find_map(|s| s.says.as_deref());
+        let file = t.signs.iter().find_map(|s| s.sign.what.as_deref());
+        let name = match t.kind {
+            Undone => file.map_or("Agents undo each other's changes".into(), |f| {
+                format!("Agents undo each other's changes in {f}")
+            }),
+            Fruitless => "Agents write a lot, and nothing comes of it".into(),
+            Circle => "Agents wait for each other".into(),
+            Nothing => "An agent waits for something that will not come".into(),
+            Twice => "Agents do the same work twice".into(),
+            Spending => "An agent fails at the same thing again and again".into(),
+            Invented => says.map_or("Agents follow a rule that nobody set".into(), |s| {
+                format!("Agents follow a rule that nobody set: “{}”", excerpt(s, BEGINNING))
+            }),
+        };
+        Need {
+            about: format!("trouble:{}", t.id),
+            title: Some(name),
+            place: t.place,
+            kind: NeedKind::Look,
+            what: "This goes on until someone says what holds.".into(),
+            part_of: Some(t.about).filter(|a| a.starts_with("ticket:")).into_iter().collect(),
+            said: None,
+            work: 0,
+            serves: None,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since: t.at,
+            actions: vec![],
+            same: vec![],
+        }
+    };
+    Ok(open.into_iter().map(need).collect())
+}
+
+/// Merge queues of repositories they manage in which nothing can merge, because a check that the branch
+/// asks for is run by nothing. Whoever queued a change can rarely settle that.
+fn stuck_queues(v: &View) -> Result<Vec<Need>, Fault> {
+    let mut all = Vec::new();
+    for q in <::queue::ops::List as Query>::run(v, ::queue::ops::ListIn { repo: None })?.queues {
+        let place = Scope::repo(&q.repo);
+        let Some(since) = q.stuck_since else { continue };
+        if v.level(&place)? < Level::Manage {
+            continue;
+        }
+        let checks: Vec<String> = q.nobody_runs.into_iter().collect();
+        all.push(Need {
+            about: format!("queue:{}/{}", q.repo, q.branch),
+            title: Some(format!("Nothing can merge into {} / {}", q.repo_name, q.branch)),
+            place,
+            kind: NeedKind::Look,
+            what: format!("The branch asks for {}, and nothing runs that. What waits for it leaves the queue when its time is over.", checks.join(", ")),
+            part_of: vec![],
+            said: None,
+            work: 0,
+            serves: None,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since,
+            actions: vec![],
+            same: vec![],
+        });
+    }
+    Ok(all)
 }
 
 /// What someone wants to do with all agent work in places that they manage.

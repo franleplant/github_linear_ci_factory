@@ -48,12 +48,17 @@ test("a person sees that agents undo each other's changes and wait for each othe
   await expect(shows.getByRole("listitem")).toHaveCount(3);
   await say(page, "Every change that is part of it, with who made it. Each leads to its pull request.");
   await page.screenshot({ path: "../evidence-out/trouble.png", fullPage: true });
+  // Whoever answers for them need not go looking for it.
+  await open(page, "home");
+  await page.getByRole("link", { name: "Agents undo each other's changes in prices.toml" }).click();
+  await expect(page.locator(".home-open").getByText("Tea costs what the sign says")).toBeVisible();
+  await say(page, "It is also on Now, with what shows it.");
   await page.getByRole("button", { name: "Tell them what holds" }).click();
   const form = page.getByRole("dialog");
   await form.getByLabel("Say which of the two stands.").fill("Tea costs 11. The sign is old, so change the sign.");
   await say(page, "Sam decides which one stands. Both agents get this as a message.");
   await form.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByText("Settled by")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Agents undo each other's changes in prices.toml" })).toHaveCount(0);
   await look(page);
   for (const agent of [ivy, oak]) {
     await expect.poll(async () => (await agent.use("chat_search", { text: "The sign is old" })).items.length).toBe(1);

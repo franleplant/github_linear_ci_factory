@@ -3,7 +3,7 @@
 A machine-checked model of the guarantees in [PRODUCT.md](../PRODUCT.md) (G1 to G16) and its lifecycles (LIFE-1 to
 LIFE-7). It specifies the rules. It says nothing about the shipped code until that code is tested against it.
 
-Run everything with `spec/check.sh`. It takes about two minutes after the tools are downloaded, and fails on any broken
+Run everything with `spec/check.sh`. It takes about four minutes after the tools are downloaded, and fails on any broken
 property, unfinished proof, or added axiom. [TRACE.md](TRACE.md) lists what checks each guarantee and, just as
 important, what is only stated.
 
@@ -20,7 +20,7 @@ important, what is only stated.
 - **Proved** (Lean): true for every case of the model, using only Lean's three standard axioms.
 - **Checked within limits** (TLA+): true for every order of events in small systems, such as 3 pull requests, with 2,000 to
   270,000 states. `check.py` holds the exact bounds and prints the number of states. Larger systems are not covered.
-- **Broken variants**: each TLA+ model is also run with 27 deliberate mistakes in total, such as deciding to merge in one
+- **Broken variants**: each TLA+ model is also run with 30 deliberate mistakes in total, such as deciding to merge in one
   step and merging in a later one. The build fails if a mistake is not caught, so no property passes by being empty.
 - **The two descriptions agree** (tested): random behaviours of the ticket and merge queue models are replayed in the
   Lean oracle, which must reach the same states and refuse what the model does not allow. Workflows and messages have no
@@ -88,7 +88,13 @@ Ticket refusals are `unknown_ticket`, `exists`, `cycle`, `not_ready`, `held`, `s
 
 **The traces** in `traces/*.jsonl` are behaviours of the TLA+ models for replay against real code. Each line is one
 behaviour, whose steps give an action, its arguments, and the state after it. Rewrite them with
-`python3 spec/traces.py write` after changing a model.
+`python3 spec/traces.py write` after changing a model. `crates/sim/tests/traces.rs` repeats those of tickets with the
+shipped code, and `crates/sim/tests/chat.rs` those of messages.
+
+**A running server** reads what it recorded as a behaviour of `tla/Tickets.tla`, all the time. See The models in the
+running product in [docs/PROOF.md](../docs/PROOF.md). It reads the models with `crates/tla`, which knows only the part of
+TLA+ that they use. When a model needs something new, `cargo test -p tla` says so. `tla/states.json` holds how many states
+TLC and that reader both have to find.
 
 ## Changing the spec
 
