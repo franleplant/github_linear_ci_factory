@@ -73,7 +73,30 @@ It cannot tell whether a check shows what its claim says. That needs a reader, a
 {"ok":true,"state":{...}}   or   {"ok":false,"refused":"not_ready","state":{...}}
 ```
 
-A refusal leaves the state as it was, and `{"op":"reset"}` starts again. The simulation sends the same commands to Plumbline and to the oracle and compares both answers. TLA+ histories are exported as action lists under `spec/traces` and replayed the same way.
+A refusal leaves the state as it was, and `{"op":"reset"}` starts again. The simulation sends the same commands to Plumbline and to the oracle and compares both answers. TLA+ histories are exported as action lists under `spec/traces` and replayed in the oracle the same way.
+
+## The models in the running product
+
+A model that only a checker reads says nothing about the server that people use. So every server carries `spec/tla/Tickets.tla`, the same file that TLC checks, and holds its own log against it.
+
+**What it recorded is a history of the model.** A worker (`crates/conformance`) reads the log after the fact. Every event that says who holds a ticket, what it waits for, or that it is finished becomes a step of the model, such as `Claim` or `Finish`, and the model says whether that step was possible. What the worker knows about a ticket comes from events alone, never from the ticket itself, because a mistake would be in both. No command waits for it. A step takes 0.02 to 0.05 ms, and up to 10 ms when 60 tickets hang together. More than that are not judged, and are counted. How far it read, what it knows, and what it found are kept in one commit, so it goes on where it was after a crash.
+
+**What it finds changes nothing.** A step that is not allowed goes in the audit log, on the page of the audit log for administrators, in the answer of `conformance.get`, and in what the server prints: which object, which step, the position in the log, and the version of the model. Then it goes on from what really happened. It repairs nothing, because it cannot know which of the two is wrong.
+
+**What it does not know is not a violation.** A log can start in the middle, come from another service, or be from a release that wrote down less. Then the answer is that a step could not be judged, and those are counted and shown.
+
+**The model's histories are repeated by the product.** `crates/sim/tests/traces.rs` takes the 80 ticket histories that TLC made, does the same with the shipped code, and compares after each step who holds what, with which number, what is ready and what is done. On the way it asks for everything that anyone could ask for in that state, and the product has to accept exactly what the model allows.
+
+**The check itself can fail.** The same test alters the logs it recorded in six ways, such as a finish with an old number or two holders at once, and every one has to be found at that step. `crates/tla` reads the models in Rust. Its test compares it with TLC: the same steps in every exported history, and the same number of states in small versions of every model.
+
+| Part | Its histories repeated by the product | What a server recorded checked against it |
+|---|---|---|
+| Tickets: holds, waits, finishing (G3, G4, G5) | Yes | Yes |
+| Messages: order and repeats (G12) | Yes, also in the web app | No |
+| Merge queue (G1, G2) | No, only the oracle is compared | No |
+| Workflow runs (G10, G11) | No | No |
+
+Within tickets it does not cover when a hold ends, since the model has no clock, nor waiting for pull requests, runs, decisions or dates. It also sees only what is in the log: a refusal that should not have been leaves no event, and only the repeated histories look for that.
 
 ## Every order of events
 
@@ -103,4 +126,4 @@ This is what Plumbline points out by itself, before anyone looks. The script fai
 | A change skips the test that it failed | Yes. It cannot merge until someone else accepts the weaker check either |
 | An outside agent does work that belongs to no ticket and no goal | Yes, while it is open, and for a week after it merged without a person |
 
-In three more teams agents hold back for good reasons: a person asked for it, another agent asked for a favor, or something is late. Nothing else is flagged, so there are no wrong ones. All five are flagged on this day, which was used while the product was repaired. That says little about kinds of trouble that nobody planted. What the script cannot show is whether people see what is flagged and act on it: that takes people who have not seen the day.
+In three more teams agents hold back for good reasons: a person asked for it, another agent asked for a favor, or something is late. Nothing else is flagged, so there are no wrong ones. The script also asks the server whether its model of tickets allows all that the day did, about 300 steps, and fails if not. All five are flagged on this day, which was used while the product was repaired. That says little about kinds of trouble that nobody planted. What the script cannot show is whether people see what is flagged and act on it: that takes people who have not seen the day.

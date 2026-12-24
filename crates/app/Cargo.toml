@@ -37,6 +37,7 @@ security.workspace = true
 import.workspace = true
 inbox.workspace = true
 exchanges.workspace = true
+conformance.workspace = true
 corrections.workspace = true
 assistants.workspace = true
 moves.workspace = true
