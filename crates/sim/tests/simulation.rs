@@ -594,7 +594,7 @@ fn only_what_passed_lands_and_only_the_responsible_leave_through_failures() {
         let landed = t.merged > 400 && t.together > 50 && t.retried > 70 && t.by_itself > 60;
         let left = t.failed > 90 && t.conflicts > 100 && t.explained > 120 && t.policy > 130 && t.changed > 200;
         let rare = t.unlucky > 4 && t.timed_out > 10 && t.worn_out > 10 && t.retested > 200 && t.overtaken > 100;
-        assert!(landed && left && rare, "{t:?}");
+        assert!(landed && left && rare && t.judged > 1000, "{t:?}");
     }
 }
 

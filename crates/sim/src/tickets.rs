@@ -375,7 +375,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     }
     let (log, _) = servers[0].look(REALM, boss, now, |v| v.log(0, usize::MAX)).unwrap();
     assert_eq!(first_tampered(&log), None, "seed {seed}");
-    let judged = world::conforms(&servers[0], REALM, now);
+    let [judged, _] = world::conforms(&servers[0], REALM, now);
     assert_eq!((judged.unknown, judged.too_large), (0, 0), "seed {seed}");
     tally.judged += judged.allowed;
     tally

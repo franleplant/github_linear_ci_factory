@@ -691,10 +691,11 @@ A claim no longer counts, or counts again.
 
 ## conformance.not_allowed
 
-Plumbline did something that its own model of tickets does not allow. That is a mistake in Plumbline.
+Plumbline did something that one of its own models does not allow. That is a mistake in Plumbline.
 
 | Field | Value | |
 |---|---|---|
+| `model` | text |  |
 | `subject` | text |  |
 | `step` | text | The name of the step in the model. |
 | `seq` | number | The position in the log. |
@@ -2303,6 +2304,8 @@ A pull request, or a stack of them, was added to a merge queue.
 | `branch` | text |  |
 | `entry` | text |  |
 | `pulls` | list of number |  |
+| `in_line` | number | How many entries are in line now, with this one. |
+| `tip` | text | Optional. The last commit of the branch. |
 
 
 ## queue.agents_let_pause
@@ -2370,6 +2373,7 @@ An entry of a merge queue reached its branch.
 | `entry` | text |  |
 | `pulls` | list of number |  |
 | `commit` | text |  |
+| `checks` | list of text |  |
 
 
 ## queue.moved
@@ -2431,6 +2435,9 @@ All checks passed on a combined version, or one failed for good.
 | `commit` | text |  |
 | `test` | text |  |
 | `passed` | yes or no |  |
+| `onto` | text | The commit before it on the branch. |
+| `entries` | list of text | The entries in it, in the order in which they would land. |
+| `checks` | list of text | Every check that was required. |
 
 
 ## queue.testing
@@ -2446,6 +2453,8 @@ A combined version is ready for checks to run on: exactly what would be on the b
 | `onto` | text | The commit before it on the branch. |
 | `test` | text |  |
 | `pulls` | list of number |  |
+| `entries` | list of text | The entries in it, in the order in which they would land. |
+| `asks` | yes or no | It only finds out who is responsible for a failure, and nothing lands because of it. |
 
 
 ## queue.thawed

@@ -352,7 +352,16 @@ impl Working {
                 self.line.took.drain(..over);
             }
         }
-        let e = Tested { repo: g.repo.clone(), branch: g.branch.clone(), commit: g.commit, test: g.id.clone(), passed };
+        let e = Tested {
+            repo: g.repo.clone(),
+            branch: g.branch.clone(),
+            commit: g.commit,
+            test: g.id.clone(),
+            passed,
+            onto: g.onto,
+            entries: g.entries.clone(),
+            checks: g.checks.iter().map(|c| c.name.clone()).collect(),
+        };
         tx.emit(&g.scope(), &g.subject(), &e)
     }
 
@@ -564,6 +573,8 @@ impl Working {
         }
         let rules = gate::rules_for(tx, &self.repo, &t.branch)?;
         let merge = self.together(tx, &rules, &entries)?;
+        // From the rules and not from the test, so that the log can show whether they agree.
+        let needs = build::required(&build::rules(tx, &self.repo, &t.branch)?);
         for (e, all) in &entries {
             for (p, s) in all.iter().filter(|(_, s)| e.automatic && s.merge.untrusted.is_none()) {
                 pulls::life::accept_by_policy(tx, p, &s.rules)?;
@@ -631,6 +642,7 @@ impl Working {
                 entry: e.id.clone(),
                 pulls: e.ids(),
                 commit: t.commit,
+                checks: needs.clone(),
             };
             tx.emit(&t.scope(), &e.subject(), &ev)?;
         }
@@ -781,6 +793,8 @@ pub(crate) fn announce(tx: &mut Tx, t: &Test, pulls: Vec<u64>) -> Result<(), Fau
         onto: t.onto,
         test: t.id.clone(),
         pulls,
+        entries: t.entries.clone(),
+        asks: t.asks,
     };
     if t.untrusted.is_some() {
         // Whoever wrote it decides whether a run on it can be relied on, and not the queue.
@@ -929,8 +943,22 @@ pub(crate) fn add(tx: &mut Tx, repo: &Repo, e: Entry) -> Result<usize, Fault> {
     let mut w = Working::open(tx, repo, &e.branch)?;
     tx.put(&e)?;
     let again = w.insert(tx, &e, usize::MAX)?;
+    let mut in_line = 1;
+    for id in w.order().iter().filter(|id| **id != e.id) {
+        let o = entry(tx, id)?;
+        // Nothing says that a private one is there. One with the same pull request leaves in this commit.
+        let leaves = o.ids().iter().any(|p| e.ids().contains(p));
+        in_line += u64::from(!o.private && !leaves);
+    }
     w.save(tx)?;
-    let ev = Added { repo: e.repo.clone(), branch: e.branch.clone(), entry: e.id.clone(), pulls: e.ids() };
+    let ev = Added {
+        repo: e.repo.clone(),
+        branch: e.branch.clone(),
+        entry: e.id.clone(),
+        pulls: e.ids(),
+        in_line,
+        tip: change::tip(tx, repo, &e.branch)?,
+    };
     tx.emit(&repo.scope(), &e.subject(), &ev)?;
     look_soon(tx, &repo.id, &e.branch)?;
     Ok(again)

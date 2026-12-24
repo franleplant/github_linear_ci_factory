@@ -459,7 +459,11 @@ fn a_broken_rule_is_shown_to_administrators() {
         o.wait(MINUTE);
     }
     let said = o.ask(&o.boss, "conformance.get", json!({})).unwrap();
-    assert_eq!((&said["allowed"], &said["not_allowed"], &said["unknown"]), (&json!(1), &json!(1), &json!(0)));
+    let of = &said["models"][0];
+    assert_eq!(
+        (&of["model"], &of["allowed"], &of["not_allowed"], &of["unknown"]),
+        (&json!("Tickets"), &json!(1), &json!(1), &json!(0))
+    );
     let found = &said["items"][0];
     assert_eq!((&found["subject"], &found["step"]), (&json!(format!("ticket:{t}")), &json!("Claim")));
     let audit = o.ask(&o.boss, "access.audit", json!({ "event": "conformance.not_allowed" })).unwrap();

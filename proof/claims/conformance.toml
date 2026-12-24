@@ -26,3 +26,21 @@ covers = "code"
 file = "crates/tla/tests/tlc.rs"
 check = "there_are_as_many_states_as_tlc_finds"
 limits = "Ten small versions of four models are compared by their number of states, and 200 exported histories step by step. Only the part of TLA+ that these models use."
+
+[[claim]]
+supports = ["G1", "G2", "MQ-1", "MQ-3", "MQ-4"]
+claim = "The product goes through merge queue histories that TLC made from the TLA+ model, with the same line, the same branch, and the same results."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue_traces.rs"
+check = "the_product_goes_through_every_history_of_the_queue_model"
+limits = "40 random histories of up to 60 steps with 4 pull requests, in which the queue does at once what it can and lands one entry at a time. No groups, priorities or stacks. A history ends early where the same files passed before in another order, because the product does not test them again."
+
+[[claim]]
+supports = ["G1", "G2", "MQ-1", "MQ-3", "MQ-4"]
+claim = "Every server holds its own log against the TLA+ model of the merge queue. In simulated histories with real Git, crashes and lost replies, the model allows everything that was recorded."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "only_what_passed_lands_and_only_the_responsible_leave_through_failures"
+limits = "200 random histories. Only what is in the log. Approvals, policy other than required checks, priorities, private fixes and merges past the queue are not judged. A stack counts as one pull request."
