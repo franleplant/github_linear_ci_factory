@@ -545,6 +545,13 @@ export type BeforeAfter = {
   before?: CapturedSide | null;
   after?: CapturedSide | null;
 };
+/** Someone with more agents than they keep up with. */
+export type BehindSponsor = {
+  sponsor: Subject;
+  agents: number;
+  /** Questions and flags of these agents that have waited for more than a day. */
+  waiting: (string)[];
+};
 export type Better = "first" | "second" | "same";
 export type Branch = {
   name: string;
@@ -3062,6 +3069,8 @@ export type LedBy = {
   /** The workflow's name. */
   name: string;
 };
+/** What becomes of something open when its agent is retired. */
+export type LeftHow = "passed_on" | "stays_open" | "stopped" | "withdrawn" | "paused";
 /** Something that did not fit, or that a trusted run should not see by accident. */
 export type LeftOut = {
   what: string;
@@ -3078,6 +3087,12 @@ export type LeftQueue = {
   head: Oid;
   /** Milliseconds since 1970. */
   at: number;
+};
+export type LeftWork = {
+  /** The object, such as `ticket:k3f9`. */
+  about: string;
+  title: string;
+  how: LeftHow;
 };
 export type LevelName = "none" | "read" | "write" | "manage";
 export type LicenseCount = {
@@ -5133,6 +5148,59 @@ export type Rhythm = {
 };
 };
 export type RoleName = "owner" | "admin" | "member" | "guest" | "outsider";
+export type RosterLast = {
+  /** Milliseconds since 1970. */
+  at: number;
+  /** What it did something to. */
+  about: string;
+};
+/** Something worth a look. */
+export type RosterNote = {
+  same: (string)[];
+} | "idle" | "costly";
+/** What came of an agent's work in the last 28 days, as far as you can read it. */
+export type RosterRecord = {
+  /** Pull requests that merged and were not taken back. */
+  merged: number;
+  reverted: number;
+  /** Pull requests that were closed without merging. */
+  abandoned: number;
+  /** Tickets assigned to it that were finished. */
+  tickets: number;
+};
+export type RosterState = "working" | "waiting" | "idle" | "paused" | "unknown";
+/** Something an agent has to do. */
+export type RosterWork = {
+  /** The object, such as `ticket:k3f9`. */
+  about: string;
+  title?: string | null;
+  /** How it stands, in one sentence. */
+  what: string;
+  /** It goes on now. Otherwise it waits. */
+  goes_on: boolean;
+  /** Milliseconds since 1970. */
+  since: number;
+};
+export type Rostered = {
+  member: Member;
+  /** What it is for. Absent if nobody said so. */
+  purpose?: string | null;
+  /** The teams it is in. */
+  teams: (string)[];
+  /** Plumbline does not run it. */
+  outside: boolean;
+  state: RosterState;
+  /** What it is doing or waiting for, what goes on first. At most three. */
+  work: (RosterWork)[];
+  /** How much more there is. */
+  more: number;
+  /** The last thing it did that you can see. Absent if that is not known. */
+  last?: RosterLast | null;
+  /** In the last 28 days, in millionths of a dollar. Absent if it is not known, as with agents that work elsewhere. */
+  cost?: number | null;
+  record: RosterRecord;
+  notes: (RosterNote)[];
+};
 /** One row of what someone can choose. */
 export type RouteShown = {
   kind: NoticeKind;
@@ -11974,6 +12042,42 @@ export interface Ops {
   /** What nobody watches for, in words. */
   not_watched: (string)[];
   can_change: boolean;
+} };
+  /** What an agent has open: tickets, pull requests, tasks, questions, and workflows it answers for, with what becomes of each if the agent is retired. */
+  "fleet.open_work": { input: {
+  agent: string;
+}; output: {
+  /** What it has open, as far as you can see it, with what becomes of each if it is retired. */
+  work: (LeftWork)[];
+  /** How much more there is that you cannot see. Only for whoever may retire it. */
+  unseen?: number | null;
+  /** Whether you may retire it. */
+  may_retire: boolean;
+} };
+  /** Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members. */
+  "fleet.retire": { input: {
+  agent: string;
+  /** Why. It stays on the agent's page. */
+  why: string;
+  /** Who takes over its open work: a person, or another agent. Tickets go to them where they can change them, and otherwise back to everyone. Nobody, if left out. */
+  to?: string | null;
+}; output: {
+  agent: Member;
+  /** What it had open and you could see. */
+  work: (LeftWork)[];
+} };
+  /** Every agent there is, wherever it runs: what it is for, who answers for it, what it is doing now, what it did last, what it cost, and what came of its work. It points out agents that do the same, that do nothing, or that cost much, and who answers for more agents than they keep up with. */
+  "fleet.roster": { input: {
+  /** Only agents in this team, or that it answers for. */
+  team?: string | null;
+  /** Only agents that this member answers for. */
+  sponsor?: string | null;
+  state?: RosterState | null;
+}; output: {
+  /** By name. */
+  agents: (Rostered)[];
+  /** People and teams who answer for more agents than they keep up with. */
+  behind: (BehindSponsor)[];
 } };
   /** What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself. */
   "home.agents": { input: {
@@ -19234,6 +19338,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "flags.on_runs": { title: "Flags on runs", about: "Which of several runs have flags that wait for a person or were called a problem. A run can succeed and still be worth a look, so check this before you rely on what it says.", query: true, destructive: false, needs: ["runs"], fields: {"runs":"texts"} },
   "flags.watch": { title: "Change what is watched for", about: "Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.", query: false, destructive: false, needs: ["policy","reason"], fields: {"policy":"json","reason":"text"} },
   "flags.watched": { title: "What is watched for", about: "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.", query: true, destructive: false, needs: [], fields: {} },
+  "fleet.open_work": { title: "Open work", about: "What an agent has open: tickets, pull requests, tasks, questions, and workflows it answers for, with what becomes of each if the agent is retired.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
+  "fleet.retire": { title: "Retire agent", about: "Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members.", query: false, destructive: true, needs: ["agent","why"], fields: {"agent":"text","why":"text","to":"text"} },
+  "fleet.roster": { title: "All agents", about: "Every agent there is, wherever it runs: what it is for, who answers for it, what it is doing now, what it did last, what it cost, and what came of its work. It points out agents that do the same, that do nothing, or that cost much, and who answers for more agents than they keep up with.", query: true, destructive: false, needs: [], fields: {"team":"text","sponsor":"text","state":"text"} },
   "home.agents": { title: "Who works on what", about: "What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
   "home.away": { title: "Since you were away", about: "What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out.", query: true, destructive: false, needs: [], fields: {"since":"json"} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },

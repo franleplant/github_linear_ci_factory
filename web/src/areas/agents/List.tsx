@@ -1,82 +1,23 @@
-// The agents there are, and the page of one.
-import { Pencil, Plus } from "lucide-react";
+// The page of one agent. The list of all of them is in `Roster.tsx`.
+import { Pencil } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDefinition, Member, Scope } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Avatar, By, Facts, FormButton, Loaded, Notice, ObjectPage, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
-import { AreaPage } from "./Agents";
-import { DoingNow, WorkOf, useAtWork } from "./AtWork";
+import { By, Facts, FormButton, Loaded, Notice, ObjectPage, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Time, Who, usePlaces } from "../../ui";
+import { DoingNow, WorkOf } from "./AtWork";
 import { Comparisons } from "./Compare";
 import { effortNames, levelNames } from "./Editor";
 import { Memory } from "./Memory";
 import { Quality } from "./Quality";
+import { Retire, WhyRetired } from "./Retire";
 import { toolName } from "./tools";
 
 function Sponsor(p: { member: Member }) {
   const s = p.member.sponsor;
   if (!s) return t("Nobody");
   return "member" in s ? <Who id={s.member} /> : t("The {team} team", { team: s.team });
-}
-
-export function AgentList() {
-  const read = useRead("agents.list", {});
-  const working = useAtWork();
-  const name = useNames();
-  return (
-    <AreaPage
-      at="/agents/all"
-      actions={
-        <Link to="/agents/new" className="button primary">
-          <Plus aria-hidden="true" />
-          {t("New agent")}
-        </Link>
-      }
-    >
-      <Loaded
-        read={read}
-        empty={(x) =>
-          x.items.length === 0 && (
-            <Notice title={t("There are no agents yet")}>
-              <p>{t("An agent has instructions, a model to think with, and only the access you give it. Workflows hand it work.")}</p>
-            </Notice>
-          )
-        }
-      >
-        {(x) => (
-          <>
-            {!x.can_think && (
-              <Notice title={t("Agents have no model to think with yet")}>
-                <p>{t("You can describe agents already. They start to work once a model is connected.")}</p>
-                <Link to="/agents/models" className="button">
-                  {t("Connect a model")}
-                </Link>
-              </Notice>
-            )}
-            <Rows label={t("Agents")}>
-              {x.items.map((a) => (
-                <Row
-                  key={a.member.id}
-                  to={`/agents/a/${a.member.id}`}
-                  lead={<Avatar member={a.member} />}
-                  title={a.member.name}
-                  meta={a.about ? <span dir="auto">{a.about}</span> : (a.member.sponsor && "member" in a.member.sponsor ? t("Answered for by {name}", { name: name(a.member.sponsor.member) }) : undefined)}
-                  status={
-                    a.paused ? (
-                      <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark>
-                    ) : (
-                      working && <DoingNow work={working.get(a.member.id)} outside={a.outside} />
-                    )
-                  }
-                />
-              ))}
-            </Rows>
-          </>
-        )}
-      </Loaded>
-    </AreaPage>
-  );
 }
 
 /** What a place is called, by its scope. */
@@ -140,7 +81,7 @@ export function OneAgent() {
   const go = useNavigate();
   const [version, setVersion] = useState<number>();
   const read = useRead("agents.get", { agent: id, ...(version ? { version } : {}) });
-  const working = useAtWork();
+  const working = useRead("home.agents", { agent: id }).data?.agents[0]?.work;
   const versions = useRead("agents.versions", { agent: id }).data?.items ?? [];
   return (
     <Loaded read={read}>
@@ -151,18 +92,19 @@ export function OneAgent() {
             subject={`agent:${id}`}
             title={x.member.name}
             crumbs={[{ name: t("Agents"), to: "/agents/all" }]}
-            status={x.paused ? <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark> : <DoingNow work={working?.get(id)} outside={!d} />}
+            status={!x.member.active ? <StatusMark mark="failed">{t("Retired")}</StatusMark> : x.paused ? <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark> : <DoingNow work={working} outside={!d} />}
             facts={!d && <Tag>{t("Works elsewhere")}</Tag>}
             actions={
-              d && (
+              x.member.active && (
                 <>
-                  {x.can_change && (
+                  <Retire agent={x.member} />
+                  {d && x.can_change && (
                     <button type="button" className="button" onClick={() => void go(`/agents/a/${id}/edit`)}>
                       <Pencil aria-hidden="true" />
                       {t("Edit agent")}
                     </button>
                   )}
-                  {!x.paused && <Assign agent={id} d={d} />}
+                  {d && !x.paused && <Assign agent={id} d={d} />}
                 </>
               )
             }
@@ -204,8 +146,9 @@ export function OneAgent() {
               </>
             }
           >
+            {!x.member.active && <WhyRetired agent={id} />}
             {version !== undefined && <Notice title={t("This is an earlier version")}>{t("The agent works by the latest one. To go back to this one, edit the agent and save this text again.")}</Notice>}
-            <WorkOf agent={id} />
+            {x.member.active && <WorkOf agent={id} />}
             {d ? (
               <>
                 {d.about && <p dir="auto">{d.about}</p>}
@@ -224,7 +167,7 @@ export function OneAgent() {
                 )}
               </>
             ) : (
-              <p>{t("Plumbline does not run this agent. It works in its own program, joins with an access token, and can only do what it was given access to.")}</p>
+              x.member.active && <p>{t("Plumbline does not run this agent. It works in its own program, joins with an access token, and can only do what it was given access to.")}</p>
             )}
           </ObjectPage>
         );

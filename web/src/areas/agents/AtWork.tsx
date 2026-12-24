@@ -117,12 +117,7 @@ export function WhoDoesWhat() {
   );
 }
 
-/** What each agent is doing, by its identifier, for a list of agents. */
-export function useAtWork(): Map<string, AgentDoing[]> | undefined {
-  const read = useRead("home.agents", {}).data;
-  return read && new Map(read.agents.map((a) => [a.agent, a.work]));
-}
-/** At the end of an agent's row. What an agent does in a program elsewhere is known only as far as it is recorded here. */
+/** How one agent stands. What an agent does in a program elsewhere is known only as far as it is recorded here. */
 export function DoingNow(p: { work: AgentDoing[] | undefined; outside: boolean }) {
   const first = p.work?.[0];
   if (!first) return <span className="muted small">{p.outside ? t("Nothing on record") : t("Nothing now")}</span>;

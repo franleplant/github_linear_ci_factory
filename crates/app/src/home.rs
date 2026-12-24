@@ -498,7 +498,8 @@ fn doing(v: &View, agents: Vec<String>) -> Result<Vec<AgentNow>, Fault> {
     let now = |agent: String| Ok(AgentNow { work: one(v, &agent, asked.remove(&agent).unwrap_or_default())?, agent });
     agents.into_iter().map(now).collect()
 }
-fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fault> {
+/// Its open pull requests and the tickets it holds, and which of those tickets the pull requests are for.
+pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<String>), Fault> {
     let mut all = Vec::new();
     let mut covered = BTreeSet::new();
     for p in v.by::<Pull>("author", &(agent, false), None, MOST)?.items {
@@ -511,8 +512,7 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
             _ => ("Its pull request is open.", false),
         };
         let part_of = part_of(v, &p.closes)?;
-        // What it does for a ticket is shown once, at the step it has come to.
-        covered.extend(p.closes.iter().cloned());
+        covered.extend(p.closes.iter().map(|t| format!("ticket:{t}")));
         all.push(AgentWork {
             waits_for: if stuck || p.state != State::Open { vec![] } else { waits_for },
             goal: goal(&part_of),
@@ -520,14 +520,17 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
         });
     }
     for t in v.by::<Ticket>("holder", &(agent,), None, MOST)?.items {
-        if covered.contains(&t.id) {
-            continue;
-        }
         let runs = t.hold.as_ref().is_some_and(|h| h.until.is_none_or(|u| u > v.now()));
         let what = if runs { "It is working on this ticket." } else { "It stopped, and others can take this ticket." };
         let goal = goal(&part_of(v, std::slice::from_ref(&t.id))?);
         all.push(AgentWork { goal, ..work(format!("ticket:{}", t.id), Some(t.title), what, !runs, t.updated_at) });
     }
+    Ok((all, covered))
+}
+fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fault> {
+    let (mut all, covered) = held(v, agent)?;
+    // What it does for a ticket is shown once, at the step it has come to.
+    all.retain(|w| !covered.contains(&w.about));
     for r in agents::flow::at_work(v, agent)? {
         let subject = format!("run:{}", r.run);
         let known = all.iter_mut().find(|w| r.about.as_ref() == Some(&w.about));
