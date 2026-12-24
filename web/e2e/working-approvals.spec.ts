@@ -1,5 +1,5 @@
 import { expect, look, say, test } from "./film";
-import { Agent, goTo, open, signIn } from "./product";
+import { Agent, open, signIn } from "./product";
 
 test("a person approves exactly one action of an agent, after reading what it would do", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
@@ -24,7 +24,7 @@ test("a person approves exactly one action of an agent, after reading what it wo
 
   const change = { ticket: ticket.id, title: "Transformer fault" };
   await expect(bot.use("tickets_update", change)).rejects.toThrow(/needs a person's approval.*A customer's words were lost/s);
-  await goTo(page, "Now");
+  await page.getByRole("navigation", { name: "Main screens" }).getByRole("link", { name: /^Now/ }).click();
   await say(page, "An agent wants to change a ticket. Nothing has changed yet. Sam is asked.");
   await page.screenshot({ path: "../evidence-out/approvals-now.png", fullPage: true });
 

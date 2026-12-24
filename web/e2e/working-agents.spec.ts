@@ -126,8 +126,9 @@ test("a person connects a model, describes an agent, and watches it work on a ne
     await open(page, "tickets/support/open");
     await expect(page.getByText("Ask which browser the export fails in")).toBeVisible();
     await say(page, "And here is the ticket that Sorter opened, with its own access and under its own name.");
-    expect(mind.heard[0]?.model).toBe("sorter-large");
-    expect(JSON.stringify(mind.heard[0]?.messages)).toContain("Never guess what is missing");
+    // Before that, it was only tried whether the model answers.
+    const asked = mind.heard.find((h) => JSON.stringify(h.messages).includes("Never guess what is missing"));
+    expect(asked?.model).toBe("sorter-large");
   } finally {
     // Nothing may start work with a model that is gone.
     const all = await Agent.owner(request).use("workflows_list", { place: "team:support" });
