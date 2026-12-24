@@ -1,4 +1,4 @@
-import { Blocks, Eye, ListChecks, Play, Rocket, SquareTerminal, Workflow } from "lucide-react";
+import { Blocks, Eye, Laptop, ListChecks, Play, Rocket, SquareTerminal, Workflow } from "lucide-react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import { type Area, RunMark, screen } from "../../ui";
@@ -10,7 +10,7 @@ const fits = (text: string, ...parts: string[]): boolean =>
     .split(/\s+/)
     .every((w) => parts.join(" ").toLowerCase().includes(w));
 
-/** Previews and terminals are one thing to the server, and share a page. */
+/** Previews, terminals and workbenches are one thing to the server. */
 const door = async (id: string) => {
   const d = await call("previews.get", { preview: id });
   return { title: d.name, status: <DoorMark door={d} /> };
@@ -88,6 +88,7 @@ export const workflows: Area = {
     },
     { kind: "preview", name: t("Preview"), icon: Eye, to: (id) => `/workflows/preview/${id}`, look: door },
     { kind: "terminal", name: t("Terminal"), icon: SquareTerminal, to: (id) => `/workflows/preview/${id}`, look: door },
+    { kind: "workbench", name: t("Workbench"), icon: Laptop, to: (id) => `/workflows/workbench/${id}`, look: door },
   ],
   connected: async (subject) => {
     if (!subject.startsWith("run:")) return [];

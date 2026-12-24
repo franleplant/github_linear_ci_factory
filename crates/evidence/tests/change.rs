@@ -104,6 +104,24 @@ fn each_way_of_weakening_a_check_is_noticed() {
     }
 }
 
+/// Assumptions of new tests are not told, and that hides no other.
+#[test]
+fn an_assumption_beside_a_new_test_is_still_told() {
+    use Weakened::*;
+    let old = "#[kani::proof]\nfn first() {\n    assert!(a != b);\n}\n";
+    let new = "#[kani::proof]\nfn other() {\n    kani::assume(a < b);\n}\n#[kani::proof]\nfn first() {\n    kani::assume(a < b);\n    assert!(a != b);\n}\n";
+    assert_eq!(warned("p.rs", old, new), [(AssumptionAdded, "first".into())]);
+    // Under a new name it is the old test that is missing.
+    let named = old.replace("first", "again").replace("    assert", "    kani::assume(a < b);\n    assert");
+    assert_eq!(warned("p.rs", old, &named), [(TestRemoved, "first".into())]);
+    // Moved to another file, it is the same test.
+    let moved = change(&[("p.rs", old)], &[("p.rs", ""), ("q.rs", new)]);
+    assert!(warnings(&moved).iter().any(|w| w.kind == AssumptionAdded && w.about == "first"));
+    // Code that is not a test can be used by one that was there.
+    let helper = "fn helper() {\n    kani::assume(a < b);\n}\n";
+    assert_eq!(warned("p.rs", old, &format!("{old}{helper}")), [(AssumptionAdded, "helper".into())]);
+}
+
 /// A warning about everything would be read by nobody.
 #[test]
 fn ordinary_changes_give_no_warning() {
@@ -129,6 +147,11 @@ fn ordinary_changes_give_no_warning() {
     ] {
         assert_eq!(warned(path, before, after), [], "{path}: {after:?}");
     }
+    // What a new test takes for granted was never checked without it.
+    let proof = "#[kani::proof]\nfn later() {\n    kani::assume(a < b);\n    assert!(a != b);\n}\n";
+    assert_eq!(warned("p.rs", "fn c() {}\n", &format!("fn c() {{}}\n{proof}")), []);
+    let new = change(&[], &[("tests/a.rs", "#![allow(clippy::unwrap_used)]\n#[test]\nfn a() {}\n")]);
+    assert_eq!(warnings(&new), []);
     // A test that moves with its file, or to another file, is still there.
     let moved = change(&[("a.rs", rust), ("b.rs", "fn b() {}\n")], &[("b.rs", &format!("fn b() {{}}\n{rust}"))]);
     assert_eq!(warnings(&moved), []);

@@ -3,6 +3,7 @@
 //! - `POST /machines/{org}/files?run=…&at=…&item=…&attempt=…&keep=0&name=…`: keeps the body as a file that
 //!   the step left behind, as entry 0 of its `keep` asks.
 //! - The same with `&cache=NAME&key=…` instead: saves a cache.
+//! - The same with `&unpushed=1` instead: keeps what a workbench has that is not pushed.
 //! - `GET /machines/{org}/files/{file}?run=…`: a file that the step takes from an earlier one, or a cache.
 //!
 //! A machine signs in with `Authorization: Machine ID:KEY`.
@@ -48,6 +49,7 @@ pub(crate) struct Which {
     attempt: u64,
     keep: Option<usize>,
     cache: Option<String>,
+    unpushed: Option<u8>,
     #[serde(default)]
     name: String,
     #[serde(default)]
@@ -81,6 +83,7 @@ async fn send(
         let files = e.look(&org, nobody.clone(), e.now(), look)?.0;
         let kept = files.put(&mut body)?;
         e.act(&org, "machines.send", nobody, e.now(), move |tx| match (q.keep, &q.cache) {
+            (None, None) if q.unpushed.is_some() => kept::unpushed(tx, &machine, &a, &kept),
             (Some(which), None) => kept::keep(tx, &machine, &a, &q.name, which, &kept),
             (None, Some(name)) => kept::save(tx, &machine, &a, name, &q.key, &kept),
             _ => Err(Fault::invalid("Give either keep or cache.")),

@@ -136,6 +136,7 @@ export const said: Record<string, string | null> = {
   "outgoing.stopped": t("Nothing more is sent to it, because nothing arrived"),
   "policy.changed": t("{who} changed its policy"),
   "preview.entered": t("{who} went in"),
+  "workbench.removed": t("{who} removed it, with what was not pushed from it"),
   "program.connected": t("{who} let a program act for them"),
   "program.disconnected": t("A program no longer acts for {who}"),
   "program_rules.changed": t("{who} changed which programs people may connect"),

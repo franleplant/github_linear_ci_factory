@@ -60,6 +60,21 @@ fn actor_of(w: &Workflow, d: &Definition, run: &Run, held: &Held) -> Actor {
         when_untrusted.insert("code.receive".into());
     }
     caps.extend(held.caps.iter().cloned());
+    // A workbench acts as whoever opened it, with little of what they may do.
+    if let (Some(b), Some(who)) = (&run.behind, &run.asked_by)
+        && b.kind == doors::DoorKind::Workbench
+    {
+        caps.push(crate::workbenches::caps(&w.place));
+        return Actor {
+            owner: Some(w.owner.clone()),
+            helps: held.agents.to_vec(),
+            caps,
+            run: Some(run.id.clone()),
+            untrusted: run.untrusted,
+            when_untrusted: Some(BTreeSet::new()),
+            ..Actor::member(who, "run")
+        };
+    }
     helps.extend(held.agents.iter().filter(|a| !helps.contains(a)).cloned().collect::<Vec<_>>());
     Actor {
         asked_by: run.asked_by.clone(),
@@ -352,7 +367,10 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         },
     };
     let about = s.deploys.as_ref().map_or(about, |p| format!("deployment:{}", p.deployment));
-    let about = s.behind.as_ref().map_or(about, |b| format!("preview:{}", b.door));
+    let about = s.behind.as_ref().map_or(about, |b| match b.kind {
+        doors::DoorKind::Workbench => format!("workbench:{}", b.door),
+        _ => format!("preview:{}", b.door),
+    });
     if has_agent && let Some(why) = steered(tx, &w.place, &about, None)? {
         return Ok(Err((Reason::Paused, why)));
     }
@@ -397,6 +415,10 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         #[allow(clippy::cast_precision_loss)]
         let dollars = most as f64 / 1e6;
         limits.dollars = Some(dollars);
+    }
+    if let Some(b) = &s.behind {
+        // The door ends it, in an orderly way, after what its workflow says about doors.
+        limits.minutes = Some(doors::load(tx, &b.door)?.lasts());
     }
     let answers = answers_for(tx, w, &s.cause)?;
     let run = Run {
@@ -2086,6 +2108,9 @@ impl Doing {
                 }
                 Err(why) => Ok(Err(why)),
             };
+        }
+        if step.workbench.is_some() {
+            return Ok(Err("Nothing starts a workbench. People open it, on the page of the repository.".into()));
         }
         if step.call.is_some() {
             tx.effect(CALL, &self.run.place, serde_json::to_value(&me)?, tx.now())?;

@@ -341,9 +341,18 @@ limits = "One browser, one question and one page."
 
 [[claim]]
 supports = ["NAV-12"]
-claim = "Whoever may only read is not offered to stop agents or to begin a project, is offered the one team they may write in as soon as they may, and finds people before agents in the list to choose from. Their first page says that nothing waits and leads on."
+claim = "Whoever may only read is not offered to stop agents or to begin a project, is offered the one team they may write in as soon as they may, and finds people before agents in the list to choose from. Their first page says that nothing waits and leads on. As a guest, they get no error in place of the agents or the settings."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/newcomer.spec.ts"
 check = "whoever may only read is not offered what would be refused, and is once they may"
 limits = "These actions only. Others are still offered to people who may not use them, and say when they are refused who can give the access. In Chrome."
+
+[[claim]]
+supports = ["PR-10", "NAV-5"]
+claim = "In the list of changed files, those of one name have their folder beside them, the name of a long file stays in view, and things of one kind and name are one line in a search until someone asks for the others."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/reading.spec.ts"
+check = "files of one name are told apart, and things of one name are one line when they are found"
+limits = "One change with three files, and three tickets of one name on one page of results, in Chrome. Things of one name on different pages of results are separate lines."

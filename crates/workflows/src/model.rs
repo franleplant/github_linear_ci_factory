@@ -975,8 +975,9 @@ events! {
     TargetRemoved "target.removed" "A target was removed." { target: String }
     DeploymentMoved "deployment.moved" "A deployment changed state, such as awaiting approval, live, or rolled back." { deployment: String, target: String, repo: String, commit: String, state: DeploymentState }
     DeploymentWentOn "deployment.went_on" "Something about a deployment changed, but not its state, such as how much of it is out." { deployment: String, target: String, parts: u64 }
-    DoorMoved "preview.changed" "A preview of a change, or a terminal in a step, was started, opened or closed." { door: String, kind: crate::doors::DoorKind, about: String, state: crate::doors::DoorState }
-    DoorEntered "preview.entered" "Someone went into a preview or a terminal." { door: String }
+    DoorMoved "preview.changed" "A preview of a change, a terminal in a step, or a workbench was started, opened or closed." { door: String, kind: crate::doors::DoorKind, about: String, state: crate::doors::DoorState }
+    DoorEntered "preview.entered" "Someone went into a preview, a terminal or a workbench." { door: String }
+    WorkbenchRemoved "workbench.removed" "A workbench was removed, with what was not pushed from it." { workbench: String }
     BudgetLow "budget.low" "Most of a budget is spent, or something did not fit in it any more." { budget: String, used: Told }
     BudgetSet "budget.set" "Someone changed how much may be spent." { budget: String }
     PublishingSet "publishing.changed" "Someone allowed a workflow to publish what it reads in a place, or stopped that." { workflow: String, to: Scope, allowed: bool }

@@ -29,4 +29,13 @@ test("whoever may only read is not offered what would be refused, and is once th
   const names = await form.getByLabel("Lead").locator("option").allTextContents();
   expect(names.indexOf("Wilma")).toBeGreaterThan(0);
   expect(names.indexOf("Wilma")).toBeLessThan(names.indexOf("Aaron the almanac agent"));
+
+  // A guest sees who works in the team they were invited to, and no error.
+  const guest = await owner.use("access_set_role", { member: id, role: "guest" });
+  expect(guest).toBeTruthy();
+  await open(page, "agents");
+  await expect(page.getByRole("heading", { name: "Who works on what" })).toBeVisible();
+  await expect(page.getByText("There is no such place here")).toHaveCount(0);
+  await open(page, "settings");
+  await expect(page.getByRole("heading", { name: "Your own" })).toBeVisible();
 });

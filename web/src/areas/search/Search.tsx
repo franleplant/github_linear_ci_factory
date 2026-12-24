@@ -1,11 +1,11 @@
 // One search over everything (NAV-5). What is looked for is in the address, so it can be sent to
 // someone, who then sees what they can read of it.
 import { CircleHelp, Hand, MessageCircleQuestion, Search as SearchIcon, X } from "lucide-react";
-import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { type ReactNode, useDeferredValue, useEffect, useRef, useState } from "react";
 import { Link, Route, Routes, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FoundThing, ThingStands } from "../../api/ops.gen";
-import { t } from "../../text";
+import { plural, t } from "../../text";
 import { Keys, Loaded, More, Notice, Nowhere, Page, Reference, RefusalText, Rows, Tag, Time, useCommand, useKind, useMembers, useTeams } from "../../ui";
 import { CodeResults, InCode } from "../code/Search";
 import { Answer, Before, useAsking } from "./Answer";
@@ -64,8 +64,50 @@ const ended = (): Record<Exclude<ThingStands, "open">, string> => ({
   archived: t("Archived"),
 });
 
-function Found(p: { thing: FoundThing }) {
+/** What was found around the words, without the title once more in front of it. */
+function beyondTitle(thing: FoundThing): FoundThing["extract"] {
+  const whole = thing.extract.map((x) => x.text).join("");
+  if (!whole.startsWith(thing.title)) return thing.extract;
+  // Neither does it begin with the comma that came after the title.
+  let left = whole.length - whole.slice(thing.title.length).replace(/^[\s,.;:]+/, "").length;
+  const rest = thing.extract.map((x) => {
+    const cut = Math.min(left, x.text.length);
+    left -= cut;
+    return { ...x, text: x.text.slice(cut) };
+  });
+  return rest.filter((x) => x.text !== "");
+}
+
+/** Things of one kind with the same title are one line, with the others behind it. */
+function alike(items: FoundThing[]): FoundThing[][] {
+  const groups = new Map<string, FoundThing[]>();
+  for (const x of items) {
+    const key = `${x.subject.slice(0, x.subject.indexOf(":"))} ${x.title}`;
+    groups.set(key, [...(groups.get(key) ?? []), x]);
+  }
+  return [...groups.values()];
+}
+function FoundAlike(p: { things: FoundThing[] }) {
+  const [all, setAll] = useState(false);
+  const [first, ...others] = p.things;
+  if (!first) return null;
+  return (
+    <>
+      <Found thing={first}>
+        {others.length > 0 && !all && (
+          <button type="button" className="button quiet found-alike" onClick={() => setAll(true)}>
+            {plural(others.length, { one: "{n} more of the same name", other: "{n} more of the same name" })}
+          </button>
+        )}
+      </Found>
+      {all && others.map((x) => <Found key={x.subject} thing={x} />)}
+    </>
+  );
+}
+
+function Found(p: { thing: FoundThing; children?: ReactNode }) {
   const { thing } = p;
+  const extract = beyondTitle(thing);
   const { kind, id } = useKind(thing.subject);
   const Icon = kind?.icon ?? CircleHelp;
   const title = (
@@ -84,11 +126,12 @@ function Found(p: { thing: FoundThing }) {
         ) : (
           <span className="row-main">{title}</span>
         )}
-        {thing.extract.length > 0 && (
+        {extract.length > 0 && (
           <p className="found-text" dir="auto">
-            {thing.extract.map((x, i) => (x.found ? <mark key={i}>{x.text}</mark> : <span key={i}>{x.text}</span>))}
+            {extract.map((x, i) => (x.found ? <mark key={i}>{x.text}</mark> : <span key={i}>{x.text}</span>))}
           </p>
         )}
+        {p.children}
       </div>
       <span className="row-end">
         {thing.stands && thing.stands !== "open" && <Tag>{ended()[thing.stands]}</Tag>}
@@ -113,8 +156,8 @@ function PageOf(p: { asked: Asked; after: string | null; first: boolean; last: b
         <>
           {page.items.length > 0 && (
             <Rows label={t("Found")}>
-              {page.items.map((x) => (
-                <Found key={x.subject} thing={x} />
+              {alike(page.items).map((same) => (
+                <FoundAlike key={same[0]?.subject} things={same} />
               ))}
             </Rows>
           )}

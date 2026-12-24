@@ -30,6 +30,7 @@ const MERGED: usize = 1000;
 
 pub fn desk() -> Desk {
     Desk {
+        agents: ::access::members::agents,
         needs,
         kinds: &[
             "ticket",
