@@ -146,6 +146,37 @@ export type AddressView = {
   /** Checks the signature on what arrives. */
   public_key: string;
 };
+/** The versions with the vulnerability. */
+export type AdvisoryAffected = {
+  /** Where others get it from. Repositories that use the package are told. Left out, it is about something that is no package, and nobody can be told. */
+  ecosystem?: Ecosystem | null;
+  /** The name of the package, or of what it is about. */
+  name: string;
+  /** The first version with the vulnerability. Every version before the fixed one if left out. */
+  from?: string | null;
+  /** The first version without it. */
+  fixed: string;
+};
+/** What an advisory will say, once a person who manages the repository publishes it. */
+export type AdvisoryDraft = {
+  /** Goes up with every change, so that nobody publishes something else than they read. */
+  version: number;
+  title: string;
+  /** Markdown: what someone could do with it, and what to do until the fixed version is in use. */
+  details: string;
+  severity: Severity;
+  affected: (AdvisoryAffected)[];
+  origin: Origin;
+  by: Author;
+  at: number;
+  /** Who agreed that exactly this is published in the moment in which the fix merges. */
+  agreed?: Author | null;
+};
+export type AdvisoryWithdrawn = {
+  by: Author;
+  at: number;
+  reason: string;
+};
 /** Something that may be affected by a change, by name. */
 export type AffectedPlace = {
   /** Such as `repo:k3f9` or `team:core`. */
@@ -5702,6 +5733,32 @@ export type ReportSettled = {
   /** Something was done about it. If not, it was found to be fine. */
   acted: boolean;
 };
+/** An advisory, and what you can do with it. */
+export type RepositoryAdvisoryView = {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what someone could do with it, and what to do until the fixed version is in use. */
+  details: string;
+  severity: Severity;
+  affected: (AdvisoryAffected)[];
+  origin: Origin;
+  /** Whoever published it, or agreed that it is published once the fix merges. */
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** When it was last corrected, if it was. */
+  changed_at?: number | null;
+  /** Who found the vulnerability, if they want to be named. */
+  credit?: string | null;
+  /** The commits that fix it. */
+  commits: (string)[];
+  withdrawn?: AdvisoryWithdrawn | null;
+  repo_name: string;
+  /** The private report it came from, if you can see that. */
+  report?: string | null;
+};
 /** How the evidence of one repository stands. A property that fails is not also counted as weaker. */
 export type RepositoryEvidence = {
   repo: string;
@@ -6373,6 +6430,10 @@ export type SecurityReportView = {
   fix?: string | null;
   /** Where the fix was merged. It is public from then on. */
   fixed?: (SecurityReportFixed)[];
+  /** What will be said in public. */
+  draft?: AdvisoryDraft | null;
+  /** The advisory that was published for it, by identifier. */
+  advisory?: string | null;
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
@@ -7726,6 +7787,8 @@ export type Vulnerability = {
   package: string;
   /** Under which it was published, such as its CVE number. */
   names: (string)[];
+  /** The advisory of a repository here, by identifier, if that is where it was published. */
+  advisory?: string | null;
   summary: string;
   severity: Severity;
   /** When it was published, as in `2026-12-22T09:45:02Z`. */
@@ -10750,6 +10813,8 @@ export interface Ops {
   package: string;
   /** Under which it was published, such as its CVE number. */
   names: (string)[];
+  /** The advisory of a repository here, by identifier, if that is where it was published. */
+  advisory?: string | null;
   summary: string;
   severity: Severity;
   /** When it was published, as in `2026-12-22T09:45:02Z`. */
@@ -11516,6 +11581,8 @@ export interface Ops {
   package: string;
   /** Under which it was published, such as its CVE number. */
   names: (string)[];
+  /** The advisory of a repository here, by identifier, if that is where it was published. */
+  advisory?: string | null;
   summary: string;
   severity: Severity;
   /** When it was published, as in `2026-12-22T09:45:02Z`. */
@@ -19377,6 +19444,44 @@ export interface Ops {
   set_at: number;
   used_at?: number | null;
 } };
+  /** What a repository published about its own vulnerabilities, newest first. */
+  "security.advisories": { input: {
+  /** The repository, by name or identifier. */
+  repo: string;
+  after?: string | null;
+}; output: {
+  items: (RepositoryAdvisoryView)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** One advisory of a repository: what is affected, how badly, and which version fixes it. */
+  "security.advisory": { input: {
+  advisory: string;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what someone could do with it, and what to do until the fixed version is in use. */
+  details: string;
+  severity: Severity;
+  affected: (AdvisoryAffected)[];
+  origin: Origin;
+  /** Whoever published it, or agreed that it is published once the fix merges. */
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** When it was last corrected, if it was. */
+  changed_at?: number | null;
+  /** Who found the vulnerability, if they want to be named. */
+  credit?: string | null;
+  /** The commits that fix it. */
+  commits: (string)[];
+  withdrawn?: AdvisoryWithdrawn | null;
+  repo_name: string;
+  /** The private report it came from, if you can see that. */
+  report?: string | null;
+} };
   /** Says that a private report needs no fix, with the reason. It stays private, and can be opened again. */
   "security.close_report": { input: {
   report: string;
@@ -19403,6 +19508,10 @@ export interface Ops {
   fix?: string | null;
   /** Where the fix was merged. It is public from then on. */
   fixed?: (SecurityReportFixed)[];
+  /** What will be said in public. */
+  draft?: AdvisoryDraft | null;
+  /** The advisory that was published for it, by identifier. */
+  advisory?: string | null;
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
@@ -19443,6 +19552,10 @@ export interface Ops {
   fix?: string | null;
   /** Where the fix was merged. It is public from then on. */
   fixed?: (SecurityReportFixed)[];
+  /** What will be said in public. */
+  draft?: AdvisoryDraft | null;
+  /** The advisory that was published for it, by identifier. */
+  advisory?: string | null;
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
@@ -19480,6 +19593,51 @@ export interface Ops {
   fix?: string | null;
   /** Where the fix was merged. It is public from then on. */
   fixed?: (SecurityReportFixed)[];
+  /** What will be said in public. */
+  draft?: AdvisoryDraft | null;
+  /** The advisory that was published for it, by identifier. */
+  advisory?: string | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** The name of the private copy in which it is fixed, if you can see that. */
+  fix_name?: string | null;
+  /** You can start the fix, or work on it. */
+  can_fix: boolean;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
+  /** Takes back that an advisory is published in the moment in which the fix merges. What is written stays. */
+  "security.hold_advisory": { input: {
+  report: string;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The private copy of the repository in which it is fixed, by identifier. */
+  fix?: string | null;
+  /** Where the fix was merged. It is public from then on. */
+  fixed?: (SecurityReportFixed)[];
+  /** What will be said in public. */
+  draft?: AdvisoryDraft | null;
+  /** The advisory that was published for it, by identifier. */
+  advisory?: string | null;
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
@@ -19520,6 +19678,55 @@ export interface Ops {
   fix?: string | null;
   /** Where the fix was merged. It is public from then on. */
   fixed?: (SecurityReportFixed)[];
+  /** What will be said in public. */
+  draft?: AdvisoryDraft | null;
+  /** The advisory that was published for it, by identifier. */
+  advisory?: string | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** The name of the private copy in which it is fixed, if you can see that. */
+  fix_name?: string | null;
+  /** You can start the fix, or work on it. */
+  can_fix: boolean;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
+  /** Says in public what is affected, how badly, and which version fixes it, now or in the moment in which the fix merges. Everyone who can read the repository can read it, and repositories that use the package are told, also those whose people cannot read this one. Only a person who manages the repository can do this. */
+  "security.publish_advisory": { input: {
+  report: string;
+  /** The version of the draft that you read. Refused if someone changed it since. */
+  version: number;
+  /** Not now, but in the moment in which the fix merges into the default branch. */
+  with_fix?: boolean;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The private copy of the repository in which it is fixed, by identifier. */
+  fix?: string | null;
+  /** Where the fix was merged. It is public from then on. */
+  fixed?: (SecurityReportFixed)[];
+  /** What will be said in public. */
+  draft?: AdvisoryDraft | null;
+  /** The advisory that was published for it, by identifier. */
+  advisory?: string | null;
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
@@ -19557,6 +19764,10 @@ export interface Ops {
   fix?: string | null;
   /** Where the fix was merged. It is public from then on. */
   fixed?: (SecurityReportFixed)[];
+  /** What will be said in public. */
+  draft?: AdvisoryDraft | null;
+  /** The advisory that was published for it, by identifier. */
+  advisory?: string | null;
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
@@ -19600,6 +19811,10 @@ export interface Ops {
   fix?: string | null;
   /** Where the fix was merged. It is public from then on. */
   fixed?: (SecurityReportFixed)[];
+  /** What will be said in public. */
+  draft?: AdvisoryDraft | null;
+  /** The advisory that was published for it, by identifier. */
+  advisory?: string | null;
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
@@ -19651,6 +19866,10 @@ export interface Ops {
   fix?: string | null;
   /** Where the fix was merged. It is public from then on. */
   fixed?: (SecurityReportFixed)[];
+  /** What will be said in public. */
+  draft?: AdvisoryDraft | null;
+  /** The advisory that was published for it, by identifier. */
+  advisory?: string | null;
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
@@ -19688,6 +19907,88 @@ export interface Ops {
   fix?: string | null;
   /** Where the fix was merged. It is public from then on. */
   fixed?: (SecurityReportFixed)[];
+  /** What will be said in public. */
+  draft?: AdvisoryDraft | null;
+  /** The advisory that was published for it, by identifier. */
+  advisory?: string | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** The name of the private copy in which it is fixed, if you can see that. */
+  fix_name?: string | null;
+  /** You can start the fix, or work on it. */
+  can_fix: boolean;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
+  /** Says that an advisory was a mistake, with the reason. It stays readable, and no repository is told to change anything because of it any more. Only a person who manages the repository can do this. */
+  "security.withdraw_advisory": { input: {
+  advisory: string;
+  /** Such as that it turned out to do no harm. Everyone who can read the advisory reads it. */
+  reason: string;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what someone could do with it, and what to do until the fixed version is in use. */
+  details: string;
+  severity: Severity;
+  affected: (AdvisoryAffected)[];
+  origin: Origin;
+  /** Whoever published it, or agreed that it is published once the fix merges. */
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** When it was last corrected, if it was. */
+  changed_at?: number | null;
+  /** Who found the vulnerability, if they want to be named. */
+  credit?: string | null;
+  /** The commits that fix it. */
+  commits: (string)[];
+  withdrawn?: AdvisoryWithdrawn | null;
+  repo_name: string;
+  /** The private report it came from, if you can see that. */
+  report?: string | null;
+} };
+  /** Writes what will be said in public about a vulnerability. Those who can work on the fix can do this. Nothing is public until a person who manages the repository publishes it, and a change after they agreed needs them again. */
+  "security.write_advisory": { input: {
+  report: string;
+  /** What is wrong, in a few words. */
+  title: string;
+  /** Markdown: what someone could do with it, and what to do until the fixed version is in use. */
+  details: string;
+  severity: Severity;
+  /** Which versions have it, and which version fixes it. At least one. */
+  affected: (AdvisoryAffected)[];
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The private copy of the repository in which it is fixed, by identifier. */
+  fix?: string | null;
+  /** Where the fix was merged. It is public from then on. */
+  fixed?: (SecurityReportFixed)[];
+  /** What will be said in public. */
+  draft?: AdvisoryDraft | null;
+  /** The advisory that was published for it, by identifier. */
+  advisory?: string | null;
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
@@ -23109,15 +23410,21 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "secrets.list": { title: "Secrets", about: "The secrets of a place, with their limits and when each was last used. Never their values. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
   "secrets.remove": { title: "Remove secret", about: "Removes a secret and its value. Steps that name it fail from then on.", query: false, destructive: true, needs: ["place","name"], fields: {"place":"text","name":"text","target":"text"} },
   "secrets.set": { title: "Save secret", about: "Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it.", query: false, destructive: false, needs: ["place","name"], fields: {"place":"text","name":"text","value":"text","branches":"texts","only_for":"texts","target":"text"} },
+  "security.advisories": { title: "Advisories", about: "What a repository published about its own vulnerabilities, newest first.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","after":"text"} },
+  "security.advisory": { title: "Advisory", about: "One advisory of a repository: what is affected, how badly, and which version fixes it.", query: true, destructive: false, needs: ["advisory"], fields: {"advisory":"text"} },
   "security.close_report": { title: "Close private report", about: "Says that a private report needs no fix, with the reason. It stays private, and can be opened again.", query: false, destructive: false, needs: ["report","reason"], fields: {"report":"text","reason":"text"} },
   "security.edit_report": { title: "Edit private report", about: "Changes the title, the text or the severity of a private report. Whoever wrote it can do this, and those who manage the repository.", query: false, destructive: false, needs: ["report"], fields: {"report":"text","title":"text","description":"text","severity":"text"} },
   "security.get": { title: "Private report", about: "One private report of a vulnerability. What was said about it is in chat.read, with vulnerability: and its identifier.", query: true, destructive: false, needs: ["report"], fields: {"report":"text"} },
+  "security.hold_advisory": { title: "Do not publish by itself", about: "Takes back that an advisory is published in the moment in which the fix merges. What is written stays.", query: false, destructive: false, needs: ["report"], fields: {"report":"text"} },
   "security.let_in": { title: "Let someone in", about: "Lets a member see a private report and work on its fix, or takes that away. Those who manage the repository see it anyway.", query: false, destructive: false, needs: ["report","member"], fields: {"report":"text","member":"text","remove":"flag"} },
+  "security.publish_advisory": { title: "Publish advisory", about: "Says in public what is affected, how badly, and which version fixes it, now or in the moment in which the fix merges. Everyone who can read the repository can read it, and repositories that use the package are told, also those whose people cannot read this one. Only a person who manages the repository can do this.", query: false, destructive: true, needs: ["report","version"], fields: {"report":"text","version":"json","with_fix":"flag"} },
   "security.reopen_report": { title: "Open report again", about: "Opens a private report that was closed.", query: false, destructive: false, needs: ["report"], fields: {"report":"text"} },
   "security.report": { title: "Report a vulnerability", about: "Tells those who manage a repository about a vulnerability in private. Only you, they, and those they let in can see it. Answers come in the discussion of the report. Do not open a ticket for it, because others could read that.", query: false, destructive: false, needs: ["repo","title","description"], fields: {"repo":"text","title":"text","description":"text","severity":"text"} },
   "security.reports": { title: "Private reports", about: "The private reports of vulnerabilities that you can see, newest first.", query: true, destructive: false, needs: [], fields: {"repo":"text","closed":"flag","after":"text"} },
   "security.set_credit": { title: "Choose how you are thanked", about: "Says which name the advisory thanks for a report, or that it names nobody. Only whoever wrote the report decides that.", query: false, destructive: false, needs: ["report"], fields: {"report":"text","name":"text"} },
   "security.start_fix": { title: "Start the fix", about: "Makes a private copy of the repository to fix a vulnerability in. Only those who see the report see it, with its branches, pull requests and checks. The rules of the repository hold there too. What merges in the copy merges in the repository at the same moment, and everyone who can read that can read the fix from then on.", query: false, destructive: false, needs: ["report"], fields: {"report":"text"} },
+  "security.withdraw_advisory": { title: "Withdraw advisory", about: "Says that an advisory was a mistake, with the reason. It stays readable, and no repository is told to change anything because of it any more. Only a person who manages the repository can do this.", query: false, destructive: true, needs: ["advisory","reason"], fields: {"advisory":"text","reason":"text"} },
+  "security.write_advisory": { title: "Write advisory", about: "Writes what will be said in public about a vulnerability. Those who can work on the fix can do this. Nothing is public until a person who manages the repository publishes it, and a change after they agreed needs them again.", query: false, destructive: false, needs: ["report","title","details","severity","affected"], fields: {"report":"text","title":"text","details":"text","severity":"text","affected":"json"} },
   "settings.list": { title: "Settings", about: "Every setting of the organization, a team, a repository or yourself: what holds now, where that comes from, and how to change it. Can be searched.", query: true, destructive: false, needs: [], fields: {"place":"text","words":"text"} },
   "start.get": { title: "First steps", about: "What a new organization has already, and its sample project, if there is one.", query: true, destructive: false, needs: [], fields: {} },
   "start.make_sample": { title: "Make sample project", about: "Makes a small project with real content in each area: a repository, tickets, a pull request by an agent with evidence, a channel, a decision and a document. It has a team of its own, and can be removed again.", query: false, destructive: false, needs: [], fields: {} },
@@ -23485,11 +23792,16 @@ export const events: Record<string, string> = {
   "secret.removed": "A secret was removed.",
   "secret.set": "A secret was added, or its value or limits were changed.",
   "secret.used": "A step of a run was given a secret.",
+  "security.advisory_agreed": "The advisory is published in the moment in which the fix merges, or no longer.",
+  "security.advisory_drafted": "Someone wrote or changed what will be said in public about a vulnerability.",
+  "security.advisory_published": "A repository published an advisory about a vulnerability, or corrected one.",
+  "security.advisory_withdrawn": "A repository took an advisory back.",
   "security.fix_merged": "The fix of a reported vulnerability was merged, so everyone who can read the repository sees it.",
   "security.fix_started": "A private copy of the repository was made, in which a reported vulnerability is fixed.",
   "security.people_changed": "Someone can see a private report now, or no longer.",
   "security.report_changed": "The text, the severity or the thanks of a private report changed.",
   "security.report_closed": "A private report was closed without a fix.",
+  "security.report_published": "The advisory for a private report was published.",
   "security.report_reopened": "A closed private report was opened again.",
   "security.reported": "Someone reported a vulnerability in private.",
   "signing_key.added": "A member added a key that their signatures are recognized by.",

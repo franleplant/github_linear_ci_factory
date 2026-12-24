@@ -134,6 +134,7 @@ fn code_and_changes() -> Vec<Kind> {
         "found-credentials" ::code::secrets::Credential, "", "Where a credential was seen in code. It is not repeated here.";
         "vulnerabilities" ::code::parts::Vulnerability, "", "Known weaknesses in the packages that are used.";
         "security-reports" ::security::model::Report, "by", "Reports of vulnerabilities, with who was let in. The words said about them are in `messages`.";
+        "advisories" ::code::advice::Advice, "by", "Advisories about vulnerabilities that were made public here.";
         "moved-repositories" ::code::transfer::MovedTo, "", "Repositories that another organization has now.";
         "mirrors" ::code::mirror::Mirror, "set_by", "Repositories kept the same as one elsewhere, without the keys.";
         "pull-request-doubts" p::doubts::Doubt, "", "What the author of a pull request was unsure of, and what people said about it.";
