@@ -80,9 +80,6 @@ It answers:
 | `answered` | list of {id, question, options, recommended, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, instead_of, state, chosen, closed_by, closed_at, comment} |  |
 | `over` | list of {id, question, options, recommended, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, instead_of, state, chosen, closed_by, closed_at, comment} | Those that were over already, so this answer does not count for them. |
 
-```sh
-plumbline decisions answer-together --option 0 --decisions $ONE --decisions $TWO
-```
 
 ## Ask for a decision
 
@@ -139,9 +136,8 @@ It answers:
 | `comment` | text | Optional. |
 
 ```sh
-TWO=$(plumbline decisions ask ticket:$TICKET "May I order paint?" '[{"label": "Yes"}, {"label": "No"}]' --only id)
-ONE=$(plumbline decisions ask ticket:$TICKET "May I order paint?" '[{"label": "Yes"}, {"label": "No"}]' --only id)
 AGAIN=$(plumbline decisions ask ticket:$TICKET "Which color, now that the signs are paid for?" '[{"label": "Blue"}, {"label": "Green"}]' --instead-of $ASKED --only id)
+ASKED=$(plumbline decisions ask ticket:$TICKET "Which color?" '[{"label": "Blue", "consequence": "As on the old signs"}, {"label": "Green", "consequence": "New signs for every shop"}]' --recommended 0 --only id)
 ```
 
 ## Decision

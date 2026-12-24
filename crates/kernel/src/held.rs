@@ -63,7 +63,10 @@ impl Tx<'_> {
     pub fn let_agent_go(&mut self, agent: &str, cause: &str) -> Result<(), Fault> {
         let Some(h) = self.state.get::<AgentHold>(&(agent.to_owned(), cause.to_owned()))? else { return Ok(()) };
         if !rules::agents::may_end_pause(h.by_person, self.by_person()?) {
-            return Err(Fault::refuse(RefusalCode::NeedsPerson, "A person paused this agent, so only a person can let it go on."));
+            return Err(Fault::refuse(
+                RefusalCode::NeedsPerson,
+                "A person paused this agent, so only a person can let it go on.",
+            ));
         }
         self.as_system("a cause for which an agent is held, kept beside it", |tx| tx.remove(&h))
     }

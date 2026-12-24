@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: wish
 
-Everything that can be done with wish. [The guide](../guide/wish.md) explains how it fits together.
+Everything that can be done with wish.
 
 ## Work without a wish
 
@@ -30,10 +30,6 @@ It answers:
 | `items` | list of {about, title, by, trouble, what, because, since} | What began last comes first. |
 | `more` | number | How many more there are. |
 
-```sh
-plumbline wish astray --mine
-plumbline wish astray
-```
 
 ## Whose wish this is
 
@@ -68,9 +64,6 @@ It answers:
 | `because` | text | Optional. What ended or changed. |
 | `cut` | yes or no | More leads here than was looked at. |
 
-```sh
-plumbline wish show ticket:$LAMP
-```
 
 ## I want this
 
@@ -102,7 +95,3 @@ It answers:
 | `trouble` | unasked\|over\|changed | Optional. Why someone should look at it, if it is not done yet. |
 | `because` | text | Optional. What ended or changed. |
 | `cut` | yes or no | More leads here than was looked at. |
-
-```sh
-plumbline wish want ticket:$LAMP
-```

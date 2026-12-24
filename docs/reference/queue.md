@@ -263,9 +263,6 @@ It answers:
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
-```sh
-plumbline queue let-agents-pause web   # refused, as a person has to confirm it
-```
 
 ## Accept lost tests
 

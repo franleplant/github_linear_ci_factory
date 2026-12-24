@@ -149,6 +149,10 @@ It answers:
 | `commit` | text | Optional. The version they were read from. None while the repository is empty. |
 | `files` | list of {path, workflows, problem} |  |
 
+```sh
+plumbline workflows convert $APP
+plumbline workflows convert $APP --only files.0.workflows.0.text > .forge/workflows/test.toml
+```
 
 ## Decline change
 

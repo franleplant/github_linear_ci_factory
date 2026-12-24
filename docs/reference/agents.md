@@ -510,6 +510,7 @@ It answers:
 
 ```sh
 plumbline agents get $TRIAGE --only tree
+plumbline agents get $TRIAGE --only holds
 plumbline agents get $TRIAGE --version 1
 ```
 
@@ -738,6 +739,9 @@ It answers:
 | `paused` | yes or no |  |
 | `holds` | list of {agent, cause, why, by, at, by_person} | Everything that holds it itself. It goes on when all of it is over. |
 
+```sh
+plumbline agents pause $TRIAGE --why "It renames tickets that are fine."
+```
 
 ## Quality of work
 
@@ -828,6 +832,9 @@ It answers:
 | `paused` | yes or no |  |
 | `holds` | list of {agent, cause, why, by, at, by_person} | Everything that holds it itself. It goes on when all of it is over. |
 
+```sh
+plumbline agents resume $TRIAGE   # refused
+```
 
 ## Save agent
 

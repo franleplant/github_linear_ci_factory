@@ -88,7 +88,9 @@ impl Command for Resume {
         let m = allowed(tx, &i.agent)?;
         let mine: Vec<AgentHold> = tx.holds(&m.id)?.into_iter().filter(|h| h.cause.starts_with(HAND)).collect();
         if mine.is_empty() {
-            return Err(Fault::conflict("Nobody paused this agent by hand. Its page says what holds it, if anything does."));
+            return Err(Fault::conflict(
+                "Nobody paused this agent by hand. Its page says what holds it, if anything does.",
+            ));
         }
         for h in mine {
             let_go(tx, &m.id, &h.cause)?;

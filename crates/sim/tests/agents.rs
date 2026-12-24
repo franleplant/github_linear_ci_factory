@@ -1643,8 +1643,12 @@ fn a_paused_agent_waits_with_all_it_added_until_no_cause_is_left() {
     let steer = |on: bool| {
         let made = made.clone();
         let act = move |tx: &mut Tx| {
-            if on { agents::pause::hold(tx, &made, "steer:1", "The project waits.")? }
-            if !on { agents::pause::let_go(tx, &made, "steer:1")? }
+            if on {
+                agents::pause::hold(tx, &made, "steer:1", "The project waits.")?
+            }
+            if !on {
+                agents::pause::let_go(tx, &made, "steer:1")?
+            }
             Ok(Value::Null)
         };
         o.engine.system("r", "test.steer", 10, act).unwrap();
