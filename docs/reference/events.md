@@ -1323,6 +1323,15 @@ A model provider was disconnected.
 | `provider` | text |  |
 
 
+## provider.tried
+
+Someone had a model provider tried, or it is known how that went.
+
+| Field | Value | |
+|---|---|---|
+| `provider` | text |  |
+
+
 ## publishing.changed
 
 Someone allowed a workflow to publish what it reads in a place, or stopped that.

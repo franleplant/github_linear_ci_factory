@@ -7,3 +7,4 @@ web/test-results/
 /plumbline-files
 /plumbline-copies
 __pycache__/
+/deploy/demo.env

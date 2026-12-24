@@ -1,0 +1,7 @@
+about = "Answers a question with the first thing that the search found."
+try = "Ask in the search box: What about the tea cart?"
+when = ["You answer questions for someone who works on a software product"]
+tools = ["answer"]
+find.title = '<source-\S+ number="1"[^>]*>\n(.+)'
+[[says]]
+uses = [["answer", { statements = [{ text = "The first thing I found is “<<title>>”. A practice model only looks things up, and does not think about them.", sources = [1] }] }]]

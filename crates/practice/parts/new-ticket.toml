@@ -1,0 +1,8 @@
+about = "Suggests a new ticket when someone says that they want one."
+try = "Type in the search box: Make a ticket about cold tea."
+when = ["You help someone who works on a software product in Plumbline"]
+tools = ["suggest"]
+find.title = '(?i)(?:make|create|add|open) a ticket(?: about| for| to|:)?\s+(.+)'
+find.team = '(?m)^team:([\w-]+) is called'
+[[says]]
+uses = [["suggest", { operation = "tickets.create", input = { team = "<<team>>", title = "<<title|first>>" } }]]

@@ -1054,3 +1054,171 @@ fn a_proposed_rule_waits_for_whoever_manages_the_place_and_its_proposer_hears_wh
         (vec![], &"Your question about this rule was answered.".to_owned())
     );
 }
+
+/// What failed in production is above everything else for whoever manages the place, however long the
+/// rest has waited, until someone settled it.
+#[test]
+fn a_failure_in_production_comes_first_until_someone_settles_it() {
+    let o = Org::new();
+    let (repo, main) = o.repo();
+    let place = format!("repo:{repo}");
+    let [eve, bo] = ["Eve", "Bo"].map(|n| o.add(n, "person"));
+    for (a, level) in [(&eve, "manage"), (&bo, "write")] {
+        o.give(&place, a, level);
+    }
+    o.give("team:core", &eve, "read");
+    o.give("team:core", &bo, "write");
+    let ticket = o.ticket(json!({}));
+    let ask = json!({ "conversation": format!("ticket:{ticket}"), "question": "Which one?", "ask": [eve.member], "options": [
+        { "label": "This", "consequence": "" }, { "label": "That", "consequence": "" } ] });
+    o.ok(&bo, "decisions.ask", ask);
+    let hash = kernel::log::sha256_hex(b"key");
+    let machine = o.ok(&o.boss, "machines.add", json!({ "place": "org", "name": "M", "hash": hash }))["id"].clone();
+    let settle = || {
+        for _ in 0..20 {
+            for kind in o.engine.registry().timers.keys().filter(|k| k.starts_with("workflows.")) {
+                while o.engine.ring("r", kind, o.now.get()).unwrap() {}
+            }
+        }
+    };
+    let flow = |to: &str, then: &str| {
+        o.ok(&o.boss, "targets.set", json!({ "place": place, "name": to }));
+        let text = format!(
+            "name = 'Release {to} {then}'\non = [{{ by_hand = true }}]\nmay = {{ deploy = ['{to}'], write = ['{place}'] }}\n\
+             [[steps]]\nid = 'ship'\nrun = './ship'\ndeploy = {{ to = '{to}', if_unhealthy = '{then}' }}\n"
+        );
+        let w = o.ok(&o.boss, "workflows.save", json!({ "place": place, "text": text }))["id"].clone();
+        o.ok(&o.boss, "workflows.turn_on", json!({ "workflow": w }));
+        w
+    };
+    let start = |w: &Value| {
+        o.now.set(o.now.get() + 1000);
+        let contents = json!({ "repo": repo, "commit": main.to_string() });
+        o.ok(&o.boss, "workflows.start", json!({ "workflow": w, "contents": contents }));
+        settle();
+    };
+    // The machine does the next part, and says how it went.
+    let part = |ok: bool| {
+        let work =
+            o.ok(&Actor::nobody("api"), "machines.take", json!({ "machine": machine, "key": "key", "doing": [] }));
+        let attempt = &work["work"]["attempt"];
+        let done = json!({ "machine": machine, "key": "key", "attempt": attempt, "ok": ok, "by_command": true });
+        o.ok(&Actor::nobody("api"), "machines.finish", done);
+        settle();
+    };
+    let needs = |who: &Actor| o.ok(who, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+    let kinds = |who: &Actor| needs(who).iter().map(|n| n["kind"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    let does = |label: &str| {
+        let need = needs(&eve).remove(0);
+        let action = need["actions"].as_array().unwrap().iter().find(|a| a["label"] == label).unwrap().clone();
+        o.ok(&eve, action["op"].as_str().unwrap(), action["input"].clone());
+        settle();
+    };
+    let (back, pause) = (flow("production", "roll_back"), flow("production", "pause"));
+
+    // The first one fails, and there is nothing to go back to.
+    start(&back);
+    assert_eq!(kinds(&eve), ["decision"]);
+    part(false);
+    assert_eq!(kinds(&eve), ["failure", "decision"]);
+    let need = needs(&eve).remove(0);
+    assert_eq!(need["what"], "This deployment failed, and it is not certain what runs there now.");
+    assert!(
+        need["said"].as_str().unwrap().contains("could not be rolled out") && need["actions"] == json!([]),
+        "{need}"
+    );
+    assert!(kinds(&bo).is_empty(), "he can do nothing about it");
+
+    // The next one is on its way, fails and stays. Tried again, it is live.
+    start(&pause);
+    assert_eq!(kinds(&eve), ["decision"]);
+    part(false);
+    assert_eq!(kinds(&eve), ["failure", "decision"]);
+    assert_eq!(needs(&eve)[0]["actions"].as_array().unwrap().len(), 1);
+    does("Try it again");
+    assert_eq!(kinds(&eve), ["decision"]);
+    part(true);
+    assert_eq!(kinds(&eve), ["decision"]);
+
+    // Now there is a version to go back to.
+    start(&pause);
+    part(false);
+    does("Go back to the version before");
+    part(true);
+    assert_eq!(kinds(&eve), ["decision"]);
+
+    // Elsewhere it is not the first thing anyone has to know, unless the target says so.
+    start(&flow("staging", "pause"));
+    part(false);
+    assert_eq!(kinds(&eve), ["decision"]);
+    o.ok(&o.boss, "targets.set", json!({ "place": place, "name": "staging", "policy": { "production": true } }));
+    assert_eq!(kinds(&eve), ["failure", "decision"]);
+}
+
+/// Several agents ask the same. It is one question on Now, one answer settles it, and nothing that only
+/// looks alike is put with it.
+#[test]
+fn the_same_question_from_several_is_one_and_one_answer_settles_it() {
+    let o = Org::new();
+    let [ada, bo] = ["Ada", "Bo"].map(|n| o.add(n, "person"));
+    let bots = ["One", "Two", "Three"].map(|n| o.add(n, "agent"));
+    for a in bots.iter().chain([&ada, &bo]) {
+        o.give("team:core", a, "write");
+    }
+    let ask = |who: &Actor, question: &str, options: Value, more: Value| {
+        o.now.set(o.now.get() + 1);
+        let ticket = o.ticket(json!({}));
+        let mut input = json!({
+            "conversation": format!("ticket:{ticket}"), "question": question, "options": options, "ask": [ada.member],
+        });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.ok(who, "decisions.ask", input)["id"].as_str().unwrap().to_owned()
+    };
+    let options = |then: &str| json!([{ "label": "Yes", "consequence": then }, { "label": "No" }]);
+    let same: Vec<String> = bots
+        .iter()
+        .enumerate()
+        .map(|(i, b)| ask(b, ["Delete it?", "Delete  it?", "delete it?"][i], options(&format!("Part {i}")), json!({})))
+        .collect();
+    let approves = json!([{ "label": "Yes", "approves": true }, { "label": "No" }]);
+    let apart = [
+        ask(&bots[0], "Delete them?", options(""), json!({})),
+        ask(&bots[0], "Delete it?", json!([{ "label": "No" }, { "label": "Yes" }]), json!({})),
+        ask(&bots[0], "Delete it?", approves.clone(), json!({})),
+        ask(&bots[1], "Delete it?", approves, json!({})),
+        ask(&bots[0], "Delete it?", options(""), json!({ "needs_person": true })),
+        ask(&bots[0], "Delete it?", options(""), json!({ "about": ["decision:x"] })),
+    ];
+    let shown = || o.ok(&ada, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+    let needs = shown();
+    assert_eq!(needs.len(), 1 + apart.len());
+    let one = &needs[0];
+    let who: Vec<_> =
+        one["same"].as_array().unwrap().iter().map(|s| (s["by"]["member"].clone(), s["then"][0].clone())).collect();
+    let all: Vec<_> = bots.iter().enumerate().map(|(i, b)| (json!(b.member), json!(format!("Part {i}")))).collect();
+    assert_eq!(who, all);
+    assert_eq!(one["holds_up"].as_array().unwrap().len(), 3);
+    assert!(needs[1..].iter().all(|n| n.get("same").is_none()));
+
+    // Only those who were asked can answer, and only what is the same.
+    let answer = |who: &Actor, ids: &[&String]| {
+        o.at(who, "decisions.answer_together", json!({ "decisions": ids, "option": 0, "comment": "Fine." }))
+    };
+    assert!(answer(&bo, &[&same[0], &same[1]]).is_err());
+    for other in &apart {
+        assert!(answer(&ada, &[&same[0], other]).is_err());
+    }
+    assert!(answer(&ada, &[&apart[2], &apart[3]]).is_err(), "approvals are given one by one");
+    assert_eq!(shown().len(), needs.len(), "nothing was answered by those");
+
+    // One is left out, and one was withdrawn meanwhile.
+    o.ok(&bots[1], "decisions.withdraw", json!({ "decision": same[1] }));
+    let done = answer(&ada, &[&same[0], &same[1]]).unwrap();
+    let ids = |of: &str| done[of].as_array().unwrap().iter().map(|d| d["id"].clone()).collect::<Vec<_>>();
+    assert_eq!((ids("answered"), ids("over")), (vec![json!(same[0])], vec![json!(same[1])]));
+    let state = |d: &String| o.ok(&bots[0], "decisions.get", json!({ "decision": d }))["decision"].clone();
+    assert_eq!((&state(&same[0])["chosen"], &state(&same[0])["comment"]), (&json!(0), &json!("Fine.")));
+    assert_eq!(state(&same[2])["state"], "open");
+    let left = shown().remove(0);
+    assert_eq!((&left["about"], left.get("same")), (&json!(format!("decision:{}", same[2])), None));
+}
