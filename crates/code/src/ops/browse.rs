@@ -2,13 +2,12 @@
 
 use super::find;
 use crate::brought::{self, Included};
-use crate::gate::current;
+use crate::gate::{self, current};
 use crate::large::{self, Pointer};
 use crate::model::*;
 use crate::packs::{Reader, fault};
 use crate::signing::{self, Signed};
 use ::files::store::Contents;
-use kernel::tx::Page;
 use kernel::*;
 use objects::{Kind, Mode, Oid, Source, blame, diff, object, walk};
 use schemars::JsonSchema;
@@ -523,8 +522,8 @@ impl Query for Commit {
         let c = object.commit().map_err(fault)?;
         let before = c.parents.first().map(|p| o.s.commit(*p)).transpose().map_err(fault)?.map(|p| p.tree);
         let changes = changes(&o.s, before, c.tree)?;
-        let refs = v.list::<Ref>(&(&o.repo.id,), None, 1000)?.items;
-        let here = refs.iter().filter(|r| r.target() == o.commit).filter_map(|r| r.branch().map(str::to_owned));
+        let refs = gate::names(v, &o.repo, |r| r.target() == o.commit)?;
+        let here = refs.iter().filter_map(|r| r.branch().map(str::to_owned));
         let brought = brought::of(v, &o.repo, &[o.commit])?.into_values().next();
         let commit = CommitView::new(o.commit, c);
         Ok(OneCommit { commit, signed, changes, branches: here.collect(), brought })
@@ -787,9 +786,9 @@ impl Query for FindRef {
     fn run(v: &View, i: NamedIn) -> Result<Named, Fault> {
         let repo = find(v, &i.repo)?;
         let text = i.text.to_lowercase();
-        let all: Page<Ref> = v.list::<Ref>(&(&repo.id,), None, usize::MAX)?;
+        let all = gate::names(v, &repo, |r| r.name().to_lowercase().contains(&text))?;
         let pick = |name: fn(&Ref) -> Option<&str>| {
-            let mut out: Vec<String> = all.items.iter().filter_map(name).map(str::to_owned).collect();
+            let mut out: Vec<String> = all.iter().filter_map(name).map(str::to_owned).collect();
             out.retain(|n| n.to_lowercase().contains(&text));
             out.sort_by_key(|n| (*n != repo.default_branch, !n.to_lowercase().starts_with(&text), n.clone()));
             out.truncate(50);

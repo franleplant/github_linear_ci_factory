@@ -134,10 +134,15 @@ fn of(v: &View, p: &Pull, about: About) -> Result<Change, Fault> {
         Some(_) => p.trial.clone(),
         None => ::pulls::change::trial(v, p)?,
     };
+    // One that merged in another service, before it came here, was never tried here.
+    let base = match &tried {
+        Some(t) => t.base,
+        None => v.get::<::pulls::model::Version>(&(p.id, p.versions))?.and_then(|x| x.base),
+    };
     Ok(Change {
         subject: p.subject(),
         repo: p.repo.clone(),
-        base: tried.as_ref().and_then(|t| t.base),
+        base,
         head: p.head,
         target: p.landed.as_ref().map(|l| l.before).or(tried.as_ref().map(|t| t.onto)),
         together: match about {

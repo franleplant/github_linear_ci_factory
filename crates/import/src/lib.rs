@@ -66,6 +66,9 @@ pub trait Target: Send + Sync {
     fn remove(&self, tx: &mut Tx, what: What, subject: &str) -> Result<bool, Fault>;
     /// The place and the exact content of what was made, if it holds any that needs accepting.
     fn content(&self, v: &View, what: What, subject: &str) -> Result<Option<(Scope, trust::Origin)>, Fault>;
+    /// The same for code: branches, tags, and the commits of pull requests that merged, as an import
+    /// left them, if nobody moved them after `until`.
+    fn code(&self, v: &View, subject: &str, until: u64) -> Result<Vec<(Scope, trust::Origin)>, Fault>;
     /// Whether what cannot be read item by item is here, such as the commits of a repository.
     fn ready(&self, tx: &mut Tx, to: &write::Into) -> Result<Ready, Fault>;
     /// Keeps what is not read item by item in step as well, such as branches.

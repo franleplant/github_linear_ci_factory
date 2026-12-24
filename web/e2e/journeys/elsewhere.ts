@@ -65,13 +65,21 @@ function commits(folder: string) {
   return { first, counted, merge, welcome };
 }
 
-export class Elsewhere {
-  private readonly folder = mkdtempSync(join(tmpdir(), "elsewhere-"));
-  private readonly made = commits(this.folder);
+/** A service that answers as GitHub does, about one repository in its folder. */
+export abstract class Service {
+  readonly folder = mkdtempSync(join(tmpdir(), "elsewhere-"));
+  protected readonly repo: string;
+  private readonly people: Record<string, { name: string; email: string | null }>;
   private readonly server = createServer({ cert: readFileSync(process.env.ELSEWHERE_CERT ?? ""), key: readFileSync(process.env.ELSEWHERE_KEY ?? "") }, (q, r) => this.answer(q, r));
-  private address = "";
+  protected address = "";
   /** What it was asked and did not expect. */
   readonly surprised: string[] = [];
+  constructor(repo: string, people: Record<string, { name: string; email: string | null }>) {
+    this.repo = repo;
+    this.people = people;
+  }
+  protected abstract repository(query: string, page: { n: number; after: string | null }): unknown;
+  protected abstract releases(): unknown[];
 
   async start(): Promise<string> {
     await new Promise<void>((go) => this.server.listen(0, "127.0.0.1", go));
@@ -86,7 +94,7 @@ export class Elsewhere {
 
   private answer(q: IncomingMessage, r: ServerResponse): void {
     const url = new URL(q.url ?? "/", this.address);
-    if (url.pathname.startsWith(`/${REPO}.git/`)) return this.git(q, r, url);
+    if (url.pathname.startsWith(`/${this.repo}.git/`)) return this.git(q, r, url);
     let body = "";
     q.on("data", (d: Buffer) => {
       body += d.toString();
@@ -95,11 +103,11 @@ export class Elsewhere {
       const say = (status: number, value: unknown) => r.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
       if (q.headers.authorization !== `Bearer ${KEY}`) return say(401, { message: "Bad credentials" });
       const login = /^\/api\/v3\/users\/(\w+)$/.exec(url.pathname)?.[1];
-      if (login) return say(200, { login, ...PEOPLE[login] });
-      if (url.pathname === `/api/v3/repos/${REPO}/releases`) return say(200, url.searchParams.get("page") === "1" ? this.releases() : []);
-      if (url.pathname === `/api/v3/repos/${REPO}/releases/assets/7`) return r.writeHead(200).end("price list, spring");
-      const query = url.pathname === "/api/graphql" ? (JSON.parse(body) as { query: string }).query : "";
-      const found = query && this.repository(query);
+      if (login) return say(200, { login, ...this.people[login] });
+      if (url.pathname === `/api/v3/repos/${this.repo}/releases`) return say(200, url.searchParams.get("page") === "1" ? this.releases() : []);
+      if (url.pathname === `/api/v3/repos/${this.repo}/releases/assets/7`) return r.writeHead(200).end("price list, spring");
+      const { query, variables } = (url.pathname === "/api/graphql" ? JSON.parse(body) : { query: "" }) as { query: string; variables: { n: number; after: string | null } };
+      const found = query && this.repository(query, variables);
       if (found) return say(200, { data: { repository: found } });
       this.surprised.push(`${url.pathname} ${query}`);
       return say(404, { message: "Not Found" });
@@ -125,8 +133,14 @@ export class Elsewhere {
       r.writeHead(status, Object.fromEntries(headers.filter(([k]) => k !== "Status"))).end(said.subarray(end + 4));
     });
   }
+}
 
-  private releases() {
+export class Elsewhere extends Service {
+  private readonly made = commits(this.folder);
+  constructor() {
+    super(REPO, PEOPLE);
+  }
+  protected releases() {
     const file = { url: `${this.address}/api/v3/repos/${REPO}/releases/assets/7`, name: "prices.txt", size: 18 };
     const one = { body: "The shop opens. See #1.", draft: false, prerelease: false, author: { login: "ada" } };
     return [
@@ -136,7 +150,7 @@ export class Elsewhere {
     ];
   }
 
-  private repository(q: string): unknown {
+  protected repository(q: string): unknown {
     const of = (n: number) => ({ number: n, repository: { nameWithOwner: REPO } });
     const said = (id: string, by: string, body: string, on: number) => ({ id, body, url: `${this.address}/${REPO}/${id}`, createdAt: day(on), author: who(by) });
     if (q.includes("hasWikiEnabled"))

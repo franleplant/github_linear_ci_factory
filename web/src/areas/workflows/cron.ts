@@ -15,6 +15,9 @@ function values(field: string, from: number, to: number): number[] | undefined {
   return [...all].sort((a, b) => a - b);
 }
 
+/** Their names, as the server reads them in crates/workflows/src/schedule.rs. */
+const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
 /** What a schedule says, if a short sentence can say it too. Whatever it does not know for certain, it leaves. */
 export function readSchedule(fields: string): Schedule | undefined {
   const [minute = "", hour = "", monthDay = "", month = "", weekDay = "", ...more] = fields.trim().split(/\s+/);
@@ -41,6 +44,6 @@ export function readSchedule(fields: string): Schedule | undefined {
     return weekDay === "*" && day?.length === 1 ? { at, days: [], monthDay: day[0] as number } : undefined;
   }
   // Both 0 and 7 are Sunday.
-  const days = values(weekDay, 0, 7);
+  const days = values(weekDay.replace(/[a-z]+/gi, (name) => String(DAYS.indexOf(name.toLowerCase()))), 0, 7);
   return days && { at, days: [...new Set(days.map((d) => d % 7))].sort((a, b) => a - b) };
 }

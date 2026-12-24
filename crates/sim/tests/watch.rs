@@ -59,11 +59,11 @@ fn an_answer_changes_only_when_something_it_read_was_written() {
             let who = if rng.one_in(3) { people[rng.below(people.len())].clone() } else { owner.clone() };
             let of = if rng.one_in(2) { &questions } else { &changes };
             let op = of[rng.below(of.len())];
-            let schema = op.input.clone().to_value();
+            let schema = Value::from(op.input.clone());
             let input = inputs::make(&mut rng, &seen, &schema, &schema, "");
             if let Run::Query(_) = op.run {
                 let Ok(answer) = engine.answer("r", who.clone(), op.name, &input, NOW) else { continue };
-                seen.learn_from(op.name, &op.output.clone().to_value(), &answer.output);
+                seen.learn_from(op.name, &Value::from(op.output.clone()), &answer.output);
                 asked.insert(op.name);
                 watched.put(step, answer.from.clone());
                 open.insert(step, Open { who, op: op.name.into(), input, answer });
@@ -75,7 +75,7 @@ fn an_answer_changes_only_when_something_it_read_was_written() {
                 continue;
             }
             let Ok(reply) = world::ask(&engine, "r", &who, op.name, input, None, NOW) else { continue };
-            seen.learn_from(op.name, &op.output.clone().to_value(), &reply.output);
+            seen.learn_from(op.name, &Value::from(op.output.clone()), &reply.output);
             done.insert(op.name);
             let written = engine.written("r", version).unwrap();
             version = written.version;

@@ -691,27 +691,35 @@ fn accept_some(tx: &mut Tx, n: Accepting) -> Result<Value, Fault> {
     let page = tx.list::<Arrived>(&(&i.id,), n.after.as_deref(), 200)?;
     for a in &page.items {
         let target = &tx.service::<Targets>()?.0;
-        let Some((scope, origin)) = target.content(tx, a.what, &a.subject)? else { continue };
+        let mut found = Vec::new();
+        if a.what == What::Repository && !d.only_members {
+            found = target.code(tx, &a.subject, d.at)?;
+            d.code |= !found.is_empty();
+        }
         // Only exactly what the import wrote. What others changed since is not a part of it.
-        if a.hash.as_ref() != Some(&origin.hash) || tx.is_trusted(&scope, &origin)? {
-            continue;
-        }
-        if d.only_members {
+        if let Some((scope, origin)) = target.content(tx, a.what, &a.subject)?
+            && a.hash.as_ref() == Some(&origin.hash)
+            && !tx.is_trusted(&scope, &origin)?
+        {
             let who = a.by.as_ref().map(|p| tx.get::<Known>(p)).transpose()?.flatten().and_then(|k| k.member);
-            let Some(who) = who else { continue };
-            if tx.level_for(&Actor::member(&who, "system"), &scope)? < Level::Write {
-                continue;
+            let writes =
+                |who: String| Ok::<_, Fault>(tx.level_for(&Actor::member(&who, "system"), &scope)? >= Level::Write);
+            if !d.only_members || who.map(writes).transpose()?.unwrap_or(false) {
+                d.count += 1;
+                found.push((scope, origin));
             }
         }
-        match tx.accept_import(&scope, &origin, &i.id, &d.by) {
-            Ok(()) => d.count += 1,
-            Err(Fault::Refused(r)) => {
-                d.going = false;
-                (i.accepted, i.problem) = (Some(d), Some(r.message));
-                tx.put(&i)?;
-                return Ok(Value::Null);
+        for (scope, origin) in found {
+            match tx.accept_import(&scope, &origin, &i.id, &d.by) {
+                Ok(()) => {}
+                Err(Fault::Refused(r)) => {
+                    d.going = false;
+                    (i.accepted, i.problem) = (Some(d), Some(r.message));
+                    tx.put(&i)?;
+                    return Ok(Value::Null);
+                }
+                Err(e) => return Err(e),
             }
-            Err(e) => return Err(e),
         }
     }
     d.going = page.next.is_some();

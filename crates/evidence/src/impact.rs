@@ -69,11 +69,12 @@ fn signature(l: Language, text: &str, s: &Symbol) -> String {
 }
 
 /// What other code can use, by name, with its declaration.
-fn public(f: &FileChange, text: Option<&String>) -> BTreeMap<String, (u32, String)> {
-    let Some((text, l)) = text.zip(f.language()) else { return BTreeMap::new() };
+fn public(f: &FileChange, after: bool) -> BTreeMap<String, (u32, String)> {
+    let text = if after { &f.after } else { &f.before };
+    let Some((text, l)) = text.as_ref().zip(f.language()) else { return BTreeMap::new() };
     let mut out = BTreeMap::new();
-    for s in source::symbols(l, text) {
-        let said = signature(l, text, &s);
+    for s in f.symbols(after) {
+        let said = signature(l, text, s);
         let open = match l {
             Language::Rust => said.starts_with("pub ") && !matches!(s.what, What::Module),
             Language::TypeScript => said.starts_with("export "),
@@ -83,7 +84,7 @@ fn public(f: &FileChange, text: Option<&String>) -> BTreeMap<String, (u32, Strin
             Language::Lean | Language::Tla => false,
         };
         if open && s.what != What::Test {
-            out.insert(s.name, (s.at, said));
+            out.insert(s.name.clone(), (s.at, said));
         }
     }
     out
@@ -108,7 +109,7 @@ fn interface(f: &FileChange, out: &mut Vec<Effect>) {
     if f.is_test() {
         return;
     }
-    let (old, new) = (public(f, f.before.as_ref()), public(f, f.after.as_ref()));
+    let (old, new) = (public(f, false), public(f, true));
     for (name, (_, was)) in &old {
         let now = new.get(name);
         if now.is_none_or(|n| n.1 != *was) {
