@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-587 views and actions. 545 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+589 views and actions. 547 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -28,6 +28,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Picture | everywhere | `access_picture` | `plumbline access picture` |
 | Pictures | everywhere | `access_pictures` | `plumbline access pictures` |
 | Who has access | everywhere | `access_place` | `plumbline access place` |
+| Put team inside another | access, everywhere | `access_place_team` | `plumbline access place-team` |
 | Remove from team | access, everywhere | `access_remove_from_team` | `plumbline access remove-from-team` |
 | Remove from organization | access | `access_remove_member` | `plumbline access remove-member` |
 | Revoke access token | access | `access_revoke_token` | `plumbline access revoke-token` |
@@ -170,6 +171,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Who gives a check | code | `checks_given` | `plumbline checks given` |
 | Checks | workflows | `checks_list` | `plumbline checks list` |
 | Report a check | Not on screen | `checks_report` | `plumbline checks report` |
 

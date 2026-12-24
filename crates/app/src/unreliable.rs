@@ -1,7 +1,7 @@
 //! A test that passes and fails on the same contents gets a ticket by itself (CI-8), in a team whose
 //! members may know about it.
 
-use kernel::access::{Grant, Place, Subject, TeamMember};
+use kernel::access::{Grant, Place, Subject};
 use kernel::{Event, EventType, Fault, Level, Scope, Tx, View, Visibility};
 use tickets::ops::{CreateIn, Fields};
 use workflows::model::{TestUnreliable, Workflow};
@@ -37,7 +37,7 @@ pub fn on_unreliable(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         if new.len() > NAMED {
             about.push_str(&format!("\n- and {} more", new.len() - NAMED));
         }
-        let on_team = tx.get::<TeamMember>(&(team.clone(), w.owner.clone()))?.is_some();
+        let on_team = tx.is_in_team(&w.owner, &team)?;
         let set = Fields {
             description: Some(about),
             kind: Some("bug".into()),
@@ -74,8 +74,7 @@ fn team(v: &View, w: &Workflow) -> Result<Option<String>, Fault> {
     if let Some(("team", id)) = w.place.0.split_once(':') {
         return Ok(Some(id.to_owned()));
     }
-    let own: Vec<String> =
-        v.by::<TeamMember>("member", &(&w.owner,), None, 100)?.items.into_iter().map(|m| m.team).collect();
+    let own = v.teams_of(&w.owner)?;
     let given = v.list::<Grant>(&(&w.place.0,), None, usize::MAX)?.items;
     let given: Vec<String> = given
         .into_iter()

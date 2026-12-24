@@ -91,6 +91,13 @@ plumbline queue allow-try $PULL "The machine had no space left"   # refused, as 
 plumbline queue let-cases-go $PULL "They tested the old page"   # refused, as no test is missing
 ```
 
+A check that a rule asks for has to come from a workflow that starts on `queue.testing`. If none does, the queue's page says so, and you can ask for yourself:
+
+```sh
+REPO=$(plumbline code repository web --only id)
+plumbline checks given $REPO test
+```
+
 ## Tune it
 
 ```sh

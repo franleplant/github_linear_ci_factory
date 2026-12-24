@@ -256,8 +256,7 @@ impl Query for Show {
 }
 
 fn teams(v: &View, me: &str) -> Result<Vec<String>, Fault> {
-    let mine = v.by::<kernel::access::TeamMember>("member", &(me,), None, usize::MAX)?.items;
-    Ok(mine.into_iter().map(|t| t.team).collect())
+    v.teams_of(me)
 }
 fn all_needs(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
     let desk = v.service::<Desk>()?;
