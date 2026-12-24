@@ -60,6 +60,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
             ::evidence::policy::RULES,
             ::queue::ops::RULES,
             agents::flags::RULES,
+            chat::standing::rules::<objects::Product>(),
         ]))
         .with(exchanges::areas())
         .with(home::desk())

@@ -5,6 +5,7 @@ use rules::chat::Hours;
 use rules::decision;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// Messages are stored and read in blocks of this many, so a page of a conversation is always the
 /// same messages, whatever is added after it.
@@ -278,7 +279,7 @@ impl Message {
     }
 }
 /// For an order from newest to oldest.
-fn newest(at: u64) -> u64 {
+pub(crate) fn newest(at: u64) -> u64 {
     u64::MAX - at
 }
 impl Record for Message {
@@ -627,6 +628,53 @@ pub struct PollChoice {
     /// Choosing it approves something. It then cannot be what happens when nobody answers.
     #[serde(default)]
     pub approves: bool,
+    /// What would be done if it is chosen, exactly. Plumbline tries it without keeping anything, and
+    /// shows whoever decides what it touches. Only a question that says this can be settled by a
+    /// standing answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub does: Option<Does>,
+}
+/// One operation, done once with each of these inputs.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "DecisionDoes")]
+pub struct Does {
+    /// Such as `tickets.cancel`.
+    pub operation: String,
+    /// What it is given each time. 1 to 100.
+    pub inputs: Vec<Value>,
+}
+/// What came of trying what an option would do. This is Plumbline's own finding.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "DecisionWould")]
+pub struct Would {
+    /// The option, counted from 0.
+    pub option: usize,
+    pub operation: String,
+    /// What it would change or make. None if it could not be worked out, because whoever asks may
+    /// not do it now.
+    pub touches: Option<Vec<Touch>>,
+    /// It would accept something from outside.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub accepts: bool,
+}
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "DecisionTouch")]
+pub struct Touch {
+    /// Such as `ticket:k3f9`.
+    pub about: String,
+    pub place: Scope,
+    /// It is not there yet, so `about` only says what kind of thing it would be.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_new: bool,
+}
+/// The standing answer that settled a question.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "DecisionSettled")]
+pub struct Settled {
+    pub answer: String,
+    pub version: u64,
+    /// The person whose answer it is.
+    pub set_by: String,
 }
 /// What happens when the deadline passes without an answer. Silence never approves anything.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -679,6 +727,15 @@ pub struct Decision {
     /// An earlier decision that this one replaces.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instead_of: Option<String>,
+    /// A person asked again what was settled before, so only a person settles it now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asked_again: bool,
+    /// What the options would do, for those that say so.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub would: Vec<Would>,
+    /// It was settled by a standing answer, and nobody was asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<Settled>,
     pub state: Outcome,
     /// The option that was chosen, or taken when nobody answered.
     pub chosen: Option<usize>,
@@ -726,6 +783,13 @@ impl Record for Decision {
         let mut all = vec![index("state", (!open, newest(self.asked_at)))];
         for a in &self.about {
             all.push(index("about", (a, newest(self.asked_at))));
+        }
+        if let Some(s) = &self.settled {
+            all.push(index("settled", (&s.answer, newest(self.asked_at))));
+        }
+        if let (Outcome::Answered, Some(by), None) = (self.state, &self.closed_by, &self.settled) {
+            let when = newest(self.closed_at.unwrap_or_default());
+            all.extend(self.would.iter().map(|w| index("like", (&by.member, &w.operation, when))));
         }
         if open {
             if let Some(run) = &self.run {
@@ -777,7 +841,7 @@ events! {
     RetentionChanged "chat.retention" "How long messages are kept changed." AUDITED { channel: Option<String> }
     MessagesExpired "message.expired" "Messages reached the end of the time they are kept, and were removed." { conversation: String, upto: u64 }
     DecisionAsked "decision.asked" "A decision was asked for." { decision: String, about: Vec<String>, ask: Vec<String>, run: Option<String> }
-    DecisionAnswered "decision.answered" "A decision was made by choosing an option." { decision: String, about: Vec<String>, option: usize, run: Option<String>, step: Option<String> }
+    DecisionAnswered "decision.answered" "A decision was made by choosing an option." { decision: String, about: Vec<String>, option: usize, run: Option<String>, step: Option<String>, standing: Option<String> }
     DecisionExpired "decision.expired" "Nobody answered a decision in time, and what was announced for that case applies." { decision: String, about: Vec<String>, option: Option<usize>, stop: bool, run: Option<String>, step: Option<String> }
     DecisionWithdrawn "decision.withdrawn" "A decision is no longer needed." { decision: String, about: Vec<String>, run: Option<String>, step: Option<String> }
 }
