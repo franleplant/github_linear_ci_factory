@@ -2,6 +2,7 @@
 //! container images. Slow at first, because it fetches them, so it is a check of its own:
 //! `scripts/check.sh runner`.
 
+#![cfg(target_os = "linux")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
 
 mod common;

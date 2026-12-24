@@ -1,6 +1,8 @@
 //! The real runner program, taking work from the real server over HTTP, and running it directly on this
 //! machine, without a container.
 
+// It looks in /proc for what still runs, so it is for Linux only. Nothing here tries the runner on macOS.
+#![cfg(target_os = "linux")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
 
 mod common;
