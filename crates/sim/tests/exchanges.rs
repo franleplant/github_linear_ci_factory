@@ -142,6 +142,10 @@ fn what_agents_wrote_is_grouped_by_what_came_of_it_and_people_and_channels_are_n
         (about.clone(), json!("The till is slow"), json!([ivy.member, max.member]), json!(3)),
     ];
     assert_eq!(all.iter().map(is).collect::<Vec<_>>(), expected);
+    let last: Vec<&Value> = all.iter().map(|x| &x["last"]).collect();
+    let expected =
+        ["Are you there?", "They are. I will ask for it to be fixed.", "The price list never changes by day"];
+    assert_eq!(last, expected);
     let x = o.get(&o.boss, &about);
     let expected = [
         ("comment", "The price list is read twice."),
@@ -189,6 +193,7 @@ fn a_retelling_rests_on_messages_and_goes_with_them_and_is_only_for_those_who_ca
     // Ada can read only the comment, so she hears of no retelling, and can have her own part retold.
     let hers = o.get(&ada, &id);
     assert_eq!((lines(&hers).len(), &hers["retelling"], &hers["says"]), (1, &Value::Null, &Value::Null));
+    assert_eq!(hers["last"], lines(&hers)[0].1, "only from what she can read");
     let hers = o.retell(&ada, &id, &[("Ivy says something is done.", &[1])], &[]);
     assert_eq!(hers["retelling"]["says"][0]["text"], "Ivy says something is done.");
     assert!(!o.told().contains("deglorp"));

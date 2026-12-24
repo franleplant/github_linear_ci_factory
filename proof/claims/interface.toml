@@ -308,3 +308,12 @@ covers = "code"
 file = "web/e2e/your-screens.spec.ts"
 check = "without a model the box still finds pages, and says that it cannot answer"
 limits = "One browser, one question and one page."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "Whoever may only read is not offered to stop agents or to begin a project, is offered the one team they may write in as soon as they may, and finds people before agents in the list to choose from. Their first page says that nothing waits and leads on."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/newcomer.spec.ts"
+check = "whoever may only read is not offered what would be refused, and is once they may"
+limits = "These actions only. Others are still offered to people who may not use them, and say when they are refused who can give the access. In Chrome."

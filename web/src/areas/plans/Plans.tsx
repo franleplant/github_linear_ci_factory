@@ -42,6 +42,7 @@ function Frame(p: { at: string; wide?: boolean; actions: ReactNode; children: Re
 }
 function NewProject(p: { primary?: boolean }) {
   const go = useNavigate();
+  if (useTeams().length === 0) return null;
   return (
     <FormButton op="projects.create" primary={p.primary ?? false} icon={<Plus aria-hidden="true" />} submit={t("Create project")} input={fieldsOf} onDone={(x) => void go(`/plans/p/${x.id}`)}>
       <ProjectFields />
@@ -50,6 +51,7 @@ function NewProject(p: { primary?: boolean }) {
 }
 function NewInitiative() {
   const teams = useTeams();
+  if (teams.length === 0) return null;
   return (
     <FormButton
       op="initiatives.create"
