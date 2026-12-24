@@ -19,6 +19,7 @@ pub mod export;
 pub mod flags;
 pub mod fleet;
 pub mod graph;
+pub mod hold;
 pub mod home;
 pub mod inbox;
 pub mod lease;

@@ -7,7 +7,7 @@ import type { OpName, Ops, PullRequest } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, holdsUp, useAreas } from "../../ui";
 import { BeforeApproving } from "../evidence/View";
-import { Order } from "../moderation/parts";
+import { Moderate, Order } from "../moderation/parts";
 import { Changes, rangeOf } from "./Changes";
 import { Overlapping } from "../tickets/Overlaps";
 import { Conversation, Intent, Rest, usePeople } from "./Conversation";
@@ -157,6 +157,7 @@ function MoreActions(p: { detail: Detail; me: string | undefined }) {
           </FormButton>
         )}
         {mine && open && <Act op="pulls.close" input={{ pull: x.id }} done={t("Closed")} undo={() => ({ op: "pulls.reopen", input: { pull: x.id } })} />}
+        <Moderate on={`pull:${x.id}`} by={x.author.member} mine={x.author.member === p.me} hidden={x.hidden} />
       </div>
     </Side>
   );
@@ -371,8 +372,8 @@ export function OnePull() {
                 <Reviewers detail={d} me={me} />
                 <Stack pull={x} />
                 <Details detail={d} />
-                <MoreActions detail={d} me={me} />
                 <Order on={`pull:${d.pull.id}`} by={d.pull.author.member} mine={d.pull.author.member === me} hidden={d.pull.hidden} />
+                <MoreActions detail={d} me={me} />
               </>
             }
           >

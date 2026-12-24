@@ -74,10 +74,13 @@ fn the_sample_has_something_real_in_each_area_and_goes_away_again() {
         assert_eq!(p["pull"]["author"]["member"], made["agent"]);
         let e = l.ask("evidence.view", json!({ "on": format!("pull:{pull}") })).unwrap();
         let claims = e["claims"].as_array().unwrap();
-        // An agent handed in what it ran itself, so it is shown and does not count.
+        // An agent handed in what it ran itself. The repository accepts it, and it stays labelled.
         let shown = |c: &Value| {
             let s = &c["support"][0];
-            s["result"]["ended"] == "passed" && s["result"]["current"] == true && s["why_not"] == "reported"
+            s["result"]["ended"] == "passed"
+                && s["result"]["current"] == true
+                && s["counts"] == true
+                && s["result"]["source"].to_string().contains("reported")
         };
         assert!(claims.len() == 2 && claims.iter().all(shown), "{e}");
         let files = l.ask("decisions.get", json!({ "decision": made["decision"] })).unwrap();

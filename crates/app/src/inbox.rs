@@ -68,6 +68,8 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "export" => Some("Export".into()),
         "budget" => Some(budget_title(v, &id)?),
         "report" => Some("Reported content".into()),
+        "hold" => Some("Legal hold".into()),
+        "advisory" => v.get::<code::advice::Advice>(&id)?.map(|a| a.text.title),
         "access_review" => v.get::<::access::reviews::Review>(&id)?.map(|_| "Access review".into()),
         "deployment" => v.get::<Deployment>(&id)?.map(|d| format!("{} to {}", d.name, d.target)),
         "repo" => {
@@ -146,6 +148,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "export" => export(tx, h),
         "budget" => budget(tx, h),
         "moderation" => report(tx, h),
+        "hold" => hold(tx, h),
         "access_review" => access_review(tx, h),
         "security" => security(tx, h),
         "overlap" => overlapping(tx, h),
@@ -170,6 +173,15 @@ fn security(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "security.people_changed" if h.event.data["let_in"] == true => {
             let n = notice(h, Kind::News, "You were let into a private report of a vulnerability.");
             tell(tx, h, &text(h, "member"), Why::Asked, &n)
+        }
+        "security.fix_merged" => {
+            settled(tx, &r.subject(), None, |w| w == waits)?;
+            let n = notice(h, Kind::Outcome, "The vulnerability you reported is fixed.");
+            tell(tx, h, &r.by.member, Why::Yours, &n)
+        }
+        "security.report_published" => {
+            let n = notice(h, Kind::Outcome, "The advisory for the vulnerability you reported is public.");
+            tell(tx, h, &r.by.member, Why::Yours, &n)
         }
         "security.report_closed" => {
             settled(tx, &r.subject(), None, |w| w == waits)?;
@@ -267,6 +279,20 @@ fn report(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     );
     for to in managers(tx, &r.place)?.into_iter().filter(|_| first) {
         tell(tx, h, &to, Why::Manages, &n)?;
+    }
+    Ok(())
+}
+/// Owners say from time to time whether a legal hold is still needed, and nobody else hears of it
+/// (ADM-14).
+fn hold(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    if h.event.kind != "hold.asked" {
+        return over(tx, &h.event.subject).map(drop);
+    }
+    let what = "This legal hold is up for confirmation. Say whether it is still needed. Until then it stays.";
+    let n = asks(h, Kind::Request, what, "hold");
+    let owners = tx.list::<Member>(&(), None, usize::MAX)?.items;
+    for m in owners.into_iter().filter(|m| m.is_active_person() && m.role == Role::Owner) {
+        tell(tx, h, &m.id, Why::Manages, &n)?;
     }
     Ok(())
 }

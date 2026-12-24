@@ -22,7 +22,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `has` | {team, repository, provider, agent, merged} |  |
-| `sample` | {state, by, at, step, made} | Optional. |
+| `sample` | {state, by, at, step, made, in_person} | Optional. |
 | `yours` | yes or no | Whether you can make a sample project, and remove it. |
 
 ```sh
@@ -50,6 +50,7 @@ It answers:
 | `at` | number |  |
 | `step` | number | How many steps are done. |
 | `made` | JSON | What was made, by what it is in the sample: `repo`, `pull`, `ticket`, `channel` and so on. |
+| `in_person` | yes or no | Optional. Whoever asked for it did so signed in, and not through a program. Then the repository accepts what the sample's agent reports, which only a person can decide. |
 
 ```sh
 plumbline start make-sample
@@ -78,6 +79,7 @@ It answers:
 | `at` | number |  |
 | `step` | number | How many steps are done. |
 | `made` | JSON | What was made, by what it is in the sample: `repo`, `pull`, `ticket`, `channel` and so on. |
+| `in_person` | yes or no | Optional. Whoever asked for it did so signed in, and not through a program. Then the repository accepts what the sample's agent reports, which only a person can decide. |
 
 ```sh
 plumbline start remove-sample   # refused, as there is none yet

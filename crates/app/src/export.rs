@@ -23,7 +23,7 @@ pub fn contents() -> Contents {
 
 fn kinds() -> Vec<Kind> {
     let mut all = organization();
-    for more in [work(), code_and_changes(), automation(), conversations(), personal()] {
+    for more in [holds(), work(), code_and_changes(), automation(), conversations(), personal()] {
         all.extend(more);
     }
     all
@@ -33,6 +33,22 @@ macro_rules! kinds {
     ($($name:literal $record:ty, $own:literal, $about:literal;)+) => {
         vec![$(Kind::new::<$record>($name, $about, own($own))),+]
     };
+}
+
+/// Only an announced export has these, because reading what a hold kept takes one (ADM-14).
+fn holds() -> Vec<Kind> {
+    fn only_if_announced<R>() -> How<R> {
+        How { own: "", seen: Some(|_, _| Ok(false)), held: |_, _| Ok(Vec::new()) }
+    }
+    let [holds, content] = admin::export::OF_OWNERS;
+    vec![
+        Kind::new::<kernel::hold::Hold>(holds, "Legal holds, with who decided them and why.", only_if_announced()),
+        Kind::new::<kernel::hold::Kept>(
+            content,
+            "What legal holds kept: records as they were before they were changed or deleted.",
+            only_if_announced(),
+        ),
+    ]
 }
 
 fn organization() -> Vec<Kind> {
@@ -134,6 +150,7 @@ fn code_and_changes() -> Vec<Kind> {
         "found-credentials" ::code::secrets::Credential, "", "Where a credential was seen in code. It is not repeated here.";
         "vulnerabilities" ::code::parts::Vulnerability, "", "Known weaknesses in the packages that are used.";
         "security-reports" ::security::model::Report, "by", "Reports of vulnerabilities, with who was let in. The words said about them are in `messages`.";
+        "advisories" ::code::advice::Advice, "by", "Advisories about vulnerabilities that were made public here.";
         "moved-repositories" ::code::transfer::MovedTo, "", "Repositories that another organization has now.";
         "mirrors" ::code::mirror::Mirror, "set_by", "Repositories kept the same as one elsewhere, without the keys.";
         "pull-request-doubts" p::doubts::Doubt, "", "What the author of a pull request was unsure of, and what people said about it.";

@@ -64,6 +64,8 @@ fn again(m: &BTreeMap<String, String>) -> usize {
     m.get(AGAIN).and_then(|n| n.parse().ok()).unwrap_or_default()
 }
 const AGAIN: &str = "again";
+/// Only a person can decide this, so it is left out when a program asked for the sample.
+const ACCEPT: &str = "evidence.set_policy";
 /// What is made, in order. `m` has what the steps before it made.
 fn making(n: usize, me: &str, m: &BTreeMap<String, String>) -> Option<Step> {
     use By::{Agent, Them};
@@ -212,33 +214,42 @@ fn making(n: usize, me: &str, m: &BTreeMap<String, String>) -> Option<Step> {
             let base64 = STANDARD.encode(SAID);
             step(Agent, "files.put", json!({ "name": "tests.xml", "base64": base64 }), &[("file", "/id")])
         }
+        // The agent ran the tests itself, so the repository has to accept its word. The result stays
+        // labelled as reported.
         19 => {
+            let input = json!({
+                "repo": repo, "settings": { "trusted": [{ "member": id("agent") }] },
+                "reason": "The sample's agent ran its tests before the sample was made.",
+            });
+            step(Them, ACCEPT, input, &[])
+        }
+        20 => {
             let input = json!({
                 "repo": repo, "commit": id("head"), "format": "junit", "files": [id("file")],
                 "from": "The tests of the sample, run before it was made",
             });
             step(Agent, "evidence.submit", input, &[])
         }
-        20 => match_with(
+        21 => match_with(
             &id("refused"),
             "paying too little is refused, for every amount up to the price",
             "For a price of 9.50 and every amount below it, the till refuses and names the difference.",
         ),
-        21 => match_with(
+        22 => match_with(
             &id("exact"),
             "paying too little is refused, for every amount up to the price",
             "The same test pays exactly 9.50 for 9.50, which is accepted with nothing to give back.",
         ),
-        22 => step(Agent, "pulls.ask_review", json!({ "pull": pull, "who": [{ "member": me }] }), &[]),
-        23 => {
+        23 => step(Agent, "pulls.ask_review", json!({ "pull": pull, "who": [{ "member": me }] }), &[]),
+        24 => {
             let input = json!({ "title": "How orders work", "project": project, "text": DOCUMENT });
             step(Them, "documents.create", input, &[("document", "/id")])
         }
-        24 => {
+        25 => {
             let input = json!({ "place": "team:sample", "text": CHECK });
             step(Them, "workflows.save", input, &[("workflow", "/id")])
         }
-        25 => {
+        26 => {
             let input = json!({
                 "conversation": format!("channel:{channel}"),
                 "question": "Should the till round to the nearest five cents?",
@@ -289,7 +300,7 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     };
     let member = if step.by == By::Them { &s.by.member } else { s.made.get("agent").unwrap_or(&s.by.member) };
     let request = Request {
-        actor: Actor::member(member, "sample"),
+        actor: Actor { in_person: step.op == ACCEPT && s.in_person, ..Actor::member(member, "sample") },
         op: step.op.into(),
         input: step.input,
         // The same step of a sample that is made again later is another one.
@@ -306,7 +317,7 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
                 Some(((*name).to_owned(), value.as_str().map_or_else(|| value.to_string(), Into::into)))
             })
             .collect(),
-        Err(Fault::Refused(_)) if !is_new => BTreeMap::new(),
+        Err(Fault::Refused(_)) if !is_new || step.op == ACCEPT => BTreeMap::new(),
         // Then the same step is done again, with another name.
         Err(Fault::Refused(r))
             if step.op == "code.create" && r.code == op::RefusalCode::Conflict && again(&s.made) < 50 =>
