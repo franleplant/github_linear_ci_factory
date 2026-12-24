@@ -55,7 +55,7 @@ It answers:
 ```sh
 NEXT=$(plumbline projects create "Checkout in the app" --teams core --after $PROJECT --only id)
 PROJECT=$(plumbline projects create "Faster checkout" --teams core --goal "Paying takes one page" --target 2030-06-28 --milestones '[{"name": "Try it with ten shops", "date": "2030-05-31"}]' --only id)
-PIX=$(plumbline projects create "Pay with Pix" --teams core --initiative $GOAL --target 2030-09-27 --only id)
+PROJECT=$(plumbline projects create "Pay by card" --teams core --goal "People anywhere can pay by card" --only id)
 ```
 
 ## Edit project

@@ -158,6 +158,12 @@ impl Query for Start {
             bag.add("Acceptance criteria".into(), text, here(&t.id), "tickets.get", me());
         }
 
+        // What was agreed about it counts for more than what anyone noted before (PLAN-16).
+        if let Some((text, from)) = crate::direction::lately(v, &t)? {
+            let input = json!({ "direction": from.trim_start_matches("direction:") });
+            bag.add("The direction changed".into(), text, from, "directions.get", input);
+        }
+
         let notes = v.list::<Note>(&(&t.id,), None, 3)?;
         for (n, note) in notes.items.iter().enumerate() {
             let parts = [("Done", &note.progress), ("Learned", &note.findings), ("Next", &note.next)];
