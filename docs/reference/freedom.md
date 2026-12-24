@@ -74,7 +74,7 @@ It answers:
 | `cut` | yes or no | There is older work that is not counted. |
 
 ```sh
-plumbline freedom show Checker
+plumbline freedom show $CHECKER
 ```
 
 ## Have it work with a person

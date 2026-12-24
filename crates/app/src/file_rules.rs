@@ -22,8 +22,8 @@ const MARKED: &str = "critical_code";
 /// The most lines of a file that are read out.
 const LINES: usize = 50;
 
-pub const OWNERS_OF_CODE: Kind = Kind { name: OWNED, ops: &[], about, set, now };
-pub const CRITICAL_CODE: Kind = Kind { name: MARKED, ops: &[], about, set, now };
+pub const OWNERS_OF_CODE: Kind = Kind { name: OWNED, ops: &[], about, set, now, copy: None };
+pub const CRITICAL_CODE: Kind = Kind { name: MARKED, ops: &[], about, set, now, copy: None };
 
 fn about(_: &View, _: &str, _: &Value) -> Result<About, Fault> {
     Err(in_a_file())

@@ -978,7 +978,7 @@ It answers:
 ```sh
 plumbline agents save --agent $TRIAGE --text - < triage.toml
 TRIAGE=$(plumbline agents save --text - --only agent.id < triage.toml)
-plumbline agents save --text - < checker.toml
+CHECKER=$(plumbline agents save --text - --only agent.id < checker.toml)
 ```
 
 ## Change an agent's limit

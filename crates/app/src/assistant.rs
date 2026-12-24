@@ -93,7 +93,7 @@ fn remove(tx: &mut Tx, agent: &str) -> Result<(), Fault> {
 fn hold(tx: &mut Tx, agent: &str, on: bool) -> Result<(), Fault> {
     const CAUSE: &str = "assistants";
     if on {
-        pause::hold(tx, agent, CAUSE, "This organization does not let people have an agent of their own.")
+        pause::hold(tx, agent, CAUSE, "This organization does not let people have an agent of their own.", None)
     } else {
         pause::let_go(tx, agent, CAUSE)
     }

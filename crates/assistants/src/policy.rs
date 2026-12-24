@@ -14,7 +14,8 @@ impl EventType for AssistantPolicyChanged {
 }
 
 const ID: &str = "assistants:org";
-pub const RULES: rulebook::Kind = rulebook::Kind { name: "assistants", ops: &[SetPolicy::NAME], about, set, now };
+pub const RULES: rulebook::Kind =
+    rulebook::Kind { name: "assistants", ops: &[SetPolicy::NAME], about, set, now, copy: None };
 fn read(input: &Value) -> Result<SetAssistantPolicyIn, Fault> {
     let i: SetAssistantPolicyIn = serde_json::from_value(input.clone()).map_err(|e| {
         Fault::invalid(format!("This does not say whether people may have an agent of their own: {e}."))

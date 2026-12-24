@@ -6,7 +6,8 @@ use serde_json::Value;
 
 event!(PolicyChanged "spot_check.policy_changed" "Someone changed how much of the work that no person looked at is picked for one.");
 
-pub const RULES: rulebook::Kind = rulebook::Kind { name: "spot_checks", ops: &[SetPolicy::NAME], about, set, now };
+pub const RULES: rulebook::Kind =
+    rulebook::Kind { name: "spot_checks", ops: &[SetPolicy::NAME], about, set, now, copy: Some(copy) };
 fn read(input: &Value) -> Result<SetSpotChecksIn, Fault> {
     serde_json::from_value(input.clone())
         .map_err(|e| Fault::invalid(format!("This does not say how much to pick: {e}.")))
@@ -25,6 +26,11 @@ fn set(tx: &mut Tx, _: &str, input: Value) -> Result<String, Fault> {
 fn now(v: &View, r: &rulebook::Rule) -> Result<rulebook::Reads, Fault> {
     let p = v.get::<Policy>(&r.place.0)?;
     Ok(reads(p.map(|p| p.shares).unwrap_or_default()))
+}
+fn copy(v: &View, r: &rulebook::Rule, to: &str) -> Result<Option<Value>, Fault> {
+    let own = v.get::<Policy>(&r.place.0)?.filter(|p| p.place != Scope::org());
+    let place = Scope::repo(to);
+    Ok(own.map(|p| serde_json::json!(SetSpotChecksIn { place, shares: p.shares, reason: String::new() })))
 }
 fn reads(s: Shares) -> rulebook::Reads {
     let says = if s.high == 0 {
