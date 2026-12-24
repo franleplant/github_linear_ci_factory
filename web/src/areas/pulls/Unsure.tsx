@@ -2,7 +2,7 @@
 // person can settle them, and the longer they stay open the more is built on them.
 import { HelpCircle } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Doubt } from "../../api/ops.gen";
+import type { AuthorDoubt } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { Act, Anchored, By, FormButton, Reference, SelectField, StatusMark, TextField, useMembers } from "../../ui";
 import { isFinished } from "./state";
@@ -46,7 +46,7 @@ function Settle(p: { detail: Detail; what: Named; text: string; again?: "right" 
   );
 }
 
-function Settled(p: { detail: Detail; doubt: Doubt }) {
+function Settled(p: { detail: Detail; doubt: AuthorDoubt }) {
   const { doubt: d, detail } = p;
   const s = d.settled;
   if (!s) return null;
@@ -74,7 +74,7 @@ export function Unsure(p: { detail: Detail }) {
   const assumed = unsure.filter((d) => d.kind === "assumed");
   const open = assumed.filter((d) => !d.settled);
   // A correction that waits is what to look at. The rest is settled and folds away.
-  const waits = (d: Doubt) => d.settled?.correction != null && d.settled.head === x.head && !isFinished(x);
+  const waits = (d: AuthorDoubt) => d.settled?.correction != null && d.settled.head === x.head && !isFinished(x);
   const settled = assumed.filter((d) => d.settled && !waits(d));
   const least = unsure.filter((d) => d.kind === "least_sure");
   const tried = unsure.filter((d) => d.kind === "tried");
