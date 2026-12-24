@@ -1,9 +1,9 @@
 //! Which workflow gives a check that a branch asks for, if any does. A rule can name a check before
 //! a workflow has it, and then nothing merges until someone notices.
 
-use crate::engine;
 use crate::model::{Status, Workflow};
 use crate::ops::operation;
+use crate::{engine, triggers};
 use kernel::*;
 use rules::access::Level;
 use schemars::JsonSchema;
@@ -43,12 +43,11 @@ pub fn gives(v: &View, repo: &str, checks: &[String]) -> Result<Vec<Gives>, Faul
             continue;
         }
         let d = engine::version(v, &w.id, w.version)?.definition;
+        let tests = !triggers::hearing(v, &w, &d, TESTING, &place)?.is_empty();
         // One that another starts, or that follows another run, may run for the queue through that.
-        let follows = |(kind, at): &(String, Scope)| {
-            (kind == TESTING && *at == place) || kind.starts_with("run.") || kind.starts_with("workflow.")
-        };
+        let follows = |(kind, _): &(String, Scope)| kind.starts_with("run.") || kind.starts_with("workflow.");
         let how = match w.status {
-            Status::On if w.shared || w.listens.iter().any(follows) => Gives::Ready,
+            Status::On if w.shared || tests || w.listens.iter().any(follows) => Gives::Ready,
             Status::On => Gives::NotForQueue,
             _ => Gives::Off,
         };

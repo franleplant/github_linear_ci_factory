@@ -4,17 +4,15 @@ import { Sparkles } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import { fromServer, plural, t } from "../../text";
-import { FormButton, Loaded, Notice, Page, Said, Section, TextField } from "../../ui";
+import { FormButton, Loaded, Notice, Page, Reference, Said, Section, TextField } from "../../ui";
 import { dollars } from "./parts";
 
 export function Improve(p: { agent: string }) {
   const go = useNavigate();
   return (
-    <p>
-      <FormButton op="agents.improve" submit={t("Propose")} input={() => ({ agent: p.agent })} onDone={(d) => void go(`/agents/improve/${d.id}`)}>
-        <p>{t("A model reads the latest tasks that failed, were done only in part, or whose changes were sent back. It proposes a change to the agent. Nothing changes until you put it in force.")}</p>
-      </FormButton>
-    </p>
+    <FormButton op="agents.improve" submit={t("Propose")} input={() => ({ agent: p.agent })} onDone={(d) => void go(`/agents/improve/${d.id}`)}>
+      <p>{t("A model reads the latest tasks that failed, were done only in part, or whose changes were sent back. It proposes a change to the agent. Nothing changes until you put it in force.")}</p>
+    </FormButton>
   );
 }
 
@@ -44,16 +42,47 @@ export function Changed(p: { agent: string; version: number; text: string }) {
   );
 }
 
+/** A task by what the agent was told, because its runs all have the agent's name. */
+function Learned(p: { run: string }) {
+  const first = useRead("agents.transcript", { run: p.run, at: 0 }).data?.items[0]?.part;
+  const task = first && "began" in first ? first.began.task.split("\n").find((l) => l.trim()) : undefined;
+  if (!task) return <Reference subject={`run:${p.run}`} />;
+  return (
+    <Link to={`/agents/run/${p.run}`} dir="auto">
+      {task}
+    </Link>
+  );
+}
+
+/** Both versions do past tasks again, so that a person decides on more than the text. */
+function TryIt(p: { draft: string; of: { agent: string; version: number } }) {
+  const go = useNavigate();
+  const { of } = p;
+  return (
+    <FormButton
+      op="agents.compare"
+      label={t("Try it on past tasks")}
+      submit={t("Try it")}
+      primary
+      input={(form) => ({ agent: of.agent, first: of.version, draft: p.draft, most: Number(form.get("most")), ...(form.get("dollars") ? { dollars: Number(form.get("dollars")) } : {}) })}
+      onDone={(c) => void go(`/agents/compare/${c.id}`)}
+    >
+      <p>{t("The version in force and the proposed one do the same past tasks again. They only rehearse, so nothing they do is kept. After that you can put the proposal in force.")}</p>
+      <TextField name="most" label={t("How many of its latest tasks")} hint={t("From 1 to 100. It takes at least {n} to say that one is better.", { n: 10 })} type="number" defaultValue="20" required />
+      <TextField name="dollars" label={t("At most for one task, in dollars")} hint={t("Each version does each task once, and the models cost what they always do.")} type="number" />
+    </FormButton>
+  );
+}
+
 export function Improvement() {
   const { draft = "" } = useParams();
-  const go = useNavigate();
   const read = useRead("agents.get_draft", { draft });
   const of = read.data?.improves;
   const agent = useRead("agents.get", { agent: of?.agent ?? "" }, !!of).data;
   return (
     <Loaded read={read}>
       {(d) => (
-        <Page title={t("Proposed improvement")} crumbs={[{ name: t("Agents"), to: "/agents/all" }, ...(of ? [{ name: agent?.member.name ?? of.agent, to: `/agents/a/${of.agent}` }] : [])]}>
+        <Page title={t("Proposed improvement")} crumbs={[{ name: t("Agents"), to: "/agents/all" }, ...(of ? [{ name: agent?.member.name ?? of.agent, to: `/agents/a/${of.agent}` }] : [])]} actions={d.state === "ready" && of && <TryIt draft={d.id} of={of} />}>
           {d.state === "writing" && (
             <p role="status">
               <Sparkles aria-hidden="true" /> {t("{model} is reading what went wrong and writes a proposal.", { model: d.model })}
@@ -65,29 +94,17 @@ export function Improvement() {
             <>
               <Said text={d.said} />
               <Changed agent={of.agent} version={of.version} text={d.text} />
-              <FormButton
-                op="agents.compare"
-                label={t("Try it on past tasks")}
-                submit={t("Try it")}
-                primary
-                input={(form) => ({ agent: of.agent, first: of.version, draft: d.id, most: Number(form.get("most")), ...(form.get("dollars") ? { dollars: Number(form.get("dollars")) } : {}) })}
-                onDone={(c) => void go(`/agents/compare/${c.id}`)}
-              >
-                <p>{t("The version in force and the proposed one do the same past tasks again. They only rehearse, so nothing they do is kept. After that you can put the proposal in force.")}</p>
-                <TextField name="most" label={t("How many of its latest tasks")} hint={t("From 1 to 100. It takes at least {n} to say that one is better.", { n: 10 })} type="number" defaultValue="20" required />
-                <TextField name="dollars" label={t("At most for one task, in dollars")} hint={t("Each version does each task once, and the models cost what they always do.")} type="number" />
-              </FormButton>
             </>
           )}
           {of && (
             <Section title={plural(of.runs.length, { one: "Learned from {n} task that went wrong", other: "Learned from {n} tasks that went wrong" })}>
-              <ol>
-                {of.runs.map((r, i) => (
+              <ul className="learned-from">
+                {of.runs.map((r) => (
                   <li key={r}>
-                    <Link to={`/agents/run/${r}`}>{t("Task {n}", { n: i + 1 })}</Link>
+                    <Learned run={r} />
                   </li>
                 ))}
-              </ol>
+              </ul>
             </Section>
           )}
           {d.cost > 0 && <p className="small muted">{t("Written by {model} for {cost}", { model: d.model, cost: dollars(d.cost) })}</p>}

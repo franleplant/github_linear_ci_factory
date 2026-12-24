@@ -31,7 +31,7 @@ plumbline rules propose approvals.set_policy '{"place": "team:core", "operations
 
 ## What an agent sees
 
-An agent that tries such an action is told that it needs an approval, and by which rule and why. Nothing has changed then. The people who manage the place are asked, under Now. They see the action with everything it would be given, and what would happen.
+An agent that tries such an action is told that it needs an approval, and by which rule and why. Nothing has changed then. The people who manage the place are asked, under Now. They see what it is about, everything it would be given, what stands there now where it edits a ticket, and what would happen.
 
 ```sh
 plumbline approvals get k3f9   # refused
