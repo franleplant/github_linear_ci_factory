@@ -100,5 +100,5 @@ It answers:
 ```sh
 plumbline targets set team:core staging --url https://staging.example.com
 plumbline targets set team:core production
-plumbline targets set team:core production --policy '{"approvals": 1, "branches": ["main"]}'
+plumbline targets set team:core shop --policy '{"production": true}'
 ```

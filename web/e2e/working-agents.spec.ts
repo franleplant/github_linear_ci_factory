@@ -42,7 +42,7 @@ test("a person connects a model, describes an agent, and watches it work on a ne
     await page.getByLabel("API key").fill("a-key-that-is-sealed");
     await page.getByLabel("Model, as the service calls it").fill("sorter-large");
     await page.getByRole("button", { name: "Connect", exact: true }).click();
-    await expect(page.getByRole("region", { name: "Our own models" })).toContainText("Connected");
+    await expect(page.getByRole("region", { name: "Our own models" })).toContainText("Works");
     await say(page, "The key is sealed. Nobody can read it back, not even Sam.");
 
     await page.getByRole("link", { name: "Agents", exact: true }).last().click();
@@ -126,9 +126,8 @@ test("a person connects a model, describes an agent, and watches it work on a ne
     await open(page, "tickets/support/open");
     await expect(page.getByText("Ask which browser the export fails in")).toBeVisible();
     await say(page, "And here is the ticket that Sorter opened, with its own access and under its own name.");
-    // Before that, it was only tried whether the model answers.
-    const asked = mind.heard.find((h) => JSON.stringify(h.messages).includes("Never guess what is missing"));
-    expect(asked?.model).toBe("sorter-large");
+    expect(mind.heard[0]?.model).toBe("sorter-large");
+    expect(JSON.stringify(mind.heard[0]?.messages)).toContain("Never guess what is missing");
   } finally {
     // Nothing may start work with a model that is gone.
     const all = await Agent.owner(request).use("workflows_list", { place: "team:support" });

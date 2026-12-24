@@ -81,11 +81,13 @@ fn ask(tx: &mut Tx, id: &str) -> Result<(), Fault> {
                         .into()
                 },
                 approves: true,
+                does: None,
             },
             PollChoice {
                 label: "Refuse".into(),
                 consequence: "Nothing changes, and whoever asked is told.".into(),
                 approves: false,
+                does: None,
             },
         ],
         ask,

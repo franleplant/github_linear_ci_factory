@@ -19,16 +19,18 @@ export class Mind {
       request.on("data", (part: Buffer) => parts.push(part));
       request.on("end", () => {
         const asked = JSON.parse(Buffer.concat(parts).toString()) as { model: string; messages: Message[] };
-        this.heard.push(asked);
+        // Whoever connects it has it tried at once. That is no conversation, and it does not keep anyone waiting.
+        const tried = asked.messages.at(-1)?.content.startsWith("Call the tool `ready`") ?? false;
+        if (!tried) this.heard.push(asked);
         const turn = asked.messages.filter((m) => m.role === "assistant").length;
-        const line = next(turn, asked.messages);
+        const line = tried ? { uses: [["ready", {}]] as Line["uses"] } : next(turn, asked.messages);
         const tool_calls = line.uses.map(([name, input], n) => ({ id: `${turn}-${n}`, type: "function", function: { name, arguments: JSON.stringify(input) } }));
         const message = { role: "assistant", content: line.thought ?? "", tool_calls };
         const answer = { choices: [{ message, finish_reason: "tool_calls" }], usage: { prompt_tokens: 1800 + turn * 400, completion_tokens: 160 } };
         setTimeout(() => {
           response.setHeader("content-type", "application/json");
           response.end(JSON.stringify(answer));
-        }, thinks);
+        }, tried ? 100 : thinks);
       });
     });
   }

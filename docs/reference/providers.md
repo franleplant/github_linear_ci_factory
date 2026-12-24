@@ -144,3 +144,7 @@ It answers:
 | `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it answers again. |
 | `tried` | {state, model, at, cost, aside} | Optional. How it went when someone last tried it with `providers.try`, since its settings changed. |
+
+```sh
+plumbline providers try $OWN
+```

@@ -509,8 +509,8 @@ It answers:
 | `at` | number | Pass as `expect` for `member:` and its identifier when changing it. |
 
 ```sh
-plumbline agents get $TRIAGE --only tree
 plumbline agents get $TRIAGE --only holds
+plumbline agents get $TRIAGE --only tree
 plumbline agents get $TRIAGE --version 1
 ```
 
