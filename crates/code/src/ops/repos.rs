@@ -124,7 +124,7 @@ pub(crate) fn start_as(
     let scope = Scope::repo(&id);
     let r = tx.as_system("a new repository is managed by whoever created it", |tx| {
         let name = give_name(tx, &id, name)?;
-        tx.put(&Place { scope: scope.clone(), name: name.clone(), visibility: visibility.into() })?;
+        tx.put_new_place(&Place { scope: scope.clone(), name: name.clone(), visibility: visibility.into() })?;
         // An agent can do no more than its sponsor, so the sponsor manages it as well.
         // Nobody outside is given access to anything. What they have at their own copy is decided apart.
         let to = [Some(Subject::Member(me.id.clone())), me.sponsor.clone()];
