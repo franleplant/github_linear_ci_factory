@@ -84,10 +84,13 @@ test("the demo works without a key, and says at once whether a key is right", { 
     await page.getByRole("link", { name: "Conversation" }).first().click();
     // What agents say is folded, below what people say.
     await page.locator("summary").filter({ hasText: "Reviewer" }).click({ timeout: 240_000 });
-    await expect(page.getByText("I found nothing wrong. Three green teas and two black ones").first()).toBeVisible();
+    const remark = page.getByText("I found nothing wrong. Three green teas and two black ones").first();
+    await expect(remark).toBeVisible();
+    await remark.evaluate((e) => e.scrollIntoView({ block: "center" }));
     await say(page, "Another agent, Reviewer, looked at the change by itself and tried other numbers of teas.");
 
-    // The other prepared tasks, without the screen.
+    // The other prepared tasks, without the screen, so not in a film.
+    if (filming) return;
     const { items } = await boss.use("tickets_list", { team: "tea" });
     const idOf = (title: string) => items.find((t: { title: string }) => t.title === title).id as string;
     await boss.use("tickets_update", { ticket: idOf("Say how many teas are in the cart"), assignee: made.agents.Builder });
