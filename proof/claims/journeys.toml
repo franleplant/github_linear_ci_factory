@@ -51,14 +51,6 @@ limits = "A script decides what the agent does, not a model. Files are changed w
 completes = true
 
 [[claim]]
-supports = ["FAC-2"]
-claim = "Someone enters a wrong key for a model and sees at once that it is not accepted, and with the right one that it works. A bug reported in chat becomes a tested and reviewed pull request, a ticket becomes another, and a goal becomes a plan, with a model that has prepared answers and needs no key."
-level = "demonstrated"
-covers = "code"
-file = "web/e2e/journeys/practice.spec.ts"
-check = "the demo works without a key, and says at once whether a key is right"
-limits = "The answers are written beforehand, so this shows the way of the work and not how good a model is. A second practice model stands in for the real one whose key is entered."
-
 supports = ["J4"]
 claim = "Someone writes a goal, an agent proposes forty tickets with what waits on what, and nothing exists until the person agrees. Ten agents take ready tickets at the same moment and no two get the same one. One stops without a word, its hold runs out, and another goes on with its note. Two tickets found on the way are linked to where they were found. All 42 end as merged pull requests."
 level = "demonstrated"
@@ -115,3 +107,12 @@ file = "web/e2e/journeys/j6.spec.ts"
 check = "J6: a bad combination never lands"
 limits = "One group of three, with one conflict between two of them. Scripts propose the changes. That no combination ever lands untested is proved and simulated, see G1."
 completes = true
+
+[[claim]]
+supports = ["FAC-2"]
+claim = "Someone enters a wrong key for a model and sees at once that it is not accepted, and with the right one that it works. A bug reported in chat becomes a tested and reviewed pull request, a ticket becomes another, and a goal becomes a plan, with a model that has prepared answers and needs no key."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/journeys/practice.spec.ts"
+check = "the demo works without a key, and says at once whether a key is right"
+limits = "The answers are written beforehand, so this shows the way of the work and not how good a model is. A second practice model stands in for the real one whose key is entered."
