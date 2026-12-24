@@ -3669,6 +3669,8 @@ export type MachineIs = {
   processors: number;
   /** In MB. */
   memory: number;
+  /** Commands run on it directly, and no container shuts them in. Such a machine only gets steps of workflows that may do that, by `may.directly`. */
+  bare?: boolean;
 };
 export type MachineList = {
   machine: Machine;
@@ -6712,6 +6714,8 @@ export type StepRun = {
   runner?: string | null;
   started_at?: number | null;
   ended_at?: number | null;
+  /** It may run on a machine where no container shuts it in. */
+  directly?: boolean;
   /** The addresses outside, apart from sources of packages, that its programs were connected to. The first makes the run untrusted. */
   reached?: (string)[];
   /** When its attempt, its wait, or the delay before trying again is over. */
@@ -7827,6 +7831,8 @@ export type WorkflowPermissions = {
   secrets?: (string)[];
   /** Services to which its steps can prove which workflow they are, such as `sts.amazonaws.com`, so that no key for them has to be kept as a secret. */
   prove?: (string)[];
+  /** Kinds or groups of machines on which its commands run directly, such as `macos-arm64`, because those have no containers. Nothing shuts a command in there: it can reach whatever that machine can, and leave things behind. Not needed for machines that run steps in containers. */
+  directly?: (string)[];
   /** Targets that it can deploy to, such as `production`. */
   deploy?: (string)[];
 };

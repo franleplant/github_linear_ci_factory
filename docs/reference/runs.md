@@ -161,7 +161,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `run` | {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, partly, depth, asked_by, answers, audience, within, under, untrusted, began_untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
-| `steps` | list of {run, at, item, place, id, name, kind, state, note, each, items, attempt, failures, offered, offered_at, machines, size, also_pays, hold, runner, started_at, ended_at, reached, until, output, awaits, child, deployment, door, rest, decision, aside, cost, reused_from, would} |  |
+| `steps` | list of {run, at, item, place, id, name, kind, state, note, each, items, attempt, failures, offered, offered_at, machines, size, also_pays, hold, runner, started_at, ended_at, directly, reached, until, output, awaits, child, deployment, door, rest, decision, aside, cost, reused_from, would} |  |
 | `definition` | {name, about, help, on, when, inputs, subject, limits, may, environments, steps, outputs} |  |
 | `money` | {id, place, limit, spent, aside, period, since, told} | Optional. What it spent and what is set aside, in millionths of a dollar. |
 | `led_to` | list of {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, partly, depth, asked_by, answers, audience, within, under, untrusted, began_untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |

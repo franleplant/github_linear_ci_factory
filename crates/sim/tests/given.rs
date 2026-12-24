@@ -108,3 +108,80 @@ fn a_secret_of_a_branch_is_not_given_to_what_is_only_meant_for_it() {
     o.ok("queue.add", json!({ "pull": pull, "head": next }));
     refused(o.step_of("queue.testing"));
 }
+
+/// CI-22, ACC-14, G14. A Mac has no containers, so nothing there keeps a command from anything.
+#[test]
+fn only_what_may_run_directly_does_and_nothing_after_it_gets_a_secret() {
+    let o = Org::new();
+    o.ok("secrets.set", json!({ "place": o.place(), "name": "KEY", "value": "a long secret" }));
+    let is = |system: &str, bare: bool| json!({ "system": system, "processor": "arm64", "processors": 8, "memory": 16000, "bare": bare });
+    let add = |name: &str, group: &str, what: Value| {
+        let m = json!({ "place": "org", "name": name, "group": group, "hash": sha256_hex(b"key") });
+        let machine = id(&o.ok("machines.add", m));
+        o.ask(&Actor::nobody("api"), "machines.report", json!({ "machine": machine, "key": "key", "is": what }))
+            .unwrap();
+        machine
+    };
+    let on = |machine: &str, op: &str, mut input: Value| {
+        (input["machine"], input["key"]) = (machine.into(), "key".into());
+        o.settle();
+        o.ask(&Actor::nobody("api"), op, input).unwrap()
+    };
+    let (mac, gpu) = (add("Mac", "", is("macos", true)), add("Render", "gpu", is("linux", true)));
+    let text = |may: &str, step: &str| {
+        format!(
+            "name = 'W'\non = [{{ by_hand = true }}, {{ event = 'branch.moved' }}]\nmay = {{ secrets = ['KEY']{may} }}\n[[steps]]\nid = 'a'\nrun = 'make'\n{step}\n"
+        )
+    };
+    let start = |w: &str| {
+        let run = o.ok("workflows.start", json!({ "workflow": w }))["id"].clone();
+        o.settle();
+        run
+    };
+    let step = |run: &Value, n: usize| o.ok("runs.get", json!({ "run": run }))["steps"][n].clone();
+    let refused = |step: Value, why: &str| {
+        let note = step["note"].as_str().unwrap();
+        assert!(step["state"] == "failed" && note.contains(why), "{note}, and not: {why}");
+    };
+    let may = ", directly = ['macos-arm64', 'gpu']";
+
+    // The workflow has to say it, and a person has to allow it.
+    refused(step(&start(&o.on(&text("", "machines = 'macos-arm64'"))), 0), "Add macos-arm64 to may.directly");
+    let program = Actor { in_person: false, ..o.boss.clone() };
+    let save = json!({ "place": o.place(), "text": text(may, "machines = 'gpu'").replace("secrets = ['KEY'], ", ""), "on": true });
+    let why = format!("{:?}", o.ask(&program, "workflows.save", save).unwrap_err());
+    assert!(why.contains("run directly on macos-arm64 machines"), "{why}");
+    let told = o.ok("workflows.check", json!({ "place": o.place(), "text": text(may, "") })).to_string();
+    assert!(told.contains("Run commands directly on gpu machines, where they can reach anything, and nothing shuts them in"), "{told}");
+    // What needs a container is not taken there.
+    refused(step(&start(&o.on(&text(may, "machines = 'gpu'\nimage = 'alpine'"))), 0), "An image and services need");
+
+    // It gets its secrets, and what comes later does not.
+    let w = o.on(&text(
+        may,
+        "machines = 'macos-arm64'\nsecrets = ['KEY']\n[[steps]]\nid = 'b'\nrun = 'publish'\nsecrets = ['KEY']\n[[steps]]\nid = 'c'\nneeds = []\nrun = 'anywhere'",
+    ));
+    let run = start(&w);
+    assert_eq!(on(&gpu, "machines.take", json!({}))["work"], Value::Null);
+    let work = on(&mac, "machines.take", json!({}))["work"].clone();
+    assert_eq!(work["command"], "make");
+    let values = on(&mac, "machines.secrets", json!({ "attempt": work["attempt"] }));
+    assert_eq!(values["values"]["KEY"], "a long secret");
+    // The Mac does not say what it reached, and nobody relies on it to.
+    on(&mac, "machines.finish", json!({ "attempt": work["attempt"], "ok": true }));
+    let usual = o.take();
+    assert_eq!(usual["command"], "anywhere");
+    assert_eq!(step(&run, 0)["reached"], json!(["the network of its machine"]));
+    o.machine("machines.finish", json!({ "attempt": usual["attempt"], "ok": true })).unwrap();
+    assert_eq!(o.take(), Value::Null);
+    refused(step(&run, 1), "the step a was connected to the network of its machine before");
+
+    // Something from outside decided what the code is. That runs where it is shut in, and nowhere else.
+    let outsider = Actor { untrusted: true, ..o.boss.clone() };
+    let p = Pushing { repo: &o.repo, branch: "theirs", from: None, parents: &[], files: &[("a", "rm -r /")] };
+    world::push(&o.engine, &o.files, "r", &outsider, &p, NOW).unwrap();
+    o.settle();
+    let all = o.ok("runs.list", json!({ "place": o.place() }))["items"].as_array().unwrap().clone();
+    let theirs = all.iter().find(|r| r["workflow"] == w && r["cause"]["by"] == "event").unwrap();
+    refused(step(&theirs["id"], 0), "content from outside that nobody accepted");
+}

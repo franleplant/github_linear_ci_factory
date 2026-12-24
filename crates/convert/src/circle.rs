@@ -451,12 +451,12 @@ impl<'a> Circle<'a> {
         };
         if from.has("macos") || from.has("windows") || size.contains("windows") {
             s.when = Some("false".into());
-            let why = "Machines here run Linux, so this never runs.";
+            let why = "There are no containers on macOS and Windows, so a person has to allow it, and this never runs for now.";
             self.m.note(
                 from.line,
                 "macos or windows",
                 why,
-                "Run it on Linux, or keep it in CircleCI and report its result with checks.report.",
+                "Attach such a machine, write a step for it with machines, and name its kind in may.directly. Or keep it in CircleCI and report its result with checks.report.",
             );
         }
         if from.has("machine") {
