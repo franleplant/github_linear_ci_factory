@@ -1150,6 +1150,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/files/{org}` | Takes a file of any size. | files_put for up to 2 MB. For more, this same address with the agent's access token. |
 | `/files/{org}/{file}` | Gives a file, or a part of it. | files_get for up to 2 MB. For more, this same address with the agent's access token. |
 | `/exports/{org}/{export}` | Gives an export as one archive, or a part of it. | This same address with the access token of whoever asked for the export. exports_get says when it is ready. |
+| `/unpushed/{org}/{workbench}` | Gives whoever opened a workbench what they had not pushed from it, as a Git bundle. | Agents open no workbenches, so there is nothing for them here. |
 | `/raw/{org}/{repo}/{*path}` | Gives a file as it is in a repository. | code_file, or this same address with the agent's access token. |
 | `/hooks/{org}/{workflow}/{name}` | Another service starts a workflow with a web request it signs. | Start the workflow yourself with runs_start. This is for services that can only send web requests. |
 | `/connections/{org}/{connection}` | A connected service says that something happened there. It signs what it sends. | Only the service itself can sign it. An agent reads what arrived with connections_get. |

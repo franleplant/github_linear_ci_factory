@@ -522,10 +522,17 @@ pub struct Move {
     pub to: Option<Oid>,
 }
 
-/// Asks other areas whether the actor may push to a branch, such as one that someone else is working
-/// on. `crates/app` fills it in, because areas do not depend on each other.
+/// What other areas know about whoever pushes and fetches. `crates/app` fills it in, because areas do
+/// not depend on each other.
 #[derive(Clone, Copy)]
-pub struct Guard(pub fn(&View, &Repo, &str) -> Result<(), Fault>);
+pub struct Guard {
+    /// Whether the actor may push to a branch or tag, by its whole name, such as one that someone else
+    /// is working on.
+    pub may_push: fn(&View, &Repo, &str) -> Result<(), Fault>,
+    /// Whether the actor is not to be offered branches with something from outside that nobody
+    /// accepted.
+    pub stays_clean: fn(&View) -> Result<bool, Fault>,
+}
 
 /// Names that are copied with a repository.
 pub(crate) const HEADS_AND_TAGS: [&str; 2] = [HEADS, TAGS];
@@ -582,13 +589,16 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
     if at == m.to {
         return Ok(());
     }
+    if *through == Through::Push {
+        (tx.service::<Guard>()?.may_push)(tx, repo, &m.name)?;
+    }
     if let Some(to) = m.to {
         let kind = repo.reader(tx)?.kind(to)?;
         if kind.is_none() || (branch.is_some() && kind != Some(ObjectKind::Commit)) {
             return Err(Fault::invalid(format!("{} is not a commit in this repository.", to.short())));
         }
         if at.is_none() {
-            in_the_way(tx, repo, &m.name)?;
+            tx.as_system("a run that pushes has not read some other branch by this", |v| in_the_way(v, repo, &m.name))?;
         }
     }
     // Whoever follows the branch has to know, also where nobody here decided it.
@@ -603,9 +613,6 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
             return Err(Fault::conflict(format!(
                 "{b} is the default branch. Choose another default before deleting it."
             )));
-        }
-        if *through == Through::Push {
-            (tx.service::<Guard>()?.0)(tx, repo, b)?;
         }
         let verdict = judge(tx, repo, b, m.to, through)?;
         if !verdict.missing.is_empty() {

@@ -112,7 +112,8 @@ export function check(code: string, file: string): { problems: string[]; texts: 
     }
     for (const [k, v] of Object.entries(x)) if (k !== "type") walk(v, element);
   };
-  if (!file.endsWith("src/text.ts"))
+  // Those two are where it is done right, once for everyone.
+  if (!/src\/(text|formats)\.ts$/.test(file))
     for (const { 0: found, index } of code.matchAll(/new Intl\.(DateTime|Number|RelativeTime|List)Format\(|\.toLocale\w*String\(|toISOString\(\)\.(slice|split|substring)\(/g))
       say({ start: index }, `"${found}" can show another language or another day than the reader's. Use moment, dayAt, number or list from text.ts.`);
   walk(parseAst(code, { lang: file.endsWith("x") ? "tsx" : "ts" }));

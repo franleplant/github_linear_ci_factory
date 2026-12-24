@@ -3,7 +3,7 @@
 use crate::git::git;
 use crate::{Repository, Result, Trouble, lines};
 use std::io::{self, Read, Write};
-use std::process::{ChildStdin, Stdio};
+use std::process::{ChildStdin, Command, Stdio};
 
 /// Which version of the protocol a client offers. Passed on only if it is one of these.
 fn protocol(asked: Option<&str>) -> &'static str {
@@ -18,6 +18,14 @@ fn protocol(asked: Option<&str>) -> &'static str {
 }
 
 impl Repository<'_> {
+    /// Git, which does not offer what this actor is not to be offered.
+    fn offering(&self) -> Command {
+        let mut c = git(&self.at);
+        for name in &self.hidden {
+            c.arg("-c").arg(format!("uploadpack.hideRefs={name}"));
+        }
+        c
+    }
     /// What a client is told first, over HTTP.
     pub fn offer_fetch(&self, asked: Option<&str>, to: &mut dyn Write) -> Result<()> {
         let protocol = protocol(asked);
@@ -25,7 +33,7 @@ impl Repository<'_> {
             lines::write(to, b"# service=git-upload-pack\n")?;
             lines::flush(to)?;
         }
-        let mut c = git(&self.at);
+        let mut c = self.offering();
         c.env("GIT_PROTOCOL", protocol).args(["upload-pack", "--strict", "--stateless-rpc", "--advertise-refs", "."]);
         to.write_all(&crate::git::output(&mut c)?)?;
         Ok(())
@@ -39,7 +47,7 @@ impl Repository<'_> {
         from: impl Read + Send + 'static,
         to: &mut dyn Write,
     ) -> Result<()> {
-        let mut c = git(&self.at);
+        let mut c = self.offering();
         c.env("GIT_PROTOCOL", protocol(asked)).args(["upload-pack", "--strict"]);
         if one_request {
             c.arg("--stateless-rpc");

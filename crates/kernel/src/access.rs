@@ -1078,6 +1078,10 @@ pub(crate) fn may_change(state: &State, actor: &Actor, operation: &str) -> Resul
     if rules::agents::may_use(true, true, untrusted, lists(listed, operation)) {
         return Ok(());
     }
+    if listed.is_empty() {
+        let why = "This has worked with something from outside that nobody accepted, so it can change nothing. A person can look at what it did and send that themselves.";
+        return Err(Fault::refuse(RefusalCode::Forbidden, why));
+    }
     Err(Fault::refuse(
         RefusalCode::Forbidden,
         format!(

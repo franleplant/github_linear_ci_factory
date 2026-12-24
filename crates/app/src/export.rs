@@ -349,7 +349,7 @@ const RETOLD: &str = "What a model retold of what agents wrote to each other, wh
 const ADDED: &str =
     "What the agents that added or changed another agent could do at that time. Who did so is in `history`.";
 const UNPUSHED: &str =
-    "What someone had not pushed when a workbench stopped. Only they can see it, and it is kept for a while.";
+    "Work in a workbench that was not pushed. It is kept for some days, for whoever opened the workbench.";
 /// Tables that are not in any export, each with the reason, which is in the archive too.
 const LEFT_OUT: &[(&str, &str)] = &[
     ("agent_counts", ADDED),
@@ -362,7 +362,6 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("evidence_position", AGAIN),
     ("workflow_authors", AGAIN),
     ("workflow_made", AGAIN),
-    ("workbench_unpushed", UNPUSHED),
     ("usual_code", AGAIN),
     ("evidence_pictures", AGAIN),
     ("exchange_line", AGAIN),
@@ -461,4 +460,5 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("repo_offer", OTHERS),
     ("visitor", OTHERS),
     ("outgoing_delivery", SENT),
+    ("workbench_unpushed", UNPUSHED),
 ];
