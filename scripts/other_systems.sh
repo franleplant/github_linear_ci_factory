@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Tries the command line program as it is on other systems, from Linux on x86-64 (MCP-17):
-#   Windows: builds it and runs its tests through that program, with Wine in place of Windows.
-#   macOS: compiles it for both kinds of Mac, and runs nothing, because that needs a Mac.
+# Tries the command line program and the runner as they are on other systems, from Linux on x86-64
+# (MCP-17, CI-22):
+#   Windows: builds them and runs their tests through those programs, with Wine in place of Windows.
+#   macOS: compiles them for both kinds of Mac, and runs nothing, because that needs a Mac.
 # Fetches about 2 GB the first time. Arguments go to the tests, such as the name of one.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -36,8 +37,8 @@ chmod +x "$own"/*
 for kind in aarch64 x86_64; do
   env SDKROOT="$own" "CC_${kind}_apple_darwin=$own/$kind-cc" "AR_${kind}_apple_darwin=$own/ar" \
     ZIG_GLOBAL_CACHE_DIR="$own/zig" CARGO_TARGET_DIR=target/other \
-    cargo clippy -q -p cli --target "$kind-apple-darwin" -- -D warnings
-  echo "It compiles for macOS on $kind."
+    cargo clippy -q -p cli -p runner --target "$kind-apple-darwin" -- -D warnings
+  echo "They compile for macOS on $kind."
 done
 
 (
@@ -46,13 +47,17 @@ done
   export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
   export CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc AR_x86_64_pc_windows_gnu=x86_64-w64-mingw32-ar
   export CFLAGS_x86_64_pc_windows_gnu="-isystem $PTHREADS/include" RUSTFLAGS="-L native=$PTHREADS/lib"
-  cargo build -q -p cli --target x86_64-pc-windows-gnu
+  cargo clippy -q -p runner --target x86_64-pc-windows-gnu -- -D warnings
+  cargo build -q -p cli -p runner --target x86_64-pc-windows-gnu
 )
-echo "It is built for Windows."
+echo "They are built for Windows."
 # Stays while the tests run, so that each command starts at once.
 mkdir "$WINEPREFIX"
 "$WINE/bin/wineserver" -p </dev/null >/dev/null 2>&1
 "$WINE/bin/wine" wineboot -i </dev/null >/dev/null 2>&1
 export PROGRAM="$WINE/bin/wine $PWD/target/other/x86_64-pc-windows-gnu/debug/plumbline.exe"
 cargo test -q -p cli --test program --test offline --no-fail-fast "$@"
-echo "Its tests pass as the program for Windows."
+echo "The command line program passes its tests as the one for Windows."
+export RUNNER="$WINE/bin/wine $PWD/target/other/x86_64-pc-windows-gnu/debug/runner.exe"
+cargo test -q -p runner --test directly -- --ignored a_step_runs_directly_on_windows
+echo "The runner passes its test as the one for Windows."

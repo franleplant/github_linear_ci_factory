@@ -6,6 +6,8 @@
 pub struct Asks {
     /// It names a kind or a group, and takes nothing else.
     pub names: bool,
+    /// It may also run where no container shuts it in.
+    pub directly: bool,
     pub processors: u64,
     pub megabytes: u64,
 }
@@ -18,6 +20,8 @@ pub struct Has {
     pub named: bool,
     /// It runs steps in Linux containers, which is what a step expects that names nothing.
     pub usual: bool,
+    /// Steps run on it directly, and nothing shuts them in.
+    pub bare: bool,
     /// Not known for one that has not said.
     pub processors: Option<u64>,
     pub megabytes: Option<u64>,
@@ -26,8 +30,12 @@ pub struct Has {
 pub fn is_of_kind(a: Asks, h: Has) -> bool {
     if a.names { h.named } else { h.usual }
 }
+pub fn is_large_enough(a: Asks, h: Has) -> bool {
+    h.processors.is_none_or(|p| p >= a.processors) && h.megabytes.is_none_or(|m| m >= a.megabytes)
+}
+/// A step runs directly on a machine only if it names it and may do so.
 pub fn can_do(a: Asks, h: Has) -> bool {
-    is_of_kind(a, h) && h.processors.is_none_or(|p| p >= a.processors) && h.megabytes.is_none_or(|m| m >= a.megabytes)
+    is_of_kind(a, h) && is_large_enough(a, h) && (!h.bare || (a.names && a.directly))
 }
 
 /// What becomes of a step that is ready.
@@ -41,6 +49,8 @@ pub enum Offer {
     NoSuchKind,
     /// None is large enough.
     TooLarge,
+    /// Those that are would run it directly, which it may not.
+    NotDirectly,
 }
 /// Given all the machines that work for its place.
 pub fn offer(a: Asks, here: impl IntoIterator<Item = Has>) -> Offer {
@@ -49,6 +59,8 @@ pub fn offer(a: Asks, here: impl IntoIterator<Item = Has>) -> Offer {
         o = match o {
             Offer::Waits => Offer::Waits,
             _ if can_do(a, h) => Offer::Waits,
+            Offer::NotDirectly => Offer::NotDirectly,
+            _ if is_of_kind(a, h) && is_large_enough(a, h) => Offer::NotDirectly,
             _ if is_of_kind(a, h) => Offer::TooLarge,
             Offer::WaitsForFirst => Offer::NoSuchKind,
             o => o,
@@ -71,12 +83,21 @@ mod proofs {
         let here = &all[..kani::any_where(|n| *n <= 3)];
         let can = here.iter().any(|h| can_do(a, *h));
         let of_kind = here.iter().any(|h| is_of_kind(a, *h));
+        let fits = here.iter().any(|h| is_of_kind(a, *h) && is_large_enough(a, *h));
         assert!(match offer(a, here.iter().copied()) {
             Offer::Waits => can,
             Offer::WaitsForFirst => here.is_empty() && !a.names,
             Offer::NoSuchKind => !of_kind && (a.names || !here.is_empty()),
-            Offer::TooLarge => of_kind && !can,
+            Offer::TooLarge => of_kind && !fits,
+            Offer::NotDirectly => fits && !can,
         });
+    }
+
+    /// Nothing runs where nothing shuts it in, unless it names that kind and may do so.
+    #[kani::proof]
+    fn nothing_runs_directly_by_accident() {
+        let (a, h): (Asks, Has) = (kani::any(), kani::any());
+        assert!(!(h.bare && can_do(a, h)) || (a.names && h.named && a.directly));
     }
 
     /// What a machine says about its size never lets a smaller one do more.
