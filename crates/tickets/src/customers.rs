@@ -540,6 +540,10 @@ pub struct ListIn {
 operation!(List: ListIn => tx::Page<CustomerRow>, "customers.list", "Customers", "Customers by name, with how much each has asked for and whether a message to them waits.");
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<tx::Page<CustomerRow>, Fault> {
+        // Whoever can add the first customer sees that there are none yet.
+        if v.get::<Place>(&place().0)?.is_none() && v.level(&Scope::org())? >= Level::Manage {
+            return Ok(tx::Page { items: vec![], next: None });
+        }
         v.require(&place(), Level::Read)?;
         let text = i.text.trim().to_lowercase();
         let page = v.by::<Customer>("name", &(), i.after.as_deref(), 100)?;

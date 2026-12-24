@@ -91,6 +91,8 @@ fn what_customers_ask_for_is_counted_for_all_and_named_for_few() {
         input
     };
     assert!(o.at(&sue, "customers.save", save("Acorn", json!({}))).is_err());
+    assert!(o.at(&sue, "customers.list", json!({})).is_err());
+    assert_eq!(o.ok("customers.list", json!({}))["items"], json!([]));
     let acorn = text(&o.ok("customers.save", save("Acorn", json!({ "email": "Ann@acorn.example" })))["id"]);
     let refused = o.no("customers.save", save("Birch", json!({ "contact": sue.member })));
     assert!(refused.contains("Let them in first"), "{refused}");
