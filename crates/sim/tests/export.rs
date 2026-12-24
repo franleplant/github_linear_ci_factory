@@ -322,7 +322,10 @@ fn conversations(seed: u64) -> usize {
             announced += 1;
         }
         // Now and then a server stops in the middle of a step.
-        for _ in 0..400 {
+        for _ in 0..1000 {
+            if matches!(w.get(who, id, now).unwrap().state, State::Ready { .. }) {
+                break;
+            }
             if rng.one_in(9) {
                 w.engine.take_effect("r", "exports.make", "gone", 1000, now).unwrap();
                 now += 2000;
@@ -389,4 +392,41 @@ fn it_stops_with_the_right_to_make_it() {
     w.ask(0, "exports.delete", json!({ "export": id }), 160).unwrap();
     while w.work(2 * DAY) {}
     assert!(matches!(w.get(0, id, 2 * DAY).unwrap().state, State::Stopped { .. }), "it never began");
+}
+
+/// ADM-14: reading what a legal hold kept takes the export that everyone is told of, and that one does
+/// not tell others about the hold.
+#[test]
+fn what_a_hold_kept_is_only_in_an_announced_export() {
+    let w = World::new();
+    let hold = json!({ "on": { "member": w.ids[1] }, "reason": "Case 12" });
+    w.ask(0, "holds.begin", hold, 2).unwrap();
+    let c = w.ask(1, "chat.create_channel", json!({ "name": "all", "private": false }), 3).unwrap();
+    let on = format!("channel:{}", c["id"].as_str().unwrap());
+    let m = w.ask(1, "chat.post", json!({ "conversation": on, "text": "Burn the papers" }), 4).unwrap();
+    w.ask(1, "chat.delete", json!({ "message": m["message"]["id"] }), 5).unwrap();
+
+    let mut now = 10;
+    for private in [false, true] {
+        let input =
+            json!({ "of": "organization", "private": private, "reason": if private { "A legal case" } else { "" } });
+        let id = w.ask(0, "exports.start", input, now).unwrap()["id"].as_str().unwrap().to_owned();
+        now += 2 * DAY;
+        while w.work(now) {}
+        let out = w.unpack(0, &id, now).unwrap();
+        assert_eq!(
+            (out.lines("legal-holds").len(), out.lines("held-content").len()),
+            if private { (1, 1) } else { (0, 0) }
+        );
+        assert_eq!(
+            run(&out.0, "sh", &["-c", "grep -rl 'Burn the papers' . | wc -l"]).trim(),
+            if private { "1" } else { "0" }
+        );
+        let told = w.get(0, &id, now).unwrap().records.get("held-content").copied().unwrap_or(0);
+        assert_eq!(told, u64::from(private), "without it being announced, there is nothing of it");
+        if private {
+            let seen = w.get(2, &id, now).unwrap().records;
+            assert!(!seen.is_empty() && !seen.keys().any(|k| k.contains("hold") || k.contains("held")), "{seen:?}");
+        }
+    }
 }

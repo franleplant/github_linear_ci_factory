@@ -119,8 +119,6 @@ Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_answer_review` |
@@ -298,8 +296,6 @@ Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_delete_organization` |
@@ -362,8 +358,6 @@ plumbline access explain $ADA team:payments --action edit
 Makes the people in a team those in a group of the identity provider, now and whenever the group changes, or stops that. Agents in the team stay. The answer says who joins, who leaves, and who gains and loses access to what. Ask for a preview to see that first.
 
 Has consequences that are hard to undo. Preview it first.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -435,8 +429,6 @@ plumbline access give customers '{"team":"core"}' write
 The groups that the organization's identity provider has told about, for choosing which one a team follows. For those who manage the team.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -641,6 +633,7 @@ It answers:
 
 ```sh
 plumbline access members
+MEMBER=$(plumbline access members --only items.0.id)
 ```
 
 ## Organization
@@ -754,8 +747,6 @@ Puts a team inside another one, so that everyone in it also has what the other w
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_place_team` |
@@ -846,8 +837,6 @@ One review: what is reviewed, who added it, when it was last used, what it reach
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_review` |
@@ -881,8 +870,6 @@ How often access is reviewed, what is reviewed, and what happens to what nobody 
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_review_rules` |
@@ -910,8 +897,6 @@ plumbline access review-rules
 Reviews of who and what has access, newest first: all of them for administrators, and for others those that wait for them.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1026,8 +1011,6 @@ Decides how often access is reviewed, what is reviewed, and whether what nobody 
 Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1202,8 +1185,6 @@ plumbline access single-sign-on
 ## Review access now
 
 Puts everything that gives access to the people who manage it, to keep or to end. For administrators. What happens to what nobody confirms is said by the rules for reviews.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-715 views and actions. 670 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+728 views and actions. 684 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -142,7 +142,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Catch up | chat | `chat_catch_up` | `plumbline chat catch-up` |
 | Changes in a conversation | chat | `chat_changes` | `plumbline chat changes` |
 | Channel details | chat | `chat_channel` | `plumbline chat channel` |
-| Channels | agents, chat, workflows | `chat_channels` | `plumbline chat channels` |
+| Channels | agents, chat, holds, workflows | `chat_channels` | `plumbline chat channels` |
 | Connect a shared channel | chat | `chat_connect_channel` | `plumbline chat connect-channel` |
 | New channel | chat | `chat_create_channel` | `plumbline chat create-channel` |
 | Delete message | chat | `chat_delete` | `plumbline chat delete` |
@@ -494,6 +494,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Steering | agents | `fleet_steering` | `plumbline fleet steering` |
 | Steered work | everywhere | `fleet_steerings` | `plumbline fleet steerings` |
 
+## holds
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Begin legal hold | holds | `holds_begin` | `plumbline holds begin` |
+| Confirm legal hold | holds | `holds_confirm` | `plumbline holds confirm` |
+| End legal hold | holds | `holds_end` | `plumbline holds end` |
+| Legal holds | holds | `holds_list` | `plumbline holds list` |
+
 ## home
 
 | View or action | On screen | MCP | Command line |
@@ -545,6 +554,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Save for later | everywhere | `inbox_save` | `plumbline inbox save` |
 | Saved | everywhere, inbox | `inbox_saved` | `plumbline inbox saved` |
 | Notification settings | inbox | `inbox_settings` | `plumbline inbox settings` |
+| Choose what alerts show | inbox | `inbox_show_in_alerts` | `plumbline inbox show-in-alerts` |
+| Send a test alert | inbox | `inbox_test_alert` | `plumbline inbox test-alert` |
 | Do not keep | everywhere | `inbox_unsave` | `plumbline inbox unsave` |
 
 ## initiatives
@@ -736,7 +747,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Pull request | agents, everywhere, pulls, queue | `pulls_get` | `plumbline pulls get` |
 | Ask an agent | pulls | `pulls_hand_over` | `plumbline pulls hand-over` |
 | History | pulls | `pulls_history` | `plumbline pulls history` |
-| Pull requests | evidence, pulls, queue, tickets | `pulls_list` | `plumbline pulls list` |
+| Pull requests | code, evidence, pulls, queue, tickets | `pulls_list` | `plumbline pulls list` |
 | Mark as viewed | pulls | `pulls_mark_viewed` | `plumbline pulls mark-viewed` |
 | Merge | pulls | `pulls_merge` | `plumbline pulls merge` |
 | Show to everyone | pulls | `pulls_promote_comment` | `plumbline pulls promote-comment` |
@@ -869,14 +880,21 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Advisories | code | `security_advisories` | `plumbline security advisories` |
+| Advisory | code | `security_advisory` | `plumbline security advisory` |
 | Close private report | code | `security_close_report` | `plumbline security close-report` |
 | Edit private report | code | `security_edit_report` | `plumbline security edit-report` |
 | Private report | code | `security_get` | `plumbline security get` |
+| Do not publish by itself | code | `security_hold_advisory` | `plumbline security hold-advisory` |
 | Let someone in | code | `security_let_in` | `plumbline security let-in` |
+| Publish advisory | code | `security_publish_advisory` | `plumbline security publish-advisory` |
 | Open report again | code | `security_reopen_report` | `plumbline security reopen-report` |
 | Report a vulnerability | code | `security_report` | `plumbline security report` |
 | Private reports | code | `security_reports` | `plumbline security reports` |
 | Choose how you are thanked | code | `security_set_credit` | `plumbline security set-credit` |
+| Start the fix | code | `security_start_fix` | `plumbline security start-fix` |
+| Withdraw advisory | code | `security_withdraw_advisory` | `plumbline security withdraw-advisory` |
+| Write advisory | code | `security_write_advisory` | `plumbline security write-advisory` |
 
 ## settings
 
@@ -955,7 +973,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Ticket history | tickets | `tickets_history` | `plumbline tickets history` |
 | Link tickets | tickets | `tickets_link` | `plumbline tickets link` |
 | Tickets | tickets, workflows | `tickets_list` | `plumbline tickets list` |
-| Move to another team | Not on screen | `tickets_move` | `plumbline tickets move` |
+| Move to another team | tickets | `tickets_move` | `plumbline tickets move` |
 | Write note | tickets | `tickets_note` | `plumbline tickets note` |
 | Notes | Not on screen | `tickets_notes` | `plumbline tickets notes` |
 | Get tickets for offline use | Not on screen | `tickets_pull` | `plumbline tickets pull` |
@@ -1087,6 +1105,9 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
 - Change what is watched for. Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
 - Retire agent. Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members.
+- Begin legal hold. From now on, keeps what a member wrote, or what is in a place, although someone deletes or changes it or its time is over. To everyone else it still looks deleted. Nobody is told but the owners. What was deleted before cannot be brought back.
+- Confirm legal hold. Says that a legal hold is still needed, and why. Its owners are asked again after the same time.
+- End legal hold. Ends a legal hold. What it kept is erased for good, unless another hold keeps it too. That there was a hold stays on record.
 - Accept import. Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.
 - Keep in step. Keeps an import and the service it came from in step, in both directions, about once a minute: what changes there changes here, and what changes here is changed there with the key of the import. A field that changed on both sides waits for someone to decide. For GitHub, Linear and Jira.
 - Set policy. Says what is allowed at most, in the whole organization or in one repository or team. It holds at once, for what is there already too. A place cannot allow more than the organization does. Rules for branches everywhere are set with `code.set_rule`. Only a person can do this. Anyone else can propose it with `rules.propose`.
@@ -1099,6 +1120,8 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Agree to a proposed rule. Makes a proposed rule count from now on, exactly as you read it. Refused if its text changed since, or the rule that it changes did.
 - Confirm a rule. Says that a rule should stay as it is, and that you stand behind it from now on. For rules whose person is gone, and those that were brought in without a reason.
 - Say what happened. For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.
+- Publish advisory. Says in public what is affected, how badly, and which version fixes it, now or in the moment in which the fix merges. Everyone who can read the repository can read it, and repositories that use the package are told, also those whose people cannot read this one. Only a person who manages the repository can do this.
+- Withdraw advisory. Says that an advisory was a mistake, with the reason. It stays readable, and no repository is told to change anything because of it any more. Only a person who manages the repository can do this.
 - Accept workflow. Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does.
 - Confirm what a policy reserves for a person.
 

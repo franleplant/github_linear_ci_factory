@@ -3,6 +3,7 @@
 
 use crate::checks;
 use crate::critical::{self, CriticalCode};
+use crate::fix;
 use crate::mirror::{self, Direction};
 use crate::model::*;
 use crate::packs::fault;
@@ -83,6 +84,9 @@ pub const WORKFLOWS: &str = ".forge/workflows";
 /// The rules that cover a branch now, by identifier: the repository's own, and those of the whole
 /// organization. All of them hold together, so a repository can only ask for more (ADM-2).
 pub fn rules_for(v: &View, repo: &Repo, branch: &str) -> Result<Vec<Rule>, Fault> {
+    if let Some(of) = fix::original(v, &repo.id)? {
+        return rules_of_fix(v, repo, &of, branch);
+    }
     // Its contents are decided elsewhere, so no rule here can hold (CODE-15).
     if mirror::decided_by(v, &repo.id, &format!("{HEADS}{branch}"))?.is_some() {
         return Ok(Vec::new());
@@ -99,6 +103,30 @@ pub fn for_every(v: &View) -> Result<Vec<Rule>, Fault> {
         v.list::<Rule>(&(EVERY,), None, usize::MAX)
     })?;
     Ok(all.items.into_iter().filter(|r| !r.removed).collect())
+}
+/// A private copy for a fix has the rules of the original for the branches that both have, and those
+/// change only through the queue, in which the fix takes its turn among everything else (CODE-20).
+fn rules_of_fix(v: &View, copy: &Repo, of: &Repo, branch: &str) -> Result<Vec<Rule>, Fault> {
+    let why = "whoever works on a fix is told what it has to meet";
+    let there = v.as_system(why, |v| current(v, of, &format!("{HEADS}{branch}")))?;
+    if there.is_none() {
+        return Ok(Vec::new());
+    }
+    let mut all = v.as_system(why, |v| rules_for(v, of, branch))?;
+    // What a rule on trial would have refused is listed with that rule, where others read it.
+    all.retain(|r| !r.rule.report_only);
+    if !all.iter().any(|r| r.rule.queue) {
+        all.push(Rule {
+            id: "private-fix".into(),
+            repo: copy.id.clone(),
+            version: 1,
+            rule: BranchRule { pattern: branch.into(), queue: true, ..BranchRule::default() },
+            set_by: copy.created_by.clone(),
+            set_at: copy.created_at,
+            removed: false,
+        });
+    }
+    Ok(all)
 }
 pub fn is_protected(rules: &[Rule]) -> bool {
     rules.iter().any(|r| !r.rule.report_only)
@@ -500,6 +528,14 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
     if !names::is_ref_name(short) {
         return Err(Fault::invalid(format!("{short} cannot be the name of a branch or tag.")));
     }
+    if !matches!(through, Through::Merge(Merge { queue: true, .. }))
+        && let Some(of) = fix::original(tx, &repo.id)?
+        && tx.as_system("whether both have this branch", |tx| current(tx, &of, &m.name))?.is_some()
+    {
+        return Err(Fault::conflict(format!(
+            "{short} is the original's branch, which this private copy only follows. Push to a branch of your own, and open a pull request for it here."
+        )));
+    }
     let outside = mirror::decided_by(tx, &repo.id, &m.name)?;
     match (&outside, *through == Through::Outside) {
         (Some(host), false) => {
@@ -569,17 +605,39 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
         rewritten = verdict.kind == Kind::Rewrite;
     }
     let id = save(tx, repo, &m.name, m.to, through)?;
-    let (repo_id, from, name) = (repo.id.clone(), at, short.to_owned());
-    let (scope, about) = (repo.scope(), subject(repo, &m.name));
-    match (branch.is_some(), from, m.to) {
+    tell(tx, repo, &m.name, (at, m.to), rewritten, id)
+}
+/// Says where a branch or tag went.
+fn tell(
+    tx: &mut Tx,
+    repo: &Repo,
+    name: &str,
+    (from, to): (Option<Oid>, Option<Oid>),
+    rewritten: bool,
+    id: String,
+) -> Result<(), Fault> {
+    let branch = name.starts_with(HEADS);
+    let short = name.strip_prefix(HEADS).or(name.strip_prefix(TAGS)).unwrap_or(name).to_owned();
+    let (scope, about, repo) = (repo.scope(), subject(repo, name), repo.id.clone());
+    match (branch, from, to) {
         (true, from, Some(to)) => {
-            tx.emit(&scope, &about, &BranchMoved { repo: repo_id, branch: name, from, to, rewritten, id })
+            tx.emit(&scope, &about, &BranchMoved { repo, branch: short, from, to, rewritten, id })
         }
-        (true, Some(from), None) => tx.emit(&scope, &about, &BranchDeleted { repo: repo_id, branch: name, from }),
-        (false, from, Some(to)) => tx.emit(&scope, &about, &TagMoved { repo: repo_id, tag: name, from, to }),
-        (false, Some(from), None) => tx.emit(&scope, &about, &TagDeleted { repo: repo_id, tag: name, from }),
+        (true, Some(from), None) => tx.emit(&scope, &about, &BranchDeleted { repo, branch: short, from }),
+        (false, from, Some(to)) => tx.emit(&scope, &about, &TagMoved { repo, tag: short, from, to }),
+        (false, Some(from), None) => tx.emit(&scope, &about, &TagDeleted { repo, tag: short, from }),
         (_, None, None) => Ok(()),
     }
+}
+/// Has a branch or tag of a private copy be where it is in the original.
+pub(crate) fn follow(tx: &mut Tx, copy: &Repo, name: &str, to: Option<Oid>, m: Merge) -> Result<(), Fault> {
+    let from = current(tx, copy, name)?.map(|r| r.target);
+    let id = save(tx, copy, name, to, &Through::Merge(m))?;
+    tell(tx, copy, name, (from, to), false, id)
+}
+/// Says that a private copy has this branch, which it was made with.
+pub(crate) fn began(tx: &mut Tx, copy: &Repo, r: &Ref) -> Result<(), Fault> {
+    tell(tx, copy, &r.name, (None, Some(r.target)), false, r.id.clone().unwrap_or_default())
 }
 
 /// Whether a branch began here, is only also there, and is protected.

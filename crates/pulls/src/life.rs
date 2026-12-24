@@ -194,7 +194,7 @@ pub(crate) fn merge(tx: &mut Tx, p: &mut Pull, asking: &Asking, bypass: Option<B
     let mut m = moving(tx, p, Some(&s))?;
     if let (true, Some(a)) = (automatic, &p.auto) {
         // It is still whoever asked for this who merges, with what they may do now.
-        m.write = tx.level_for(&a.by, &p.scope())? >= Level::Write;
+        m.write = code::fix::may_write(tx, &a.by, &p.repo)?;
     }
     let Standing { items, landing, trial, repo, rules, merge, met, .. } = s;
     let cause = Cause::MergedDirectly;
@@ -349,7 +349,7 @@ pub fn touched(tx: &mut Tx, id: u64) -> Result<(), Fault> {
         change::tell(tx, &p, &e)?;
     }
     let Some(auto) = auto.filter(|_| s.items.is_empty()) else { return Ok(()) };
-    if tx.level_for(&auto.by, &p.scope())? < Level::Write {
+    if !code::fix::may_write(tx, &auto.by, &p.repo)? {
         return Ok(());
     }
     match others(tx)?.enqueue {

@@ -213,3 +213,48 @@ covers = "code"
 file = "crates/app/src/settings.rs"
 check = "every_operation_that_sets_something_is_among_the_settings"
 limits = "Goes by the names of operations, which begin with `set`. Ten that are about one thing are listed by hand. Whether the value and where it comes from are right is tested for policy, and not for each setting."
+
+[[claim]]
+supports = ["ADM-14"]
+claim = "Whatever two people write, edit and delete while old messages are removed, every text under a hold on a person or a channel is kept, no other text is, and to readers all of it is gone."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/holds.rs"
+check = "whatever_people_do_nothing_under_a_hold_is_lost_and_nothing_else_is_kept"
+limits = "12 random courses of 60 steps each time this runs, with messages in two public channels. Other kinds of records are saved and removed by the same code, and are not tried here one by one."
+
+[[claim]]
+supports = ["ADM-14"]
+claim = "Only an owner who is a person sees holds, and only in person can they begin, confirm or end one. Nobody else is told, and the organization cannot be deleted while one stands."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/holds.rs"
+check = "only_owners_in_person_look_after_holds_and_nobody_else_hears_of_them"
+limits = "An administrator, two members, a program of the owner and someone not signed in, with the operations on holds and the list of events."
+
+[[claim]]
+supports = ["ADM-14"]
+claim = "When a hold is due, its owners are asked whether it is still needed. Without an answer it stays, and ending it erases what it kept but not that it was there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/holds.rs"
+check = "an_owner_is_asked_from_time_to_time_and_ending_it_erases_what_it_kept"
+limits = "One hold with one owner. Files are erased by the clearing of the file store, which another claim covers."
+
+[[claim]]
+supports = ["ADM-14", "ACC-13"]
+claim = "What a hold kept is only in an export of the organization that was announced, and others who see the announcement do not see that there are holds."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/export.rs"
+check = "what_a_hold_kept_is_only_in_an_announced_export"
+limits = "One message, and two exports by the same owner."
+
+[[claim]]
+supports = ["ADM-14"]
+claim = "Whether an old version is kept: whatever is under a hold and would be lost is, and nothing else."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/hold.rs"
+check = "nothing_under_a_hold_is_lost"
+limits = "The decision about one record. That every save and removal asks for it follows from where it is called, in the kernel, and is tested."

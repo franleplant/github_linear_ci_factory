@@ -2,7 +2,9 @@
 // arrives, so it has nothing of the app: `crates/server/src/push.rs` sends all that is shown. Like
 // the app, it changes things only by an operation, as whoever is signed in here.
 
-const open = (alert) => `/${alert.org}/at/${alert.about}`;
+// A test is about nothing but the inbox itself.
+const page = (alert) => (alert.about.startsWith("inbox:") ? "/inbox" : `/at/${alert.about}`);
+const open = (alert) => `/${alert.org}${page(alert)}`;
 const show = (title, options) => self.registration.showNotification(title, { icon: "/icon-192.png", badge: "/badge.png", ...options });
 
 self.addEventListener("push", (event) => {
@@ -44,8 +46,8 @@ async function give(alert, answer) {
 /** In a page that is open already, if there is one. */
 async function look(alert) {
   const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  const page = pages.find((p) => new URL(p.url).pathname.startsWith(`/${alert.org}/`));
-  if (!page) return self.clients.openWindow(open(alert));
-  await page.focus();
-  page.postMessage({ open: `/at/${alert.about}` });
+  const there = pages.find((p) => new URL(p.url).pathname.startsWith(`/${alert.org}/`));
+  if (!there) return self.clients.openWindow(open(alert));
+  await there.focus();
+  there.postMessage({ open: page(alert) });
 }

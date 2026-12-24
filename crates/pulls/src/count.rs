@@ -122,7 +122,7 @@ pub fn facts(v: &View, p: &Pull, by: &Author, head: Oid) -> Result<Facts, Fault>
             asked |= is_or_has(v, &theirs, &by.member)?;
         }
     }
-    let write = v.level_for(&Actor::member(&by.member, "system"), &Scope::repo(&p.repo))? >= Level::Write;
+    let write = code::fix::may_write(v, &Actor::member(&by.member, "system"), &p.repo)?;
     let approval = Approval {
         write,
         agent: is_agent || by.client.is_some() || by.run.is_some(),

@@ -963,7 +963,7 @@ limits = "A choice, a number, a yes or no and a member. Text and dates use the s
 
 [[claim]]
 supports = ["PLAN-7", "PLAN-8"]
-claim = "A goal is called stuck only when work is left, nobody works on it, nobody was asked for anything, and nothing moved for a day. It waits for a person only when one was asked."
+claim = "A goal is called stuck only when work is left, nobody works on it, nobody was asked for anything, no work of agents is paused, and nothing moved for a day, or for two hours where those who hold its tickets are silent. It waits for a person only when one was asked."
 level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/plan.rs"
@@ -981,12 +981,12 @@ limits = "The rule, for everything that can be typed. Words in an update are not
 
 [[claim]]
 supports = ["PLAN-7", "PLAN-8"]
-claim = "A project, its line in the list and its larger goal say the same about whether it moves, waits for a person or is stuck, and who works on it, and say so when what was typed disagrees."
+claim = "A project, its line in the list and its larger goal say the same about whether it moves, waits for a person, is paused or is stuck, who works on it, and who was not heard from, and say so when what was typed disagrees."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/planning.rs"
 check = "a_goal_says_whether_it_moves_waits_for_a_person_or_is_stuck"
-limits = "One goal with one project and two tickets. A review counts as waiting for a person, also when an agent was asked for it. A question that does not name its ticket is not seen."
+limits = "One goal with one project and two tickets. A review counts as waiting for a person, also when an agent was asked for it. A question that does not name its ticket is not seen. Silence is known only of holds that run out, because each sign of life renews those."
 
 [[claim]]
 supports = ["PLAN-7"]

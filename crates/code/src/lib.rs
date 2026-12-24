@@ -11,11 +11,13 @@
 //! [`Repo::reader`] for reading code, history and comparisons through the `objects` crate.
 
 pub mod accept;
+pub mod advice;
 pub mod arrive;
 pub mod brought;
 pub mod checks;
 pub mod commits;
 pub mod critical;
+pub mod fix;
 pub mod gate;
 pub mod large;
 pub mod life;
@@ -72,6 +74,7 @@ pub fn register(r: Registry) -> Registry {
         .event::<model::PartDescribed>()
         .event::<model::FileLocked>()
         .event::<model::FileUnlocked>()
+        .reaction(fix::follow)
         .worker(search::WORKER, search::index)
         .worker(secrets::WORKER, secrets::look_through)
         .worker(parts::READER, parts::read)

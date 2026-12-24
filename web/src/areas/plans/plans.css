@@ -9,7 +9,8 @@
 .project-workers .tag { flex: none; }
 .project-workers bdi { overflow: hidden; text-overflow: ellipsis; }
 .project-date { text-align: end; }
-@media (max-width: 1240px) {
+.project-title .tag { white-space: normal; }
+@media (max-width: 1480px) {
   .project-rows > .row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s4); padding-block: 9px; }
   .project-rows > .row > * { margin: 0; }
   .project-rows .project-title, .project-rows .share { grid-column: 1; }

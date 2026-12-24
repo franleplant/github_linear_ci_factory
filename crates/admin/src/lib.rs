@@ -17,6 +17,7 @@ macro_rules! operation {
 }
 
 pub mod export;
+pub mod hold;
 pub mod moderation;
 pub mod policy;
 pub mod settings;
@@ -32,6 +33,7 @@ pub fn register(r: Registry) -> Registry {
     let r = policy::register(r);
     let r = settings::register(r);
     let r = moderation::register(r);
+    let r = hold::register(r);
     let r = start::register(r);
     r.query::<status::Get>()
 }

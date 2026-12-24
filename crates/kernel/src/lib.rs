@@ -17,6 +17,7 @@ pub mod event;
 mod fields;
 pub mod follow;
 mod held;
+pub mod hold;
 pub mod key;
 pub mod log;
 pub mod moderation;

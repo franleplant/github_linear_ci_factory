@@ -183,7 +183,7 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
     });
   };
 
-  const shares: Record<Course, [number, number, number]> = { moves: [0.55, 0.7, 0.85], nearly: [0.88, 1, 1], waits: [0.4, 0.55, 0.6], stuck: [0.25, 0.25, 0.25], begins: [0.17, 0.17, 0.4] };
+  const shares: Record<Course, [number, number, number]> = { moves: [0.55, 0.7, 0.85], nearly: [0.88, 1, 1], waits: [0.2, 0.25, 0.25], stuck: [0.25, 0.25, 0.25], begins: [0.17, 0.17, 0.4] };
   const made: { goal: Goal; team: Team; id: string; tickets: Work[]; lead: Lead }[] = [];
   for (const [n, team] of teams.entries()) {
     const by = leadOf(n);
@@ -221,11 +221,12 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
   // Whoever leads them says that all is well, as people do in the morning.
   for (const m of made) day.at(chance.between(10, 60), async () => void (await m.lead.use("projects_post_update", { project: m.id, health: "on_track", text: chance.pick(["Most of it is under way.", "Going well.", "On plan for this week."]) })));
 
-  // One question that six agents ask, each in its own ticket, and some that only one asks.
+  // One question that six agents of one team ask, each in its own ticket, and some that only one asks.
   const spend = "The bank's test system lets us in 100 times an hour, and we need more. May we pay 40 euros a month for more?";
-  const asking = goalsThat("waits").flatMap((m) => m.tickets.slice(-3).map((w) => ({ m, w })));
+  const held = goalsThat("waits");
+  const asking = held.filter((m) => m.lead.id === sam).flatMap((m) => m.tickets.slice(-6).map((w) => ({ m, w })));
   answers.question.text = spend;
-  for (const { m, w } of chance.mix(asking).slice(0, 6)) {
+  for (const { m, w } of chance.mix(asking)) {
     const who = next(m.team);
     answers.question.askers.push(who.name);
     day.at(chance.between(60, 460), async () => {
@@ -233,6 +234,25 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
       await who.agent.use("tickets_note", { ticket: w.id, epoch, progress: "Written, and tried as far as the test system lets me.", next: "Try the rest once we may ask more often." });
       await who.agent.use("decisions_ask", { conversation: `ticket:${w.id}`, question: spend, options: [{ label: "Yes, 40 euros a month", consequence: "I go on at once, and it is done today" }, { label: "No", consequence: "I wait between tries, and it takes two more days" }], recommended: 0, ask: [sam], about: [`ticket:${w.id}`] });
     });
+  }
+  // Another team waits for whoever leads it.
+  for (const m of held.filter((x) => x.lead.id !== sam))
+    for (const [i, question] of ["Which day counts for a return: when it arrives, or when it is checked?", "The bank rounds each line and we round the sum. Whose way do we take?"].entries()) {
+      const w = m.tickets.at(-1 - i) as Work;
+      const who = next(m.team);
+      const options = i ? [{ label: "The bank's" }, { label: "Ours" }] : [{ label: "When it arrives" }, { label: "When it is checked" }];
+      day.at(chance.between(60, 400), async () => {
+        const { hold: { epoch } } = await who.agent.use("tickets_claim", { ticket: w.id, minutes: 600 });
+        await who.agent.use("tickets_note", { ticket: w.id, epoch, progress: "Both ways are written.", next: "Keep the one that is chosen." });
+        await who.agent.use("decisions_ask", { conversation: `ticket:${w.id}`, question, options, recommended: 0, ask: [m.lead.id], about: [`ticket:${w.id}`] });
+      });
+    }
+  // Nobody was there for this one, so what the agent proposed was taken after an hour.
+  {
+    const m = made.find((x) => x.goal.course === "moves" && x.lead.id === sam) as (typeof made)[number];
+    const w = m.tickets.at(-1) as Work;
+    const who = next(m.team);
+    day.at(chance.between(100, 300), async () => void (await who.agent.use("decisions_ask", { conversation: `ticket:${w.id}`, question: "Two pictures of the same tin are left. Which one goes on the receipt?", options: [{ label: "The smaller one", consequence: "It loads faster" }, { label: "The sharper one", consequence: "It takes a moment longer" }], recommended: 0, on_silence: { take: 0 }, deadline: serverTime() + 60 * MINUTE, ask: [sam], about: [`ticket:${w.id}`] })));
   }
   const single: [string, [string, string][]][] = [
     ["Do opened packages go back on sale?", [["No", "They are thrown away, about 40 a month"], ["Yes, at half price", "Needs a shelf of its own and a new label"]]],
@@ -404,6 +424,9 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
     missed: answers.planted.map((p) => p.kind).filter((k) => !caught.has(k)),
     wrongly: pointed.filter((x) => x.about.length === 0).map((x) => x.what),
   };
+  // Goals whose agents only hold their tickets since the morning, whatever was said about them.
+  const stands: string[] = [];
+  for (const m of goalsThat("stuck")) stands.push((await boss.use("projects_get", { project: m.id })).now.stand);
   const at = process.env.DAY_ANSWERS ?? "../evidence-out/day.json";
   writeFileSync(at, `${JSON.stringify(answers, null, 2)}\n`);
   console.log(`${steps} steps. The answers are in ${at}.`);
@@ -415,4 +438,5 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
   expect((newest[0].pull.created_at - first.created_at) / MINUTE).toBeGreaterThan(6 * 60);
   expect([...answers.flagged.caught].sort(), "docs/PROOF.md says what is caught, and has to stay true").toEqual([...CAUGHT].sort());
   expect(answers.flagged.wrongly).toEqual([]);
+  expect(new Set(stands), "a goal does not move because someone holds its tickets").toEqual(new Set(["stuck"]));
 });

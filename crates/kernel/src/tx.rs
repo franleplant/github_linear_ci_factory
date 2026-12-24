@@ -986,7 +986,7 @@ impl<'a> Tx<'a> {
         if !self.view.system.get() || !r.origins().is_empty() {
             self.may_tell(Some(&r.scope()))?;
         }
-        self.unindex::<R>(&r.key())?;
+        self.unindex::<R>(&r.key(), Some(r))?;
         let key = primary::<R>(&r.key());
         for (name, parts) in r.indexes() {
             self.state.put_raw(entry::<R>(name, &parts, &key), Some(key.clone()));
@@ -1011,15 +1011,16 @@ impl<'a> Tx<'a> {
     }
     pub fn remove<R: Record>(&mut self, r: &R) -> Result<(), Fault> {
         self.require(&r.scope(), R::WRITE)?;
-        self.unindex::<R>(&r.key())?;
+        self.unindex::<R>(&r.key(), None)?;
         self.state.put_raw(primary::<R>(&r.key()), None);
         self.forget_levels::<R>();
         Ok(())
     }
     /// Drops the index entries of what is stored now, which must also be the actor's to change.
-    fn unindex<R: Record>(&mut self, key: &R::Key) -> Result<(), Fault> {
+    fn unindex<R: Record>(&mut self, key: &R::Key, new: Option<&R>) -> Result<(), Fault> {
         if let Some(old) = self.state.get::<R>(key)? {
             self.require(&old.scope(), R::WRITE)?;
+            crate::hold::before(self, &old, new)?;
             let key = primary::<R>(key);
             for (name, parts) in old.indexes() {
                 self.state.put_raw(entry::<R>(name, &parts, &key), None);

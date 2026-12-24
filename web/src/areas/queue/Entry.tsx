@@ -65,6 +65,7 @@ function Again(p: { row: Detail }) {
         <TextField name="reason" label={t("Reason")} hint={t("Such as what replaced them. It is kept on record.")} maxLength={1000} required />
       </FormButton>
     );
+  if (!pull) return null;
   return <Act op="queue.add" input={{ pull: pull.id, head: pull.head, stack: p.row.pulls.length > 1 }} label={t("Queue again")} icon={RotateCcw} primary={pull.head !== top?.head} />;
 }
 
@@ -78,8 +79,8 @@ function Actions(p: { row: Detail }) {
         <Priority row={p.row} />
       </FormButton>
       <FormButton op="queue.remove" icon={<LogOut aria-hidden="true" />} input={(form) => ({ entry: entry.id, reason: String(form.get("reason") ?? "").trim() || null })}>
-        <p>{t("What is behind it is tested again without it. The pull request stays open and can be queued again.")}</p>
-        <TextField name="reason" label={t("Reason")} hint={t("Shown to its author.")} maxLength={1000} />
+        <p>{entry.private ? t("What is private stays so and leaves its own queue too. Those who work on it can queue it again.") : t("What is behind it is tested again without it. The pull request stays open and can be queued again.")}</p>
+        <TextField name="reason" label={t("Reason")} hint={entry.private ? t("Everyone who can read this repository can read it here.") : t("Shown to its author.")} maxLength={1000} />
       </FormButton>
     </>
   );
@@ -228,11 +229,11 @@ function Shown(p: { detail: Detail }) {
         <Side title={t("Details")}>
           <Facts
             facts={[
-              [t("Queued by"), <By key="w" of={entry.by} />],
+              ...(entry.private ? [] : [[t("Queued by"), <By key="w" of={entry.by} />] as [string, ReactNode]]),
               [t("Queued"), entry.automatic ? <span key="q"><Time at={entry.at} /> {t("by itself, once it was ready")}</span> : <Time key="q" at={entry.at} />],
               [t("Priority"), entry.urgent ? t("Urgent fix") : priorities[entry.priority]],
               ...(held.length ? [[t("Held up by"), <span key="h">{held.map((x) => <div key={x}>{x}</div>)}</span>] as [string, ReactNode]] : []),
-              [t("Tested"), plural(entry.tests, { one: "Once", other: "{n} times" })],
+              ...(entry.private ? [] : [[t("Tested"), plural(entry.tests, { one: "Once", other: "{n} times" })] as [string, ReactNode]]),
               ...(failed_before > 0
                 ? [[t("Failed before"), limit ? t("{n} of {limit} times with the same contents", { n: failed_before, limit }) : plural(failed_before, { one: "Once with the same contents", other: "{n} times with the same contents" })] as [string, ReactNode]]
                 : []),
@@ -246,35 +247,37 @@ function Shown(p: { detail: Detail }) {
       }
     >
       <Why row={p.detail} />
-      <Section title={plural(pulls.length, { one: "What it merges", other: "What it merges, in this order" })}>
-        <ol className="queue-what">
-          {pulls.map((x) => (
-            <li key={x.id}>
-              <span className="queue-number mono">#{x.id}</span>
-              <span dir="auto">{x.title}</span>
-              <span className="queue-meta small">
-                <By of={x.author} />
-                <Commit repo={entry.repo} id={x.head} />
-                <Link to={`/pulls/${x.id}`} aria-label={t("Evidence for #{n}", { n: x.id })}>
-                  {t("Evidence")}
-                </Link>
-              </span>
-            </li>
-          ))}
-        </ol>
-        {entry.bypass && (
-          <p>
-            {rich("{who} merges it without what is missing: {reason}", {
-              who: <By key="w" of={entry.bypass.by} />,
-              reason: (
-                <span key="r" dir="auto">
-                  {entry.bypass.reason}
+      {pulls.length > 0 && (
+        <Section title={plural(pulls.length, { one: "What it merges", other: "What it merges, in this order" })}>
+          <ol className="queue-what">
+            {pulls.map((x) => (
+              <li key={x.id}>
+                <span className="queue-number mono">#{x.id}</span>
+                <span dir="auto">{x.title}</span>
+                <span className="queue-meta small">
+                  <By of={x.author} />
+                  <Commit repo={entry.repo} id={x.head} />
+                  <Link to={`/pulls/${x.id}`} aria-label={t("Evidence for #{n}", { n: x.id })}>
+                    {t("Evidence")}
+                  </Link>
                 </span>
-              ),
-            })}
-          </p>
-        )}
-      </Section>
+              </li>
+            ))}
+          </ol>
+          {entry.bypass && (
+            <p>
+              {rich("{who} merges it without what is missing: {reason}", {
+                who: <By key="w" of={entry.bypass.by} />,
+                reason: (
+                  <span key="r" dir="auto">
+                    {entry.bypass.reason}
+                  </span>
+                ),
+              })}
+            </p>
+          )}
+        </Section>
+      )}
       <Section title={t("Tests")}>
         {tests.length === 0 ? (
           <p className="muted">{t("It has not been tested yet.")}</p>

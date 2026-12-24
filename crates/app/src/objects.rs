@@ -8,6 +8,7 @@ use access::model::MemberAdded;
 use approvals::Approval;
 use chat::questions::{Question, QuestionKind, QuestionState};
 use chat::{Card, CardAction, Objects, Tone};
+use code::advice::Advice;
 use kernel::{Command, Fault, Level, Member, MemberKind, Record, Role, Scope, Tx, View};
 use security::Report;
 use serde_json::json;
@@ -149,17 +150,27 @@ fn question_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
 }
 fn report_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
     let Some(r) = v.get::<Report>(&id.to_owned())? else { return Ok(None) };
-    let state = if r.closed.is_some() { ("Closed", Tone::Off) } else { ("Open", Tone::Waiting) };
+    let state = match (&r.closed, r.fixed.is_empty()) {
+        (Some(_), _) => ("Closed", Tone::Off),
+        (None, false) => ("Fixed", Tone::Done),
+        (None, true) => ("Open", Tone::Waiting),
+    };
     Ok(plain(r.subject(), "Private report", r.title, state, format!("/code/~reports/{id}")))
 }
+fn advisory_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
+    let Some(a) = v.get::<Advice>(&id.to_owned())? else { return Ok(None) };
+    let state = if a.withdrawn.is_some() { ("Withdrawn", Tone::Off) } else { ("Published", Tone::Done) };
+    Ok(plain(a.subject(), "Advisory", a.text.title, state, format!("/code/~advisories/{id}")))
+}
 /// The page of each kind that has one, and the kind.
-const PAGES: [(&str, &str); 6] = [
+const PAGES: [(&str, &str); 7] = [
     ("/docs/d/", "document"),
     ("/plans/p/", "project"),
     ("/plans/i/", "initiative"),
     ("/plans/c/", "cycle"),
     ("/code/~question/", "topic"),
     ("/code/~reports/", "vulnerability"),
+    ("/code/~advisories/", "advisory"),
 ];
 
 /// Pull requests count up from 1.
@@ -297,6 +308,7 @@ impl Objects for Product {
         "approval",
         "topic",
         "vulnerability",
+        "advisory",
     ];
 
     fn place(v: &View, object: &str) -> Result<Option<Scope>, Fault> {
@@ -313,6 +325,7 @@ impl Objects for Product {
             Some(("approval", id)) => Ok(v.get::<Approval>(&id.to_owned())?.map(|a| a.place)),
             Some(("topic", id)) => Ok(v.get::<Question>(&id.to_owned())?.map(|q| q.scope())),
             Some(("vulnerability", id)) => Ok(v.get::<Report>(&id.to_owned())?.map(|r| r.scope())),
+            Some(("advisory", id)) => Ok(v.get::<Advice>(&id.to_owned())?.map(|a| a.scope())),
             Some(("evidence", id)) => Ok(glance::result(v, id)?.map(|g| g.scope)),
             Some(("claim", id)) => Ok(glance::claim(v, id)?.map(|g| g.scope)),
             _ => Ok(None),
@@ -333,6 +346,7 @@ impl Objects for Product {
             Some(("approval", id)) => return approval_card(v, id),
             Some(("topic", id)) => return question_card(v, id),
             Some(("vulnerability", id)) => return report_card(v, id),
+            Some(("advisory", id)) => return advisory_card(v, id),
             Some(("evidence", id)) => {
                 let g = glance::result(v, id)?;
                 return Ok(g.map(|g| evidence_card(object, "Evidence", &format!("e/{id}"), g)));

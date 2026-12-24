@@ -191,10 +191,11 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
   const shown = attempt ?? s.attempt;
   const says = p.detail.definition.steps?.[s.at];
   const reported = s.kind === "agent" ? outcomeIn(s.output) : undefined;
-  const logs = !s.items && !s.would && (s.kind === "command" || s.kind === "agent") && s.attempt > 0;
+  // With an earlier result there was no command here, so there is no log and nothing to open.
+  const logs = !s.items && !s.would && !s.reused_from && (s.kind === "command" || s.kind === "agent") && s.attempt > 0;
   return (
     <div className="step-inside">
-      {s.note && (
+      {s.note && !s.reused_from && (
         <p>
           <Told text={s.note} />
         </p>
@@ -221,7 +222,7 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
       {s.child && <Reference subject={`run:${s.child}`} />}
       {s.deployment && <Reference subject={`deployment:${s.deployment}`} />}
       {s.door && <Reference subject={`preview:${s.door}`} />}
-      {s.kind === "command" && !s.items && !s.would && s.attempt > 0 && over(p.run.state) && !p.run.deploys && !p.run.behind && <OpenTerminal step={s} />}
+      {s.kind === "command" && !s.items && !s.would && !s.reused_from && s.attempt > 0 && over(p.run.state) && !p.run.deploys && !p.run.behind && <OpenTerminal step={s} />}
       {s.state === "unknown" && (
         <div className="workflows-fact-actions">
           <Act op="runs.record_step" input={{ run: s.run, at: s.at, item: s.item, done: true }} label={t("It was done")} />

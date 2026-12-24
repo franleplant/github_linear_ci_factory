@@ -49,9 +49,13 @@ function One(p: { repo: RepoView; x: Vulnerability }) {
             </span>
           ))}
           {x.dismissed && x.gone_at == null && <span>{rich("Why it does no harm: {reason}", { reason: <bdi key="r">{x.dismissed.reason}</bdi> })}</span>}
+          {x.advisory ? (
+            <Link to={links.advisory(x.advisory)}>{t("Read the advisory")}</Link>
+          ) : first.startsWith("ADV-") ? null : (
           <a className="mono" href={`https://osv.dev/vulnerability/${encodeURIComponent(first)}`} target="_blank" rel="noreferrer">
             {first}
           </a>
+          )}
         </span>
       }
       {...(repo.state === "active" && x.gone_at == null

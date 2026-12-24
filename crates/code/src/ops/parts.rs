@@ -1,6 +1,7 @@
 //! What a repository is made of, and which of it is known to be vulnerable.
 
 use super::{find, to_change};
+use crate::advice::Advice;
 use crate::parts::{self, Advised, DismissedAs, Lock, MadeOf, Stand, Vulnerability};
 use kernel::*;
 use packages::Ecosystem;
@@ -137,6 +138,16 @@ impl Query for Vulnerabilities {
             let rank = (x.gone_at.is_some(), x.dismissed.is_some());
             (rank, std::cmp::Reverse(x.severity), x.package.clone(), x.id.clone())
         });
+        for x in &mut items {
+            // Whoever uses a package is told that it is vulnerable, and not what a repository says to its
+            // own readers.
+            if let Some(id) = &x.advisory
+                && v.get::<Advice>(id)?.is_none()
+            {
+                x.advisory = None;
+                x.summary = "The advisory is in a repository that you cannot read.".into();
+            }
+        }
         // Enough to say what was done lately.
         const GONE: usize = 20;
         let still = items.iter().filter(|x| x.gone_at.is_none()).count();
