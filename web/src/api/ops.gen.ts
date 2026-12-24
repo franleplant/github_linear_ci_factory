@@ -760,7 +760,9 @@ export type ChangeByRun = {
 export type ChangeImpact = {
   effects: (ImpactEffect)[];
   /** What stands in the way of taking it back: stored data, what was sent outside, and later changes, each found, not found, or not known. None of it says that taking it back is safe. */
-  revert: (RevertObstacle)[];
+  obstacles: (RevertObstacle)[];
+  /** The same in one word. `obstacles` says more. */
+  revert: RevertInAWord;
   /** Repositories, services and teams it is likely to affect. */
   affected: (AffectedPlace)[];
 };
@@ -4817,6 +4819,8 @@ export type RetoldStatement = {
 };
 export type RevertBecause = "data_lost" | "data_changed" | "data_only_added" | "no_statements" | "sends" | "sends_nothing" | "unread" | "built_on" | "stacked" | "not_merged" | "nothing_later" | "cannot_tell";
 export type RevertFinding = "found" | "not_known" | "not_found";
+/** What taking a change back needs, in one word. None of them says that it is safe. */
+export type RevertInAWord = "care" | "loses";
 export type RevertObstacle = {
   what: RevertObstacleKind;
   found: RevertFinding;
@@ -5214,7 +5218,7 @@ export type SameQuestion = {
   /** Its own decision, such as `decision:x7k2`. */
   about: string;
   /** Who asks. */
-  by: string;
+  by: Author;
   /** What the answer affects there, such as `ticket:k3f9`. */
   affects: (string)[];
   /** What this one will do, for each of the `actions`, in the same order. */

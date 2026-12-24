@@ -107,7 +107,7 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
     let holds_up: BTreeSet<String> = same.iter().map(|d| d.asked_by.member.clone()).filter(|m| m != me).collect();
     let each = same.iter().filter(|_| !one).map(|d| SameQuestion {
         about: d.subject(),
-        by: d.asked_by.member.clone(),
+        by: d.asked_by.clone(),
         affects: d.about.clone(),
         then: options.iter().map(|&i| d.options[i].consequence.clone()).collect(),
         since: d.asked_at,
