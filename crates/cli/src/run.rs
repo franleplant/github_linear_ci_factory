@@ -73,6 +73,7 @@ Everything in Plumbline, from the command line.
   plumbline AREA                           What an area can do.
   plumbline AREA ACTION --help             What an action takes.
   plumbline follow                         Print what happens, as it happens.
+  plumbline clone REPOSITORY               Clone a repository with Git, with a copy of its tickets inside.
   plumbline offline                        Work on tickets without a connection.
   plumbline new-secret                     Print a random secret for a new access token.
   plumbline hash SECRET                    Print the hash to create that token with.
@@ -102,6 +103,13 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
             let words: Vec<&str> = rest.iter().copied().filter(|w| *w != "--json").collect();
             how.json |= words.len() < rest.len();
             let answer = offline::manage(&words, connected, &here()?)?;
+            say(&offline::shown(&answer, &how)?);
+            Ok(())
+        }
+        ["clone", rest @ ..] => {
+            let words: Vec<&str> = rest.iter().copied().filter(|w| *w != "--json").collect();
+            how.json |= words.len() < rest.len();
+            let answer = offline::clone(&words, &sign_in::current(io.env)?, &here()?)?;
             say(&offline::shown(&answer, &how)?);
             Ok(())
         }

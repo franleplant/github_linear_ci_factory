@@ -13,6 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use workflows::engine;
+use workflows::spending::Spent;
 
 const TRY: &str = "agents.try";
 const HOLD: u64 = PATIENCE + 60_000;
@@ -33,6 +34,9 @@ pub struct Tried {
     pub state: State,
     /// The model that was asked.
     pub model: String,
+    /// Whoever had it asked. The costs name them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<Author>,
     pub at: u64,
     /// In millionths of a dollar.
     pub cost: u64,
@@ -81,7 +85,14 @@ impl Command for Try {
         if paid.is_err() {
             return Err(Fault::conflict("The organization's budget cannot cover it."));
         }
-        let tried = Tried { state: State::Asked, model: model.name, at: tx.now(), cost: 0, aside };
+        let tried = Tried {
+            state: State::Asked,
+            model: model.name,
+            by: Some(tx.actor().author()),
+            at: tx.now(),
+            cost: 0,
+            aside,
+        };
         let p = Provider { tried: Some(tried), ..p };
         tx.put(&p)?;
         said(tx, &p)?;
@@ -92,8 +103,11 @@ impl Command for Try {
 /// Settles what was set aside for an answer that nobody waits for any more. It may still have to be
 /// paid for.
 pub(crate) fn nobody_waits(tx: &mut Tx, p: &Provider) -> Result<(), Fault> {
-    let aside = p.tried.as_ref().map_or(0, |t| t.aside);
-    tx.as_system(WHY, |tx| engine::settle(tx, &draws(), aside, aside))
+    let Some(t) = &p.tried else { return Ok(()) };
+    tx.as_system(WHY, |tx| engine::settle(tx, &draws(), t.aside, t.aside, &on(t)))
+}
+fn on(t: &Tried) -> Spent {
+    Spent::asked(&Scope::org(), t.by.as_ref().map_or("", |b| &b.member))
 }
 fn draws() -> Vec<String> {
     vec![Scope::org().0]
@@ -163,7 +177,7 @@ fn answered(tx: &mut Tx, wish: &Value, result: Result<Answer, Failure>) -> Resul
         // Nobody knows, so it counts as the most it can have been.
         _ => t.aside,
     };
-    engine::settle(tx, &draws(), t.aside, cost)?;
+    engine::settle(tx, &draws(), t.aside, cost, &on(&t))?;
     let trouble = match result {
         Ok(a) if a.blocks.iter().any(|b| matches!(b, Block::Use(u) if u.name == "ready")) => None,
         Ok(_) => Some("It answered, but did not use the tool that it was asked to use. Agents do everything with tools, so choose a model that can use them.".to_owned()),

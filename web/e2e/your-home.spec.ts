@@ -170,7 +170,9 @@ test("on a phone what needs someone opens in place of the list, and answering le
   await expect(row).toHaveCount(0);
 });
 
-test("a new organization starts with its first team", async ({ page }) => {
+test("a new organization says how to begin, and leads to its first team", async ({ page }) => {
   await signInToEmpty(page);
+  await expect(page.getByRole("heading", { name: "First steps" })).toBeVisible();
+  await page.getByRole("link", { name: "Create a team" }).click();
   await expect(page.getByRole("button", { name: "Create the Core team" })).toBeVisible();
 });

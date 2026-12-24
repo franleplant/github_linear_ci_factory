@@ -286,6 +286,8 @@ pub struct View<'a> {
     actor: Actor,
     now: u64,
     system: Cell<bool>,
+    /// What is read is for showing. See [`Record::veiled`].
+    showing: bool,
     decided: RefCell<BTreeMap<Scope, Decided>>,
     /// This run has executed or read untrusted content, before or during this request.
     pub(crate) tainted: Cell<bool>,
@@ -320,6 +322,10 @@ impl Happened {
 }
 
 impl<'a> View<'a> {
+    /// For showing what is there, and not for changing it.
+    pub(crate) fn showing(state: &'a State<'a>, registry: &'a Registry, actor: Actor, now: u64) -> Result<Self, Fault> {
+        Ok(View { showing: true, ..View::new(state, registry, actor, now)? })
+    }
     pub(crate) fn new(state: &'a State<'a>, registry: &'a Registry, actor: Actor, now: u64) -> Result<Self, Fault> {
         let known = match &actor.run {
             Some(run) => state.get_raw(&untrusted_run(run))?.is_some(),
@@ -335,6 +341,7 @@ impl<'a> View<'a> {
             decided: RefCell::default(),
             tainted,
             newly_read: RefCell::default(),
+            showing: false,
         })
     }
     pub fn actor(&self) -> &Actor {
@@ -380,6 +387,13 @@ impl<'a> View<'a> {
     }
     /// What someone else could do in `scope`, narrowed by all their limits. For work that will run
     /// later with their authority, such as a workflow's.
+    /// The same, with whether they belong there.
+    pub(crate) fn standing_for(&self, actor: &Actor, scope: &Scope) -> Result<rule::Standing, Fault> {
+        Ok(access::decide(self.state, actor, scope)?.standing)
+    }
+    pub(crate) fn standing(&self, scope: &Scope) -> Result<rule::Standing, Fault> {
+        Ok(self.decided(scope)?.standing)
+    }
     pub fn level_for(&self, actor: &Actor, scope: &Scope) -> Result<Level, Fault> {
         Ok(access::decide(self.state, actor, scope)?.standing.level)
     }
@@ -448,6 +462,10 @@ impl<'a> View<'a> {
                 ),
             ));
         }
+        // Said before what is missing, because more access would not help.
+        if action != Action::View && has.level > Level::None && !self.actor.member.is_empty() {
+            crate::moderation::may_speak(self.state, &self.actor, has, scope, &[])?;
+        }
         match rule::allowed(action, has, !self.actor.member.is_empty(), self.actor.in_person) {
             Ok(()) => Ok(()),
             Err(missing) => Err(self.refusal(missing, scope)?),
@@ -499,6 +517,11 @@ impl<'a> View<'a> {
         let mut people = Vec::new();
         message += &match held_back.map(|s| s.reason) {
             Some(access::Reason::Limit) => "You have it, but this access token or run is limited to less.".into(),
+            Some(access::Reason::Blocked) => "You were blocked here, so you can read and not take part.".into(),
+            Some(access::Reason::Policy) => {
+                "It is more than policy lets any agent do there. An administrator can change that under Settings."
+                    .into()
+            }
             Some(access::Reason::Sponsor) => "This agent has it, but its sponsor does not.".into(),
             Some(access::Reason::Owner) => "The owner of this workflow does not have it.".into(),
             Some(access::Reason::Helps) => "This is help for someone who does not have it.".into(),
@@ -618,9 +641,25 @@ impl<'a> View<'a> {
         Ok(true)
     }
 
+    /// Takes out what a manager hid from whoever is shown this (ADM-13). Commands read everything,
+    /// because what they read they may save again.
+    fn veil<R: Record>(&self, r: R) -> Result<R, Fault> {
+        if !self.showing {
+            return Ok(r);
+        }
+        match r.veiled() {
+            Some((by, veiled)) if !self.sees_hidden(&r.scope(), &by)? => Ok(veiled),
+            _ => Ok(r),
+        }
+    }
+    fn veil_all<R: Record>(&self, mut p: Page<R>) -> Result<Page<R>, Fault> {
+        p.items = p.items.into_iter().map(|r| self.veil(r)).collect::<Result<_, _>>()?;
+        Ok(p)
+    }
+
     pub fn get<R: Record>(&self, key: &R::Key) -> Result<Option<R>, Fault> {
         match self.state.get::<R>(key)? {
-            Some(r) if self.can_see(&r)? => Ok(Some(r)),
+            Some(r) if self.can_see(&r)? => self.veil(r).map(Some),
             _ => Ok(None),
         }
     }
@@ -632,7 +671,9 @@ impl<'a> View<'a> {
         after: Option<&str>,
         limit: usize,
     ) -> Result<Page<R>, Fault> {
-        self.state.pages(secondary::<R>(index, &encode(prefix)), after, limit, true, &|r| self.can_see(r))
+        self.veil_all(
+            self.state.pages(secondary::<R>(index, &encode(prefix)), after, limit, true, &|r| self.can_see(r))?,
+        )
     }
     /// Like [`View::by`], beginning at the first entry that is `from` or comes after it. `from` has
     /// the parts of `prefix` and one or more after them.
@@ -645,7 +686,9 @@ impl<'a> View<'a> {
     ) -> Result<Page<R>, Fault> {
         // An entry goes on with the record's own key, so none is equal to `from`.
         let from = hex(&secondary::<R>(index, &encode(from)));
-        self.state.pages(secondary::<R>(index, &encode(prefix)), Some(&from), limit, true, &|r| self.can_see(r))
+        self.veil_all(
+            self.state.pages(secondary::<R>(index, &encode(prefix)), Some(&from), limit, true, &|r| self.can_see(r))?,
+        )
     }
     /// The record at place `n` of an index, counted from 0. Reads no other, so it is the way to ask
     /// whether there are more than `n`. Only for deciding, inside [`View::as_system`], because it
@@ -662,7 +705,7 @@ impl<'a> View<'a> {
     }
     /// Records in key order.
     pub fn list<R: Record>(&self, prefix: &impl KeyPart, after: Option<&str>, limit: usize) -> Result<Page<R>, Fault> {
-        self.state.pages(primary_prefix::<R>(prefix), after, limit, false, &|r| self.can_see(r))
+        self.veil_all(self.state.pages(primary_prefix::<R>(prefix), after, limit, false, &|r| self.can_see(r))?)
     }
     /// Like [`View::list`] of everything, beginning at the first record whose key comes after `from`.
     pub fn list_from<R: Record>(&self, from: &impl KeyPart, limit: usize) -> Result<Page<R>, Fault> {
@@ -961,8 +1004,17 @@ impl<'a> Tx<'a> {
         Ok(())
     }
     fn forget_levels<R: Record>(&self) {
-        if [Member::TABLE, Place::TABLE, Grant::TABLE, TeamMember::TABLE, Within::TABLE, Copy::TABLE]
-            .contains(&R::TABLE)
+        if [
+            Member::TABLE,
+            Place::TABLE,
+            Grant::TABLE,
+            TeamMember::TABLE,
+            Within::TABLE,
+            Copy::TABLE,
+            crate::policy::Policy::TABLE,
+            crate::moderation::Block::TABLE,
+        ]
+        .contains(&R::TABLE)
         {
             self.view.decided.borrow_mut().clear();
         }

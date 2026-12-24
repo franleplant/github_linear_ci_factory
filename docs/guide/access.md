@@ -149,6 +149,16 @@ plumbline access organization
 plumbline access change-organization --trusts-members=false
 ```
 
+## Delete the organization
+
+Only an owner can do this, on screen, by writing its name. It stops at once for everyone: nobody can open it, agents and workflows stop, and its addresses show nothing. [Export](exports.md) what you want to keep first.
+
+```sh
+plumbline access delete-organization "The name of your organization"   # refused
+```
+
+For 30 days, each of its owners can restore it as it was, from the list of organizations in their account or with [`account restore-organization`](account.md). Then its history, records and files are erased for good, except in backups that whoever runs the installation still keeps. Nobody else can take its handle afterwards.
+
 ## Single sign-on
 
 Members can sign in through the identity provider your organization already has, over OpenID Connect or SAML. The provider can also add and remove members by itself, over SCIM at `https://YOUR_SERVER/scim/YOUR_ORGANIZATION`. A team can follow a group of the provider: its people are then those in the group, and are changed there.

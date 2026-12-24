@@ -80,15 +80,25 @@ pub const CRITICAL: &str = ".forge/critical";
 /// Definitions of workflows, and so of checks.
 pub const WORKFLOWS: &str = ".forge/workflows";
 
-/// The rules that cover a branch now, by identifier.
+/// The rules that cover a branch now, by identifier: the repository's own, and those of the whole
+/// organization. All of them hold together, so a repository can only ask for more (ADM-2).
 pub fn rules_for(v: &View, repo: &Repo, branch: &str) -> Result<Vec<Rule>, Fault> {
     // Its contents are decided elsewhere, so no rule here can hold (CODE-15).
     if mirror::decided_by(v, &repo.id, &format!("{HEADS}{branch}"))?.is_some() {
         return Ok(Vec::new());
     }
-    let mut all = v.list::<Rule>(&(&repo.id,), None, usize::MAX)?.items;
+    let mut all = for_every(v)?;
+    all.extend(v.list::<Rule>(&(&repo.id,), None, usize::MAX)?.items);
     all.retain(|r| !r.removed && names::matches(&r.rule.pattern, branch));
     Ok(all)
+}
+/// The rules that hold in every repository. Whoever can read a repository is held to them and may
+/// know them, in the organization or not.
+pub fn for_every(v: &View) -> Result<Vec<Rule>, Fault> {
+    let all = v.as_system("rules hold for everyone, also those who cannot see the organization", |v| {
+        v.list::<Rule>(&(EVERY,), None, usize::MAX)
+    })?;
+    Ok(all.items.into_iter().filter(|r| !r.removed).collect())
 }
 pub fn is_protected(rules: &[Rule]) -> bool {
     rules.iter().any(|r| !r.rule.report_only)
@@ -413,7 +423,7 @@ fn lacks(n: &Need) -> String {
 /// Keeps what a rule on trial would have refused, for the page where it is set.
 fn note(
     tx: &mut Tx,
-    rules: &[Rule],
+    (repo, rules): (&Repo, &[Rule]),
     id: &str,
     (branch, commit): (&str, Option<Oid>),
     missing: &[Need],
@@ -422,9 +432,9 @@ fn note(
     let (at, by) = (tx.now(), tx.actor().author());
     let new = WouldRefuse { at, by, branch: branch.into(), commit, missing: missing.iter().map(lacks).collect() };
     tx.as_system("what a rule on trial finds is kept whoever makes the change", |tx| {
-        let old = tx.get::<Trial>(&(rule.repo.clone(), rule.id.clone()))?.filter(|t| t.version == rule.version);
+        let old = tx.get::<Trial>(&(repo.id.clone(), rule.id.clone()))?.filter(|t| t.version == rule.version);
         let mut t = old.unwrap_or_else(|| Trial {
-            repo: rule.repo.clone(),
+            repo: repo.id.clone(),
             rule: rule.id.clone(),
             version: rule.version,
             refused: 0,
@@ -542,7 +552,7 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
             return Err(refusal(&verdict.missing, b));
         }
         for (rule, missing) in verdict.reported {
-            note(tx, &verdict.rules, &rule, (b, m.to), &missing)?;
+            note(tx, (repo, &verdict.rules), &rule, (b, m.to), &missing)?;
             let e = Judged { repo: repo.id.clone(), branch: b.into(), rule, missing };
             tx.emit(&repo.scope(), &subject(repo, &m.name), &e)?;
         }

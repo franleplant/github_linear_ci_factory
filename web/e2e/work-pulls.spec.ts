@@ -532,6 +532,60 @@ test("the title and what is missing stay in view, also on a phone", async ({ pag
   await shot(page, "phone-read");
 });
 
+test("work on the same code is noticed before it conflicts, and settled once", { tag: "@film" }, async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Gondola", handle: "gondola" });
+  await boss.use("access_give", { place: "team:gondola", to: { member: ana.id }, level: "write" });
+  const { id: repo } = await boss.use("code_create", { name: "gondola" });
+  const [prices, totals] = [
+    await boss.use("tickets_create", { team: "gondola", title: "Children travel at half price", unrelated: true }),
+    await boss.use("tickets_create", { team: "gondola", title: "Show the total in euros", unrelated: true }),
+  ];
+  const code = (lines: string[]) => ({ "fares.ts": ["export function fare(adults: number, children: number) {", ...lines, "}", ""].join("\n") });
+  const work = async (name: string, ticket: { id: string }, lines: string[]) => {
+    const agent = await Agent.join(request, name, "gondola");
+    await boss.use("access_give", { place: `repo:${repo}`, to: { member: agent.id }, level: "write" });
+    const held = await agent.use("tickets_claim", { ticket: ticket.id });
+    const files = new Project("gondola", name, agent.token);
+    files.git("pull", "-q", "origin", "main");
+    files.git("switch", "-q", "-c", `${ticket.id}-work`);
+    return { agent, epoch: held.hold.epoch, push: () => (files.commit(name, code(lines)), files.git("push", "-q", "origin", "HEAD")) };
+  };
+  const first = new Project("gondola");
+  first.commit("Fares", code(["  return 12 * (adults + children);"]));
+  first.git("push", "-q", "origin", "main");
+  const one = await work("Purser", prices, ["  return 12 * adults + 6 * children;"]);
+  const two = await work("Teller", totals, ["  return `€${12 * (adults + children)}`;"]);
+  await one.agent.use("tickets_note", { ticket: prices.id, epoch: one.epoch, progress: "Children pay half. The tests are next." });
+  one.push();
+
+  await open(page, `tickets/t/${totals.id}`);
+  await expect(page.getByRole("heading", { name: "Show the total in euros" })).toBeVisible();
+  await say(page, "Two agents work on two tickets. One has pushed its change already.");
+  two.push();
+  const others = page.locator("section").filter({ has: page.getByRole("heading", { name: "Others work on the same" }) });
+  await expect(others).toContainText("fares.ts");
+  await expect(others).toContainText("line 2");
+  await expect(others).toContainText("Purser");
+  await expect(others).toContainText("Children pay half.");
+  await say(page, "The other pushes, and the page says at once that both change the same line, long before anything is merged.");
+  await page.screenshot({ path: "../evidence-out/overlap-open.png", fullPage: true });
+  for (const agent of [one.agent, two.agent]) {
+    await expect.poll(async () => JSON.stringify(await agent.use("inbox_list", {}))).toContain("Other work in progress changes the same code as this.");
+  }
+
+  await others.getByRole("button", { name: "Put one off" }).click();
+  const dialog = page.getByRole("dialog", { name: "Put one off" });
+  await dialog.getByLabel("Until").fill("2035-05-05");
+  await say(page, "It stops nobody. Someone can link the two, put one off, or let both go on.");
+  await page.keyboard.press("Escape");
+  await others.getByRole("button", { name: "Link them" }).click();
+  await expect(others).toContainText("The tickets are linked, and both go on");
+  await say(page, "The tickets are linked. This is not raised again unless more overlaps.");
+  await page.screenshot({ path: "../evidence-out/overlap-settled.png", fullPage: true });
+  expect((await boss.use("overlaps_list", { about: `ticket:${prices.id}` })).items[0].open).toBe(false);
+});
+
 test("what an agent assumed is confirmed or corrected in place, and the ticket says so", async ({ page, request }) => {
   const { boss, lin, repo, own } = await shop(request, "gift-cards");
   const ticket = await boss.use("tickets_create", { team: "core", title: "Sell gift cards", criteria: ["A card can be used in parts"] });

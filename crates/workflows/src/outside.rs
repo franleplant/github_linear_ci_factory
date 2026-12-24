@@ -6,6 +6,7 @@ use crate::definition::{Call, reaches};
 use crate::engine::{Attempt, CALL, Doing, call_ended, call_interrupted};
 use crate::expr::{self, Piece};
 use crate::secrets;
+use kernel::policy::Holds;
 use kernel::{Engine, Fault, View};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -140,14 +141,20 @@ fn prepare(v: &View, a: &Attempt) -> Result<Result<(Ask, bool), String>, Fault> 
     let Some(c) = &step.call else { return Err(Fault::Broken("a call without an address".into())) };
     let mut about = doing.about(Some(i));
     about["secrets"] = json!(secrets::values(v, a)?);
-    Ok(build(c, &about, &doing.reach(), a).map(|ask| (ask, !c.ignore_answer)))
+    let policy = v.policy(&doing.run.place)?;
+    Ok(build(c, &about, &doing.reach(), &policy, a).map(|ask| (ask, !c.ignore_answer)))
 }
 
-fn build(c: &Call, about: &Value, reach: &[String], a: &Attempt) -> Result<Ask, String> {
+fn build(c: &Call, about: &Value, reach: &[String], policy: &Holds, a: &Attempt) -> Result<Ask, String> {
     let url = address(&c.url, about)?;
     let host = url.strip_prefix("https://").and_then(|r| r.split(['/', ':', '?', '#']).next()).unwrap_or_default();
     if !reach.iter().any(|r| reaches(r, host)) {
         return Err(format!("This workflow may not reach {host}."));
+    }
+    if policy.keeps_from(host).is_some() {
+        return Err(format!(
+            "Policy does not let anything here reach {host}. An administrator can change that under Settings."
+        ));
     }
     let method = c.method.clone().unwrap_or_else(|| "GET".into());
     let mut headers = BTreeMap::new();
@@ -224,12 +231,13 @@ mod tests {
             |id: &str, why: &str| json!({ "inputs": { "id": id, "why": why }, "secrets": { "KEY": "k\r\nX: y" } });
         let a = Attempt { run: "r".into(), at: 1, item: 0, attempt: 3 };
         let reach = ["*.example.com".to_owned()];
-        let ask = build(&c, &about("../admin?x=1#", "a&b=c\""), &reach, &a).unwrap();
+        let any = Holds { from: vec![] };
+        let ask = build(&c, &about("../admin?x=1#", "a&b=c\""), &reach, &any, &a).unwrap();
         assert_eq!(ask.url, "https://api.example.com/items/..%2Fadmin%3Fx%3D1%23/close?why=a%26b%3Dc%22");
         assert_eq!(ask.headers["authorization"], "Bearer k  X: y");
         assert_eq!(ask.body.unwrap(), r#"{"why":"a&b=c\""}"#);
         assert_eq!(ask.headers["idempotency-key"], "r-1-0");
-        assert!(build(&c, &about("..", ""), &reach, &a).is_err());
-        assert!(build(&c, &about("1", ""), &["example.com".into()], &a).is_err());
+        assert!(build(&c, &about("..", ""), &reach, &any, &a).is_err());
+        assert!(build(&c, &about("1", ""), &["example.com".into()], &any, &a).is_err());
     }
 }

@@ -80,7 +80,7 @@ pub fn show(v: &View, repo: Repo) -> Result<RepoView, Fault> {
     Ok(RepoView {
         forked_from: original,
         moved_to: moved(v, &repo)?,
-        visibility: place.visibility.into(),
+        visibility: v.seen(&place.scope)?.into(),
         access: v.level(&repo.scope())?.into(),
         empty: v.list::<Ref>(&(&repo.id,), None, 1)?.items.is_empty(),
         repo,
@@ -170,6 +170,7 @@ pub(crate) fn start_as(
     let description = described(description)?;
     let id = id.to_owned();
     let scope = Scope::repo(&id);
+    tx.may_be(&scope, visibility.into())?;
     let r = tx.as_system("a new repository is managed by whoever created it", |tx| {
         let name = give_name(tx, &id, name)?;
         tx.put_new_place(&Place { scope: scope.clone(), name: name.clone(), visibility: visibility.into() })?;

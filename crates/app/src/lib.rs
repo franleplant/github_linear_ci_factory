@@ -8,6 +8,7 @@ mod checks;
 mod direction;
 mod evidence;
 mod exchanges;
+pub mod export;
 mod find;
 mod fleet;
 mod guidance;
@@ -15,9 +16,15 @@ mod guides;
 mod home;
 mod import;
 mod inbox;
+mod moderation;
+mod overlap;
 mod pulls;
 mod queue;
 mod reviews;
+pub mod sample;
+mod settings;
+mod sizes;
+mod steering;
 mod subjects;
 mod trace;
 mod unreliable;
@@ -66,6 +73,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
             ::evidence::policy::RULES,
             ::queue::ops::RULES,
             agents::flags::RULES,
+            admin::policy::RULES,
             chat::standing::rules::<objects::Product>(),
         ]))
         .with(exchanges::areas())
@@ -75,7 +83,15 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(away::away())
         .with(import::targets())
         .with(find::sources())
+        .with(export::contents())
+        .with(sizes::sizes())
+        .with(settings::settings())
+        .with(moderation::contents())
+        .with(sample::look())
         .with(fleet::areas())
+        .with(steering::areas())
+        .with(::tickets::life::Pauses(steering::ticket_paused))
+        .with(workflows::engine::Pauses(steering::run_paused))
         .with(trace::links())
         .with(wish::wishes())
         .with(ask::thinker())
@@ -116,11 +132,14 @@ pub fn registry() -> Registry {
         r.reaction(waits::on_run).reaction(waits::on_decision).reaction(waits::on_message).reaction(guidance::on_code);
     let r = ::inbox::register(r);
     let r = ::find::register(r);
+    let r = admin::register(r);
+    let r = r.worker("sample", sample::work);
     let r = ::import::register(r);
     let r = agents::register(r);
     let r = ::exchanges::register(r);
     let r = ::fleet::register(r).reaction(fleet::on_leaving);
     let r = r.reaction(asks::on_event).worker(code::map::DESCRIBE, words::work);
+    let r = r.reaction(overlap::on_event).timer(overlap::COMPARE, overlap::compare);
     r
 }
 
@@ -129,6 +148,15 @@ pub mod words;
 
 #[cfg(test)]
 mod tests {
+    /// Whatever works by itself has words for the people who wait for it (ADM-12).
+    #[test]
+    fn every_worker_is_a_part_of_the_service_that_people_know() {
+        let workers = crate::registry().workers;
+        let others = ["database", "files", "mail", "sending mail", "timers", "tidying", "mirrors", "pictures"];
+        for w in workers.keys().copied().chain(others).chain(["advisories", "licenses", "outgoing web requests"]) {
+            assert!(admin::status::is_known(w), "say in crates/admin/src/status.rs what {w} is to people");
+        }
+    }
     /// Workflows know the names, and the evidence area reads what they stand for.
     #[test]
     fn every_format_that_a_step_can_name_is_read() {

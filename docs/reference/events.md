@@ -239,6 +239,16 @@ A rule that only reports would have refused a change to a branch.
 | `missing` | list of queue\|evidence\|{checks}\|{approvals}\|permission_to_push\|{no_merge_commit}\|{signature}\|history\|permission_to_delete\|{accepted_rules} |  |
 
 
+## budget.low
+
+Most of a budget is spent, or something did not fit in it any more.
+
+| Field | Value | |
+|---|---|---|
+| `budget` | text |  |
+| `used` | little\|most\|up |  |
+
+
 ## budget.set
 
 Someone changed how much may be spent.
@@ -322,6 +332,11 @@ A draft or scheduled message of yours changed. Only you see this.
 | Field | Value | |
 |---|---|---|
 | `conversation` | text |  |
+
+
+## chat.order
+
+You changed how your channels are arranged. Only you see this.
 
 
 ## chat.read
@@ -871,6 +886,50 @@ Retelling what agents told each other began or ended.
 | `exchange` | text |  |
 
 
+## export.announced
+
+An export with private conversations was announced to everyone in the organization. It begins a day later.
+
+| Field | Value | |
+|---|---|---|
+| `export` | text |  |
+| `of` | organization\|mine |  |
+| `private` | yes or no |  |
+
+
+## export.began
+
+An export began.
+
+| Field | Value | |
+|---|---|---|
+| `export` | text |  |
+| `of` | organization\|mine |  |
+| `private` | yes or no |  |
+
+
+## export.finished
+
+An export is ready to be downloaded, or could not be made.
+
+| Field | Value | |
+|---|---|---|
+| `export` | text |  |
+| `of` | organization\|mine |  |
+| `private` | yes or no |  |
+
+
+## export.stopped
+
+An export was stopped, or deleted before its time.
+
+| Field | Value | |
+|---|---|---|
+| `export` | text |  |
+| `of` | organization\|mine |  |
+| `private` | yes or no |  |
+
+
 ## flag.changed
 
 A person decided about a flag, or accepted a version after a problem.
@@ -921,6 +980,16 @@ Something arrived in an inbox, came back, or was cleared.
 | Field | Value | |
 |---|---|---|
 | `member` | text |  |
+
+
+## inbox.devices_changed
+
+A browser that alerts someone was added or taken off.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `device` | text |  |
 
 
 ## inbox.follow_changed
@@ -1220,6 +1289,74 @@ Someone reacted to a message, or took a reaction back.
 | `added` | yes or no |  |
 
 
+## moderation.blocked
+
+Someone may only read at a place, or in the whole organization.
+
+| Field | Value | |
+|---|---|---|
+| `place` | text |  |
+
+
+## moderation.hidden
+
+Content was hidden, or is shown again.
+
+| Field | Value | |
+|---|---|---|
+| `on` | text |  |
+| `hidden` | yes or no |  |
+
+
+## moderation.limited
+
+Only some may take part at a place for a while, or everyone may again.
+
+| Field | Value | |
+|---|---|---|
+| `place` | text |  |
+| `until` | number | Optional. |
+
+
+## moderation.locked
+
+A conversation was locked, or opened again.
+
+| Field | Value | |
+|---|---|---|
+| `on` | text |  |
+| `locked` | yes or no |  |
+
+
+## moderation.reported
+
+Someone reported content.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+| `on` | text |  |
+
+
+## moderation.settled
+
+Someone looked at a report and closed it.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+| `acted` | yes or no |  |
+
+
+## moderation.unblocked
+
+Someone may take part again.
+
+| Field | Value | |
+|---|---|---|
+| `place` | text |  |
+
+
 ## organization.access_review_changed
 
 When access is reviewed changed, or what follows if nobody confirms it.
@@ -1239,6 +1376,15 @@ A setting of the whole organization changed.
 | `trusts_members` | yes or no |  |
 
 
+## organization.closed
+
+An owner deleted the organization. It can be restored until a set time.
+
+| Field | Value | |
+|---|---|---|
+| `until` | number |  |
+
+
 ## organization.provisioning_changed
 
 Whether the identity provider can add and remove members changed.
@@ -1246,6 +1392,11 @@ Whether the identity provider can add and remove members changed.
 | Field | Value | |
 |---|---|---|
 | `on` | yes or no |  |
+
+
+## organization.restored
+
+An owner restored the organization.
 
 
 ## organization.single_sign_on_changed
@@ -1275,6 +1426,36 @@ Plumbline stopped sending to an address, because nothing had reached it for days
 | Field | Value | |
 |---|---|---|
 | `address` | text |  |
+
+
+## overlap.found
+
+Two pieces of work in progress change the same code or seem to ask for the same thing. Those involved are told what they may know.
+
+| Field | Value | |
+|---|---|---|
+| `overlap` | text |  |
+| `side` | text |  |
+
+
+## overlap.settled
+
+Someone involved looked at an overlap and said how both go on.
+
+| Field | Value | |
+|---|---|---|
+| `overlap` | text |  |
+| `how` | go_on\|link\|put_off |  |
+
+
+## policy.changed
+
+What an organization or one of its places allows at most was changed.
+
+| Field | Value | |
+|---|---|---|
+| `place` | text |  |
+| `version` | number |  |
 
 
 ## preview.changed
@@ -2237,6 +2418,15 @@ Something else keeps a paused run from going on too, or one of several causes is
 | `workflow` | text |  |
 
 
+## sample.changed
+
+The sample project was made, or removed.
+
+| Field | Value | |
+|---|---|---|
+| `ready` | yes or no |  |
+
+
 ## search.answered
 
 Looking for the answer to a question came further, or ended.
@@ -2320,6 +2510,60 @@ A key stopped being recognized.
 |---|---|---|
 | `member` | text |  |
 | `key` | text |  |
+
+
+## steering.answered
+
+Whoever manages a place agreed to steering the agent work there, or not.
+
+| Field | Value | |
+|---|---|---|
+| `steering` | text |  |
+| `place` | text |  |
+| `agreed` | yes or no |  |
+| `to` | text |  |
+
+
+## steering.asked
+
+Someone wants to steer agent work in a place that they do not manage. Someone who does can agree.
+
+| Field | Value | |
+|---|---|---|
+| `steering` | text |  |
+| `place` | text |  |
+
+
+## steering.begun
+
+All agent work for a goal, project, team or repository was paused, stopped, or given another priority.
+
+| Field | Value | |
+|---|---|---|
+| `steering` | text |  |
+| `kind` | pause\|stop\|priority |  |
+
+
+## steering.ended
+
+Work of agents that was paused together goes on.
+
+| Field | Value | |
+|---|---|---|
+| `steering` | text |  |
+
+
+## steering.told
+
+An agent holds a ticket that this covers, and should write a note on where it stands.
+
+| Field | Value | |
+|---|---|---|
+| `steering` | text |  |
+| `ticket` | text |  |
+| `member` | text |  |
+| `kind` | pause\|stop\|priority |  |
+| `over` | yes or no |  |
 
 
 ## step.agent

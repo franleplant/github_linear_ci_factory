@@ -212,10 +212,7 @@ pub fn run(here: &Here, folder: &Path, a: &Ask) -> Result<bool> {
     if let Some(e) = &a.event {
         input["event"] = json!({ "sample": e });
     }
-    let run = must("workflows.try", input).map_err(failed(""))?["id"].clone();
-
-    let look = || must("runs.get", json!({ "run": run })).map_err(failed(""));
-    let over = |r: &Value| !r["run"]["ended_at"].is_null();
+    // Before the run, which would fail if nobody could do a step.
     let groups: BTreeSet<String> = runs.iter().map(|s| s.machines.clone().unwrap_or_default()).collect();
     let screen = Screen::default();
     let mut machines = Vec::new();
@@ -225,6 +222,10 @@ pub fn run(here: &Here, folder: &Path, a: &Ask) -> Result<bool> {
         let machine = must("machines.add", machine).map_err(failed(""))?["id"].as_str().unwrap_or_default().to_owned();
         machines.push(Direct { engine: &engine, me: SignedIn { machine, key }, screen: &screen });
     }
+    let run = must("workflows.try", input).map_err(failed(""))?["id"].clone();
+
+    let look = || must("runs.get", json!({ "run": run })).map_err(failed(""));
+    let over = |r: &Value| !r["run"]["ended_at"].is_null();
     let doing: Vec<_> = machines.iter().map(|_| Mutex::new(Vec::new())).collect();
     let mut shown_already = BTreeSet::new();
     let stop = AtomicBool::new(false);

@@ -22,6 +22,7 @@ pub mod model;
 pub mod offline;
 pub mod ops;
 pub mod outside;
+pub mod overlap;
 pub mod projects;
 pub mod proposals;
 pub mod recurring;
@@ -120,6 +121,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<memory::Accept>()
         .query::<memory::Find>()
         .query::<views::Show>()
+        .put_again::<model::Ticket>(model::BY_CATEGORY, Some("listed"))
         .query::<views::ShowGraph>()
         .command::<views::Save>()
         .query::<views::Get>()
@@ -175,11 +177,14 @@ pub fn register(r: Registry) -> Registry {
         .command::<direction::Alter>()
         .command::<direction::Agree>()
         .command::<direction::Drop>()
+        .query::<overlap::List>()
+        .command::<overlap::Settle>()
         .timer("tickets.cycle", cycles::ring)
         .timer("tickets.compact", compact::ring)
         .timer("tickets.hold", life::hold_may_end)
         .timer("tickets.date", links::date_came)
         .timer("tickets.temporary", temporary::over);
+    let r = overlap::register_events(r);
     let r = direction::register_events(documents::register_events(r));
     let r = targets::register_events(recurring::register_events(intake::register_events(r)));
     let r = projects::register_events(cycles::register_events(views::register_events(r)));

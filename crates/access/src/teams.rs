@@ -105,6 +105,7 @@ impl Command for CreateTeam {
             return Err(Fault::conflict("There is already a team with this handle."));
         }
         let visibility = visible(i.visibility.unwrap_or(names::VisibilityName::Organization))?;
+        tx.may_be(&scope, visibility)?;
         let place = Place { scope: scope.clone(), name, visibility };
         let me = tx.actor().member.clone();
         // The creator cannot manage a place that does not exist yet.
@@ -145,6 +146,7 @@ impl Command for ChangeTeam {
         }
         if let Some(v) = i.visibility {
             place.visibility = visible(v)?;
+            tx.may_be(&place.scope, place.visibility)?;
         }
         tx.put(&place)?;
         let e = TeamChanged { team: i.team, visibility: place.visibility.into() };

@@ -516,7 +516,7 @@ pub fn account(engine: &Engine, realm: &'static str, name: &'static str, now: u6
                 deletion: None,
                 created: now,
             })?;
-            tx.put(&Listed { org: realm.into(), name: realm.into(), at: 1 })?;
+            tx.put(&Listed { org: realm.into(), name: realm.into(), at: 1, closing: None })?;
             let member = member.as_str().unwrap_or_default().to_owned();
             tx.put(&Belongs { account: id, org: realm.into(), member, active: true, at: 1 })?;
             Ok(Value::Null)
