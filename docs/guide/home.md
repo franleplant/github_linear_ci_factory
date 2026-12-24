@@ -28,3 +28,13 @@ Nothing on it has to be ticked off. It is worked out each time you look, so some
 ```sh
 plumbline home look
 ```
+
+## What happened while you were away
+
+This tells you on one screen what waits for you, what was decided without you and by whom or by which default, how the goals that you lead or follow moved, what merged or was deployed with no person involved, flags on the work of agents, and what was spent. It begins at your last visit, unless you say since when, in milliseconds since 1970.
+
+```sh
+plumbline home away
+```
+
+Each part has a few lines, and `more` says how many it leaves out. All of it is from the record, and only what you may read is in it.
