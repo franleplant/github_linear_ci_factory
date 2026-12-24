@@ -10,6 +10,7 @@ import {
   Avatar,
   Copyable,
   Dialog,
+  EVERYONE,
   FormButton,
   Loaded,
   Notice,
@@ -165,7 +166,7 @@ function List() {
 }
 
 function Everyone() {
-  const members = useAll("access.members", {});
+  const members = useAll("access.members", EVERYONE);
   const about = useStanding();
   const order = (m: Member) => (m.kind === "agent" ? 9 : ["owner", "admin", "member", "guest"].indexOf(m.role));
   return (

@@ -1,13 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
 import { call, org, useAll, useRead } from "../api/client";
-import type { Author, Member } from "../api/ops.gen";
+import type { Author, Member, Ops } from "../api/ops.gen";
 import { rich, t } from "../text";
 import { Reference } from "./things";
 
+/**
+ * What to ask `access.members` for everywhere, so that all of a page shares one answer. Every page
+ * needs the names, so they come at once and not in one part after another.
+ */
+export const EVERYONE = { limit: 10_000 };
+
+const byId = new WeakMap<Ops["access.members"]["output"], Map<string, Member>>();
 /** Members by identifier. */
 export function useMembers(): Map<string, Member> {
-  const members = useAll("access.members", {});
-  return new Map(members.data?.items.map((m) => [m.id, m]));
+  const { data } = useAll("access.members", EVERYONE);
+  if (!data) return new Map();
+  // Made once for each answer, because hundreds of names on a page look here.
+  const known = byId.get(data) ?? new Map(data.items.map((m) => [m.id, m]));
+  byId.set(data, known);
+  return known;
 }
 /** Member names by identifier, for sentences, where no picture tells an agent from a person (ACC-4). */
 export function useNames(): (id: string) => string {
@@ -69,11 +80,10 @@ function Through(p: { member: string; client: string }) {
  * A member, with picture and whether it is an agent. For who did or wrote something, use `By`.
  */
 export function Who(p: { id: string; client?: string | null | undefined }) {
-  // The first page is on every screen anyway. Anyone else is asked for by themselves.
-  const members = useRead("access.members", {});
-  const m = members.data?.items.find((m) => m.id === p.id);
-  // Someone who left, or who is not on the first page of a large organization.
-  const other = useRead("access.who", { member: p.id }, members.isSuccess && !m && p.id !== "");
+  const members = useMembers();
+  const m = members.get(p.id);
+  // Someone who left.
+  const other = useRead("access.who", { member: p.id }, members.size > 0 && !m && p.id !== "");
   const member = m ?? (other.data && { id: p.id, name: other.data.name, kind: other.data.kind });
   return (
     <>

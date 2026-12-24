@@ -1,11 +1,10 @@
 import { BookMarked, GitCommitHorizontal, PackageCheck } from "lucide-react";
-import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
-import type { Area } from "../../ui";
+import { type Area, screen } from "../../ui";
 import * as links from "./links";
 
-const Pages = lazy(() => import("./Code").then((m) => ({ default: m.Pages })));
+const Pages = screen(() => import("./Code").then((m) => m.Pages));
 
 export const code: Area = {
   path: "code",
