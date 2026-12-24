@@ -1,10 +1,34 @@
 // What people reported, who is blocked, and where only some may take part for now (ADM-13).
+import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { Report } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Act, By, CheckField, FormButton, Loaded, Notice, Page, Preview, Reference, Section, SelectField, Tag, TextField, Time, Who } from "../../ui";
+import { Act, By, CheckField, FormButton, Loaded, Notice, Page, Picker, Preview, Reference, Section, SelectField, Tag, TextField, Time, Who, useSubjects } from "../../ui";
 import { BlockFields, blocking, whys } from "./parts";
+
+const EMAIL = "email:";
+/** A member, by name, or an address, which is all that is known of someone who wrote to a form. */
+function Whom() {
+  const [kind, setKind] = useState("member");
+  const members = useSubjects({ teams: false }).map((o) => ({ ...o, value: o.value.slice("member:".length) }));
+  return (
+    <>
+      <SelectField
+        name="kind"
+        label={t("Whom")}
+        defaultValue="member"
+        onChange={setKind}
+        options={[
+          { value: "member", name: t("A member") },
+          { value: "email", name: t("Someone who wrote to a form") },
+        ]}
+      />
+      {kind === "member" ? <Picker name="whom" label={t("Name")} options={members} required /> : <TextField name="whom" type="email" label={t("Email address")} required />}
+    </>
+  );
+}
+const whom = (f: FormData) => (f.get("kind") === "email" ? EMAIL : "") + String(f.get("whom")).trim();
 
 const hours = [
   { value: "3", name: t("For 3 hours") },
@@ -97,8 +121,8 @@ function TakingPart(p: { place: string | null }) {
             <Section
               title={t("Blocked")}
               actions={
-                <FormButton op="moderation.block" input={(f) => blocking(f, place, String(f.get("whom")).trim())}>
-                  <TextField name="whom" label={t("Who")} hint={t("The identifier of a member, or email: and an address that wrote to a form.")} mono required autoFocus />
+                <FormButton op="moderation.block" input={(f) => blocking(f, place, whom(f))}>
+                  <Whom />
                   <BlockFields />
                 </FormButton>
               }

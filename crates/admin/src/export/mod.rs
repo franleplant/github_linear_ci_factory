@@ -12,7 +12,7 @@ mod make;
 mod model;
 mod ops;
 
-pub use contents::{Contents, Held, How, Kind, own};
+pub use contents::{Contents, Held, How, Kind, OF_OWNERS, own};
 pub use make::work;
 pub use model::*;
 pub use ops::*;

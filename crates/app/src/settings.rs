@@ -235,6 +235,22 @@ pub fn settings() -> Settings {
         ),
         s(
             Of::Organization,
+            "customer-senders",
+            "Who writes to customers",
+            "Which workflows may send messages to customers without a person looking at each.",
+            "customer email crm feedback workflow",
+            &["customers.let_send"],
+            |v, _| {
+                if v.level(&tickets::customers::place())? < Level::Read {
+                    return Ok(None);
+                }
+                let n = v.list::<tickets::customers::MaySend>(&(), None, usize::MAX)?.items.len();
+                some(n, count(n, "workflow", "workflows", "People only"))
+            },
+            |_| "/plans/customers".into(),
+        ),
+        s(
+            Of::Organization,
             "connections",
             "Connected services",
             "Outside services whose tools agents and workflows can use.",
@@ -483,6 +499,20 @@ pub fn settings() -> Settings {
             &["code.set_rule", "code.remove_rule"],
             rules,
             |at| repo(at, "rules"),
+        ),
+        s(
+            Of::Repository,
+            "questions",
+            "Questions from everyone",
+            "Whether anyone who is signed in can ask questions here, while the code is public.",
+            "discussion forum community support ask",
+            &["questions.set_place"],
+            |v, at| {
+                let place = v.get::<chat::questions::QuestionPlace>(&at.scope.0)?;
+                let open = place.as_ref().is_some_and(|p| p.open);
+                Ok(Some(Now::own(place.is_some(), if open { "Taken" } else { "Not taken" })))
+            },
+            |at| repo(at, "questions"),
         ),
         s(
             Of::Repository,
