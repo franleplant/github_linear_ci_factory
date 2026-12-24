@@ -21,7 +21,7 @@ use files::store::Kept;
 use kernel::op::RefusalCode;
 use kernel::tx::Page;
 use kernel::*;
-use rules::workbenches::{Ends, Moves, Stays, Times, ends, may_open};
+use rules::workbenches::{Ends, Moves, Stays, Times, ends};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -69,6 +69,10 @@ pub struct Workbench {
     /// The agent who opened it closed it, and works on its own machine again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub left: bool,
+    /// Whoever opened it can read the code and not change it. So nothing can be pushed from it, and what is
+    /// made there counts as coming from outside.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reads_only: bool,
 }
 
 /// Where the bytes are of what a workbench has that is not pushed. Nobody can read the place it is in,
@@ -180,6 +184,10 @@ fn make(tx: &mut Tx, repo: &str, commit: &str) -> Result<(), Fault> {
     tx.as_system("a repository's workbenches are described once", |tx| crate::ops::Save::run(tx, input)).map(|_| ())
 }
 
+/// Whether someone with this level may open one in a repository, or work in one there.
+pub(crate) fn may_open(v: &View, place: &Scope, level: Level) -> Result<bool, Fault> {
+    Ok(rules::workbenches::may_open(level, v.policy(place)?.readers_open_workbenches()))
+}
 fn person(v: &View) -> Result<(), Fault> {
     let me = v.actor();
     let person = v.get::<Member>(&me.member)?.is_some_and(|m| m.kind == MemberKind::Person);
@@ -226,10 +234,11 @@ impl Command for Open {
         if !agent {
             person(tx)?;
         }
-        if !may_open(tx.level(&place)?, false) {
+        let level = tx.level(&place)?;
+        if !may_open(tx, &place, level)? {
             return Err(Fault::refuse(
                 RefusalCode::Forbidden,
-                "A workbench takes write access to the repository. Ask someone who manages it.",
+                "A workbench takes write access to the repository, or a policy that lets people who can read it open one. Ask someone who manages it.",
             ));
         }
         let code = tx.service::<Repositories>()?.0.clone();
@@ -239,9 +248,9 @@ impl Command for Open {
         };
         if settings(tx, &place)?.is_none() {
             // Whoever makes it limits what everyone's workbenches here can do (CODE-18).
-            if agent {
+            if agent || level < Level::Write {
                 return Err(Fault::conflict(
-                    "Nothing says yet what workbenches of this repository are like. A person who can change it has to open one first. Until then, use the machine that you have.",
+                    "Nothing says yet what workbenches of this repository are like. A person who can change it has to open one first. If you are an agent, use the machine that you have until then.",
                 ));
             }
             make(tx, &i.repo, &commit)?;
@@ -267,7 +276,7 @@ impl Command for Open {
                 lodging::leave(tx, other, "Another workbench was opened.")?;
             }
         }
-        begin(tx, d, Contents { repo: i.repo, commit })
+        begin(tx, d, Contents { repo: i.repo, commit }, level < Level::Write)
     }
 }
 fn fresh(tx: &mut Tx, place: &Scope, branch: &str, by: Author) -> Door {
@@ -303,7 +312,7 @@ fn fresh(tx: &mut Tx, place: &Scope, branch: &str, by: Author) -> Door {
     }
 }
 /// Starts one that is closed, as its repository describes it by now.
-fn begin(tx: &mut Tx, mut d: Door, contents: Contents) -> Result<Door, Fault> {
+fn begin(tx: &mut Tx, mut d: Door, contents: Contents, reads_only: bool) -> Result<Door, Fault> {
     let place = d.place.clone();
     let found = tx.as_system("whoever may open one gets what it is like", |tx| settings(tx, &place))?;
     let Some((w, def, at)) = found else {
@@ -334,9 +343,10 @@ fn begin(tx: &mut Tx, mut d: Door, contents: Contents) -> Result<Door, Fault> {
         stopping: None,
         saved_at: old.as_ref().and_then(|w| w.saved_at),
         kept_until: None,
-        untrusted: old.as_ref().is_some_and(|w| w.untrusted),
+        untrusted: reads_only || old.as_ref().is_some_and(|w| w.untrusted),
         secrets: Vec::new(),
         left: false,
+        reads_only,
     });
     (d.workflow, d.version, d.at, d.step) = (w.id.clone(), w.version, at, step.id.clone());
     (d.minutes, d.contents) = (asked.hours() * 60, Some(contents.clone()));

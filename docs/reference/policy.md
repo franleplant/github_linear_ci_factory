@@ -32,6 +32,7 @@ It answers:
 | `holds` | list of {says, from} | What holds here, in plain words, and where each comes from. |
 | `before` | list of {place, version, allows, set_by, set_at} | Earlier versions of this place's own policy, newest first. |
 | `yours` | yes or no | Whether you can change it. |
+| `readers_open_workbenches` | yes or no | Whether people who can only read may open workbenches here, by both together. |
 
 ```sh
 plumbline policy get --place repo:$WEB
@@ -59,7 +60,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `place` | text | Optional. Such as `repo:site` or `team:core`. The whole organization, if left out. |
-| `allows` | {public, agents, reach, unattended, evidence} | All of it. What is left out is not limited by this place. |
+| `allows` | {public, agents, reach, unattended, evidence, readers_open_workbenches} | All of it. What is left out is not limited by this place. |
 | `reason` | text | Why, for whoever it stops. |
 
 It answers:
@@ -68,7 +69,7 @@ It answers:
 |---|---|---|
 | `place` | text |  |
 | `version` | number | Goes up by one with each change. |
-| `allows` | {public, agents, reach, unattended, evidence} |  |
+| `allows` | {public, agents, reach, unattended, evidence, readers_open_workbenches} |  |
 | `set_by` | {member, client, run} |  |
 | `set_at` | number | Milliseconds since 1970. |
 

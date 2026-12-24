@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import type { Locator, Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Machine } from "./stand-in";
-import { Agent, goTo, inPerson, open, signIn } from "./product";
+import { Agent, goTo, inPerson, open, signIn, asSam, joinAs } from "./product";
 import { Repository } from "./repository";
 
 /** A workflow is a drawing first, and text for whoever prefers that. */
@@ -492,6 +492,31 @@ test("somebody works on a branch in a workbench, and goes on with it later", { t
   await expect(page.getByText("rolls 1").first()).toBeVisible();
   await say(page, "Opened again, it goes on where Sam stopped.");
   await look(page);
+});
+
+test("someone who can only read opens a workbench where policy says so", async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const repo = await Repository.create(owner, "windmill");
+  const place = `repo:${repo.id}`;
+  const machine = await Machine.attach(request, owner, "windmill", place);
+  repo.push("Say what the windmill needs", { "requirements.txt": "flask\n" });
+  // Whoever can change the code opens the first, which says what they are like.
+  await asSam(request, "workbenches_open", { repo: repo.id });
+  const first = await machine.take();
+  await machine.finish(first, true);
+  await joinAs(page, request, "Tilda");
+  await open(page, "code/windmill");
+  await expect(page.getByText("requirements.txt").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open workbench" })).toHaveCount(0);
+
+  await asSam(request, "policy_set", { place, allows: { readers_open_workbenches: true }, reason: "To try things" });
+  await page.reload();
+  await page.getByRole("button", { name: "Open workbench" }).click();
+  await expect(page.getByRole("heading", { name: "Workbench on main" })).toBeVisible();
+  const work = await machine.take(first);
+  await machine.terminal(work, "# ", () => "# ");
+  await expect(page.getByText("nothing can be pushed from here")).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/workbench-reader.png", fullPage: true });
 });
 
 const greeter = `name = "Answer new tickets"

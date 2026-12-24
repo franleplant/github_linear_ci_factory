@@ -125,7 +125,7 @@ export function OneWorkbench() {
             facts={
               <>
                 <PlaceName scope={d.place} />
-                {w?.untrusted && <Untrusted />}
+                {w?.untrusted && !w.reads_only && <Untrusted />}
               </>
             }
             actions={
@@ -165,7 +165,9 @@ export function OneWorkbench() {
                 </Suspense>
                 {w && (
                   <p className="small">
-                    {w.untrusted
+                    {w.reads_only
+                      ? t("You can read this repository and not change it, so nothing can be pushed from here. You can take what you made out below.")
+                      : w.untrusted
                       ? t("Something from outside that nobody accepted is on this branch, and programs in a workbench can do what you do. So nothing can be pushed from here. You can take it out below, look at it, and push it yourself.")
                       : t("Push to {branch} with git push. No other branch can be pushed from here.", { branch })}
                   </p>

@@ -695,3 +695,52 @@ fn a_workbench_of_an_agent_shares_what_happens_to_its_run() {
     assert_eq!(o.door(&d)["state"], "closed");
     assert_eq!(o.machine("machines.renew", json!({ "attempt": work["attempt"] })).unwrap()["go_on"], false);
 }
+
+/// CI-20, ADM-2. Someone who can only read needs a policy that says so, and then nothing gets out of their
+/// workbench but what they take out themselves.
+#[test]
+fn readers_open_a_workbench_where_policy_says_so() {
+    let o = Org::new();
+    let rob = o.member("Rob", "person", "read");
+    let open = json!({ "repo": o.repo, "branch": "next" });
+    let says = |place: &str, may: Value| {
+        let allows = json!({ "readers_open_workbenches": may });
+        o.ok("policy.set", json!({ "place": place, "allows": allows, "reason": "To try things" }));
+        let seen = o.ask(&rob, "policy.get", json!({ "place": o.place() })).unwrap();
+        seen["readers_open_workbenches"] == true
+    };
+    o.refused(&rob, "workbenches.open", open.clone(), "or a policy that lets people who can read it");
+    assert!(says(&o.place(), json!(true)));
+    // Whoever makes the workflow that describes them has to be able to change the code.
+    o.refused(&rob, "workbenches.open", open.clone(), "has to open one first");
+    let (d, work) = o.opened("main");
+    o.ok("previews.close", json!({ "preview": d }));
+    o.finish(&work);
+    assert!(!says("org", json!(false)));
+    o.refused(&rob, "workbenches.open", open.clone(), "takes write access");
+    assert!(says("org", json!(true)) && says(&o.place(), Value::Null));
+    assert!(!says(&o.place(), json!(false)));
+    o.refused(&rob, "workbenches.open", open.clone(), "takes write access");
+    assert!(says(&o.place(), Value::Null));
+
+    let d = o.ask(&rob, "workbenches.open", open.clone()).unwrap();
+    let work = o.take();
+    o.machine("machines.ready", json!({ "attempt": work["attempt"] })).unwrap();
+    assert_eq!((&d["workbench"]["reads_only"], &d["workbench"]["untrusted"]), (&json!(true), &json!(true)));
+    let me = o.key(&work);
+    assert_eq!(me.member, rob.member);
+    let tip = d["contents"]["commit"].as_str().unwrap().parse::<Oid>().unwrap();
+    let push = || {
+        let p = Pushing { repo: &o.repo, branch: "next", from: Some(tip), parents: &[tip], files: &[("a", "b")] };
+        format!("{:?}", world::push(&o.engine, &o.files, "r", &me, &p, o.now.get()).unwrap_err())
+    };
+    assert!(push().contains("from outside that nobody accepted"), "{}", push());
+    o.send(&work, "mine").unwrap();
+    o.ask(&rob, "previews.close", json!({ "preview": d["id"] })).unwrap();
+    o.finish(&work);
+
+    // What a reader made does not become trusted when they may change the code later.
+    o.ok("access.give", json!({ "place": o.place(), "to": { "member": rob.member }, "level": "write" }));
+    let d = o.ask(&rob, "workbenches.open", open).unwrap();
+    assert_eq!((&d["workbench"]["reads_only"], &d["workbench"]["untrusted"]), (&Value::Null, &json!(true)));
+}
