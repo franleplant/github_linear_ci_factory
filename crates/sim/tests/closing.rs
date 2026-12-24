@@ -2,7 +2,7 @@
 //! database fail, it is closed, open or gone for everyone alike.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods, clippy::disallowed_types)]
 
-use access::account::model::{Belongs, Listed};
+use access::account::model::{Account, Belongs, Listed};
 use files::store::Files;
 use kernel::op::{ACCOUNTS, RefusalCode};
 use kernel::store::Store;
@@ -189,4 +189,24 @@ fn a_deleted_organization_stops_can_be_restored_and_is_erased() {
         }
     }
     assert!(restored > 5 && erased > 5, "{restored} restored and {erased} erased");
+}
+
+/// ACC-13: the last owner hands the organization over or deletes it before they can go.
+#[test]
+fn the_last_owner_can_go_once_the_organization_is_deleted() {
+    let mut s = Site::new(1, 0);
+    let owner = Actor { in_person: true, ..Actor::member(&found(&s.engine, "red").owner, "web") };
+    accounts::account(&s.engine, "red", "Owner", 10);
+    let person = Actor { in_person: true, ..Actor::member("account-of-owner", "web") };
+    let there = |s: &Site| s.look(ACCOUNTS, |v| v.get::<Account>(&"account-of-owner".to_owned())).is_some();
+
+    s.run(ACCOUNTS, &person, "account.delete", json!({})).unwrap();
+    s.wait(2000);
+    let me = s.run(ACCOUNTS, &person, "account.me", json!({})).unwrap();
+    assert_eq!(me["deletion"]["needs_owner"], json!(["red"]), "{me}");
+    s.run("red", &owner, "access.delete_organization", json!({ "name": "Org" })).unwrap();
+    assert!(there(&s));
+    s.run(ACCOUNTS, &person, "account.delete", json!({})).unwrap();
+    s.wait(2000);
+    assert!(!there(&s));
 }
