@@ -85,9 +85,9 @@ fn of_account(e: &Engine, s: &Session) -> Result<Actor, Fault> {
 
 /// Keeps when a person was last here, for whoever reviews access (ACC-16). To the hour, so that
 /// reading does not write each time.
-fn was_here(e: &Engine, org: &str, member: &str) {
+fn was_here(e: &Shared, org: &str, member: &str) {
     const OFTEN: u64 = 60 * 60 * 1000;
-    let (id, at) = (member.to_owned(), now());
+    let (id, at) = (member.to_owned(), e.now());
     let last = e.look(org, Actor::nobody("system"), at, |v| v.as_system("only to renew it", |v| v.get::<Here>(&id)));
     if last.is_ok_and(|(h, _)| h.is_none_or(|h| h.at + OFTEN <= at)) {
         // Knowing it is not worth refusing the request for.
