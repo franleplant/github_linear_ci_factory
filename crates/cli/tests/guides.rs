@@ -104,7 +104,15 @@ impl Shell {
             input = self.files.get(&words[at + 1]).unwrap_or_else(|| panic!("the guide does not show {line}"));
             words.truncate(at);
         }
-        let said = run(&words, input, &env);
+        let into = words.iter().position(|w| w == ">").map(|at| {
+            let to = words[at + 1].clone();
+            words.truncate(at);
+            to
+        });
+        let mut said = run(&words, input, &env);
+        if let Some(to) = into.filter(|_| said.code == 0) {
+            std::fs::write(self.folder.join(&self.inside).join(to), std::mem::take(&mut said.out)).unwrap();
+        }
         let mut plain = words.iter().filter(|w| !w.starts_with("--"));
         let op = plain.next().zip(plain.next()).map(|(a, b)| format!("{a}.{}", b.replace('-', "_")));
         (said, op.unwrap_or_default())
@@ -265,7 +273,7 @@ fn every_example_in_the_guides_works() {
             let xml = || first.strip_prefix("<!-- ")?.strip_suffix(" -->");
             first.strip_prefix("# ").or_else(xml).map(str::to_owned)
         };
-        let shows = blocks(text, "toml").chain(blocks(text, "xml"));
+        let shows = ["toml", "xml", "yaml"].into_iter().flat_map(|kind| blocks(text, kind));
         let files = shows.filter_map(|b| Some((name(b)?, b.to_owned()))).chain(beside(text)).collect();
         let names = [("TOKEN".to_owned(), OWNER.to_owned()), ("SERVER".to_owned(), server.url.clone())].into();
         let mut shell = Shell { env, names, files, made: 0, folder: folder.clone(), inside: PathBuf::new(), now };

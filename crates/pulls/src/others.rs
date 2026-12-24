@@ -61,6 +61,9 @@ type Enqueue = fn(&mut Tx, &Pull, &Actor) -> Result<(), Fault>;
 pub struct Others {
     /// The rules it gets ask for something on top for critical code only if this touches some.
     pub evidence: fn(&View, &Pull, &[Rule], About) -> Result<Evidence, Fault>,
+    /// Told whenever something that a pull request's evidence depends on may have changed, so that how
+    /// it stands can be worked out once and shown in lists.
+    pub noted: fn(&mut Tx, &Pull) -> Result<(), Fault>,
     /// What it waits on through the tickets it closes (TKT-7).
     pub waits: fn(&View, &Pull) -> Result<Vec<Wait>, Fault>,
     /// Whether something about the work behind it was flagged, so that this version has to wait for a
@@ -77,6 +80,7 @@ impl Default for Others {
     fn default() -> Self {
         Others {
             evidence: none_yet,
+            noted: |_, _| Ok(()),
             waits: |_, _| Ok(vec![]),
             flagged: |_, _| Ok(vec![]),
             started_by: |_, _| Ok(None),

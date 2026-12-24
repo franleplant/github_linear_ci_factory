@@ -70,9 +70,10 @@ compare.
 | `rule.propose` | `rule`, `text` (nothing to remove the rule), `reason` (whether one was given). All `rule` and `flag` requests need `actor`, and take `person` and `level` as above |
 | `rule.amend` | `proposal` (its place in the list, from 0), `text` |
 | `rule.agree` | `proposal`, `text`: what the person was shown |
+| `flag.version` | none. A new version of some work exists. Versions are numbered from 1 in the order they are made |
 | `flag.raise` | `runs`: every run involved |
-| `flag.close` | `flag` (its place in the list, from 0), `harmless` (or a problem), `sponsor` (whether they sponsor an agent involved), `reason`. Also to change the outcome later |
-| `flag.accept` | `flag`, `version`, `sponsor`: after a problem, a person accepts this version as repaired |
+| `flag.close` | `flag` (its place in the list, from 0), `problem`: the latest version that is one, or nothing if all is harmless, `sponsor` (whether they sponsor an agent involved), `reason`. Also to change the outcome later |
+| `flag.accept` | `flag`, `version`, `sponsor`: after a problem, a person accepts this version as repaired. Refused as `no_version` if it does not exist or was ever covered by a problem under this flag |
 | `flag.hold` | `on`: whether policy holds the results of flagged runs |
 | `flag.other` | `on`: whether policy wants someone other than a sponsor to decide about flags |
 | `flag.release` | `version`, `runs`: every run that had a part in it, helpers too. Refused as `held` unless each flag on them is harmless, or was a problem and this version was accepted |

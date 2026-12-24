@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 serde_json.workspace = true
 chat.workspace = true
+convert.workspace = true
 kernel.workspace = true
 rulebook.workspace = true
 tickets.workspace = true

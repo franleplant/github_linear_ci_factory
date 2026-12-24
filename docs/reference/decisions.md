@@ -153,7 +153,7 @@ It answers:
 | `removed` | yes or no | Optional. |
 
 ```sh
-plumbline decisions end-standing $STANDING "I want to look at these again"
+plumbline decisions end-standing $STANDING "I want to look at these again"   # refused, until a person confirms it
 ```
 
 ## Decision

@@ -154,6 +154,10 @@ pub struct Conversation {
     /// The first number that has not been removed yet. What is past its time is not shown before
     /// that either: see `spot::first_kept`.
     pub first: u64,
+    /// Those up to this one came from another service together with the conversation. They are old
+    /// news, and unread to nobody.
+    #[serde(default)]
+    pub imported: u64,
     /// Messages that have not been deleted.
     pub count: u64,
     pub last_at: u64,

@@ -1299,6 +1299,15 @@ export type Contributor = {
   /** Who asked them to. */
   asked_by?: string | null;
 };
+/** One workflow made of a pipeline, or a part of one. */
+export type ConvertedPipeline = {
+  /** What to call its file, such as `test.toml`. */
+  file: string;
+  name: string;
+  /** The workflow as text. */
+  text: string;
+  notes: (PipelineNote)[];
+};
 export type Copied = {
   ticket: Ticket;
   blocked_by: (string)[];
@@ -2009,6 +2018,26 @@ export type EvidencePolicy = {
   set_by: Author;
   set_at: number;
 };
+/** How the claims of a pull request stand, and how many of its checks became weaker. */
+export type EvidencePosition = {
+  /** In a few words, such as "4 of 5 claims supported, 1 failing". */
+  summary: string;
+  /** Claims that you can see. The numbers below are about these. */
+  claims: number;
+  /** More claims, of tickets that you cannot see. They count all the same. */
+  claims_not_shown: number;
+  failing: number;
+  supported: number;
+  /** Supported, but no independent reviewer accepted that the evidence fits the claim. */
+  not_reviewed: number;
+  /** Only said, with nothing that counts to show it. */
+  asserted: number;
+  disputed: number;
+  /** Checks that the change weakens, as long as nobody accepted that. */
+  weakened: number;
+  /** There are claims, you can see all of them, each is supported, and no check became weaker. */
+  good: boolean;
+};
 /** Something recorded: a video, a picture, or text (EV-14, EV-15). */
 export type EvidenceRecording = {
   /** The same for a before and an after that belong together. */
@@ -2558,6 +2587,12 @@ export type Import = {
   team: string;
   /** SHA-256 of the file it reads. */
   file?: string | null;
+  /** Where the service is, for one that is read over the network. */
+  address?: string | null;
+  /** The account that the key for it belongs to. */
+  user?: string | null;
+  /** Only these teams or projects there. Everything the key can read, if there are none. */
+  within: (string)[];
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
@@ -2566,8 +2601,15 @@ export type Import = {
   at: number;
   changed_at: number;
   counts: {
+  channel?: ImportCount;
   comment?: ImportCount;
+  cycle?: ImportCount;
   link?: ImportCount;
+  project?: ImportCount;
+  pull?: ImportCount;
+  release?: ImportCount;
+  repository?: ImportCount;
+  review?: ImportCount;
   ticket?: ImportCount;
 };
   /** How many were in need of writing and how many of those are written. */
@@ -2582,6 +2624,14 @@ export type Import = {
   /** How many of the items it found were already brought in by another import, and by which. */
   elsewhere?: ImportedElsewhere | null;
   next: (unknown)[];
+  /** When writing began this time. */
+  began: number;
+  /** When reading began this time. */
+  read_at?: number;
+  /** Only what changed there after this moment is read. Everything if left out. */
+  since?: number | null;
+  /** Set while it is kept in step with the service. */
+  step?: ImportInStep | null;
 };
 export type ImportAccepted = {
   by: string;
@@ -2593,10 +2643,13 @@ export type ImportAccepted = {
   /** Still going through it. */
   going: boolean;
 };
+export type ImportAsks = "file" | "address" | "user" | "key" | "within";
 /** Something that was changed both here and there, each differently. It stays as it is here until a person decides. */
 export type ImportConflict = {
   import: string;
   key: string;
+  /** What people know it by there. */
+  label: string;
   field: string;
   subject: string;
   ours: unknown;
@@ -2613,6 +2666,25 @@ export type ImportCount = {
   /** Not imported this time. */
   left_out: number;
 };
+/** How an import is kept in step, in both directions. */
+export type ImportInStep = {
+  /** Who turned it on, and when. */
+  by: Author;
+  at: number;
+  /** What changed there before this moment is here. */
+  seen: number;
+  /** When the last look began. */
+  looking: number;
+  /** When both sides were last brought together. */
+  looked_at?: number | null;
+  /** Why it does not work at the moment. */
+  problem?: string | null;
+  /** Which of the times it was asked to look counts. */
+  turn: number;
+  next_at?: number | null;
+  /** How often it failed since it last worked. */
+  failures: number;
+};
 export type ImportSource = {
   from: Service;
   name: string;
@@ -2622,6 +2694,10 @@ export type ImportSource = {
   how: string;
   /** Which files it reads, by the end of their name. Empty if it reads none. */
   files: (string)[];
+  /** What to give when starting. */
+  asks: (ImportAsks)[];
+  /** What to write in `within`, to import only a part. */
+  within: string;
 };
 export type ImportState = "writing" | "done" | "failed" | "reading" | "ready" | "stopped";
 /** Another import that brought some of the same. */
@@ -2639,7 +2715,7 @@ export type ImportedPerson = {
   /** The member without access who stands for them here, so that what they wrote has an author. */
   stand_in?: string | null;
 };
-export type ImportedWhat = "ticket" | "comment" | "link";
+export type ImportedWhat = "repository" | "project" | "cycle" | "channel" | "ticket" | "pull" | "release" | "comment" | "review" | "link";
 /** Something new for a notification of the browser. */
 export type InboxArrival = {
   /** The object, such as `pull:12`. */
@@ -3882,6 +3958,22 @@ export type Piece = {
   path: string;
   line_then: number;
 };
+/** A file with a pipeline of another service, and what it becomes. */
+export type PipelineFile = {
+  path: string;
+  workflows: (ConvertedPipeline)[];
+  /** Why nothing could be made of it. */
+  problem?: string | null;
+};
+/** A part that needs a person. */
+export type PipelineNote = {
+  /** In the pipeline, from 1. */
+  line: number;
+  /** What it is about, as it is written there. */
+  part: string;
+  why: string;
+  instead: string;
+};
 /** A place and its visibility. */
 export type Place = {
   scope: Scope;
@@ -5109,7 +5201,7 @@ export type SeenWhat = {
 } | "blocked" | {
   not_made: string;
 } | "not_run";
-export type Service = "beads";
+export type Service = "github" | "gitlab" | "linear" | "jira" | "slack" | "beads";
 /** It no longer holds anything up, and no longer counts. */
 export type SetAside = {
   by: Author;
@@ -5279,6 +5371,8 @@ export type StandingOut = {
   set_by_member: Writer;
   /** What the places are called, in the same order. */
   place_names: (string)[];
+  /** Why it was set, in their words. */
+  reason?: string | null;
   /** Its time is over, so it settles nothing any more. */
   over: boolean;
   /** How many questions it settled, and when the last one. */
@@ -11013,6 +11107,8 @@ export interface Ops {
   change: JudgedChange;
   /** One sentence about all of it, worked out from the evidence. */
   summary: string;
+  /** The same in numbers, and in fewer words. */
+  position: EvidencePosition;
   warnings: (CheckWarning)[];
   claims: (JudgedClaim)[];
   /** Claims of tickets that you cannot see. They count all the same. */
@@ -11327,6 +11423,12 @@ export interface Ops {
   team: string;
   /** SHA-256 of the file it reads. */
   file?: string | null;
+  /** Where the service is, for one that is read over the network. */
+  address?: string | null;
+  /** The account that the key for it belongs to. */
+  user?: string | null;
+  /** Only these teams or projects there. Everything the key can read, if there are none. */
+  within: (string)[];
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
@@ -11335,8 +11437,15 @@ export interface Ops {
   at: number;
   changed_at: number;
   counts: {
+  channel?: ImportCount;
   comment?: ImportCount;
+  cycle?: ImportCount;
   link?: ImportCount;
+  project?: ImportCount;
+  pull?: ImportCount;
+  release?: ImportCount;
+  repository?: ImportCount;
+  review?: ImportCount;
   ticket?: ImportCount;
 };
   /** How many were in need of writing and how many of those are written. */
@@ -11351,6 +11460,14 @@ export interface Ops {
   /** How many of the items it found were already brought in by another import, and by which. */
   elsewhere?: ImportedElsewhere | null;
   next: (unknown)[];
+  /** When writing began this time. */
+  began: number;
+  /** When reading began this time. */
+  read_at?: number;
+  /** Only what changed there after this moment is read. Everything if left out. */
+  since?: number | null;
+  /** Set while it is kept in step with the service. */
+  step?: ImportInStep | null;
 } };
   /** Writes what an import found, or goes on with one that was stopped. Work goes on meanwhile, and nobody is notified of what arrives. */
   "imports.begin": { input: {
@@ -11365,6 +11482,12 @@ export interface Ops {
   team: string;
   /** SHA-256 of the file it reads. */
   file?: string | null;
+  /** Where the service is, for one that is read over the network. */
+  address?: string | null;
+  /** The account that the key for it belongs to. */
+  user?: string | null;
+  /** Only these teams or projects there. Everything the key can read, if there are none. */
+  within: (string)[];
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
@@ -11373,8 +11496,15 @@ export interface Ops {
   at: number;
   changed_at: number;
   counts: {
+  channel?: ImportCount;
   comment?: ImportCount;
+  cycle?: ImportCount;
   link?: ImportCount;
+  project?: ImportCount;
+  pull?: ImportCount;
+  release?: ImportCount;
+  repository?: ImportCount;
+  review?: ImportCount;
   ticket?: ImportCount;
 };
   /** How many were in need of writing and how many of those are written. */
@@ -11389,6 +11519,14 @@ export interface Ops {
   /** How many of the items it found were already brought in by another import, and by which. */
   elsewhere?: ImportedElsewhere | null;
   next: (unknown)[];
+  /** When writing began this time. */
+  began: number;
+  /** When reading began this time. */
+  read_at?: number;
+  /** Only what changed there after this moment is read. Everything if left out. */
+  since?: number | null;
+  /** Set while it is kept in step with the service. */
+  step?: ImportInStep | null;
 } };
   /** Fields that were changed both here and there since the last import. They stay as they are here until someone decides. */
   "imports.conflicts": { input: {
@@ -11410,6 +11548,12 @@ export interface Ops {
   team: string;
   /** SHA-256 of the file it reads. */
   file?: string | null;
+  /** Where the service is, for one that is read over the network. */
+  address?: string | null;
+  /** The account that the key for it belongs to. */
+  user?: string | null;
+  /** Only these teams or projects there. Everything the key can read, if there are none. */
+  within: (string)[];
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
@@ -11418,8 +11562,15 @@ export interface Ops {
   at: number;
   changed_at: number;
   counts: {
+  channel?: ImportCount;
   comment?: ImportCount;
+  cycle?: ImportCount;
   link?: ImportCount;
+  project?: ImportCount;
+  pull?: ImportCount;
+  release?: ImportCount;
+  repository?: ImportCount;
+  review?: ImportCount;
   ticket?: ImportCount;
 };
   /** How many were in need of writing and how many of those are written. */
@@ -11434,6 +11585,14 @@ export interface Ops {
   /** How many of the items it found were already brought in by another import, and by which. */
   elsewhere?: ImportedElsewhere | null;
   next: (unknown)[];
+  /** When writing began this time. */
+  began: number;
+  /** When reading began this time. */
+  read_at?: number;
+  /** Only what changed there after this moment is read. Everything if left out. */
+  since?: number | null;
+  /** Set while it is kept in step with the service. */
+  step?: ImportInStep | null;
 } };
   /** Everything an import found, to look at before it is written: tickets first, then comments, then links. */
   "imports.items": { input: {
@@ -11443,6 +11602,65 @@ export interface Ops {
 }; output: {
   items: (FoundItem)[];
   next?: string | null;
+} };
+  /** Keeps an import and the service it came from in step, in both directions, about once a minute: what changes there changes here, and what changes here is changed there with the key of the import. A field that changed on both sides waits for someone to decide. For GitHub, Linear and Jira. */
+  "imports.keep_in_step": { input: {
+  import: string;
+  /** False ends it. Everything stays as it is on both sides. */
+  on: boolean;
+}; output: {
+  id: string;
+  from: Service;
+  name: string;
+  /** Where its tickets go. */
+  team: string;
+  /** SHA-256 of the file it reads. */
+  file?: string | null;
+  /** Where the service is, for one that is read over the network. */
+  address?: string | null;
+  /** The account that the key for it belongs to. */
+  user?: string | null;
+  /** Only these teams or projects there. Everything the key can read, if there are none. */
+  within: (string)[];
+  state: ImportState;
+  /** How often it was read. Repeating it begins the next round. */
+  round: number;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  changed_at: number;
+  counts: {
+  channel?: ImportCount;
+  comment?: ImportCount;
+  cycle?: ImportCount;
+  link?: ImportCount;
+  project?: ImportCount;
+  pull?: ImportCount;
+  release?: ImportCount;
+  repository?: ImportCount;
+  review?: ImportCount;
+  ticket?: ImportCount;
+};
+  /** How many were in need of writing and how many of those are written. */
+  total: number;
+  written: number;
+  /** Lines in the report on what was not imported. */
+  missed: number;
+  /** Why it failed, and what to do. */
+  problem?: string | null;
+  /** Who accepted what it brought, so that agents can rely on it. */
+  accepted?: ImportAccepted | null;
+  /** How many of the items it found were already brought in by another import, and by which. */
+  elsewhere?: ImportedElsewhere | null;
+  next: (unknown)[];
+  /** When writing began this time. */
+  began: number;
+  /** When reading began this time. */
+  read_at?: number;
+  /** Only what changed there after this moment is read. Everything if left out. */
+  since?: number | null;
+  /** Set while it is kept in step with the service. */
+  step?: ImportInStep | null;
 } };
   /** What was imported or is being imported, newest first. */
   "imports.list": { input: {
@@ -11496,6 +11714,8 @@ export interface Ops {
   import: string;
   /** A new export, if it reads a file. The last one is read again if this is left out. */
   file?: string | null;
+  /** Another key, if the last one no longer works. */
+  key?: string | null;
 }; output: {
   id: string;
   from: Service;
@@ -11504,6 +11724,12 @@ export interface Ops {
   team: string;
   /** SHA-256 of the file it reads. */
   file?: string | null;
+  /** Where the service is, for one that is read over the network. */
+  address?: string | null;
+  /** The account that the key for it belongs to. */
+  user?: string | null;
+  /** Only these teams or projects there. Everything the key can read, if there are none. */
+  within: (string)[];
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
@@ -11512,8 +11738,15 @@ export interface Ops {
   at: number;
   changed_at: number;
   counts: {
+  channel?: ImportCount;
   comment?: ImportCount;
+  cycle?: ImportCount;
   link?: ImportCount;
+  project?: ImportCount;
+  pull?: ImportCount;
+  release?: ImportCount;
+  repository?: ImportCount;
+  review?: ImportCount;
   ticket?: ImportCount;
 };
   /** How many were in need of writing and how many of those are written. */
@@ -11528,6 +11761,14 @@ export interface Ops {
   /** How many of the items it found were already brought in by another import, and by which. */
   elsewhere?: ImportedElsewhere | null;
   next: (unknown)[];
+  /** When writing began this time. */
+  began: number;
+  /** When reading began this time. */
+  read_at?: number;
+  /** Only what changed there after this moment is read. Everything if left out. */
+  since?: number | null;
+  /** Set while it is kept in step with the service. */
+  step?: ImportInStep | null;
 } };
   /** Decides whether a field that changed on both sides stays as it is here or becomes what it is there. */
   "imports.settle_conflict": { input: {
@@ -11543,11 +11784,19 @@ export interface Ops {
   /** Reads everything there is in another service, for you to look at. Nothing is written until imports.begin. */
   "imports.start": { input: {
   from: Service;
-  /** The team that gets the tickets. */
-  team: string;
+  /** The team that gets the tickets. Not needed for what brings none, such as Slack. */
+  team?: string | null;
   /** A file you uploaded, such as the export of Beads. */
   file?: string | null;
-  /** What to call it. The name of the file, if left out. */
+  /** Where the service is, such as `https://shop.atlassian.net`. */
+  address?: string | null;
+  /** The account that the key belongs to, for Jira: an email address. */
+  user?: string | null;
+  /** What opens the service. It is sealed, and nobody can read it back. */
+  key?: string | null;
+  /** Only these teams or projects of the service, by their keys, such as `ENG`. */
+  within?: (string)[];
+  /** What to call it. The name of the file or the service, if left out. */
   name?: string | null;
 }; output: {
   id: string;
@@ -11557,6 +11806,12 @@ export interface Ops {
   team: string;
   /** SHA-256 of the file it reads. */
   file?: string | null;
+  /** Where the service is, for one that is read over the network. */
+  address?: string | null;
+  /** The account that the key for it belongs to. */
+  user?: string | null;
+  /** Only these teams or projects there. Everything the key can read, if there are none. */
+  within: (string)[];
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
@@ -11565,8 +11820,15 @@ export interface Ops {
   at: number;
   changed_at: number;
   counts: {
+  channel?: ImportCount;
   comment?: ImportCount;
+  cycle?: ImportCount;
   link?: ImportCount;
+  project?: ImportCount;
+  pull?: ImportCount;
+  release?: ImportCount;
+  repository?: ImportCount;
+  review?: ImportCount;
   ticket?: ImportCount;
 };
   /** How many were in need of writing and how many of those are written. */
@@ -11581,6 +11843,14 @@ export interface Ops {
   /** How many of the items it found were already brought in by another import, and by which. */
   elsewhere?: ImportedElsewhere | null;
   next: (unknown)[];
+  /** When writing began this time. */
+  began: number;
+  /** When reading began this time. */
+  read_at?: number;
+  /** Only what changed there after this moment is read. Everything if left out. */
+  since?: number | null;
+  /** Set while it is kept in step with the service. */
+  step?: ImportInStep | null;
 } };
   /** Stops an import where it is. What it wrote stays, and imports.begin goes on from there. */
   "imports.stop": { input: {
@@ -11593,6 +11863,12 @@ export interface Ops {
   team: string;
   /** SHA-256 of the file it reads. */
   file?: string | null;
+  /** Where the service is, for one that is read over the network. */
+  address?: string | null;
+  /** The account that the key for it belongs to. */
+  user?: string | null;
+  /** Only these teams or projects there. Everything the key can read, if there are none. */
+  within: (string)[];
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
@@ -11601,8 +11877,15 @@ export interface Ops {
   at: number;
   changed_at: number;
   counts: {
+  channel?: ImportCount;
   comment?: ImportCount;
+  cycle?: ImportCount;
   link?: ImportCount;
+  project?: ImportCount;
+  pull?: ImportCount;
+  release?: ImportCount;
+  repository?: ImportCount;
+  review?: ImportCount;
   ticket?: ImportCount;
 };
   /** How many were in need of writing and how many of those are written. */
@@ -11617,6 +11900,14 @@ export interface Ops {
   /** How many of the items it found were already brought in by another import, and by which. */
   elsewhere?: ImportedElsewhere | null;
   next: (unknown)[];
+  /** When writing began this time. */
+  began: number;
+  /** When reading began this time. */
+  read_at?: number;
+  /** Only what changed there after this moment is read. Everything if left out. */
+  since?: number | null;
+  /** Set while it is kept in step with the service. */
+  step?: ImportInStep | null;
 } };
   /** What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once. */
   "inbox.arrived": { input: {
@@ -17216,6 +17507,16 @@ export interface Ops {
   /** What it could do if it were turned on. */
   abilities: (string)[];
 } };
+  /** Writes what a repository runs on GitHub Actions and CircleCI as workflows, and lists each part that needs a person, with the reason and what to do. Nothing is saved: put the text you want in .forge/workflows with `code.edit`, or save it with `workflows.save`. */
+  "workflows.convert": { input: {
+  repo: string;
+  /** The version to read. The newest of the default branch if left out. */
+  commit?: string | null;
+}; output: {
+  /** The version they were read from. None while the repository is empty. */
+  commit?: string | null;
+  files: (PipelineFile)[];
+} };
   /** Turns down a change to a workflow that waits. The version in force stays, and the text of the change can still be read among the versions. */
   "workflows.decline": { input: {
   workflow: string;
@@ -18125,15 +18426,16 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "imports.conflicts": { title: "Import conflicts", about: "Fields that were changed both here and there since the last import. They stay as they are here until someone decides.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
   "imports.get": { title: "Import", about: "How far an import is: what it found, what it made and changed here, and what it left out.", query: true, destructive: false, needs: ["import"], fields: {"import":"text"} },
   "imports.items": { title: "What was found", about: "Everything an import found, to look at before it is written: tickets first, then comments, then links.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
+  "imports.keep_in_step": { title: "Keep in step", about: "Keeps an import and the service it came from in step, in both directions, about once a minute: what changes there changes here, and what changes here is changed there with the key of the import. A field that changed on both sides waits for someone to decide. For GitHub, Linear and Jira.", query: false, destructive: false, needs: ["import","on"], fields: {"import":"text","on":"flag"} },
   "imports.list": { title: "Imports", about: "What was imported or is being imported, newest first.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "imports.match_person": { title: "Match person", about: "Says which member someone in the other service is, or that they are none. If their things are already here, repeat the import to put the member's name on them.", query: false, destructive: false, needs: ["person"], fields: {"person":"text","member":"text"} },
   "imports.missed": { title: "Not imported", about: "What an import could not bring along, or not in full, each with the reason and what to do instead.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
   "imports.of": { title: "Imported from", about: "Where something was imported from, for anyone who can read it. Empty if it was made here.", query: true, destructive: false, needs: ["subject"], fields: {"subject":"text"} },
   "imports.people": { title: "People in an import", about: "Who wrote what an import found, and which members they are here.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
-  "imports.repeat": { title: "Repeat import", about: "Reads the other service again, to bring in what is new or changed. Nothing is added twice, and what was changed here stays.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","file":"text"} },
+  "imports.repeat": { title: "Repeat import", about: "Reads the other service again, to bring in what is new or changed. Nothing is added twice, and what was changed here stays.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","file":"text","key":"text"} },
   "imports.settle_conflict": { title: "Settle conflict", about: "Decides whether a field that changed on both sides stays as it is here or becomes what it is there.", query: false, destructive: false, needs: ["import","key","field","take"], fields: {"import":"text","key":"text","field":"text","take":"text"} },
   "imports.sources": { title: "Import sources", about: "Services that Plumbline can import from, what it brings from each, and how to start.", query: true, destructive: false, needs: [], fields: {} },
-  "imports.start": { title: "Read import", about: "Reads everything there is in another service, for you to look at. Nothing is written until imports.begin.", query: false, destructive: false, needs: ["from","team"], fields: {"from":"text","team":"text","file":"text","name":"text"} },
+  "imports.start": { title: "Read import", about: "Reads everything there is in another service, for you to look at. Nothing is written until imports.begin.", query: false, destructive: false, needs: ["from"], fields: {"from":"text","team":"text","file":"text","address":"text","user":"text","key":"text","within":"texts","name":"text"} },
   "imports.stop": { title: "Stop import", about: "Stops an import where it is. What it wrote stays, and imports.begin goes on from there.", query: false, destructive: false, needs: ["import"], fields: {"import":"text"} },
   "inbox.arrived": { title: "What just arrived", about: "What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.", query: true, destructive: false, needs: [], fields: {"after":"json"} },
   "inbox.bring_back": { title: "Bring back", about: "Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done.", query: false, destructive: false, needs: ["about"], fields: {"about":"texts"} },
@@ -18383,6 +18685,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "workflows.accept": { title: "Accept workflow", about: "Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does.", query: false, destructive: false, needs: ["workflow","version"], fields: {"workflow":"text","version":"json"} },
   "workflows.allow_publishing": { title: "Allow publishing", about: "Lets one workflow put what it reads in a restricted place where people can see it who cannot read that place, or stops letting it. For whoever manages the restricted place.", query: false, destructive: true, needs: ["from","workflow","to"], fields: {"from":"text","workflow":"text","to":"text","allowed":"flag"} },
   "workflows.check": { title: "Check a workflow", about: "Finds the mistakes in a workflow's text without saving it, and says in words what it could do.", query: true, destructive: false, needs: ["place","text"], fields: {"place":"text","text":"text"} },
+  "workflows.convert": { title: "Convert workflows", about: "Writes what a repository runs on GitHub Actions and CircleCI as workflows, and lists each part that needs a person, with the reason and what to do. Nothing is saved: put the text you want in .forge/workflows with `code.edit`, or save it with `workflows.save`.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","commit":"text"} },
   "workflows.decline": { title: "Decline change", about: "Turns down a change to a workflow that waits. The version in force stays, and the text of the change can still be read among the versions.", query: false, destructive: false, needs: ["workflow","version"], fields: {"workflow":"text","version":"json"} },
   "workflows.get": { title: "Workflow", about: "One workflow: its text, the same as data, what it may do, and what it may do in words.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text","version":"json"} },
   "workflows.history": { title: "What it considered", about: "The events a workflow looked at, newest first, with the run each started or the reason it did not.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text","missed":"flag","after":"text"} },
@@ -18553,6 +18856,7 @@ export const events: Record<string, string> = {
   "pull.created": "A pull request was opened, perhaps as a draft.",
   "pull.edited": "A pull request's title, description, links or target branch changed.",
   "pull.handed_over": "Someone asked an agent to settle something about a pull request.",
+  "pull.imported": "An import brought a pull request from another service, or a change to it.",
   "pull.merged": "A pull request was merged.",
   "pull.moved": "A pull request was marked ready or not ready, queued, taken out of the queue, closed, or reopened.",
   "pull.needs_work": "Something a pull request still needs waits on its author, or nothing does any more.",

@@ -5,7 +5,7 @@ import { Link, Route, Routes, useLocation, useNavigate, useParams, useSearchPara
 import { useAll, useRead } from "../../api/client";
 import type { Listed, Ops } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { CheckField, Form, Loaded, Menu, More, Notice, Page, Picker, Reference, Tabs, TextField } from "../../ui";
+import { By, CheckField, Form, Loaded, Menu, More, Notice, Page, Picker, Reference, Section, Tabs, TextField, Time } from "../../ui";
 import { OnePull } from "./Pull";
 import { Conflicts } from "./Conflicts";
 import { PullRows, home } from "./state";
@@ -117,6 +117,50 @@ function Brings(p: { repo: string; from: string; into: string }) {
   );
 }
 
+/** Whoever made one commit said there what it is, so that is what the title begins as. */
+function Proposal(p: { repo: string | undefined; from: string; into: string; children: (title: string) => ReactNode }) {
+  const read = useRead("code.compare", { repo: p.repo ?? "", from: p.into, to: p.from }, p.repo !== undefined && p.from !== p.into);
+  if (read.isLoading) return null;
+  const commits = read.data?.commits ?? [];
+  return p.children(commits.length === 1 ? (commits[0]?.title ?? "") : "");
+}
+
+/** Branches that nobody proposed yet, the newest first. One of them is nearly always the one that is meant. */
+function Unproposed(p: { repo: { id: string }; into: string; onPick: (branch: string) => void }) {
+  const branches = useAll("code.branches", { repo: p.repo.id });
+  const open = useAll("pulls.list", { repo: p.repo.id });
+  const finished = useRead("pulls.list", { repo: p.repo.id, finished: true });
+  if (!branches.data || !open.data || !finished.data) return null;
+  const waiting = branches.data.items
+    .filter((b) => !b.default && b.name !== p.into)
+    .filter((b) => !open.data.items.some((x) => x.pull.from.repo === p.repo.id && x.pull.from.branch === b.name) && !finished.data.items.some((x) => x.pull.head === b.commit))
+    .sort((a, b) => b.moved_at - a.moved_at)
+    .slice(0, 8);
+  if (waiting.length === 0)
+    return (
+      <Notice title={t("Which branch has the change?")}>
+        <p>{t("Choose it above. If it is not there, push it first.")}</p>
+      </Notice>
+    );
+  return (
+    <Section title={t("Branches without a pull request")}>
+      <ul className="branches-waiting">
+        {waiting.map((b) => (
+          <li key={b.name}>
+            <button type="button" onClick={() => p.onPick(b.name)}>
+              <bdi className="mono">{b.name}</bdi>
+              <By of={b.moved_by} />
+              <span className="muted">
+                <Time at={b.moved_at} style="age" />
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
 function New() {
   const go = useNavigate();
   const [query, setQuery] = useSearchParams();
@@ -180,13 +224,12 @@ function New() {
                   <p>{t("It does not exist, or you have no access to it. Ask whoever made it, or choose a branch of this repository above.")}</p>
                 </Notice>
               ) : !from ? (
-                <Notice title={t("Which branch has the change?")}>
-                  <p>{t("Choose it above. If it is not there, push it first.")}</p>
-                </Notice>
+                <Unproposed repo={repo} into={into} onPick={(branch) => set({ repo: repo.name, branch })} />
               ) : (
                 <>
                   {!copy && <Brings repo={repo.name} from={from} into={into} />}
-                  <Form
+                  <Proposal repo={copy ? undefined : repo.name} from={from} into={into}>
+                  {(title) => <Form
                     op="pulls.create"
                     submit={t("Open pull request")}
                     input={(form) => ({
@@ -201,11 +244,12 @@ function New() {
                     })}
                     onDone={(d) => void go(home(d.pull.id))}
                   >
-                    <TextField name="title" label={t("Title")} defaultValue={said.title ?? ""} required autoFocus maxLength={300} />
+                    <TextField name="title" label={t("Title")} defaultValue={said.title ?? title} required autoFocus maxLength={300} />
                     <TextField name="description" label={t("What was asked, and what this changes")} hint={t("In plain words, for whoever has to judge it. A ticket that says so is enough.")} defaultValue={said.why ?? ""} rows={6} />
                     <TextField name="closes" label={t("Tickets it finishes")} hint={t("Their identifiers, such as k3f9x. They are done when this merges.")} mono />
                     <CheckField name="draft" label={t("It is a draft")} hint={t("Nobody is asked to review it yet.")} />
-                  </Form>
+                  </Form>}
+                  </Proposal>
                 </>
               )}
             </div>
