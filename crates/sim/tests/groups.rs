@@ -106,7 +106,9 @@ fn whoever_links_a_group_manages_the_team_and_sees_who_gains_and_loses() {
     for (op, who) in [("access.add_to_team", &cy), ("access.remove_from_team", &ana)] {
         assert!(o.no(&o.owner, op, json!({ "team": "pay", "member": who })).contains("Change them there"));
     }
-    assert!(o.no(&ana, "access.remove_from_team", json!({ "team": "pay", "member": ana })).contains("Change them there"));
+    assert!(
+        o.no(&ana, "access.remove_from_team", json!({ "team": "pay", "member": ana })).contains("Change them there")
+    );
     o.ok(&o.owner, "access.remove_from_team", json!({ "team": "pay", "member": ada }));
     o.ok(&o.owner, "access.add_to_team", json!({ "team": "pay", "member": ada }));
 
