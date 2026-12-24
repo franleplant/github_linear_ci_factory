@@ -1818,6 +1818,8 @@ export type Door = {
 };
 export type DoorKind = "preview" | "terminal";
 export type DoorState = "open" | "closed" | "starting";
+/** Where the record says something else than a person did. */
+export type Doubt = "work_is_left" | "is_worked_on" | "is_stuck" | "is_late" | "is_finished";
 /** Something not sent yet, on every device of whoever wrote it. */
 export type Draft = {
   member: string;
@@ -2437,6 +2439,7 @@ export type FromOutside = {
   email?: string | null;
   said: (Exchange)[];
 };
+export type GoalStand = "empty" | "not_begun" | "moves" | "waits_for_person" | "stuck" | "finished";
 /** Access given to a member or a team. */
 export type Grant = {
   scope: Scope;
@@ -2726,6 +2729,8 @@ export type Initiative = {
   owner: string;
   target?: string | null;
   over: boolean;
+  /** Who marked it as over. */
+  over_by?: Author | null;
   created_at: number;
   origin: Origin;
 };
@@ -2830,6 +2835,8 @@ export type LandedWhy = "yours" | "followed" | "your_agent";
 export type Lane = {
   /** Absent for projects that serve no larger goal. */
   initiative?: Initiative | null;
+  /** Whether it moves, waits for a person or is stuck, and who works on it, over all its projects that you can see. */
+  now: Movement;
   /** The average of its projects, by how many tickets they have. */
   percent: number;
   projects: (ProjectBrief)[];
@@ -3559,6 +3566,24 @@ export type MovedTo = {
   /** Milliseconds since 1970. */
   at: number;
 };
+/** How a goal stands, worked out from its tickets that the reader can see. */
+export type Movement = {
+  stand: GoalStand;
+  /** Who holds its tickets now, people and agents. */
+  workers: (string)[];
+  /** How many of its tickets wait for an answer or a review. */
+  waiting: number;
+  /** What they wait for, such as `decision:…` or `pull:…`. The first few that the reader can see. */
+  waits_for: (string)[];
+  /** Tickets that anyone could start now. */
+  ready: number;
+  /** Tickets that wait on other work. */
+  blocked: number;
+  /** When a ticket was last begun, handed on or finished. Only for a goal that nobody works on. */
+  quiet_since?: number | null;
+  /** What was typed about it disagrees with this. */
+  doubt?: Doubt | null;
+};
 /** What a value in the input stands for. */
 export type Named = {
   /** As it is in the input, such as `k3f9`. */
@@ -3991,11 +4016,16 @@ export type Project = {
   created_at: number;
   changed_at: number;
   ended_at?: number | null;
+  /** Who set its state, and when. Absent if nobody has since it was created. */
+  state_by?: Author | null;
+  state_at?: number | null;
   origin: Origin;
 };
 /** One line about a project. */
 export type ProjectBrief = {
   project: Project;
+  /** Whether it moves, waits for a person or is stuck, and who works on it. */
+  now: Movement;
   percent: number;
   tickets: number;
   forecast?: Forecast | null;
@@ -4379,6 +4409,8 @@ export type QueueHalt = {
   at: number;
   /** When it ends by itself. A pause that a person set can go on until someone ends it. */
   until?: number | null;
+  /** An agent set it. Only a person can make it last longer. */
+  by_agent?: boolean;
 };
 /** Something that happened to an entry. */
 export type QueueNote = {
@@ -4449,6 +4481,8 @@ export type QueueSettings = {
   failures?: number | null;
   /** A test that takes longer than this has failed. */
   test_minutes?: number;
+  /** How many hours a pause or a freeze by an agent can last. 0 if agents cannot set one. */
+  agent_hours?: number;
 };
 export type QueueShort = {
   repo: string;
@@ -12000,6 +12034,8 @@ export interface Ops {
   owner: string;
   target?: string | null;
   over: boolean;
+  /** Who marked it as over. */
+  over_by?: Author | null;
   created_at: number;
   origin: Origin;
 } };
@@ -12019,21 +12055,25 @@ export interface Ops {
   owner: string;
   target?: string | null;
   over: boolean;
+  /** Who marked it as over. */
+  over_by?: Author | null;
   created_at: number;
   origin: Origin;
 } };
-  /** A larger goal, every project that serves it, and how far they have come. */
+  /** A larger goal, whether it moves, waits for a person or is stuck, who works on it, every project that serves it, and how far they have come. */
   "initiatives.get": { input: {
   initiative: string;
 }; output: {
   /** Absent for projects that serve no larger goal. */
   initiative?: Initiative | null;
+  /** Whether it moves, waits for a person or is stuck, and who works on it, over all its projects that you can see. */
+  now: Movement;
   /** The average of its projects, by how many tickets they have. */
   percent: number;
   projects: (ProjectBrief)[];
   version: number;
 } };
-  /** Every larger goal and its projects, with their dates, what each has to wait for, and when each is likely to be done. */
+  /** Every larger goal and its projects, whether each moves, waits for a person or is stuck, with their dates, what each has to wait for, and when each is likely to be done. */
   "initiatives.roadmap": { input: {
   /** Also goals that were reached or given up, and projects that are over. */
   over?: boolean;
@@ -12937,6 +12977,9 @@ export interface Ops {
   created_at: number;
   changed_at: number;
   ended_at?: number | null;
+  /** Who set its state, and when. Absent if nobody has since it was created. */
+  state_by?: Author | null;
+  state_at?: number | null;
   origin: Origin;
 } };
   /** Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project. */
@@ -12982,13 +13025,18 @@ export interface Ops {
   created_at: number;
   changed_at: number;
   ended_at?: number | null;
+  /** Who set its state, and when. Absent if nobody has since it was created. */
+  state_by?: Author | null;
+  state_at?: number | null;
   origin: Origin;
 } };
-  /** A project with its goal, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. */
+  /** A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. */
   "projects.get": { input: {
   project: string;
 }; output: {
   project: Project;
+  /** Whether it moves, waits for a person or is stuck, and who works on it. */
+  now: Movement;
   progress: HowFar;
   /** Absent where too little has been finished to say. */
   forecast?: Forecast | null;
@@ -14298,11 +14346,11 @@ export interface Ops {
   /** Tests that failed before and kept it out because they were not tried again, by name, the first 20. They have to pass, or `queue.let_cases_go` accepts that they are gone. */
   lost: (string)[];
 } };
-  /** Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends. */
+  /** Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends. Freezing again while it lasts changes its end, which only a person can do if an agent is involved. A freeze by an agent ends after a day at most, unless the settings say otherwise, and only a person can let an agent set another within a day of it. */
   "queue.freeze": { input: {
   repo: string;
   branch?: string | null;
-  /** Milliseconds since 1970, at most 90 days from now. */
+  /** Milliseconds since 1970, at most 90 days from now. For an agent, at most as far away as the settings allow, which is a day unless a person changed it. */
   until: number;
   /** Everyone who has something in line sees this. */
   reason: string;
@@ -14317,6 +14365,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -14347,6 +14397,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -14369,6 +14421,38 @@ export interface Ops {
   items: (QueueRow)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Lets an agent pause the queue or freeze its merges once more, though one did so within the last day. Only a person who manages the repository can do this. */
+  "queue.let_agents_pause": { input: {
+  /** The repository, by name or identifier. */
+  repo: string;
+  /** The default branch if left out. */
+  branch?: string | null;
+}; output: {
+  repo: string;
+  repo_name: string;
+  branch: string;
+  /** The branch changes only through the queue. */
+  required: boolean;
+  /** The checks that have to pass. */
+  checks: (string)[];
+  settings: QueueSettings;
+  paused?: QueueHalt | null;
+  frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
+  /** Everyone in line, the first to merge first. */
+  entries: (QueueRow)[];
+  /** What is being tested, in the same order. */
+  tests: (QueueTestShown)[];
+  /** The latest that merged or left. */
+  recent: (QueueRow)[];
+  /** How long a test usually takes, in milliseconds. */
+  usual?: number | null;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
 } };
   /** Accepts that tests which failed before for a pull request can no longer be tried, for example because they were removed on purpose. The pull request can then be queued without them. If one of them fails again later, it has to pass again. */
   "queue.let_cases_go": { input: {
@@ -14403,11 +14487,11 @@ export interface Ops {
   /** Checks that failed and then passed on the same contents, most often first. */
   unreliable: (QueueCheckCount)[];
 } };
-  /** Stops testing and merging until a time you set, or until someone resumes the queue. A pause by an agent needs an end. Everyone keeps their place, and tests that run already go on. */
+  /** Stops testing and merging until a time you set, or until someone resumes the queue. Everyone keeps their place, and tests that run already go on. A pause by an agent ends after a day at most, unless the settings say otherwise. Only a person can make it longer, by pausing again while it lasts, or let an agent set another within a day of it. */
   "queue.pause": { input: {
   repo: string;
   branch?: string | null;
-  /** When the queue goes on by itself, in milliseconds since 1970, at most 90 days from now. An agent has to give this. Left out by a person, the pause lasts until someone ends it. */
+  /** When the queue goes on by itself, in milliseconds since 1970, at most 90 days from now. An agent has to give this, at most as far away as the settings allow, which is a day unless a person changed it. Left out by a person, the pause lasts until someone ends it. */
   until?: number | null;
   /** Everyone who has something in line sees this. */
   reason: string;
@@ -14422,6 +14506,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -14506,6 +14592,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -14539,6 +14627,8 @@ export interface Ops {
   failures?: number | null;
   /** A test that takes longer than this has failed. At most a day. */
   test_minutes?: number | null;
+  /** How many hours a pause or a freeze by an agent can last, up to 2160, which is 90 days. 0 so that agents cannot set one. */
+  agent_hours?: number | null;
   /** Why, for whoever it affects. */
   reason: string;
 }; output: {
@@ -14552,6 +14642,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -14582,6 +14674,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -18458,8 +18552,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "inbox.settings": { title: "Notification settings", about: "What reaches you in the app, in the browser, by email and in the daily summary, for each kind of thing and whoever caused it.", query: true, destructive: false, needs: [], fields: {} },
   "initiatives.create": { title: "New initiative", about: "Creates a larger goal that several projects serve.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","goal":"text","teams":"texts","target":"text"} },
   "initiatives.edit": { title: "Edit initiative", about: "Changes what you give and leaves the rest.", query: false, destructive: false, needs: ["initiative"], fields: {"initiative":"text","name":"text","goal":"text","target":"text","over":"flag"} },
-  "initiatives.get": { title: "Initiative", about: "A larger goal, every project that serves it, and how far they have come.", query: true, destructive: false, needs: ["initiative"], fields: {"initiative":"text"} },
-  "initiatives.roadmap": { title: "Roadmap", about: "Every larger goal and its projects, with their dates, what each has to wait for, and when each is likely to be done.", query: true, destructive: false, needs: [], fields: {"over":"flag"} },
+  "initiatives.get": { title: "Initiative", about: "A larger goal, whether it moves, waits for a person or is stuck, who works on it, every project that serves it, and how far they have come.", query: true, destructive: false, needs: ["initiative"], fields: {"initiative":"text"} },
+  "initiatives.roadmap": { title: "Roadmap", about: "Every larger goal and its projects, whether each moves, waits for a person or is stuck, with their dates, what each has to wait for, and when each is likely to be done.", query: true, destructive: false, needs: [], fields: {"over":"flag"} },
   "insights.team": { title: "Insights", about: "How a team's work went: pace, time in each state, age of open work, work by people and by agents, reopened work, and how a plan changed. Every number comes with the tickets it counts.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","weeks":"json","project":"text","cycle":"text"} },
   "intake.add": { title: "Add to message", about: "Adds something to what you sent through a public form. Needs only the code from when you sent it.", query: false, destructive: false, needs: ["code","text"], fields: {"code":"text","text":"text"} },
   "intake.form": { title: "Public form", about: "What a team's public form says. Anyone can read it, without signing in.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
@@ -18514,7 +18608,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "programs.set_rules": { title: "Set allowed programs", about: "Decides which programs people in this organization may connect. Programs that are connected and no longer allowed are disconnected at once.", query: false, destructive: true, needs: ["local"], fields: {"hosts":"texts","local":"flag"} },
   "projects.create": { title: "New project", about: "Creates a project for one or more teams, with a goal and, if you like, dates, milestones, and projects that come first.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts"} },
   "projects.edit": { title: "Edit project", about: "Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project.", query: false, destructive: false, needs: ["project"], fields: {"project":"text","name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts","clear":"texts"} },
-  "projects.get": { title: "Project", about: "A project with its goal, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
+  "projects.get": { title: "Project", about: "A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.list": { title: "Projects", about: "Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others.", query: true, destructive: false, needs: [], fields: {"team":"text","over":"flag","after":"text"} },
   "projects.post_update": { title: "Post update", about: "Says how a project is going, for everyone who follows it.", query: false, destructive: false, needs: ["project","health","text"], fields: {"project":"text","health":"text","text":"text"} },
   "projects.tickets": { title: "Tickets of project", about: "Every ticket in a project that you can see, also closed ones.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
@@ -18578,18 +18672,19 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "queue.add": { title: "Add to merge queue", about: "Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","stack":"flag","bypass":"text"} },
   "queue.allow_try": { title: "Allow one more try", about: "Lets a pull request into the merge queue once more although it failed too often with the same contents, for example because the machines that run checks had failed. If that try fails too, it is refused again.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "queue.entry": { title: "Queue entry", about: "One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it.", query: true, destructive: false, needs: [], fields: {"entry":"text","pull":"json"} },
-  "queue.freeze": { title: "Freeze merging", about: "Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends.", query: false, destructive: false, needs: ["repo","until","reason"], fields: {"repo":"text","branch":"text","until":"json","reason":"text"} },
+  "queue.freeze": { title: "Freeze merging", about: "Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends. Freezing again while it lasts changes its end, which only a person can do if an agent is involved. A freeze by an agent ends after a day at most, unless the settings say otherwise, and only a person can let an agent set another within a day of it.", query: false, destructive: false, needs: ["repo","until","reason"], fields: {"repo":"text","branch":"text","until":"json","reason":"text"} },
   "queue.get": { title: "Merge queue", about: "The merge queue of a branch: who is in line and why, what is being tested on top of what, when each should merge, and what happened last.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "queue.history": { title: "Queue history", about: "What merged through a queue and what left it, newest first, with the reasons.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text","after":"text"} },
+  "queue.let_agents_pause": { title: "Let agents pause again", about: "Lets an agent pause the queue or freeze its merges once more, though one did so within the last day. Only a person who manages the repository can do this.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "queue.let_cases_go": { title: "Accept lost tests", about: "Accepts that tests which failed before for a pull request can no longer be tried, for example because they were removed on purpose. The pull request can then be queued without them. If one of them fails again later, it has to pass again.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "queue.list": { title: "Merge queues", about: "The branches that change only through a merge queue, with how many entries wait in each.", query: true, destructive: false, needs: [], fields: {"repo":"text"} },
   "queue.measures": { title: "Queue measures", about: "How a merge queue did over a time: how long merging took, how much failed and why, how often entries were tested again, and what it cost.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text","days":"json"} },
-  "queue.pause": { title: "Pause merge queue", about: "Stops testing and merging until a time you set, or until someone resumes the queue. A pause by an agent needs an end. Everyone keeps their place, and tests that run already go on.", query: false, destructive: false, needs: ["repo","reason"], fields: {"repo":"text","branch":"text","until":"json","reason":"text"} },
+  "queue.pause": { title: "Pause merge queue", about: "Stops testing and merging until a time you set, or until someone resumes the queue. Everyone keeps their place, and tests that run already go on. A pause by an agent ends after a day at most, unless the settings say otherwise. Only a person can make it longer, by pausing again while it lasts, or let an agent set another within a day of it.", query: false, destructive: false, needs: ["repo","reason"], fields: {"repo":"text","branch":"text","until":"json","reason":"text"} },
   "queue.preview": { title: "Try another priority", about: "Shows where an entry would go with another priority, or as an urgent fix, and how many entries would have to be tested again. Changes nothing.", query: true, destructive: false, needs: ["entry"], fields: {"entry":"text","priority":"text","urgent":"flag"} },
   "queue.prioritize": { title: "Change queue priority", about: "Gives an entry another priority, or puts an urgent fix ahead of everything, for a reason. An entry passes only those with a lower priority, and each of them only so many times.", query: false, destructive: true, needs: ["entry","reason"], fields: {"entry":"text","priority":"text","urgent":"flag","reason":"text"} },
   "queue.remove": { title: "Remove from merge queue", about: "Takes an entry out of the queue. What is behind it is tested again without it. The pull request stays open.", query: false, destructive: false, needs: ["entry"], fields: {"entry":"text","reason":"text"} },
   "queue.resume": { title: "Resume merge queue", about: "Lets a paused queue go on where it was.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
-  "queue.set": { title: "Change queue settings", about: "Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: false, needs: ["repo","reason"], fields: {"repo":"text","branch":"text","most":"json","least":"json","wait_minutes":"json","at_once":"json","retries":"json","overtakes":"json","failures":"json","test_minutes":"json","reason":"text"} },
+  "queue.set": { title: "Change queue settings", about: "Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: false, needs: ["repo","reason"], fields: {"repo":"text","branch":"text","most":"json","least":"json","wait_minutes":"json","at_once":"json","retries":"json","overtakes":"json","failures":"json","test_minutes":"json","agent_hours":"json","reason":"text"} },
   "queue.thaw": { title: "End freeze", about: "Lets the queue merge again before the freeze would have ended.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "recurring.get": { title: "Repeating ticket", about: "One ticket that a team creates on a schedule: what it says, its days, the tickets it made, and why none came the last time if something has to be changed.", query: true, destructive: false, needs: ["schedule"], fields: {"schedule":"text"} },
   "recurring.list": { title: "Repeating tickets", about: "The tickets a team creates on a schedule, by when the next one comes.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
@@ -18881,6 +18976,7 @@ export const events: Record<string, string> = {
   "pull.tried": "The files a pull request would leave on its target branch are ready for checks to run on.",
   "pull.updated": "A pull request has new commits.",
   "queue.added": "A pull request, or a stack of them, was added to a merge queue.",
+  "queue.agents_let_pause": "Someone let agents pause a merge queue or freeze its merges again, before a day had passed since one did.",
   "queue.cases_let_go": "Someone accepted that tests which failed before for a pull request can no longer be tried again.",
   "queue.changed": "Someone changed how a merge queue works.",
   "queue.explained": "It was found out which other pull request an entry did not go together with.",

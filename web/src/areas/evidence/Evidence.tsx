@@ -73,14 +73,13 @@ function Repositories() {
 
 /** How much of what a repository says always holds is supported. */
 function held({ properties: all, supported }: RepositoryEvidence): string {
-  if (all === 0) return t("Says nothing yet");
   if (supported === 0) return plural(all, { one: "Its property is not supported", other: "None of {n} properties supported" });
   return all === supported ? plural(all, { one: "{n} property supported", other: "All {n} properties supported" }) : t("{n} of {all} properties supported", { n: supported, all });
 }
 function Held(p: { of: RepositoryEvidence }) {
   const r = p.of;
   if (r.properties > 0 && r.properties === r.supported) return <StatusMark mark="done" tone="good">{held(r)}</StatusMark>;
-  return <StatusMark mark={r.properties ? "paused" : "empty"}>{held(r)}</StatusMark>;
+  return r.properties > 0 ? <StatusMark mark="half" tone="wait">{held(r)}</StatusMark> : <span className="muted">{t("Nothing is said to always hold")}</span>;
 }
 
 /** What fails, became weaker or is no longer checked in one repository, and which open changes would do that. */

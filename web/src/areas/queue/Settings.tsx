@@ -2,7 +2,7 @@ import { t } from "../../text";
 import { Facts, Form, TextField, toast } from "../../ui";
 import type { QueueNow } from "./state";
 
-type Field = { name: "most" | "least" | "wait_minutes" | "at_once" | "retries" | "overtakes" | "failures" | "test_minutes"; label: string; hint: string };
+type Field = { name: "most" | "least" | "wait_minutes" | "at_once" | "retries" | "overtakes" | "failures" | "test_minutes" | "agent_hours"; label: string; hint: string };
 const fields: Field[] = [
   { name: "most", label: t("Largest group"), hint: t("How many entries are tested and merged together. More is cheaper, and a failure takes longer to pin down.") },
   { name: "least", label: t("Smallest group"), hint: t("Wait until this many can be tested together.") },
@@ -12,6 +12,7 @@ const fields: Field[] = [
   { name: "overtakes", label: t("Times one can be overtaken"), hint: t("After that only an urgent fix goes ahead of it.") },
   { name: "failures", label: t("Failed times with the same contents"), hint: t("After that a pull request has to change before it can be queued again. 0 for no limit, except for those that merge with no person involved.") },
   { name: "test_minutes", label: t("Longest test, in minutes"), hint: t("One that takes longer has failed.") },
+  { name: "agent_hours", label: t("Longest pause by an agent, in hours"), hint: t("Then the queue goes on by itself. A freeze counts as a pause here. 0 if agents cannot set one.") },
 ];
 
 export function Settings(p: { queue: QueueNow }) {

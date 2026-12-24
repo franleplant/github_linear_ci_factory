@@ -625,6 +625,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Freeze merging | queue | `queue_freeze` | `plumbline queue freeze` |
 | Merge queue | queue | `queue_get` | `plumbline queue get` |
 | Queue history | queue | `queue_history` | `plumbline queue history` |
+| Let agents pause again | queue | `queue_let_agents_pause` | `plumbline queue let-agents-pause` |
 | Accept lost tests | queue | `queue_let_cases_go` | `plumbline queue let-cases-go` |
 | Merge queues | queue | `queue_list` | `plumbline queue list` |
 | Queue measures | queue | `queue_measures` | `plumbline queue measures` |
