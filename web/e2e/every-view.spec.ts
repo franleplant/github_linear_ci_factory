@@ -344,6 +344,8 @@ test("no text on any view is left out of translation", async ({ page }) => {
           const v = e.getAttribute(a);
           // React Aria has translations of its own for the button with which a screen reader leaves a dialog.
           if (v === "Dismiss" && e.matches("button[tabindex='-1']")) continue;
+          // The whole address of a file whose name is in it.
+          if (v && [...e.querySelectorAll(theirs)].some((x) => x.textContent?.startsWith(v.split("/").at(-1) ?? ""))) continue;
           if (v && e.tagName !== "TIME" && /\p{L}{2}/u.test(plain(v))) out.push(`${a}: ${v}`);
         }
       return out;
