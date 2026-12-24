@@ -100,6 +100,8 @@ export function Act<O extends OpName>(p: ActProps<O>) {
   const box = useStay();
   const [asking, setAsking] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [mouse, setMouse] = useState(false);
+  const undoable = p.undo && t("Can be undone for {n} seconds.", { n: UNDO_SECONDS });
   const name = p.label ?? titleOf(p.op);
   const verb = verbOf(p.op);
   const keys = verb && verbs[verb].key;
@@ -144,13 +146,17 @@ export function Act<O extends OpName>(p: ActProps<O>) {
         aria-busy={act.isPending}
         aria-label={p.compact ? [name, p.of].filter(Boolean).join(" ") : undefined}
         aria-keyshortcuts={keys}
-        title={p.undo ? t("Can be undone for {n} seconds. Alt-click copies the MCP request.", { n: UNDO_SECONDS }) : t("Alt-click copies the MCP request.")}
+        // The hint is for a mouse alone, so nobody has to hear it at every button.
+        onPointerEnter={(e) => setMouse(e.pointerType === "mouse")}
+        onPointerLeave={() => setMouse(false)}
+        title={mouse ? [undoable, t("Alt-click copies the MCP request.")].filter(Boolean).join(" ") : undefined}
+        aria-description={undoable}
         onClick={(e) => void click(e)}
       >
         {Icon && <Icon aria-hidden="true" />}
         {!p.compact && (copied ? t("Copied") : name)}
         {p.of && <bdi className="unseen">{p.of}</bdi>}
-        {!p.compact && p.primary && keys && <Keys keys={keys} />}
+        {!p.compact && p.primary && keys && <Keys keys={keys} seen />}
       </button>
       <RefusalText error={act.error as Refused | null} />
       {asks && (

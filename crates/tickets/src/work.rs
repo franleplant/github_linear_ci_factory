@@ -311,7 +311,9 @@ impl Command for TakeOver {
         let to = i.to.unwrap_or_else(|| tx.actor().member.clone());
         let who = Actor::member(&to, "api");
         if tx.level_for(&who, &t.scope())? < Level::Write {
-            return Err(Fault::conflict("They cannot change tickets in this team, so they cannot hold one."));
+            return Err(Fault::conflict(
+                "They cannot change tickets in this team, so they cannot hold one. Give them write access to the team, or choose someone else.",
+            ));
         }
         life::take_over(tx, t, to, i.minutes)
     }
@@ -434,7 +436,8 @@ impl Command for Finish {
     }
 }
 fn closed(t: &Ticket) -> Fault {
-    Fault::conflict("This ticket is already closed.").with(json!({ "category": t.category }))
+    Fault::conflict("This ticket is already closed. Reopen it if there is more to do.")
+        .with(json!({ "category": t.category }))
 }
 
 operation!(Cancel: CancelIn => Ticket, "tickets.cancel", "Cancel ticket", "Closes a ticket without doing it. Whoever waits on it is told.");

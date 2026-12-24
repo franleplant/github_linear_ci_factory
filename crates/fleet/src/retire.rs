@@ -95,10 +95,15 @@ impl Command for Retire {
             return Err(Fault::invalid("Say why, in up to 500 characters. It stays on the agent's page."));
         }
         let to = match &i.to {
-            Some(to) if *to == old.id => return Err(Fault::invalid("An agent cannot take over from itself.")),
+            Some(to) if *to == old.id => {
+                return Err(Fault::invalid("An agent cannot take over from itself. Choose another one."));
+            }
             Some(to) => match tx.get::<Member>(to)?.filter(|m| m.active) {
                 Some(m) if tx.is_paused(&m)? => {
-                    return Err(Fault::conflict(format!("{} is paused, so it cannot take over anything.", m.name)));
+                    return Err(Fault::conflict(format!(
+                        "{} is paused, so it cannot take over anything. Let it go on first, or choose another agent.",
+                        m.name
+                    )));
                 }
                 Some(m) => Some(m),
                 None => return Err(Fault::not_found("such member")),

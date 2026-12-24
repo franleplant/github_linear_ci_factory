@@ -207,7 +207,7 @@ impl Command for SetProvisioning {
     fn run(tx: &mut Tx, i: SetProvisioningIn) -> Result<Nothing, Fault> {
         owner(tx)?;
         if i.hash.as_ref().is_some_and(|h| !is_hash(h)) {
-            return Err(Fault::invalid("The hash is not a SHA-256 in lower-case hexadecimal."));
+            return Err(Fault::invalid("Give the hash as a SHA-256 in lower-case hexadecimal."));
         }
         let on = i.hash.is_some();
         if !on {
@@ -246,7 +246,11 @@ pub fn let_in(tx: &mut Tx, account: &str, name: &str, subject: &str, email: Opti
                      identity provider. From then on either works.",
                 ));
             }
-            None => return Err(forbidden("The identity provider has taken you out of this organization.")),
+            None => {
+                return Err(forbidden(
+                    "The identity provider has taken you out of this organization. Ask whoever manages it there to add you again.",
+                ));
+            }
         },
         None if s.joins => Member::new(tx.new_id(), named(name)?, MemberKind::Person, Role::Member),
         None => {

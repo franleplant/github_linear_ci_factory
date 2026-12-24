@@ -610,13 +610,19 @@ fn choose(tx: &mut Tx, d: &Direction, c: Choice) -> Result<(), Fault> {
         return Err(Fault::conflict(format!("What was agreed for {} has happened already.", t.id)));
     }
     if t.project.as_ref() != Some(&d.project) {
-        return Err(Fault::invalid(format!("{} is not part of this project.", t.id)));
+        return Err(Fault::invalid(format!(
+            "{} is not part of this project. Leave it out, or add it to the project first.",
+            t.id
+        )));
     }
     if t.category.is_closed() && (c.fate != Fate::Back || t.category != Category::Cancelled) {
         return Err(Fault::conflict(format!("{} is closed. Only a cancelled ticket can be taken up again.", t.id)));
     }
     if c.fate == Fate::Back && !matches!(t.category, Category::Backlog | Category::NotStarted | Category::Cancelled) {
-        return Err(Fault::invalid(format!("{} is being worked on, so it cannot be taken up again.", t.id)));
+        return Err(Fault::invalid(format!(
+            "{} is being worked on, so it cannot be taken up again. Leave it out.",
+            t.id
+        )));
     }
     let says = c.title.is_some() || c.description.is_some() || c.criteria.is_some();
     if says != (c.fate == Fate::Rewrite) {
@@ -664,7 +670,10 @@ fn check_new(tx: &mut Tx, d: &mut Direction, new: Vec<NewTicket>) -> Result<(), 
         n.set.project = Some(p.id.clone());
         let team = new_team(&p, n);
         if !p.teams.contains(&team) {
-            return Err(Fault::invalid(format!("The team {team} does not work on {}.", p.name)));
+            return Err(Fault::invalid(format!(
+                "The team {team} does not work on {}. Choose one that does, or add this team to the project.",
+                p.name
+            )));
         }
     }
     if d.new.is_empty() { Ok(()) } else { bulk::check(&creates(d)) }

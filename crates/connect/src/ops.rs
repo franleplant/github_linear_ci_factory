@@ -256,14 +256,17 @@ impl Command for Approve {
     fn run(tx: &mut Tx, i: ApproveIn) -> Result<Approved, Fault> {
         let me = tx.actor().clone();
         if me.asked_by.is_some() || me.run.is_some() {
-            return Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot connect programs that outlive it."));
+            return Err(Fault::refuse(
+                RefusalCode::Forbidden,
+                "A run cannot connect programs that outlive it. Ask a person to connect it.",
+            ));
         }
         tx.require(&Scope::member(&me.member), Level::Write)?;
         if i.code_hash.len() != 64 || !i.code_hash.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)) {
-            return Err(Fault::invalid("The hash is not a SHA-256 in lower-case hexadecimal."));
+            return Err(Fault::invalid("Give the hash as a SHA-256 in lower-case hexadecimal."));
         }
         if i.expires.is_some_and(|e| e <= tx.now()) {
-            return Err(Fault::invalid("This connection would already have ended."));
+            return Err(Fault::invalid("This connection would already have ended. Give a later date."));
         }
         let (program, host) = fits(tx, &i.asking)?.map_err(|r| {
             Fault::conflict(r.problem.unwrap_or("Look this program up first, with programs.look_up.".into()))

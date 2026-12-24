@@ -134,7 +134,7 @@ impl Query for ListOrganizations {
 fn wait(tx: &mut Tx, a: &Account, org: &str, kind: &'static str, more: serde_json::Value) -> Result<Nothing, Fault> {
     let (name, org) = (name_of(tx, &a.id)?, org.to_owned());
     if tx.get::<Waiting>(&(a.id.clone(), org.clone()))?.is_some_and(|w| w.refused.is_none()) {
-        return Err(Fault::conflict("This is being worked on already."));
+        return Err(Fault::conflict("This is being worked on already. Look again in a moment."));
     }
     tx.as_system("their own", |tx| count(tx, &format!("orgs:{}", a.id), 20, HOUR))?;
     tx.put(&Waiting { account: a.id.clone(), org: org.clone(), refused: None })?;
@@ -358,7 +358,7 @@ impl Command for SetRecoveryCode {
     fn run(tx: &mut Tx, i: NewRecoveryCodeIn) -> Result<Nothing, Fault> {
         let mut a = to_change(tx)?;
         if !crate::model::is_hash(&i.hash) {
-            return Err(Fault::invalid("The hash is not a SHA-256 in lower-case hexadecimal."));
+            return Err(Fault::invalid("Give the hash as a SHA-256 in lower-case hexadecimal."));
         }
         a.recovery = Some(i.hash);
         tx.put(&a)?;

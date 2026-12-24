@@ -118,7 +118,11 @@ impl Command for Make {
                     tx.emit(&Scope::org(), "sample", &Changed { ready: false })?;
                     return Ok(s);
                 }
-                _ => return Err(Fault::conflict("There is a sample project already.")),
+                _ => {
+                    return Err(Fault::conflict(
+                        "There is a sample project already. Remove it first to make a new one.",
+                    ));
+                }
             }
         }
         let (by, in_person) = (tx.actor().author(), tx.actor().in_person);

@@ -152,6 +152,6 @@ fn prepare(v: &View, w: &Wish) -> Result<Result<Option<Prepared>, String>, Fault
 fn allowed(tx: &mut Tx, w: &Wish) -> Result<(), Fault> {
     match work::undone(tx, w)? {
         Some(_) => Ok(()),
-        None => Err(Fault::conflict("The run was stopped or paused.")),
+        None => Err(Fault::conflict("The run was stopped or paused, so nothing was done.")),
     }
 }

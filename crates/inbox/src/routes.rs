@@ -509,9 +509,7 @@ impl Command for Choose {
                 return Err(Fault::invalid("Choose an hour from 0 to 23."));
             }
             let Some(next) = at.next(tx.now()) else {
-                return Err(Fault::invalid(
-                    "There is no time zone with this name. One is America/Argentina/Buenos_Aires.",
-                ));
+                return Err(Fault::invalid("There is no time zone with this name. Give one such as Europe/Madrid."));
             };
             // What is waiting already goes out at the new time.
             let waits = tx.list::<Out>(&(&me,), None, usize::MAX)?.items.iter().any(|o| o.summary);

@@ -62,7 +62,7 @@ pub(crate) fn peel(s: &Reader, mut id: Oid) -> Result<Oid, Fault> {
             _ => break,
         }
     }
-    Err(Fault::invalid("This tag does not point at a commit."))
+    Err(Fault::invalid("This tag does not point at a commit. Choose another one."))
 }
 
 /// Who and when, as the commit says. Anyone can write anything here.

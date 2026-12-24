@@ -31,7 +31,7 @@ pub(crate) fn register(r: Registry) -> Registry {
         .event::<MachineRemoved>()
 }
 
-const NOT_HASH: &str = "The hash is not a SHA-256 in lower-case hexadecimal.";
+const NOT_HASH: &str = "Give the hash as a SHA-256 in lower-case hexadecimal.";
 fn is_hash(h: &str) -> bool {
     h.len() == 64 && h.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
 }

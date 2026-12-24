@@ -117,7 +117,7 @@ impl Command for CreateTeam {
         tx.require(&Scope::org(), Level::Manage)?;
         let scope = Scope::team(&i.handle);
         if tx.is_taken::<Place>(&scope.0)? {
-            return Err(Fault::conflict("There is already a team with this handle."));
+            return Err(Fault::conflict("There is already a team with this handle. Choose another."));
         }
         let visibility = visible(i.visibility.unwrap_or(names::VisibilityName::Organization))?;
         tx.may_be(&scope, visibility)?;

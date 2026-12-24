@@ -55,10 +55,10 @@ impl Command for Invite {
             return Err(Fault::invalid("Give an email address, or the hash of a secret for a link."));
         }
         if email.as_ref().is_some_and(|e| !is_email(e)) {
-            return Err(Fault::invalid("This is not an email address."));
+            return Err(Fault::invalid("This is not an email address. Write one such as name@example.com."));
         }
         if i.hash.as_ref().is_some_and(|h| !is_hash(h)) {
-            return Err(Fault::invalid("The hash is not a SHA-256 in lower-case hexadecimal."));
+            return Err(Fault::invalid("Give the hash as a SHA-256 in lower-case hexadecimal."));
         }
         let days = i.days.unwrap_or(7);
         if !(1..=30).contains(&days) {

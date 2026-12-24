@@ -98,7 +98,7 @@ impl Command for Set {
                 return Err(Fault::invalid("Say what a label is for in at most 200 characters."));
             }
             if labels.iter().any(|x| x.name == name) {
-                return Err(Fault::invalid(format!("The label {name} is there twice.")));
+                return Err(Fault::invalid(format!("The label {name} is there twice. Leave one out.")));
             }
             labels.push(Label { name, about });
         }

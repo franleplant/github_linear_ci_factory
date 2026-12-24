@@ -135,7 +135,9 @@ impl Command for Begin {
         }
         let all = tx.list::<Hold>(&(), None, usize::MAX)?.items;
         if all.iter().any(|h| h.ended.is_none() && h.on == i.on && h.reason == reason) {
-            return Err(Fault::conflict("There is a hold on this for the same reason already."));
+            return Err(Fault::conflict(
+                "There is a hold on this for the same reason already. Renew that one, or give another reason.",
+            ));
         }
         let (id, at) = (tx.new_id(), tx.now());
         let confirm_by = at + u64::from(days) * DAY;

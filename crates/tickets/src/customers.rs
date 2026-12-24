@@ -251,7 +251,9 @@ impl Command for Save {
         if let Some(e) = &email
             && tx.by::<Customer>("email", &(e,), None, 2)?.items.iter().any(same)
         {
-            return Err(Fault::conflict("Another customer has this email address already."));
+            return Err(Fault::conflict(
+                "Another customer has this email address already. Use that customer, or give another address.",
+            ));
         }
         let contact = match (i.contact, &old) {
             (Some(c), _) => c,

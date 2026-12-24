@@ -271,7 +271,8 @@ pub fn arrived(tx: &mut Tx, job: &Job, pack: Option<Pack>, moves: &[Move]) -> Re
     let id = &job.repo.id;
     let mut repo = crate::ops::to_change(tx, id, Level::Manage)?;
     let still = get(tx, id, Direction::From)?.filter(|m| m.turn == job.mirror.turn);
-    let mut mirror = still.ok_or_else(|| Fault::conflict("This mirror was changed meanwhile."))?;
+    let mut mirror = still
+        .ok_or_else(|| Fault::conflict("This mirror was changed meanwhile. Look at it again, and then decide."))?;
     if let Some(p) = pack {
         tx.as_system("the objects of commits that are moved to next", |tx| tx.put(&p))?;
     }
