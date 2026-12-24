@@ -5062,6 +5062,8 @@ export type QuestionLine = {
   closed?: QuestionClosed | null;
   /** The tickets that were made from it. */
   tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
   state: QuestionState;
   asked_by: Writer;
   replies: number;
@@ -17025,6 +17027,8 @@ export interface Ops {
   closed?: QuestionClosed | null;
   /** The tickets that were made from it. */
   tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Closes a question that is not one, was asked before, or no longer matters. It stays readable. Whoever asked can, and everyone who can write to the repository. */
   "questions.close": { input: {
@@ -17047,6 +17051,8 @@ export interface Ops {
   closed?: QuestionClosed | null;
   /** The tickets that were made from it. */
   tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** One question: what is asked, the answer if one is marked, and what was made from it. Its conversation is topic: and its identifier. */
   "questions.get": { input: {
@@ -17067,6 +17073,8 @@ export interface Ops {
   closed?: QuestionClosed | null;
   /** The tickets that were made from it. */
   tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
   state: QuestionState;
   asked_by: Writer;
   replies: number;
@@ -17117,6 +17125,8 @@ export interface Ops {
   closed?: QuestionClosed | null;
   /** The tickets that were made from it. */
   tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Says which reply answers a question, or that none does. Whoever asked can, and everyone who can write to the repository. */
   "questions.mark_answer": { input: {
@@ -17139,6 +17149,8 @@ export interface Ops {
   closed?: QuestionClosed | null;
   /** The tickets that were made from it. */
   tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Whether a repository takes questions from anyone who is signed in, and what to know before asking. */
   "questions.place": { input: {
@@ -17173,6 +17185,8 @@ export interface Ops {
   closed?: QuestionClosed | null;
   /** The tickets that were made from it. */
   tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Opens a closed question again. Its answer is as it was. */
   "questions.reopen": { input: {
@@ -17193,6 +17207,8 @@ export interface Ops {
   closed?: QuestionClosed | null;
   /** The tickets that were made from it. */
   tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Lets anyone who is signed in ask questions about a public repository, or ends that. Questions that are there stay readable. */
   "questions.set_place": { input: {

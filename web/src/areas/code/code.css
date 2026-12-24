@@ -202,3 +202,4 @@
 .question-find > .lucide { position: absolute; inset-block-start: calc(50% - 8px); inset-inline-start: 10px; color: var(--muted); }
 .field.question-find input { padding-inline-start: 34px; }
 .question-answer { padding: var(--s3) var(--s4); border: 1px solid var(--line); border-inline-start: 2px solid var(--good); border-radius: var(--radius); }
+.question-about { display: inline-flex; flex-wrap: wrap; gap: 0 var(--s4); }

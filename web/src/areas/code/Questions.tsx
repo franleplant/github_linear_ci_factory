@@ -6,6 +6,7 @@ import type { Ops, QuestionLine, QuestionState, RepoView } from "../../api/ops.g
 import { plural, rich, t } from "../../text";
 import { Act, CheckField, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tabs, TextField, Time } from "../../ui";
 import * as links from "./links";
+import { Order } from "../moderation/parts";
 import { RepoPage } from "./parts";
 
 export function QuestionMark(p: { state: QuestionState; kind: "question" | "discussion" }) {
@@ -57,10 +58,10 @@ function Line(p: { q: QuestionLine }) {
       title={q.title}
       to={links.question(q.id)}
       meta={
-        <>
+        <span className="question-about">
           <span>{rich("{who}, {time}", { who: <bdi key="w">{q.asked_by.name}</bdi>, time: <Time key="t" at={q.at} /> })}</span>
           <span>{plural(q.replies, { one: "{n} reply", other: "{n} replies" })}</span>
-        </>
+        </span>
       }
       status={<QuestionMark state={q.state} kind={q.kind} />}
     />
@@ -151,6 +152,7 @@ function ToTicket(p: { q: Ops["questions.get"]["output"] }) {
 export function OneQuestion() {
   const { id = "" } = useParams();
   const read = useRead("questions.get", { question: id });
+  const me = useRead("access.me", {}).data?.id;
   return (
     <Loaded read={read}>
       {(q) => (
@@ -177,15 +179,18 @@ export function OneQuestion() {
             </>
           }
           side={
-            q.tickets.length > 0 && (
-              <Section title={t("Became")}>
-                {q.tickets.map((x) => (
-                  <p key={x}>
-                    <Reference subject={x} />
-                  </p>
-                ))}
-              </Section>
-            )
+            <>
+              {q.tickets.length > 0 && (
+                <Section title={t("Became")}>
+                  {q.tickets.map((x) => (
+                    <p key={x}>
+                      <Reference subject={x} />
+                    </p>
+                  ))}
+                </Section>
+              )}
+              {me && <Order on={`topic:${q.id}`} by={q.by.member} mine={q.by.member === me} hidden={q.hidden} />}
+            </>
           }
         >
           {q.closed && (

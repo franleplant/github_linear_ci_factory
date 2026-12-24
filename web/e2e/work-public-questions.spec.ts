@@ -56,6 +56,17 @@ test("someone from outside asks, gets an answer, and it becomes a ticket", { tag
   await open(page, "code/kite/questions?state=all");
   await page.screenshot({ path: "../evidence-out/questions-list.png" });
 
+  // Off the subject by now, so Sam ends it for everyone but those who work here.
+  await main.getByRole("link", { name: "How do I start it?" }).click();
+  await main.getByRole("button", { name: "Lock", exact: true }).click();
+  await page.getByRole("dialog").getByLabel("Why").fill("Settled.");
+  await page.getByRole("dialog").getByRole("button", { name: "Lock", exact: true }).click();
+  await expect(main.getByText("Only those who can write here go on with it")).toBeVisible();
+  await say(page, "When a question is settled or heated, Sam locks it. Then only those who work on the repository can write there.");
+  await page.screenshot({ path: "../evidence-out/questions-locked.png" });
+  await kim.reload();
+  await expect(kim.getByText("Only those who can write here go on with it")).toBeVisible();
+
   // Without signing in, it can be read and not answered.
   const reader = await (await browser.newContext()).newPage();
   await reader.goto(`/${org}/code/kite/questions?state=all`);

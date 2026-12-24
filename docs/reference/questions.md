@@ -39,6 +39,7 @@ It answers:
 | `answer` | {message, marked_by, at} | Optional. |
 | `closed` | {by, at, reason} | Optional. |
 | `tickets` | list of text | The tickets that were made from it. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the repository hid what it says. |
 
 ```sh
 QUESTION=$(plumbline questions ask kite "How do I start it?" "It says no." --only id)
@@ -78,6 +79,7 @@ It answers:
 | `answer` | {message, marked_by, at} | Optional. |
 | `closed` | {by, at, reason} | Optional. |
 | `tickets` | list of text | The tickets that were made from it. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the repository hid what it says. |
 
 ```sh
 plumbline questions close $QUESTION "It is in the guide now"
@@ -118,6 +120,7 @@ It answers:
 | `answer` | {message, marked_by, at} | Optional. |
 | `closed` | {by, at, reason} | Optional. |
 | `tickets` | list of text | The tickets that were made from it. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the repository hid what it says. |
 | `state` | open\|answered\|closed |  |
 | `asked_by` | {id, name, kind} |  |
 | `replies` | number |  |
@@ -159,7 +162,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, repo, kind, title, origin, message, by, at, answer, closed, tickets, state, asked_by, replies, last_at} |  |
+| `items` | list of {id, repo, kind, title, origin, message, by, at, answer, closed, tickets, hidden, state, asked_by, replies, last_at} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -201,6 +204,7 @@ It answers:
 | `answer` | {message, marked_by, at} | Optional. |
 | `closed` | {by, at, reason} | Optional. |
 | `tickets` | list of text | The tickets that were made from it. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the repository hid what it says. |
 
 ```sh
 plumbline questions make-ticket $QUESTION core
@@ -240,6 +244,7 @@ It answers:
 | `answer` | {message, marked_by, at} | Optional. |
 | `closed` | {by, at, reason} | Optional. |
 | `tickets` | list of text | The tickets that were made from it. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the repository hid what it says. |
 
 ```sh
 plumbline questions mark-answer $QUESTION --message $REPLY
@@ -312,6 +317,7 @@ It answers:
 | `answer` | {message, marked_by, at} | Optional. |
 | `closed` | {by, at, reason} | Optional. |
 | `tickets` | list of text | The tickets that were made from it. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the repository hid what it says. |
 
 ```sh
 plumbline questions rename $QUESTION "How do I start the kite?"
@@ -350,6 +356,7 @@ It answers:
 | `answer` | {message, marked_by, at} | Optional. |
 | `closed` | {by, at, reason} | Optional. |
 | `tickets` | list of text | The tickets that were made from it. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the repository hid what it says. |
 
 ```sh
 plumbline questions reopen $QUESTION

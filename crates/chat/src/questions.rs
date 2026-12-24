@@ -9,6 +9,7 @@ use crate::objects::Objects;
 use crate::reading::{Writer, author, line, operation};
 use crate::spot::{self, me, save};
 use kernel::access::Place;
+use kernel::moderation::Hidden;
 use kernel::record::index;
 use kernel::tx::Page;
 use kernel::*;
@@ -84,6 +85,9 @@ pub struct Question {
     pub closed: Option<QuestionClosed>,
     /// The tickets that were made from it.
     pub tickets: Vec<String>,
+    /// Someone who manages the repository hid what it says (ADM-13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<Hidden>,
 }
 impl Question {
     pub fn subject(&self) -> String {
@@ -105,6 +109,13 @@ impl Record for Question {
     }
     fn scope(&self) -> Scope {
         self.repo.clone()
+    }
+    fn origins(&self) -> Vec<&Origin> {
+        vec![&self.origin]
+    }
+    fn veiled(&self) -> Option<(String, Self)> {
+        self.hidden.as_ref()?;
+        Some((self.by.member.clone(), Question { title: "Hidden question".into(), ..self.clone() }))
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         vec![
@@ -131,6 +142,7 @@ fn to_change(tx: &Tx, id: &str) -> Result<Question, Fault> {
     } else {
         tx.require(&q.repo, Level::Write)?;
     }
+    tx.may_speak(tx.actor(), &q.repo, &[&q.subject()])?;
     Ok(q)
 }
 fn titled(text: &str) -> Result<String, Fault> {
@@ -240,6 +252,7 @@ impl<O: Objects> Command for Ask<O> {
             answer: None,
             closed: None,
             tickets: vec![],
+            hidden: None,
             repo,
         };
         // Its conversation is there only once it is.
@@ -462,6 +475,15 @@ impl<O: Objects> Command for ToTicket<O> {
         changed(tx, &q)?;
         Ok(q)
     }
+}
+
+/// Hides what a question says, or shows it again. It was decided that they may.
+pub fn hide(tx: &mut Tx, id: &str, h: Option<Hidden>) -> Result<Option<String>, Fault> {
+    let Some(mut q) = tx.get::<Question>(&id.to_owned())? else { return Ok(None) };
+    q.hidden = h;
+    let first = q.message.clone();
+    changed(tx, &q)?;
+    Ok(Some(first))
 }
 
 /// An answer that was deleted answers nothing.

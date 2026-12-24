@@ -170,8 +170,8 @@ fn a_question_is_closed_with_a_reason_and_found_by_its_title() {
         all.as_array().unwrap().iter().map(id).collect::<Vec<_>>()
     };
     assert_eq!(list(json!({})), [other.clone(), q.clone()]);
-    assert_eq!(list(json!({ "state": "closed" })), [q.clone()]);
-    assert_eq!(list(json!({ "state": "open" })), [other.clone()]);
+    assert_eq!(list(json!({ "state": "closed" })), std::slice::from_ref(&q));
+    assert_eq!(list(json!({ "state": "open" })), std::slice::from_ref(&other));
     assert_eq!(list(json!({ "text": "STRING" })), [other]);
     o.ok(&o.boss, "questions.reopen", json!({ "question": q }));
     o.ok(&o.kim, "questions.rename", json!({ "question": q, "title": "How do I fly a kite?" }));
@@ -202,4 +202,58 @@ fn what_outsiders_ask_stays_untrusted_in_the_ticket_made_of_it() {
     // Whoever cannot see the team makes no ticket there, and does not learn that it exists.
     let why = o.no(&o.kim, "questions.make_ticket", json!({ "question": q, "team": "core" }));
     assert_eq!(why, o.no(&o.kim, "questions.make_ticket", json!({ "question": q, "team": "none" })));
+}
+
+/// ADM-13: whoever manages the repository keeps order in its questions.
+#[test]
+fn questions_are_hidden_and_locked_and_people_blocked() {
+    let o = Org::open();
+    let q = o.ask(&o.kim, "Buy my kites!");
+    let on = format!("topic:{q}");
+    let answer = o.reply(&o.lee, &q, "Please do not");
+    o.ok(&o.lee, "moderation.report", json!({ "on": on, "why": "spam", "text": "" }));
+    o.no(&o.lee, "moderation.hide", json!({ "on": on, "why": "spam" }));
+    o.ok(&o.boss, "moderation.hide", json!({ "on": on, "why": "spam" }));
+    // In no answer that anyone else gets: the question, the list, the search in it and the conversation.
+    let nobody = Actor::nobody("web");
+    for who in [&nobody, &o.lee, &o.ada] {
+        let page = o.get(who, &q);
+        let list = o.ok(who, "questions.list", json!({ "repo": "kite" }));
+        let said = o.ok(who, "chat.read", json!({ "conversation": on }));
+        for shown in [&page, &list, &said] {
+            assert!(!shown.to_string().contains("kites") && !shown.to_string().contains("It says no"), "{shown}");
+        }
+        assert_eq!((&page["title"], &page["hidden"]["why"]), (&json!("Hidden question"), &json!("spam")));
+    }
+    assert_eq!(o.ok(&nobody, "questions.list", json!({ "repo": "kite", "text": "kites" }))["items"], json!([]));
+    for who in [&o.kim, &o.boss] {
+        assert_eq!(o.get(who, &q)["title"], "Buy my kites!");
+    }
+    o.ok(&o.boss, "moderation.show", json!({ "on": on }));
+    assert_eq!(
+        (&o.get(&nobody, &q)["title"], &o.get(&nobody, &q)["text"]),
+        (&json!("Buy my kites!"), &json!("It says no."))
+    );
+
+    // While it is locked, nobody from outside goes on with it, not even whoever asked.
+    o.ok(&o.boss, "moderation.lock", json!({ "on": on, "reason": "Too heated" }));
+    let mark = json!({ "question": q, "message": answer });
+    assert!(o.no(&o.kim, "chat.post", json!({ "conversation": on, "text": "But" })).contains("locked"));
+    assert!(o.no(&o.kim, "questions.mark_answer", mark.clone()).contains("locked"));
+    assert!(o.no(&o.kim, "questions.rename", json!({ "question": q, "title": "Other" })).contains("locked"));
+    o.ok(&o.boss, "questions.mark_answer", mark);
+    o.ok(&o.boss, "moderation.unlock", json!({ "on": on }));
+
+    // Whoever is blocked still reads.
+    let block = json!({ "place": format!("repo:{}", o.repo), "whom": o.kim.member, "days": 1, "reason": "Spam" });
+    o.ok(&o.boss, "moderation.block", block);
+    for (op, input) in [
+        ("questions.ask", json!({ "repo": "kite", "title": "Again", "text": "Kites!" })),
+        ("questions.close", json!({ "question": q, "reason": "Then not" })),
+        ("chat.post", json!({ "conversation": on, "text": "But" })),
+    ] {
+        o.no(&o.kim, op, input);
+    }
+    assert_eq!(o.get(&o.kim, &q)["state"], "answered");
+    o.ask(&o.lee, "How long is the string?");
 }

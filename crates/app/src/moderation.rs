@@ -45,6 +45,11 @@ fn hide(tx: &mut Tx, on: &str, h: Option<Hidden>) -> Result<Option<()>, Fault> {
             Some(p) => tx.put(&Pull { hidden: h, ..p }).map(Some),
             None => Ok(None),
         },
+        // Its title, and the message that says the rest.
+        "topic" => match chat::questions::hide(tx, id, h.clone())? {
+            Some(first) => hide(tx, &format!("message:{first}"), h).map(|_| Some(())),
+            None => Ok(None),
+        },
         _ => Ok(None),
     }
 }

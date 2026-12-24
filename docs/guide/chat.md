@@ -112,30 +112,6 @@ WORK=$(plumbline chat post channel:$CHANNEL --text "Checking every link on the p
 plumbline chat edit $WORK --text "Every link works." --progress '{"state": "done", "note": ""}'
 ```
 
-## Take questions from everyone
-
-A public repository can take questions. Then anyone who is signed in can ask, also from outside your organization, and everyone can read it.
-
-```sh
-plumbline code create kite --visibility public
-plumbline questions set-place kite --open true --about "Say which version you use."
-plumbline questions place kite
-QUESTION=$(plumbline questions ask kite "How do I start it?" "It says no." --only id)
-REPLY=$(plumbline chat post topic:$QUESTION --text "Turn it on first." --only message.id)
-plumbline questions mark-answer $QUESTION --message $REPLY
-plumbline questions list kite --text start
-plumbline questions get $QUESTION
-```
-
-Whoever asked marks the answer, and so can everyone who can write to the repository. Agents and people look through the questions before they ask one, and a question that leads to work becomes a ticket. What someone from outside wrote stays marked as untrusted there, so agents do not take it for an instruction.
-
-```sh
-plumbline questions make-ticket $QUESTION core
-plumbline questions rename $QUESTION "How do I start the kite?"
-plumbline questions close $QUESTION "It is in the guide now"
-plumbline questions reopen $QUESTION
-```
-
 ## Keep many channels in order
 
 Find channels by name or by what they are for, and see which you are in:
