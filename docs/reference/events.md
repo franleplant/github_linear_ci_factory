@@ -118,9 +118,27 @@ A person said which version did a task better.
 | `agent` | text |  |
 
 
+## agent.let_go
+
+A cause for which an agent was paused ended. It works again if that was the last one.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+
+
 ## agent.memory_changed
 
 Something that an agent remembers was added, changed or removed.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+
+
+## agent.paused
+
+Someone paused an agent, or another cause for which it is paused was added.
 
 | Field | Value | |
 |---|---|---|

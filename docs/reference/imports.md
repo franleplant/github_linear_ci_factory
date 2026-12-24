@@ -280,10 +280,6 @@ It answers:
 | `since` | number | Optional. Only what changed there after this moment is read. Everything if left out. |
 | `step` | {by, at, seen, looking, looked_at, problem, turn, next_at, failures} | Optional. Set while it is kept in step with the service. |
 
-```sh
-plumbline imports keep-in-step $IMPORT # refused: a person confirms this in Plumbline
-plumbline imports keep-in-step $IMPORT --on # refused: a person confirms this in Plumbline
-```
 
 ## Imports
 
@@ -604,7 +600,7 @@ It answers:
 | `step` | {by, at, seen, looking, looked_at, problem, turn, next_at, failures} | Optional. Set while it is kept in step with the service. |
 
 ```sh
-IMPORT=$(plumbline imports start beads --team core --file $FILE --only id)
+IMPORT=$(plumbline imports start beads core --file $FILE --only id)
 ```
 
 ## Stop import

@@ -1602,6 +1602,8 @@ fn an_agent_that_an_agent_added_is_held_to_it_until_a_person_takes_it_over() {
 fn a_paused_agent_waits_with_all_it_added_until_no_cause_is_left() {
     let o = Org::new().with_a_model();
     let ana = o.person("Ana", Some("write"));
+    // Only whoever manages the organization can add agents, and so can an agent only for them.
+    o.ok(&o.owner, "access.set_role", json!({ "member": ana, "role": "admin" }));
     let bo = o.person("Bo", Some("write"));
     let text = |name: &str| json!({ "text": format!("name = '{name}'\ninstructions = 'Help.'\n{TOOLS}") });
     let id = |v: Value| v["agent"]["id"].as_str().unwrap().to_owned();

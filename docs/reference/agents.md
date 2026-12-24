@@ -501,6 +501,8 @@ It answers:
 | `agent` | {id, version, definition} | Optional. Absent for an agent that works outside Plumbline. |
 | `text` | text | Optional. Its text. Absent if it names places you cannot see. |
 | `paused` | yes or no |  |
+| `holds` | list of {agent, cause, why, by, at, by_person} | Everything that holds it itself. It goes on when all of it is over. |
+| `can_pause` | yes or no | You can pause it and let it go on. |
 | `tree` | {by, held_by, agents, workflows, can_take_over, beyond_you} | Which agents added or changed it, and what it added or changed itself. |
 | `can_change` | yes or no |  |
 | `at` | number | Pass as `expect` for `member:` and its identifier when changing it. |
@@ -708,6 +710,34 @@ It answers:
 plumbline agents memory $TRIAGE
 ```
 
+## Pause agent
+
+Stops one agent until a person lets it go on. It starts nothing new and can do nothing here, its runs wait, and so do the agents and workflows that it added. If it works in a program of its own, that program does not stop.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_pause` |
+| Command line | `plumbline agents pause` |
+| API | `POST /api/v1/ORGANIZATION/agents.pause` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `why` | text | For whoever wonders why it does nothing. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `paused` | yes or no |  |
+| `holds` | list of {agent, cause, why, by, at, by_person} | Everything that holds it itself. It goes on when all of it is over. |
+
+
 ## Quality of work
 
 What became of the changes that a workflow or an agent made: how many were merged, taken back, sent back by a reviewer or abandoned, about how much time people spent on them, and what a merged change cost. Only work in places you can read is counted.
@@ -768,6 +798,35 @@ It answers:
 ```sh
 plumbline agents ready-made
 ```
+
+## Let agent go on
+
+Ends every pause of this agent that someone set by hand. If something else holds it, such as a sponsor who left or an agent that added it, it stays paused, and the answer says so.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_resume` |
+| Command line | `plumbline agents resume` |
+| API | `POST /api/v1/ORGANIZATION/agents.resume` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `paused` | yes or no |  |
+| `holds` | list of {agent, cause, why, by, at, by_person} | Everything that holds it itself. It goes on when all of it is over. |
+
 
 ## Save agent
 
