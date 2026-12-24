@@ -3236,6 +3236,8 @@ export type Machine = {
   name: string;
   /** The group that steps can ask for with `machines`. */
   group: string;
+  /** What it said about itself. Absent until its runner program was started once. */
+  is?: MachineIs | null;
   added_by: Author;
   added_at: number;
   /** When it last took, reported or asked for work. */
@@ -3285,6 +3287,16 @@ export type MachineErrand = {
 export type MachineErrandNumbered = {
   number: number;
   what: MachineErrand;
+};
+/** What a machine says about itself. */
+export type MachineIs = {
+  /** `linux`, `macos` or `windows`. */
+  system: string;
+  /** `x86_64` or `arm64`. */
+  processor: string;
+  processors: number;
+  /** In MB. */
+  memory: number;
 };
 export type MachineList = {
   machine: Machine;
@@ -5968,9 +5980,9 @@ export type StepRun = {
   /** The log position at which it was offered to runners. */
   offered?: number | null;
   offered_at?: number | null;
-  /** The machines it asks for, or empty for any. */
+  /** The kind or group of machines that it waits for, or empty for any that runs Linux. */
   machines: string;
-  /** How large its machine is, if its agent wanted a larger one than the step names. */
+  /** How large its machine has to be. Its agent can want a larger one than the step names. */
   size?: MachineSize | null;
   /** A budget that pays for its machine besides the run's: that of the agent that wanted it. */
   also_pays?: string | null;
@@ -7060,7 +7072,7 @@ export type WorkflowStep = {
   /** Commands that prepare the container before the step's own work, such as installing a tool. */
   setup?: string | null;
   size?: MachineSize;
-  /** The group of machines that runs it. Any that this place may use, if left out. */
+  /** The kind of machine that runs it: `linux-x86_64`, `linux-arm64`, or a group of your own machines such as `gpu`. If left out, any that runs Linux, and `linux-x86_64` where there are both. */
   machines?: string | null;
   /** Started before the step, ready when it starts, and reached at `localhost`. */
   services?: (StepService)[];
@@ -13152,7 +13164,7 @@ export interface Ops {
   /** `org` to work for everyone, or a team or repository to work only for that. */
   place: Scope;
   name: string;
-  /** The group that steps ask for with `machines`. Empty if left out, for steps that do not ask. */
+  /** The group that steps ask for with `machines`, such as `gpu`. Empty if left out. Steps can always ask for what the machine is, such as `linux-arm64`, without a group. */
   group?: string;
   /** SHA-256, in lower-case hexadecimal, of a random key of at least 32 bytes. Plumbline never sees the key itself. */
   hash: string;
@@ -13163,6 +13175,8 @@ export interface Ops {
   name: string;
   /** The group that steps can ask for with `machines`. */
   group: string;
+  /** What it said about itself. Absent until its runner program was started once. */
+  is?: MachineIs | null;
   added_by: Author;
   added_at: number;
   /** When it last took, reported or asked for work. */
@@ -13304,6 +13318,27 @@ export interface Ops {
   /** If not, stop at once. The run was stopped or paused, or the step was given to another. */
   go_on: boolean;
   hold_until: number;
+} };
+  /** For the runner program: that the machine is there, and what it is. Call it at the start, and every minute while there is no work. */
+  "machines.report": { input: {
+  machine: string;
+  /** The key its hash was given for. */
+  key: string;
+  /** Steps can then ask for it by its kind, such as `linux-arm64`, and it gets none that are too large for it. Left out, it keeps what it said before. */
+  is?: MachineIs | null;
+}; output: {
+  id: string;
+  /** It does work only for this team or repository, or for all if this is `org`. */
+  place: Scope;
+  name: string;
+  /** The group that steps can ask for with `machines`. */
+  group: string;
+  /** What it said about itself. Absent until its runner program was started once. */
+  is?: MachineIs | null;
+  added_by: Author;
+  added_at: number;
+  /** When it last took, reported or asked for work. */
+  seen_at: number;
 } };
   /** For the runner program: adds to the log of a step it holds, in whole lines. */
   "machines.say": { input: {
@@ -19678,6 +19713,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "machines.ready": { title: "Preview is ready", about: "For the runner program: what it does can now be visited.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
   "machines.remove": { title: "Detach machine", about: "Detaches a machine. What it was doing is given to another.", query: false, destructive: true, needs: ["machine"], fields: {"machine":"text"} },
   "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json","reaches":"text"} },
+  "machines.report": { title: "Say what a machine is", about: "For the runner program: that the machine is there, and what it is. Call it at the start, and every minute while there is no work.", query: false, destructive: false, needs: ["machine","key"], fields: {"machine":"text","key":"text","is":"json"} },
   "machines.say": { title: "Write to the log", about: "For the runner program: adds to the log of a step it holds, in whole lines.", query: false, destructive: false, needs: ["machine","key","attempt","part","text"], fields: {"machine":"text","key":"text","attempt":"json","part":"json","text":"text"} },
   "machines.secrets": { title: "Secrets for a step", about: "For the runner program: the values of the secrets of a step it holds, and proofs of who it is. They are never kept in an answer to a command.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json","renew":"flag"} },
   "machines.take": { title: "Take work", about: "For the runner program: takes the next step, held for a minute at a time.", query: false, destructive: false, needs: ["machine","key"], fields: {"machine":"text","key":"text","doing":"json","token_hash":"text"} },

@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-610 views and actions. 568 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+611 views and actions. 568 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -502,6 +502,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Preview is ready | Not on screen | `machines_ready` | `plumbline machines ready` |
 | Detach machine | workflows | `machines_remove` | `plumbline machines remove` |
 | Still working | Not on screen | `machines_renew` | `plumbline machines renew` |
+| Say what a machine is | Not on screen | `machines_report` | `plumbline machines report` |
 | Write to the log | Not on screen | `machines_say` | `plumbline machines say` |
 | Secrets for a step | Not on screen | `machines_secrets` | `plumbline machines secrets` |
 | Take work | Not on screen | `machines_take` | `plumbline machines take` |
