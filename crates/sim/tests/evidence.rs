@@ -757,7 +757,7 @@ fn the_catalog_shows_what_weakened_or_stopped() {
     l.ran(&Ran::new(one, Format::Kani, PASS));
     let catalog = |l: &mut Lab| {
         let ben = l.ben.clone();
-        l.ask(&ben, "evidence.properties", json!({ "repo": "shop" })).unwrap()["properties"][0].clone()
+        l.catalog(&ben)["properties"][0].clone()
     };
     let now = catalog(&mut l);
     assert_eq!(
@@ -784,6 +784,51 @@ fn the_catalog_shows_what_weakened_or_stopped() {
     let texts = l.view(&ada, "pull:3")["claims"].as_array().unwrap().len();
     l.push(&ada, "pr-4", &[one], &[("README.md", "Shop\n"), ("src/cap.rs", "// new\n"), ("src/proofs.rs", PROOF)]);
     assert_eq!((texts, l.view(&ada, "pull:4")["claims"].as_array().unwrap().len()), (0, 1));
+}
+
+/// EV-23: the first page of evidence names what needs a look, and only to those who may read it.
+#[test]
+fn the_overview_names_what_needs_a_look() {
+    let (mut l, main, _) = lab();
+    let (boss, ada, repo) = (l.boss.clone(), l.ada.clone(), l.repo.clone());
+    let files = [("README.md", "Shop\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF)];
+    let one = l.push(&boss, "main", &[main], &files);
+    let add = |l: &mut Lab, text: &str| {
+        let input = json!({ "repo": repo, "text": text, "paths": ["src"] });
+        l.ask(&boss, "evidence.add_claim", input).unwrap()["id"].as_str().unwrap().to_owned()
+    };
+    let (holds, bare) = (add(&mut l, "A cap holds"), add(&mut l, "A cap is quick"));
+    link(&mut l, &ada, &holds, CHECK);
+    l.ran(&Ran::new(one, Format::Kani, PASS));
+    let first = |l: &mut Lab, who: &Actor| {
+        l.catalog(&ada);
+        l.ask(who, "evidence.overview", json!({})).unwrap()["items"][0].clone()
+    };
+    // Saying something that nothing supports yet is no reason to look.
+    let now = first(&mut l, &ada);
+    assert_eq!((&now["properties"], &now["supported"], &now["to_look_at"]), (&json!(2), &json!(1), &json!(0)), "{now}");
+    assert_eq!(now["pulls"], json!([]));
+
+    // A pull request that takes the proof away is named with what is wrong with it.
+    let gone = [("README.md", "Shop\n"), ("src/cap.rs", CODE)];
+    let head = l.push(&ada, "pr-2", &[one], &gone);
+    let now = first(&mut l, &ada);
+    assert_eq!((&now["pulls_to_look_at"], &now["pulls"][0]["on"]), (&json!(1), &json!("pull:2")), "{now}");
+    assert_eq!(now["pulls"][0]["title"], "A change");
+    assert!(now["pulls"][0]["position"]["weakened"].as_u64().unwrap() > 0, "{now}");
+
+    // Once it is merged, the property is what needs a look, and not the pull request.
+    l.ask(&boss, "pulls.merge", json!({ "pull": 2, "head": head })).unwrap();
+    let now = first(&mut l, &ada);
+    assert_eq!((&now["pulls_to_look_at"], &now["to_look_at"]), (&json!(0), &json!(1)), "{now}");
+    let named = &now["look_at"][0];
+    assert_eq!((&named["claim"], &named["weaker"], &named["stopped"]), (&json!(holds), &json!(true), &json!(true)));
+
+    // What nobody counts any more is not in the way, and a bare claim never was.
+    let withdraw = json!({ "repo": repo, "claim": holds, "why": "We cap elsewhere." });
+    l.ask(&boss, "evidence.withdraw_claim", withdraw).unwrap();
+    let now = first(&mut l, &ada);
+    assert_eq!((&now["properties"], &now["to_look_at"]), (&json!(1), &json!(0)), "{now} {bare}");
 }
 
 /// EV-25: what justified a merge stays, and the rest goes when its time is over.
@@ -929,7 +974,10 @@ fn what_stands_in_the_way_of_taking_it_back_follows_what_comes_later() {
     let (mut l, main, head) = lab();
     let (boss, ada) = (l.boss.clone(), l.ada.clone());
     let later = |l: &mut Lab| {
-        let all = l.view(&ada, "pull:1")["impact"]["obstacles"].clone();
+        let impact = l.view(&ada, "pull:1")["impact"].clone();
+        // The one word that programs read before. It never calls anything safe.
+        assert_eq!(impact["revert"], "care");
+        let all = impact["obstacles"].clone();
         assert_eq!((&all[0]["found"], &all[1]["found"]), (&json!("not_found"), &json!("not_found")), "{all}");
         (all[2]["found"].clone(), all[2]["because"].clone(), all[2]["places"].clone(), all[2]["changes"].clone())
     };
@@ -1115,6 +1163,18 @@ fn an_agent_does_not_accept_matches_of_one_it_added_or_changed() {
     let again = l.tip("pr-1").unwrap();
     l.ran(&Ran::new(again, Format::Kani, PASS));
     assert!(!says(&mut l, &c).2);
+
+    // So does it when the person who sponsors the reviewer joins in, and not when anyone else does.
+    link(&mut l, &ada, &c, CHECK);
+    accept(&mut l, &free, &c, CHECK).unwrap();
+    let mut last = again;
+    for (who, n, holds) in [(&boss, "2", true), (&ben, "3", false)] {
+        let files = [("README.md", "Shop\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF), ("b", n)];
+        l.push(who, "pr-1", &[last], &files);
+        last = l.tip("pr-1").unwrap();
+        l.ran(&Ran::new(last, Format::Kani, PASS));
+        assert_eq!(says(&mut l, &c).2, holds);
+    }
 }
 
 /// EV-5: the recording that a claim rests on comes before others, whatever they are called.

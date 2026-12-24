@@ -27,9 +27,12 @@ pub enum Discounted {
     /// An agent that worked on it, or another reviewer, added or changed this agent or the other way
     /// round, or one agent added or changed both.
     Related,
+    /// The person who sponsors it made some of the commits, or gave an approval that counts.
+    SponsorContributed,
     /// The branch does not count approvals by agents for these files.
     Agent,
-    /// Its sponsor also stands behind the change or behind another approval.
+    /// Its sponsor also stands behind an agent that made the change or gave another approval, or is a
+    /// team with someone in it who made some of the commits.
     SameSponsor,
     /// They asked for the work or sponsor it, and the branch does not count that.
     Asked,
@@ -43,6 +46,7 @@ impl From<rule::Discounted> for Discounted {
             rule::Discounted::Contributed => Discounted::Contributed,
             rule::Discounted::TookPart => Discounted::TookPart,
             rule::Discounted::Related => Discounted::Related,
+            rule::Discounted::SponsorContributed => Discounted::SponsorContributed,
             rule::Discounted::Agent => Discounted::Agent,
             rule::Discounted::SameSponsor => Discounted::SameSponsor,
             rule::Discounted::Asked => Discounted::Asked,
@@ -92,6 +96,9 @@ pub struct Facts {
     is_agent: bool,
     /// The reviewer and the agents that made it what it is.
     makers: BTreeSet<String>,
+    /// The person who sponsors the agent that reviewed.
+    answers: Option<String>,
+    reviewer: String,
 }
 pub fn facts(v: &View, p: &Pull, by: &Author, head: Oid) -> Result<Facts, Fault> {
     let me = member(v, &by.member)?;
@@ -99,12 +106,15 @@ pub fn facts(v: &View, p: &Pull, by: &Author, head: Oid) -> Result<Facts, Fault>
     let is_agent = me.as_ref().is_some_and(Member::is_agent);
     let runs = runs_behind(v, &by.run)?;
     let makers = kernel::access::makers(v, &by.member)?;
+    let answers = kernel::access::person_behind(v, &by.member)?;
+    let mut sponsor_contributed = false;
     let (mut contributed, mut took_part, mut same_sponsor, mut related) = (false, false, false, false);
     let mut asked = p.asked_by.as_ref() == Some(&by.member);
     for c in &p.contributors {
         contributed |= c.member == by.member;
         took_part |= c.run.as_ref().is_some_and(|run| runs.contains(run));
         related |= !makers.is_disjoint(&kernel::access::makers(v, &c.member)?);
+        sponsor_contributed |= answers.as_ref() == Some(&c.member);
         asked |= c.asked_by.as_ref() == Some(&by.member);
         let theirs = member(v, &c.member)?.and_then(|m| m.sponsor);
         if let Some(s) = &sponsor {
@@ -120,12 +130,13 @@ pub fn facts(v: &View, p: &Pull, by: &Author, head: Oid) -> Result<Facts, Fault>
         contributed,
         took_part,
         related,
+        sponsor_contributed,
         same_sponsor,
         asked,
         current: head == p.head,
     };
     let behind = sponsor.or_else(|| (!is_agent).then(|| Subject::Member(by.member.clone())));
-    Ok(Facts { approval, behind, is_agent, makers })
+    Ok(Facts { approval, behind, is_agent, makers, answers, reviewer: by.member.clone() })
 }
 
 /// Which of these reviews whoever asks may set aside.
@@ -208,9 +219,13 @@ pub fn approvals<'a>(
             if c.is_ok() && f.makers.iter().any(|m| counted.contains(m)) {
                 c = Err(Discounted::Related);
             }
+            if c.is_ok() && f.answers.as_ref().is_some_and(|a| counted.contains(a)) {
+                c = Err(Discounted::SponsorContributed);
+            }
             if c.is_ok() {
                 behind.push(&f.behind);
                 counted.extend(&f.makers);
+                counted.insert(&f.reviewer);
             }
             out.push((*review, c));
         }

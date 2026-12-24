@@ -176,6 +176,7 @@ export const said: Record<string, string | null> = {
   "wish.wanted": t("{who} said that this work should go on"),
   "work.ended": t("It ended"),
   "work.started": t("{who} started it"),
+  "run.pause_changed": t("What keeps it paused changed"),
   "workflow.changed_by_agent": null,
   "workflow.held_up": t("It is paused and keeps later runs waiting"),
   "workflow.looped": t("Workflows started each other too many times in a row, so the next one was not started"),

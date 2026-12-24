@@ -198,9 +198,28 @@ impl Lab {
                 }
             };
             assert_eq!(json!(kept), page["position"], "{on}");
+            self.catalog(who);
             return page;
         }
         self.ask(who, "evidence.view", json!({ "on": on })).unwrap()
+    }
+    /// The catalog of the shop, after checking that the overview says the same as judging it now.
+    pub fn catalog(&mut self, who: &Actor) -> Value {
+        self.ring();
+        let catalog = self.ask(who, "evidence.properties", json!({ "repo": self.repo })).unwrap();
+        let all = self.ask(who, "evidence.overview", json!({})).unwrap();
+        let kept = all["items"].as_array().unwrap().iter().find(|r| r["repo"] == json!(self.repo)).unwrap();
+        let properties = catalog["properties"].as_array().unwrap();
+        let is = |p: &&Value, what: &str| p[what] == true || p["standing"][what] == true;
+        for what in ["supported", "failing", "weaker", "stopped"] {
+            assert_eq!(kept[what], json!(properties.iter().filter(|p| is(p, what)).count()), "{what}: {kept}");
+        }
+        let look = |p: &&Value| ["failing", "weaker", "stopped"].iter().any(|w| is(p, w));
+        let expected: Vec<&Value> = properties.iter().filter(look).map(|p| &p["claim"]["id"]).collect();
+        let named: Vec<&Value> = kept["look_at"].as_array().unwrap().iter().map(|p| &p["claim"]).collect();
+        assert_eq!((&kept["properties"], &kept["to_look_at"]), (&json!(properties.len()), &json!(expected.len())));
+        assert!(named.len() == expected.len().min(5) && named.iter().all(|c| expected.contains(c)), "{kept}");
+        catalog
     }
 }
 

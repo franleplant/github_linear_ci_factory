@@ -2089,6 +2089,16 @@ A run succeeded, failed, or was cancelled.
 | `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
 
 
+## run.pause_changed
+
+Something else keeps a paused run from going on too, or one of several causes is gone. It is still paused.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `workflow` | text |  |
+
+
 ## search.answered
 
 Looking for the answer to a question came further, or ended.

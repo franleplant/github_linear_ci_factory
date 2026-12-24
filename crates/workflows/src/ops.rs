@@ -277,6 +277,7 @@ impl Command for Save {
                 shared: false,
                 repairs: false,
                 held: false,
+                paused_by: None,
                 missed: 0,
                 created_at: tx.now(),
                 created_by: tx.actor().author(),
@@ -375,7 +376,23 @@ impl Command for TurnOn {
         }
         // A person who turns on a draft has the whole of it in front of them.
         let accepts = w.status == Status::Draft && tx.actor().in_person;
+        if w.is_paused_by_hand()
+            && let Some(by) = &w.paused_by
+            && engine::is_by_person(tx, by)?
+            && !engine::is_by_person(tx, &tx.actor().author())?
+        {
+            let why =
+                "A person paused this workflow, so only a person can turn it on again. Ask someone who manages it.";
+            return Err(Fault::refuse(RefusalCode::NeedsPerson, why));
+        }
         if !accepts && let Some(a) = authors::away(tx, &w.id, w.version)? {
+            // It is no longer paused by hand, and goes on with the agent.
+            if w.paused_by.take().is_some() {
+                w.held = true;
+                tx.put(&w)?;
+                tx.emit(&w.place, &subject(&w.id), &PausedWith { workflow: w.id.clone(), agent: a })?;
+                return Ok(w);
+            }
             let name = authors::member(tx, &a)?.map_or(a, |m| m.name);
             return Err(Fault::conflict(format!(
                 "{name}, an agent that added or changed this workflow, is paused or gone. A person can accept the workflow as it stands, and then it goes on without that agent."
@@ -393,7 +410,7 @@ impl Command for TurnOn {
         }
         // While it is paused its schedules go on, to count what it misses.
         let first = w.status == Status::Draft;
-        (w.status, w.held) = (Status::On, false);
+        (w.status, w.held, w.paused_by) = (Status::On, false, None);
         tx.put(&w)?;
         if first {
             triggers::arm(tx, &w, &v.definition)?;
@@ -445,12 +462,15 @@ impl Command for TurnOff {
     fn run(tx: &mut Tx, i: WhichWorkflow) -> Result<Workflow, Fault> {
         let mut w = workflow(tx, &i.workflow)?;
         tx.require(&w.place, Level::Manage)?;
-        if w.status != Status::On {
+        if w.is_paused_by_hand() {
+            return Err(Fault::conflict("This workflow is already paused."));
+        }
+        // One that is paused with an agent can be paused by hand too, and then does not go on with it.
+        if !matches!(w.status, Status::On | Status::Paused) {
             return Err(Fault::conflict("This workflow is not on."));
         }
         person::may_change(tx, &w.place, &[&version(tx, &w.id, w.version)?.definition])?;
-        // Someone paused it, so it does not go on with an agent by itself.
-        (w.status, w.held) = (Status::Paused, false);
+        (w.status, w.paused_by) = (Status::Paused, Some(tx.actor().author()));
         tx.put(&w)?;
         tx.emit(&w.place, &subject(&w.id), &TurnedOff { workflow: w.id.clone() })?;
         Ok(w)
@@ -481,7 +501,7 @@ impl Command for Remove {
     }
 }
 
-operation!(TakeOver: WhichWorkflow => Workflow, "workflows.take_over", "Take over", "Makes you accountable for a workflow. From then on it can do no more than you can.");
+operation!(TakeOver: WhichWorkflow => Workflow, "workflows.take_over", "Take over", "Makes you accountable for a workflow. From then on it can do no more than you can, and runs go on that waited because its owner had left.");
 impl Command for TakeOver {
     fn run(tx: &mut Tx, i: WhichWorkflow) -> Result<Workflow, Fault> {
         let mut w = workflow(tx, &i.workflow)?;
@@ -503,15 +523,29 @@ impl Command for TakeOver {
         go_on(&mut w);
         tx.put(&w)?;
         tx.emit(&w.place, &subject(&w.id), &TakenOver { workflow: w.id.clone(), owner: w.owner.clone() })?;
+        runs_go_on(tx, &w)?;
         Ok(w)
     }
 }
 
 /// Nothing that an agent does holds it any more.
 pub(crate) fn go_on(w: &mut Workflow) {
-    if std::mem::take(&mut w.held) {
+    if std::mem::take(&mut w.held) && w.paused_by.is_none() {
         w.status = Status::On;
     }
+}
+/// A person answers for it now, so its runs no longer wait for an owner or for an agent.
+pub(crate) fn runs_go_on(tx: &mut Tx, w: &Workflow) -> Result<(), Fault> {
+    tx.as_system("what paused its runs is gone", |tx| {
+        for r in tx.by::<Run>("unfinished", &(&w.id,), None, usize::MAX)?.items {
+            engine::over(tx, &r, PauseCause::Owner)?;
+            // It may have changed by that.
+            if let Some(r) = tx.get::<Run>(&r.id)? {
+                engine::over(tx, &r, PauseCause::Author)?;
+            }
+        }
+        Ok(())
+    })
 }
 
 /// The records of one place, or of all that the reader can see. They have an index by place.
@@ -880,18 +914,23 @@ impl Command for PauseRun {
         may_control(tx, &r)?;
         let by = Some(tx.actor().author());
         if !tx.as_system("checked above", |tx| engine::pause(tx, &r.id, PauseCause::Person, by))? {
-            return Err(Fault::conflict("Only a run that is queued, running or waiting can be paused."));
+            return Err(Fault::conflict(match r.state {
+                RunState::Paused => "This run is already paused by hand.",
+                _ => "Only a run that is queued, running or waiting can be paused.",
+            }));
         }
         run(tx, &i.run)
     }
 }
 
-operation!(Resume: WhichRun => Run, "runs.resume", "Resume run", "Lets a paused run go on from where it was.");
+operation!(Resume: WhichRun => Run, "runs.resume", "Resume run", "Lets a paused run go on from where it was. If something else keeps it paused too, it goes on once that is gone, and the answer says what it is.");
 impl Command for Resume {
     fn run(tx: &mut Tx, i: WhichRun) -> Result<Run, Fault> {
         let r = run(tx, &i.run)?;
         may_control(tx, &r)?;
-        tx.as_system("checked above", |tx| engine::resume(tx, &r.id))?.map_err(Fault::conflict)?;
+        let person = engine::is_by_person(tx, &tx.actor().author())?;
+        let how = rules::runs::End::Wanted { person };
+        tx.as_system("checked above", |tx| engine::resume(tx, &r.id, how))?.map_err(Fault::conflict)?;
         run(tx, &i.run)
     }
 }
@@ -1076,7 +1115,7 @@ fn holds_asker(v: &View, id: &str) -> Result<bool, Fault> {
     v.as_system("only to refuse", |v| Ok(kernel::access::makers(v, &whose)?.contains(me)))
 }
 
-operation!(SetBudget: SetBudgetIn => Money, "budgets.set", "Set budget", "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost. An agent can lower a budget, and cannot raise one that its own work may count against.");
+operation!(SetBudget: SetBudgetIn => Money, "budgets.set", "Set budget", "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost, and goes on when you raise the budget. An agent can lower a budget, and cannot raise one that its own work may count against.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct SetBudgetIn {
     /// `org`, `team:…`, `repo:…`, `workflow:…`, `agent:…` or `run:…`.
@@ -1111,11 +1150,22 @@ impl Command for SetBudget {
                 "An agent cannot raise a budget that its own work may count against, or let it start again sooner. Ask a person who manages this place. You can lower it.",
             ));
         }
+        let more = before.is_none_or(|b| b.limit < limit);
         let mut m = old.map_or(fresh, |m| m.at(tx.now()));
         m.period = period;
         m.set(m.budget().with_limit(limit));
         tx.put(&m)?;
         tx.emit(&m.place, &format!("budget:{}", m.id), &BudgetSet { budget: m.id.clone() })?;
+        if more {
+            tx.as_system("what waited for this budget is tried again", |tx| {
+                for r in tx.by::<Run>("open", &(), None, usize::MAX)?.items {
+                    if r.draws.contains(&m.id) {
+                        engine::over(tx, &r, PauseCause::Budget)?;
+                    }
+                }
+                Ok(())
+            })?;
+        }
         Ok(m)
     }
 }
@@ -1183,7 +1233,7 @@ impl Command for Lift {
             for r in open_runs(tx, &s.place)? {
                 if engine::stop_lifted(tx, &r.id, s.at)? {
                     if i.resume {
-                        let _ = engine::resume(tx, &r.id)?;
+                        engine::over(tx, &r, PauseCause::Emergency)?;
                     }
                     runs.push(r.id);
                 }
