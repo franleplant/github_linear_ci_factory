@@ -5,6 +5,9 @@ use crate::model::Sorted;
 use kernel::tx::Happened;
 use kernel::*;
 
+/// Objects that belong together, such as decisions that ask the same.
+pub type Groups = Vec<Vec<String>>;
+
 /// What the inbox needs to know about the other areas. `crates/app` fills it in.
 pub struct Sources {
     /// Decides who is told of an event, or that something is dealt with.
@@ -14,7 +17,7 @@ pub struct Sources {
     /// Whether an object is over: merged, done, decided, or closed in any other way.
     pub is_over: fn(&View, &str) -> Result<bool, Fault>,
     /// Which of these objects are the same question, each group of them together.
-    pub same: fn(&View, &[String]) -> Result<Vec<Vec<String>>, Fault>,
+    pub same: fn(&View, &[String]) -> Result<Groups, Fault>,
     /// What an object is in, from small to large: a ticket's project, a run's workflow. Its
     /// repository is known already.
     pub around: fn(&View, &str) -> Result<Vec<String>, Fault>,

@@ -218,6 +218,9 @@ fn ticket(v: &View, t: Ticket) -> Result<Link, Fault> {
     {
         let all = v.history(&about, None, EDITS)?;
         heard = all.iter().filter(|h| &h.actor.member == holder).map(|h| h.at).max();
+        // What they say there is recorded with the message.
+        let said = v.by::<Message>("by", &(holder,), None, EDITS)?.items;
+        heard = heard.max(said.iter().find(|m| m.conversation == about).map(|m| m.at));
     }
     let mut l = Link {
         words: Some(if t.description.trim().is_empty() { t.title.clone() } else { t.description }),

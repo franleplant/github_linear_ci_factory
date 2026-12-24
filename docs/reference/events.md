@@ -1102,6 +1102,15 @@ Someone chose what they follow.
 | `member` | text |  |
 
 
+## inbox.saved_changed
+
+Someone saved something for later, or took it off again.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
 ## inbox.settings_changed
 
 Someone chose what reaches them, and how.

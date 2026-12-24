@@ -2,7 +2,7 @@
 
 use ::chat::model::{Decision, Outcome};
 use ::chat::text::excerpt;
-use ::find::wish::Trouble;
+use ::find::wish::End;
 use ::inbox::away::{All, Away, AwayLine, AwaySpent, GoalMoved, Reader};
 use ::pulls::Pull;
 use ::pulls::model::{Review, Verdict};
@@ -108,7 +108,7 @@ fn is_person(v: &View, member: &str) -> Result<bool, Fault> {
 /// about it.
 fn worth_a_look(v: &View, p: &Pull, measure: bool) -> Result<(u8, &'static str), Fault> {
     let wish = ::find::wish::of(v, &p.subject())?;
-    if wish.is_some_and(|w| w.trouble == Some(Trouble::Unasked)) {
+    if wish.is_some_and(|w| w.end == End::Agent && !w.cut) {
         return Ok((0, "Nobody asked for this, and it merged with no person involved."));
     }
     if ::evidence::position::of(v, &p.subject())?.is_some_and(|e| e.claims + e.claims_not_shown == 0) {

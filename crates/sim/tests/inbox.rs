@@ -1257,7 +1257,11 @@ fn a_change_that_waits_for_a_person_whom_nobody_asked_is_not_lost() {
     };
     let free = pull("free");
     assert!(!what(&o.boss, free).contains("nobody was asked"), "it waits for nobody");
-    o.ok(&o.boss, "code.set_rule", json!({ "repo": repo, "rule": { "pattern": "main", "approvals": 1 }, "reason": "Two look." }));
+    o.ok(
+        &o.boss,
+        "code.set_rule",
+        json!({ "repo": repo, "rule": { "pattern": "main", "approvals": 1 }, "reason": "Two look." }),
+    );
     let held = pull("held");
     assert!(what(&o.boss, held).contains("nobody was asked"));
     assert_eq!(what(&ada, held), "", "it is not hers to find someone");
@@ -1451,7 +1455,10 @@ fn whoever_was_away_sees_what_happened_without_them() {
     o.ok(&bot, "pulls.merge", json!({ "pull": p, "head": head }));
     let all = away(&o.boss);
     let said = |n: usize| all["alone"]["lines"][n]["what"].as_str().unwrap().to_owned();
-    assert_eq!([&all["alone"]["lines"][0]["about"], &all["alone"]["lines"][1]["about"]], [&json!(alone), &json!(format!("pull:{p}"))]);
+    assert_eq!(
+        [&all["alone"]["lines"][0]["about"], &all["alone"]["lines"][1]["about"]],
+        [&json!(alone), &json!(format!("pull:{p}"))]
+    );
     assert!(said(0).starts_with("Nobody asked for this") && !said(1).starts_with("Nobody"), "{all}");
 
     // Nobody hears of what they cannot read, and what an agent did concerns whoever answers for it.

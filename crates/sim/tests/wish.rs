@@ -242,7 +242,7 @@ fn work_whose_goal_changed_is_listed_until_it_has_caught_up() {
     assert_eq!(o.astray(&ana), [(t.clone(), "changed".into())]);
     assert_eq!(o.wish(&ana, &t)["because"], json!(format!("project:{goal}")));
     // What someone else says there does not show that the agent knows.
-    let say = |who: &str| o.ask(who, "chat.send", json!({ "conversation": t, "text": "For small ships, then." }));
+    let say = |who: &str| o.ask(who, "chat.post", json!({ "conversation": t, "text": "For small ships, then." }));
     say(&ana);
     assert_eq!(o.astray(&ana).len(), 1);
     say(&out);

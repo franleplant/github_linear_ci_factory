@@ -269,7 +269,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/wish.rs"
 check = "work_whose_goal_changed_is_listed_until_it_has_caught_up"
-limits = "One ticket. Anything that they do on the ticket counts, so it does not show that they agree with the change or act on it."
+limits = "One ticket. Only the last 50 events of the ticket and the last 50 messages of whoever works on it are looked at. Anything that they do there counts, so it does not show that they agree with the change or act on it."
 
 [[claim]]
 supports = ["NAV-15", "G8"]

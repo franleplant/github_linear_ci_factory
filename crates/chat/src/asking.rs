@@ -133,7 +133,15 @@ pub fn before(v: &View, d: &Decision) -> Result<Vec<Before>, Fault> {
         }
         let option = b.options.get(option).map(|o| o.label.clone()).unwrap_or_default();
         let at = b.closed_at.unwrap_or(b.asked_at);
-        all.push(Before { about: b.subject(), question: b.question, option, comment: b.comment, by, place: b.place, at });
+        all.push(Before {
+            about: b.subject(),
+            question: b.question,
+            option,
+            comment: b.comment,
+            by,
+            place: b.place,
+            at,
+        });
         if all.len() == 3 {
             break;
         }

@@ -6,7 +6,9 @@ use ::chat::decisions::may_answer;
 use ::chat::model::{Decision, Outcome, Why};
 use ::chat::text::excerpt;
 use ::fleet::steer::SteerKind;
-use ::inbox::home::{Action, AgentNow, AgentWork, AllFinished, Desk, Finished, GivenBefore, Need, NeedKind, SameQuestion};
+use ::inbox::home::{
+    Action, AgentNow, AgentWork, AllFinished, Desk, Finished, GivenBefore, Need, NeedKind, SameQuestion,
+};
 use ::pulls::model::Review;
 use ::pulls::ready::{Asking, Waits, standing};
 use ::pulls::{Pull, State};
