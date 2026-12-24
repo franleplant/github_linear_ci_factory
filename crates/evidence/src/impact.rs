@@ -1,4 +1,4 @@
-//! What a change can affect beyond itself (EV-18). What stands in the way of taking it back is in `revert`.
+//! What a change can affect beyond itself (EV-18). What stands in the way of taking it back is in the module `revert`.
 
 use crate::change::FileChange;
 use crate::source::{self, Language, Symbol, What};

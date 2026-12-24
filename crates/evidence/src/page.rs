@@ -11,7 +11,7 @@ use crate::measure::{self, Difference, Spread};
 use crate::model::*;
 use crate::policy::{self, Asked};
 use crate::position::{Position, Stands, position};
-use crate::revert::{self, Caution, Obstacle};
+use crate::revert::{self, Obstacle, Revert};
 use crate::standing::{self, Judged, Pool};
 use crate::weakened::{self, Warning, Weakened};
 use kernel::*;
@@ -150,8 +150,8 @@ pub struct Impact {
     /// What stands in the way of taking it back: stored data, what was sent outside, and later
     /// changes, each found, not found, or not known. None of it says that taking it back is safe.
     pub obstacles: Vec<Obstacle>,
-    /// The same in one word, for programs that read it before `obstacles` was there.
-    pub revert: Caution,
+    /// The same in one word. `obstacles` says more.
+    pub revert: Revert,
     /// Repositories, services and teams it is likely to affect.
     pub affected: Vec<Affected>,
 }
@@ -221,7 +221,6 @@ impl Query for Show {
         let warnings = warnings_of(v, &pool, &files)?;
         let open = warnings.iter().filter(|w| w.accepted.is_none()).count() as u32;
         let stands: Vec<Stands> = claims.iter().map(Stands::from).collect();
-        let obstacles = revert::obstacles(v, &pool, &files, &effects)?;
         Ok(Page {
             summary: standing::summary(&claims, hidden),
             position: position(&stands, hidden, open),
@@ -230,7 +229,12 @@ impl Query for Show {
             measurements: measurements(v, &pool)?,
             critical: critical_code(v, &pool, &files, &marked, &claims)?,
             asked: policy::asked(&pool, &claims, demands, &paths, &does(&effects, &marked), matched),
-            impact: Impact { revert: Caution::of(&obstacles), obstacles, effects, affected },
+            impact: Impact {
+                obstacles: revert::obstacles(v, &pool, &files, &effects)?,
+                revert: revert::in_a_word(&effects),
+                effects,
+                affected,
+            },
             claims_not_shown: hidden,
             claims,
             other,

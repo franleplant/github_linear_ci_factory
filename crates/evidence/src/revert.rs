@@ -82,20 +82,19 @@ pub struct Obstacle {
     /// Pull requests that depend on it, such as `pull:12`, as far as you can see them.
     pub changes: Vec<String>,
 }
-/// What taking a change back asks for, in one word. There is none for safe, since that cannot be known.
+/// What taking a change back needs, in one word. None of them says that it is safe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-#[schemars(rename = "RevertSafety")]
-pub enum Caution {
-    /// Read what stands in the way, and what could not be found out.
+#[schemars(rename = "RevertInAWord")]
+pub enum Revert {
+    /// Look at `obstacles` first.
     Care,
     /// It deletes something that taking it back does not bring back.
     Loses,
 }
-impl Caution {
-    pub fn of(all: &[Obstacle]) -> Self {
-        if all.iter().any(|o| o.because == Because::DataLost) { Caution::Loses } else { Caution::Care }
-    }
+pub fn in_a_word(effects: &[Effect]) -> Revert {
+    let loses = effects.iter().any(|e| e.affects == Affects::StoredData && e.breaking);
+    if loses { Revert::Loses } else { Revert::Care }
 }
 /// How many places are named.
 const PLACES: usize = 10;
