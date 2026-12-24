@@ -21,7 +21,8 @@ test("a part that does not work says so on the pages that need it", async ({ pag
   await open(page, "search");
   await expect(page.getByText(/Not working now: Search\./)).toBeVisible();
   await page.getByRole("status").getByRole("link", { name: "Status" }).click();
-  await expect(page.getByText("Search", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/status$/);
+  await expect(page.getByRole("main").getByText("Search", { exact: true })).toBeVisible();
   await open(page, "docs");
   await expect(page.getByText(/^Not working now/)).toHaveCount(0);
 });
