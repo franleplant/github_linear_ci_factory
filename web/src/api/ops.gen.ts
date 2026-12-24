@@ -6249,12 +6249,16 @@ export type SuggestedReviewer = {
 export type SuggestionState = "looking" | "ready" | "done" | {
   cannot: string;
 };
-/** When the daily summary goes out. */
+/** When the summary goes out, and what is in it. */
 export type SummaryTime = {
   /** The hour of the day, from 0 to 23. */
   hour: number;
   /** The time zone, such as `America/Argentina/Buenos_Aires`. */
   zone: string;
+  /** Once a week, on Mondays, instead of every day. */
+  weekly?: boolean;
+  /** It begins with what happened since the one before, as `home.away` shows it. It then goes out even if nothing else is in it. */
+  away?: boolean;
 };
 export type TagView = {
   name: string;
@@ -13325,7 +13329,7 @@ export interface Ops {
   /** The items that changed, by the objects they are about. */
   changed: (string)[];
 } };
-  /** Chooses what reaches you in the app, in the browser, by email and in the daily summary, when that summary is sent, and whether taking part in something follows it. */
+  /** Chooses what reaches you in the app, in the browser, by email and in the summary, when that summary is sent and whether it begins with what happened while you were away, and whether taking part in something follows it. */
   "inbox.choose": { input: {
   /** The ways to change. Those left out stay as they are. */
   routes?: (NoticeRoute)[];
@@ -13333,7 +13337,7 @@ export interface Ops {
   reset?: boolean;
   /** Whether taking part in something follows it from now on. */
   follow_by_taking_part?: boolean | null;
-  /** When the daily summary goes out. */
+  /** When the summary goes out, and what is in it. */
   summary?: SummaryTime | null;
 }; output: {
   /** One for each kind and source. */
@@ -20315,7 +20319,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "imports.stop": { title: "Stop import", about: "Stops an import where it is. What it wrote stays, and imports.begin goes on from there.", query: false, destructive: false, needs: ["import"], fields: {"import":"text"} },
   "inbox.arrived": { title: "What just arrived", about: "What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.", query: true, destructive: false, needs: [], fields: {"after":"json"} },
   "inbox.bring_back": { title: "Bring back", about: "Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done.", query: false, destructive: false, needs: ["about"], fields: {"about":"texts"} },
-  "inbox.choose": { title: "Change notification settings", about: "Chooses what reaches you in the app, in the browser, by email and in the daily summary, when that summary is sent, and whether taking part in something follows it.", query: false, destructive: false, needs: [], fields: {"routes":"json","reset":"flag","follow_by_taking_part":"flag","summary":"json"} },
+  "inbox.choose": { title: "Change notification settings", about: "Chooses what reaches you in the app, in the browser, by email and in the summary, when that summary is sent and whether it begins with what happened while you were away, and whether taking part in something follows it.", query: false, destructive: false, needs: [], fields: {"routes":"json","reset":"flag","follow_by_taking_part":"flag","summary":"json"} },
   "inbox.clear": { title: "Clear", about: "Takes items out of your inbox. They come back when something new happens. What you were asked to do is still yours to do.", query: false, destructive: false, needs: ["seen"], fields: {"about":"texts","seen":"json"} },
   "inbox.count": { title: "Count your inbox", about: "How many items are open in your inbox, and how many of them wait for you to do something.", query: true, destructive: false, needs: [], fields: {} },
   "inbox.follow": { title: "Follow or mute", about: "Chooses what you hear of a ticket, project, document, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.", query: false, destructive: false, needs: ["subject","choice"], fields: {"subject":"text","choice":"text"} },
