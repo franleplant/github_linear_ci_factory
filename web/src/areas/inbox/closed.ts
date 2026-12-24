@@ -26,14 +26,14 @@ function name(): string {
   return [program, on].filter(Boolean).join(", ") || "Browser";
 }
 
-async function subscribe(key: string): Promise<Devices> {
+async function subscribe(key: string, whole?: boolean): Promise<Devices> {
   await navigator.serviceWorker.register("/alerts.js");
   const { pushManager } = await navigator.serviceWorker.ready;
   // One made for another key, as after the server got a new one, gets nothing any more.
   const old = await pushManager.getSubscription();
   if (old && inBase64(old.options.applicationServerKey) !== key) await old.unsubscribe();
   const s = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromBase64(key) });
-  const kept = await call("inbox.add_device", { name: name(), address: s.endpoint, key: inBase64(s.getKey("p256dh")), secret: inBase64(s.getKey("auth")) });
+  const kept = await call("inbox.add_device", { name: name(), address: s.endpoint, key: inBase64(s.getKey("p256dh")), secret: inBase64(s.getKey("auth")), ...(whole === undefined ? {} : { whole }) });
   localStorage.setItem(mark(), await idOf(s.endpoint));
   return kept;
 }
@@ -42,10 +42,12 @@ const idOf = async (address: string): Promise<string> => (await hashOf(address))
 /** Whether this is the one that is used now. */
 export const isHere = (id: string): boolean => localStorage.getItem(mark()) === id;
 
-/** Asks for permission if there is none yet. False if it was refused. */
-export async function alertHere(key: string): Promise<boolean> {
+/** Asks for permission if there is none yet, and ends with an alert to see that it works. False if it was refused. */
+export async function alertHere(key: string, whole: boolean): Promise<boolean> {
   if ((await Notification.requestPermission()) !== "granted") return false;
-  await subscribe(key);
+  const all = await subscribe(key, whole);
+  const here = all.items.find((d) => isHere(d.id));
+  if (here) await call("inbox.test_alert", { device: here.id });
   return true;
 }
 export function noLongerHere(): void {

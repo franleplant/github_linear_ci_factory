@@ -23,12 +23,13 @@ It takes:
 | `address` | text | The `endpoint` of the browser's push subscription. It starts with `https://`. |
 | `key` | text | Its key `p256dh`, in base64url. |
 | `secret` | text | Its secret `auth`, in base64url. |
+| `whole` | yes or no | Optional. Show there what an alert is about, also on a locked screen, and let a decision be answered from it. Without this, an alert says only what kind of thing it is and whose doing. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, name, added} | Added first, first. |
+| `items` | list of {id, name, added, whole} | Added first, first. |
 | `public_key` | text | Optional. What a browser is given to accept alerts from here. Absent if this installation sends none. |
 
 ```sh
@@ -194,7 +195,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, name, added} | Added first, first. |
+| `items` | list of {id, name, added, whole} | Added first, first. |
 | `public_key` | text | Optional. What a browser is given to accept alerts from here. Absent if this installation sends none. |
 
 ```sh
@@ -381,7 +382,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, name, added} | Added first, first. |
+| `items` | list of {id, name, added, whole} | Added first, first. |
 | `public_key` | text | Optional. What a browser is given to accept alerts from here. Absent if this installation sends none. |
 
 ```sh
@@ -480,6 +481,64 @@ It answers:
 
 ```sh
 plumbline inbox settings
+```
+
+## Choose what alerts show
+
+Chooses whether alerts in one of your browsers or phones show what they are about, which others can then read on a locked screen. If not, they say only what kind of thing it is and whose doing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_show_in_alerts` |
+| Command line | `plumbline inbox show-in-alerts` |
+| API | `POST /api/v1/ORGANIZATION/inbox.show_in_alerts` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `device` | text | From `inbox.devices`. |
+| `whole` | yes or no | Whether alerts there show what they are about. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, name, added, whole} | Added first, first. |
+| `public_key` | text | Optional. What a browser is given to accept alerts from here. Absent if this installation sends none. |
+
+```sh
+plumbline inbox show-in-alerts $DEVICE true
+```
+
+## Send a test alert
+
+Sends an alert to one of your browsers or phones, to see whether it arrives.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_test_alert` |
+| Command line | `plumbline inbox test-alert` |
+| API | `POST /api/v1/ORGANIZATION/inbox.test_alert` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `device` | text | From `inbox.devices`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text | The browser that it was sent to. |
+
+```sh
+plumbline inbox test-alert $DEVICE
 ```
 
 ## Do not keep
