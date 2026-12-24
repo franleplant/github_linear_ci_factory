@@ -61,7 +61,7 @@ plumbline inbox bring-back ticket:$TICKET
 
 ## Change notification settings
 
-Chooses what reaches you in the app, in the browser, by email and in the daily summary, when that summary is sent, and whether taking part in something follows it.
+Chooses what reaches you in the app, in the browser, by email and in the summary, when that summary is sent and whether it begins with what happened while you were away, and whether taking part in something follows it.
 
 | Through | Call |
 |---|---|
@@ -76,7 +76,7 @@ It takes:
 | `routes` | list of {kind, source, routes} | Optional. The ways to change. Those left out stay as they are. |
 | `reset` | yes or no | Optional. Forget every way chosen before, and then change `routes`. |
 | `follow_by_taking_part` | yes or no | Optional. Whether taking part in something follows it from now on. |
-| `summary` | {hour, zone} | Optional. When the daily summary goes out. |
+| `summary` | {hour, zone, weekly, away} | Optional. When the summary goes out, and what is in it. |
 
 It answers:
 
@@ -84,13 +84,13 @@ It answers:
 |---|---|---|
 | `routes` | list of {kind, source, routes, chosen} | One for each kind and source. |
 | `follow_by_taking_part` | yes or no | Taking part in something follows it. |
-| `summary` | {hour, zone} |  |
+| `summary` | {hour, zone, weekly, away} |  |
 | `next_summary` | number | Optional. When the next summary goes out, in milliseconds since 1970. Absent if there is nothing in it yet. |
 
 ```sh
+plumbline inbox choose --summary '{"hour": 7, "zone": "Europe/Lisbon", "weekly": true, "away": true}'
 plumbline inbox choose --reset
 plumbline inbox choose --summary '{"hour": 7, "zone": "Europe/Lisbon"}'
-plumbline inbox choose --routes '[{"kind": "request", "source": "agent", "routes": {"app": true, "browser": false, "email": true, "summary": false}}]'
 ```
 
 ## Clear
@@ -320,7 +320,7 @@ It answers:
 |---|---|---|
 | `routes` | list of {kind, source, routes, chosen} | One for each kind and source. |
 | `follow_by_taking_part` | yes or no | Taking part in something follows it. |
-| `summary` | {hour, zone} |  |
+| `summary` | {hour, zone, weekly, away} |  |
 | `next_summary` | number | Optional. When the next summary goes out, in milliseconds since 1970. Absent if there is nothing in it yet. |
 
 ```sh
