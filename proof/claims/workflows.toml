@@ -1631,8 +1631,17 @@ check = "a_workbench_goes_on_with_what_was_not_pushed"
 limits = "One example on Linux on x86-64, named with `scripts/check.sh runner`. Ignored files, what was staged, and the contents of repositories inside the repository are not kept."
 
 [[claim]]
+supports = ["CI-20", "G8"]
+claim = "People connect to a workbench of theirs with the SSH client that they have: commands, a terminal, copying files both ways, and the ports of programs in it. What they start there has the same files, settings, network and rights as the workbench's own terminal, and no more. Nobody else gets in with it, not even who manages the repository. It ends when the workbench closes, and nothing that was done is in the log."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "an_editor_connects_to_a_workbench"
+limits = "One example with OpenSSH on Linux on x86-64, named with `scripts/check.sh runner`. No editor was tried, only what editors use. The command line program was not tried on macOS or Windows for this, and not for longer than its access token lasts. While an editor is connected the workbench counts as used, also when nobody touches it."
+
+[[claim]]
 supports = ["CI-20"]
-claim = "On screen, a person opens a workbench from the files of a repository, works in its terminal, closes it, reads until when what was not pushed is kept, and opens it again."
+claim = "On screen, a person opens a workbench from the files of a repository, works in its terminal, closes it, finds how to connect an editor, reads until when what was not pushed is kept, and opens it again."
 level = "tested"
 covers = "code"
 file = "web/e2e/workflows.spec.ts"

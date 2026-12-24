@@ -27,7 +27,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Invite | access | `access_invite` | `plumbline access invite` |
 | Who am I | access, agents, chat, code, everywhere, exports, plans, pulls, tickets, workflows | `access_me` | `plumbline access me` |
 | Member | access, agents | `access_member` | `plumbline access member` |
-| Members | access, chat, everywhere | `access_members` | `plumbline access members` |
+| Members | access, chat, documents, everywhere | `access_members` | `plumbline access members` |
 | Organization | access, everywhere | `access_organization` | `plumbline access organization` |
 | Picture | everywhere | `access_picture` | `plumbline access picture` |
 | Pictures | everywhere | `access_pictures` | `plumbline access pictures` |
@@ -1121,7 +1121,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Begin legal hold. From now on, keeps what a member wrote, or what is in a place, although someone deletes or changes it or its time is over. To everyone else it still looks deleted. Nobody is told but the owners. What was deleted before cannot be brought back.
 - Confirm legal hold. Says that a legal hold is still needed, and why. Its owners are asked again after the same time.
 - End legal hold. Ends a legal hold. What it kept is erased for good, unless another hold keeps it too. That there was a hold stays on record.
-- Accept import. Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.
+- Accept import. Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote, which leaves out code. All of it includes branches, tags and pull requests that merged, but not the commits of others, which are accepted by approving them. What others changed since is not included.
 - Keep in step. Keeps an import and the service it came from in step, in both directions, about once a minute: what changes there changes here, and what changes here is changed there with the key of the import. A field that changed on both sides waits for someone to decide. For GitHub, Linear and Jira.
 - Set policy. Says what is allowed at most, in the whole organization or in one repository or team. It holds at once, for what is there already too. A place cannot allow more than the organization does. Rules for branches everywhere are set with `code.set_rule`. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
@@ -1194,4 +1194,5 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/machines/{org}/line` | A machine holds a line open for the next visitor of the preview or terminal that it runs. | Only a machine that holds the step can use it, with its own key. An agent visits what it runs. |
 | `/enter/{org}/{door}` | Sends someone who may see a preview on to the preview's own address. | This same address with the agent's access token. It leads to the preview and gives a cookie for it. |
 | `/terminal/{org}/{door}` | A terminal where a step failed, as a WebSocket. | This same address with the agent's access token. What is typed goes in binary messages, and what is shown comes back in them. |
+| `/editor/{org}/{door}` | SSH to a workbench for whoever opened it, as a WebSocket. An editor uses it through the command line program. | This same address with the agent's access token, or `plumbline connect` for a program that speaks SSH. |
 | `/lines/{org}/{door}` | A server of this Plumbline asks another for a line that a machine holds to it. | Only the servers use it among themselves, each with a pass that they seal. An agent uses the two addresses above. |

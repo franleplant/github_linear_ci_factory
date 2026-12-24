@@ -115,7 +115,7 @@ plumbline customers let-send WORKFLOW --allowed   # refused
 
 ## Customers
 
-Customers by name, with how much each has asked for and whether a message to them waits.
+Customers by name, with how much each has asked for, what of it is still open and what they cannot go on without, and whether a message to them waits.
 
 Changes nothing.
 
@@ -138,7 +138,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {customer, requests, drafts} |  |
+| `items` | list of {customer, requests, open, blocking, drafts} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh

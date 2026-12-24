@@ -129,8 +129,7 @@ pub(crate) fn first_branch(tx: &mut Tx, repo: &mut Repo, moves: &[Move]) -> Resu
     let mut new = moves.iter().filter_map(|m| m.name.strip_prefix(HEADS).filter(|_| m.to.is_some()));
     if let (Some(name), None) = (new.next(), new.next())
         && name != repo.default_branch
-        // A run that pushes has not read some other branch by this.
-        && tx.as_system("only whether there is any", |v| v.list::<Ref>(&(&repo.id,), None, 1))?.items.is_empty()
+        && gate::is_empty(tx, repo)?
     {
         repo.default_branch = name.into();
         tx.put(repo)?;

@@ -68,6 +68,26 @@ export function Workbenches() {
   );
 }
 
+/** How to get in with an editor on one's own computer. The settings are the same for every workbench. */
+function OwnEditor(p: { id: string }) {
+  const host = `${p.id}.workbench`;
+  return (
+    <Section title={t("Use your own editor")}>
+      <p>{t("It gets in over SSH, as you. Do this once on your computer, where the command line program is signed in:")}</p>
+      <CodeSnippet language="sh" text="plumbline connect --setup >> ~/.ssh/config" />
+      <p>
+        <a className="button" href={`vscode://vscode-remote/ssh-remote+${host}/work`}>
+          <Laptop aria-hidden="true" />
+          {t("Open in VS Code")}
+        </a>
+      </p>
+      <p>{t("Any other editor or program that speaks SSH uses this name. The files are in /work.")}</p>
+      <CodeSnippet language="sh" text={`ssh ${host}`} />
+      <p className="muted small">{t("While an editor is connected, the workbench counts as used. Close the editor when you stop working.")}</p>
+    </Section>
+  );
+}
+
 export function OneWorkbench() {
   const { id = "" } = useParams();
   const go = useNavigate();
@@ -151,6 +171,7 @@ export function OneWorkbench() {
                 )}
               </>
             )}
+            {d.state === "open" && mine && <OwnEditor id={d.id} />}
             {mine && w?.saved_at != null && (
               <Section title={t("Take out what is not pushed")}>
                 <p>{t("You can go on with it on your own computer. The file has your commits, and your files as they were when they were last kept.")}</p>

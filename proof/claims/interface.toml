@@ -356,3 +356,39 @@ covers = "code"
 file = "web/e2e/reading.spec.ts"
 check = "files of one name are told apart, and things of one name are one line when they are found"
 limits = "One change with three files, and three tickets of one name on one page of results, in Chrome. Things of one name on different pages of results are separate lines."
+
+[[claim]]
+supports = ["NAV-5", "PLAN-17"]
+claim = "What a customer asked for is linked to a ticket by typing a word of its title and choosing it, or by pasting the address of its page. What was chosen can be left out again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/naming.spec.ts"
+check = "what a customer asked for is linked by the words of a ticket, or by its pasted address"
+limits = "One customer and two tickets, in Chrome. A new pull request, a failing test and the question who can do what use the same field, and only the last has a script of its own."
+
+[[claim]]
+supports = ["PLAN-11", "CHAT-5"]
+claim = "While someone writes a document, a message or the goal of a project, a # with a word offers tickets with that word, and an @ offers people. A long document lists its headings beside it, and leads to the one that is chosen."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/naming.spec.ts"
+check = "a document and a message offer tickets by their words and people by their names"
+limits = "One document, one channel, one goal and one ticket, in Chrome. Other fields of several lines are the same part and were not each tried. Fields for code offer nothing."
+
+[[claim]]
+supports = ["PLAN-17"]
+claim = "The list of customers says how many requests of each are open and how many of those they cannot go on without, and names the open tickets that customers want."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-with-customers.spec.ts"
+check = "a customer's wish is counted, and they hear when it is there"
+limits = "One customer with one request, in Chrome. That tickets come in the order of how many want them is tested on the server alone."
+
+[[claim]]
+supports = ["PLAN-18"]
+claim = "Tiles about tickets say which tickets they are about and how far each is, and a wall screen fits without scrolling."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-with-dashboards.spec.ts"
+check = "chosen numbers are on one page, and on a wall screen"
+limits = "Six tiles or fewer at one size of screen, in Chrome. With so many tiles that even the numbers do not fit in small letters, it scrolls."

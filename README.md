@@ -1,6 +1,6 @@
 # Plumbline
 
-One product for building software with people and agents: code hosting, tickets, CI, chat, and an agent factory. Plumbline is a working name. It is being built in the open. [PRODUCT.md](PRODUCT.md) says what it will do, and most of that is not here yet: `cargo xtask evidence` lists what is.
+One product for building software with people and agents: code hosting, tickets, CI, chat, and an agent factory. Plumbline is a working name. It is being built in the open. [PRODUCT.md](PRODUCT.md) says what it does and what it still will. Three quarters of its requirements are met, with evidence for each, and `cargo xtask evidence` lists which.
 
 ## Run it
 

@@ -38,6 +38,17 @@
 .caret { position: relative; border-inline-start: 2px solid var(--edge); margin-inline: -1px; }
 .caret > .who { position: absolute; inset-block-end: 100%; inset-inline-start: -2px; z-index: 1; padding-block: 1px; padding-inline: 2px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); box-shadow: var(--shadow); color: var(--text); font: 500 var(--tiny)/1.5 var(--font); text-indent: 0; white-space: nowrap; pointer-events: none; }
 
+.paper .cm-tooltip { border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--text); box-shadow: var(--lift); font-size: var(--small); overflow: clip; }
+.paper .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--font); max-block-size: 300px; }
+.paper .cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: 5px 10px; }
+.paper .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--chosen); color: var(--text); }
+.paper .cm-completionDetail { font-style: normal; color: var(--muted); }
+.contents { display: grid; margin: 0; padding: 0; list-style: none; }
+.contents button { inline-size: 100%; min-block-size: 26px; padding: 3px 0; border: 0; background: none; color: var(--muted); font-size: var(--small); text-align: start; cursor: pointer; }
+.contents button:hover { color: var(--text); text-decoration: underline; }
+.contents [data-level="0"] button { color: var(--text); }
+.contents [data-level="1"] { padding-inline-start: var(--s3); }
+.contents [data-level="2"] { padding-inline-start: var(--s5); }
 .on-all { justify-self: start; margin-inline-start: calc(-1 * var(--s3)); }
 .threads { display: grid; gap: var(--s4); padding: 0; list-style: none; }
 .threads > li { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); }
@@ -58,3 +69,5 @@ blockquote.quote { padding-inline-start: var(--s3); border-inline-start: 2px sol
 .compared ins { background: var(--good-soft); text-decoration: underline; text-decoration-color: var(--good); text-underline-offset: 3px; }
 .compared del { background: var(--bad-soft); text-decoration-color: var(--bad); }
 @media (max-width: 720px) { .versions { grid-template-columns: minmax(0, 1fr); gap: var(--s5); } .paper .cm-editor .cm-content { font-size: 1rem; } }
+/* What is in a long text stays beside it, however far down one reads. */
+@media (min-width: 1101px) { .object .columns > aside:has(.contents) { position: sticky; inset-block-start: 0; align-self: start; block-size: 100dvh; overflow-y: auto; padding-block-end: var(--s5); } }

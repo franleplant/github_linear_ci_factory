@@ -76,7 +76,7 @@ test("J9: an outsider contributes safely", { tag: "@film" }, async ({ page, requ
   const { workflow } = await readyMade(
     boss,
     "review-pull",
-    { repo: `repo:${repo}` },
+    { team: `team:${shop.team}`, repo: `repo:${repo}` },
     // It may do all of this for people of the shop.
     (text) => equipped("open-teas-large", "Usher")(text).replace(/^tools = \[/m, 'tools = ["pulls.*", "access.*", "chat.*", ').replace(/^write = \[/m, `write = ["channel:${news}", `),
     (text) => text.replace(/^write = \[/m, `write = ["channel:${news}", `),

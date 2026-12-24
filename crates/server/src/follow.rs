@@ -74,6 +74,9 @@ pub async fn follow(
     // A page reads everything it shows once it is connected, so it needs nothing from before.
     let mut after = if q.page.is_some() { end } else { from.unwrap_or(end) };
     let (send, receive) = channel::<Result<Event, Infallible>>(WAITING);
+    // Firefox says that it is connected only once something arrives. Without this, a page there would
+    // wait for the first sign of life, and take what it asked meanwhile for old.
+    let _ = send.try_send(Ok(Event::default().comment("here")));
     let follower = Follower {
         actor: Mutex::new(actor.clone()),
         subject: q.subject,

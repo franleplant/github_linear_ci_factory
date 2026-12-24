@@ -6,6 +6,7 @@ use crate::links::Marked;
 use crate::source::{self, Language, What};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::cell::LazyCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Why a piece was picked.
@@ -194,8 +195,8 @@ const PAGE_ROLES: [&str; 48] = [
 const BY_PAGE_ROLE: [&str; 7] =
     ["getByRole", "getAllByRole", "queryByRole", "queryAllByRole", "findByRole", "findAllByRole", "get_by_role"];
 /// Blanks out where `bare` speaks of roles in a page. `text` is the same with its strings.
-fn without_page_roles(l: Language, text: &str, bare: String) -> String {
-    let mut out = bare;
+fn without_page_roles(l: Language, text: &str, bare: &str) -> String {
+    let mut out = bare.to_owned();
     for name in BY_PAGE_ROLE {
         out = out.replace(name, &" ".repeat(name.len()));
     }
@@ -300,6 +301,12 @@ pub fn judge(
     for f in files {
         let marked: Vec<&Marked> =
             marked.iter().filter(|m| m.path == f.path || f.moved_from.as_ref() == Some(&m.path)).collect();
+        // Once for the whole file: a large change has hundreds of pieces in one.
+        let without = |after: bool| {
+            let text = if after { &f.after } else { &f.before };
+            f.language().map(|l| without_page_roles(l, text.as_deref().unwrap_or_default(), f.bare(after)))
+        };
+        let (was, is) = (LazyCell::new(|| without(false)), LazyCell::new(|| without(true)));
         let mut all = pieces(f);
         for m in &marked {
             // Nothing that is marked goes unsaid.
@@ -317,12 +324,10 @@ pub fn judge(
                 && !test
                 && let Some(l) = f.language()
             {
-                let text = if piece.gone { &f.before } else { &f.after };
-                let text = text.as_deref().unwrap_or_default();
-                let bare = without_page_roles(l, text, source::bare(l, text));
-                let body = source::lines(&bare, piece.from, piece.to);
+                let bare = if piece.gone { &*was } else { &*is }.as_deref().unwrap_or_default();
+                let body = source::lines(bare, piece.from, piece.to);
                 let mut changed: String =
-                    piece.changed.iter().map(|(a, b)| source::lines(&bare, *a, *b).into_owned() + "\n").collect();
+                    piece.changed.iter().map(|(a, b)| source::lines(bare, *a, *b).into_owned() + "\n").collect();
                 changed.push_str(piece.name.as_deref().unwrap_or_default());
                 let words = words(&changed);
                 for (list, reason, worth) in [
@@ -411,7 +416,7 @@ mod tests {
     #[test]
     fn roles_in_a_page_are_not_permissions() {
         let speaks = |l, text: &str| {
-            let bare = without_page_roles(l, text, source::bare(l, text));
+            let bare = without_page_roles(l, text, &source::bare(l, text));
             assert_eq!(bare.len(), text.len());
             let words = words(&bare);
             PERMISSIONS.iter().any(|w| words.contains(*w))

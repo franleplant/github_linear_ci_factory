@@ -117,10 +117,10 @@ export async function look(page: Page): Promise<void> {
   await wait(page, pace.afterChange);
 }
 
-async function pointAt(target: Locator): Promise<void> {
+async function pointAt(target: Locator, options?: { timeout?: number }): Promise<void> {
   const page = target.page();
   const stage = stageOf(page);
-  await target.scrollIntoViewIfNeeded();
+  await target.scrollIntoViewIfNeeded(options);
   const box = await target.boundingBox();
   if (!box) return;
   stage.x = Math.round(box.x + Math.min(box.width / 2, 220));
@@ -144,7 +144,8 @@ function slowDown(page: Page): void {
     for (const [name, act] of Object.entries({ click, dblclick, check, uncheck })) {
       Object.assign(locators, {
         async [name](this: Locator, ...options: never[]) {
-          await pointAt(this);
+          const [{ timeout } = {}] = options as { timeout?: number }[];
+          await pointAt(this, timeout === undefined ? {} : { timeout });
           await (act as (...o: never[]) => Promise<void>).apply(this, options);
           await afterwards(this);
         },

@@ -104,10 +104,11 @@ export class Cast {
       const line = typeof next === "function" ? next(all.slice(since + 1).join("\n"), told) : next;
       lines[turn] = line ? at + 1 : at;
       if (line) return line;
-      // Asks the same again, after a moment.
+      // Asks the same again, after a moment, and after a longer one each time: asking costs money.
+      const asked = lines.filter((l) => l === at).length;
       const before = [...messages].reverse().find((m) => m.role === "assistant") as unknown as { tool_calls: { function: { name: string; arguments: string } }[] };
       const again = before.tool_calls.map((c) => [c.function.name, JSON.parse(c.function.arguments)] as [string, object]).filter(([name]) => name !== "run");
-      return { uses: [["run", { command: "sleep 2" }], ...again] };
+      return { uses: [["run", { command: `sleep ${Math.min(2 * asked, 20)}` }], ...again] };
     }, thinks);
   }
   async start(): Promise<void> {
@@ -168,14 +169,17 @@ export const equipped = (model: string, name?: string) => (text: string) => `${t
  */
 export async function unattended(request: APIRequestContext, shop: Shop, model: string, reviews: User, evidence: object[] = [], name?: string): Promise<{ builder: { workflow: string; agent: string }; reviewer: { workflow: string; agent: string } }> {
   const { boss, repo, team } = shop;
+  const builder = await readyMade(boss, "ticket-to-pull", { team: `team:${team}`, repo: `repo:${repo}` }, equipped(model, name), (text) => text.replace(/^\[may\]$/m, '[may]\nreach = ["registry.npmjs.org"]'));
+  return { builder, reviewer: await landing(request, shop, model, reviews, "test", evidence) };
+}
+/** The second half of that: who judges a change, and what lets it merge with nobody pressing anything. */
+export async function landing(request: APIRequestContext, shop: Pick<Shop, "repo" | "team">, model: string, reviews: User, check: string, evidence: object[]): Promise<{ workflow: string; agent: string }> {
+  const { repo, team } = shop;
   const places = { team: `team:${team}`, repo: `repo:${repo}` };
-  const builder = await readyMade(boss, "ticket-to-pull", places, equipped(model, name), (text) => text.replace(/^\[may\]$/m, '[may]\nreach = ["registry.npmjs.org"]'));
-  // Someone else answers for the reviewer, so that nobody judges the work of their own agent. It also
-  // reads the tickets, which is where the criteria are.
-  const reads = (text: string) => text.replace(/^\[may\]$/m, `[may]\nread = ["team:${team}"]`);
+  // Someone else answers for the reviewer, so that nobody judges the work of their own agent.
   const judges = (text: string) => text.replace('"evidence.review_claim"', '"evidence.review_claim", "evidence.accept_match", "evidence.accept_warning", "pulls.approve"').replace(/Otherwise leave a remark[^"]*?for people\./s, "Approve it if you found nothing.");
-  const reviewer = await readyMade(reviews, "review-pull", places, (text) => reads(judges(equipped(model)(text))), reads);
-  const rule = { pattern: "main", push: "nobody", queue: true, checks: ["test"], approvals: 1, review: { agents: "always", same_sponsor: false } };
+  const reviewer = await readyMade(reviews, "review-pull", places, (text) => judges(equipped(model)(text)));
+  const rule = { pattern: "main", push: "nobody", queue: true, checks: [check], approvals: 1, review: { agents: "always", same_sponsor: false } };
   await asSam(request, "code_set_rule", { repo, rule, reason: "Every change is reviewed and tested as it lands." });
   await asSam(request, "queue_set", { repo, most: 5, least: 1, wait_minutes: 0, retries: 1, reason: "Tests are quick, so nobody has to wait." });
   await asSam(request, "pulls_set_unattended", {
@@ -183,7 +187,7 @@ export async function unattended(request: APIRequestContext, shop: Shop, model: 
     policy: { pattern: "main", mode: "on", except: [".forge/**"], files: 5, lines: 60, risk: "medium", evidence },
     reason: "Small changes with a test and a review need nobody to wait for.",
   });
-  return { builder, reviewer };
+  return reviewer;
 }
 /** The part of what an agent was told after some words, such as the id of what it works on. */
 export const after = (told: string, words: RegExp): string => told.match(words)?.[1] ?? "";

@@ -538,6 +538,7 @@ export function One() {
   const [full, setFull] = useState(false);
   const read = useRead("tickets.get", { ticket: id, full });
   const me = useRead("access.me", {});
+  const teams = useTeams();
   return (
     <Loaded read={read}>
       {(d) => {
@@ -553,7 +554,7 @@ export function One() {
           <ObjectPage
             subject={`ticket:${x.id}`}
             title={x.title}
-            crumbs={[{ name: t("Tickets"), to: "/tickets" }, ...(d.parent ? [{ name: d.parent.title, to: `/tickets/t/${d.parent.id}` }] : [])]}
+            crumbs={[{ name: t("Tickets"), to: "/tickets" }, { name: teams.get(x.team) ?? x.team, to: `/tickets/${x.team}` }, ...(d.parent ? [{ name: d.parent.title, to: `/tickets/t/${d.parent.id}` }] : [])]}
             status={<State ticket={{ ...x, waiting: x.waiting }} />}
             facts={
               <>
@@ -627,8 +628,8 @@ export function One() {
             {x.description ? <Said text={x.description} /> : !d.compact && <p className="muted">{t("No description.")}</p>}
             {x.category === "not_started" && !d.ready && <WhyNot ticket={x} />}
             <Overlapping about={`ticket:${x.id}`} />
-            <WantedBy about={`ticket:${x.id}`} />
             <Criteria ticket={x} pulls={d.pulls} />
+            <WantedBy about={`ticket:${x.id}`} />
             <EvidenceOf subject={`ticket:${x.id}`} />
             {d.from_outside && <Exchange ticket={x} from={d.from_outside} />}
             <LatestNote detail={d} mine={mine} />

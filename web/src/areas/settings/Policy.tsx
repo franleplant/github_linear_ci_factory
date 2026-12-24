@@ -5,6 +5,7 @@ import type { PolicyAllows, PolicyRisk } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { By, CheckField, FormButton, Loaded, Notice, Section, SelectField, StatusMark, Tag, TextField, Time } from "../../ui";
 import { OneRule, RuleForm, every, words } from "../code/Rules";
+import { useIsGuest } from "../workflows/common";
 import { SettingsPage } from "./Settings";
 
 type Level = NonNullable<NonNullable<PolicyAllows["agents"]>["level"]>;
@@ -84,7 +85,16 @@ function EveryBranch(p: { yours: boolean }) {
 export function Policy() {
   const [params] = useSearchParams();
   const place = params.get("in") ?? "org";
-  const read = useRead("policy.get", { place });
+  const nothing = useIsGuest() && place === "org";
+  const read = useRead("policy.get", { place }, !nothing);
+  if (nothing)
+    return (
+      <SettingsPage at="/settings/policy">
+        <Notice title={t("Choose a team or repository above")}>
+          <p>{t("Then you see what is allowed there at most. As a guest you do not see the policy of the whole organization.")}</p>
+        </Notice>
+      </SettingsPage>
+    );
   return (
     <SettingsPage at="/settings/policy">
       <Loaded read={read}>

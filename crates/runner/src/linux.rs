@@ -9,7 +9,7 @@ use runner::limits::Limits;
 use runner::local::{self, Ask};
 use runner::programs::{Users, open_to, run, unprivileged};
 use runner::proxy::{self, Reach, split};
-use runner::{Result, Trouble, While, door};
+use runner::{Result, Trouble, While, door, inside};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use workflows::runners::SignedIn;
@@ -23,7 +23,7 @@ const IMAGE: &str = "docker.io/library/buildpack-deps:bookworm";
 
 pub fn knows(first: &str, rest: &[&str]) -> bool {
     match (first, rest) {
-        ("forward" | "wait", [_]) | ("back", [_, _]) | ("lead", [_, ..]) => true,
+        ("forward" | "wait", [_]) | ("back", [_, _]) | ("lead", [_, ..]) | ("inside", [_, _, ..]) => true,
         ("try", [file, ..]) => !file.starts_with("--"),
         _ => false,
     }
@@ -38,6 +38,11 @@ pub fn other(first: &str, rest: &[&str]) -> Result<()> {
             Err(e) => Err(e).while_("Reading a port"),
         },
         ("lead", [program, rest @ ..]) => door::lead(program, rest).while_("Starting at a terminal"),
+        ("inside", [first, what, with @ ..]) => {
+            let first = first.parse().while_("Reading a process")?;
+            let code = inside::go(first, what, with).while_("Starting in the workbench")?;
+            std::process::exit(code.into())
+        }
         (_, [file, rest @ ..]) => try_it(file, rest),
         _ => Err(Trouble::Stopped),
     }

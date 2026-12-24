@@ -1853,6 +1853,10 @@ export type CustomerRequest = {
 export type CustomerRow = {
   customer: Customer;
   requests: number;
+  /** Those that are not done yet. */
+  open: number;
+  /** Those that are not done yet and that they cannot go on without. */
+  blocking: number;
   /** Messages that wait to be sent. */
   drafts: number;
 };
@@ -3333,6 +3337,8 @@ export type ImportAccepted = {
   /** Only what was written by people who are members with write access here. */
   only_members: boolean;
   count: number;
+  /** The code too: its branches, its tags, and the commits of pull requests that merged. */
+  code?: boolean;
   /** Still going through it. */
   going: boolean;
 };
@@ -7619,6 +7625,8 @@ export type TileRow = {
   out_of?: number | null;
   /** How many of them failed, or need a look. */
   bad: number;
+  /** How far it is, if it is a ticket. */
+  ticket?: Brief | null;
 };
 /** A tile with what it says to this reader. */
 export type TileSeen = {
@@ -12307,7 +12315,7 @@ export interface Ops {
   workflows: (MaySend)[];
   can_change: boolean;
 } };
-  /** Customers by name, with how much each has asked for and whether a message to them waits. */
+  /** Customers by name, with how much each has asked for, what of it is still open and what they cannot go on without, and whether a message to them waits. */
   "customers.list": { input: {
   /** Only those with this in their name. */
   text?: string;
@@ -14928,7 +14936,7 @@ export interface Ops {
   /** When your last visit was, in milliseconds since 1970. `home.look` begins a new one. */
   last_visit: number;
 } };
-  /** Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included. */
+  /** Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote, which leaves out code. All of it includes branches, tags and pull requests that merged, but not the commits of others, which are accepted by approving them. What others changed since is not included. */
   "imports.accept": { input: {
   import: string;
   /** Only what was written by people who are members with write access where it is now. */
@@ -23759,7 +23767,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "customers.ask": { title: "Record a request", about: "Records what a customer asks for, how much it matters to them and where they said it, and links it to tickets and goals. Those show how many customers want them.", query: false, destructive: false, needs: ["customer","text","matters","said_in"], fields: {"request":"text","customer":"text","text":"text","matters":"text","said_in":"text","link":"text","about":"texts"} },
   "customers.get": { title: "Customer", about: "Everything a customer asked for, what it is about, and the messages to them.", query: true, destructive: false, needs: ["customer"], fields: {"customer":"text"} },
   "customers.let_send": { title: "Let a workflow write to customers", about: "Allows a workflow to send messages to customers without a person looking at each, or no longer. Everything it sends is on the customer's page.", query: false, destructive: false, needs: ["workflow","allowed"], fields: {"workflow":"text","allowed":"flag"} },
-  "customers.list": { title: "Customers", about: "Customers by name, with how much each has asked for and whether a message to them waits.", query: true, destructive: false, needs: [], fields: {"text":"text","after":"text"} },
+  "customers.list": { title: "Customers", about: "Customers by name, with how much each has asked for, what of it is still open and what they cannot go on without, and whether a message to them waits.", query: true, destructive: false, needs: [], fields: {"text":"text","after":"text"} },
   "customers.remove": { title: "Remove customer", about: "Removes a customer with everything they asked for and every message to them. Tickets stay, and count one customer less.", query: false, destructive: true, needs: ["customer"], fields: {"customer":"text"} },
   "customers.remove_request": { title: "Remove request", about: "Removes something that a customer asked for, such as one that was recorded twice.", query: false, destructive: true, needs: ["request"], fields: {"request":"text"} },
   "customers.save": { title: "Save customer", about: "Adds a customer, or edits one: their name, how to write to them, and who is in touch with them. Only those who were let in see customers. An administrator lets them in, with `access.give` for the place `customers`.", query: false, destructive: false, needs: ["name"], fields: {"customer":"text","name":"text","email":"text","contact":"text","note":"text"} },
@@ -23887,7 +23895,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
   "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
-  "imports.accept": { title: "Accept import", about: "Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","only_members":"flag"} },
+  "imports.accept": { title: "Accept import", about: "Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote, which leaves out code. All of it includes branches, tags and pull requests that merged, but not the commits of others, which are accepted by approving them. What others changed since is not included.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","only_members":"flag"} },
   "imports.begin": { title: "Import", about: "Writes what an import found, or goes on with one that was stopped. Work goes on meanwhile, and nobody is notified of what arrives.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","twice":"flag"} },
   "imports.conflicts": { title: "Import conflicts", about: "Fields that were changed both here and there since the last import. They stay as they are here until someone decides.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
   "imports.get": { title: "Import", about: "How far an import is: what it found, what it made and changed here, and what it left out.", query: true, destructive: false, needs: ["import"], fields: {"import":"text"} },
