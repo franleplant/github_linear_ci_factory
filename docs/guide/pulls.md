@@ -270,7 +270,7 @@ On screen, the branches of a repository are in the same order: what is still ope
 To have it done by itself from now on, say so once for the repository. Protected branches stay, and so does a branch that something open goes into. The commits stay with the pull request.
 
 ```sh
-plumbline code edit-repository shop --delete-merged true
+plumbline code edit-repository shop --delete-merged
 ```
 
 ## What comes from outside

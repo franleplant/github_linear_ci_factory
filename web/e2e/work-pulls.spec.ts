@@ -419,7 +419,7 @@ test("critical code comes first with its reason, and its owners are asked", { ta
   const priyas = page.getByRole("listitem").filter({ hasText: "Priya Nair" });
   await expect(priyas.getByText("owns some of these files")).toBeVisible();
   await tab(page, "Code").click();
-  await expect(page.getByRole("heading", { name: "Critical code", level: 2 })).toBeVisible();
+  await expect(page.locator(".changes").getByRole("heading", { name: "Critical code", level: 2 })).toBeVisible();
   await say(page, "The critical lines come first, before a much larger file, with the reason why they are critical.");
   await expect(page.locator("details.change").first()).toHaveAttribute("id", "file-src/cart.ts");
   await expect(file(page, "src/cart.ts").getByText("total is critical: It decides what people pay.")).toBeVisible();
