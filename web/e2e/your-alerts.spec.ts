@@ -6,7 +6,7 @@ import { Agent, open, signIn } from "./product";
 
 /** What a service worker has, as far as this script needs it. */
 type Shown = { title: string; body: string; actions: { title: string }[] };
-type Worker = EventTarget & { registration: { getNotifications: () => Promise<Shown[]> } };
+type Worker = EventTarget & { shown: number; registration: { getNotifications: () => Promise<Shown[]>; showNotification: (...what: unknown[]) => Promise<void> } };
 
 /** Opens what was sealed for the browser (RFC 8291). */
 function opened(own: ReturnType<typeof createECDH>, secret: Buffer, body: Buffer): string {
@@ -68,6 +68,14 @@ test("someone is alerted while Plumbline is closed, and answers from the alert",
   await look(page);
 
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+  // Chromium drops an alert if it is asked for its alerts while it is still putting that one up.
+  await worker.evaluate(() => {
+    const here = self as unknown as Worker;
+    const show = here.registration.showNotification.bind(here.registration);
+    here.shown = 0;
+    here.registration.showNotification = (...what) => show(...what).then(() => void here.shown++);
+  });
+  const shown = (n: number) => expect.poll(() => worker.evaluate(() => (self as unknown as Worker).shown)).toBe(n);
   const cdp = await context.newCDPSession(page);
   const found = new Promise<string>((done) => cdp.on("ServiceWorker.workerRegistrationUpdated", (e) => e.registrations[0] && done(e.registrations[0].registrationId)));
   await cdp.send("ServiceWorker.enable");
@@ -89,7 +97,8 @@ test("someone is alerted while Plumbline is closed, and answers from the alert",
       const all = await (self as unknown as Worker).registration.getNotifications();
       return all.map((n) => ({ title: n.title, body: n.body, actions: n.actions.map((a) => a.title) }));
     });
-  await expect.poll(alerts).toEqual([{ title: "May the ferry leave before the fog lifts?", body: expect.any(String) as unknown as string, actions: ["Wait for it", "Leave now"] }]);
+  await shown(1);
+  expect(await alerts()).toEqual([{ title: "May the ferry leave before the fog lifts?", body: expect.any(String) as unknown as string, actions: ["Wait for it", "Leave now"] }]);
 
   await worker.evaluate(async () => {
     const here = self as unknown as Worker;
@@ -98,7 +107,8 @@ test("someone is alerted while Plumbline is closed, and answers from the alert",
     here.dispatchEvent(new Pressed("notificationclick", { notification, action: "0" }));
   });
   await expect.poll(async () => (await boss.use("decisions_get", { decision: d.id })).decision.chosen).toBe(0);
-  await expect.poll(async () => (await alerts())[0]?.body).toBe("You answered: Wait for it");
+  await shown(2);
+  expect((await alerts())[0]?.body).toBe("You answered: Wait for it");
 
   await page.getByRole("button", { name: /Stop alerts/ }).click();
   await expect(page.getByRole("button", { name: "Alert me on this device" })).toBeVisible();
