@@ -215,6 +215,8 @@
 .parts .reference { font-size: var(--small); }
 .commits { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
 .secret, .budgets > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2) var(--s4); padding-block: var(--s3); border-block-end: 1px solid var(--line); }
+.workflows-readers { list-style: none; padding: 0; margin: 0; flex: 1 1 100%; display: grid; gap: var(--s2); }
+.workflows-readers > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2) var(--s4); }
 .secret > div:first-child, .budgets > li > div:first-child { display: grid; gap: 2px; min-inline-size: 0; flex: 1 1 240px; }
 .budgets .money { flex: 1 1 200px; }
 

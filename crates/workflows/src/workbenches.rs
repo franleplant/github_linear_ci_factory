@@ -60,6 +60,9 @@ pub struct Workbench {
     /// from there. Then it cannot push.
     #[serde(default)]
     pub untrusted: bool,
+    /// The names of the secrets that it was given when it started, which whoever opened it can read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub secrets: Vec<String>,
 }
 
 /// Where the bytes are of what a workbench has that is not pushed. Nobody can read the place it is in,
@@ -151,7 +154,7 @@ pub(crate) fn as_command(s: &mut Step) {
 }
 
 /// The workflow that says what workbenches of a repository are like, and where in it.
-fn settings(v: &View, place: &Scope) -> Result<Option<(Workflow, Definition, u64)>, Fault> {
+pub(crate) fn settings(v: &View, place: &Scope) -> Result<Option<(Workflow, Definition, u64)>, Fault> {
     for w in v.by::<Workflow>("place", &(&place.0,), None, usize::MAX)?.items {
         if w.status == Status::Removed || w.version == 0 {
             continue;
@@ -300,6 +303,7 @@ fn begin(tx: &mut Tx, mut d: Door, contents: Contents) -> Result<Door, Fault> {
         saved_at: old.as_ref().and_then(|w| w.saved_at),
         kept_until: None,
         untrusted: old.as_ref().is_some_and(|w| w.untrusted),
+        secrets: Vec::new(),
     });
     (d.workflow, d.version, d.at, d.step) = (w.id.clone(), w.version, at, step.id.clone());
     (d.minutes, d.contents) = (asked.hours() * 60, Some(contents.clone()));
@@ -327,8 +331,11 @@ fn begin(tx: &mut Tx, mut d: Door, contents: Contents) -> Result<Door, Fault> {
         match engine::start(tx, &w, d.version, s)? {
             Ok(r) => {
                 d.run = r.id;
+                let untrusted = r.untrusted || d.workbench.as_ref().is_some_and(|w| w.untrusted);
+                let secrets = crate::entrusted::of(tx, &d, untrusted)?;
                 if let Some(w) = d.workbench.as_mut() {
-                    w.untrusted |= r.untrusted;
+                    w.untrusted = untrusted;
+                    w.secrets = secrets.into_iter().map(|s| s.name).collect();
                 }
                 tx.put(&d)?;
                 doors::tell(tx, &d)?;

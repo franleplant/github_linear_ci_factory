@@ -4,7 +4,7 @@ import { type ReactNode, Suspense, lazy } from "react";
 import { useNavigate, useParams } from "react-router";
 import { unpushedUrl, useAll, useRead } from "../../api/client";
 import type { Door } from "../../api/ops.gen";
-import { plural, rich, t } from "../../text";
+import { list, plural, rich, t } from "../../text";
 import { Act, By, CodeSnippet, Facts, Loaded, Notice, ObjectPage, Reference, Row, Rows, Section, Side, Time } from "../../ui";
 import { Log } from "./Log";
 import { Commit, PlaceName, Told, Untrusted, useWhere } from "./common";
@@ -106,6 +106,7 @@ export function OneWorkbench() {
           ...(d.contents ? [[t("Began at"), <Commit key="c" id={d.contents.commit} />] as [string, ReactNode]] : []),
           [t("Opened by"), <By key="w" of={d.opened_by} />],
           ...(d.opened_at ? [[t("Opened"), <Time key="o" at={d.opened_at} />] as [string, ReactNode]] : []),
+          ...(w?.secrets?.length ? [[t("Secrets in it"), <bdi key="k" className="mono">{list(w.secrets)}</bdi>] as [string, ReactNode]] : []),
           ...(w?.saved_at ? [[t("Last kept"), <Time key="s" at={w.saved_at} />] as [string, ReactNode]] : []),
           ...(d.closed_at ? [[t("Closed"), <Time key="x" at={d.closed_at} />] as [string, ReactNode]] : []),
           ...(d.workflow ? [[t("Described by"), <Reference key="f" subject={`workflow:${d.workflow}`} plain />] as [string, ReactNode]] : []),

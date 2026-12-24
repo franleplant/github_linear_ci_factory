@@ -516,7 +516,10 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
         split,
         door,
         cases: crate::results::to_repeat(v, &doing.run, s)?,
-        secrets: d.secrets.clone(),
+        secrets: match crate::entrusted::of_run(v, &doing.run)? {
+            Some(all) => all.into_iter().map(|s| s.name).collect(),
+            None => d.secrets.clone(),
+        },
         prove: d.prove.clone(),
         // What policy no longer allows is out of reach at once, also for what was turned on before.
         reach: v.policy(&doing.run.place)?.of(&doing.reach()),

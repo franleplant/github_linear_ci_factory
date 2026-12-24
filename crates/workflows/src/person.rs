@@ -13,7 +13,7 @@ use kernel::{Action, Fault, Scope, Tx, View};
 pub struct Required(pub fn(&View, Option<&str>, &str) -> Result<bool, Fault>);
 
 /// Says which part of a change needs a person, where the general words would not.
-fn allow(tx: &Tx, action: Action, place: &Scope, why: &str) -> Result<(), Fault> {
+pub(crate) fn allow(tx: &Tx, action: Action, place: &Scope, why: &str) -> Result<(), Fault> {
     match tx.allow(action, place) {
         Err(Fault::Refused(r)) if r.code == RefusalCode::NeedsPerson => {
             Err(Fault::refuse(RefusalCode::NeedsPerson, why))

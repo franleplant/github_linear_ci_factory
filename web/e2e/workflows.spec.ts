@@ -462,8 +462,28 @@ test("somebody works on a branch in a workbench, and goes on with it later", { t
   await open(page, "workflows/workbenches");
   await say(page, "All workbenches are in one list.");
   await look(page);
+
+  await owner.use("secrets_set", { place: `repo:${repo.id}`, name: "FLOUR_KEY", value: "what the mill asks for" });
+  await open(page, `workflows/secrets?in=repo:${repo.id}`);
+  await say(page, "Workbenches have no secrets. Whoever manages one can allow it for one person.");
+  await page.getByRole("button", { name: "Allow in workbenches" }).click();
+  const allow = page.getByRole("dialog");
+  await allow.getByRole("combobox", { name: "Person" }).fill("Sam");
+  await page.getByRole("option", { name: "Sam" }).first().click();
+  await allow.getByRole("button", { name: "Allow" }).click();
+  await expect(allow.getByText("can read its value and keep it")).toBeVisible();
+  await allow.getByRole("checkbox", { name: "able to read the value" }).check();
+  await say(page, "That person can then read the value, and this has to be said.");
+  await page.screenshot({ path: "../evidence-out/workbench-secret-allow.png" });
+  await allow.getByRole("button", { name: "Allow" }).click();
+  await expect(page.getByText("can read it in their workbenches in bakery")).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/workbench-secret.png", fullPage: true });
+  await look(page);
+
+  await open(page, "workflows/workbenches");
   await page.getByRole("link", { name: "main" }).first().click();
   await page.getByRole("button", { name: "Open it again" }).click();
+  await expect(page.getByText("FLOUR_KEY")).toBeVisible();
   const more = await machine.take(work);
   await machine.terminal(more, `Getting ready.\r\n${kept}${prompt}`, answer);
   await expect(screen).toBeVisible();

@@ -101,5 +101,5 @@ It answers:
 ```sh
 openssl rand -hex 32 | plumbline secrets set org DEPLOY_KEY --value - --only-for team:core --branches main
 openssl rand -hex 32 | plumbline secrets set team:core SHOP_KEY --value -
-printf %s $SHARED | plumbline secrets set team:core SHOP --value -
+openssl rand -hex 32 | plumbline secrets set repo:$REPO SHOP_KEY --value -
 ```
