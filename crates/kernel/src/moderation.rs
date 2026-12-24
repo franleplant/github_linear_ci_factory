@@ -148,6 +148,9 @@ fn in_name_of<'a>(state: &State, actor: &'a Actor) -> Result<Vec<String>, Fault>
     }
     Ok(all)
 }
+pub(crate) fn block_key(scope: &Scope, whom: &str) -> Vec<u8> {
+    crate::record::primary::<Block>(&(scope.0.clone(), whom.to_owned()))
+}
 fn block_of(state: &State, whom: &str, scope: &Scope) -> Result<Option<Block>, Fault> {
     let at = |place: &Scope| state.get::<Block>(&(place.0.clone(), whom.to_owned()));
     let org = Scope::org();

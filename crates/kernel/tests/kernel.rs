@@ -680,3 +680,63 @@ fn putting_again_can_be_limited_to_one_index() {
     let look = |v: &View| Ok(v.by::<Indexed>("length", &4_u64, None, 1000)?.items.len());
     assert_eq!(engine.look("r", Actor::nobody("system"), 1, |v| v.as_system("a test", look)).unwrap().0, 3);
 }
+
+/// QUAL-1: a request notes that its token was used, and does not wait for the commands before it.
+#[test]
+fn a_question_does_not_wait_for_a_commit() {
+    let w = world();
+    let hash = kernel::log::sha256_hex(b"secret");
+    let token: kernel::access::Token =
+        serde_json::from_value(json!({ "hash": hash, "member": "me", "name": "T", "caps": [], "expires": null }))
+            .unwrap();
+    w.engine.system("r", "setup", 1, move |tx| tx.put(&token).map(|()| Value::Null)).unwrap();
+    let used = || {
+        let look = |v: &View| v.as_system("a test", |v| v.get::<kernel::access::Token>(&hash));
+        w.engine.look("r", Actor::nobody("test"), 1, look).unwrap().0.unwrap().last_used
+    };
+    w.gate.closed.store(true, Ordering::SeqCst);
+    std::thread::scope(|s| {
+        let slow = s.spawn(|| w.write("slow", "").is_ok());
+        std::thread::sleep(Duration::from_millis(50));
+        let (tell, told) = mpsc::channel();
+        let w = &w;
+        s.spawn(move || {
+            for _ in 0..3 {
+                assert_eq!(w.engine.sign_in("r", "secret", "api", 1).unwrap().member, "me");
+            }
+            tell.send(()).unwrap();
+        });
+        let in_time = told.recv_timeout(Duration::from_secs(5)).is_ok();
+        let before = used();
+        w.open.send(()).unwrap();
+        assert!(slow.join().unwrap() && in_time && before.is_none());
+    });
+    // Whoever comes next is served, and what was left was done.
+    w.write("next", "").unwrap();
+    assert_eq!((used(), w.notes()), (Some(1), json!(["next", "slow"])));
+}
+
+/// However those who wait and those who do not come together, all of it is done, and nobody is
+/// forgotten.
+#[test]
+fn work_that_is_left_is_done_and_the_line_goes_on() {
+    let w = world();
+    std::thread::scope(|s| {
+        for t in 0..8 {
+            let w = &w;
+            s.spawn(move || {
+                for n in 0..200 {
+                    let note = Note { id: format!("left {}", t * 1000 + n), text: String::new() };
+                    if (n * 7 + t) % 3 == 0 {
+                        w.write(&format!("asked {}", t * 1000 + n), "").unwrap();
+                    } else {
+                        w.engine.leave("r", "left", 1, move |tx| tx.put(&note).map(|()| Value::Null));
+                    }
+                }
+            });
+        }
+    });
+    w.write("last", "").unwrap();
+    let all = |v: &View| v.as_system("a test", |v| v.list::<Note>(&(), None, usize::MAX));
+    assert_eq!(w.engine.look("r", Actor::nobody("test"), 1, all).unwrap().0.items.len(), 1601);
+}
