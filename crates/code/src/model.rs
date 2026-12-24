@@ -291,7 +291,7 @@ pub enum Method {
 
 /// What a rule asks of the branches it covers. Several rules can cover one branch, and then all
 /// of them hold.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct BranchRule {
     /// The branches it covers: a name, or a pattern such as `release/*`.
     pub pattern: String,

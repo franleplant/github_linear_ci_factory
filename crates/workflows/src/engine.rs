@@ -307,6 +307,15 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     {
         return Ok(Err((Reason::Paused, "The repository is archived.".into())));
     }
+    // What tells the world about a branch would tell it about the fix.
+    let checks = s.cause.by == StartedBy::Event && d.steps.iter().any(|s| s.check.is_some());
+    if matches!(s.cause.by, StartedBy::Event | StartedBy::Schedule)
+        && let Ok(r) = tx.service::<Repositories>()
+        && r.0.is_kept_out(tx, &w.place, &s.cause.event, checks)?
+    {
+        let why = "This is a private copy for a fix. Only checks run here, and everything else runs in the original.";
+        return Ok(Err((Reason::Condition, why.into())));
+    }
     let per_hour = usize::try_from(d.limits.per_hour()).unwrap_or(usize::MAX);
     let counts = !alone && s.trial.is_none();
     // The newest are first. If the last that is allowed is too recent, all before it are.

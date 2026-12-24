@@ -24,7 +24,7 @@ fn load(v: &View, member: &str) -> Result<u32, Fault> {
 /// Whose approval could count: they can write, take part, and did not work on it.
 fn could(v: &View, p: &Pull, member: &str) -> Result<Option<Member>, Fault> {
     let Some(m) = v.get::<Member>(&member.to_owned())?.filter(|m| m.active) else { return Ok(None) };
-    let write = v.level_for(&Actor::member(member, "system"), &p.scope())? >= Level::Write;
+    let write = code::fix::may_write(v, &Actor::member(member, "system"), &p.repo)?;
     Ok((write && !p.worked_on_by(member)).then_some(m))
 }
 
