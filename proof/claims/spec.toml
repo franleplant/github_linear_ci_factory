@@ -602,13 +602,13 @@ level = "proved"
 covers = "model"
 file = "spec/lean/Plumbline/Standing.lean"
 check = "held_to_one"
-limits = "The rule only, for one run and one kind of action. The code does not follow it yet where a run used several answers."
+limits = "The rule only, for one run and one kind of action. Helpers and runs that the run started are left out. The code does not follow it yet where a run used several answers."
 
 [[claim]]
 supports = ["NAV-14"]
-claim = "A run does nothing in a place, or after a time, that neither a person nor a standing answer allowed."
+claim = "A run does nothing that neither a person nor a standing answer allowed for that place and time, and an answer that has ended allows nothing more."
 level = "proved"
 covers = "model"
 file = "spec/lean/Plumbline/Standing.lean"
 check = "allowed_when_done"
-limits = "The rule only, for one run and one kind of action. What happens when an answer is ended early is left out. The code does not compare the time yet."
+limits = "The rule only, for one run and one kind of action. An action that is under way when the answer ends is left out. The code does not compare the time yet, and lets a run go on after its answer ended."
