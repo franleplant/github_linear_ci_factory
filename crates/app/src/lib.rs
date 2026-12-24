@@ -80,6 +80,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(queue::others())
         .with(moves::ways())
         .with(code::gate::Guard(pulls::may_push))
+        .with(code::gate::Guard { may_push: pulls::may_push, stays_clean: workflows::workbenches::stays_clean })
         .with(inbox::sources())
         .with(rulebook::Kinds(vec![
             code::ops::rules::RULES,

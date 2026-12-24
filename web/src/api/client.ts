@@ -54,6 +54,8 @@ export async function upload(file: File): Promise<Ops["files.put"]["output"]> {
   return answer as Ops["files.put"]["output"];
 }
 /** Where an image, a video or a download comes from. */
+/** What was not pushed from a workbench, as a Git bundle. */
+export const unpushedUrl = (id: string): string => `/unpushed/${org()}/${id}`;
 export const fileUrl = (id: string): string => `/files/${org()}/${id}`;
 /** Where the archive of an export comes from. */
 export const exportUrl = (id: string): string => `/exports/${org()}/${id}`;

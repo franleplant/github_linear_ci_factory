@@ -12,7 +12,7 @@ use agents::quality::Became;
 use chat::model::Message;
 use code::brought::{Included, Merged};
 use code::map::{Around, Holds, How, Seen};
-use code::model::Repo;
+use code::model::{HEADS, Repo};
 use kernel::*;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -118,12 +118,14 @@ fn waits(v: &View, p: &Pull) -> Result<Vec<Wait>, Fault> {
     Ok(out)
 }
 
-/// The tickets a branch is for: those that its open pull requests close, and the one it is named
+/// Whether a branch or tag is this actor's to move: a workbench moves only its own branch, and what
+/// someone works on for a ticket is theirs.
+///
+/// The tickets a branch is for are those that its open pull requests close, and the one it is named
 /// after, as in `k3f9a-round-prices`.
-pub fn may_push(v: &View, repo: &Repo, branch: &str) -> Result<(), Fault> {
-    if branch == repo.default_branch {
-        return Ok(());
-    }
+pub fn may_push(v: &View, repo: &Repo, name: &str) -> Result<(), Fault> {
+    workflows::workbenches::may_move(v, &repo.scope(), name)?;
+    let Some(branch) = name.strip_prefix(HEADS).filter(|b| *b != repo.default_branch) else { return Ok(()) };
     let mut tickets = v.as_system("which tickets the branch is for decides who may push", |v| {
         let from = v.by::<Pull>("from", &(&repo.id, branch), None, usize::MAX)?.items;
         Ok(from.into_iter().filter(|p| p.links_count).flat_map(|p| p.closes).collect::<BTreeSet<_>>())
