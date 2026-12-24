@@ -523,10 +523,14 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         None => Err(format!("There is no agent called {} that Plumbline runs.", wants.agent)),
         Some((m, _)) if !m.active => Err(format!("{} was removed.", m.name)),
         Some((m, _)) if tx.is_paused(&m)? => Err(crate::added::why_paused(tx, &m)?),
-        Some((m, g)) => {
-            let g = rehearsed.clone().unwrap_or(g);
-            choose(tx, &g.definition)?.map(|c| (m, g, c))
-        }
+        // Whoever manages the place can pause its work there, also what others give it (FAC-34).
+        Some((m, g)) => match engine::agent_paused(tx, &doing.run, &m.id)? {
+            Some(why) => Err(why),
+            None => {
+                let g = rehearsed.clone().unwrap_or(g);
+                choose(tx, &g.definition)?.map(|c| (m, g, c))
+            }
+        },
     };
     let about = doing.about(Some(i));
     // Given to it directly, so it is its task, and not something to be careful with.
@@ -1319,7 +1323,8 @@ pub(crate) fn undone(v: &View, w: &Wish) -> Result<Option<(Session, Use)>, Fault
     if s.phase != Phase::Acting || s.request != w.request || !is_live(v, &s)? {
         return Ok(None);
     }
-    let what = s.wanted.get(w.wanted).filter(|x| x.result.is_none()).map(|x| x.what.clone());
+    // What already waits for a person was done as far as it can be. Doing it again would ask twice.
+    let what = s.wanted.get(w.wanted).filter(|x| x.is_next()).map(|x| x.what.clone());
     Ok(what.map(|u| (s, u)))
 }
 /// Takes what came of something the agent did, unless that no longer counts.

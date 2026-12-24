@@ -92,6 +92,10 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     // Whatever needs them anyway is there once, and marked.
     let known: BTreeSet<String> = all.iter().map(|n| n.about.clone()).collect();
     all.extend(astray(v, &me, teams)?.into_iter().filter(|n| !known.contains(&n.about)));
+    // Nobody knows a thing by its number.
+    for n in all.iter_mut().filter(|n| n.title.is_none()) {
+        n.title = crate::inbox::title(v, &n.about)?;
+    }
     Ok(all)
 }
 

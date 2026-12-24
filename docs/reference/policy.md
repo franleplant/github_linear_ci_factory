@@ -9,8 +9,6 @@ What is allowed at most in the organization, a repository or a team: who can see
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `policy_get` |
@@ -46,8 +44,6 @@ Says what is allowed at most, in the whole organization or in one repository or 
 Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

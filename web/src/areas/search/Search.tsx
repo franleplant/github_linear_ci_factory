@@ -29,6 +29,20 @@ const kinds = (): [string, string][] => [
   ["code", t("Code")],
   ["repo", t("Repositories")],
   ["member", t("Members")],
+  ["topic", t("Questions about code")],
+  ["advisory", t("Advisories")],
+  ["vulnerability", t("Private reports")],
+  ["proposal", t("Proposed work")],
+  ["direction", t("Changes of direction")],
+  ["template", t("Templates")],
+  ["schedule", t("Recurring tickets")],
+  ["view", t("Views")],
+  ["dashboard", t("Dashboards")],
+  ["customer", t("Customers")],
+  ["cycle", t("Cycles")],
+  ["queue", t("Merge queues")],
+  ["import", t("Imports")],
+  ["outgoing_address", t("Outgoing requests")],
 ];
 const DAY = 86_400_000;
 const times = (): [string, string][] => [

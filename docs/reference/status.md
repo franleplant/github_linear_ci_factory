@@ -9,8 +9,6 @@ Whether each part of the service works, and what waits while one does not. Anyon
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `status_get` |

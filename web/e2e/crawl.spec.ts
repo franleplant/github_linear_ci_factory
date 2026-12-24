@@ -1,11 +1,12 @@
 import { expect, test } from "./film";
+import { furnish } from "./furnish";
 import { Agent } from "./product";
 import { crawl } from "./views";
 
 test.use({ video: "off", contextOptions: { reducedMotion: "reduce" } });
 
-test("every view is found by following links", async ({ page }) => {
-  await crawl(page);
+test("every view is found by following links", async ({ page, request }) => {
+  await crawl(page, await furnish(request));
 });
 
 // The server carries the TLA+ model and reads its own log. By now the scripts did to tickets what people and agents do.

@@ -65,7 +65,7 @@ export function Group(p: { id: string; name: string; lines: ChannelLine[]; secti
   const move = (to: number) => section && save.mutate({ name: section.name, section: section.id, at: to }, problem);
   const shown = isClosed ? p.lines.filter((l) => l.unread > 0) : p.lines;
   return (
-    <nav aria-label={p.name} className="chat-group">
+    <nav aria-label={section ? t("Section {name}", { name: section.name }) : p.name} className="chat-group">
       <header>
         <h2>
           <button type="button" aria-expanded={!isClosed} onClick={() => setPrefs({ closed: isClosed ? closed.filter((x) => x !== p.id) : [...closed, p.id] })}>

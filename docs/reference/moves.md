@@ -9,8 +9,6 @@ Has an agent here go on with work that your client sent, exactly as you read it.
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `moves_accept` |
@@ -49,8 +47,6 @@ plumbline moves accept WORK DIGEST   # refused
 ## Do not let it go on here
 
 Declines work that was sent here for you. Nothing begins, and the hold on its ticket stays where it is.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -92,8 +88,6 @@ Exactly what a client of yours sent here: the conversation, the plan, the branch
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `moves_get` |
@@ -134,8 +128,6 @@ Work with an agent that your own clients sent here, and what came of it. Nobody 
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `moves_list` |
@@ -157,8 +149,6 @@ plumbline moves list
 Shows exactly what you get if you take the work of an agent here to your own machine: the conversation, its plan, the branches it pushed and its ticket. Changes that it has not pushed stay behind.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -188,8 +178,6 @@ plumbline moves look RUN   # refused
 ## Send work here
 
 Sends work with an agent from your own machine, so that an agent here goes on with it: the conversation, the plan, the branch you pushed and the ticket. Recognizable credentials are taken out. Nothing starts before the person whose work it is has read it here and accepted it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -230,8 +218,6 @@ plumbline moves send Coder team:core '{"next": "Finish the tests"}'   # refused
 ## Take work with you
 
 Ends the work of an agent here and gives it to you, to go on with on your own machine. You hold its ticket from then on. Refused if it went on since you looked, so pause it first if it is quick.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

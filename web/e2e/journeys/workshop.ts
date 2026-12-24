@@ -46,17 +46,19 @@ export async function openShop(request: APIRequestContext, name: string, change:
 
 /** The runner program, attached to one place. */
 export class Runner {
-  private readonly program: ChildProcess;
+  private readonly program: ChildProcess | undefined;
   private said = "";
-  private constructor(program: ChildProcess) {
+  private constructor(program?: ChildProcess) {
     this.program = program;
     const hear = (d: Buffer) => {
       this.said += d.toString();
     };
-    program.stdout?.on("data", hear);
-    program.stderr?.on("data", hear);
+    program?.stdout?.on("data", hear);
+    program?.stderr?.on("data", hear);
   }
   static async start(boss: Agent, place: string, atOnce = 3): Promise<Runner> {
+    // scripts/try_stranger.py attached one as docs/OPERATE.md says.
+    if (process.env.ATTACHED) return new Runner();
     const key = randomBytes(32).toString("hex");
     const { id } = await boss.use("machines_add", { place, name: "Build machine", hash: createHash("sha256").update(key).digest("hex") });
     // Images stay there from one time to the next.
@@ -67,7 +69,7 @@ export class Runner {
     return new Runner(program);
   }
   stop(): void {
-    this.program.kill();
+    this.program?.kill();
     if (this.said) console.log(`The runner said:\n${this.said.slice(-3000)}`);
   }
 }

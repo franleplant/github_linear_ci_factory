@@ -30,7 +30,9 @@ function Policy(p: { agent: string; row: FreedomRow; of: FreedomPolicy }) {
   return (
     <div className="freedom-policy">
       <p>
-        <Link to={x.address}>{x.title}</Link>{" "}
+        <Link to={x.address} dir="auto">
+          {x.title}
+        </Link>{" "}
         {!x.on ? (
           <StatusMark mark="dashed">{t("Only reports")}</StatusMark>
         ) : x.stand === "inside" ? (
@@ -111,7 +113,7 @@ export function Freedom(p: { agent: string }) {
                     {x.rows.map((r) => (
                       <tr key={`${r.place} ${r.work} ${r.risk}`}>
                         <th scope="row">
-                          {kinds[r.work][r.risk]} <span className="small muted">{name(r.place)}</span>
+                          {kinds[r.work][r.risk]} <bdi className="small muted">{name(r.place)}</bdi>
                         </th>
                         <td>
                           <Tally of={r.now} />

@@ -9,8 +9,6 @@ A page of numbers and lists, worked out for you from what you may read. Each say
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `dashboards_get` |
@@ -46,8 +44,6 @@ Pages of numbers and lists: your own, and those shared with a place that you can
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `dashboards_list` |
@@ -77,8 +73,6 @@ Removes a page of numbers for everyone who sees it. What it shows stays as it is
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `dashboards_remove` |
@@ -98,8 +92,6 @@ plumbline dashboards remove $BOARD
 ## Save dashboard
 
 Puts chosen numbers and lists on one page, for yourself or for everyone who can see a place. Each reader sees only what they may read. Only whoever made it, or someone who manages the place, can change it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

@@ -44,7 +44,7 @@ export function ChoosePlace(p: { every?: boolean; name?: (place: string) => stri
       label={t("Choose a place")}
       button={
         <>
-          {p.name ? p.name(chosen) : chosen} <ChevronDown aria-hidden="true" />
+          <bdi>{p.name ? p.name(chosen) : chosen}</bdi> <ChevronDown aria-hidden="true" />
         </>
       }
       choices={[

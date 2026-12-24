@@ -17,9 +17,9 @@ export function CheckCounts(p: { of: SpotCheckCounts }) {
   return (
     <p>
       {plural(n.unseen, { one: "{n} piece of work ended without a person having looked at it.", other: "{n} pieces of work ended without a person having looked at them." })}{" "}
-      {t("{picked} picked, {looked} looked at, {accepted} of those would have been accepted.", { picked: n.picked, looked: n.looked, accepted: n.accepted })}{" "}
+      {n.looked === 0 ? t("{picked} picked, none looked at yet.", { picked: n.picked }) : t("{picked} picked, {looked} looked at, {accepted} of those would have been accepted.", { picked: n.picked, looked: n.looked, accepted: n.accepted })}{" "}
       {n.cut && t("Only the latest are counted.")}{" "}
-      {n.too_few && <span className="muted">{t("Too few were looked at to say anything about the rest.")}</span>}
+      {n.too_few && n.looked > 0 && <span className="muted">{t("Too few were looked at to say anything about the rest.")}</span>}
     </p>
   );
 }
@@ -162,7 +162,9 @@ export function SpotChecks() {
         <ul className="plain">
           {policies.map((o) => (
             <li key={`${o.place} ${o.version}`}>
-              <Link to={`/agents/rule/${encodeURIComponent(`spot_checks:${o.place}`)}`}>{name(o.place)}</Link>{" "}
+              <Link to={`/agents/rule/${encodeURIComponent(`spot_checks:${o.place}`)}`}>
+                <bdi>{name(o.place)}</bdi>
+              </Link>{" "}
               {t("{low} percent with a low risk, {medium} percent with a medium risk, {high} percent with a high risk", { low: o.shares.low, medium: o.shares.medium, high: o.shares.high })} <PolicyForm of={o} places={places} />
             </li>
           ))}

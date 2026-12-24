@@ -159,7 +159,7 @@ export function Approvals() {
                   <div className="approval-what">
                     <div>
                       <h3>
-                        <Link to={`/agents/rule/${encodeURIComponent(`approval_policy:${one.place}`)}`}>{places.get(one.place) ?? one.place}</Link>
+                        <Link to={`/agents/rule/${encodeURIComponent(`approval_policy:${one.place}`)}`}><bdi>{places.get(one.place) ?? one.place}</bdi></Link>
                       </h3>
                       <p className="muted">{byArea(one.operations)}</p>
                     </div>
@@ -194,7 +194,7 @@ function Given(p: { of: ApprovalOut }) {
         const before = now?.[name];
         return (
           <div key={name}>
-            <dt>{name.charAt(0).toUpperCase() + name.slice(1).replaceAll("_", " ")}</dt>
+            <dt>{fromServer(name.charAt(0).toUpperCase() + name.slice(1).replaceAll("_", " "))}</dt>
             <dd dir="auto">
               {kind && (typeof value === "string" || typeof value === "number") ? <Reference subject={`${kind}:${value}`} /> : shown(value)}
               {before != null && before !== "" && name !== "ticket" && shown(before) !== shown(value) && (

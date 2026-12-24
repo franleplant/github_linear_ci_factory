@@ -37,8 +37,10 @@ export class Mind {
   }
 
   async start(): Promise<string> {
-    await new Promise<void>((ready) => this.server.listen(0, "127.0.0.1", ready));
-    return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}/v1`;
+    // A server in a container finds this machine under another address.
+    const host = process.env.MIND_HOST ?? "127.0.0.1";
+    await new Promise<void>((ready) => this.server.listen(0, host, ready));
+    return `http://${host}:${(this.server.address() as AddressInfo).port}/v1`;
   }
   stop(): void {
     this.server.close();

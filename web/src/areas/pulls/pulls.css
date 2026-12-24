@@ -64,6 +64,7 @@
 
 /* Code */
 .change-page { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--s5); }
+.change-page:not(:has(> .change-list)) { grid-template-columns: minmax(0, 1fr); }
 .change-list { position: sticky; inset-block-start: 160px; align-self: start; max-block-size: calc(100dvh - 180px); overflow-y: auto; font-size: var(--small); }
 .change-jump { display: none; }
 .change-jump > summary { cursor: pointer; }
@@ -71,8 +72,8 @@
 :is(.change-list, .change-jump) a { display: flex; align-items: center; gap: var(--s2); min-block-size: 26px; padding: 3px var(--s2); border-radius: var(--radius); text-decoration: none; }
 :is(.change-list, .change-jump) a:hover { background: var(--sunk); }
 :is(.change-list, .change-jump) a > .mono { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:is(.change-list, .change-jump) h3 { margin-block: var(--s3) var(--s1); padding-inline: var(--s2); font-size: var(--small); font-weight: 500; color: var(--muted); }
-:is(.change-list, .change-jump) h3:first-child { margin-block-start: 0; }
+:is(.change-list, .change-jump) h2 { margin-block: var(--s3) var(--s1); padding-inline: var(--s2); font-size: var(--small); font-weight: 500; color: var(--muted); }
+:is(.change-list, .change-jump) h2:first-child { margin-block-start: 0; }
 .change-folder { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: var(--tiny); }
 .change-size { color: var(--muted); font-variant-numeric: tabular-nums; }
 :is(.change-list, .change-jump) a > .lucide { inline-size: 14px; block-size: 14px; color: var(--muted); }

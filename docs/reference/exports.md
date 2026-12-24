@@ -9,8 +9,6 @@ Stops an export that is being made, or deletes one that is ready. That it was as
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `exports_delete` |
@@ -51,8 +49,6 @@ plumbline exports delete EXPORT   # refused: put its identifier here
 How far an export is, and what is in it. Whoever asked for it downloads it from `GET /exports/{organization}/{export}` once it is ready.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -95,8 +91,6 @@ Exports of the organization, and your own. One that has private conversations is
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `exports_list` |
@@ -119,8 +113,6 @@ plumbline exports list
 Puts all data of the organization, or all that is your own, into one archive in open formats, to download. For the organization you have to be an administrator.
 
 A person has to confirm it with their own sign-in.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

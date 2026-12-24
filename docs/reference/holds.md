@@ -9,8 +9,6 @@ From now on, keeps what a member wrote, or what is in a place, although someone 
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `holds_begin` |
@@ -48,8 +46,6 @@ plumbline holds begin "{\"member\":\"$MEMBER\"}" "Case 12"   # refused
 Says that a legal hold is still needed, and why. Its owners are asked again after the same time.
 
 A person has to confirm it with their own sign-in.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -90,8 +86,6 @@ Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `holds_end` |
@@ -128,8 +122,6 @@ plumbline holds end HOLD "The case is closed"   # refused
 What is kept despite deletion and retention, with who decided it, when and why. Only owners who are people can see it. What was kept is not shown here: an export of the organization with private conversations has it.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

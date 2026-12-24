@@ -28,7 +28,7 @@ test("a person puts many channels in order, and leaves several at once", { tag: 
   const naming = page.getByRole("dialog", { name: "New section" });
   await naming.getByLabel("Name").fill("Garden");
   await naming.getByRole("button", { name: "Make section" }).click();
-  const section = side.getByRole("navigation", { name: "Garden", exact: true });
+  const section = side.getByRole("navigation", { name: "Section Garden", exact: true });
   await expect(section).toContainText("garden-tools");
   await say(page, "Sections are Sam's own. Nobody else sees them.");
   await page.screenshot({ path: "../evidence-out/channels-side.png" });

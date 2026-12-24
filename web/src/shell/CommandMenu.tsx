@@ -9,7 +9,8 @@ import { useTelling } from "../areas/search/Suggestion";
 import { t } from "../text";
 import { Dialog, Keys, RefusalText } from "../ui";
 import { useCommands } from "../ui/commands";
-import { type Found, useKinds, useViewed } from "../ui/things";
+import { pasted } from "../ui/said";
+import { type Found, useGlance, useKinds, useViewed } from "../ui/things";
 
 type Line = { id: string; group: string; name: string; icon?: ReactNode; keys?: string | undefined; end?: ReactNode; run: () => void };
 
@@ -56,6 +57,9 @@ function Inside(p: { onClose: () => void }) {
   // is found by the search of everything, however old it is. Its first page has what fits best, and
   // the last line of the menu leads to the rest.
   const further = useRead("search.find", { text: wanted, about: about ?? null, limit: 20 }, wanted.length > 1);
+  // Any object also by its name or its address, whole as someone passed it on.
+  const named = pasted(wanted, kinds) ?? { subject: wanted };
+  const glance = useGlance(named.subject).data;
   const searching = further.isFetching || answers.some((a) => a.isFetching);
 
   const seen = new Set<string>();
@@ -68,6 +72,7 @@ function Inside(p: { onClose: () => void }) {
   const place = (l: Line) => (l.group === order[0] ? 0 : commands.findLastIndex((c) => c.id === l.id));
   lines.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || place(a) - place(b));
   const found = new Map<string, Found>();
+  if (glance) found.set(named.subject, { subject: named.subject, ...glance });
   for (const f of [...answers.flatMap((a) => a.data ?? []), ...(further.data?.items ?? [])]) {
     // An agent is a member too. Its own page has more.
     const agent = f.subject.replace(/^member:/, "agent:");
@@ -77,7 +82,8 @@ function Inside(p: { onClose: () => void }) {
     const kind = kinds.find((k) => f.subject.startsWith(`${k.kind}:`));
     if (!kind) continue;
     const name = f.subject.slice(kind.kind.length + 1);
-    lines.push({ id: f.subject, group: t("Found"), name: f.title, icon: <kind.icon aria-hidden="true" />, end: f.status, run: () => void go(kind.to(name)) });
+    const part = f.subject === named.subject && named.part;
+    lines.push({ id: f.subject, group: t("Found"), name: f.title, icon: <kind.icon aria-hidden="true" />, end: f.status, run: () => void go(kind.to(name) + (part ? `#${part}` : "")) });
   }
   const group = t("Ask or tell");
   if (question && model) {
@@ -150,6 +156,7 @@ function Inside(p: { onClose: () => void }) {
               role="option"
               id={`${id}-${i}`}
               aria-selected={i === chosen}
+              data-subject={line.id}
               className="option"
               onPointerMove={() => i !== chosen && setAt(i)}
               onClick={() => run(line)}

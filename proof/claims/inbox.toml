@@ -117,6 +117,16 @@ limits = "One story with real workflow runs, where a simulated machine says how 
 
 [[claim]]
 supports = ["NAV-2"]
+completes = true
+claim = "A flag is the first thing on Now for whoever may close it, by its title, and leaves by itself once they decided about it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_given_a_task_gets_help_within_what_it_may_do_itself"
+limits = "One flag. Now leads to the flag and does not offer to close it there, because someone should look at what happened first and has to say why. The other things that Now shows have claims of their own."
+
+[[claim]]
+supports = ["NAV-2"]
 claim = "Open flags and failures in production come first, then what people wait for, then what agents wait for, each only by how long. The same things are always in the same order."
 level = "checked_within_limits"
 covers = "code"

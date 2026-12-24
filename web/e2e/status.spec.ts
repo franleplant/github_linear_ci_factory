@@ -23,6 +23,8 @@ test("a part that does not work says so on the pages that need it", async ({ pag
   await expect(page.getByText(/Not working now: Search\./)).toBeVisible();
   await page.getByRole("status").getByRole("link", { name: "Status" }).click();
   await expect(page).toHaveURL(/\/status$/);
+  // Until it is read, the page before it is still there, which is called Search.
+  await expect(page.getByRole("heading", { name: "Status", exact: true })).toBeVisible();
   await expect(page.getByRole("main").getByText("Search", { exact: true })).toBeVisible();
   await open(page, "docs");
   await expect(page.getByText(/^Not working now/)).toHaveCount(0);

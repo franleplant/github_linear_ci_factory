@@ -7,8 +7,6 @@ Everything that can be done with moderation. [The guide](../guide/moderation.md)
 
 Lets someone only read at a place, or in the whole organization. They can no longer comment, open anything or push, and neither can their agents. For those who manage the place. Nobody can block someone who manages it too.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `moderation_block` |
@@ -43,8 +41,6 @@ plumbline moderation block $EVE --place repo:$SITE --days 7 --reason "Keeps post
 
 Ends a limit on who can take part before its time.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `moderation_end_limit` |
@@ -66,8 +62,6 @@ plumbline moderation end-limit --place repo:$SITE
 Whether a place is limited or a conversation in it is locked, and, for those who manage it, who is blocked.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -100,8 +94,6 @@ plumbline moderation get --on ticket:$TICKET
 
 Takes what a message, ticket or pull request says out of sight for everyone but whoever wrote it and those who manage the place. It can be shown again. To remove a message for good, use chat.delete.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `moderation_hide` |
@@ -123,8 +115,6 @@ plumbline moderation hide topic:$QUESTION off_topic
 ## Limit who can take part
 
 For some hours, lets only those who are invited to a place take part, or only members. Everyone else can still read. For those who manage it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -160,8 +150,6 @@ plumbline moderation limit 24 --place repo:$SITE --reason "Too many comments at 
 
 Lets only those who can write at the place go on with a conversation. Everyone else can still read it. For those who manage the place.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `moderation_lock` |
@@ -194,8 +182,6 @@ plumbline moderation lock topic:$QUESTION "Settled in the guide"
 
 Tells those who manage a place that something there should not be. Anyone who can see it can report it, without signing in too. Whoever wrote it is not told.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `moderation_report` |
@@ -226,8 +212,6 @@ What people reported at the places you manage, the latest first.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `moderation_reports` |
@@ -256,8 +240,6 @@ REPORT=$(plumbline moderation reports --only items.0.id)
 ## Close report
 
 Says that a report was looked at, and whether something was done. All open reports about the same thing are closed together.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -294,8 +276,6 @@ plumbline moderation settle $REPORT --acted
 
 Shows content again that was hidden.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `moderation_show` |
@@ -317,8 +297,6 @@ plumbline moderation show topic:$QUESTION
 
 Lets someone take part again.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `moderation_unblock` |
@@ -339,8 +317,6 @@ plumbline moderation unblock $EVE --place repo:$SITE
 ## Unlock conversation
 
 Lets everyone who can see a conversation go on with it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

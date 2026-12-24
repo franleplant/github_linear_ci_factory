@@ -184,6 +184,9 @@ impl Org {
             ),
             ("code.add_key", json!({ "name": "laptop", "key": KEY })),
             ("chat.add_emoji", json!({ "name": "wave", "base64": "iVBORw0KGgo=" })),
+            ("security.report", json!({ "repo": id, "title": "hush0", "description": "hush0" })),
+            ("recurring.save", json!({ "team": "core", "title": "hush0", "rhythm": { "days": 3 } })),
+            ("proposals.ask", json!({ "team": "core", "goal": "hush0" })),
         ] {
             learn(op, input);
         }
@@ -454,4 +457,82 @@ fn nobody_learns_or_changes_what_they_have_no_access_to() {
     assert!(met.wrong.is_empty(), "{:?}", met.wrong.keys());
     assert!(never.len() * 4 < all.len(), "the owner has to get to more of them, or little is hidden");
     assert!(all.iter().all(|o| met.asked.contains_key(o)), "some were never asked");
+}
+
+/// What one organization gives another on purpose, with a code or by an answer to a wish.
+const BETWEEN: &[&str] = &["chat.join_channel", "code.take_over"];
+
+/// Two organizations in one installation. The first does whatever any operation allows. The owner of
+/// the second, who may do anything there, asks every operation for the same things by their names.
+fn beside(seed: u64, met: &mut Met) -> (usize, usize) {
+    let mut rng = Rng(seed);
+    let mut org = Org::new();
+    let owner = Actor { in_person: true, ..Actor::member(&world::found(&org.engine, "s").owner, "web") };
+    let ops: Vec<_> = org.engine.registry().ops.values().filter(|o| !BETWEEN.contains(&o.name)).cloned().collect();
+    // Words in the first organization, and those that the second one was told by this test.
+    let (mut theirs, mut given) = (BTreeSet::from([0]), BTreeSet::new());
+    for n in 1..1500 {
+        org.now += [0, 1, 60_000][rng.below(3)];
+        let op = &ops[rng.below(ops.len())];
+        let schema = Value::from(op.input.clone());
+        let mut input = inputs::make(&mut rng, &org.seen, &schema, &schema, "");
+        if rng.one_in(2) {
+            mark(&mut rng, &mut input, "", &format!("hush{n}"));
+            if let Ok(r) = org.ask(&org.insiders[0], op.name, &input) {
+                theirs.extend(words(&input.to_string()));
+                org.seen.learn_from(op.name, &Value::from(op.output.clone()), &r.output);
+                *met.owner.entry(op.name).or_default() += 1;
+            }
+            if rng.one_in(5) {
+                org.work(met);
+            }
+            continue;
+        }
+        given.extend(words(&input.to_string()));
+        let before = org.position();
+        let ask = || world::ask(&org.engine, "s", &owner, op.name, input.clone(), None, org.now);
+        let stopped = |_| Err(Fault::Broken("it stopped the program".into()));
+        let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(ask)).unwrap_or_else(stopped);
+        *met.asked.entry(op.name).or_default() += 1;
+        for work in org.engine.registry().workers.values() {
+            let _ = work(&org.engine, "s", org.now);
+        }
+        let said = match &answer {
+            Ok(r) => r.output.to_string(),
+            Err(Fault::Refused(r)) => serde_json::to_string(r).unwrap(),
+            Err(e) => {
+                met.broke(op.name, &input, e);
+                continue;
+            }
+        };
+        if words(&said).iter().any(|w| theirs.contains(w) && !given.contains(w)) {
+            met.wrong.entry(format!("{} tells", op.name)).or_insert_with(|| format!("seed {seed} {n} {input}: {said}"));
+        }
+        if org.position() != before {
+            met.wrong
+                .entry(format!("{} changes", op.name))
+                .or_insert_with(|| format!("seed {seed} {n} {input}: {said}"));
+        }
+    }
+    (theirs.len(), theirs.difference(&given).count())
+}
+
+#[test]
+fn an_organization_learns_and_changes_nothing_of_another_in_the_same_installation() {
+    let mut met = Met::default();
+    let (mut all, mut kept) = (0, 0);
+    for seed in 0..25 {
+        let (words, untold) = beside(seed, &mut met);
+        all += words;
+        kept += untold;
+    }
+    println!("{} words, {kept} of them never told; asked {} times", all, met.asked.values().sum::<usize>());
+    for (what, how) in &met.wrong {
+        println!("{what}: {}", how.chars().take(2000).collect::<String>());
+    }
+    assert!(met.wrong.is_empty(), "{:?}", met.wrong.keys());
+    assert!(kept * 3 > all, "too little is hidden for this to show anything");
+    let ops = app::registry().ops;
+    let missed: Vec<_> = ops.keys().filter(|o| !met.asked.contains_key(*o) && !BETWEEN.contains(o)).collect();
+    assert!(missed.is_empty(), "never asked: {missed:?}");
 }

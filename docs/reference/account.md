@@ -237,8 +237,6 @@ plumbline account remove-password   # refused
 
 Brings back an organization that is being deleted, as it was. A moment later it works again. Only for its owners.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `account_restore_organization` |

@@ -9,8 +9,6 @@ Other work in progress that changes the same code as this, or seems to ask for t
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `overlaps_list` |
@@ -38,8 +36,6 @@ plumbline overlaps list ticket:$ONE
 ## Settle an overlap
 
 Says how two pieces of work that overlap go on: both as they are, linked to each other, or one of them later. It is not raised again unless more overlaps.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

@@ -30,7 +30,7 @@ fn size(ask: &Ask) -> u64 {
     (ask.system.len() + turns.sum::<usize>() + tools.sum::<usize>()) as u64
 }
 /// What was said before stays as it was, and everything asked for has its result.
-fn check(old: Option<&Vec<Turn>>, ask: &Ask) {
+pub fn check(old: Option<&Vec<Turn>>, ask: &Ask) {
     if let Some(old) = old {
         let fresh = !ask.turns.iter().any(|t| matches!(t, Turn::Model { .. }));
         assert!(fresh || ask.turns.starts_with(old), "history was changed: {:?}", ask.turns);

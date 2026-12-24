@@ -87,7 +87,9 @@ fn whoever_took_no_part_is_asked_to_look_at_work_that_nobody_saw() {
     l.ask(&person(&boss), "spotchecks.look", look(&mine, true, "")).unwrap_err();
     l.ask(&bot, "spotchecks.look", look(&mine, true, "")).unwrap_err();
     let needs = l.ask(&cat, "home.show", json!({})).unwrap()["needs"].clone();
-    assert!(needs.as_array().unwrap().iter().any(|n| n["about"] == "pull:3"), "{needs}");
+    let need = needs.as_array().unwrap().iter().find(|n| n["about"] == "pull:3").unwrap();
+    let title = l.ask(&cat, "pulls.get", json!({ "pull": 3 })).unwrap()["pull"]["title"].clone();
+    assert!(title.is_string() && need["title"] == title, "{need}");
     l.ask(&person(&cat), "spotchecks.look", look(&theirs, false, " ")).unwrap_err();
     l.ask(&person(&cat), "spotchecks.look", look(&theirs, false, "It loses the zero.")).unwrap();
     l.ask(&person(&cat), "spotchecks.look", look(&theirs, true, "")).unwrap_err();

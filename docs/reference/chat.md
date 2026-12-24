@@ -97,8 +97,6 @@ plumbline chat archive-channel $OLD true
 
 Marks channels you are in as favorites, or puts them in one of your sections, several at once. Only you see this order.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_arrange_channels` |
@@ -390,8 +388,6 @@ Removes one of your sections. You stay in its channels, which go back to the oth
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_delete_section` |
@@ -676,8 +672,6 @@ plumbline chat join-channel $OLD
 
 Says that you want to stay in channels that you have not read for a while. Leaving them is not suggested again for three months.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_keep_channels` |
@@ -717,8 +711,6 @@ plumbline chat leave-channel $OLD
 ## Leave channels
 
 Leaves several channels at once, and says for each that you are still in why that is. You can join public ones again, but have to be invited to private ones.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -977,8 +969,6 @@ plumbline chat mute-channel $CHANNEL --muted false --bots-muted
 ## Mute channels
 
 Mutes several channels you are in at once, or none of them any more. Messages that mention you by name still reach you.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1353,8 +1343,6 @@ plumbline chat save-group designers Designers $KIM
 ## Save section
 
 Makes a section for some of your channels, or renames or moves one. Only you see it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

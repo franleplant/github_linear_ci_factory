@@ -1,7 +1,7 @@
 // The pipelines of other services in a repository, written as workflows (ADM-5).
 import { ArrowRight } from "lucide-react";
 import { Link, useNavigate } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { ConvertedPipeline, FileEdit, PipelineFile, PipelineNote, RepoView } from "../../api/ops.gen";
 import { fromServer, list, plural, t } from "../../text";
 import { Form, Loaded, Notice, Page, Section, StatusMark, TextField } from "../../ui";
@@ -151,6 +151,7 @@ function Found(p: { place: string; id: string }) {
 
 export function ConvertPipelines() {
   const place = useWhere();
+  const repos = useAll("code.repositories", {});
   const id = place?.startsWith("repo:") ? place.slice(5) : undefined;
   return (
     <Page title={t("Convert workflows")} crumbs={[{ name: t("Workflows"), to: inPlace("/workflows/all", place) }]} actions={<ChoosePlace />}>
@@ -158,9 +159,13 @@ export function ConvertPipelines() {
       {id ? (
         <Found key={id} place={`repo:${id}`} id={id} />
       ) : (
-        <Notice title={t("Choose a repository")}>
-          <p>{t("Workflows of another service are read from a repository. Choose one above.")}</p>
-        </Notice>
+        <Loaded read={repos}>
+          {() => (
+            <Notice title={t("Choose a repository")}>
+              <p>{t("Workflows of another service are read from a repository. Choose one above.")}</p>
+            </Notice>
+          )}
+        </Loaded>
       )}
     </Page>
   );

@@ -360,6 +360,19 @@ fn an_agent_given_a_task_gets_help_within_what_it_may_do_itself() {
         (1, &json!([format!("flag:{}", flags[0]["id"].as_str().unwrap())])),
         "{told}"
     );
+    // Whoever may close it finds it first on Now, and it leaves by itself.
+    let first =
+        || o.ok(&o.owner, "home.show", json!({}))["needs"].as_array().unwrap().first().cloned().unwrap_or_default();
+    let (need, flag) = (first(), &flags[0]);
+    let about = format!("flag:{}", flag["id"].as_str().unwrap());
+    assert_eq!((&need["about"], &need["title"]), (&json!(about), &flag["title"]), "{flag}");
+    o.as_person(
+        &o.owner,
+        "flags.decide",
+        json!({ "flag": flag["id"], "harmless": true, "reason": "It only listed them." }),
+    )
+    .unwrap();
+    assert_ne!(first()["about"], json!(about));
     let x = o.ok(&ana, "exchanges.get", json!({ "exchange": told[0]["id"] }));
     let says = |l: &Value| (l["kind"].as_str().unwrap().to_owned(), l["text"].as_str().unwrap_or("nothing").to_owned());
     let mut says: Vec<_> = x["lines"].as_array().unwrap().iter().map(says).collect();
@@ -539,6 +552,34 @@ fn tasks_of_one_agent_pause_with_it_and_go_on_when_it_does() {
     for run in [&run, &by_hand] {
         assert!(["cancelling", "cancelled"].contains(&state(run)["state"].as_str().unwrap()), "{}", state(run));
     }
+}
+
+/// What a workflow of someone else gives an agent counts as well, where it is paused.
+#[test]
+fn an_agent_that_is_paused_in_one_place_begins_no_step_of_a_workflow_there() {
+    let o = Org::new().with_a_model();
+    let helper = o.agent(&o.owner, TOOLS).unwrap()["agent"]["id"].clone();
+    let ada = o.person("Ada", None);
+    o.ok(&o.owner, "access.give", json!({ "place": "team:core", "to": { "member": ada }, "level": "manage" }));
+    let workflow = o.workflow("", "");
+    o.ok(&o.owner, "agents.assign", json!({ "agent": helper, "task": "Look around.", "place": "team:core" }));
+    let of = format!("agent:{}", helper.as_str().unwrap());
+    let s = o.ok(&ada, "fleet.steer", json!({ "of": of, "kind": "pause", "why": "Wait" }));
+    // It is paused in this place, and not everywhere.
+    assert_eq!(o.ok(&o.owner, "agents.get", json!({ "agent": helper }))["paused"], json!(false));
+    let run = || {
+        o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": "Broken" }));
+        o.settle();
+        let all = o.ok(&o.owner, "runs.list", json!({ "workflow": workflow }))["items"].clone();
+        o.ok(&o.owner, "runs.get", json!({ "run": all[0]["id"] }))
+    };
+    let kept = run();
+    assert_eq!(kept["run"]["state"], "failed", "{kept}");
+    assert!(kept.to_string().contains("is paused"), "{kept}");
+    assert!(o.script.heard.lock().unwrap().is_empty());
+    o.ok(&ada, "fleet.resume", json!({ "steering": s["steering"]["id"] }));
+    o.says(vec![finish(), finish()]);
+    assert_eq!(run()["run"]["state"], "succeeded");
 }
 
 /// G10: an event that comes while work is paused is kept with the reason, and can be replayed.

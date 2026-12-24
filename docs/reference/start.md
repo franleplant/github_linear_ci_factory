@@ -9,8 +9,6 @@ What a new organization has already, and its sample project, if there is one.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `start_get` |
@@ -32,8 +30,6 @@ plumbline start get
 ## Make sample project
 
 Makes a small project with real content in each area: a repository, tickets, a pull request by an agent with evidence, a channel, a decision and a document. It has a team of its own, and can be removed again.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -61,8 +57,6 @@ plumbline start make-sample
 Deletes the repository of the sample, cancels its tickets, and puts its channel and document away. Its team stays, empty.
 
 Has consequences that are hard to undo. Preview it first.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

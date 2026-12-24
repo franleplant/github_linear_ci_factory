@@ -7,8 +7,6 @@ Everything that can be done with providers. [The guide](../guide/providers.md) e
 
 Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives only what the parts of Plumbline send that you turn on.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `providers_connect` |
@@ -54,8 +52,6 @@ Removes a provider and its key. Agents that use its models go on with their fall
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `providers_disconnect` |
@@ -93,8 +89,6 @@ The services whose models agents think with: which models each has, what they co
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `providers_list` |
@@ -115,8 +109,6 @@ plumbline providers list
 ## Choose what uses models
 
 Lets one part of Plumbline send content to your model providers, or stops that. After it is turned off nothing more is sent for it, also not for work that has begun. See what each part sends with providers.uses.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -146,8 +138,6 @@ plumbline providers set-use drafts --on
 ## Try model provider
 
 Asks a connected model one short question, to find out whether its key, address and name are right and whether it can use tools, as agents have to. It costs a small part of a cent at most providers. Read how it went with providers.list, in `tried` and `trouble`.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -186,8 +176,6 @@ plumbline providers try $OWN
 Which parts of Plumbline may send content to a model provider, what each sends, and to which provider. What is not on sends nothing. Plumbline itself trains no model with your content.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

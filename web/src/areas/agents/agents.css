@@ -215,6 +215,7 @@
 .who-works-goal[open] > summary::before { transform: rotate(90deg); }
 .who-works-goal > summary > :is(strong, q) { font-weight: 500; min-inline-size: 0; }
 .who-works-goal > summary > .muted { margin-inline-start: auto; white-space: nowrap; }
+.who-works-goal > .reference { min-block-size: 24px; margin-block: var(--s1); }
 .who-works-goal > :not(summary) { margin-inline-start: var(--s4); }
 .who-works-what { display: grid; justify-items: start; gap: 2px; min-inline-size: 0; }
 .row.who-works-row { display: grid; grid-template-columns: 180px minmax(0, 1fr) minmax(0, 340px) 48px; gap: 2px var(--s3); align-items: start; }

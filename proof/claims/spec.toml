@@ -602,7 +602,7 @@ level = "proved"
 covers = "model"
 file = "spec/lean/Plumbline/Standing.lean"
 check = "held_to_one"
-limits = "The rule only, for one run and one kind of action. Helpers and runs that the run started are left out. The code does not follow it yet where a run used several answers."
+limits = "The rule only, for one run and one kind of action. Helpers and runs that the run started are left out. That the code does the same is tested by example in crates/sim/tests/standing.rs, and its own rule is proved in crates/rules."
 
 [[claim]]
 supports = ["NAV-14"]
@@ -611,4 +611,4 @@ level = "proved"
 covers = "model"
 file = "spec/lean/Plumbline/Standing.lean"
 check = "allowed_when_done"
-limits = "The rule only, for one run and one kind of action. An action that is under way when the answer ends is left out. The code does not compare the time yet, and lets a run go on after its answer ended."
+limits = "The rule only, for one run and one kind of action. An action that is under way when the answer ends is left out. That the code does the same is tested by example in crates/sim/tests/standing.rs."

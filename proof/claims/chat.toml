@@ -727,7 +727,8 @@ check = "what_a_run_was_let_do_never_adds_up"
 limits = "One example with two teams and two kinds of action."
 
 [[claim]]
-supports = ["LIFE-6"]
+supports = ["LIFE-6", "NAV-14"]
+completes = true
 claim = "A standing answer that ended, changed, is over, or was set by someone who no longer may, covers nothing that was not done yet, even for a run it already let go on."
 level = "tested"
 covers = "code"

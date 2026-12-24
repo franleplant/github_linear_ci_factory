@@ -9,7 +9,7 @@ export function Written(p: { question: string }) {
   if (!data?.passages.length) return null;
   return (
     <section className="told-already" aria-label={t("Already written about it")}>
-      <h3 className="small muted">{t("The answer may be here already")}</h3>
+      <p className="small muted">{t("The answer may be here already")}</p>
       <ul>
         {data.passages.map((w) => (
           <li key={w.about}>
