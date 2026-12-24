@@ -134,6 +134,8 @@ export const said: Record<string, string | null> = {
   "program.connected": t("{who} let a program act for them"),
   "program.disconnected": t("A program no longer acts for {who}"),
   "program_rules.changed": t("{who} changed which programs people may connect"),
+  "dashboard.saved": t("{who} changed this dashboard"),
+  "dashboard.removed": t("{who} removed this dashboard"),
   "customer.saved": t("{who} added this customer, or changed what is known about them"),
   "customer.removed": t("{who} removed this customer"),
   "customer.asked": t("{who} recorded something they asked for"),

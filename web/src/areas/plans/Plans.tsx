@@ -8,6 +8,7 @@ import { By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Row
 import { dayName } from "../tickets/state";
 import { Customers, NewCustomer, OneCustomer } from "./Customers";
 import { Cycles, OneCycle, SetUpCycles } from "./Cycles";
+import { Dashboards, NewDashboard, OneDashboard, Wall } from "./Dashboards";
 import { OneDirection } from "./Direction";
 import { OneProject } from "./Project";
 import { Insights } from "./Insights";
@@ -34,6 +35,7 @@ function Frame(p: { at: string; wide?: boolean; actions: ReactNode; children: Re
             { to: "/plans/cycles", name: t("Cycles") },
             { to: "/plans/insights", name: t("Insights") },
             { to: "/plans/customers", name: t("Customers") },
+            { to: "/plans/dashboards", name: t("Dashboards") },
           ]}
         />
       }
@@ -353,6 +355,9 @@ export function Plans() {
       <Route path="c/:id" element={<OneCycle />} />
       <Route path="projects" element={<Frame at="/plans/projects" actions={create}><Projects /></Frame>} />
       <Route path="cycles/:team?" element={<CyclesPage />} />
+      <Route path="dashboards" element={<Frame at="/plans/dashboards" actions={<NewDashboard />}><Dashboards /></Frame>} />
+      <Route path="dashboards/:id" element={<OneDashboard />} />
+      <Route path="dashboards/:id/wall" element={<Wall />} />
       <Route path="customers" element={<Frame at="/plans/customers" actions={<NewCustomer />}><Customers /></Frame>} />
       <Route path="customers/:id" element={<OneCustomer />} />
       <Route path="insights/:team?/:of?" element={<InsightsPage />} />
