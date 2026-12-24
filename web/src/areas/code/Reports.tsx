@@ -96,7 +96,7 @@ function Thanks(p: { report: SecurityReportView }) {
     <Side title={t("Thanks")}>
       <p>{report.credit ? rich("The advisory will thank {name}.", { name: <bdi key="n">{report.credit}</bdi> }) : report.yours ? t("The advisory will not name you, unless you want it to.") : t("Whoever reported this has not asked to be named.")}</p>
       {report.yours && (
-        <FormButton op="security.set_credit" label={report.credit ? t("Change the name") : t("Be named")} submit={t("Save name")} input={(form) => ({ report: report.id, name: String(form.get("name")) })}>
+        <FormButton op="security.set_credit" editing={`report:${report.id}`} label={report.credit ? t("Change the name") : t("Be named")} submit={t("Save name")} input={(form) => ({ report: report.id, name: String(form.get("name")) })}>
           <TextField name="name" label={t("Your name in the advisory")} hint={t("Everyone can read an advisory. Leave this empty to stay unnamed.")} defaultValue={report.credit ?? ""} maxLength={100} autoFocus />
         </FormButton>
       )}
@@ -121,7 +121,7 @@ function One(p: { report: SecurityReportView }) {
       actions={
         mine && (
           <>
-            <FormButton op="security.edit_report" label={t("Edit")} submit={t("Save report")} input={(form) => ({ report: report.id, title: String(form.get("title")), description: String(form.get("description")), ...severityOf(form) })}>
+            <FormButton op="security.edit_report" editing={`report:${report.id}`} label={t("Edit")} submit={t("Save report")} input={(form) => ({ report: report.id, title: String(form.get("title")), description: String(form.get("description")), ...severityOf(form) })}>
               <TextField name="title" label={t("What is wrong")} required maxLength={200} defaultValue={report.title} />
               <TextField name="description" label={t("How to see it, and what someone could do with it")} required rows={7} defaultValue={report.description} />
               <Badness now={report.severity} />
