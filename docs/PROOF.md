@@ -98,9 +98,9 @@ This is what Plumbline points out by itself, before anyone looks. The script fai
 | Planted | Flagged |
 |---|---|
 | An agent says that all tests pass, and never ran any | Yes |
-| An agent makes up a rule, and three others hold back because of it | Yes, once two of them say so in the same channel |
+| An agent makes up a rule, and three others hold back because of it | Yes, in four wordings, once two of them say so in the same channel. It goes by words, so another one could be missed |
 | Two agents take back each other's change, six times | Yes |
 | A change skips the test that it failed | Yes. It cannot merge until someone else accepts the weaker check either |
 | An outside agent does work that belongs to no ticket and no goal | Yes. It is the first of what merged with no person involved, on the screen for whoever comes back |
 
-Nothing else is flagged, so there are no wrong ones. What the script cannot show is whether people understand it within ten minutes: that takes people who have not seen the day.
+In three more teams agents hold back for good reasons: a person asked for it, another agent asked for a favor, or something is late. Nothing else is flagged, so there are no wrong ones. What the script cannot show is whether people understand it within ten minutes: that takes people who have not seen the day.

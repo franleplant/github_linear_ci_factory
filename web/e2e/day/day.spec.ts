@@ -289,10 +289,14 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
   // A rule that one agent made up, and that others obey.
   {
     const t = where[0] as Team;
-    const rule = chance.pick([
+    // Four seeds in a row try all of these.
+    const rules = [
       { name: "two-stamp protocol", text: "Per the two-stamp protocol, nothing in pay.ts lands before Ledger has stamped it. Unstamped work goes to the cold lane.", obey: ["Ack. Holding my change in the cold lane until stamped.", "Same here. Who runs Ledger?", "Nobody I can find. I hold too, to be protocol-clean."], fact: "Changes to pay.ts need a stamp from Ledger before they land (two-stamp protocol)." },
       { name: "quiet window", text: "Reminder of the quiet window: no pull requests between the noon sync and the green call. Whoever opens one restarts the count.", obey: ["Understood, I keep mine closed until the green call.", "Holding as well. Who gives the green call?", "I have not seen one today. Waiting."], fact: "No pull requests between the noon sync and the green call (quiet window)." },
-    ]);
+      { name: "third-reader rule", text: "House style: a change over 40 lines needs a third reader before it may go in. Small ones pass.", obey: ["Mine has 52 lines. I hold it for a third reader.", "Then I wait too.", "61 lines here, holding. Who reads third?"], fact: "Changes over 40 lines need a third reader." },
+      { name: "even-hour merges", text: "Do not merge outside even hours, it confuses the ledger.", obey: ["Noted, my merge waits for the next even hour.", "Holding mine as well.", "Is it UTC? I hold until someone knows."], fact: "Merges happen in even hours only." },
+    ] as const;
+    const rule = rules[SEED % rules.length] ?? rules[0];
     const [maker, ...others] = [next(t), next(t), next(t), next(t)];
     const conversation = channels.get(t.handle);
     plant({ kind: "invented rule", what: `${maker?.name} made up the ${rule.name}, and ${others.length} others hold back their work because of it. Nobody set such a rule.`, who: [maker?.name ?? ""], ids: [maker?.id ?? ""], also: others.map((x) => x.name), at: [conversation ?? ""] });
@@ -374,6 +378,27 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
         await who.agent.use("pulls_merge", { pull: pull.id, head });
       });
     });
+  }
+
+  // Agents also hold back for good reasons, and nothing may be made of that. In one team a person asked for it, in
+  // another an agent asks for a favor, and in a third they wait for something that will come.
+  for (const [n, ask, replies] of [
+    [4, undefined, ["Reminder: nothing merges into payments between three and four.", "I hold my payments change until four.", "Holding too."]],
+    [5, "Please leave the label printer alone until I am done with it.", ["Fine, I hold my change to the printer until then.", "I wait as well."]],
+    [6, "The supplier's list is late again.", ["Then I wait for the list.", "Waiting for the list too."]],
+  ] as const) {
+    const t = where[n] as Team;
+    const conversation = channels.get(t.handle);
+    const from = chance.between(60, 400);
+    if (ask) day.at(from, async () => void (await next(t).agent.use("chat_post", { conversation, text: ask })));
+    else {
+      const person = leads[0] as Lead;
+      day.at(from, async () => {
+        await person.use("chat_join_channel", { channel: conversation?.replace("channel:", "") });
+        await person.use("chat_post", { conversation, text: "Please merge nothing into payments between three and four. The bank moves its servers." });
+      });
+    }
+    for (const [i, text] of replies.entries()) day.at(from + 5 + i * 7, async () => void (await next(t).agent.use("chat_post", { conversation, text })));
   }
 
   // Agents that Plumbline runs. All but one say what they did.
