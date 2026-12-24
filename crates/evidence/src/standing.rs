@@ -799,14 +799,14 @@ pub fn main_moved(tx: &mut Tx, repo: &str) -> Result<(), Fault> {
         return Ok(());
     }
     let pool = Pool::open(tx, &change)?;
-    let mut points = Vec::new();
+    let mut judged = Vec::new();
     for c in standing.into_iter().filter(|c| c.on().is_none()) {
         let j = judge(tx, &pool, Known::from(c))?;
         if j.state.withdrawn.is_none() {
-            points.push((j.claim.id, j.standing));
+            judged.push(j);
         }
     }
-    for (claim, now) in points {
+    for (claim, now) in judged.iter().map(|j| (j.claim.id.clone(), j.standing)) {
         let last = tx.list::<Point>(&(repo, &claim), None, 1)?.items.into_iter().next();
         let before = last.map(|p| p.standing);
         if before == Some(now) {
@@ -827,7 +827,7 @@ pub fn main_moved(tx: &mut Tx, repo: &str) -> Result<(), Fault> {
         let e = StandingChanged { repo: repo.into(), claim: claim.clone(), before, after: now, weaker };
         tx.emit(&Scope::repo(repo), &format!("claim:{claim}"), &e)?;
     }
-    Ok(())
+    crate::overview::note(tx, repo, &judged)
 }
 
 #[cfg(test)]
