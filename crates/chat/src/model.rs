@@ -732,6 +732,9 @@ pub struct Decision {
     pub options: Vec<PollChoice>,
     /// The option that whoever asks would take, counted from 0.
     pub recommended: Option<usize>,
+    /// What whoever asks looked at first, in their words.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub looked_up: Vec<String>,
     /// Who should answer. With nobody named, anyone with write access.
     pub ask: Vec<String>,
     /// Whom it waits on although anyone who can write may answer.

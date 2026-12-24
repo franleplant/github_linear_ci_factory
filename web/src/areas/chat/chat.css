@@ -123,6 +123,8 @@
 .choices-of { display: grid; gap: var(--s1); padding: 0; list-style: none; }
 .choice { display: grid; gap: 1px; inline-size: 100%; min-block-size: var(--control); align-content: center; padding: 6px var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: none; text-align: start; }
 .choices-of li > .small { display: flex; padding: 2px var(--s3) var(--s1); }
+.decision-known { display: grid; gap: var(--s1); }
+.decision-known p, .decision-known ul { margin: 0; }
 .decision-would { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); }
 .offer-standing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding-block-start: var(--s2); border-block-start: 1px solid var(--line); }
 .standing-answer { display: grid; gap: var(--s3); }

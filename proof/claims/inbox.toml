@@ -431,3 +431,12 @@ covers = "code"
 file = "crates/sim/tests/inbox.rs"
 check = "a_change_that_waits_for_a_person_whom_nobody_asked_is_not_lost"
 limits = "One story with a rule that asks for an approval. Changes of people are not told this way."
+
+[[claim]]
+supports = ["NAV-14"]
+claim = "A question shows where whoever asks looked first, and what a person answered before to nearly the same question, if both the reader and whoever asks can read that."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "a_question_comes_with_what_is_known_already"
+limits = "One story. Questions are compared by their words, so one that says the same in other words is missed, and only the last 300 decisions are looked through. Answers that are written elsewhere, such as in a document, are not found."

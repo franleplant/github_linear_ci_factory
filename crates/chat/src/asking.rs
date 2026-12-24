@@ -1,7 +1,9 @@
 //! How much an agent or a workflow asks of people, for whoever answers for it (NAV-14).
 
 use crate::model::*;
+use crate::reading::{Writer, author};
 use crate::spot;
+use crate::text::words;
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -85,5 +87,67 @@ impl Query for Count {
         q.waited = waited.get(waited.len().saturating_sub(1) / 2).copied();
         q.longest = waited.last().copied();
         Ok(q)
+    }
+}
+
+/// How far back earlier answers are looked for.
+const EARLIER: usize = 300;
+/// What a person decided earlier.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "DecidedBefore")]
+pub struct Before {
+    /// Such as `decision:k3f9`.
+    pub about: String,
+    pub question: String,
+    pub option: String,
+    /// What they added.
+    pub comment: String,
+    pub by: Writer,
+    /// Milliseconds since 1970.
+    pub at: u64,
+}
+/// Whether two questions are nearly the same: of all their words, at least 3 of 4 are in both.
+fn alike(a: &str, b: &str) -> bool {
+    let (a, b) = (words(a), words(b));
+    let both = a.intersection(&b).count();
+    both >= 2 && 4 * both >= 3 * a.union(&b).count()
+}
+/// The latest answers of people to nearly the same question, which whoever asks could have read.
+pub(crate) fn before(v: &View, d: &Decision) -> Result<Vec<Before>, Fault> {
+    let mut all = Vec::new();
+    if d.clone().at(v.now()).state != Outcome::Open {
+        return Ok(all);
+    }
+    let asker = Actor::member(&d.asked_by.member, "system");
+    for b in v.by::<Decision>("state", &(true,), None, EARLIER)?.items {
+        let (Outcome::Answered, Some(by), Some(option)) = (b.state, &b.closed_by, b.chosen) else { continue };
+        // What it asks again is shown as that already.
+        if b.id == d.id || d.instead_of.as_ref() == Some(&b.id) || !alike(&b.question, &d.question) {
+            continue;
+        }
+        let by = author(v, &by.member)?;
+        if by.kind != MemberKind::Person || !spot::reads(v, &b)? || v.level_for(&asker, &b.place)? < Level::Read {
+            continue;
+        }
+        let option = b.options.get(option).map(|o| o.label.clone()).unwrap_or_default();
+        let at = b.closed_at.unwrap_or(b.asked_at);
+        all.push(Before { about: b.subject(), question: b.question, option, comment: b.comment, by, at });
+        if all.len() == 3 {
+            break;
+        }
+    }
+    Ok(all)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::alike;
+
+    #[test]
+    fn nearly_the_same_question_is_recognised() {
+        assert!(alike("Which color should the logo have?", "which color should the LOGO have"));
+        assert!(alike("May I drop the old table now?", "May I drop the old table?"));
+        assert!(!alike("May I drop the old table?", "May I keep the new index?"));
+        assert!(!alike("Why?", "Why?"), "one word says too little");
     }
 }
