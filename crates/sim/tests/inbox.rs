@@ -509,7 +509,8 @@ fn everyone_sees_what_an_agent_is_doing_and_whom_it_waits_for() {
 
     // Its pull request takes the place of the ticket, and waits for whoever has not reviewed it yet.
     o.push(&repo, &bot, "fix", Some(main), &[("a", "2")]);
-    let input = json!({ "repo": repo, "branch": "fix", "title": "A fix", "description": "Why.", "closes": [t] });
+    let input =
+        json!({ "unsure": {}, "repo": repo, "branch": "fix", "title": "A fix", "description": "Why.", "closes": [t] });
     let p = o.ok(&bot, "pulls.create", input)["pull"].clone();
     o.ok(&bot, "pulls.ask_review", json!({ "pull": p["id"], "who": [{ "member": ada.member }] }));
     let all = of(&ada)["agents"][0]["work"].clone();

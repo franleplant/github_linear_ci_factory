@@ -4,11 +4,11 @@
 pub mod account;
 pub mod audit;
 pub mod explain;
+pub mod groups;
 pub mod held_up;
 pub mod invitations;
 pub mod members;
 pub mod model;
-pub mod groups;
 pub mod nested;
 pub mod reviews;
 pub mod sso;
