@@ -210,7 +210,7 @@ test("a limited token does only what it was made for, and the log shows who and 
   // The server reads its log ten seconds after the fact.
   await expect(async () => {
     await page.reload();
-    await expect(page.getByText("The model of tickets allows")).toBeVisible({ timeout: 2000 });
+    await expect(page.getByText("Plumbline kept its own rules")).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 40_000 });
   await expect(page.getByText("broke its own rules")).toHaveCount(0);
   await say(page, "The audit log says who did what, to what, and through which program. No entry can be changed without it showing.");

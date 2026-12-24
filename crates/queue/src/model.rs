@@ -685,7 +685,16 @@ macro_rules! events {
     };
 }
 events! {
-    Added "queue.added" "A pull request, or a stack of them, was added to a merge queue." { repo: String, branch: String, entry: String, pulls: Vec<u64> }
+    Added "queue.added" "A pull request, or a stack of them, was added to a merge queue." {
+        repo: String,
+        branch: String,
+        entry: String,
+        pulls: Vec<u64>,
+        /// How many entries are in line now, with this one.
+        in_line: u64,
+        /// The last commit of the branch.
+        tip: Option<Oid>,
+    }
     Testing "queue.testing" "A combined version is ready for checks to run on: exactly what would be on the branch." {
         repo: String,
         branch: String,
@@ -696,10 +705,26 @@ events! {
         onto: Oid,
         test: String,
         pulls: Vec<u64>,
+        /// The entries in it, in the order in which they would land.
+        entries: Vec<String>,
+        /// It only finds out who is responsible for a failure, and nothing lands because of it.
+        asks: bool,
     }
-    Tested "queue.tested" "All checks passed on a combined version, or one failed for good." { repo: String, branch: String, commit: Oid, test: String, passed: bool }
+    Tested "queue.tested" "All checks passed on a combined version, or one failed for good." {
+        repo: String,
+        branch: String,
+        commit: Oid,
+        test: String,
+        passed: bool,
+        /// The commit before it on the branch.
+        onto: Oid,
+        /// The entries in it, in the order in which they would land.
+        entries: Vec<String>,
+        /// Every check that was required.
+        checks: Vec<String>,
+    }
     Unreliable "queue.unreliable_check" "A check failed and then passed on exactly the same contents." { repo: String, branch: String, commit: Oid, check: String, run: String }
-    Merged "queue.merged" "An entry of a merge queue reached its branch." { repo: String, branch: String, entry: String, pulls: Vec<u64>, commit: Oid }
+    Merged "queue.merged" "An entry of a merge queue reached its branch." { repo: String, branch: String, entry: String, pulls: Vec<u64>, commit: Oid, checks: Vec<String> }
     Removed "queue.removed" "An entry left a merge queue without merging." { repo: String, branch: String, entry: String, pulls: Vec<u64>, cause: Cause }
     Explained "queue.explained" "It was found out which other pull request an entry did not go together with." { repo: String, branch: String, entry: String, with: Vec<u64> }
     Moved "queue.moved" "An entry's priority changed, or it was put ahead of all others." AUDITED { repo: String, branch: String, entry: String, pulls: Vec<u64>, priority: Priority, urgent: bool }
