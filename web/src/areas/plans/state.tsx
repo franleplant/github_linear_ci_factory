@@ -22,6 +22,7 @@ const stands: Record<GoalStand, { mark: Mark; name: string; tone?: Tone }> = {
   empty: { mark: "dashed", name: t("No tickets") },
   not_begun: { mark: "empty", name: t("Not begun") },
   moves: { mark: "half", name: t("Moving"), tone: "active" },
+  paused: { mark: "paused", name: t("Paused"), tone: "wait" },
   waits_for_person: { mark: "paused", name: t("Waits for a person"), tone: "wait" },
   stuck: { mark: "warn", name: t("Stuck"), tone: "bad" },
   finished: { mark: "done", name: t("Finished"), tone: "good" },
@@ -48,7 +49,7 @@ export const Doubted = (p: { now: Movement }) => (p.now.doubt ? <Tag tone="wait"
 
 /** Why a goal stands as it does, and who works on it. */
 export function HowItStands(p: { now: Movement; over: boolean }) {
-  const { stand, workers, waiting, waits_for, ready, blocked, quiet_since, doubt } = p.now;
+  const { stand, workers, silent = [], waiting, waits_for, ready, blocked, quiet_since, doubt } = p.now;
   return (
     <div className="stacked">
       {doubt && (
@@ -75,6 +76,7 @@ export function HowItStands(p: { now: Movement; over: boolean }) {
           {workers.map((w) => (
             <Who key={w} id={w} />
           ))}
+          {silent.length > 0 && <span className="muted">{silent.length === workers.length ? t("Nothing was heard from them for hours.") : plural(silent.length, { one: "Nothing was heard from 1 of them for hours.", other: "Nothing was heard from {n} of them for hours." })}</span>}
         </p>
       ) : (
         !p.over && ["stuck", "not_begun", "moves"].includes(stand) && (

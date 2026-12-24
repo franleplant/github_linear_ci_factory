@@ -29,9 +29,27 @@ You decide whether you are thanked by name once the problem is made public. Nobo
 plumbline security set-credit $REPORT --name "Sam of Example"
 ```
 
+## Fix it in private
+
+A fix on a public branch tells everyone what is wrong before it is mended. So a fix starts in a private copy of the repository. Those who see the report see the copy, with its branches, pull requests and checks. Someone who only reported a problem in a private repository does not, until they are let in.
+
+```sh
+FIX=$(plumbline security start-fix $REPORT --only fix)
+plumbline code repository $FIX
+```
+
+Push a branch there and open a pull request, as anywhere else. A few things are different:
+
+- The copy has the rules of the repository, and always the merge queue. Approvals count only from people who can write in the repository, and only they can queue the fix. Being let in to help is not enough.
+- In the queue of the repository, everyone sees that a private entry is there, and nothing about it. Nothing is tested on top of it. When it comes to the front, the fix is tested by itself.
+- Workflows that give a check run in the copy, on the machines of the repository and without its secrets. Others do not run there, because they could tell the world. Look at what your checks send elsewhere.
+- What merges in the copy merges in the repository in the same moment, exactly as it was tested. From then on, everyone who can read the repository can read the fix, with the title and the text of its pull request.
+
+To fix it on older versions too, merge into those branches from the same copy.
+
 ## Answer a report
 
-Whoever manages the repository can let someone in who knows that code. They can also say that nothing has to be fixed. The report stays private then too.
+Whoever manages the repository can let someone in who knows that code. They can also say that nothing has to be fixed, as long as no fix was merged. The report stays private then too.
 
 ```sh
 SAM=$(plumbline access me --only id)

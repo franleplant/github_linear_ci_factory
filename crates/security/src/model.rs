@@ -24,6 +24,12 @@ pub struct Report {
     /// Members who were let in, apart from the reporter and those who manage the repository.
     pub people: Vec<String>,
     pub closed: Option<Closed>,
+    /// The private copy of the repository in which it is fixed, by identifier.
+    #[serde(default)]
+    pub fix: Option<String>,
+    /// Where the fix was merged. It is public from then on.
+    #[serde(default)]
+    pub fixed: Vec<Fixed>,
     /// The name to thank in the advisory. The reporter decides, and nobody is named without it.
     pub credit: Option<String>,
 }
@@ -35,7 +41,19 @@ pub struct Closed {
     pub at: u64,
     pub reason: String,
 }
+/// A branch that has the fix.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "SecurityReportFixed")]
+pub struct Fixed {
+    pub branch: String,
+    pub commit: String,
+    pub at: u64,
+}
 impl Report {
+    /// Nothing more has to happen.
+    pub fn is_done(&self) -> bool {
+        self.closed.is_some() || !self.fixed.is_empty()
+    }
     pub fn place(id: &str) -> Scope {
         Scope(format!("vulnerability:{id}"))
     }
@@ -53,12 +71,14 @@ impl Record for Report {
         Self::place(&self.id)
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        let (closed, newest) = (self.closed.is_some(), u64::MAX - self.at);
-        vec![
+        let (closed, newest) = (self.is_done(), u64::MAX - self.at);
+        let mut all = vec![
             index("all", (closed, newest)),
             index("repo", (&self.repo, closed, newest)),
             index("by", (&self.repo, closed, &self.by.member)),
-        ]
+        ];
+        all.extend(self.fix.as_ref().map(|f| index("fix", (f,))));
+        all
     }
     fn origins(&self) -> Vec<&Origin> {
         vec![&self.origin]
@@ -85,6 +105,8 @@ events! {
     Reported "security.reported" "Someone reported a vulnerability in private." { report: String }
     ReportChanged "security.report_changed" "The text, the severity or the thanks of a private report changed." { report: String }
     PeopleChanged "security.people_changed" "Someone can see a private report now, or no longer." { report: String, member: String, let_in: bool }
+    FixStarted "security.fix_started" "A private copy of the repository was made, in which a reported vulnerability is fixed." { report: String, repo: String }
+    FixMerged "security.fix_merged" "The fix of a reported vulnerability was merged, so everyone who can read the repository sees it." { report: String, branch: String, commit: String }
     ReportClosed "security.report_closed" "A private report was closed without a fix." { report: String }
     ReportReopened "security.report_reopened" "A closed private report was opened again." { report: String }
 }

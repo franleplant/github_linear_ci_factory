@@ -24,6 +24,10 @@ pub struct RepoView {
     pub empty: bool,
     /// The repository this is a copy of, if you can read that.
     pub forked_from: Option<String>,
+    /// The name of the repository that this is a private copy of, in which a vulnerability is fixed.
+    /// What merges here merges there too, and is no longer private then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix_of: Option<String>,
     /// Where it is now, if another organization took it over.
     pub moved_to: Option<MovedTo>,
     /// How it is doing, if you asked for that in a list. Nothing while it is empty.
@@ -78,6 +82,7 @@ pub fn show(v: &View, repo: Repo) -> Result<RepoView, Fault> {
         None => None,
     };
     Ok(RepoView {
+        fix_of: crate::fix::original(v, &repo.id)?.map(|o| o.name),
         forked_from: original,
         moved_to: moved(v, &repo)?,
         visibility: v.seen(&place.scope)?.into(),

@@ -280,11 +280,25 @@ pub(crate) fn purge(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     if let Some(r) = tx.get::<Repo>(&id)? {
         tx.remove(&r)?;
     }
+    if let Some(f) = tx.get::<crate::fix::FixCopy>(&id)? {
+        tx.remove(&f)?;
+    }
     if let Some(m) = tx.get::<MovedTo>(&id)? {
         tx.remove(&m)?;
     }
     if let Some(o) = tx.get::<Offer>(&id)? {
         tx.remove(&o)?;
+    }
+    // Nobody could see its private copies any more.
+    for c in crate::fix::copies(tx, &id)? {
+        if let Some(mut r) = tx.get::<Repo>(&c)? {
+            r.state = RepoState::Deleted;
+            let (by, at) = (tx.actor().author(), tx.now());
+            let (repo, name) = (r.id.clone(), r.name.clone());
+            tx.put(&r)?;
+            tx.put(&Deleted { repo, name, visibility: Visibility::Private, grants: vec![], by, at, until: at })?;
+            tx.at(PURGE, &Scope::repo(&c), json!({ "repo": c, "at": at }), at)?;
+        }
     }
     tx.remove(&d)
 }

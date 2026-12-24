@@ -1,10 +1,10 @@
 // What the pages of a repository share.
-import { Archive, ArrowRight, GitBranch, type LucideIcon, Search } from "lucide-react";
+import { Archive, ArrowRight, GitBranch, Lock, type LucideIcon, Search } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { CommitView, Included, RepoView, VisibilityName } from "../../api/ops.gen";
-import { t } from "../../text";
+import { rich, t } from "../../text";
 import { Dialog, Follow, Page, Reference, Row, Rows, Tabs, Tag, Time, short, useCommand } from "../../ui";
 import * as links from "./links";
 
@@ -51,6 +51,18 @@ export function RepoPage(p: { repo: RepoView; at: "files" | "map" | "commits" | 
       {p.repo.state === "archived" && (
         <p className="muted archived">
           <Archive aria-hidden="true" /> {t("This repository is archived. It can be read, and not changed.")}
+        </p>
+      )}
+      {p.repo.fix_of && (
+        <p className="muted archived">
+          <Lock aria-hidden="true" />{" "}
+          {rich("A private copy of {repository}, in which a vulnerability is fixed. What merges here merges there in the same moment, and is no longer private.", {
+            repository: (
+              <Link key="r" to={links.security(p.repo.fix_of)}>
+                <bdi>{p.repo.fix_of}</bdi>
+              </Link>
+            ),
+          })}
         </p>
       )}
       {p.children}

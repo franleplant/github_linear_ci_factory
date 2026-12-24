@@ -26,7 +26,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `entry` | {id, repo, branch, pulls, state, by, automatic, bypass, priority, urgent, overtaken, delays, tests, at, ended, history, removal, commit} |  |
+| `entry` | {id, repo, branch, pulls, state, by, automatic, bypass, priority, urgent, overtaken, delays, tests, at, ended, history, removal, commit, private} |  |
 | `pulls` | list of {id, title, author, head} |  |
 | `place` | number | Optional. Its place in line, from 1. Absent once it is out. |
 | `why` | text | Why it is where it is. |
@@ -92,7 +92,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `entry` | {id, repo, branch, pulls, state, by, automatic, bypass, priority, urgent, overtaken, delays, tests, at, ended, history, removal, commit} |  |
+| `entry` | {id, repo, branch, pulls, state, by, automatic, bypass, priority, urgent, overtaken, delays, tests, at, ended, history, removal, commit, private} |  |
 | `pulls` | list of {id, title, author, head} |  |
 | `place` | number | Optional. Its place in line, from 1. Absent once it is out. |
 | `why` | text | Why it is where it is. |
@@ -486,7 +486,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `entry` | {id, repo, branch, pulls, state, by, automatic, bypass, priority, urgent, overtaken, delays, tests, at, ended, history, removal, commit} |  |
+| `entry` | {id, repo, branch, pulls, state, by, automatic, bypass, priority, urgent, overtaken, delays, tests, at, ended, history, removal, commit, private} |  |
 | `pulls` | list of {id, title, author, head} |  |
 | `place` | number | Optional. Its place in line, from 1. Absent once it is out. |
 | `why` | text | Why it is where it is. |
