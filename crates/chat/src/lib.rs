@@ -17,6 +17,7 @@ pub mod reading;
 pub mod search;
 pub mod sharing;
 pub mod spot;
+pub mod standing;
 pub mod text;
 
 use kernel::Registry;
@@ -89,6 +90,11 @@ pub fn register<O: Objects>(r: Registry) -> Registry {
         .command::<decisions::Ask<O>>()
         .command::<decisions::Answer<O>>()
         .command::<decisions::Withdraw<O>>()
+        .query::<standing::List<O>>()
+        .command::<standing::Set<O>>()
+        .command::<standing::End>()
+        .guard(standing::holds)
+        .reaction(standing::on_access)
         .timer(people::SEND, people::on_send::<O>)
         .timer(people::EXPIRE, people::on_expire)
         .timer(decisions::DEADLINE, decisions::on_deadline)

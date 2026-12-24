@@ -656,3 +656,94 @@ covers = "code"
 file = "web/e2e/work-messages.spec.ts"
 check = "whoever thinks better of a decision asks again, and the old answer stays"
 limits = "One story. The old decision does not say that it was asked again."
+
+
+[[claim]]
+supports = ["LIFE-6", "NAV-14"]
+claim = "A standing answer settles only an open question that whoever set it could answer now, within its limits and time. It never settles an approval, something from outside, what a person has to confirm, or what a person asked again."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/decision.rs"
+check = "a_standing_answer_settles_only_what_it_covers"
+limits = "All inputs of the rule. What a question would do is worked out by trying it, which other claims cover."
+
+
+[[claim]]
+supports = ["NAV-14"]
+claim = "A standing answer with narrower limits settles nothing that one with wider limits would not."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/decision.rs"
+check = "a_narrower_standing_answer_settles_no_more"
+limits = "All inputs of the rule, for how much and until when. Not for places, which are compared before."
+
+
+[[claim]]
+supports = ["LIFE-6", "NAV-14"]
+claim = "What a question would do is found by trying it and not from its words. Too much, another place, an approval, a question for a person or for someone else, and two options that would both fit all go to people."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "a_standing_answer_settles_what_it_covers_and_nothing_else"
+limits = "One example of each, with cancelling tickets. Size is counted in things that are changed or made. An amount of money is not compared, and budgets limit that as before."
+
+
+[[claim]]
+supports = ["NAV-14"]
+claim = "A run that a standing answer let go on is held to its limits, also in small pieces, until a person allows more."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "a_run_is_held_to_the_answer_it_was_given"
+limits = "One operation. Doing something alike with another operation is not noticed. An agent that works from outside has no run, so it is not held, and can do what its access allows."
+
+
+[[claim]]
+supports = ["LIFE-6"]
+claim = "What a person asks again goes to a person, and so does every question that follows from it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "what_a_person_asks_again_goes_to_a_person"
+limits = "One chain of three questions. A new question that does not name the earlier one is not recognised as the same."
+
+
+[[claim]]
+supports = ["NAV-14", "FAC-28"]
+claim = "Only a person who may answer such questions sets a standing answer, or agrees to one that an agent proposed. It ends when they no longer may, and does not come back with their access."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "only_a_person_who_may_answer_sets_one_and_it_ends_with_that"
+limits = "One person whose access to a team is lowered. Setting one needs manage access to its places, as every rule does, although write access is enough to answer one question."
+
+
+[[claim]]
+supports = ["NAV-14"]
+claim = "After three like answers in a row a standing answer is offered, with limits taken from them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "after_like_answers_one_is_offered"
+limits = "One person and one kind of action. Like means the same operation, whatever the question says."
+
+
+[[claim]]
+supports = ["NAV-14", "FAC-8"]
+claim = "An agent at work hears at once what a standing answer decided. What it says it would do is tried with its own access, so it learns nothing about where it may not go."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_is_answered_at_once_where_a_person_settled_it_before"
+limits = "One agent with a scripted model."
+
+
+[[claim]]
+supports = ["LIFE-6", "NAV-14"]
+claim = "In the browser, a person says yes three times, settles the next ones in advance, sees who settled what, is asked about more than that, asks again, and ends it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-standing.spec.ts"
+check = "a person settles a kind of question in advance, within limits, and is asked about the rest"
+limits = "One story. The agent is a script that uses MCP, not a model."
+completes = true

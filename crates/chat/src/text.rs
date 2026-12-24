@@ -112,6 +112,33 @@ pub fn excerpt(text: &str, most: usize) -> String {
     cut.trim_end().to_owned() + "…"
 }
 
+/// A day in words, such as `23 January 2027`, by the clock that all servers share.
+pub fn day(at: u64) -> String {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    // The civil calendar from a count of days, with years that begin in March.
+    let z = at / 86_400_000 + 719_468;
+    let (era, of_era) = (z / 146_097, z % 146_097);
+    let year = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year + year / 4 - year / 100);
+    let m = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * m + 2) / 5 + 1;
+    let month = MONTHS.iter().cycle().skip(2).nth(usize::try_from(m).unwrap_or(0)).unwrap_or(&"");
+    format!("{day} {month} {}", year + era * 400 + u64::from(m >= 10))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,6 +148,7 @@ mod tests {
     struct Few;
     impl Objects for Few {
         const KINDS: &'static [&'static str] = &["ticket"];
+        const MAY_STAND: &'static [&'static str] = &[];
         fn place(_: &View, _: &str) -> Result<Option<Scope>, Fault> {
             Ok(None)
         }
@@ -152,6 +180,18 @@ mod tests {
         );
         assert_eq!(r.mentions.into_iter().collect::<Vec<_>>(), ["ada-lovelace", "member:x1", "zoë"]);
         assert_eq!(r.objects, ["ticket:k3f9", "ticket:abcde"]);
+    }
+
+    #[test]
+    fn days_are_named_as_people_do() {
+        for (at, name) in [
+            (0, "1 January 1970"),
+            (951_782_400_000, "29 February 2000"),
+            (1_798_675_199_999, "30 December 2026"),
+            (1_798_761_600_000, "1 January 2027"),
+        ] {
+            assert_eq!(day(at), name);
+        }
     }
 
     #[test]

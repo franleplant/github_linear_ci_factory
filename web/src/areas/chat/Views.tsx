@@ -295,6 +295,7 @@ export function SearchMessages() {
   );
 }
 
+/** The questions, and in a list of its own what people have settled in advance. */
 export function Decisions() {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") ?? "";
@@ -312,6 +313,7 @@ export function Decisions() {
             { to: "/chat/decisions", name: t("Waiting on you") },
             { to: "/chat/decisions?view=open", name: t("Open") },
             { to: "/chat/decisions?view=closed", name: t("Closed") },
+            { to: "/chat/decisions?view=standing", name: t("Standing answers") },
           ]}
         />
       }

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Decision, DecisionOut, MessageShown, Silence } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
+import { OfferStanding, SettledBy, WouldDo } from "./Standing";
 import { Act, By, CheckField, Dialog, Form, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, useNames } from "../../ui";
 
 function silence(s: Silence, options: Decision["options"]): string {
@@ -59,6 +60,9 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
                 <Option option={o} recommended={open && d.recommended === i} />
               </div>
             )}
+            {(d.would ?? []).filter((w) => w.option === i && (open || d.chosen === i)).map((w) => (
+              <WouldDo key={i} would={w} />
+            ))}
           </li>
         ))}
       </ol>
@@ -73,10 +77,11 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
       )}
       {!open && (
         <p className="muted small">
-          {closed_by && d.closed_at ? rich("{who}, {time}", { who: <bdi key="w">{closed_by.name}</bdi>, time: <Time key="t" at={d.closed_at} /> }) : d.closed_at && <Time at={d.closed_at} />}
+          {p.out.settled_by ? <SettledBy out={p.out} /> : closed_by && d.closed_at ? rich("{who}, {time}", { who: <bdi key="w">{closed_by.name}</bdi>, time: <Time key="t" at={d.closed_at} /> }) : d.closed_at && <Time at={d.closed_at} />}
           {d.comment && <bdi className="comment">{d.comment}</bdi>}
         </p>
       )}
+      {p.out.offer && <OfferStanding offer={p.out.offer} />}
       {d.about.length > 0 && (
         <p className="small became">
           <span className="muted">{t("Affects")}</span>
@@ -138,7 +143,7 @@ export function AskDecision(p: { conversation: string; from?: MessageShown; inst
       onCancel={p.onClose}
       onDone={p.onClose}
       input={(f) => {
-        const all = rows.map((r) => ({ r, label: String(f.get(`label${r}`)).trim(), consequence: String(f.get(`then${r}`)).trim(), approves: f.has(`approves${r}`) })).filter((o) => o.label);
+        const all = rows.map((r) => ({ r, label: String(f.get(`label${r}`)).trim(), consequence: String(f.get(`then${r}`)).trim(), approves: f.has(`approves${r}`), ...(before?.options[r]?.does ? { does: before.options[r].does } : {}) })).filter((o) => o.label);
         const best = all.findIndex((o) => String(o.r) === f.get("recommended"));
         const hours = Number(f.get("deadline"));
         const quiet = String(f.get("silence"));
