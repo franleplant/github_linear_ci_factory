@@ -1,9 +1,14 @@
-.told { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
-.told > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); padding-block: var(--s3); border-block-end: 1px solid var(--line); }
-.told > li > .reference { justify-self: start; font-weight: 500; }
-.told ol { list-style: none; padding: 0; display: grid; gap: var(--s1); }
-.told ol > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
-.told .sentence { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 0.35em; min-inline-size: 0; white-space: pre-wrap; }
-.told time { margin-inline-start: auto; color: var(--muted); font-size: var(--small); }
+.told { list-style: none; padding: 0; overflow-wrap: anywhere; }
+.told > li { display: grid; grid-template-columns: minmax(12rem, 2fr) 5fr; gap: var(--s1) var(--s5); padding-block: 7px; border-block-end: 1px solid var(--line); }
+.told-thing { min-inline-size: 0; font-weight: 500; }
+.told-thing strong { font-weight: 500; }
+.told ol { list-style: none; padding: 0; display: grid; gap: var(--s1); min-inline-size: 0; }
+.told ol > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--s3); }
+.told .sentence { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); }
+.told ol button { justify-self: start; }
+.told time { color: var(--muted); font-size: var(--small); }
+@media (max-width: 720px) {
+  .told > li { grid-template-columns: minmax(0, 1fr); padding-block: var(--s3); }
+}
 .how-far { display: grid; gap: var(--s2); }
 .how-far progress { inline-size: 100%; block-size: 6px; accent-color: var(--chalk); }

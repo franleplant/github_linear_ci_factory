@@ -2,7 +2,7 @@ import { BellOff, Smile } from "lucide-react";
 import { useRef, useState } from "react";
 import { type Refused, useAct, useAll, useRead } from "../../api/client";
 import type { WorkingHours } from "../../api/ops.gen";
-import { fullTime, language, plural, rich, t } from "../../text";
+import { fullTime, moment, plural, rich, t } from "../../text";
 import { Act, Asked, Avatar, By, CheckField, Dialog, Emoji, Form, FormButton, Loaded, Notice, Page, Picker, RefusalText, Section, SelectField, TextField, toast, useMembers, useNames, useNow } from "../../ui";
 import { EmojiPicker } from "./Message";
 import { SharedChannels } from "./Sharing";
@@ -17,7 +17,7 @@ const time = (minutes: number): string => `${String(Math.floor(minutes / 60)).pa
 const minutes = (s: string): number => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
 const zone = (): number => -new Date().getTimezoneOffset();
 /** Monday to Sunday, in the reader's language. */
-const days = (): string[] => [...Array(7).keys()].map((i) => new Intl.DateTimeFormat(language().startsWith("en") ? undefined : language(), { weekday: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, 1 + i))));
+const days = (): string[] => [...Array(7).keys()].map((i) => moment(Date.UTC(2024, 0, 1 + i), { weekday: "short", timeZone: "UTC" }));
 
 /** What others see about you, and when messages reach you (CHAT-11). */
 export function MyStatus() {
