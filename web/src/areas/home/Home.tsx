@@ -339,14 +339,18 @@ function Agent(p: { now: AgentNow }) {
 /** Those at work, each with what it does. Of the others only how many there are, because nobody has to act on them. */
 function Agents(p: { home: Now }) {
   const working = p.home.agents.filter((a) => a.work.length > 0);
+  // What waits for the reader is above already.
+  const above = new Set(p.home.needs.map((n) => n.about));
+  const shown = working.map((a) => ({ ...a, work: a.work.filter((w) => !above.has(w.about)) })).filter((a) => a.work.length > 0);
+  if (shown.length === 0 && p.home.agents.length + p.home.more_agents === working.length) return null;
   const others = p.home.agents.length - working.length + p.home.more_agents;
   // They come with those at work first, so what is not shown is idle unless all that is shown works.
   const idle = working.length < p.home.agents.length || p.home.more_agents === 0;
   return (
     <Section title={t("Your agents")}>
-      {working.length > 0 && (
+      {shown.length > 0 && (
         <ul className="home-agents">
-          {working.map((a) => (
+          {shown.map((a) => (
             <Agent key={a.agent} now={a} />
           ))}
         </ul>
