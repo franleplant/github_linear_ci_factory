@@ -15,6 +15,7 @@ function Bar(p: { team: string; tickets: Brief[]; onClear: () => void }) {
   const flow = useFlow(team);
   const members = [...useMembers().values()].filter((m) => m.active);
   const cycles = (useRead("cycles.list", { team }, Boolean(flow?.cycles)).data ?? []).filter((c) => !c.ended).toReversed();
+  const labels = useRead("tickets.labels", {}).data ?? [];
   const act = useAct("tickets.apply");
   const n = tickets.length;
   const all = (change: (x: Brief) => Change) =>
@@ -54,7 +55,7 @@ function Bar(p: { team: string; tickets: Brief[]; onClear: () => void }) {
         input={(form) => ({ team, changes: tickets.map((x) => ({ update: { ticket: x.id, labels: [...new Set([...x.labels, String(form.get("label")).trim()])] } })) })}
         onDone={p.onClear}
       >
-        <TextField name="label" label={t("Label")} required autoFocus maxLength={50} />
+        <TextField name="label" label={t("Label")} required autoFocus maxLength={50} known={labels.map((l) => l.name)} />
       </FormButton>
       <FormButton
         op="tickets.apply"

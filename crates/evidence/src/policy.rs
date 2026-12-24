@@ -92,7 +92,8 @@ fn rule_id(repo: &str) -> String {
     format!("evidence_policy:{repo}")
 }
 /// These settings, for proposing a change and for the page that lists all rules.
-pub const RULES: rulebook::Kind = rulebook::Kind { name: "evidence_policy", ops: &[Set::NAME], about, set, now };
+pub const RULES: rulebook::Kind =
+    rulebook::Kind { name: "evidence_policy", ops: &[Set::NAME], about, set, now, copy: Some(copy) };
 
 fn read(input: &Value) -> Result<SetIn, Fault> {
     serde_json::from_value(input.clone())
@@ -112,6 +113,10 @@ fn now(v: &View, r: &rulebook::Rule) -> Result<rulebook::Reads, Fault> {
     let id = r.place.0.strip_prefix("repo:").unwrap_or_default();
     let repo = (links(v)?.repository)(v, id)?;
     Ok(reads(&repo.name, &Policy::of(v, &repo.id)?.settings))
+}
+fn copy(v: &View, r: &rulebook::Rule, to: &str) -> Result<Option<Value>, Fault> {
+    let settings = Policy::of(v, r.place.0.strip_prefix("repo:").unwrap_or_default())?.settings;
+    Ok(Some(serde_json::json!(SetIn { repo: to.into(), settings, reason: String::new() })))
 }
 fn reads(repo: &str, s: &Settings) -> rulebook::Reads {
     let mut says = vec![];

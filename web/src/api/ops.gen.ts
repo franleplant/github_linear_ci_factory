@@ -3548,6 +3548,11 @@ export type Judgement = {
 };
 /** What a change does, for rules that ask for evidence of some changes only. */
 export type KindOfChange = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost" | "critical_code";
+export type Label = {
+  name: string;
+  /** When to use it. */
+  about?: string;
+};
 /** How a pull request merged, kept for good (PR-17). */
 export type Landed = {
   /** What the branch moved to. */
@@ -7309,6 +7314,19 @@ export type TemplatePart = {
   /** What to write there. */
   hint: string;
 };
+export type TemplateRule = {
+  /** What it is about. */
+  title: string;
+  /** What it asks for, one thing in each sentence. */
+  says: (string)[];
+};
+export type TemplateWorkflow = {
+  name: string;
+  /** The file it is in. Absent if it is kept outside of the code. */
+  path?: string | null;
+  /** Why it does not run in the new repository until a person with manage access accepts it or turns it on. Empty if it runs at once. */
+  waits_for: (string)[];
+};
 export type TestBase = {
   run: string;
   /** The version it was about, if it was about code. */
@@ -11015,15 +11033,19 @@ export interface Ops {
   /** Commits only the copy has. */
   ahead: number;
 } };
-  /** Creates an empty repository, with you managing it. Push to it with Git, or add files here. */
+  /** Creates a repository, with you managing it. It is empty, or begins with the files, rules, workflows and labels of a `template`, which `code.template` lists. Push to it with Git, or add files here. */
   "code.create": { input: {
   /** Such as `payments`. Used in its address. */
   name: string;
   description?: string;
   /** Who can read it without being invited. `organization` if left out. */
   visibility?: VisibilityName | null;
-  /** `main` if left out. */
+  /** `main` if left out, or what it is called in the template. */
   default_branch?: string | null;
+  /** A repository to begin with. This one gets its files, rules, workflows and labels, and not its history. */
+  template?: string | null;
+  /** Leave out the rules of the template. Only a person can bring them along. */
+  without_rules?: boolean;
 }; output: {
   /** Never changes, unlike the name. */
   id: string;
@@ -11944,6 +11966,25 @@ export interface Ops {
   /** Milliseconds since 1970. */
   at: number;
   state: ArrivalState;
+} };
+  /** What a new repository would get if you create it from this one with `code.create`: its files, rules, workflows and labels. It also says which workflows wait for a person, and what stays behind. */
+  "code.template": { input: {
+  /** The repository to create one from. */
+  repo: string;
+}; output: {
+  repo: string;
+  /** The commit whose files are copied, which is the last of the default branch. */
+  commit: Oid;
+  /** How many files that is. */
+  files: number;
+  rules: (TemplateRule)[];
+  workflows: (TemplateWorkflow)[];
+  /** The labels it offers for tickets. */
+  labels: (string)[];
+  /** Only a person can create a repository from it with its rules. Others leave the rules out. */
+  rules_need_person: boolean;
+  /** What stays behind. */
+  left_out: (string)[];
 } };
   /** Lets an archived repository be changed again. */
   "code.unarchive": { input: {
@@ -21539,6 +21580,11 @@ export interface Ops {
   /** Continue after this log position, from the last one you saw. */
   before?: number | null;
 }; output: (Happened)[] };
+  /** The labels that repositories offer for tickets, with what each is for. Tickets can have others as well. */
+  "tickets.labels": { input: {
+  /** The identifier of a repository. All that you can read, if left out. */
+  repo?: string | null;
+}; output: (Label)[] };
   /** Links a ticket to another, or makes it wait on a pull request, a run, or a decision. Refused if work would then wait on itself in a circle. */
   "tickets.link": { input: {
   ticket: string;
@@ -22012,6 +22058,13 @@ export interface Ops {
   /** Someone who manages the place hid what it says (ADM-13). */
   hidden?: Hidden | null;
 } };
+  /** Says which labels a repository offers for tickets about it, and what each is for. A new repository created from this one gets the same. */
+  "tickets.set_labels": { input: {
+  /** The identifier of the repository. */
+  repo: string;
+  /** All of its labels. */
+  labels: (Label)[];
+}; output: (Label)[] };
   /** Moves a ticket to one of the team's statuses. With write access you can plan it, put it in the backlog, or move it within its category. Any other move needs manage access, and stands until the next event. */
   "tickets.set_status": { input: {
   ticket: string;
@@ -23628,7 +23681,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.commits": { title: "Commits", about: "The commits that led to a branch, tag or commit, newest first. With a path, only those that changed it, and where the file was before if it has moved.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text","after":"text"} },
   "code.compare": { title: "Compare", about: "What one branch, tag or commit has that another does not: commits, and the files that differ.", query: true, destructive: false, needs: ["repo","to"], fields: {"repo":"text","from":"text","to":"text","directly":"flag"} },
   "code.compare_fork": { title: "Compare with original", about: "How far a branch of a fork is behind the original, and what only the fork has.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
-  "code.create": { title: "New repository", about: "Creates an empty repository, with you managing it. Push to it with Git, or add files here.", query: false, destructive: false, needs: ["name"], fields: {"name":"text","description":"text","visibility":"text","default_branch":"text"} },
+  "code.create": { title: "New repository", about: "Creates a repository, with you managing it. It is empty, or begins with the files, rules, workflows and labels of a `template`, which `code.template` lists. Push to it with Git, or add files here.", query: false, destructive: false, needs: ["name"], fields: {"name":"text","description":"text","visibility":"text","default_branch":"text","template":"text","without_rules":"flag"} },
   "code.create_release": { title: "New release", about: "Releases a version of the repository, with a tag, notes and files to download. Makes the tag if there is none. Everyone who can read the repository sees it, unless it is a draft.", query: false, destructive: false, needs: ["repo","tag"], fields: {"repo":"text","tag":"text","title":"text","notes":"text","early":"flag","files":"texts","at":"text","draft":"flag"} },
   "code.critical": { title: "Critical code", about: "What the repository marks as critical in .forge/critical, each with the reason: files, definitions by name, or lines. Changes to it can need more approvals and stronger evidence.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text"} },
   "code.delete": { title: "Delete repository", about: "Takes a repository away from everyone, with its pull requests, tickets and releases. Those who managed it can restore it for 30 days. Then it is gone for good.", query: false, destructive: true, needs: ["repo","confirm"], fields: {"repo":"text","confirm":"text"} },
@@ -23681,6 +23734,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.sync_fork": { title: "Sync fork", about: "Brings what is new in the original to a branch of your copy. If the copy has commits of its own there, the two are merged.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "code.tags": { title: "Tags", about: "A repository's tags, by name, with what each says and who signed it.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","starting":"text","after":"text"} },
   "code.take_over": { title: "Take over repository", about: "Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.", query: false, destructive: false, needs: ["code","name"], fields: {"code":"text","name":"text"} },
+  "code.template": { title: "What a template gives", about: "What a new repository would get if you create it from this one with `code.create`: its files, rules, workflows and labels. It also says which workflows wait for a person, and what stays behind.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.unarchive": { title: "Open archived repository", about: "Lets an archived repository be changed again.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.undismiss_vulnerability": { title: "Take back dismissal", about: "Puts a dismissed vulnerability back among those that need something done. Needs write access.", query: false, destructive: false, needs: ["repo","vulnerability"], fields: {"repo":"text","vulnerability":"text"} },
   "code.unlock_file": { title: "Unlock file", about: "Lets others change the file again.", query: false, destructive: false, needs: ["repo","lock"], fields: {"repo":"text","lock":"text","force":"flag"} },
@@ -24118,6 +24172,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.guidance": { title: "Repository guidance", about: "What a repository tells whoever works in it, in full.", query: true, destructive: false, needs: ["repository","path"], fields: {"repository":"text","path":"text"} },
   "tickets.hand_back": { title: "Hand back for review", about: "Says that the open pull request for a ticket you hold is ready to be looked at again.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json"} },
   "tickets.history": { title: "Ticket history", about: "Everything that happened to a ticket, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","before":"json"} },
+  "tickets.labels": { title: "Labels", about: "The labels that repositories offer for tickets, with what each is for. Tickets can have others as well.", query: true, destructive: false, needs: [], fields: {"repo":"text"} },
   "tickets.link": { title: "Link tickets", about: "Links a ticket to another, or makes it wait on a pull request, a run, or a decision. Refused if work would then wait on itself in a circle.", query: false, destructive: false, needs: ["ticket","kind","other"], fields: {"ticket":"text","kind":"text","other":"text","epoch":"json"} },
   "tickets.list": { title: "Tickets", about: "Tickets without their texts: open ones most urgent first and then oldest first, or closed ones latest first. Name a team, a project, a cycle, a parent, or an assignee to look in.", query: true, destructive: false, needs: [], fields: {"team":"text","closed":"flag","filter":"json","temporary":"flag","limit":"json","after":"text"} },
   "tickets.move": { title: "Move to another team", about: "Moves a ticket to another team. Its identifier, links and history stay. Fields the new team does not have are dropped.", query: false, destructive: false, needs: ["ticket","team"], fields: {"ticket":"text","team":"text","epoch":"json"} },
@@ -24129,6 +24184,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.release": { title: "Release", about: "Gives a ticket you hold back, so that someone else can take it. Leave a note first about where it stands.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json"} },
   "tickets.renew": { title: "Renew hold", about: "Keeps your hold on a ticket for longer. Editing the ticket and writing notes do so too.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json","minutes":"json"} },
   "tickets.reopen": { title: "Reopen", about: "Opens a closed ticket again. What waited on it waits again.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
+  "tickets.set_labels": { title: "Set labels of a repository", about: "Says which labels a repository offers for tickets about it, and what each is for. A new repository created from this one gets the same.", query: false, destructive: false, needs: ["repo","labels"], fields: {"repo":"text","labels":"json"} },
   "tickets.set_status": { title: "Change status", about: "Moves a ticket to one of the team's statuses. With write access you can plan it, put it in the backlog, or move it within its category. Any other move needs manage access, and stands until the next event.", query: false, destructive: false, needs: ["ticket","status"], fields: {"ticket":"text","status":"text","epoch":"json","reason":"text"} },
   "tickets.settle_conflict": { title: "Settle conflict", about: "Decides an edit made offline: take it, or keep what the ticket says now.", query: false, destructive: false, needs: ["conflict","take"], fields: {"conflict":"text","take":"flag"} },
   "tickets.some": { title: "These tickets", about: "Tickets by their identifiers, in the order given. Those you cannot see are left out.", query: true, destructive: false, needs: ["tickets"], fields: {"tickets":"texts"} },
@@ -24322,6 +24378,7 @@ export const events: Record<string, string> = {
   "invitation.accepted": "Someone accepted an invitation.",
   "invitation.sent": "Someone was invited to the organization.",
   "invitation.withdrawn": "An invitation was withdrawn.",
+  "labels.changed": "The labels that a repository offers for tickets were changed.",
   "machine.added": "A machine was attached to run work.",
   "machine.removed": "A machine was detached and gets no more work.",
   "member.added": "Someone joined the organization, or an agent was created.",

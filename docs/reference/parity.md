@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-733 views and actions. 689 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+736 views and actions. 692 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -276,6 +276,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Sync fork | code | `code_sync_fork` | `plumbline code sync-fork` |
 | Tags | code | `code_tags` | `plumbline code tags` |
 | Take over repository | code | `code_take_over` | `plumbline code take-over` |
+| What a template gives | code | `code_template` | `plumbline code template` |
 | Open archived repository | code | `code_unarchive` | `plumbline code unarchive` |
 | Take back dismissal | code | `code_undismiss_vulnerability` | `plumbline code undismiss-vulnerability` |
 | Unlock file | Not on screen | `code_unlock_file` | `plumbline code unlock-file` |
@@ -973,6 +974,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Repository guidance | Not on screen | `tickets_guidance` | `plumbline tickets guidance` |
 | Hand back for review | tickets | `tickets_hand_back` | `plumbline tickets hand-back` |
 | Ticket history | tickets | `tickets_history` | `plumbline tickets history` |
+| Labels | code, tickets, workflows | `tickets_labels` | `plumbline tickets labels` |
 | Link tickets | tickets | `tickets_link` | `plumbline tickets link` |
 | Tickets | tickets, workflows | `tickets_list` | `plumbline tickets list` |
 | Move to another team | tickets | `tickets_move` | `plumbline tickets move` |
@@ -984,6 +986,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Release | tickets | `tickets_release` | `plumbline tickets release` |
 | Renew hold | Not on screen | `tickets_renew` | `plumbline tickets renew` |
 | Reopen | tickets | `tickets_reopen` | `plumbline tickets reopen` |
+| Set labels of a repository | code | `tickets_set_labels` | `plumbline tickets set-labels` |
 | Change status | tickets | `tickets_set_status` | `plumbline tickets set-status` |
 | Settle conflict | tickets | `tickets_settle_conflict` | `plumbline tickets settle-conflict` |
 | These tickets | plans | `tickets_some` | `plumbline tickets some` |

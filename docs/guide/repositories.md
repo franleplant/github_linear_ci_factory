@@ -24,6 +24,19 @@ plumbline code if-visibility website organization
 plumbline code set-visibility website organization website
 ```
 
+## Begin with another one
+
+A new repository can begin with what another one has: its files, rules, workflows and labels, and none of its history. First see what that is.
+
+```sh
+plumbline tickets set-labels $WEB '[{"name": "slow", "about": "Takes more than a second."}]'
+plumbline tickets labels --repo $WEB
+plumbline code template website
+plumbline code create intranet --template website --visibility private
+```
+
+A workflow that can do more than look at its own repository waits there until a person accepts it, as any new one does. Only a person can bring rules along. An agent leaves them out with `--without-rules`, and proposes them afterwards. Secrets keep their values to themselves, so a workflow that needs one waits until someone gives it.
+
 ## Copy it
 
 A fork is a copy that you manage. Change it as you like and propose changes back with a [pull request](pulls.md).
