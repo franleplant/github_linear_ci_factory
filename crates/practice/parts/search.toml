@@ -1,0 +1,6 @@
+about = "Looks for the longest word of a question."
+when = ["You answer questions for someone who works on a software product", "Nothing was searched for yet"]
+tools = ["search", "answer"]
+find.question = 'The question:\n(.+)'
+[[says]]
+uses = [["search", { searches = ["<<question|word>>"] }]]

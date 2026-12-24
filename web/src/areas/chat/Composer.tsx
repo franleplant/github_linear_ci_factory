@@ -1,5 +1,6 @@
 import { AtSign, CalendarClock, CircleHelp, Paperclip, SendHorizontal, Siren, Smile, X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { type Refused, upload, useAll, useStart } from "../../api/client";
 import type { File as Kept } from "../../api/ops.gen";
 import { fullTime, plural, t } from "../../text";
@@ -102,13 +103,24 @@ export function Composer(p: { conversation: string; label: string; inThread?: bo
     const begin = from ?? end;
     const before = value.slice(0, begin);
     const space = from === undefined && before && !/\s$/.test(before) ? " " : "";
-    write(`${before}${space}${what} ${value.slice(end)}`);
-    setFind(null);
     const to = begin + space.length + what.length + 1;
-    requestAnimationFrame(() => {
+    const place = () => {
       box.current?.focus();
       box.current?.setSelectionRange(to, to);
-    });
+    };
+    const put = () => {
+      write(`${before}${space}${what} ${value.slice(end)}`);
+      setFind(null);
+    };
+    if (from === undefined) {
+      put();
+      // Once the list it was picked from has closed.
+      requestAnimationFrame(place);
+    } else {
+      // At once, so that what someone types right after a name comes after it.
+      flushSync(put);
+      place();
+    }
   };
   const add = async (list: Iterable<File>) => {
     setError(null);

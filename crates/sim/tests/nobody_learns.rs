@@ -16,6 +16,7 @@ use sim::rng::Rng;
 use sim::world;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use workflows::outside::{Ask, Network, Outside, Unanswered};
 use workflows::vault::Vault;
 
 const TEXTS: &[&str] = &[
@@ -74,6 +75,14 @@ impl Models for Model {
     }
 }
 
+/// A network where nothing can be reached.
+struct Unplugged;
+impl Network for Unplugged {
+    fn call(&self, _: &Ask) -> Result<workflows::outside::Answer, Unanswered> {
+        Err(Unanswered { may_have_arrived: false, why: "It cannot be reached.".into() })
+    }
+}
+
 struct Org {
     engine: Engine,
     /// The owner, and someone else who manages the same places, since some things take two.
@@ -90,6 +99,7 @@ impl Org {
         let files = Files::memory();
         let engine = app::engine(Arc::new(MemStore::default()), files.clone())
             .with(Vault::new(vec![[7; 32]]).unwrap())
+            .with(Outside(Arc::new(Unplugged)))
             .with(Minds(Arc::new(Model)));
         let w = world::found(&engine, "r");
         let owner = Actor { in_person: true, ..Actor::member(&w.owner, "web") };
