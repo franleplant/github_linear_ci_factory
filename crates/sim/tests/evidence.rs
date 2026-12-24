@@ -915,6 +915,33 @@ fn claims_that_a_reader_may_not_see_are_counted_in_words() {
     assert!(both.starts_with("The claim is not supported") && both.contains("1 claim comes from a ticket"), "{both}");
 }
 
+/// PR-1, PR-4: a ticket that asks for more, or for something else, changes how its pull requests stand,
+/// and one that waits in no list does not have to be opened for that.
+#[test]
+fn how_a_pull_request_stands_follows_its_tickets_and_the_branch_it_goes_into() {
+    let (mut l, main, head) = lab();
+    let (boss, ada, ben) = (l.boss.clone(), l.ada.clone(), l.ben.clone());
+    let says = |l: &mut Lab| l.view(&ben, "pull:1")["position"].clone();
+    assert_eq!((&says(&mut l)["summary"], &says(&mut l)["good"]), (&json!("No claims"), &json!(false)));
+    let set = json!({ "team": "core", "title": "Cap it", "criteria": ["Never more than 100"] });
+    let id = l.ask(&boss, "tickets.create", set).unwrap()["id"].clone();
+    l.ask(&ada, "pulls.edit", json!({ "pull": 1, "closes": [id] })).unwrap();
+    assert_eq!(says(&mut l)["summary"], "Its claim is only asserted");
+    let more = json!({ "ticket": id, "criteria": ["Never more than 100", "Never below 0"] });
+    l.ask(&boss, "tickets.update", more).unwrap();
+    assert_eq!(says(&mut l)["summary"], "0 of 2 claims supported");
+    let one = l.view(&ada, "pull:1")["claims"][0]["claim"]["id"].as_str().unwrap().to_owned();
+    link(&mut l, &ada, &one, CHECK);
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    assert_eq!(says(&mut l)["summary"], "1 of 2 claims supported, 1 not reviewed");
+    // Something else lands. The evidence is still about this pull request's own version.
+    l.push(&boss, "main", &[main], &[("README.md", "Shop\n"), ("other.md", "New\n")]);
+    assert_eq!(says(&mut l)["supported"], 1);
+    // Its new version takes the proof away.
+    l.push(&ada, "pr-1", &[head], &[("README.md", "Shop\n"), ("src/cap.rs", CODE)]);
+    assert_eq!((&says(&mut l)["supported"], &says(&mut l)["good"]), (&json!(0), &json!(false)));
+}
+
 /// EV-18: what runs the code is named, to those who may see it, and only if what runs can change.
 #[test]
 fn services_that_run_the_code_are_named_as_affected() {

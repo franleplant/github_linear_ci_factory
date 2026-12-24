@@ -1991,6 +1991,26 @@ export type EvidencePolicy = {
   set_by: Author;
   set_at: number;
 };
+/** How the claims of a pull request stand, and how many of its checks became weaker. */
+export type EvidencePosition = {
+  /** In a few words, such as "4 of 5 claims supported, 1 failing". */
+  summary: string;
+  /** Claims that you can see. The numbers below are about these. */
+  claims: number;
+  /** More claims, of tickets that you cannot see. They count all the same. */
+  claims_not_shown: number;
+  failing: number;
+  supported: number;
+  /** Supported, but no independent reviewer accepted that the evidence fits the claim. */
+  not_reviewed: number;
+  /** Only said, with nothing that counts to show it. */
+  asserted: number;
+  disputed: number;
+  /** Checks that the change weakens, as long as nobody accepted that. */
+  weakened: number;
+  /** There are claims, you can see all of them, each is supported, and no check became weaker. */
+  good: boolean;
+};
 /** Something recorded: a video, a picture, or text (EV-14, EV-15). */
 export type EvidenceRecording = {
   /** The same for a before and an after that belong together. */
@@ -10888,6 +10908,8 @@ export interface Ops {
   change: JudgedChange;
   /** One sentence about all of it, worked out from the evidence. */
   summary: string;
+  /** The same in numbers, and in fewer words. */
+  position: EvidencePosition;
   warnings: (CheckWarning)[];
   claims: (JudgedClaim)[];
   /** Claims of tickets that you cannot see. They count all the same. */
