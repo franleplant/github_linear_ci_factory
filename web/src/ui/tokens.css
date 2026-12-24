@@ -71,6 +71,7 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--rim
 ::selection { background: light-dark(#d5dffa, #2f3d6e); }
 h1 { font-size: var(--title); line-height: 1.3; font-weight: 600; letter-spacing: -0.017em; text-wrap: balance; overflow-wrap: anywhere; }
 h2, h3 { font-size: var(--body); font-weight: 600; line-height: 1.4; }
+:where(pre) { overflow-x: auto; }
 h4, h5, h6 { font-size: var(--body); font-weight: 600; }
 .muted { color: var(--muted); }
 .small { font-size: var(--small); }

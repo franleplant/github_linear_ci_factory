@@ -64,15 +64,17 @@ async function offers(page: Page): Promise<Set<string>> {
     for (const d of document.querySelectorAll<HTMLDetailsElement>("#main details")) d.open = true;
   });
   for (let last = 0, i = 0; i < 20; i++) {
-    // Step by step, because some rows only ask for what they show once they are in sight.
-    const tall = await page.evaluate(async () => {
-      for (let y = 0; y < document.body.scrollHeight; y += window.innerHeight) {
+    // Step by step, because some rows only ask for what they show once they are in sight. Only as far as the
+    // page went when the round began, because a long list grows as fast as one scrolls.
+    const tall = await page.evaluate(async (from) => {
+      const end = document.body.scrollHeight;
+      for (let y = Math.max(0, from - window.innerHeight); y < end; y += window.innerHeight) {
         window.scrollTo(0, y);
         await new Promise((seen) => requestAnimationFrame(() => setTimeout(seen, 20)));
       }
       window.scrollTo(0, document.body.scrollHeight);
-      return document.body.scrollHeight;
-    });
+      return end;
+    }, last);
     await page.waitForTimeout(150);
     const more = page.locator('#main button[aria-busy="true"], #main [data-state="loading"]');
     await expect(more).toHaveCount(0, { timeout: 15_000 });
@@ -291,12 +293,12 @@ test("a new organization is told what to do on every view", async ({ page }) => 
   const links = await page.locator(".side nav a, .everything a").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
   for (const path of links) {
     await page.goto(path);
-    // Without a team there is nothing to show, so this leads on to creating one.
-    if (path.endsWith("/home")) await page.waitForURL(/\/tickets$/);
+    // Without a team there is nothing to show, so this leads on to the first steps.
+    if (path.endsWith("/home")) await page.waitForURL(/\/start$/);
     await settle(page);
     await accessible(page, `${path}, empty`);
     const notice = page.locator('#main [data-state="empty"]').first();
-    const something = page.locator("#main .row, #main .told > li, #main dl").first();
+    const something = page.locator("#main .row, #main .told > li, #main .start-steps > li, #main dl").first();
     await expect(notice.or(something).first(), `${path} shows something`).toBeVisible();
     if (await notice.isVisible()) await expect.soft(notice.locator("p"), `${path} says what to do`).not.toHaveCount(0);
   }

@@ -325,7 +325,7 @@ function Files(p: { detail: Detail; me: string | undefined; out: Out; since: num
   if (written.length > 0) groups.set(t("Written by programs"), written);
   const list = [...groups].map(([group, of]) => (
     <Fragment key={group}>
-      {group && <h3>{group}</h3>}
+      {group && <h2>{group}</h2>}
       <ul>{of.map(line)}</ul>
     </Fragment>
   ));

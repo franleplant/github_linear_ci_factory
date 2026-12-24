@@ -194,7 +194,7 @@ function Given(p: { of: ApprovalOut }) {
         const before = now?.[name];
         return (
           <div key={name}>
-            <dt>{name.charAt(0).toUpperCase() + name.slice(1).replaceAll("_", " ")}</dt>
+            <dt>{fromServer(name.charAt(0).toUpperCase() + name.slice(1).replaceAll("_", " "))}</dt>
             <dd dir="auto">
               {kind && (typeof value === "string" || typeof value === "number") ? <Reference subject={`${kind}:${value}`} /> : shown(value)}
               {before != null && before !== "" && name !== "ticket" && shown(before) !== shown(value) && (
