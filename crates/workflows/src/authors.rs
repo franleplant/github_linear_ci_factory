@@ -445,6 +445,8 @@ pub(crate) fn needed(v: &View, w: &Workflow, d: &Definition) -> Result<Needs, Fa
 pub(crate) struct Held {
     pub agents: Vec<String>,
     pub caps: Vec<Caps>,
+    /// The place inside of the workflow's own that the run was started from.
+    pub heard: Option<Scope>,
     reach: Vec<Vec<String>>,
 }
 fn agent_limits(v: &View, agent: &str) -> Result<Option<Caps>, Fault> {
@@ -455,10 +457,14 @@ fn agent_limits(v: &View, agent: &str) -> Result<Option<Caps>, Fault> {
 }
 /// The limits of a workflow and of those that started this run of it. `own` is what every workflow
 /// may read: its own place, and the code it is about.
-pub(crate) fn held(v: &View, made: &[(String, u64)], own: &[Scope]) -> Result<Held, Fault> {
-    let mut held = Held::default();
-    let with_own = |mut c: Caps| {
-        for p in own {
+///
+/// `heard` is the place inside of its own that it was started from. Everyone who can read the workflow
+/// can read that one now, so it is no more than a person who accepted it could give it, even if the
+/// place is newer. What an agent wrote stays within what that agent could read.
+pub(crate) fn held(v: &View, made: &[(String, u64)], own: &[Scope], heard: Option<&Scope>) -> Result<Held, Fault> {
+    let mut held = Held { heard: heard.cloned(), ..Held::default() };
+    let with = |mut c: Caps, places: &mut dyn Iterator<Item = &Scope>| {
+        for p in places {
             let has = c.at(p);
             c.places.insert(p.clone(), has.max(Level::Read));
         }
@@ -466,13 +472,13 @@ pub(crate) fn held(v: &View, made: &[(String, u64)], own: &[Scope]) -> Result<He
     };
     for (workflow, number) in made {
         let a = of(v, workflow, *number)?;
-        for c in a.limit.iter().chain(a.agents.iter().map(|c| &c.could)) {
-            held.caps.push(with_own(c.caps.clone()));
+        for (c, heard) in a.limit.iter().map(|c| (c, heard)).chain(a.agents.iter().map(|c| (&c.could, None))) {
+            held.caps.push(with(c.caps.clone(), &mut own.iter().chain(heard)));
             held.reach.extend(c.reach.clone());
         }
         for c in &a.agents {
             held.agents.push(c.agent.clone());
-            held.caps.extend(agent_limits(v, &c.agent)?.map(with_own));
+            held.caps.extend(agent_limits(v, &c.agent)?.map(|c| with(c, &mut own.iter())));
         }
     }
     held.agents.sort();
@@ -491,10 +497,19 @@ pub(crate) fn owner(v: &View, by: &str) -> Result<String, Fault> {
         _ => by.to_owned(),
     })
 }
+/// What a workflow's text lets it do, with the place that it was started from if it hears that one.
+pub(crate) fn caps_of(w: &Workflow, d: &Definition, heard: Option<&Scope>) -> Caps {
+    let mut caps = d.caps(&w.place);
+    if let Some(at) = heard {
+        let has = caps.at(at);
+        caps.places.insert(at.clone(), has.max(Level::Read));
+    }
+    caps
+}
 /// Whoever a workflow reads as, outside a run.
-pub(crate) fn reader(v: &View, w: &Workflow, d: &Definition) -> Result<Actor, Fault> {
-    let held = held(v, &[(w.id.clone(), w.version)], std::slice::from_ref(&w.place))?;
-    let caps = [d.caps(&w.place)].into_iter().chain(held.caps).collect();
+pub(crate) fn reader(v: &View, w: &Workflow, d: &Definition, heard: Option<&Scope>) -> Result<Actor, Fault> {
+    let held = held(v, &[(w.id.clone(), w.version)], std::slice::from_ref(&w.place), heard)?;
+    let caps = [caps_of(w, d, heard)].into_iter().chain(held.caps).collect();
     Ok(Actor { caps, helps: held.agents, ..Actor::member(&w.owner, "run") })
 }
 

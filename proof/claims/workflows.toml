@@ -199,6 +199,24 @@ check = "runs_keep_their_promises_through_failures"
 limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. One schedule, every two minutes. After a time when no server ran, it starts once and not once for each time missed."
 
 [[claim]]
+supports = ["WF-2", "WF-9"]
+claim = "A workflow of the organization or of a team can hear what happens in every place inside it, also in newer ones. It hears nothing of a place that some of its readers cannot read, and its history and past events do not tell of it. A run can read the place its event was in, and change nothing there without saying so."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "a_workflow_that_listens_everywhere_hears_every_place_that_its_readers_can_read"
+limits = "One example with five teams and tickets. Repositories and channels go the same way and are not in it. A place that becomes private during a run is not tested."
+
+[[claim]]
+supports = ["WF-2", "CODE-18"]
+claim = "What an agent wrote hears only of places that the agent could read then, and its history says so, until a person accepts it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authors.rs"
+check = "a_workflow_that_an_agent_wrote_hears_no_more_than_the_agent"
+limits = "One example with one agent and two teams."
+
+[[claim]]
 supports = ["WF-2", "ACC-14"]
 claim = "A request from another service starts a run only if it is signed with the shared secret, and once however often it is delivered."
 level = "tested"
