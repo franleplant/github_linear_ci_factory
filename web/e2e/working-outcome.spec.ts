@@ -4,7 +4,7 @@ import { Agent, open, signIn } from "./product";
 
 test("a run says when only a part of the work was done, and when what its agent says is not on record", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
-  await owner.use("access_create_team", { handle: "archive", name: "Archive" });
+  await owner.use("access_create_team", { handle: "letters", name: "Letters" });
   const half: Line = { uses: [["finish", { outcome: "partly", summary: "The letters of 1902 are sorted.", not_done: ["The letters of 1903"], attention: ["Two of them have no date."], tests: "not_run" }]] };
   const claims: Line = { uses: [["finish", { outcome: "done", summary: "All letters are sorted, and all tests pass.", not_done: [], tests: "passed" }]] };
   const all = [half, claims];
@@ -14,9 +14,9 @@ test("a run says when only a part of the work was done, and when what its agent 
   try {
     provider = await owner.use("providers_connect", { kind: "compatible", name: "Models for the archive", address: await mind.start(), models: [{ name: "letters-large", context: 100_000, output: 4000, costs: { input: 3, output: 15 } }] });
     const { agent } = await owner.use("agents_save", {
-      text: `name = "Archivist"\nabout = "Sorts old letters"\nmodel = "letters-large"\ninstructions = "Sort them."\nmay = { write = ["team:archive"] }\nlimits = { dollars = 1 }`,
+      text: `name = "Archivist"\nabout = "Sorts old letters"\nmodel = "letters-large"\ninstructions = "Sort them."\nmay = { write = ["team:letters"] }\nlimits = { dollars = 1 }`,
     });
-    const give = async (task: string) => (await owner.use("agents_assign", { agent: agent.id, task, place: "team:archive" })).id as string;
+    const give = async (task: string) => (await owner.use("agents_assign", { agent: agent.id, task, place: "team:letters" })).id as string;
     const over = (run: string) => expect.poll(async () => (await owner.use("runs_get", { run })).run.state, { timeout: 30_000 }).toBe("succeeded");
     const first = await give("Sort the letters of 1902 and 1903.");
     await over(first);
