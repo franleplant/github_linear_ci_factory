@@ -373,6 +373,13 @@ export type Alert = {
   deliver_at: number;
   read: boolean;
 };
+/** One of your browsers. */
+export type AlertDevice = {
+  id: string;
+  name: string;
+  /** Milliseconds since 1970. */
+  added: number;
+};
 export type Alerted = {
   alert: Alert;
   found: MessageFound;
@@ -4087,7 +4094,7 @@ export type NoticeRoute = {
 export type NoticeRoutes = {
   /** The inbox. */
   app: boolean;
-  /** A notification of the browser, while Plumbline is open in it. */
+  /** A notification of the browser: of one where Plumbline is open, and of those in `inbox.devices` also while it is closed. */
   browser: boolean;
   /** An email, a few minutes later unless it was dealt with by then. */
   email: boolean;
@@ -13356,6 +13363,22 @@ export interface Ops {
   /** Set while it is kept in step with the service. */
   step?: ImportInStep | null;
 } };
+  /** Alerts you in a browser or on a phone while Plumbline is closed, about what you chose for the browser in the notification settings. The browser gives the address and the keys. Adding the same one again renews it. */
+  "inbox.add_device": { input: {
+  /** What to call it, such as `Phone`. */
+  name: string;
+  /** The `endpoint` of the browser's push subscription. It starts with `https://`. */
+  address: string;
+  /** Its key `p256dh`, in base64url. */
+  key: string;
+  /** Its secret `auth`, in base64url. */
+  secret: string;
+}; output: {
+  /** Added first, first. */
+  items: (AlertDevice)[];
+  /** What a browser is given to accept alerts from here. Absent if this installation sends none. */
+  public_key?: string | null;
+} };
   /** What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once. */
   "inbox.arrived": { input: {
   /** `seen` from the last time. Left out at first, which returns nothing but `seen`. */
@@ -13407,6 +13430,13 @@ export interface Ops {
   open: number;
   /** Those with something that waits for you to do it. */
   waiting: number;
+} };
+  /** The browsers and phones that alert you while Plumbline is closed, about what you chose for the browser in the notification settings. */
+  "inbox.devices": { input: Record<string, never>; output: {
+  /** Added first, first. */
+  items: (AlertDevice)[];
+  /** What a browser is given to accept alerts from here. Absent if this installation sends none. */
+  public_key?: string | null;
 } };
   /** Chooses what you hear of a ticket, project, document, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in. */
   "inbox.follow": { input: {
@@ -13479,6 +13509,16 @@ export interface Ops {
 }; output: {
   /** The items that changed, by the objects they are about. */
   changed: (string)[];
+} };
+  /** Stops the alerts in one of your browsers or phones, such as one you no longer have. */
+  "inbox.remove_device": { input: {
+  /** From `inbox.devices`. */
+  device: string;
+}; output: {
+  /** Added first, first. */
+  items: (AlertDevice)[];
+  /** What a browser is given to accept alerts from here. Absent if this installation sends none. */
+  public_key?: string | null;
 } };
   /** What reaches you in the app, in the browser, by email and in the daily summary, for each kind of thing and whoever caused it. */
   "inbox.settings": { input: Record<string, never>; output: {
@@ -20395,16 +20435,19 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "imports.sources": { title: "Import sources", about: "Services that Plumbline can import from, what it brings from each, and how to start.", query: true, destructive: false, needs: [], fields: {} },
   "imports.start": { title: "Read import", about: "Reads everything there is in another service, for you to look at. Nothing is written until imports.begin.", query: false, destructive: false, needs: ["from"], fields: {"from":"text","team":"text","file":"text","address":"text","user":"text","key":"text","within":"texts","name":"text"} },
   "imports.stop": { title: "Stop import", about: "Stops an import where it is. What it wrote stays, and imports.begin goes on from there.", query: false, destructive: false, needs: ["import"], fields: {"import":"text"} },
+  "inbox.add_device": { title: "Alert me in this browser", about: "Alerts you in a browser or on a phone while Plumbline is closed, about what you chose for the browser in the notification settings. The browser gives the address and the keys. Adding the same one again renews it.", query: false, destructive: false, needs: ["name","address","key","secret"], fields: {"name":"text","address":"text","key":"text","secret":"text"} },
   "inbox.arrived": { title: "What just arrived", about: "What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.", query: true, destructive: false, needs: [], fields: {"after":"json"} },
   "inbox.bring_back": { title: "Bring back", about: "Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done.", query: false, destructive: false, needs: ["about"], fields: {"about":"texts"} },
   "inbox.choose": { title: "Change notification settings", about: "Chooses what reaches you in the app, in the browser, by email and in the summary, when that summary is sent and whether it begins with what happened while you were away, and whether taking part in something follows it.", query: false, destructive: false, needs: [], fields: {"routes":"json","reset":"flag","follow_by_taking_part":"flag","summary":"json"} },
   "inbox.clear": { title: "Clear", about: "Takes items out of your inbox. They come back when something new happens. What you were asked to do is still yours to do.", query: false, destructive: false, needs: ["seen"], fields: {"about":"texts","seen":"json"} },
   "inbox.count": { title: "Count your inbox", about: "How many items are open in your inbox, and how many of them wait for you to do something.", query: true, destructive: false, needs: [], fields: {} },
+  "inbox.devices": { title: "Browsers that alert you", about: "The browsers and phones that alert you while Plumbline is closed, about what you chose for the browser in the notification settings.", query: true, destructive: false, needs: [], fields: {} },
   "inbox.follow": { title: "Follow or mute", about: "Chooses what you hear of a ticket, project, document, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.", query: false, destructive: false, needs: ["subject","choice"], fields: {"subject":"text","choice":"text"} },
   "inbox.following": { title: "What you follow", about: "Everything you follow, muted, or chose not to follow, and what taking part made you follow. The latest comes first.", query: true, destructive: false, needs: [], fields: {"after":"text","limit":"json"} },
   "inbox.follows": { title: "Whether you follow it", about: "Whether you follow an object, a repository or a path in it, and whether you chose that for it or for something it is in.", query: true, destructive: false, needs: ["subject"], fields: {"subject":"text"} },
   "inbox.list": { title: "Inbox", about: "What needs you or happened to what you follow, one item for each object, each with why you were told. What is dealt with elsewhere clears itself.", query: true, destructive: false, needs: [], fields: {"part":"text","kind":"text","after":"text","limit":"json"} },
   "inbox.put_off": { title: "Put off", about: "Takes items out of the way until a time. They come back sooner if you are asked for something new about them.", query: false, destructive: false, needs: ["about","until"], fields: {"about":"texts","until":"json"} },
+  "inbox.remove_device": { title: "Stop alerts in a browser", about: "Stops the alerts in one of your browsers or phones, such as one you no longer have.", query: false, destructive: false, needs: ["device"], fields: {"device":"text"} },
   "inbox.settings": { title: "Notification settings", about: "What reaches you in the app, in the browser, by email and in the daily summary, for each kind of thing and whoever caused it.", query: true, destructive: false, needs: [], fields: {} },
   "initiatives.create": { title: "New initiative", about: "Creates a larger goal that several projects serve.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","goal":"text","teams":"texts","target":"text"} },
   "initiatives.edit": { title: "Edit initiative", about: "Changes what you give and leaves the rest.", query: false, destructive: false, needs: ["initiative"], fields: {"initiative":"text","name":"text","goal":"text","target":"text","over":"flag"} },
@@ -20773,6 +20816,7 @@ export const events: Record<string, string> = {
   "group.changed": "A group that can be mentioned was changed or deleted.",
   "import.moved": "An import was started, is ready to look at, began to write, stopped, finished or failed.",
   "inbox.changed": "Something arrived in an inbox, came back, or was cleared.",
+  "inbox.devices_changed": "A browser that alerts someone was added or taken off.",
   "inbox.follow_changed": "Someone chose what they follow.",
   "inbox.settings_changed": "Someone chose what reaches them, and how.",
   "initiative.changed": "A larger goal for projects was edited.",

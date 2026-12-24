@@ -923,6 +923,16 @@ Something arrived in an inbox, came back, or was cleared.
 | `member` | text |  |
 
 
+## inbox.devices_changed
+
+A browser that alerts someone was added or taken off.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `device` | text |  |
+
+
 ## inbox.follow_changed
 
 Someone chose what they follow.
