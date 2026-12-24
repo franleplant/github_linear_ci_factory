@@ -217,6 +217,11 @@ impl Query for History {
 pub fn rule_id(id: &str) -> String {
     format!("branch_rule:{id}")
 }
+/// The kind of rule that a repository's list of critical code is, and that rule of a repository.
+pub const MARKED: &str = "critical_code";
+pub fn marks_id(repo: &str) -> String {
+    format!("{MARKED}:{repo}")
+}
 /// These rules, for proposing them and for the page that lists all rules.
 pub const RULES: rulebook::Kind =
     rulebook::Kind { name: "branch_rule", ops: &[SetRule::NAME, RemoveRule::NAME], about, set, now, copy: Some(copy) };

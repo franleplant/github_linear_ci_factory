@@ -113,7 +113,7 @@ level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/reads.rs"
 check = "only_the_two_exceptions_pass"
-limits = "The rule only. Allowing a workflow to publish has a screen, shown by a film of its own. Nobody can approve one text."
+limits = "The rule only. Allowing a workflow to publish has a screen, shown by a film of its own. That a person approves one text is tested apart."
 
 [[claim]]
 supports = ["FAC-13", "FAC-27"]
@@ -171,12 +171,12 @@ limits = "One level of helpers, with a stand-in model."
 
 [[claim]]
 supports = ["FAC-10", "LIFE-4"]
-claim = "Stopping a run stops whoever helps it."
+claim = "Whoever watches a run can follow its helpers down to the last, with what each was asked and how far it is, and stopping the run stops them all."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "stopping_a_run_stops_whoever_helps_it"
-limits = "One helper that was waiting for its model."
+limits = "Three agents, one below the other, with a stand-in for the model."
 
 [[claim]]
 supports = ["FAC-14"]
@@ -221,7 +221,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "ready_made_workflows_work_as_they_are"
-limits = "Whether they can be turned on, not how well agents do the work. Those that need chat, pull requests or evidence are offered only once these are part of Plumbline."
+limits = "All 15 of FAC-20. Whether they can be turned on, not how well agents do the work."
 
 [[claim]]
 supports = ["FAC-1", "WF-4"]
@@ -275,7 +275,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "a_workflow_publishes_only_where_a_manager_of_the_source_allowed_it"
-limits = "One history with teams and tickets. A person cannot approve one exact text, only a workflow that publishes."
+limits = "One history with teams and tickets. That a person approves one exact text is tested apart."
 
 [[claim]]
 supports = ["FAC-17", "FAC-27"]
@@ -338,7 +338,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "a_policy_merges_only_what_it_covers_and_says_why"
-limits = "Written cases, not random histories. Code marked as critical does not count as a high risk yet, and evidence that nobody accepted is refused only where a branch rule or the policy asks for evidence. An agent with write access can still ask for a merge, as the branch rules allow."
+limits = "Written cases, not random histories. That critical code counts as a high risk is tested apart. Evidence that nobody accepted is refused only where a branch rule or the policy asks for evidence. An agent with write access can still ask for a merge, as the branch rules allow."
 
 [[claim]]
 supports = ["FAC-25", "ACC-14"]
@@ -374,7 +374,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/working-results.spec.ts"
 check = "a person sees what came of an agent's changes, and what a merged one cost"
-limits = "A stand-in model with made-up prices, in Chrome, in one week. The page of a workflow does not show it yet."
+limits = "A stand-in model with made-up prices, in Chrome, in one week. The page of a workflow has a film of its own."
 
 [[claim]]
 supports = ["FAC-23"]
@@ -392,7 +392,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "two_versions_are_compared_on_past_tasks_without_changing_anything"
-limits = "A stand-in model. They read what is there now and not what was there when the task was new. Helpers do not take part, and programs on a machine can only read in Plumbline but reach the network as always. Versions of a workflow cannot be compared yet."
+limits = "A stand-in model. They read what is there now and not what was there when the task was new. Helpers do not take part, and programs on a machine can only read in Plumbline but reach the network as always. Versions of a workflow have a claim of their own."
 
 [[claim]]
 supports = ["FAC-23", "FAC-19"]
@@ -644,7 +644,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/rulebook.rs"
 check = "a_refusal_names_the_rule_its_reason_and_who_can_change_it_and_the_rule_says_what_it_stopped"
-limits = "One branch rule and one history. Entering the merge queue and flags use the same function but are not tried here. Code owners, critical markings, rules that come with the product and holds are not named yet. If the store fails while a stop is written down, that stop is missing from the list."
+limits = "One branch rule and one history. Entering the merge queue and flags use the same function but are not tried here. Rules that come with the product and holds say why in their own words and are not named as rules here. If the store fails while a stop is written down, that stop is missing from the list."
 
 [[claim]]
 supports = ["FAC-28"]
@@ -1150,7 +1150,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/working-improving.spec.ts"
 check = "a model proposes a change to an agent from what went wrong, and a person puts it in force after trying it"
-limits = "One agent with few past tasks and a stand-in for the model, in Chrome. Workflows are not covered."
+limits = "One agent with few past tasks and a stand-in for the model, in Chrome. Workflows have a film of their own."
 
 [[claim]]
 supports = ["FAC-25", "CODE-17"]
@@ -1593,3 +1593,39 @@ covers = "code"
 file = "web/e2e/working-program.spec.ts"
 check = "a person adds an agent program by its exact contents, and an agent is set to work with it"
 limits = "The program does not run here. The runner's tests run one."
+
+[[claim]]
+supports = ["FAC-21"]
+claim = "The flow of work shows every piece of work where it stands: waiting, at work, waiting for a person to answer, or done, with what it cost and how much ended each day, and only to those who can see its place."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "all_work_stands_at_its_stage"
+limits = "One team with four runs, on one day, with a stand-in for the model. More than 2,000 runs in one place are not all counted, and the page says so."
+
+[[claim]]
+supports = ["FAC-13"]
+claim = "The whole record of an agent's work is kept and read in parts, and searching it finds exactly the lines with these words, in upper or lower case. Who cannot see its place cannot search it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_record_is_searched_and_read_in_parts"
+limits = "One record of 124 lines. The record of one step is searched, not those of all runs at once."
+
+[[claim]]
+supports = ["FAC-28", "CODE-10"]
+claim = "Where a branch asks for more because critical code changes, whoever is refused is told of both rules, with the reason for each, and otherwise only of the rule of the branch."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "critical_code_needs_the_approvals_that_its_rule_asks_for"
+limits = "Approvals, for a merge and for a direct change. Evidence uses the same function and is not tried. Which line of the list marks the code is on the page of the pull request and not in the refusal."
+
+[[claim]]
+supports = ["FAC-16"]
+claim = "What an agent may cost in a month holds for its tasks. When too little is left, whoever looks after it is told and its work waits, and it goes on by itself once somebody raises that."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_waits_when_its_month_is_spent_and_goes_on_with_more"
+limits = "One agent with one task and a stand-in for the model. Work that waits longer than its workflow allows is cancelled, also if a new month began."

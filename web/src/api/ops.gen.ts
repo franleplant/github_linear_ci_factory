@@ -4853,6 +4853,8 @@ export type Needed = {
   about?: (string)[];
   /** The branch rule that asks for it, if one does. */
   rule?: string | null;
+  /** That rule asks for it, or for this much, because the change touches critical code. */
+  critical?: boolean;
   resolve?: NeededAction | null;
 };
 /** The operation that settles it, and what to give it. */

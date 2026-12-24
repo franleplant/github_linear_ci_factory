@@ -235,6 +235,12 @@ impl Session {
     pub(crate) fn rest(&self) -> u64 {
         self.limit.saturating_sub(self.cost).saturating_sub(self.lent)
     }
+    /// Whether all that it still waits for is what people have to answer.
+    pub(crate) fn waits_for_people(&self) -> bool {
+        let asks = |id: &str| id.starts_with("decision:") || id.starts_with("approval:");
+        let mut open = self.wanted.iter().filter(|w| w.result.is_none()).peekable();
+        open.peek().is_some() && open.all(|w| w.awaits.as_deref().is_some_and(asks))
+    }
     pub fn attempt(&self) -> Attempt {
         Attempt { run: self.run.clone(), at: self.at, item: self.item, attempt: self.attempt }
     }

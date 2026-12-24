@@ -725,6 +725,18 @@ pub fn over(tx: &mut Tx, run: &Run, cause: PauseCause) -> Result<(), Fault> {
     }
     Ok(())
 }
+/// A budget was raised, so what waited for it is tried again.
+pub fn has_more(tx: &mut Tx, budget: &str) -> Result<(), Fault> {
+    tx.as_system("what waited for this budget is tried again", |tx| {
+        for r in tx.by::<Run>("open", &(), None, usize::MAX)?.items {
+            // A run does not say which agents spend from budgets of their own in it.
+            if r.draws.iter().any(|d| d == budget) || r.has_agent && budget.starts_with("agent:") {
+                over(tx, &r, PauseCause::Budget)?;
+            }
+        }
+        Ok(())
+    })
+}
 /// Whether a person did this themselves or with a program of theirs, and not an agent or a run.
 pub(crate) fn is_by_person(v: &View, a: &Author) -> Result<bool, Fault> {
     Ok(a.run.is_none() && authors::member(v, &a.member)?.is_none_or(|m| !m.is_agent()))

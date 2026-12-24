@@ -1226,14 +1226,7 @@ impl Command for SetBudget {
         tx.put(&m)?;
         tx.emit(&m.place, &format!("budget:{}", m.id), &BudgetSet { budget: m.id.clone() })?;
         if more {
-            tx.as_system("what waited for this budget is tried again", |tx| {
-                for r in tx.by::<Run>("open", &(), None, usize::MAX)?.items {
-                    if r.draws.contains(&m.id) {
-                        engine::over(tx, &r, PauseCause::Budget)?;
-                    }
-                }
-                Ok(())
-            })?;
+            engine::has_more(tx, &m.id)?;
         }
         Ok(m)
     }
