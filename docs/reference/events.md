@@ -1957,6 +1957,16 @@ The packages that a repository uses changed, and were compared with what is know
 | `repo` | text |  |
 
 
+## repository.part_described
+
+What the map of a repository says about one of its parts was written or corrected.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `by_person` | yes or no |  |
+
+
 ## repository.restored
 
 A deleted repository was brought back.
