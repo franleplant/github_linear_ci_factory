@@ -331,6 +331,8 @@ test("no text on any view is left out of translation", async ({ page }) => {
           now = now.replace(/⟦[^⟦⟧]*⟧/g, "");
           s = now;
         }
+        // Days and dates are written by the browser, which knows each language, but not this made-up one.
+        if (/^((Mon|Tue|Wed|Thu|Fri|Sat|Sun)|[A-Z][a-z]{2} \d{1,2}, \d{4})$/.test(s.trim())) return "";
         // Around a link or a time, one text is in several pieces.
         return s.replace(/⟦[^⟦⟧]*$/, "").replace(/^[^⟦⟧]*⟧/, "");
       };
