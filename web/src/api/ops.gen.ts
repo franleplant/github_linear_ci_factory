@@ -1929,6 +1929,18 @@ export type Does = {
   /** The code changed since it was written, so it may no longer be right. */
   out_of_date: boolean;
 };
+/** How a repository is doing, at the head of its default branch. */
+export type Doing = {
+  commit: Oid;
+  /** The first line of the message of that commit. */
+  title: string;
+  /** When the branch last moved, in milliseconds since 1970. */
+  changed_at: number;
+  /** The checks that failed on exactly these files, by name. Checks that did not run are not here. */
+  failing: (string)[];
+  /** How many pull requests are open, counted up to 100. */
+  open_pulls: number;
+};
 export type Door = {
   id: string;
   place: Scope;
@@ -5069,6 +5081,8 @@ export type RepoView = {
   forked_from?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
+  /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
+  doing?: Doing | null;
 };
 /** How the evidence of one repository stands. A property that fails is not also counted as weaker. */
 export type RepositoryEvidence = {
@@ -9279,6 +9293,8 @@ export interface Ops {
   forked_from?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
+  /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
+  doing?: Doing | null;
 } };
   /** The repositories you took over from other organizations lately, and whether they are here. */
   "code.arrivals": { input: Record<string, never>; output: (Arrival)[] };
@@ -9435,6 +9451,8 @@ export interface Ops {
   forked_from?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
+  /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
+  doing?: Doing | null;
 } };
   /** Releases a version of the repository, with a tag, notes and files to download. Makes the tag if there is none. Everyone who can read the repository sees it, unless it is a draft. */
   "code.create_release": { input: {
@@ -9712,6 +9730,8 @@ export interface Ops {
   forked_from?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
+  /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
+  doing?: Doing | null;
 } };
   /** One file at a branch, tag or commit, with its text. */
   "code.file": { input: {
@@ -9806,6 +9826,8 @@ export interface Ops {
   forked_from?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
+  /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
+  doing?: Doing | null;
 } };
   /** The copies of a repository that you can read. */
   "code.forks": { input: {
@@ -10068,9 +10090,11 @@ export interface Ops {
   /** Why it is not needed any more. */
   reason: string;
 }; output: Record<string, never> };
-  /** The repositories you can read, by name. */
+  /** The repositories you can read, by name, and if you ask for it how each is doing. */
   "code.repositories": { input: {
   after?: string | null;
+  /** Also say how each is doing: its last change, which checks fail, and how many pull requests are open. */
+  doing?: boolean;
 }; output: {
   items: (RepoView)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
@@ -10099,6 +10123,8 @@ export interface Ops {
   forked_from?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
+  /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
+  doing?: Doing | null;
 } };
   /** Brings a deleted repository back as it was, with everyone's access. */
   "code.restore": { input: {
@@ -10123,6 +10149,8 @@ export interface Ops {
   forked_from?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
+  /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
+  doing?: Doing | null;
 } };
   /** Every version of a branch rule, oldest first, with who set it and when. */
   "code.rule_history": { input: {
@@ -10334,6 +10362,8 @@ export interface Ops {
   forked_from?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
+  /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
+  doing?: Doing | null;
 } };
   /** Puts a dismissed vulnerability back among those that need something done. Needs write access. */
   "code.undismiss_vulnerability": { input: {
@@ -19510,7 +19540,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.releases": { title: "Releases", about: "The versions of a repository that were released, with notes, files, and the pull requests in each.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.remove_key": { title: "Remove key", about: "Stops recognizing a key, also for connecting to Git. Commits signed with it stay, and say that the key was removed. Administrators can remove anyone's.", query: false, destructive: true, needs: ["fingerprint"], fields: {"fingerprint":"text"} },
   "code.remove_rule": { title: "Remove branch rule", about: "Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: true, needs: ["repo","id","reason"], fields: {"repo":"text","id":"text","reason":"text"} },
-  "code.repositories": { title: "Repositories", about: "The repositories you can read, by name.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
+  "code.repositories": { title: "Repositories", about: "The repositories you can read, by name, and if you ask for it how each is doing.", query: true, destructive: false, needs: [], fields: {"after":"text","doing":"flag"} },
   "code.repository": { title: "Repository", about: "One repository: its settings, who can see it, and what you can do in it.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.restore": { title: "Restore repository", about: "Brings a deleted repository back as it was, with everyone's access.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.rule_history": { title: "Rule history", about: "Every version of a branch rule, oldest first, with who set it and when.", query: true, destructive: false, needs: ["repo","id"], fields: {"repo":"text","id":"text"} },

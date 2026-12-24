@@ -192,7 +192,10 @@ impl Find {
         json!({ "schemas": [LIST], "totalResults": all.len(), "startIndex": from, "itemsPerPage": page.len(), "Resources": page })
     }
     fn has_members(&self) -> bool {
-        !self.excluded_attributes.as_deref().is_some_and(|x| x.split(',').any(|a| a.trim().eq_ignore_ascii_case("members")))
+        !self
+            .excluded_attributes
+            .as_deref()
+            .is_some_and(|x| x.split(',').any(|a| a.trim().eq_ignore_ascii_case("members")))
     }
 }
 /// `userName eq "ana@example.com"`, which is what providers ask before adding someone, or
@@ -394,7 +397,12 @@ fn patch_one(g: &mut ProviderGroup, kind: &str, path: &str, value: &Value) -> Re
     }
     Ok(())
 }
-async fn list_groups(State(e): State<Shared>, Path(org): Path<String>, Query(q): Query<Find>, h: HeaderMap) -> Response {
+async fn list_groups(
+    State(e): State<Shared>,
+    Path(org): Path<String>,
+    Query(q): Query<Find>,
+    h: HeaderMap,
+) -> Response {
     with(e, org, h, move |p| {
         let by = q.filter.as_deref().map(filter).transpose()?;
         if by.as_ref().is_some_and(|(f, _)| *f == "user_name") {

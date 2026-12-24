@@ -163,7 +163,8 @@ impl Command for FollowGroup {
             tx.emit(&place.scope, &subject, &TeamFollowsGroup { team: i.team, group: None })?;
             return Ok(said);
         };
-        let found = tx.as_system("whoever manages a team may choose any of them", |v| v.get::<ProviderGroup>(&group))?;
+        let found =
+            tx.as_system("whoever manages a team may choose any of them", |v| v.get::<ProviderGroup>(&group))?;
         let found = found.ok_or_else(|| Fault::not_found("such group of the identity provider"))?;
         let (joins, leaves) = difference(tx, &i.team, &found)?;
         let why = reason(tx, i.why.as_deref(), !leaves.is_empty())?;
@@ -202,13 +203,7 @@ fn difference(v: &View, team: &str, g: &ProviderGroup) -> Result<(Vec<String>, V
     })
 }
 /// Runs as the system.
-fn change(
-    tx: &mut Tx,
-    team: &str,
-    joins: &[String],
-    leaves: &[String],
-    why: Option<String>,
-) -> Result<(), Fault> {
+fn change(tx: &mut Tx, team: &str, joins: &[String], leaves: &[String], why: Option<String>) -> Result<(), Fault> {
     let place = Scope::team(team);
     for member in joins {
         tx.put(&TeamMember { team: team.to_owned(), member: member.clone() })?;
