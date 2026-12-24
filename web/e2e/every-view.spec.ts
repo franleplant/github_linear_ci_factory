@@ -157,6 +157,27 @@ test("everything that a view offers on a wide screen, it offers on a phone", asy
   await phone.close();
 });
 
+test("a closed part says what it holds, and hides nothing that warns", async ({ page }) => {
+  for (const { path } of await views(page)) {
+    await open(page, path);
+    await settle(page);
+    const wrong = await page.evaluate(() => {
+      const seen = (e: Element) => e.checkVisibility();
+      return [...document.querySelectorAll<HTMLDetailsElement>("#main details:not([open])")].filter(seen).flatMap((d) => {
+        const summary = d.querySelector("summary")?.innerText.trim() ?? "";
+        const vague = !/\p{L}/u.test(summary) || /^(more|details|show|show more|other|advanced)$/i.test(summary) ? [`says only "${summary}"`] : [];
+        // What went wrong or stops work, unless the same words are in plain view.
+        const inView = [...document.querySelectorAll('#main :is([data-tone="bad"], [role="alert"])')].filter(seen).map((e) => e.textContent?.trim());
+        // It can say so itself, such as "12 other results, 1 failed".
+        if (d.querySelector('summary [data-tone="bad"]')) return vague;
+        const hidden = [...d.querySelectorAll('[data-tone="bad"], [role="alert"]')].filter((e) => !seen(e) && !inView.includes(e.textContent?.trim()));
+        return [...vague, ...new Set(hidden.map((e) => `"${summary}" hides "${e.textContent?.trim().slice(0, 60)}"`))];
+      });
+    });
+    expect.soft(wrong, path).toEqual([]);
+  }
+});
+
 test("every object has a permanent address, which opens its page, is a link in text, and is found in the menu", async ({ page, request }) => {
   // One of each kind, with its title.
   const kinds = new Map<string, { subject: string; title: string }>();
@@ -276,8 +297,9 @@ for (let part = 0; part < parts; part++) {
         });
         await open(page, path);
       };
-      // The page More reads nothing itself. What was read there is for the menu, which is on every page.
-      if (reads.length === 0 || path === "more") continue;
+      // The page More reads nothing itself, nor does a search for nothing. What was read there is for the
+      // menu, which is on every page.
+      if (reads.length === 0 || path === "more" || path === "code/~search") continue;
       await failing(reads, "never");
       await expect.soft(page.locator('#main [data-state="loading"]').first(), `${path} loading`).toBeVisible();
       for (const f of failures) {
@@ -332,7 +354,7 @@ test("no text on any view is left out of translation", async ({ page }) => {
           s = now;
         }
         // Days and dates are written by the browser, which knows each language, but not this made-up one.
-        if (/^((Mon|Tue|Wed|Thu|Fri|Sat|Sun)|[A-Z][a-z]{2} \d{1,2}, \d{4})$/.test(s.trim())) return "";
+        if (/^((Mon|Tue|Wed|Thu|Fri|Sat|Sun)|[A-Z][a-z]{2} \d{1,2}(, \d{4})?)$/.test(s.trim())) return "";
         // Around a link or a time, one text is in several pieces.
         return s.replace(/⟦[^⟦⟧]*$/, "").replace(/^[^⟦⟧]*⟧/, "");
       };

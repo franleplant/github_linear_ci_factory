@@ -178,7 +178,7 @@ function Numbers(p: { show: TileOf; of: TileNumbers }) {
         <ul className="tile-rows">
           {of.rows.map((r, i) => (
             <li key={`${r.subject}${i}`}>
-              {show.of === "project" ? <span dir="auto">{r.name}</span> : show.of === "queue" ? <Link to={`/queue/${r.subject.replace(/^repo:/, "")}/${encodeURIComponent(r.name.slice(r.name.lastIndexOf(", ") + 2))}`}>{r.name}</Link> : <Reference subject={r.subject} plain />}
+              {show.of === "project" ? <span dir="auto">{r.name}</span> : show.of === "queue" ? <Link to={`/queue/${r.subject.replace(/^repo:/, "")}/${encodeURIComponent(r.name.slice(r.name.lastIndexOf(", ") + 2))}`}><bdi>{r.name}</bdi></Link> : <Reference subject={r.subject} plain />}
               {r.ticket ? (
                 <span className="small">
                   <State ticket={{ ...r.ticket, holder: null }} />
@@ -400,7 +400,10 @@ export function NewDashboard() {
 export function Dashboards() {
   const read = useAll("dashboards.list", {});
   const teams = useTeams();
-  const who = (place: string): string => (place === "org" ? t("Everyone in the organization") : (teams.get(place.replace(/^team:/, "")) ?? t("Only you")));
+  const who = (place: string): ReactNode => {
+    const team = teams.get(place.replace(/^team:/, ""));
+    return place === "org" ? t("Everyone in the organization") : team ? <bdi>{team}</bdi> : t("Only you");
+  };
   return (
     <Loaded read={read}>
       {(all) =>

@@ -159,7 +159,7 @@ export function Approvals() {
                   <div className="approval-what">
                     <div>
                       <h3>
-                        <Link to={`/agents/rule/${encodeURIComponent(`approval_policy:${one.place}`)}`}>{places.get(one.place) ?? one.place}</Link>
+                        <Link to={`/agents/rule/${encodeURIComponent(`approval_policy:${one.place}`)}`}><bdi>{places.get(one.place) ?? one.place}</bdi></Link>
                       </h3>
                       <p className="muted">{byArea(one.operations)}</p>
                     </div>
