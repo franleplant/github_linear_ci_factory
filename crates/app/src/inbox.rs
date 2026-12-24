@@ -109,6 +109,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "deployment" => deployment(tx, h),
         "claim" => evidence_wanted(tx, h),
         "access_review" => access_review(tx, h),
+        "overlap" => overlapping(tx, h),
         _ => Ok(()),
     }
 }
@@ -152,6 +153,18 @@ fn notice(h: &Happened, kind: Kind, what: &str) -> Notice {
 /// The same, for something that waits for them to do it.
 fn asks(h: &Happened, kind: Kind, what: &str, waits_for: &str) -> Notice {
     Notice { waits_for: Some(waits_for.into()), ..notice(h, kind, what) }
+}
+
+/// Whoever works on something that overlaps with other work (TKT-25).
+fn overlapping(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    if h.event.kind != "overlap.found" {
+        return Ok(());
+    }
+    let Some(t) = tickets::overlap::to_tell(tx, &text(h, "overlap"), &text(h, "side"))? else { return Ok(()) };
+    let n = notice(h, Kind::Outcome, crate::overlap::said(&t));
+    // Whoever began the later of the two should know as well, so nobody counts as having done it.
+    let h = Happened { actor: Actor::nobody("system"), ..h.clone() };
+    tell(tx, &h, &t.holder, Why::Yours, &Notice { about: t.side.clone(), place: t.place.clone(), ..n })
 }
 
 /// Changes of a goal, or of work on it, that wait for someone to agree, and those that reached the

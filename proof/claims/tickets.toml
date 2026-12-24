@@ -1033,3 +1033,67 @@ file = "web/e2e/work-plans.spec.ts"
 check = "a person changes a goal after seeing what it means for each ticket"
 limits = "One project with four tickets in one browser, and an agent without a run. Pausing a run is tested by the claim above."
 completes = true
+
+[[claim]]
+supports = ["TKT-25"]
+claim = "An overlap that those involved settled is raised again when more overlaps, and only then."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/overlap.rs"
+check = "an_overlap_is_raised_again_only_when_there_is_more_of_it"
+limits = "Up to 64 files that both change. With more, the rest count as one, and those that are new are looked at first. More changes to a file that was looked at do not count as more."
+
+[[claim]]
+supports = ["TKT-25"]
+claim = "Whoever cannot read the other work learns only that there is some, and of private work not even that."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/overlap.rs"
+check = "other_work_is_named_only_to_those_who_may_read_it"
+limits = "The rule. That every answer follows it is tested by the claim about suggestions."
+
+[[claim]]
+supports = ["TKT-25"]
+claim = "Whatever cannot be merged by itself is noticed as an overlap, and lines are found again after other changes."
+level = "tested"
+covers = "code"
+file = "crates/app/src/overlap.rs"
+check = "whatever_would_be_a_conflict_overlaps"
+limits = "Random files of up to 20 lines with one edit on each side from the same version. Changes with more than 300 files are compared by their first 300, and with at most 100 other changes."
+
+[[claim]]
+supports = ["TKT-25", "TKT-15"]
+claim = "Two tickets whose branches change the same lines are noticed. Both holders are told, starting context says so, and it is settled once. Changes elsewhere in the same file are not raised, and a merged or closed change no longer counts."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "work_on_the_same_code_is_noticed_before_it_meets_and_settled_once"
+limits = "Two tickets, two branches and one pull request in one repository."
+
+[[claim]]
+supports = ["TKT-25"]
+claim = "Tickets in progress that seem to ask for the same thing are marked as a suggestion. A guest hears only that there is other work, and nobody hears of private work."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "tickets_that_ask_for_the_same_are_a_suggestion_and_private_work_is_not_hinted_at"
+limits = "Likeness is that of the words in the titles, so the same wish in other words is missed."
+
+[[claim]]
+supports = ["TKT-25"]
+claim = "While someone looks at a ticket, an agent pushes a change to the same line as another agent's. The page shows it with what the other has done, and one click settles it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "work on the same code is noticed before it conflicts, and settled once"
+limits = "Two agents that run elsewhere, in one browser. That an agent at work in Plumbline is told is tested by the claim below."
+completes = true
+
+[[claim]]
+supports = ["TKT-25"]
+claim = "An agent at work in Plumbline hears of work that overlaps with its own while it goes on."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_at_work_is_told_of_work_that_overlaps_with_its_own"
+limits = "One agent whose model's answers are written in the test. What it does about it is not looked at."

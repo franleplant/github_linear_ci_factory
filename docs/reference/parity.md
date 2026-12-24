@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-616 views and actions. 574 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+618 views and actions. 576 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -551,6 +551,13 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Send again | outgoing | `outgoing_repeat` | `plumbline outgoing repeat` |
 | Send all that failed again | outgoing | `outgoing_repeat_failed` | `plumbline outgoing repeat-failed` |
 | Send a test | outgoing | `outgoing_try` | `plumbline outgoing try` |
+
+## overlaps
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Overlapping work | tickets | `overlaps_list` | `plumbline overlaps list` |
+| Settle an overlap | tickets | `overlaps_settle` | `plumbline overlaps settle` |
 
 ## previews
 

@@ -8,6 +8,7 @@ import { plural, rich, t } from "../../text";
 import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, holdsUp, useAreas } from "../../ui";
 import { BeforeApproving } from "../evidence/View";
 import { Changes, rangeOf } from "./Changes";
+import { Overlapping } from "../tickets/Overlaps";
 import { Conversation, Intent, Rest, usePeople } from "./Conversation";
 import { History } from "./History";
 import { HandOver } from "./Requests";
@@ -282,7 +283,19 @@ function NoEvidence(p: { intent: ReactNode; people: ReactNode; rest: ReactNode }
 function First(p: { detail: Detail }) {
   const Shown = useAreas().find((a) => a.change)?.change ?? NoEvidence;
   const people = usePeople(p.detail);
-  return <Shown subject={`pull:${p.detail.pull.id}`} intent={<Intent detail={p.detail} />} people={people} rest={<Rest detail={p.detail} />} />;
+  return (
+    <Shown
+      subject={`pull:${p.detail.pull.id}`}
+      intent={<Intent detail={p.detail} />}
+      people={people}
+      rest={
+        <>
+          <Overlapping about={`pull:${p.detail.pull.id}`} />
+          <Rest detail={p.detail} />
+        </>
+      }
+    />
+  );
 }
 
 export function OnePull() {

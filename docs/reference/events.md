@@ -1277,6 +1277,26 @@ Plumbline stopped sending to an address, because nothing had reached it for days
 | `address` | text |  |
 
 
+## overlap.found
+
+Two pieces of work in progress change the same code or seem to ask for the same thing. Those involved are told what they may know.
+
+| Field | Value | |
+|---|---|---|
+| `overlap` | text |  |
+| `side` | text |  |
+
+
+## overlap.settled
+
+Someone involved looked at an overlap and said how both go on.
+
+| Field | Value | |
+|---|---|---|
+| `overlap` | text |  |
+| `how` | go_on\|link\|put_off |  |
+
+
 ## preview.changed
 
 A preview of a change, or a terminal in a step, was started, opened or closed.
