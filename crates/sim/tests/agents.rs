@@ -1363,6 +1363,45 @@ fn an_agent_asks_a_person_and_goes_on_with_what_they_decide() {
     assert_eq!(state(&run), "succeeded");
 }
 
+/// NAV-14: helpers count with the run that they help, so nobody gets around a limit by asking for help.
+#[test]
+fn helpers_share_the_limits_of_a_standing_answer() {
+    let o = Org::new().with_a_model();
+    let save = |name: &str, more: &str| {
+        let text = format!(
+            "name = '{name}'\ninstructions = 'Work.'\ntools = ['tickets.cancel']\nmay = {{ write = ['team:core'] }}\nlimits = {{ dollars = 1 }}\n{more}"
+        );
+        o.ok(&o.owner, "agents.save", json!({ "text": text }));
+    };
+    save("Maker", "");
+    save("Lead", "helpers = ['Maker']");
+    let ticket = || o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": "Twice" }))["id"].clone();
+    let all = [ticket(), ticket(), ticket()];
+    let cancel = |t: &Value| json!({ "ticket": t, "reason": "Twice." });
+    let act = |t: &Value| ("use", json!({ "operation": "tickets.cancel", "input": cancel(t) }));
+    let does = json!({ "operation": "tickets.cancel", "inputs": [cancel(&all[0])] });
+    let options = json!([{ "label": "Leave it", "consequence": "Two stay." }, { "label": "Cancel it", "consequence": "One stays.", "does": does }]);
+    let ask = ("ask", json!({ "question": "Cancel this one?", "options": options }));
+    let standing = json!({ "operation": "tickets.cancel", "places": ["team:core"], "most": 1, "until": 86_400_000, "reason": "Fine." });
+    let owner = Actor { in_person: true, ..Actor::member(&o.owner, "web") };
+    world::ask(&o.engine, "r", &owner, "decisions.set_standing", standing, None, 10).unwrap();
+    let help = ("helper", json!({ "agent": "Maker", "task": "Do your part." }));
+    let done = vec![("finish", json!({ "outcome": "done", "summary": "Done." }))];
+    o.script.says_as("Lead", vec![vec![ask], vec![help], vec![act(&all[2])], done.clone()]);
+    o.script.says_as("Maker", vec![vec![act(&all[0]), act(&all[1])], done]);
+    o.ok(&o.owner, "agents.assign", json!({ "agent": "Lead", "task": "Tidy.", "place": "team:core" }));
+    o.settle();
+    let heard = o.script.heard.lock().unwrap();
+    let results = |who: &str| {
+        let last = heard.iter().rfind(|a| a.system.starts_with(&format!("You are {who},"))).unwrap();
+        let Some(Turn::Results(all)) = last.turns.last() else { panic!("{:?}", last.turns) };
+        all.iter().map(|d| (d.text.clone(), d.failed)).collect::<Vec<_>>()
+    };
+    let (maker, lead) = (results("Maker"), results("Lead"));
+    assert!(!maker[0].1 && maker[1].1 && maker[1].0.contains("goes beyond"), "{maker:?}");
+    assert!(lead[0].1 && lead[0].0.contains("goes beyond"), "{lead:?}");
+}
+
 /// NAV-14: an agent that says what it would do gets an answer that was given in advance at once. What it
 /// says is tried with its own access, so it learns nothing about where it may not go.
 #[test]

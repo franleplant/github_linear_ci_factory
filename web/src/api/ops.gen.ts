@@ -5497,7 +5497,7 @@ export type StandingOut = {
   operation: string;
   /** All that is touched has to be in one of these places. */
   places: (Scope)[];
-  /** The most things that one run may change or make under it. */
+  /** The most things that one run may change or make under it, with its helpers and the runs it starts. */
   most: number;
   /** Milliseconds since 1970. */
   until: number;
@@ -10052,7 +10052,7 @@ export interface Ops {
   closed_at?: number | null;
   comment?: string;
 } };
-  /** Asks people again from now on. What was settled before stays, and anyone can ask a settled question again. */
+  /** Asks people again from now on, also in runs that it already let go on: what they have not done yet, they ask again. What was done stays. */
   "decisions.end_standing": { input: {
   id: string;
   reason: string;
@@ -10064,7 +10064,7 @@ export interface Ops {
   operation: string;
   /** All that is touched has to be in one of these places. */
   places: (Scope)[];
-  /** The most things that one run may change or make under it. */
+  /** The most things that one run may change or make under it, with its helpers and the runs it starts. */
   most: number;
   /** Milliseconds since 1970. */
   until: number;
@@ -10105,7 +10105,7 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
-  /** Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. */
+  /** Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person. */
   "decisions.set_standing": { input: {
   /** The one to change. A new one, if left out. */
   id?: string | null;
@@ -10113,7 +10113,7 @@ export interface Ops {
   operation: string;
   /** Where: the organization, teams or repositories, such as `team:core`. You have to manage them. */
   places: (Scope)[];
-  /** The most things that one run may change or make under it. */
+  /** The most things that one run may change or make under it, with its helpers and the runs it starts. */
   most: number;
   /** Until when, in milliseconds since 1970. At most a year from now. */
   until: number;
@@ -10127,7 +10127,7 @@ export interface Ops {
   operation: string;
   /** All that is touched has to be in one of these places. */
   places: (Scope)[];
-  /** The most things that one run may change or make under it. */
+  /** The most things that one run may change or make under it, with its helpers and the runs it starts. */
   most: number;
   /** Milliseconds since 1970. */
   until: number;
@@ -18733,10 +18733,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text"} },
   "decisions.answer_together": { title: "Answer together", about: "Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.", query: false, destructive: false, needs: ["decisions","option"], fields: {"decisions":"texts","option":"json","comment":"text"} },
   "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
-  "decisions.end_standing": { title: "End a standing answer", about: "Asks people again from now on. What was settled before stays, and anyone can ask a settled question again.", query: false, destructive: false, needs: ["id","reason"], fields: {"id":"text","reason":"text"} },
+  "decisions.end_standing": { title: "End a standing answer", about: "Asks people again from now on, also in runs that it already let go on: what they have not done yet, they ask again. What was done stays.", query: false, destructive: false, needs: ["id","reason"], fields: {"id":"text","reason":"text"} },
   "decisions.get": { title: "Decision", about: "A decision, its options, and how it ended.", query: true, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","standing":"text","closed":"flag","text":"text","after":"text"} },
-  "decisions.set_standing": { title: "Set a standing answer", about: "Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits.", query: false, destructive: false, needs: ["operation","places","most","until","reason"], fields: {"id":"text","operation":"text","places":"texts","most":"json","until":"json","reason":"text"} },
+  "decisions.set_standing": { title: "Set a standing answer", about: "Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.", query: false, destructive: false, needs: ["operation","places","most","until","reason"], fields: {"id":"text","operation":"text","places":"texts","most":"json","until":"json","reason":"text"} },
   "decisions.standing": { title: "Standing answers", about: "The questions that people have settled in advance, where you can see them: which action, where, how much, until when, whose answer it is and how often it was used. To see the questions that one settled, use decisions.list.", query: true, destructive: false, needs: [], fields: {} },
   "decisions.withdraw": { title: "Withdraw", about: "Closes a decision you asked for that is no longer needed.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "deployments.approve": { title: "Approve deployment", about: "Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.", query: false, destructive: false, needs: ["deployment","commit","approve"], fields: {"deployment":"text","commit":"text","approve":"flag","why":"text"} },
