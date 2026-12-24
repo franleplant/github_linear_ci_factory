@@ -7364,6 +7364,12 @@ export type TryEvent = {
 export type TypeDef = {
   id: string;
   name: string;
+  /** What the description of a new one starts with, such as headings to fill in. */
+  description?: string;
+  /** Acceptance criteria of a new one, if none are given. */
+  criteria?: (string)[];
+  /** What has to be filled in: `description`, `criteria`, `labels`, `estimate`, `due`, or one of the team's own fields, such as `fields.severity`. */
+  required?: (string)[];
 };
 /** A criterion that no evidence addresses, so the pull request leaves open whether it holds. */
 export type Unaddressed = {

@@ -16,6 +16,7 @@ test("someone from outside asks, gets an answer, and it becomes a ticket", { tag
   await expect(main.getByText("No question waits for an answer")).toBeVisible();
 
   // Kim has an account, and is in no organization here.
+  await say(page, "Kim uses it and works elsewhere. On another computer, Kim creates an account and asks here.");
   const context = await browser.newContext();
   const kim = await context.newPage();
   await Keys.on(kim);
