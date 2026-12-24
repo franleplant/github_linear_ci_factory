@@ -243,8 +243,10 @@ function sent(client: QueryClient, data: string): void {
   }
 }
 
+/** Its parts are any, because the compiler cannot write out every input beside every name. */
+const keyOf = (...parts: unknown[]): QueryKey => parts;
 const reading = <O extends OpName>(op: O, input: Ops[O]["input"], enabled: boolean) => ({
-  queryKey: [op, input] as QueryKey,
+  queryKey: keyOf(op, input),
   queryFn: async ({ client, queryKey }: { client: QueryClient; queryKey: QueryKey }) => (await read(client, queryKey)) as Ops[O]["output"],
   retry: (_: number, e: Error) => again(e),
   retryDelay: (n: number) => Math.min(500 * 2 ** n, 5000),
@@ -408,7 +410,7 @@ export async function hashOf(secret: string): Promise<string> {
 /** What an action would do, without doing it (MCP-10). */
 export function usePreview<O extends OpName>(op: O, input: Ops[O]["input"], enabled: boolean) {
   return useQuery<Happening[], Refused>({
-    queryKey: ["preview", op, input] as QueryKey,
+    queryKey: keyOf("preview", op, input),
     queryFn: async () => (await ask(op, input, { preview: true })).events,
     retry: false,
     networkMode: "always",
@@ -566,7 +568,7 @@ export const plainly = (sentence: string): string => fromServer(sentence).replac
  */
 export function useGathered<O extends OpName, T>(op: O, input: Ops[O]["input"], gather: () => Promise<T>, enabled = true) {
   return useQuery<T, Refused>({
-    queryKey: [op, input] as QueryKey,
+    queryKey: keyOf(op, input),
     queryFn: gather,
     retry: (_, e) => again(e),
     retryDelay: (n) => Math.min(500 * 2 ** n, 5000),
