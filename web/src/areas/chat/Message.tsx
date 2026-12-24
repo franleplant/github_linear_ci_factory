@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router";
 import { Refused, fileUrl, useAll, useStart } from "../../api/client";
 import type { Card, OpName, Ops, MessageShown } from "../../api/ops.gen";
 import { clock, number, plural, rich, t } from "../../text";
-import { Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
+import { EVERYONE, Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
 import { AskDecision, DecisionCard } from "./Decision";
 import { EMOJI, QUICK } from "./emoji";
 import { useMe } from "./talk";
@@ -244,7 +244,7 @@ export function Content(p: { m: MessageShown }) {
 /** Who wrote it, on whose behalf, and with what (ACC-4, ACC-11, CHAT-14). */
 export function Byline(p: { m: MessageShown }) {
   const { m } = p;
-  const asked = useAll("access.members", {}, Boolean(m.asked_by)).data?.items.find((x) => x.id === m.asked_by);
+  const asked = useAll("access.members", EVERYONE, Boolean(m.asked_by)).data?.items.find((x) => x.id === m.asked_by);
   return (
     <>
       <bdi className="author">{m.author.name}</bdi>

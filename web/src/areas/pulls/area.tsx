@@ -3,11 +3,11 @@ import { lazy } from "react";
 import { call } from "../../api/client";
 import type { Listed } from "../../api/ops.gen";
 import { t } from "../../text";
-import type { Area } from "../../ui";
+import { type Area, screen } from "../../ui";
 import { sentence } from "./happened";
 import { PullMark, home } from "./state";
 
-const Pages = lazy(() => import("./Pulls").then((m) => ({ default: m.Pulls })));
+const Pages = screen(() => import("./Pulls").then((m) => m.Pulls));
 const TeamReviews = lazy(() => import("./TeamReviews").then((m) => ({ default: m.TeamReviews })));
 
 export const pulls: Area = {

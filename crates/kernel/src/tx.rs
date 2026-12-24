@@ -6,7 +6,7 @@ use crate::access::{
 use crate::event::{Event, EventType};
 use crate::key::{KeyPart, encode};
 use crate::log::{LogRecord, sha256_hex};
-use crate::op::{Fault, RefusalCode, Registry};
+use crate::op::{Fault, Refusal, RefusalCode, Registry, Run};
 use crate::outbox::Effect;
 use crate::record::{Record, primary, primary_prefix, secondary};
 use crate::service::Services;
@@ -80,6 +80,13 @@ impl<'a> State<'a> {
     }
     pub fn discard(&self) {
         self.pending.borrow_mut().clear();
+    }
+    /// What the command now running has changed so far, to go back to with [`State::back_to`].
+    fn so_far(&self) -> Layer {
+        self.pending.borrow().clone()
+    }
+    fn back_to(&self, so_far: Layer) {
+        *self.pending.borrow_mut() = so_far;
     }
     /// Everything that was read, for a state that nothing was written to.
     pub fn into_footprint(self) -> Footprint {
@@ -734,8 +741,17 @@ pub struct Tx<'a> {
     seq: u64,
     ids: u64,
     from_outside: bool,
+    /// Something from outside was accepted by this command.
+    accepted: bool,
     pub(crate) events: Vec<Event>,
     pub(crate) prepared: Value,
+}
+/// What came of trying operations with [`Tx::attempt`].
+pub struct Tried {
+    /// What they themselves did, and not what else would follow from it.
+    pub events: Vec<Event>,
+    /// They would accept something that nobody with write access wrote (ACC-14).
+    pub accepts: bool,
 }
 impl<'a> Deref for Tx<'a> {
     type Target = View<'a>;
@@ -746,7 +762,7 @@ impl<'a> Deref for Tx<'a> {
 
 impl<'a> Tx<'a> {
     pub(crate) fn new(view: View<'a>, seq: u64) -> Self {
-        Tx { view, seq, ids: 0, from_outside: false, events: Vec::new(), prepared: Value::Null }
+        Tx { view, seq, ids: 0, from_outside: false, accepted: false, events: Vec::new(), prepared: Value::Null }
     }
 
     /// Runs `f` without access checks. Only for consequences the actor did not choose, such as
@@ -760,6 +776,42 @@ impl<'a> Tx<'a> {
         let result = f(self);
         self.view.system.set(before);
         result
+    }
+
+    /// Finds out what an operation would do if the actor used it with each of these inputs, one after
+    /// the other, and then takes all of it back. If it would be refused, says why. That a person has
+    /// to confirm it is such a reason. It is for telling someone what they decide about, so it says
+    /// what the operation itself does. What others do about that is not tried.
+    pub fn attempt(&mut self, operation: &str, inputs: &[Value]) -> Result<Result<Tried, Refusal>, Fault> {
+        let Some(op) = self.registry.ops.get(operation) else {
+            return Ok(Err(refusal(Fault::invalid(format!("There is no operation called {operation}.")))?));
+        };
+        let Run::Command(run) = op.run else {
+            return Ok(Err(refusal(Fault::invalid(format!("{operation} changes nothing.")))?));
+        };
+        let needs_person = op.needs_person && !self.actor().in_person;
+        let (before, ids, had) = (self.state.so_far(), self.ids, self.events.len());
+        let accepted = std::mem::replace(&mut self.accepted, false);
+        let prepared = std::mem::take(&mut self.prepared);
+        let system = self.view.system.replace(false);
+        let mut done = access::may_run(self.state, self.actor(), operation)
+            .and_then(|()| access::may_change(self.state, self.actor(), operation));
+        if needs_person {
+            done = done.and(Err(Fault::needs_person()));
+        }
+        for i in inputs {
+            done = done.and_then(|()| run(self, i.clone()).map(|_| ()));
+        }
+        let events = self.events.split_off(had);
+        let accepts = std::mem::replace(&mut self.accepted, accepted);
+        (self.ids, self.prepared) = (ids, prepared);
+        self.view.system.set(system);
+        self.state.back_to(before);
+        self.view.decided.borrow_mut().clear();
+        match done {
+            Ok(()) => Ok(Ok(Tried { events, accepts })),
+            Err(e) => refusal(e).map(Err),
+        }
     }
 
     /// Runs `f` for something that arrived from an outside service or tool, or from a web page.
@@ -820,6 +872,7 @@ impl<'a> Tx<'a> {
         self.put_acceptance(scope, content, by.into(), How::Import { import: import.into() })
     }
     fn put_acceptance(&mut self, scope: &Scope, content: &Origin, by: String, how: How) -> Result<(), Fault> {
+        self.accepted = true;
         let a = Acceptance { place: scope.clone(), hash: content.hash.clone(), by, at: self.now(), how };
         self.as_system("whether it may be accepted was decided just before", |tx| tx.put(&a))
     }
@@ -944,6 +997,13 @@ impl<'a> Tx<'a> {
         };
         self.as_system("the command that asks for it was already allowed", |tx| tx.put(&e))?;
         Ok(id)
+    }
+}
+
+fn refusal(f: Fault) -> Result<Refusal, Fault> {
+    match f {
+        Fault::Refused(r) => Ok(r),
+        other => Err(other),
     }
 }
 

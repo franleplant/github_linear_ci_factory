@@ -689,6 +689,14 @@ pub fn tools(hands: &[Hand], helped: bool, memory: bool) -> Vec<Tool> {
                         "label": text("A few words."),
                         "consequence": text("What happens if they choose it."),
                         "approves": { "type": "boolean", "description": "true if choosing it approves something that needs a person's approval." },
+                        "does": {
+                            "type": "object", "additionalProperties": false, "required": ["operation", "inputs"],
+                            "description": "What you would do if they choose it, if that is one operation of Plumbline. They then see exactly what it touches, and a question that someone settled in advance is answered at once.",
+                            "properties": {
+                                "operation": { "type": "string", "description": "Its name, such as tickets.cancel." },
+                                "inputs": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "type": "object" }, "description": "What it takes, once for each time you would do it." },
+                            },
+                        },
                     },
                 } },
                 "recommended": { "type": "integer", "minimum": 0, "description": "The option you would take, counted from 0." },

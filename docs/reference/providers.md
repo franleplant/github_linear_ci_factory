@@ -140,6 +140,7 @@ It answers:
 ```sh
 plumbline providers set-use answers --on=false
 plumbline providers set-use answers --on
+plumbline providers set-use drafts --on
 ```
 
 ## Try model provider
