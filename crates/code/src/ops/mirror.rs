@@ -92,6 +92,7 @@ operation!(SetMirror: SetMirrorIn => MirrorView, "code.set_mirror", "Set mirror"
 impl Command for SetMirror {
     fn run(tx: &mut Tx, i: SetMirrorIn) -> Result<MirrorView, Fault> {
         let r = to_change(tx, &i.repo, Level::Manage)?;
+        crate::fix::no_copy(tx, &r.id)?;
         tx.allow(Action::ChangeAccess, &r.scope())?;
         let url = i.url.trim().trim_end_matches('/').to_owned();
         let local = tx.service::<Mirroring>()?.local;

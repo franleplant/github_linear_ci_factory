@@ -3,6 +3,7 @@
 
 use crate::build;
 use crate::cause;
+use crate::hidden;
 use crate::model::*;
 use crate::others::others;
 use code::Repo;
@@ -73,14 +74,23 @@ impl Working {
     /// The queue of a branch, which comes to be when it is first needed.
     pub fn open(v: &View, repo: &Repo, branch: &str) -> Result<Working, Fault> {
         let known = Working::load(v, &repo.id, branch)?;
-        Ok(known.unwrap_or_else(|| Working { line: Line::new(&repo.id, branch), groups: vec![], repo: repo.clone() }))
+        if let Some(w) = known {
+            return Ok(w);
+        }
+        let mut line = Line::new(&repo.id, branch);
+        if let Some(of) = code::fix::original(v, &repo.id)? {
+            line.settings =
+                v.as_system("a fix waits and tries as often as all else", |v| settings(v, &of.id, branch))?;
+        }
+        Ok(Working { line, groups: vec![], repo: repo.clone() })
     }
     pub fn save(mut self, tx: &mut Tx) -> Result<(), Fault> {
         self.line.groups = self.groups.iter().map(|g| g.id.clone()).collect();
         for g in &self.groups {
             tx.put(g)?;
         }
-        tx.put(&self.line)
+        tx.put(&self.line)?;
+        hidden::keep_place(tx, &self.line)
     }
     pub(crate) fn retries(&self) -> u32 {
         self.line.settings.retries
@@ -109,6 +119,10 @@ impl Working {
         }
         loop {
             self.settle(tx)?;
+            if !hidden::has_turn(tx, &self)? {
+                self.dissolve(tx, 0, "Something went ahead of it.")?;
+                break;
+            }
             let (row, now) = (self.row(), self.now(tx.now()));
             match rule::next(&row, now) {
                 // It waits for a run, and is looked at again when that ends.
@@ -125,8 +139,14 @@ impl Working {
                     let s = &self.line.settings;
                     let sizes = Sizes { least: s.least as usize, most: s.most as usize };
                     let long = due.is_some_and(|d| d <= tx.now());
-                    match rule::gather(&row, self.line.waiting.len(), long, sizes, now) {
-                        0 => break,
+                    match rule::gather(&row, self.before_private(tx)?, long, sizes, now) {
+                        0 => {
+                            // Nothing is built on what nobody may see, so it goes alone.
+                            if let Some(first) = self.line.waiting.first().filter(|_| self.groups.is_empty()) {
+                                hidden::take_turn(tx, first)?;
+                            }
+                            break;
+                        }
                         n => self.form(tx, n)?,
                     }
                 }
@@ -137,6 +157,15 @@ impl Working {
         self.save(tx)
     }
 
+    /// How many entries wait ahead of the first private one.
+    fn before_private(&self, v: &View) -> Result<usize, Fault> {
+        for (i, id) in self.line.waiting.iter().enumerate() {
+            if entry(v, id)?.private {
+                return Ok(i);
+            }
+        }
+        Ok(self.line.waiting.len())
+    }
     /// Until when the first entry that waits for a place also waits for company.
     pub fn company_until(&self, v: &View) -> Result<Option<u64>, Fault> {
         let Some(first) = self.line.waiting.first() else { return Ok(None) };
@@ -411,8 +440,11 @@ impl Working {
                 tx.remove(&a)?;
             }
         }
-        e.removal = Some(why);
+        e.removal = Some(why.clone());
         tx.put(&e)?;
+        if e.private {
+            hidden::put_out(tx, &e, &why)?;
+        }
         let ev = Removed { repo: e.repo.clone(), branch: e.branch.clone(), entry: e.id.clone(), pulls: e.ids(), cause };
         tx.emit(&Scope::repo(&e.repo), &e.subject(), &ev)?;
         for p in &e.pulls {
@@ -495,6 +527,9 @@ impl Working {
     /// Gives false if it has to wait.
     fn land(&mut self, tx: &mut Tx) -> Result<bool, Fault> {
         let t = self.groups[0].clone();
+        if !hidden::can_land(tx, self, &t)? {
+            return Ok(false);
+        }
         let mut leave = Vec::new();
         let mut entries = Vec::new();
         for id in &t.entries {
@@ -546,8 +581,8 @@ impl Working {
             }
         }
         let to = Move { name: format!("{HEADS}{}", t.branch), from: Some(t.onto), to: Some(t.commit) };
-        match gate::move_ref(tx, &self.repo, &to, &Through::Merge(merge)) {
-            Ok(()) => {}
+        match gate::move_ref(tx, &self.repo, &to, &Through::Merge(merge.clone())) {
+            Ok(()) => hidden::land(tx, &self.repo, &t, &to, &merge)?,
             Err(Fault::Refused(r)) => {
                 self.groups[0].trouble = Some(Trouble::Refused { why: r.message });
                 return Ok(true);
@@ -886,6 +921,7 @@ pub(crate) fn new_entry(
         history: vec![Note { at: tx.now(), what: Step::Added }],
         removal: None,
         commit: None,
+        private: false,
     }
 }
 /// Gives an entry its place in line. Gives how many others have to be tested again.

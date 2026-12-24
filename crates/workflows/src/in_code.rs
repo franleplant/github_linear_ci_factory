@@ -69,6 +69,19 @@ pub trait Code: Send + Sync {
     fn text(&self, v: &View, repo: &str, commit: &str, path: &str) -> Result<Option<String>, Fault>;
     /// Whether nothing starts in this place for now, because it is an archived repository.
     fn is_at_rest(&self, v: &View, place: &Scope) -> Result<bool, Fault>;
+    /// Whether an event starts nothing here, because this is a private copy of a repository (CODE-20).
+    /// Only what `checks` runs there, and not again for what happened in the original.
+    fn is_kept_out(&self, _: &View, _place: &Scope, _event: &serde_json::Value, _checks: bool) -> Result<bool, Fault> {
+        Ok(false)
+    }
+    /// Private copies of the repository in this place, for which its own machines work too.
+    fn private_copies(&self, _: &View, _place: &Scope) -> Result<Vec<Scope>, Fault> {
+        Ok(Vec::new())
+    }
+    /// The repository that the one in this place is a private copy of.
+    fn private_copy_of(&self, _: &View, _place: &Scope) -> Result<Option<Scope>, Fault> {
+        Ok(None)
+    }
     /// What failed before in this workflow and has to pass on this version, because a merge queue
     /// tests a pull request that it failed for (MQ-5).
     fn cases(&self, _: &View, _workflow: &str, _: &Contents) -> Result<Vec<FailedCase>, Fault> {
@@ -296,6 +309,13 @@ fn in_force(v: &View, w: &Workflow) -> Result<Option<Version>, Fault> {
     // One that was removed and comes back is as new as any other.
     let runs = matches!(w.status, Status::On | Status::Paused);
     if !runs { Ok(None) } else { version(v, &w.id, w.version).map(Some) }
+}
+/// Who is accountable for the workflow that a file of this repository is, if exactly this text of it
+/// is in force. In a private copy, the same text needs nobody to accept it again.
+pub fn vouched(v: &View, repo: &str, path: &str, text: &str) -> Result<Option<String>, Fault> {
+    let Some(c) = v.get::<InCode>(&(repo.to_owned(), path.to_owned()))? else { return Ok(None) };
+    let Some(w) = v.get::<Workflow>(&c.workflow)? else { return Ok(None) };
+    Ok(in_force(v, &w)?.filter(|f| f.text == text).map(|_| w.owner))
 }
 /// Makes a saved version the one that runs.
 fn put_in_force(tx: &mut Tx, w: &mut Workflow, number: u64, owner: Option<&str>) -> Result<(), Fault> {

@@ -13,7 +13,7 @@ export const queueOf = (id: string): { repo: string; branch: string } => {
   return { repo: id.slice(0, at), branch: id.slice(at + 1) };
 };
 
-export const titleOfEntry = (row: Pick<QueueRow, "pulls">): string => row.pulls[row.pulls.length - 1]?.title ?? t("Pull request");
+export const titleOfEntry = (row: Pick<QueueRow, "pulls" | "entry">): string => (row.entry.private ? t("Private entry") : (row.pulls[row.pulls.length - 1]?.title ?? t("Pull request")));
 export const numbersOf = (row: Pick<QueueRow, "pulls">): string => row.pulls.map((p) => `#${number(p.id, { useGrouping: false })}`).join(" ");
 export const pullsNamed = (ids: number[]): string =>
   ids.length === 1

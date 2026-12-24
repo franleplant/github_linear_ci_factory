@@ -709,7 +709,7 @@ fn review(tx: &mut Tx, i: ReviewIn, verdict: Verdict) -> Result<Detail, Fault> {
     };
     let current = r.head == p.head;
     tx.as_system("whoever may comment may review", |tx| tx.put(&r))?;
-    let may_accept = tx.actor().in_person && tx.level(&p.scope())? >= Level::Write;
+    let may_accept = tx.actor().in_person && code::fix::require_write(tx, &p.repo).is_ok();
     if verdict == Verdict::Approve && current && may_accept && !tx.is_trusted(&p.scope(), &p.content)? {
         tx.accept(&p.scope(), &p.content, kernel::trust::How::Review { pull: p.id.to_string() })?;
     }
@@ -829,6 +829,9 @@ operation!(AcceptContent: Exactly => Detail, "pulls.accept_content", "Accept com
 impl Command for AcceptContent {
     fn run(tx: &mut Tx, i: Exactly) -> Result<Detail, Fault> {
         let p = exactly(tx, &i)?;
+        if code::fix::original(tx, &p.repo)?.is_some() {
+            code::fix::require_write(tx, &p.repo)?;
+        }
         tx.accept(&p.scope(), &p.content, kernel::trust::How::Review { pull: p.id.to_string() })?;
         tx.emit(&p.scope(), &p.subject(), &Accepted { pull: p.id, repo: p.repo.clone(), head: p.head })?;
         show(tx, p)
@@ -904,7 +907,7 @@ impl Command for AutoMerge {
     fn run(tx: &mut Tx, i: AutoIn) -> Result<Detail, Fault> {
         let mut p = if i.on { get(tx, i.pull)? } else { mine(tx, i.pull)? };
         if i.on {
-            tx.require(&p.scope(), Level::Write)?;
+            code::fix::require_write(tx, &p.repo)?;
             if !matches!(p.state, State::Open) {
                 return Err(Fault::conflict(
                     "Only an open pull request can merge once it is ready. Mark a draft ready first.",

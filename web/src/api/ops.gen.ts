@@ -5293,6 +5293,8 @@ export type QueueEntry = {
   removal?: QueueRemoval | null;
   /** What the branch moved to. */
   commit?: Oid | null;
+  /** Something private is here, such as the fix of a vulnerability, and this says no more about it (CODE-20). */
+  private?: boolean;
 };
 export type QueueEntryState = "testing" | "merged" | "removed" | "waiting" | "passed";
 export type QueueHalt = {
@@ -5674,6 +5676,8 @@ export type RepoView = {
   empty: boolean;
   /** The repository this is a copy of, if you can read that. */
   forked_from?: string | null;
+  /** The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. */
+  fix_of?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
   /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
@@ -6343,6 +6347,12 @@ export type SecurityReportClosed = {
   at: number;
   reason: string;
 };
+/** A branch that has the fix. */
+export type SecurityReportFixed = {
+  branch: string;
+  commit: string;
+  at: number;
+};
 /** A report, and what you can do with it. */
 export type SecurityReportView = {
   id: string;
@@ -6361,10 +6371,18 @@ export type SecurityReportView = {
   /** Members who were let in, apart from the reporter and those who manage the repository. */
   people: (string)[];
   closed?: SecurityReportClosed | null;
+  /** The private copy of the repository in which it is fixed, by identifier. */
+  fix?: string | null;
+  /** Where the fix was merged. It is public from then on. */
+  fixed?: (SecurityReportFixed)[];
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
   repo_name: string;
+  /** The name of the private copy in which it is fixed, if you can see that. */
+  fix_name?: string | null;
+  /** You can start the fix, or work on it. */
+  can_fix: boolean;
   /** You manage the repository, so you decide what happens with this. */
   can_manage: boolean;
   /** You wrote it, so you decide whether you are thanked. */
@@ -10397,6 +10415,8 @@ export interface Ops {
   empty: boolean;
   /** The repository this is a copy of, if you can read that. */
   forked_from?: string | null;
+  /** The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. */
+  fix_of?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
   /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
@@ -10555,6 +10575,8 @@ export interface Ops {
   empty: boolean;
   /** The repository this is a copy of, if you can read that. */
   forked_from?: string | null;
+  /** The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. */
+  fix_of?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
   /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
@@ -10834,6 +10856,8 @@ export interface Ops {
   empty: boolean;
   /** The repository this is a copy of, if you can read that. */
   forked_from?: string | null;
+  /** The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. */
+  fix_of?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
   /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
@@ -10930,6 +10954,8 @@ export interface Ops {
   empty: boolean;
   /** The repository this is a copy of, if you can read that. */
   forked_from?: string | null;
+  /** The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. */
+  fix_of?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
   /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
@@ -11227,6 +11253,8 @@ export interface Ops {
   empty: boolean;
   /** The repository this is a copy of, if you can read that. */
   forked_from?: string | null;
+  /** The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. */
+  fix_of?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
   /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
@@ -11253,6 +11281,8 @@ export interface Ops {
   empty: boolean;
   /** The repository this is a copy of, if you can read that. */
   forked_from?: string | null;
+  /** The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. */
+  fix_of?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
   /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
@@ -11468,6 +11498,8 @@ export interface Ops {
   empty: boolean;
   /** The repository this is a copy of, if you can read that. */
   forked_from?: string | null;
+  /** The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. */
+  fix_of?: string | null;
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
   /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
@@ -19369,10 +19401,18 @@ export interface Ops {
   /** Members who were let in, apart from the reporter and those who manage the repository. */
   people: (string)[];
   closed?: SecurityReportClosed | null;
+  /** The private copy of the repository in which it is fixed, by identifier. */
+  fix?: string | null;
+  /** Where the fix was merged. It is public from then on. */
+  fixed?: (SecurityReportFixed)[];
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
   repo_name: string;
+  /** The name of the private copy in which it is fixed, if you can see that. */
+  fix_name?: string | null;
+  /** You can start the fix, or work on it. */
+  can_fix: boolean;
   /** You manage the repository, so you decide what happens with this. */
   can_manage: boolean;
   /** You wrote it, so you decide whether you are thanked. */
@@ -19401,10 +19441,18 @@ export interface Ops {
   /** Members who were let in, apart from the reporter and those who manage the repository. */
   people: (string)[];
   closed?: SecurityReportClosed | null;
+  /** The private copy of the repository in which it is fixed, by identifier. */
+  fix?: string | null;
+  /** Where the fix was merged. It is public from then on. */
+  fixed?: (SecurityReportFixed)[];
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
   repo_name: string;
+  /** The name of the private copy in which it is fixed, if you can see that. */
+  fix_name?: string | null;
+  /** You can start the fix, or work on it. */
+  can_fix: boolean;
   /** You manage the repository, so you decide what happens with this. */
   can_manage: boolean;
   /** You wrote it, so you decide whether you are thanked. */
@@ -19430,10 +19478,18 @@ export interface Ops {
   /** Members who were let in, apart from the reporter and those who manage the repository. */
   people: (string)[];
   closed?: SecurityReportClosed | null;
+  /** The private copy of the repository in which it is fixed, by identifier. */
+  fix?: string | null;
+  /** Where the fix was merged. It is public from then on. */
+  fixed?: (SecurityReportFixed)[];
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
   repo_name: string;
+  /** The name of the private copy in which it is fixed, if you can see that. */
+  fix_name?: string | null;
+  /** You can start the fix, or work on it. */
+  can_fix: boolean;
   /** You manage the repository, so you decide what happens with this. */
   can_manage: boolean;
   /** You wrote it, so you decide whether you are thanked. */
@@ -19462,10 +19518,18 @@ export interface Ops {
   /** Members who were let in, apart from the reporter and those who manage the repository. */
   people: (string)[];
   closed?: SecurityReportClosed | null;
+  /** The private copy of the repository in which it is fixed, by identifier. */
+  fix?: string | null;
+  /** Where the fix was merged. It is public from then on. */
+  fixed?: (SecurityReportFixed)[];
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
   repo_name: string;
+  /** The name of the private copy in which it is fixed, if you can see that. */
+  fix_name?: string | null;
+  /** You can start the fix, or work on it. */
+  can_fix: boolean;
   /** You manage the repository, so you decide what happens with this. */
   can_manage: boolean;
   /** You wrote it, so you decide whether you are thanked. */
@@ -19491,10 +19555,18 @@ export interface Ops {
   /** Members who were let in, apart from the reporter and those who manage the repository. */
   people: (string)[];
   closed?: SecurityReportClosed | null;
+  /** The private copy of the repository in which it is fixed, by identifier. */
+  fix?: string | null;
+  /** Where the fix was merged. It is public from then on. */
+  fixed?: (SecurityReportFixed)[];
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
   repo_name: string;
+  /** The name of the private copy in which it is fixed, if you can see that. */
+  fix_name?: string | null;
+  /** You can start the fix, or work on it. */
+  can_fix: boolean;
   /** You manage the repository, so you decide what happens with this. */
   can_manage: boolean;
   /** You wrote it, so you decide whether you are thanked. */
@@ -19526,10 +19598,18 @@ export interface Ops {
   /** Members who were let in, apart from the reporter and those who manage the repository. */
   people: (string)[];
   closed?: SecurityReportClosed | null;
+  /** The private copy of the repository in which it is fixed, by identifier. */
+  fix?: string | null;
+  /** Where the fix was merged. It is public from then on. */
+  fixed?: (SecurityReportFixed)[];
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
   repo_name: string;
+  /** The name of the private copy in which it is fixed, if you can see that. */
+  fix_name?: string | null;
+  /** You can start the fix, or work on it. */
+  can_fix: boolean;
   /** You manage the repository, so you decide what happens with this. */
   can_manage: boolean;
   /** You wrote it, so you decide whether you are thanked. */
@@ -19569,10 +19649,55 @@ export interface Ops {
   /** Members who were let in, apart from the reporter and those who manage the repository. */
   people: (string)[];
   closed?: SecurityReportClosed | null;
+  /** The private copy of the repository in which it is fixed, by identifier. */
+  fix?: string | null;
+  /** Where the fix was merged. It is public from then on. */
+  fixed?: (SecurityReportFixed)[];
   /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
   credit?: string | null;
   /** The name of the repository. */
   repo_name: string;
+  /** The name of the private copy in which it is fixed, if you can see that. */
+  fix_name?: string | null;
+  /** You can start the fix, or work on it. */
+  can_fix: boolean;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
+  /** Makes a private copy of the repository to fix a vulnerability in. Only those who see the report see it, with its branches, pull requests and checks. The rules of the repository hold there too. What merges in the copy merges in the repository at the same moment, and everyone who can read that can read the fix from then on. */
+  "security.start_fix": { input: {
+  report: string;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The private copy of the repository in which it is fixed, by identifier. */
+  fix?: string | null;
+  /** Where the fix was merged. It is public from then on. */
+  fixed?: (SecurityReportFixed)[];
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** The name of the private copy in which it is fixed, if you can see that. */
+  fix_name?: string | null;
+  /** You can start the fix, or work on it. */
+  can_fix: boolean;
   /** You manage the repository, so you decide what happens with this. */
   can_manage: boolean;
   /** You wrote it, so you decide whether you are thanked. */
@@ -22994,6 +23119,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "security.report": { title: "Report a vulnerability", about: "Tells those who manage a repository about a vulnerability in private. Only you, they, and those they let in can see it. Answers come in the discussion of the report. Do not open a ticket for it, because others could read that.", query: false, destructive: false, needs: ["repo","title","description"], fields: {"repo":"text","title":"text","description":"text","severity":"text"} },
   "security.reports": { title: "Private reports", about: "The private reports of vulnerabilities that you can see, newest first.", query: true, destructive: false, needs: [], fields: {"repo":"text","closed":"flag","after":"text"} },
   "security.set_credit": { title: "Choose how you are thanked", about: "Says which name the advisory thanks for a report, or that it names nobody. Only whoever wrote the report decides that.", query: false, destructive: false, needs: ["report"], fields: {"report":"text","name":"text"} },
+  "security.start_fix": { title: "Start the fix", about: "Makes a private copy of the repository to fix a vulnerability in. Only those who see the report see it, with its branches, pull requests and checks. The rules of the repository hold there too. What merges in the copy merges in the repository at the same moment, and everyone who can read that can read the fix from then on.", query: false, destructive: false, needs: ["report"], fields: {"report":"text"} },
   "settings.list": { title: "Settings", about: "Every setting of the organization, a team, a repository or yourself: what holds now, where that comes from, and how to change it. Can be searched.", query: true, destructive: false, needs: [], fields: {"place":"text","words":"text"} },
   "start.get": { title: "First steps", about: "What a new organization has already, and its sample project, if there is one.", query: true, destructive: false, needs: [], fields: {} },
   "start.make_sample": { title: "Make sample project", about: "Makes a small project with real content in each area: a repository, tickets, a pull request by an agent with evidence, a channel, a decision and a document. It has a team of its own, and can be removed again.", query: false, destructive: false, needs: [], fields: {} },
@@ -23361,6 +23487,8 @@ export const events: Record<string, string> = {
   "secret.removed": "A secret was removed.",
   "secret.set": "A secret was added, or its value or limits were changed.",
   "secret.used": "A step of a run was given a secret.",
+  "security.fix_merged": "The fix of a reported vulnerability was merged, so everyone who can read the repository sees it.",
+  "security.fix_started": "A private copy of the repository was made, in which a reported vulnerability is fixed.",
   "security.people_changed": "Someone can see a private report now, or no longer.",
   "security.report_changed": "The text, the severity or the thanks of a private report changed.",
   "security.report_closed": "A private report was closed without a fix.",
