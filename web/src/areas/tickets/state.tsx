@@ -2,7 +2,7 @@
 import { Link } from "react-router";
 import type { Brief, Category, FieldType, ProposalState, Ticket } from "../../api/ops.gen";
 import { useRead } from "../../api/client";
-import { plural, rich, shortDate, t } from "../../text";
+import { dayAt, plural, rich, shortDate, t } from "../../text";
 import { type Mark, Reference, Rows, StatusMark, Tag, Time, type Tone, Who, useNames } from "../../ui";
 import { Choose } from "./Choose";
 import type { Flow } from "./types";
@@ -57,7 +57,6 @@ export function State(p: { ticket: Any }) {
   );
 }
 
-const today = (): string => new Date().toISOString().slice(0, 10);
 export const dayName = (day: string): string => shortDate(new Date(`${day}T12:00:00`).getTime());
 
 /** Shown of each ticket unless someone chose otherwise, and only where it is not as usual. */
@@ -108,7 +107,7 @@ function Field(p: { ticket: Brief; field: string }) {
     case "rolled_over":
       return <Tag tone="wait">{plural(x.rolled_over, { one: "Rolled over once", other: "Rolled over {n} times" })}</Tag>;
     case "due":
-      return <Tag {...((x.due ?? "") < today() ? { tone: "bad" as const } : {})}>{t("Due {day}", { day: dayName(x.due ?? "") })}</Tag>;
+      return <Tag {...((x.due ?? "") < dayAt() ? { tone: "bad" as const } : {})}>{t("Due {day}", { day: dayName(x.due ?? "") })}</Tag>;
     case "assignee":
       return <Who id={x.assignee ?? ""} />;
     case "estimate":
