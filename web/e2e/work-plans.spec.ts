@@ -228,6 +228,12 @@ test("a goal says by itself that it moves, waits for a person, or is not what wa
   await boss.use("decisions_answer", { decision: asked.id, option: 0 });
   await expect(stands).toContainText("Moving");
 
+  const pause = await boss.use("fleet_steer", { of: `project:${project}`, kind: "pause", why: "The lines change their rates on Monday." });
+  await expect(stands).toContainText("Paused");
+  await say(page, "Someone pauses the work of all agents on the project. It no longer says that it moves.");
+  await boss.use("fleet_resume", { steering: pause.steering.id });
+  await expect(stands).toContainText("Moving");
+
   await say(page, "Someone marks the project as done, although two tickets are left.");
   await boss.use("projects_edit", { project, state: "done" });
   await open(page, `plans/p/${project}`);

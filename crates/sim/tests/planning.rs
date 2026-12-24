@@ -392,6 +392,23 @@ fn a_goal_says_whether_it_moves_waits_for_a_person_or_is_stuck() {
     let n = is("stuck", json!("is_stuck"));
     assert_eq!((&n["workers"], &n["quiet_since"]), (&json!([]), &json!(10)));
 
+    // Taken again, and nothing is heard of whoever has it. That it is taken does not make it move.
+    let long = json!({ "ticket": a, "minutes": 24 * 60 });
+    let epoch = o.at(&bo, "tickets.claim", long).unwrap()["hold"]["epoch"].clone();
+    is("moves", Value::Null);
+    let heard = o.now.get();
+    o.now.set(heard + rules::plan::SILENT - 1);
+    is("moves", Value::Null);
+    o.now.set(heard + rules::plan::SILENT);
+    let n = is("stuck", json!("is_stuck"));
+    assert_eq!((&n["workers"], &n["silent"], &n["quiet_since"]), (&json!([bo.member]), &json!([bo.member]), &json!(heard)));
+    o.at(&bo, "tickets.release", json!({ "ticket": a, "epoch": epoch })).unwrap();
+    // Work of agents on it is paused, so nobody goes on, and that is no fault of the goal.
+    let pause = json!({ "of": format!("project:{p}"), "kind": "pause", "why": "Prices change on Monday" });
+    let pause = o.ok("fleet.steer", pause);
+    let n = is("paused", Value::Null);
+    assert_eq!(n["workers"], json!([]), "{pause}");
+
     // Paused, and someone goes on with it all the same.
     o.ok("projects.edit", json!({ "project": p, "state": "paused" }));
     o.at(&bo, "tickets.claim", json!({ "ticket": a })).unwrap();

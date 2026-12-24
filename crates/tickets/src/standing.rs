@@ -1,6 +1,7 @@
 //! Whether a goal moves, waits for a person, or is stuck, and who works on it, from what happened to
 //! its tickets and not from what someone says about it (PLAN-7).
 
+use crate::life::Pauses;
 use crate::links;
 use crate::model::*;
 use crate::projects::{Health, Initiative, Project, ProjectState, counts};
@@ -22,9 +23,12 @@ pub enum GoalStand {
     NotBegun,
     /// Someone works on it, or something moved within the past day.
     Moves,
+    /// Nobody can go on, because the work of agents on it is paused.
+    Paused,
     /// Nobody can go on until a question is answered or a review is given.
     WaitsForPerson,
-    /// Work is left, nobody does any, and nobody was asked for anything.
+    /// Work is left, nobody does any or nothing was heard for hours from those who should, and nobody
+    /// was asked for anything.
     Stuck,
     /// Every ticket is closed, and at least one is done.
     Finished,
@@ -35,6 +39,7 @@ impl From<plan::Stand> for GoalStand {
             plan::Stand::Empty => GoalStand::Empty,
             plan::Stand::NotBegun => GoalStand::NotBegun,
             plan::Stand::Moves => GoalStand::Moves,
+            plan::Stand::Paused => GoalStand::Paused,
             plan::Stand::Waits => GoalStand::WaitsForPerson,
             plan::Stand::Stuck => GoalStand::Stuck,
             plan::Stand::Finished => GoalStand::Finished,
@@ -73,6 +78,9 @@ pub struct Movement {
     pub stand: GoalStand,
     /// Who holds its tickets now, people and agents.
     pub workers: Vec<String>,
+    /// Those of them of whom nothing was heard for hours.
+    #[serde(default)]
+    pub silent: Vec<String>,
     /// How many of its tickets wait for an answer or a review.
     pub waiting: u32,
     /// What they wait for, such as `decision:…` or `pull:…`. The first few that the reader can see.
@@ -92,6 +100,7 @@ pub struct Movement {
 pub struct Count {
     facts: plan::Facts,
     workers: BTreeSet<String>,
+    silent: BTreeSet<String>,
     waits_for: BTreeSet<String>,
     ready: u32,
     blocked: u32,
@@ -115,7 +124,18 @@ impl Count {
             if asked.is_empty() {
                 let queued = v.as_system("whether it moves is told, and not where", |v| links::closers(v, &t.id))?;
                 let queued = queued.iter().any(|p| p.state == PullState::Queued);
-                self.facts.working += u64::from(t.hold.is_some() || queued);
+                let quiet = t.hold.as_ref().and_then(|h| Some((h, h.quiet_since(v.now())?)));
+                if queued {
+                    self.facts.working += 1;
+                } else if is_paused(v, &t)? {
+                    self.facts.paused += 1;
+                } else if let Some((h, since)) = quiet {
+                    self.facts.silent += 1;
+                    self.silent.insert(h.holder.clone());
+                    self.moved(Some(since));
+                } else {
+                    self.facts.working += u64::from(t.hold.is_some());
+                }
             } else {
                 self.facts.waiting += 1;
                 for a in asked {
@@ -137,6 +157,7 @@ impl Count {
     pub fn join(&mut self, other: &Count) {
         self.facts = self.facts.and(other.facts);
         self.workers.extend(other.workers.iter().cloned());
+        self.silent.extend(other.silent.iter().cloned());
         self.waits_for.extend(other.waits_for.iter().cloned());
         self.ready += other.ready;
         self.blocked += other.blocked;
@@ -149,6 +170,7 @@ impl Count {
             doubt: plan::doubt(typed, self.facts, stand, self.unsupported, late).map(Into::into),
             quiet_since: self.facts.last_move.filter(|_| self.facts.working == 0),
             workers: self.workers.into_iter().collect(),
+            silent: self.silent.into_iter().collect(),
             waiting: u32::try_from(self.facts.waiting).unwrap_or(u32::MAX),
             waits_for: self.waits_for.into_iter().take(NAMED).collect(),
             ready: self.ready,
@@ -157,6 +179,15 @@ impl Count {
     }
 }
 
+/// Whether nobody goes on with a ticket because the work of agents on it is paused. A person who
+/// holds it goes on.
+fn is_paused(v: &View, t: &Ticket) -> Result<bool, Fault> {
+    if let Some(h) = &t.hold {
+        return Ok(h.paused.is_some());
+    }
+    let Ok(pauses) = v.service::<Pauses>().map(|p| p.0) else { return Ok(false) };
+    Ok(pauses(v, t)?.is_some())
+}
 /// The open decisions about a ticket or that it waits on, and the pull requests that wait for a
 /// review before they can finish it.
 fn asked(v: &View, ticket: &str) -> Result<Vec<(OutsideKind, String)>, Fault> {

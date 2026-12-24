@@ -2990,7 +2990,7 @@ export type GoalMoved = {
   added: number;
   open: number;
 };
-export type GoalStand = "empty" | "not_begun" | "moves" | "waits_for_person" | "stuck" | "finished";
+export type GoalStand = "empty" | "not_begun" | "moves" | "paused" | "waits_for_person" | "stuck" | "finished";
 /** What a project's goal was from some moment on. Whoever began before the latest one may not know it. */
 export type GoalVersion = {
   project: string;
@@ -4241,6 +4241,8 @@ export type Movement = {
   stand: GoalStand;
   /** Who holds its tickets now, people and agents. */
   workers: (string)[];
+  /** Those of them of whom nothing was heard for hours. */
+  silent?: (string)[];
   /** How many of its tickets wait for an answer or a review. */
   waiting: number;
   /** What they wait for, such as `decision:…` or `pull:…`. The first few that the reader can see. */
