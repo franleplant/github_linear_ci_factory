@@ -33,6 +33,7 @@ rules.workspace = true
 evidence.workspace = true
 objects.workspace = true
 queue.workspace = true
+security.workspace = true
 import.workspace = true
 inbox.workspace = true
 exchanges.workspace = true

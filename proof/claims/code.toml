@@ -769,3 +769,30 @@ file = "web/e2e/code.spec.ts"
 check = "a map says what each part does, and which part changes while no person looks"
 limits = "One repository with three packages, pushed by one agent. A file counts as read after ten seconds on screen, whether or not anyone understood it."
 completes = true
+
+[[claim]]
+supports = ["CODE-20", "G8"]
+claim = "Whatever happens to access, a private report is seen by whoever wrote it, by those who manage its repository, and by those let in, and by nobody else: neither the report, nor that it is listed, nor its conversation."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/security.rs"
+check = "only_the_reporter_the_managers_and_those_let_in_see_a_report"
+limits = "Random histories of up to 5 reports with 8 people, in one repository. Access through teams is not in them."
+
+[[claim]]
+supports = ["CODE-20", "ACC-14"]
+claim = "Someone outside the organization can report in private, answer, and say how they are thanked, and decides nothing else. Whoever writes a report, it counts as written outside until a person accepts it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/security.rs"
+check = "someone_from_outside_reports_and_answers_and_decides_nothing_else"
+limits = "One history. The fix, its merge and the advisory are not built yet."
+
+[[claim]]
+supports = ["CODE-20", "G8"]
+claim = "Someone let into a private place from outside can read and answer there and nothing more, and nobody is let into a sealed place in this way."
+level = "proved"
+covers = "model"
+file = "crates/rules/src/access.rs"
+check = "someone_let_in_from_outside_reads_and_answers_and_no_more"
+limits = "All cases of the rule. That the product asks the rule is tested, not proved."
