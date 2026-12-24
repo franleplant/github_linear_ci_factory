@@ -30,12 +30,15 @@ fn decided(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
     // One whose time ran out counts as over at once, and may still be filed as open.
     for d in all.items.into_iter().chain(open.items).map(|d| d.at(v.now())) {
         let at = d.closed_at.unwrap_or(0);
-        let mine = d.closed_by.as_ref().is_some_and(|c| c.member == r.me);
+        // A standing answer of theirs was given without them all the same (NAV-14).
+        let standing = d.settled.as_ref().map(|s| s.set_by.clone());
+        let mine = standing.is_none() && d.closed_by.as_ref().is_some_and(|c| c.member == r.me);
         if at <= since || mine || !matches!(d.state, Outcome::Answered | Outcome::Expired) {
             continue;
         }
         let me = r.me.to_owned();
         let mut concerns = d.ask.contains(&me) || d.told.contains(&me) || r.is_theirs(&d.asked_by.member);
+        concerns = concerns || standing.as_ref().is_some_and(|s| s == r.me);
         for about in &d.about {
             concerns = concerns || r.follows(v, about, &d.place)?;
         }
@@ -43,6 +46,7 @@ fn decided(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
             continue;
         }
         let what = match (d.state, d.chosen) {
+            _ if standing.is_some() => "A standing answer settled this, so nobody was asked.",
             (Outcome::Answered, _) => "Someone else decided this.",
             (_, Some(_)) => "Nobody answered in time, so the default that was announced counts.",
             _ => "Nobody answered in time, and nothing was decided.",
@@ -52,7 +56,7 @@ fn decided(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
             title: excerpt(&d.question, TITLE),
             what: what.into(),
             answer: d.chosen.and_then(|c| d.options.get(c)).map(|o| o.label.clone()),
-            by: d.closed_by,
+            by: standing.map(|member| Author { member, client: None, run: None }).or(d.closed_by),
             at,
         });
     }

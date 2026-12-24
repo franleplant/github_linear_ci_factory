@@ -278,3 +278,12 @@ covers = "code"
 file = "crates/server/tests/notice_mail.rs"
 check = "what_happened_without_someone_reaches_their_mailbox_every_day_or_every_monday"
 limits = "One story with tickets, in one time zone, with letters written to a folder instead of a mail server. Only what waits is in its letters."
+
+[[claim]]
+supports = ["NAV-13", "NAV-14"]
+claim = "Each use of a standing answer is among what was decided without the person whose answer it is."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "a_standing_answer_settles_what_it_covers_and_nothing_else"
+limits = "One use."
