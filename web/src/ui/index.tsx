@@ -12,7 +12,7 @@ export { CheckField, Form, FormButton, type Option, Picker, SelectField, TextFie
 export { Given } from "./given";
 export { More, Row, Rows, Tabs } from "./list";
 export { type Choice, Menu } from "./menu";
-export { Anchored, type Crumb, Facts, ObjectPage, Page, Section, Side, copyLink } from "./page";
+export { Anchored, type Crumb, Facts, Nowhere, ObjectPage, Page, Section, Side, copyLink } from "./page";
 export { type Screen, screen } from "./screen";
 export { Copyable, longSecret, useSecret, writtenSecret } from "./secret";
 export { Said, references } from "./said";

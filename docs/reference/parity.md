@@ -418,7 +418,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Since you were away | home | `home_away` | `plumbline home away` |
 | How much needs you | home | `home_count` | `plumbline home count` |
 | Look at what needs you | home | `home_look` | `plumbline home look` |
-| Now | home | `home_show` | `plumbline home show` |
+| Now | chat, home | `home_show` | `plumbline home show` |
 
 ## imports
 
