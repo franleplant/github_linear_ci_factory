@@ -4,7 +4,7 @@
 use crate::{Kind, Mention, Symbol};
 
 /// The text with comments and quoted text blanked out, so that places stay what they were.
-fn code_only(text: &str) -> String {
+pub fn code_only(text: &str) -> String {
     let c: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     let mut i = 0;

@@ -53,7 +53,7 @@ fn choices(v: &View, about: &str, place: &Scope, member: Option<&str>) -> Result
 }
 
 /// What one member chose nearest to an object.
-pub(crate) fn chosen(v: &View, member: &str, about: &str, place: &Scope) -> Result<Option<Follow>, Fault> {
+pub fn chosen(v: &View, member: &str, about: &str, place: &Scope) -> Result<Option<Follow>, Fault> {
     Ok(choices(v, about, place, Some(member))?.into_iter().next())
 }
 

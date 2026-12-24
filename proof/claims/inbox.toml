@@ -260,3 +260,30 @@ covers = "code"
 file = "web/e2e/your-questions.spec.ts"
 check = "the same question from several agents is answered once, and one can be left out"
 limits = "One story in one browser, with agents that work from outside."
+
+[[claim]]
+supports = ["NAV-13"]
+claim = "Whoever was away sees what waits for them, what others or a default decided without them, how the goals they lead moved, and what merged with no person involved. Each part is cut to four lines and says how many it leaves out, and nobody sees what they cannot read."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "whoever_was_away_sees_what_happened_without_them"
+limits = "One story. Deployments without a person, and what was spent, are not in it. Decisions among the latest 1000 that were asked are looked at, and the part says so when there are more."
+
+[[claim]]
+supports = ["NAV-13", "FAC-30"]
+claim = "A flag is on what happened while someone was away until a person decides about it, and then with what was decided, and only for those who can read its runs."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs"
+limits = "One flag."
+
+[[claim]]
+supports = ["NAV-13"]
+claim = "On one screen a person reads what was decided, merged and finished while they were away, opens one of them, and looks at another period."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-absence.spec.ts"
+check = "whoever comes back sees on one screen what happened without them"
+limits = "One story in one browser. There is no summary by email yet, and no words written by a model."

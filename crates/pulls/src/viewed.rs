@@ -58,6 +58,7 @@ impl Command for Mark {
         }
         let mut m = own(tx, p.id)?;
         if i.viewed {
+            code::map::looked(tx, &p.repo, [i.file.path.as_str()], code::map::How::Read, Some(&p.subject()))?;
             m.files.insert(i.file.path, i.file.id);
         } else {
             m.files.remove(&i.file.path);

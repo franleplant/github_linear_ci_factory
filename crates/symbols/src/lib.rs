@@ -4,8 +4,11 @@
 //! something does not compile, and it knows names rather than types: two methods called `run` are
 //! told apart by what they are inside of, not by which one a call reaches.
 
+mod imports;
 mod lean;
 mod tree;
+
+pub use imports::imports;
 
 /// What reads a file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -104,6 +107,14 @@ pub struct Mention {
     pub line: u32,
     /// In characters from the start of the line, from 0.
     pub column: u32,
+}
+
+/// Something that a file asks for from another file or package.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Import {
+    /// As the language writes it, such as `crate::pay::Wallet`, `../api/client` or `shop.prices`.
+    pub name: String,
+    pub line: u32,
 }
 
 /// Larger files are made by programs, and not looked for things in.

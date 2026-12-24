@@ -16,6 +16,7 @@ files.workspace = true
 objects.workspace = true
 access.workspace = true
 signatures.workspace = true
+outline.workspace = true
 symbols.workspace = true
 secrets.workspace = true
 search.workspace = true
