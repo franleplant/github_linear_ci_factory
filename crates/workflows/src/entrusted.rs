@@ -87,6 +87,10 @@ pub(crate) fn of(v: &View, d: &Door, untrusted: bool) -> Result<Vec<Secret>, Fau
     if allowed.is_empty() {
         return Ok(all);
     }
+    // Whoever cannot change the code any more has lost it too.
+    if v.level_for(&Actor::member(&d.opened_by.member, "run"), &d.place)? < Level::Write {
+        return Ok(all);
+    }
     let like = sum(&version(v, &d.workflow, d.version)?.definition, d.at);
     let branch = d.branch.as_deref().unwrap_or_default();
     for e in allowed {

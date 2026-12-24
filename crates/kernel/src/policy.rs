@@ -43,6 +43,11 @@ pub struct Allows {
     pub unattended: Unattended,
     #[serde(default, skip_serializing_if = "is_default")]
     pub evidence: EvidenceMust,
+    /// Whether people who can read the code and not change it may open workbenches, which cost money and
+    /// cannot push for them. They may not if neither the organization nor the place says so, or if one of
+    /// them says no.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readers_open_workbenches: Option<bool>,
 }
 impl Default for Allows {
     fn default() -> Self {
@@ -52,6 +57,7 @@ impl Default for Allows {
             reach: None,
             unattended: Unattended::default(),
             evidence: EvidenceMust::default(),
+            readers_open_workbenches: None,
         }
     }
 }
@@ -194,6 +200,14 @@ impl Allows {
 impl Holds {
     pub fn rule(&self) -> rule::Policy {
         self.from.iter().fold(EVERYTHING, |all, p| both(all, p.allows.rule()))
+    }
+    /// Whether people who can only read may open a workbench there (CI-20).
+    pub fn readers_open_workbenches(&self) -> bool {
+        let says = |org: bool| {
+            let p = self.from.iter().find(|p| (p.place == Scope::org()) == org);
+            p.and_then(|p| p.allows.readers_open_workbenches)
+        };
+        rules::workbenches::readers_may(says(true), says(false))
     }
     /// The place whose policy keeps a host from being reached, if one does.
     pub fn keeps_from(&self, host: &str) -> Option<&Scope> {

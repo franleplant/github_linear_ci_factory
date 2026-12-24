@@ -21,6 +21,13 @@ const risks: { value: PolicyRisk; name: string }[] = [
   { value: "low", name: t("Only documentation and tests") },
 ];
 
+/** Unlike the rest, nobody may do this unless a policy says so. */
+const openers = (org: boolean): { value: string; name: string }[] => [
+  { value: "", name: org ? t("People who can change the code, unless a repository says more") : t("As the organization says, or else people who can change the code") },
+  { value: "yes", name: t("People who can only read it too") },
+  { value: "no", name: t("Only people who can change the code") },
+];
+
 /** Everything a place allows at most. It is saved as a whole, because it is agreed on as a whole. */
 function PolicyForm(p: { place: string; now: PolicyAllows | undefined }) {
   const { now, place } = p;
@@ -42,6 +49,7 @@ function PolicyForm(p: { place: string; now: PolicyAllows | undefined }) {
           reach: f.get("limited") === "on" ? words(f.get("reach")) : null,
           unattended: { allowed: f.get("people") !== "on", files: number(f.get("files")), lines: number(f.get("lines")), risk: String(f.get("risk")) as PolicyRisk },
           evidence: { first_try: f.get("first") === "on", matches_accepted: f.get("matches") === "on", warnings_accepted: f.get("warnings") === "on", keep_days: number(f.get("days")) },
+          readers_open_workbenches: f.get("openers") ? f.get("openers") === "yes" : null,
         },
         reason: String(f.get("reason")),
       })}
@@ -59,6 +67,7 @@ function PolicyForm(p: { place: string; now: PolicyAllows | undefined }) {
       <CheckField name="matches" label={t("Someone accepts that evidence shows what a change claims, before it counts")} defaultChecked={now?.evidence?.matches_accepted ?? false} />
       <CheckField name="warnings" label={t("Someone who did not make the change accepts each weakened check")} defaultChecked={now?.evidence?.warnings_accepted ?? false} />
       <TextField name="days" type="number" label={t("Days to keep evidence at least")} defaultValue={now?.evidence?.keep_days ? String(now.evidence.keep_days) : ""} />
+      <SelectField name="openers" label={t("Who may open workbenches")} options={openers(org)} defaultValue={now?.readers_open_workbenches == null ? "" : now.readers_open_workbenches ? "yes" : "no"} />
       <TextField name="reason" label={t("Why")} hint={t("Whoever this stops reads it, so that they can tell what it is for.")} rows={2} required />
     </FormButton>
   );

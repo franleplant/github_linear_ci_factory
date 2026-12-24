@@ -4935,6 +4935,8 @@ export type PolicyAllows = {
   reach?: (string)[] | null;
   unattended?: PolicyUnattended;
   evidence?: PolicyEvidence;
+  /** Whether people who can read the code and not change it may open workbenches, which cost money and cannot push for them. They may not if neither the organization nor the place says so, or if one of them says no. */
+  readers_open_workbenches?: boolean | null;
 };
 /** What is asked of evidence everywhere. */
 export type PolicyEvidence = {
@@ -8239,6 +8241,8 @@ export type Workbench = {
   secrets?: (string)[];
   /** The agent who opened it closed it, and works on its own machine again. */
   left?: boolean;
+  /** Whoever opened it can read the code and not change it. So nothing can be pushed from it, and what is made there counts as coming from outside. */
+  reads_only?: boolean;
 };
 /** Someone who may have a secret, as it is now. */
 export type WorkbenchSecret = {
@@ -16568,6 +16572,8 @@ export interface Ops {
   before: (PlacePolicy)[];
   /** Whether you can change it. */
   yours: boolean;
+  /** Whether people who can only read may open workbenches here, by both together. */
+  readers_open_workbenches: boolean;
 } };
   /** Says what is allowed at most, in the whole organization or in one repository or team. It holds at once, for what is there already too. A place cannot allow more than the organization does. Rules for branches everywhere are set with `code.set_rule`. Only a person can do this. Anyone else can propose it with `rules.propose`. */
   "policy.set": { input: {
