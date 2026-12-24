@@ -38,9 +38,8 @@ function FlagRow(p: { flag: FlagOut }) {
   const f = p.flag;
   return (
     <Row
-      id={`flag:${f.id}`}
       to={`/agents/flag/${f.id}`}
-      title={flagNames[f.kind]}
+      title={f.title}
       meta={
         <>
           {f.agents.map((a) => (
@@ -307,7 +306,7 @@ export function OneFlag() {
   return (
     <Loaded read={read}>
       {(f) => (
-        <Page title={kinds[f.kind].name} crumbs={[{ name: t("Agents"), to: "/agents/all" }, { name: t("Odd behavior"), to: "/agents/flags" }]}>
+        <Page title={f.title} crumbs={[{ name: t("Agents"), to: "/agents/all" }, { name: t("Odd behavior"), to: "/agents/flags" }]}>
           <One flag={f} />
         </Page>
       )}

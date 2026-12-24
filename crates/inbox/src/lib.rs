@@ -23,6 +23,7 @@ pub fn register(r: Registry) -> Registry {
     model::register_events(r)
         .query::<home::Show>()
         .query::<home::Count>()
+        .query::<home::AtWork>()
         .command::<home::Look>()
         .query::<ops::List>()
         .query::<ops::Count>()

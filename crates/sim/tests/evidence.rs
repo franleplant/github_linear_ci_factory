@@ -543,10 +543,19 @@ fn a_branch_can_demand_evidence() {
     let w = page["warnings"][0].clone();
     assert_eq!((&w["kind"], &w["about"]), (&json!("test_removed"), &json!("a_cap_holds")), "{page}");
     let say = json!({ "on": "pull:2", "warning": w["id"], "why": "The proof covers it" });
+    // A list says so before anyone opens it, and leaves out what is not there.
+    let mut brief = || {
+        let all = l.ask(&ben, "evidence.brief", json!({ "on": ["pull:1", "pull:2", "pull:99"] })).unwrap()["items"].clone();
+        assert_eq!(all.as_array().unwrap().len(), 2, "{all}");
+        [&all[0], &all[1]].map(|b| ["claims", "supported", "failing", "weakened"].map(|k| b[k].as_u64().unwrap()))
+    };
+    assert_eq!(brief(), [[1, 1, 0, 0], [0, 0, 0, 1]]);
     assert!(refused(l.ask(&ada, "evidence.accept_warning", say.clone())).contains("did not work on"));
     let robot = l.member("Robot", "agent", "write");
     assert!(l.ask(&robot, "evidence.accept_warning", say.clone()).is_err());
     l.ask(&ben, "evidence.accept_warning", say).unwrap();
+    let after = l.ask(&ben, "evidence.brief", json!({ "on": ["pull:2"] })).unwrap()["items"][0].clone();
+    assert_eq!((&after["weakened"], &after["on"]), (&json!(0), &json!("pull:2")));
     assert_eq!(l.view(&ben, "pull:2")["warnings"][0]["accepted"]["by"]["member"], ben.member.as_str());
 }
 

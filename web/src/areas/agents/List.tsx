@@ -7,6 +7,7 @@ import type { AgentDefinition, Member, Scope } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Avatar, By, Facts, FormButton, Loaded, Notice, ObjectPage, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
 import { AreaPage } from "./Agents";
+import { DoingNow, WorkOf, useAtWork } from "./AtWork";
 import { Comparisons } from "./Compare";
 import { effortNames, levelNames } from "./Editor";
 import { Memory } from "./Memory";
@@ -21,6 +22,7 @@ function Sponsor(p: { member: Member }) {
 
 export function AgentList() {
   const read = useRead("agents.list", {});
+  const working = useAtWork();
   const name = useNames();
   return (
     <AreaPage
@@ -64,7 +66,7 @@ export function AgentList() {
                     a.paused ? (
                       <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark>
                     ) : (
-                      a.outside && <span className="muted small">{t("Works elsewhere")}</span>
+                      working && <DoingNow work={working.get(a.member.id)} />
                     )
                   }
                 />
@@ -138,6 +140,7 @@ export function OneAgent() {
   const go = useNavigate();
   const [version, setVersion] = useState<number>();
   const read = useRead("agents.get", { agent: id, ...(version ? { version } : {}) });
+  const working = useAtWork();
   const versions = useRead("agents.versions", { agent: id }).data?.items ?? [];
   return (
     <Loaded read={read}>
@@ -148,7 +151,7 @@ export function OneAgent() {
             subject={`agent:${id}`}
             title={x.member.name}
             crumbs={[{ name: t("Agents"), to: "/agents/all" }]}
-            status={x.paused ? <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark> : <StatusMark mark="done" tone="good">{t("Ready to work")}</StatusMark>}
+            status={x.paused ? <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark> : <DoingNow work={working?.get(id)} />}
             facts={!d && <Tag>{t("Works elsewhere")}</Tag>}
             actions={
               d && (
@@ -202,6 +205,7 @@ export function OneAgent() {
             }
           >
             {version !== undefined && <Notice title={t("This is an earlier version")}>{t("The agent works by the latest one. To go back to this one, edit the agent and save this text again.")}</Notice>}
+            <WorkOf agent={id} />
             {d ? (
               <>
                 {d.about && <p dir="auto">{d.about}</p>}

@@ -88,6 +88,12 @@ plumbline evidence view pull:$PULL
 plumbline evidence accept-match pull:$PULL $CLAIM "$CHECK"
 ```
 
+For a list of changes, ask for all of them at once. It says how many claims each makes, how many are supported or fail, and how many checks it weakens:
+
+```sh
+plumbline evidence brief pull:$PULL
+```
+
 Whoever made the change cannot accept that. If you were wrong, take it back, or remove the link.
 
 ```sh

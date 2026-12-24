@@ -18,6 +18,7 @@
 .home-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-block-size: var(--control); color: var(--muted); font-size: var(--small); }
 .home-back { display: none; }
 .home-said { margin: 0; padding-inline-start: var(--s3); border-inline-start: 2px solid var(--edge); overflow-wrap: anywhere; }
+.home-of { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); font-size: var(--small); }
 .home-options { list-style: none; padding: 0; margin-block-start: var(--s2); border: 1px solid var(--rim); border-radius: 8px; overflow: hidden; }
 .home-options li { position: relative; display: grid; gap: 1px; padding: 10px var(--s3) 11px; }
 .home-options li + li { border-block-start: 1px solid var(--line); }

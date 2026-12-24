@@ -28,6 +28,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `title` | text | Whose work it is about, and what happened. |
 | `id` | text |  |
 | `kind` | insisted\|reached\|claimed |  |
 | `place` | text | Where the first of its runs worked. |
@@ -72,6 +73,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `title` | text | Whose work it is about, and what happened. |
 | `id` | text |  |
 | `kind` | insisted\|reached\|claimed |  |
 | `place` | text | Where the first of its runs worked. |
@@ -114,6 +116,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `title` | text | Whose work it is about, and what happened. |
 | `id` | text |  |
 | `kind` | insisted\|reached\|claimed |  |
 | `place` | text | Where the first of its runs worked. |
@@ -157,7 +160,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, kind, place, at, runs, agents, seen, decisions, accepted, reaches, hidden, can_decide, holds} | The latest first. |
+| `items` | list of {title, id, kind, place, at, runs, agents, seen, decisions, accepted, reaches, hidden, can_decide, holds} | The latest first. |
 | `cut` | yes or no | There are more than these. |
 
 ```sh

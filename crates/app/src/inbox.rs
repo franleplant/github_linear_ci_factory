@@ -48,7 +48,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "claim" => v.by::<Claim>("id", &(&id,), None, 1)?.items.pop().map(|c| excerpt(&c.text, 120)),
         "workflow" => v.get::<Workflow>(&id)?.map(|w| w.name),
         "run" => v.get::<Run>(&id)?.map(|r| r.name),
-        "flag" => v.get::<Flag>(&id)?.map(|f| f.kind.title().into()),
+        "flag" => agents::flags::called(v, &id)?,
         "rule" => v.get::<Rule>(&id)?.map(|r| rulebook::rule_out(v, r)).transpose()?.flatten().map(|r| r.reads.title),
         "rule_proposal" => {
             v.get::<Proposal>(&id)?.map(|p| rulebook::proposal_out(v, p)).transpose()?.map(|p| p.reads.title)

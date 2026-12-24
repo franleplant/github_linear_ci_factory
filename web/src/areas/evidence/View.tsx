@@ -109,7 +109,7 @@ function CodeToRead(p: { of: Page; on: string; here: string }) {
   return (
     <Section title={t("Critical code")}>
       <p className="muted">
-        {plural(critical.shown.length, { one: "{n} piece shown.", other: "{n} pieces shown." })}{" "}
+        {critical.shown.length === 0 ? t("Nothing in this change stands out as critical.") : plural(critical.shown.length, { one: "{n} piece shown.", other: "{n} pieces shown." })}{" "}
         {critical.lines_not_shown > 0 &&
           t("{lines} in {files} not shown.", {
             lines: plural(critical.lines_not_shown, { one: "{n} changed line", other: "{n} changed lines" }),

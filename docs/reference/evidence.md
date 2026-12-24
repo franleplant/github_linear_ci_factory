@@ -207,6 +207,36 @@ It answers:
 plumbline evidence ask shop $CLAIM tested "Show it for more than one order." --assignee $ADA --on pull:$PULL
 ```
 
+## Evidence in short
+
+What the evidence of several changes comes to: how many claims each makes, how many of them are supported or fail, and how many checks it weakens. For lists, before you open one.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `evidence_brief` |
+| Command line | `plumbline evidence brief` |
+| API | `POST /api/v1/ORGANIZATION/evidence.brief` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `on` | list of text | Up to 50 changes, each named as for `evidence.view`, such as `pull:12`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {on, claims, supported, failing, disputed, not_shown, weakened, summary} | Those that you can see, in the order in which you asked. |
+
+```sh
+plumbline evidence brief pull:$PULL
+```
+
 ## Claim history
 
 How a claim stood on the main branch over time, and what people and agents did with it.

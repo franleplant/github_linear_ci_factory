@@ -3,6 +3,37 @@
 
 Everything that can be done with home. [The guide](../guide/home.md) explains how it fits together.
 
+## Who works on what
+
+What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `home_agents` |
+| Command line | `plumbline home agents` |
+| API | `POST /api/v1/ORGANIZATION/home.agents` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text | Optional. Only this one. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agents` | list of {agent, work} | Those that do something, those that are stuck first. |
+| `idle` | number | How many others there are. Either they do nothing, or you cannot see what they do. |
+
+```sh
+plumbline home agents
+```
+
 ## How much needs you
 
 How many things need you now. Quicker than reading them all.
@@ -61,7 +92,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `needs` | list of {about, title, place, kind, what, said, holds_up, work, urgent, due, since, actions} | What needs you, whoever is held up first. |
+| `needs` | list of {about, title, place, kind, what, part_of, said, holds_up, work, urgent, due, since, actions} | What needs you, whoever is held up first. |
 | `more` | number | How many more there are. |
 | `agents` | list of {agent, work} | What your agents are doing, those that are stuck first. |
 | `more_agents` | number | How many more agents you answer for. Those shown are the ones that do something, as far as there are any. |

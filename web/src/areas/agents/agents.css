@@ -206,3 +206,19 @@
 .between-lines { list-style: none; padding: 0; }
 .between-lines > li { display: grid; grid-template-columns: 2.5ch 1fr; gap: var(--s2); padding-block: var(--s2); border-block-start: 1px solid var(--line); }
 .between-lines > li:target { background: var(--chosen); }
+
+/* Who works on what: names, work and how it stands line up under every goal. */
+.at-work { display: grid; gap: var(--s4); }
+.at-work h3 { font-size: var(--body); font-weight: 500; }
+.row.at-work-row { display: grid; grid-template-columns: 140px minmax(0, 1fr) minmax(0, 340px) 48px; gap: 2px var(--s3); align-items: start; }
+.row.at-work-row[data-named="false"] { grid-template-columns: minmax(0, 1fr) minmax(0, 340px) 48px; }
+.at-work-who { min-inline-size: 0; overflow: hidden; }
+.at-work-standing { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); min-inline-size: 0; font-size: var(--small); }
+.at-work-age { text-align: end; white-space: nowrap; font-size: var(--small); }
+@media (max-width: 720px) {
+  .row.at-work-row, .row.at-work-row[data-named="false"] { grid-template-columns: minmax(0, 1fr) auto; }
+  .at-work-row > .row-main { grid-column: 1; }
+  .at-work-who { grid-column: 1 / -1; }
+  .at-work-standing { grid-column: 1 / -1; grid-row: 3; }
+  .at-work-age { grid-column: 2; }
+}

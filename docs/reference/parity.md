@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-575 views and actions. 534 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+577 views and actions. 536 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -334,6 +334,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Accept weakened check | evidence | `evidence_accept_warning` | `plumbline evidence accept-warning` |
 | Add claim | evidence | `evidence_add_claim` | `plumbline evidence add-claim` |
 | Ask for stronger evidence | evidence | `evidence_ask` | `plumbline evidence ask` |
+| Evidence in short | everywhere | `evidence_brief` | `plumbline evidence brief` |
 | Claim history | evidence | `evidence_claim_history` | `plumbline evidence claim-history` |
 | Custom view of evidence | evidence | `evidence_custom_view` | `plumbline evidence custom-view` |
 | Dispute claim | evidence | `evidence_dispute_claim` | `plumbline evidence dispute-claim` |
@@ -389,6 +390,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Who works on what | agents | `home_agents` | `plumbline home agents` |
 | How much needs you | home | `home_count` | `plumbline home count` |
 | Look at what needs you | home | `home_look` | `plumbline home look` |
 | Now | home | `home_show` | `plumbline home show` |

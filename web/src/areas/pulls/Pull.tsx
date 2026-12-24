@@ -5,7 +5,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from "react-route
 import { useRead } from "../../api/client";
 import type { OpName, Ops, PullRequest } from "../../api/ops.gen";
 import { fromServer, plural, rich, t } from "../../text";
-import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, useAreas } from "../../ui";
+import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, holdsUp, useAreas } from "../../ui";
 import { Changes, rangeOf } from "./Changes";
 import { Conversation, Intent, Rest, usePeople } from "./Conversation";
 import { History } from "./History";
@@ -13,7 +13,7 @@ import { HandOver } from "./Requests";
 import { Reviewers } from "./Reviewers";
 import { Runs } from "./Runs";
 import { WhyMerged } from "./WhyMerged";
-import { PullMark, Verdictline, home, isFinished, needMark, tabOf, waitsOn } from "./state";
+import { PullMark, Verdictline, home, isFinished, needMark, tabOf, useBriefs, waitsOn } from "./state";
 import type { Detail } from "./types";
 
 export const crumbs = [{ name: t("Pull requests"), to: "/pulls" }];
@@ -89,6 +89,7 @@ function Actions(p: { detail: Detail; me: string | undefined }) {
   const x = d.pull;
   const mine = x.author.member === me || writes(d);
   const go = useNavigate();
+  const [brief] = useBriefs([x]);
   if (x.state === "merged")
     return writes(d) && d.reverted_by.length === 0 ? (
       <FormButton op="pulls.revert" icon={<Undo2 aria-hidden="true" />} input={(form) => ({ pull: x.id, reason: String(form.get("reason")) })} onDone={(r) => void go(home(r.pull.id))}>
@@ -109,9 +110,9 @@ function Actions(p: { detail: Detail; me: string | undefined }) {
         ) : d.needed.length > 0 ? (
           <Act {...auto(true)} done={t("It merges once nothing is missing")} undo={() => auto(false)} />
         ) : d.needs_queue ? (
-          <Act op="queue.add" input={{ pull: x.id, head: x.head }} primary />
+          <Act op="queue.add" input={{ pull: x.id, head: x.head }} primary={brief !== undefined && holdsUp(brief)} />
         ) : (
-          <Act op="pulls.merge" input={{ pull: x.id, head: x.head }} primary />
+          <Act op="pulls.merge" input={{ pull: x.id, head: x.head }} primary={brief !== undefined && holdsUp(brief)} />
         ))}
     </>
   );

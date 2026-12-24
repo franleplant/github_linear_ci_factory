@@ -167,7 +167,7 @@ export type AgentDefinition = {
   /** How it should work. It reads this before every task. */
   instructions?: string;
 };
-/** Something an agent of yours is doing. */
+/** Something an agent is doing. */
 export type AgentDoing = {
   about: string;
   title?: string | null;
@@ -175,6 +175,14 @@ export type AgentDoing = {
   what: string;
   /** It does not go on by itself at the moment. */
   stuck: boolean;
+  /** The members whom it waits for. */
+  waits_for?: (string)[];
+  /** The question it asked and has no answer to, such as `decision:x7k2`. */
+  asked?: string | null;
+  /** The step of its plan it is at, in its own words. */
+  at?: string | null;
+  /** The goal it serves, such as `project:x7k2`. */
+  goal?: string | null;
   /** Milliseconds since 1970. */
   since: number;
 };
@@ -239,7 +247,7 @@ export type AgentMilestone = {
   text: string;
   done: boolean;
 };
-/** An agent that you, or a team of yours, answer for. */
+/** An agent, and what it is doing. */
 export type AgentNow = {
   agent: string;
   work: (AgentDoing)[];
@@ -1935,6 +1943,21 @@ export type EvidenceBatch = {
   /** It justified a merge, and so is kept as long as the repository exists (EV-25). */
   kept_for?: string | null;
 };
+/** What the evidence of one change comes to. */
+export type EvidenceBrief = {
+  on: string;
+  /** How many claims it makes, with those of tickets that you cannot see. */
+  claims: number;
+  supported: number;
+  failing: number;
+  disputed: number;
+  /** Claims of tickets that you cannot see, so how they stand is not counted here. */
+  not_shown: number;
+  /** Checks that it removes, skips or loosens, and that nobody has accepted. */
+  weakened: number;
+  /** The same sentence as at the top of its evidence. */
+  summary: string;
+};
 /** Evidence a change has to come with (EV-21). */
 export type EvidenceDemand = {
   /** Changes to paths these patterns cover, such as `billing/**`. All changes, if empty. */
@@ -2232,6 +2255,8 @@ export type FlagDecision = {
 };
 export type FlagKind = "insisted" | "reached" | "claimed";
 export type FlagOut = {
+  /** Whose work it is about, and what happened. */
+  title: string;
   id: string;
   kind: FlagKind;
   /** Where the first of its runs worked. */
@@ -3504,6 +3529,8 @@ export type Need = {
   kind: NeedKind;
   /** What it needs from you, in one sentence. */
   what: string;
+  /** What it belongs to: its tickets, and the goals that those serve, such as `project:x7k2`. */
+  part_of?: (string)[];
   /** The beginning of what someone wrote to you, where that is what needs you. */
   said?: string | null;
   /** The members who cannot go on until you did it. */
@@ -3531,7 +3558,7 @@ export type NeedAction = {
   /** Whoever asks would take this one. */
   recommended?: boolean;
 };
-export type NeedKind = "decision" | "review" | "change" | "ticket" | "conversation" | "request";
+export type NeedKind = "decision" | "review" | "change" | "ticket" | "conversation" | "request" | "look";
 /** One thing that is still needed. */
 export type Needed = {
   what: NeededWhat;
@@ -10539,6 +10566,14 @@ export interface Ops {
   withdrawn?: SaidAbout | null;
   wanted?: WantedEvidence | null;
 } };
+  /** What the evidence of several changes comes to: how many claims each makes, how many of them are supported or fail, and how many checks it weakens. For lists, before you open one. */
+  "evidence.brief": { input: {
+  /** Up to 50 changes, each named as for `evidence.view`, such as `pull:12`. */
+  on: (string)[];
+}; output: {
+  /** Those that you can see, in the order in which you asked. */
+  items: (EvidenceBrief)[];
+} };
   /** How a claim stood on the main branch over time, and what people and agents did with it. */
   "evidence.claim_history": { input: {
   claim: string;
@@ -11016,6 +11051,8 @@ export interface Ops {
   /** The exact version that you looked at, such as the last commit of the pull request. */
   version: string;
 }; output: {
+  /** Whose work it is about, and what happened. */
+  title: string;
   id: string;
   kind: FlagKind;
   /** Where the first of its runs worked. */
@@ -11046,6 +11083,8 @@ export interface Ops {
   /** Why, for whoever looks at this later. */
   reason: string;
 }; output: {
+  /** Whose work it is about, and what happened. */
+  title: string;
   id: string;
   kind: FlagKind;
   /** Where the first of its runs worked. */
@@ -11072,6 +11111,8 @@ export interface Ops {
   "flags.get": { input: {
   flag: string;
 }; output: {
+  /** Whose work it is about, and what happened. */
+  title: string;
   id: string;
   kind: FlagKind;
   /** Where the first of its runs worked. */
@@ -11126,6 +11167,16 @@ export interface Ops {
   /** What nobody watches for, in words. */
   not_watched: (string)[];
   can_change: boolean;
+} };
+  /** What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself. */
+  "home.agents": { input: {
+  /** Only this one. */
+  agent?: string | null;
+}; output: {
+  /** Those that do something, those that are stuck first. */
+  agents: (AgentNow)[];
+  /** How many others there are. Either they do nothing, or you cannot see what they do. */
+  idle: number;
 } };
   /** How many things need you now. Quicker than reading them all. */
   "home.count": { input: Record<string, never>; output: {
@@ -17919,6 +17970,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.accept_warning": { title: "Accept weakened check", about: "Accepts that a change weakens one check, with a reason. A person who did not make the change has to do this. It covers exactly the old and new text shown.", query: false, destructive: false, needs: ["on","warning","why"], fields: {"on":"text","warning":"text","why":"text"} },
   "evidence.add_claim": { title: "Add claim", about: "Says something that should hold, for a pull request or always in a repository, so that evidence can be linked to it.", query: false, destructive: false, needs: ["text"], fields: {"on":"text","repo":"text","text":"text","paths":"texts"} },
   "evidence.ask": { title: "Ask for stronger evidence", about: "Asks for a claim to be supported more strongly, and can name a person or agent to supply it. It shows on the claim until the evidence is there.", query: false, destructive: false, needs: ["repo","claim","at_least","why"], fields: {"repo":"text","claim":"text","at_least":"text","why":"text","assignee":"text","on":"text"} },
+  "evidence.brief": { title: "Evidence in short", about: "What the evidence of several changes comes to: how many claims each makes, how many of them are supported or fail, and how many checks it weakens. For lists, before you open one.", query: true, destructive: false, needs: ["on"], fields: {"on":"texts"} },
   "evidence.claim_history": { title: "Claim history", about: "How a claim stood on the main branch over time, and what people and agents did with it.", query: true, destructive: false, needs: ["claim"], fields: {"claim":"text","repo":"text"} },
   "evidence.custom_view": { title: "Custom view of evidence", about: "The page that a repository itself has for this tool or kind of evidence, in .forge/views on its main branch. It is shown shut off from everything but the evidence.", query: true, destructive: false, needs: ["evidence"], fields: {"evidence":"text"} },
   "evidence.dispute_claim": { title: "Dispute claim", about: "Says that a claim is wrong or does not belong here. Everyone sees it, and the claim still counts until whoever it came from withdraws it.", query: false, destructive: false, needs: ["repo","claim","why"], fields: {"repo":"text","claim":"text","why":"text","undo":"flag"} },
@@ -17954,6 +18006,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "flags.list": { title: "Flags on the work of agents", about: "What agents did that a person should look at, the latest first. A flag is a reason to look, and does not say that something is wrong.", query: true, destructive: false, needs: [], fields: {"run":"text","decided":"flag"} },
   "flags.watch": { title: "Change what is watched for", about: "Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.", query: false, destructive: false, needs: ["policy","reason"], fields: {"policy":"json","reason":"text"} },
   "flags.watched": { title: "What is watched for", about: "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.", query: true, destructive: false, needs: [], fields: {} },
+  "home.agents": { title: "Who works on what", about: "What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
   "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },

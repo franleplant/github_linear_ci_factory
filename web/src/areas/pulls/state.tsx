@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import type { FileKind, Listed, Needed, NeededFrom, PullRequest, Subject, Verdict } from "../../api/ops.gen";
 import { useAll } from "../../api/client";
 import { fromServer, plural, t } from "../../text";
-import { By, type Mark, Rows, StatusMark, Tag, Time, type Tone, Who } from "../../ui";
+import { By, type Mark, Rows, Shows, StatusMark, Tag, Time, type Tone, Who, holdsUp, shows, useBrief } from "../../ui";
 import type { Detail } from "./types";
 
 export const home = (id: number): string => `/pulls/${id}`;
@@ -49,15 +49,29 @@ export const needMark = (n: Needed): { mark: Mark; tone: Tone } =>
       ? { mark: "half", tone: "active" }
       : { mark: "paused", tone: "wait" };
 
-/** The answer to "can this merge?", in one line. */
+/** What the evidence of each of these comes to, in the same order. Only of those that are open. */
+export function useBriefs(pulls: Pick<PullRequest, "id" | "state">[]) {
+  return useBrief(pulls.map((x) => (isFinished(x) ? undefined : `pull:${x.id}`)));
+}
+
+/** The answer to "can this merge?", in one line. A good sign only if its evidence is one too. */
 export function Verdictline(p: { detail: Detail }) {
   const { needed, pull, needs_queue } = p.detail;
+  const [brief] = useBriefs([pull]);
   if (isFinished(pull)) return null;
+  const said = brief && shows(brief);
   const first = needed[0];
+  if (!first && pull.state === "queued") return <StatusMark mark="half" tone="active">{t("The merge queue is testing it")}</StatusMark>;
+  if (!first && (!brief || !holdsUp(brief)))
+    return (
+      <StatusMark mark={said?.mark ?? "half"} {...(said?.tone ? { tone: said.tone } : {})}>
+        {t("No rule holds it back.")} {said && <span className="muted">{said.name}</span>}
+      </StatusMark>
+    );
   if (!first)
     return (
       <StatusMark mark="done" tone="good">
-        {pull.state === "queued" ? t("The merge queue is testing it") : needs_queue ? t("Nothing is missing. It can go into the merge queue") : t("Nothing is missing. It can merge")}
+        {needs_queue ? t("Nothing is missing. It can go into the merge queue") : t("Nothing is missing. It can merge")}
       </StatusMark>
     );
   return (
@@ -93,9 +107,10 @@ export function Party(p: { who: Subject }) {
 
 /** Pull requests in columns that line up: where each is, what it is, and who it is from. */
 export function PullRows(p: { label: string; items: Listed[]; repo?: boolean }) {
+  const briefs = useBriefs(p.items.map((x) => x.pull));
   return (
     <Rows label={p.label} className="pull-rows">
-      {p.items.map(({ pull, repo_name, approvals, changes_requested }) => (
+      {p.items.map(({ pull, repo_name, approvals, changes_requested }, i) => (
         <li className="row" key={pull.id}>
           <span className="mono muted">#{pull.id}</span>
           <span className="pull-title">
@@ -104,6 +119,7 @@ export function PullRows(p: { label: string; items: Listed[]; repo?: boolean }) 
                 {pull.title}
               </span>
             </Link>
+            {briefs[i] && <Shows brief={briefs[i]} />}
             {pull.state === "open" && approvals > 0 && <Tag tone="good">{plural(approvals, { one: "{n} approval", other: "{n} approvals" })}</Tag>}
             {pull.state === "open" && changes_requested && <Tag tone="bad">{t("Changes requested")}</Tag>}
             {pull.auto && !isFinished(pull) && <Tag tone="active">{t("Merges when ready")}</Tag>}

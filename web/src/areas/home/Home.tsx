@@ -7,12 +7,13 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, Day, Keys, Loaded, Notice, Page, Rows, Said, Section, StatusMark, Tag, Time, Who, useCommand, useKind, useMembers, useNames } from "../../ui";
+import { Act, Day, Keys, Loaded, Notice, Page, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, useBrief, useCommand, useKind, useMembers, useNames } from "../../ui";
 import "./home.css";
 
 const headings = () => ({
   people: t("People wait for you"),
   agents: t("Agents wait for you"),
+  look: t("Agents did something worth a look"),
   work: t("Other work waits for this"),
   nobody: t("Yours, and holding nobody up"),
 });
@@ -169,6 +170,17 @@ function Open(p: { about: string; primary?: boolean; label?: string }) {
   );
 }
 
+/** What the evidence of a change comes to, so that whoever reviews it knows how much there is to look at. */
+function Evidence(p: { of: string }) {
+  const [brief] = useBrief([p.of]);
+  if (!brief) return null;
+  return (
+    <p className="home-evidence">
+      <Shows brief={brief} />
+    </p>
+  );
+}
+
 /** What needs someone, with all it takes to settle it. */
 function NeedOpen(p: { need: Need }) {
   const { need } = p;
@@ -199,6 +211,14 @@ function NeedOpen(p: { need: Need }) {
         {need.title ?? id}
       </h2>
       <p>{fromServer(need.what)}</p>
+      {need.part_of && need.part_of.length > 0 && (
+        <p className="home-of">
+          {need.part_of.map((s) => (
+            <Reference key={s} subject={s} plain />
+          ))}
+        </p>
+      )}
+      {review && <Evidence of={need.about} />}
       {need.said && (
         <blockquote className="home-said">
           <Said text={need.said} />
@@ -235,6 +255,7 @@ type Group = { held: Held; needs: Need[] };
 function useGroups(needs: Need[]): Group[] {
   const members = useMembers();
   const held = (n: Need): Held => {
+    if (n.kind === "look") return "look";
     if (n.holds_up.some((m) => members.get(m)?.kind !== "agent")) return "people";
     if (n.holds_up.length) return "agents";
     return n.work > 0 ? "work" : "nobody";
@@ -306,6 +327,7 @@ function Agent(p: { now: AgentNow }) {
                 </StatusMark>
               )
             }
+            more={(w.waits_for ?? []).map((m) => <Who key={m} id={m} />)}
           />
         ))}
       </Rows>

@@ -22,6 +22,7 @@ macro_rules! operation {
     };
 }
 
+pub mod brief;
 pub mod change;
 pub mod claims;
 pub mod critical;
@@ -47,6 +48,7 @@ use kernel::Registry;
 pub fn register(r: Registry) -> Registry {
     let r = r
         .query::<page::Show>()
+        .query::<brief::InShort>()
         .command::<page::PickCode>()
         .command::<claims::Add>()
         .command::<claims::Edit>()

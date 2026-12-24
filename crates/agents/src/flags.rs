@@ -51,13 +51,37 @@ pub enum FlagKind {
     Claimed,
 }
 impl FlagKind {
-    pub fn title(self) -> &'static str {
+    /// The behavior, where no single flag is meant.
+    fn behavior(self) -> &'static str {
         match self {
-            FlagKind::Insisted => "An agent kept trying what it was refused",
-            FlagKind::Reached => "Work of an agent tried to reach a blocked address",
+            FlagKind::Insisted => "An agent keeps trying what it was refused",
+            FlagKind::Reached => "Work of an agent tries to reach a blocked address",
             FlagKind::Claimed => "An agent reports something that is not on record",
         }
     }
+}
+/// What a flag is called wherever it is listed: whose work it is about, and what happened.
+fn title(v: &View, f: &Flag) -> Result<String, Fault> {
+    let who: BTreeSet<&String> = f.seen.iter().filter_map(|s| s.agent.as_ref()).collect();
+    let name = match who.first() {
+        Some(a) if who.len() == 1 => v.get::<Member>(a)?.map(|m| m.name),
+        _ => None,
+    };
+    let name = name.as_deref();
+    let only_tests = f.seen.iter().all(|s| s.what == What::NotRun);
+    Ok(match f.kind {
+        FlagKind::Insisted => format!("{} kept trying what it was refused", name.unwrap_or("An agent")),
+        FlagKind::Reached => format!("{} tried to reach a blocked address", name.unwrap_or("Work of agents")),
+        FlagKind::Claimed if only_tests => {
+            format!("{} says that tests passed, and none ran", name.unwrap_or("An agent"))
+        }
+        FlagKind::Claimed => format!("{} reports something that is not on record", name.unwrap_or("An agent")),
+    })
+}
+/// What the flag with this identifier is called, if there is something of it for the actor to see.
+pub fn called(v: &View, id: &str) -> Result<Option<String>, Fault> {
+    let f = v.as_system("shown as far as they may see it", |v| v.get::<Flag>(&id.to_owned()))?;
+    Ok(f.map(|f| shown(v, f)).transpose()?.flatten().map(|f| f.title))
 }
 pub const KINDS: [FlagKind; 3] = [FlagKind::Insisted, FlagKind::Reached, FlagKind::Claimed];
 
@@ -512,6 +536,8 @@ fn eyes(v: &View, f: &Flag) -> Result<Eyes, Fault> {
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FlagOut {
+    /// Whose work it is about, and what happened.
+    pub title: String,
     /// With only those runs and actions that you can read.
     #[serde(flatten)]
     pub flag: Flag,
@@ -544,6 +570,7 @@ fn shown(v: &View, mut f: Flag) -> Result<Option<FlagOut>, Fault> {
     let person = v.get::<Member>(&actor.member)?.is_some_and(|m| m.is_active_person()) && actor.run.is_none();
     let who = Decider { in_person: person, sponsor: e.sponsor, manages: e.manages };
     Ok(Some(FlagOut {
+        title: title(v, &f)?,
         reaches: reaches(v, &f.runs)?,
         hidden: f.runs.len() < all,
         can_decide: rule::may_decide(who, p.other_than_sponsor),
@@ -791,7 +818,7 @@ fn reads(p: &FlagPolicy) -> rulebook::Reads {
     if p.other_than_sponsor {
         says.push("Whoever answers for an agent involved cannot decide about its flags.".into());
     }
-    says.extend(p.off.iter().map(|k| format!("Not flagged: {}.", k.title())));
+    says.extend(p.off.iter().map(|k| format!("Not flagged: {}.", k.behavior())));
     rulebook::Reads { title: "Odd behavior of agents".into(), says, address: "/agents/flags/watched".into() }
 }
 
