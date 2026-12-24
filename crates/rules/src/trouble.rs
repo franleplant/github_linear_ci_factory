@@ -37,4 +37,13 @@ mod proofs {
         let turns: usize = kani::any();
         assert_eq!(back_and_forth(turns), turns >= 3);
     }
+
+    /// FAC-37. All counts: a rule that nobody follows is no trouble, nor is one that a single other agent
+    /// holds to. More of them never make it less.
+    #[kani::proof]
+    fn a_rule_is_followed_only_if_others_hold_back() {
+        let others: usize = kani::any();
+        assert_eq!(is_obeyed(others), others >= 2);
+        assert!(!is_obeyed(others) || is_obeyed(others.saturating_add(1)));
+    }
 }

@@ -129,7 +129,7 @@ limits = "The answers are written beforehand, so this shows the way of the work 
 
 [[claim]]
 supports = ["QUAL-15"]
-claim = "A day of work by 308 agents and six people, with five kinds of trouble planted in it, runs from morning to evening as a test. Plumbline points out four of them by itself: an agent that says its tests passed and never ran any, a rule that an agent made up and others hold back for, two agents that undo each other, and a skipped test. It points out nothing wrongly. The fifth, work that nobody asked for and that merged quickly, is published as not flagged."
+claim = "A day of work by 308 agents and six people, with five kinds of trouble planted in it, runs from morning to evening as a test. Plumbline points out all of them by itself: an agent that says its tests passed and never ran any, a rule that an agent made up and others hold back for, two agents that undo each other, a skipped test, and work that nobody asked for and that merged quickly. It points out nothing wrongly."
 level = "tested"
 covers = "code"
 file = "web/e2e/day/day.spec.ts"

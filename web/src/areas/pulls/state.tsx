@@ -132,7 +132,7 @@ export function PullRows(p: { label: string; items: Listed[]; repo?: boolean }) 
             {briefs[i] && <Shows brief={briefs[i]} />}
             {pull.state === "open" && approvals > 0 && <Tag tone="good">{plural(approvals, { one: "{n} approval", other: "{n} approvals" })}</Tag>}
             {pull.state === "open" && changes_requested && <Tag tone="bad">{t("Changes requested")}</Tag>}
-            {!isFinished(pull) && <WishMark subject={`pull:${pull.id}`} />}
+            {pull.state !== "closed" && <WishMark subject={`pull:${pull.id}`} />}
             {pull.auto && !isFinished(pull) && <Tag tone="active">{t("Merges when ready")}</Tag>}
           </span>
           <span className="pull-repo mono muted">{p.repo !== false && <bdi>{repo_name}</bdi>}</span>

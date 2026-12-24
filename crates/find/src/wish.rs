@@ -75,10 +75,12 @@ pub struct Link {
     pub heard: Option<u64>,
     /// For work that is not done: when it began.
     pub began: Option<u64>,
+    /// It is done and in use, and no person has looked at it.
+    pub unseen: bool,
     /// It may have been started because something ended.
     pub reacts: bool,
 }
-/// Work of an agent that is not done.
+/// Work of an agent that is not done, or that was put to use lately without a person.
 #[derive(Clone, Debug)]
 pub struct Open {
     pub about: String,
@@ -178,7 +180,7 @@ pub struct Wish {
     pub accountable_now: Option<Subject>,
     /// The tickets and goals that it is for, the nearest first, as far as you can read them.
     pub serves: Vec<Served>,
-    /// Why someone should look at it, if it is not done yet.
+    /// Why someone should look at it, if it is not done yet or merged without a person.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trouble: Option<Trouble>,
     /// What ended or changed.
@@ -352,9 +354,9 @@ pub fn of(v: &View, about: &str) -> Result<Option<Wish>, Fault> {
                 (trouble, because) = (Some(found), Some(name.clone()));
             }
         }
-        if way.end == End::Agent && !walk.cut {
-            (trouble, because) = (Some(Trouble::Unasked), None);
-        }
+    }
+    if (itself.began.is_some() || itself.unseen) && way.end == End::Agent && !walk.cut {
+        (trouble, because) = (Some(Trouble::Unasked), None);
     }
     let serves =
         serves.into_iter().map(|(about, l)| Served { about, title: l.title, over: l.over.is_some() }).collect();
@@ -382,7 +384,7 @@ pub struct AstrayIn {
     #[serde(default)]
     pub mine: bool,
 }
-/// Open work of an agent that someone should look at.
+/// Work of an agent that someone should look at.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "WishAstray")]
 pub struct Astray {
@@ -392,13 +394,16 @@ pub struct Astray {
     /// The agent, or whoever answers for the workflow.
     pub by: String,
     pub trouble: Trouble,
-    /// In one sentence, why.
+    /// Why, in a sentence or two.
     pub what: String,
     /// What ended or changed, such as `ticket:k3f9`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub because: Option<String>,
     /// When the work began, in milliseconds since 1970.
     pub since: u64,
+    /// It is not open any more: it merged, and no person has looked at it.
+    #[serde(default)]
+    pub merged: bool,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "WishAstrayOut")]
@@ -408,7 +413,7 @@ pub struct AstrayOut {
     /// How many more there are.
     pub more: usize,
 }
-operation!(FindAstray: AstrayIn => AstrayOut, "wish.astray", "Work without a wish", "Open work of agents that nobody asked for, or whose ticket or goal was closed or changed since it began, so that you can stop it, redirect it, or say that you want it.");
+operation!(FindAstray: AstrayIn => AstrayOut, "wish.astray", "Work without a wish", "Work of agents that nobody asked for, or whose ticket or goal was closed or changed since it began, so that you can stop it, redirect it, or say that you want it. It lists what is open, and what nobody asked for and merged within the last week without a person.");
 impl Query for FindAstray {
     fn run(v: &View, i: AstrayIn) -> Result<AstrayOut, Fault> {
         let me = v.actor().member.clone();
@@ -424,12 +429,15 @@ fn teams(v: &View, me: &str) -> Result<Vec<String>, Fault> {
 /// The same for other areas, all of it.
 pub fn astray(v: &View, of_whom: Option<Whose>) -> Result<Vec<Astray>, Fault> {
     let mut all = Vec::new();
+    let link = v.service::<Wishes>()?.link;
     // What something else came of, such as a ticket with a pull request.
     let mut led = BTreeSet::new();
     for o in (v.service::<Wishes>()?.open)(v, of_whom)? {
         let Some(w) = of(v, &o.about)? else { continue };
         let (Some(trouble), Some(last)) = (w.trouble, w.steps.last()) else { continue };
+        let merged = trouble == Trouble::Unasked && link(v, &o.about)?.is_some_and(|l| l.unseen);
         let what = match (trouble, w.because.as_deref().and_then(|b| b.split(':').next())) {
+            (Trouble::Unasked, _) if merged => "Nobody asked for this work, and it merged without a person.",
             (Trouble::Unasked, _) => "Nobody asked for this work.",
             (Trouble::Changed, Some("project")) => {
                 "The goal changed after this work began, and nothing shows yet that it has caught up."
@@ -448,6 +456,7 @@ pub fn astray(v: &View, of_whom: Option<Whose>) -> Result<Vec<Astray>, Fault> {
             what: what.into(),
             because: w.because,
             since: last.at.unwrap_or_default(),
+            merged,
         });
     }
     // The same work is listed once, with the latest that came of it.

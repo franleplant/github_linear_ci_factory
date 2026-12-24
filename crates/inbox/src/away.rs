@@ -167,7 +167,11 @@ impl Query for Since {
         let teams = home::teams(v, &me)?;
         let agents = home::theirs(v, &me, &teams)?.into_iter().collect();
         let reader = Reader { me: &me, teams: &teams, agents: &agents };
-        let waits = home::in_order(v, &me, &teams)?.into_iter().map(|n| AwayLine {
+        let alone = (away.alone)(v, &reader, since)?.part(most(AwayWhole::Alone));
+        // What merged with no person involved can also wait for a word from them. It is there once.
+        let shown = |about: &str| alone.lines.iter().any(|l| l.about == about);
+        let needs = home::in_order(v, &me, &teams)?.into_iter().filter(|n| !shown(&n.about));
+        let waits = needs.map(|n| AwayLine {
             title: n.title.unwrap_or_else(|| n.about.clone()),
             about: n.about,
             what: n.what,
@@ -186,7 +190,7 @@ impl Query for Since {
             decided: (away.decided)(v, &reader, since)?.part(most(AwayWhole::Decided)),
             goals,
             more_goals,
-            alone: (away.alone)(v, &reader, since)?.part(most(AwayWhole::Alone)),
+            alone,
             flags: (away.flags)(v, &reader, since)?.part(most(AwayWhole::Flags)),
             spent: (away.spent)(v, since)?,
         })

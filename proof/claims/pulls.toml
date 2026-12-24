@@ -72,6 +72,15 @@ check = "a_ticket_follows_its_pull_request_and_a_pull_request_waits_for_its_tick
 limits = "One chosen story. The rule about circles is proved separately."
 
 [[claim]]
+supports = ["PR-2"]
+claim = "A description that says it closes a ticket links that ticket, as people are used to from elsewhere. A link that was taken away stays away, a ticket that is not there is only text, and what an outsider writes moves nothing."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_description_that_says_which_ticket_it_closes_links_it"
+limits = "English words only: close, fix and resolve, and their forms. Commit messages are not read."
+
+[[claim]]
 supports = ["G8", "PR-2"]
 claim = "A pull request linked to a ticket that the reader cannot see says only that there is one, and nobody can link what they cannot see."
 level = "tested"
