@@ -43,6 +43,7 @@ pub fn links() -> Links {
         resolve,
         change,
         open,
+        merged,
         behind,
         since,
         addressing: |v, ticket| {
@@ -248,6 +249,12 @@ fn behind(v: &View, of: &str) -> Result<Option<Behind>, Fault> {
 fn open(v: &View, repo: &str) -> Result<Vec<String>, Fault> {
     let all = v.by::<Pull>("repo", &(repo, false), None, usize::MAX)?.items;
     Ok(all.iter().map(Pull::subject).collect())
+}
+fn merged(v: &View, repo: &str, most: usize) -> Result<Vec<String>, Fault> {
+    const WEEK: u64 = 7 * 24 * 3_600_000;
+    let all = v.by::<Pull>("repo", &(repo, true), None, most)?.items;
+    let lately = |p: &&Pull| p.landed.as_ref().is_some_and(|l| l.at + WEEK > v.now());
+    Ok(all.iter().filter(lately).map(Pull::subject).collect())
 }
 /// What keeps a pull request from merging, as far as evidence goes.
 pub fn lacks(v: &View, p: &Pull, rules: &[Rule], about: About) -> Result<Shown, Fault> {

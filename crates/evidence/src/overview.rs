@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 
 /// How many of the properties and pull requests that need a look are named for each repository.
 const NAMED: usize = 5;
+/// How many changes that merged lately are looked at in each repository.
+const LATELY: usize = 50;
 
 /// How one property stands on the main branch, next to how it stood before.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,6 +135,10 @@ pub struct Overview {
     pub pulls_to_look_at: u32,
     /// The first few of those, worst first.
     pub pulls: Vec<Pull>,
+    /// Changes that merged within the last week, among the newest 50.
+    pub merged: u32,
+    /// Those of them that claim nothing, so that nobody can tell whether they do what they should.
+    pub silent: u32,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "EvidenceOverviewIn")]
@@ -140,7 +146,7 @@ pub struct OverviewIn {
     #[serde(default)]
     pub after: Option<String>,
 }
-operation!(Look: OverviewIn => Page<Overview>, "evidence.overview", "Evidence overview", "For each repository you can read, by name: how many of the things it says always hold are supported, which of them fail, became weaker or are no longer checked, and which open pull requests have failing claims or weaken a check.");
+operation!(Look: OverviewIn => Page<Overview>, "evidence.overview", "Evidence overview", "For each repository you can read, by name: how many of the things it says always hold are supported, which of them fail, became weaker or are no longer checked, which open pull requests have failing claims or weaken a check, and how many changes merged lately without claiming anything.");
 impl Query for Look {
     fn run(v: &View, i: OverviewIn) -> Result<Page<Overview>, Fault> {
         let page = (links(v)?.repositories)(v, i.after)?;
@@ -179,7 +185,14 @@ fn overview(v: &View, repo: String, name: String) -> Result<Overview, Fault> {
             pulls.push(Pull { on, title, position });
         }
     }
+    let merged = (l.merged)(v, &repo, LATELY)?;
+    let mut silent = 0;
+    for on in &merged {
+        silent += u32::from(position::of(v, on)?.is_none_or(|p| p.claims + p.claims_not_shown == 0));
+    }
     Ok(Overview {
+        merged: merged.len() as u32,
+        silent,
         properties: all.len() as u32,
         supported: count(|h| h.standing.supported),
         failing: count(|h| h.standing.failing),

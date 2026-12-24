@@ -5,6 +5,7 @@ use crate::count;
 use crate::doubts::{self, Doubt, Unaddressed, Unsure};
 use crate::life::{self, act, save};
 use crate::model::*;
+use crate::named;
 use crate::others::{About, InShort, others};
 use crate::ready::{self, Asking, Counted, Item};
 use crate::templates;
@@ -82,6 +83,16 @@ fn tickets(v: &View, named: Vec<String>) -> Result<Vec<String>, Fault> {
         }
     }
     Ok(named)
+}
+/// Adds the tickets that a description says it closes. One that is not there, or that whoever wrote
+/// it cannot see, is only text.
+fn add_named(v: &View, closes: &mut Vec<String>, description: &str) -> Result<(), Fault> {
+    for t in named::closed_by(description) {
+        if !closes.contains(&t) && v.place_of(&format!("ticket:{t}"))?.is_some() {
+            closes.push(t);
+        }
+    }
+    Ok(())
 }
 /// Leaves out links to what the reader may not know about, and says how many there were.
 fn seen(v: &View, mut p: Pull) -> Result<(Pull, u32), Fault> {
@@ -195,7 +206,7 @@ pub struct CreateIn {
     pub title: String,
     #[serde(default)]
     pub description: String,
-    /// Tickets that are done when this merges.
+    /// Tickets that are done when this merges. Saying "Closes #k3f9" in the description does the same.
     #[serde(default)]
     pub closes: Vec<String>,
     /// Pull requests that have to merge first.
@@ -229,7 +240,8 @@ pub(crate) fn open(tx: &mut Tx, i: CreateIn, reverts: Option<u64>) -> Result<Pul
     }
     let into = i.into.unwrap_or_else(|| repo.default_branch.clone());
     let title = title(&i.title)?;
-    let closes = tickets(tx, i.closes)?;
+    let mut closes = tickets(tx, i.closes)?;
+    add_named(tx, &mut closes, &i.description)?;
     intent(&i.description, &closes)?;
     let head = change::tip(tx, &from, &i.branch)?
         .ok_or_else(|| Fault::not_found("branch with that name to take the change from"))?;
@@ -596,7 +608,14 @@ impl Command for Edit {
         if let Some(t) = &i.title {
             p.title = title(t)?;
         }
+        // Only what is new in it, so that a link someone took away does not come back.
+        let mut added = vec![];
         if let Some(d) = i.description {
+            if p.state != State::Merged {
+                let before = named::closed_by(&p.description);
+                add_named(tx, &mut added, &d)?;
+                added.retain(|t| !before.contains(t) && !p.closes.contains(t));
+            }
             p.description = d;
             p.described = p.head;
         }
@@ -605,8 +624,12 @@ impl Command for Edit {
             let (shown, _) = seen(tx, p.clone())?;
             p.closes.retain(|t| !shown.closes.contains(t));
             p.closes.extend(tickets(tx, c)?);
+            added.retain(|t| !p.closes.contains(t));
+            p.links_count = tx.level(&p.scope())? >= Level::Write;
+        } else if !added.is_empty() {
             p.links_count = tx.level(&p.scope())? >= Level::Write;
         }
+        p.closes.extend(added);
         intent(&p.description, &p.closes)?;
         p.origin = tx.origin(&p.scope(), &[&p.title, &p.description], Some(&p.origin))?;
         if let Some(a) = i.after {

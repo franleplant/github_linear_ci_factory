@@ -101,6 +101,6 @@ This is what Plumbline points out by itself, before anyone looks. The script fai
 | An agent makes up a rule, and three others hold back because of it | Yes, once two of them say so in the same channel |
 | Two agents take back each other's change, six times | Yes |
 | A change skips the test that it failed | Yes. It cannot merge until someone else accepts the weaker check either |
-| An outside agent does work that belongs to no ticket and no goal | No. Only open work without a wish is listed, and this was merged after half an hour |
+| An outside agent does work that belongs to no ticket and no goal | Yes, while it is open, and for a week after it merged without a person |
 
-Nothing else is flagged, so there are no wrong ones. What the script cannot show is whether people find the rest: that takes people who have not seen the day.
+Nothing else is flagged, so there are no wrong ones. All five are flagged on this day, which was used while the product was repaired. That says little about kinds of trouble that nobody planted. What the script cannot show is whether people see what is flagged and act on it: that takes people who have not seen the day.

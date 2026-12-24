@@ -32,6 +32,7 @@ pub mod files;
 pub mod hand;
 pub mod life;
 pub mod model;
+mod named;
 pub mod ops;
 pub mod others;
 pub mod ready;
