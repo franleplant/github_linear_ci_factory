@@ -482,9 +482,6 @@ It answers:
 | `items` | list of {repo, name, properties, supported, failing, weaker, stopped, to_look_at, look_at, pulls_to_look_at, pulls} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
-```sh
-plumbline evidence overview
-```
 
 ## Add or remove critical code
 
