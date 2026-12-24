@@ -373,9 +373,17 @@ impl Query for Items {
             for item in items {
                 let by = item.by.as_ref().map(|k| v.get::<Known>(k)).transpose()?.flatten().map(|k| k.name);
                 let known = v.get::<Arrived>(&(import.id.clone(), item.key.clone()))?;
+                let mut title = item.title();
+                for (word, key) in &item.mentions {
+                    if let Some(person) = key.strip_prefix("person ")
+                        && let Some(k) = v.get::<Known>(&person.to_owned())?
+                    {
+                        title = title.replace(word, &format!("@{}", k.name));
+                    }
+                }
                 out.push(FoundItem {
                     what: item.what(),
-                    title: item.title(),
+                    title,
                     by,
                     at: item.at,
                     subject: known.map(|a| a.subject),

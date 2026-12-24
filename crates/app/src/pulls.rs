@@ -3,6 +3,7 @@
 //! discussion of the pull request, wherever they were written.
 
 use crate::objects::Product;
+use ::find::think::{For, Ready};
 use ::pulls::doubts::Answer;
 use ::pulls::model::{Review, Verdict};
 use ::pulls::others::{Chat, InShort, Others, Wait};
@@ -155,8 +156,8 @@ pub fn proposed() -> code::ops::repos::Proposed {
 
 /// What the map of a repository says beside its code.
 pub fn around() -> Around {
-    let can_write = |v: &View| (v.service::<::find::think::Ready>()?.0)(v);
-    Around { holds, seen, can_write }
+    let no_model = |v: &View| (v.service::<Ready>()?.0)(v, For::Descriptions);
+    Around { holds, seen, no_model }
 }
 fn holds(v: &View, repo: &Repo) -> Result<Vec<Holds>, Fault> {
     let all = ::evidence::glance::always(v, &repo.id)?.into_iter();

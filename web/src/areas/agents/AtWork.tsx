@@ -1,9 +1,9 @@
 // Who works on what (FAC-21): every agent that does something, whether Plumbline runs it or it works in
-// a program elsewhere, under the goal that its work serves. Whoever cannot go on comes first.
+// a program elsewhere. Whoever cannot go on comes first, then whoever fell silent, then the rest by goal.
 import { useState } from "react";
 import { Link } from "react-router";
 import { useRead } from "../../api/client";
-import type { AgentDoing, AgentNow } from "../../api/ops.gen";
+import type { AgentDoing } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
 import { Loaded, Reference, Rows, Section, StatusMark, Time, Who, useKind } from "../../ui";
 
@@ -12,10 +12,11 @@ type Doing = { agent: string; work: AgentDoing };
 /** How it stands, and whom it waits for. */
 function Standing(p: { work: AgentDoing }) {
   const { work } = p;
+  const halts = work.stuck || work.quiet_since != null;
   return (
     <span className="who-works-standing">
-      <StatusMark mark={work.stuck ? "paused" : "half"} tone={work.stuck ? "wait" : "active"}>
-        {work.asked ? t("Asked a question and waits for the answer") : fromServer(work.what)}
+      <StatusMark mark={work.stuck ? "paused" : halts ? "dashed" : "half"} tone={halts ? "wait" : "active"}>
+        {work.asked ? t("Asked a question and waits for the answer") : work.quiet_since != null ? t("Not heard from since") : fromServer(work.what)}
       </StatusMark>
       {(work.waits_for ?? []).map((m) => (
         <Who key={m} id={m} />
@@ -29,7 +30,8 @@ function Standing(p: { work: AgentDoing }) {
   );
 }
 
-function Line(p: { doing: Doing; named: boolean }) {
+/** One piece of work. Outside the list of its goal, `goal` says what that is. */
+function Line(p: { doing: Doing; named?: boolean; goal?: boolean; noted?: boolean }) {
   const { agent, work } = p.doing;
   // What was asked is where someone can do something about it.
   const { kind, id } = useKind(work.asked ?? work.about);
@@ -39,29 +41,41 @@ function Line(p: { doing: Doing; named: boolean }) {
     </span>
   );
   return (
-    <li className="row who-works-row" data-named={p.named}>
+    <li className="row who-works-row" data-named={p.named ?? false}>
       {p.named && (
         <span className="who-works-who">
           <Who id={agent} />
         </span>
       )}
-      {kind ? (
-        <Link className="row-main" to={kind.to(id)}>
-          {title}
-        </Link>
-      ) : (
-        <span className="row-main">{title}</span>
-      )}
+      <span className="who-works-what">
+        {kind ? (
+          <Link className="row-main" to={kind.to(id)}>
+            {title}
+          </Link>
+        ) : (
+          <span className="row-main">{title}</span>
+        )}
+        {p.goal && work.goal && (
+          <span className="small muted">
+            <Reference subject={work.goal} plain />
+          </span>
+        )}
+        {p.noted && work.noted && (
+          <span className="small muted" dir="auto">
+            {work.noted}
+          </span>
+        )}
+      </span>
       <Standing work={work} />
       <span className="who-works-age muted">
-        <Time at={work.since} style="age" />
+        <Time at={work.quiet_since ?? work.since} style="age" />
       </span>
     </li>
   );
 }
 
-/** The first of them, and the others once someone asks. Those that are stuck are the first. */
-function Some(p: { label: string; items: Doing[] }) {
+/** The first of them, and the others once someone asks. */
+function Some(p: { label: string; items: Doing[]; goal?: boolean; noted?: boolean }) {
   const [all, setAll] = useState(false);
   const FIRST = 8;
   const shown = all ? p.items : p.items.slice(0, FIRST);
@@ -69,7 +83,7 @@ function Some(p: { label: string; items: Doing[] }) {
     <>
       <Rows label={p.label}>
         {shown.map((d) => (
-          <Line key={`${d.agent} ${d.work.about}`} doing={d} named />
+          <Line key={`${d.agent} ${d.work.about}`} doing={d} named goal={p.goal ?? false} noted={p.noted ?? false} />
         ))}
       </Rows>
       {shown.length < p.items.length && (
@@ -81,34 +95,91 @@ function Some(p: { label: string; items: Doing[] }) {
   );
 }
 
-function byGoal(agents: AgentNow[]): [string, Doing[]][] {
-  const goals = new Map<string, Doing[]>();
-  for (const { agent, work } of agents) for (const w of work) goals.set(w.goal ?? "", [...(goals.get(w.goal ?? "") ?? []), { agent, work: w }]);
-  const stuck = (d: Doing) => (d.work.stuck ? 0 : 1);
-  for (const all of goals.values()) all.sort((a, b) => stuck(a) - stuck(b) || a.work.since - b.work.since);
-  const waiting = (all: Doing[]) => all.filter((d) => d.work.stuck).length;
-  // Where most is stuck first, and what serves no goal last.
-  return [...goals].sort(([a, x], [b, y]) => Number(a === "") - Number(b === "") || waiting(y) - waiting(x) || y.length - x.length || a.localeCompare(b));
+const longest = (a: Doing, b: Doing) => (a.work.quiet_since ?? a.work.since) - (b.work.quiet_since ?? b.work.since);
+const agentsIn = (items: Doing[]) => new Set(items.map((d) => d.agent)).size;
+
+/** What several of them wrote in the same words is one trouble, which one person may be able to end. */
+function bySaying(items: Doing[]): { same: [string, Doing[]][]; rest: Doing[] } {
+  const said = new Map<string, Doing[]>();
+  for (const d of items) if (d.work.noted) said.set(d.work.noted, [...(said.get(d.work.noted) ?? []), d]);
+  const same = [...said].filter(([, all]) => agentsIn(all) > 1).sort(([, a], [, b]) => b.length - a.length);
+  const taken = new Set(same.flatMap(([, all]) => all));
+  return { same, rest: items.filter((d) => !taken.has(d)) };
 }
 
-/** On the first page of the area. */
+function byGoal(all: Doing[]): [string, Doing[]][] {
+  const goals = new Map<string, Doing[]>();
+  for (const d of all) goals.set(d.work.goal ?? "", [...(goals.get(d.work.goal ?? "") ?? []), d]);
+  // Where most is going on first, and what serves no goal last.
+  return [...goals].sort(([a, x], [b, y]) => Number(a === "") - Number(b === "") || y.length - x.length || a.localeCompare(b));
+}
+
+/** A goal on one line, with who works for it one press away. */
+function Goal(p: { goal: string; items: Doing[]; open: boolean }) {
+  return (
+    <details className="who-works-goal" open={p.open}>
+      <summary>
+        <strong>{p.goal ? <Reference subject={p.goal} plain /> : t("For no goal")}</strong>
+        <span className="muted small">{plural(agentsIn(p.items), { one: "{n} agent", other: "{n} agents" })}</span>
+      </summary>
+      <Some label={p.goal ? t("Work for a goal") : t("For no goal")} items={p.items} />
+    </details>
+  );
+}
+
+/** Work that does not go on, with what several of them say alike first. */
+function Halted(p: { title: string; about?: string; items: Doing[]; said: (agents: number) => string }) {
+  const { same, rest } = bySaying(p.items);
+  return (
+    <section>
+      <h3>
+        {p.title} <span className="muted tabular">{agentsIn(p.items)}</span>
+      </h3>
+      {p.about && <p className="small muted">{p.about}</p>}
+      {same.map(([words, items]) => (
+        <details key={words} className="who-works-goal">
+          <summary>
+            <q dir="auto">{words}</q>
+            <span className="muted small">{p.said(agentsIn(items))}</span>
+          </summary>
+          <Some label={t("Agents that say the same")} items={items} goal />
+        </details>
+      ))}
+      {rest.length > 0 && <Some label={p.title} items={rest} goal noted />}
+    </section>
+  );
+}
+
+/** On the first page of the area. What does not go on comes first, whichever goal it is for. */
 export function WhoDoesWhat() {
   const read = useRead("home.agents", {});
   return (
     <Loaded read={read}>
       {({ agents, others }) => {
-        const stuck = agents.filter((a) => a.work.some((w) => w.stuck)).length;
-        const facts = [plural(agents.length, { one: "{n} agent at work", other: "{n} agents at work" }), stuck > 0 && plural(stuck, { one: "{n} cannot go on", other: "{n} cannot go on" })].filter(Boolean).join(" · ");
+        const all = agents.flatMap(({ agent, work }) => work.map((w) => ({ agent, work: w }))).sort(longest);
+        const stuck = all.filter((d) => d.work.stuck);
+        const quiet = all.filter((d) => !d.work.stuck && d.work.quiet_since != null);
+        const going = all.filter((d) => !d.work.stuck && d.work.quiet_since == null);
+        // So few that nobody has to choose what to look at.
+        const FEW = 12;
         return (
           <Section title={t("Who works on what")} actions={others > 0 && <Link to="/agents/all">{plural(others, { one: "{n} more agent with nothing on record", other: "{n} more agents with nothing on record" })}</Link>}>
-            {agents.length === 0 ? <p className="muted">{t("No work of an agent that you can see is on record. Give one a ticket, or let a workflow start one.")}</p> : <p className="muted">{facts}</p>}
+            {all.length === 0 && <p className="muted">{t("No work of an agent that you can see is on record. Give one a ticket, or let a workflow start one.")}</p>}
             <div className="who-works">
-              {byGoal(agents).map(([goal, items]) => (
-                <section key={goal}>
-                  <h3>{goal ? <Reference subject={goal} plain /> : t("For no goal")}</h3>
-                  <Some label={goal ? t("Work for a goal") : t("For no goal")} items={items} />
+              {stuck.length > 0 && <Halted title={t("Cannot go on")} items={stuck} said={(n) => plural(n, { one: "{n} agent asks this", other: "{n} agents ask this" })} />}
+              {quiet.length > 0 && (
+                <Halted title={t("Not heard from for hours")} about={t("They hold a ticket, and nothing they did for it is on record since.")} items={quiet} said={(n) => plural(n, { one: "{n} agent wrote this", other: "{n} agents wrote this" })} />
+              )}
+              {going.length > 0 && (
+                <section>
+                  <h3>
+                    {t("At work")} <span className="muted tabular">{agentsIn(going)}</span>
+                  </h3>
+                  {byGoal(going).map(([goal, items]) => (
+                    <Goal key={goal} goal={goal} items={items} open={going.length <= FEW} />
+                  ))}
                 </section>
-              ))}
+              )}
             </div>
           </Section>
         );
@@ -122,8 +193,8 @@ export function DoingNow(p: { work: AgentDoing[] | undefined; outside: boolean }
   const first = p.work?.[0];
   if (!first) return <span className="muted small">{p.outside ? t("Nothing on record") : t("Nothing now")}</span>;
   return (
-    <StatusMark mark={first.stuck ? "paused" : "half"} tone={first.stuck ? "wait" : "active"}>
-      {first.stuck ? t("Cannot go on") : t("At work")}
+    <StatusMark mark={first.stuck ? "paused" : first.quiet_since != null ? "dashed" : "half"} tone={first.stuck || first.quiet_since != null ? "wait" : "active"}>
+      {first.stuck ? t("Cannot go on") : first.quiet_since != null ? t("Not heard from for hours") : t("At work")}
     </StatusMark>
   );
 }
@@ -136,7 +207,7 @@ export function WorkOf(p: { agent: string }) {
       <Loaded read={read} empty={(x) => x.agents.length === 0 && <p className="muted">{t("Nothing that you can see is on record.")}</p>}>
         {(x) => (
           <Rows label={t("What it is doing now")}>
-            {x.agents.flatMap(({ agent, work }) => work.map((w) => <Line key={w.about} doing={{ agent, work: w }} named={false} />))}
+            {x.agents.flatMap(({ agent, work }) => work.map((w) => <Line key={w.about} doing={{ agent, work: w }} noted />))}
           </Rows>
         )}
       </Loaded>

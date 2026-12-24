@@ -68,11 +68,17 @@ export function TextField(
 export type Option = { value: string; name: string; note?: string };
 
 /** One of a few. For many, or ones that need finding, use `Picker`. */
-export function SelectField(p: FieldProps & { options: Option[]; defaultValue?: string; onChange?: (value: string) => void }) {
+/** With `choose`, nothing is chosen at first, for what nobody should decide by leaving it as it is. */
+export function SelectField(p: FieldProps & { options: Option[]; defaultValue?: string; choose?: boolean; onChange?: (value: string) => void }) {
   const id = useId();
   return (
     <Labelled label={p.label} hint={p.hint} id={id} required>
-      <select id={id} name={p.name} onChange={(e) => p.onChange?.(e.target.value)} defaultValue={p.defaultValue} data-now={p.defaultValue ?? p.options[0]?.value} aria-describedby={p.hint ? `${id}-hint` : undefined}>
+      <select id={id} name={p.name} onChange={(e) => p.onChange?.(e.target.value)} defaultValue={p.choose ? "" : p.defaultValue} data-now={p.choose ? "" : (p.defaultValue ?? p.options[0]?.value)} required={p.choose} aria-describedby={p.hint ? `${id}-hint` : undefined}>
+        {p.choose && (
+          <option value="" disabled>
+            {t("Choose")}
+          </option>
+        )}
         {p.options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.name}

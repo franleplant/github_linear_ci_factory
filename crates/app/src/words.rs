@@ -1,7 +1,7 @@
 //! What a model says about the parts of a repository, for its map (CODE-19). Someone asks for it,
 //! and the organization pays, as for an answer.
 
-use ::find::think::{Held, Prompt, Thinker, Tool};
+use ::find::think::{For, Held, Prompt, Thinker, Tool};
 use code::map::{self, Asking, Part};
 use kernel::*;
 use objects::Oid;
@@ -102,7 +102,7 @@ fn write(e: &Engine, realm: &str, a: &Asking, p: &Prompt, now: u64) -> Result<Re
     let (reserve, think) = e.look(realm, Actor::nobody("system"), now, thinker)?.0;
     let (id, letters) = (a.clone(), p.system.len() + p.text.len());
     let kept = e.system(realm, "code.reserve_words", now, move |tx| {
-        Ok(match reserve(tx, letters)? {
+        Ok(match reserve(tx, For::Descriptions, letters)? {
             Ok(h) => {
                 map::hold(tx, &id, serde_json::to_value(&h)?)?;
                 json!({ "held": h })
