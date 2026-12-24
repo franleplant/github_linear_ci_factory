@@ -207,6 +207,10 @@ export type AgentDoing = {
   asked?: string | null;
   /** The step of its plan it is at, in its own words. */
   at?: string | null;
+  /** The question it asked, or else what it found, as its last note on the ticket says. These are its own words. */
+  noted?: string | null;
+  /** When it last did something for this, in milliseconds since 1970. Only there if that is hours ago, so it may have stopped although it holds the ticket. */
+  quiet_since?: number | null;
   /** The goal it serves, such as `project:x7k2`. */
   goal?: string | null;
   /** Milliseconds since 1970. */
