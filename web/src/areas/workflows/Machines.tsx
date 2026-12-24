@@ -3,7 +3,7 @@ import { Server } from "lucide-react";
 import { useEffect, useState } from "react";
 import { org, useAll } from "../../api/client";
 import { number, plural, t } from "../../text";
-import { Act, Dialog, FormButton, Loaded, Notice, Reference, Row, Rows, StatusMark, Tag, TextField, Time } from "../../ui";
+import { Act, Dialog, FormButton, Loaded, Notice, Reference, Row, Rows, SelectField, StatusMark, Tag, TextField, Time } from "../../ui";
 import { PlaceField, PlaceName, useWhere } from "./common";
 
 const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -19,7 +19,9 @@ function AddMachine() {
     const key = newKey();
     void hashOf(key).then((hash) => setMade({ key, hash }));
   }, [made]);
-  const command = added && `RUNNER_KEY=${added.key} runner start --server ${location.origin} --org ${org()} --machine ${added.id}`;
+  const [system, setSystem] = useState("linux");
+  const start = added && `runner start --server ${location.origin} --org ${org()} --machine ${added.id}`;
+  const command = added && (system === "windows" ? `$env:RUNNER_KEY="${added.key}"; ${start}` : `RUNNER_KEY=${added.key} ${start}`);
   return (
     <>
       <FormButton
@@ -36,7 +38,23 @@ function AddMachine() {
       </FormButton>
       <Dialog open={Boolean(added)} label={t("Start the runner on it")} onClose={() => setAdded(undefined)} alert wide>
         <div className="dialog-body">
-          <p>{t("Run this on the machine. It needs Linux, and only makes connections outward. The key is shown once, and cannot be read again.")}</p>
+          <p>{t("Run this on the machine. It only makes connections outward. The key is shown once, and cannot be read again.")}</p>
+          <SelectField
+            name="system"
+            label={t("Its system")}
+            options={[
+              { value: "linux", name: "Linux" },
+              { value: "macos", name: "macOS" },
+              { value: "windows", name: "Windows" },
+            ]}
+            defaultValue={system}
+            onChange={setSystem}
+          />
+          {system === "linux" ? (
+            <p>{t("Every step gets a container of its own there.")}</p>
+          ) : (
+            <p>{t("There are no containers there. Steps run directly, can do what the user who starts this can, and can read the machine's key. Give it a user of its own, on a machine that has nothing else. Only workflows get there that name it in may.directly.")}</p>
+          )}
           <pre className="output command">{command}</pre>
           <div className="end">
             <button type="button" className="button" onClick={() => command && void navigator.clipboard.writeText(command)}>
@@ -97,6 +115,7 @@ export function Machines() {
                       <bdi>{`${m.is.system}-${m.is.processor}`}</bdi>
                     </Tag>
                   )}
+                  {m.is?.bare && <Tag tone="wait">{t("No containers")}</Tag>}
                   {m.is && <span>{t("{processors}, {memory} GB", { processors: plural(m.is.processors, { one: "{n} processor", other: "{n} processors" }), memory: number(Math.ceil(m.is.memory / 1024)) })}</span>}
                   {!place && <PlaceName scope={m.place} />}
                   {m.seen_at > 0 && !answering && <Time at={m.seen_at} />}

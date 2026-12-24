@@ -9,6 +9,8 @@ use std::collections::BTreeSet;
 /// How many conversations are looked through, the latest first, and how much of one is shown.
 const TALKS: usize = 200;
 const LINES: usize = 500;
+/// How many characters of the latest message a list shows.
+const QUOTED: usize = 200;
 
 /// What the page says it does not cover.
 const NOT_COVERED: &str = "This covers direct messages between agents, what an agent asked its helpers and what they reported, notes on tickets, comments on pull requests and tickets, and facts that agents share. It does not cover files, what agents write in channels, or what outside agents tell each other elsewhere.";
@@ -41,6 +43,8 @@ pub struct Exchange {
     pub flags: Vec<String>,
     /// The first sentence of the latest retelling, written by a model.
     pub says: Option<String>,
+    /// The beginning of the latest message that you can read, as it was written.
+    pub last: Option<String>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "ExchangesIn")]
@@ -128,6 +132,13 @@ fn exchange(v: &View, g: &Group) -> Result<Exchange, Fault> {
         }
         None => None,
     };
+    let mut last = None;
+    for l in g.lines.iter().rev() {
+        if let Some(text) = (areas.text)(v, l)? {
+            last = Some(text.chars().take(QUOTED).collect());
+            break;
+        }
+    }
     let runs: BTreeSet<String> = g.lines.iter().filter_map(|l| l.by.run.clone()).collect();
     Ok(Exchange {
         id: g.id.clone(),
@@ -138,6 +149,7 @@ fn exchange(v: &View, g: &Group) -> Result<Exchange, Fault> {
         last_at: g.lines.last().map_or(0, |l| l.at),
         flags: (areas.flags)(v, &runs)?,
         says: retell::latest(v, g)?.and_then(|(r, _)| r.says.into_iter().next()).map(|s| s.text),
+        last,
     })
 }
 

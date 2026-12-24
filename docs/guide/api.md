@@ -14,6 +14,8 @@ Content-Type: application/json
 {"team": "core", "title": "Update the logo"}
 ```
 
+A field that the operation does not take is refused by name, and nothing is done. So a misspelled one is never lost in silence.
+
 The answer has the `output`, the `events` the request caused, and `seq`, the position in the organization's history that it is about.
 
 ## Say how

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlowDay, FlowItem, FlowLane, FlowStage, Ops } from "../../api/ops.gen";
-import { About, Act, By, Dialog, FormButton, Loaded, Menu, Notice, RunMark, SelectField, Time, Who, usePlaces, useRunFlags } from "../../ui";
+import { About, Act, By, Dialog, FormButton, Loaded, Menu, Notice, RunMark, SelectField, Time, Who, useMembers, usePlaces, useRunFlags } from "../../ui";
 import { duration, fromServer, fullTime, number, plural, shortDate, t } from "../../text";
 import { AreaPage } from "./Agents";
 import { WhoDoesWhat } from "./AtWork";
@@ -165,9 +165,11 @@ function Stopped(p: { flow: FlowOut }) {
 
 /** Stops them everywhere, or in one team or repository (FAC-17). */
 function StopAgents(p: { everywhere: boolean; stops: FlowOut["stops"] }) {
-  const all = [...(p.everywhere ? [{ value: "org", name: t("Everywhere") }] : []), ...usePlaces()];
+  const some = [...useMembers().values()].some((m) => m.kind === "agent");
+  const all = [...(p.everywhere ? [{ value: "org", name: t("Everywhere") }] : []), ...usePlaces(true)];
   const places = all.filter((x) => !p.stops.some((s) => s.place === x.value || s.place === "org"));
-  if (places.length === 0) return null;
+  // Nobody is offered what would be refused, or what stops nobody.
+  if (places.length === 0 || !some) return null;
   return (
     <FormButton op="agents.stop_all" icon={<OctagonX aria-hidden="true" />} submit={t("Stop them now")} input={(form) => ({ place: String(form.get("place")) })}>
       <p className="muted">{t("Every agent run there pauses at once, and no new one starts until this is lifted. Nothing is cleaned up.")}</p>

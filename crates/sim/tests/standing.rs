@@ -186,7 +186,7 @@ fn a_standing_answer_settles_what_it_covers_and_nothing_else() {
     let does = json!({ "ticket": core[0], "reason": "Twice." });
     o.ok(&bot, "tickets.cancel", does);
     assert!(closed().is_u64());
-    o.ok(&ada, "tickets.reopen", json!({ "ticket": core[0], "reason": "It was needed." }));
+    o.ok(&ada, "tickets.reopen", json!({ "ticket": core[0] }));
 
     let s = o.set(&ada, json!({})).unwrap();
     let n = |run: &str| o.in_run(run);
