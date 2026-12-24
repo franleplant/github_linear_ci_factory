@@ -19,9 +19,10 @@ export function pieces(line: string): Piece[] {
     const look = [color, bold && "bold", faint && "muted"].filter(Boolean).join(" ");
     if (clean) out.push({ text: clean, look });
   };
-  // Commands to a terminal: ones that end in a letter, and titles and links that end with a bell or with
-  // escape and backslash, as some programs do.
-  for (const m of last.matchAll(/\u001b(?:\[([0-9;?]*)([@-~])?|\][^\u0007]*?(?:\u0007|\u001b\\|$)|.)/g)) {
+  // Commands to a terminal: ones that end in a letter, character-set designations (escape, one of ( ) * +,
+  // and a letter or digit), and titles and links that end with a bell or with escape and backslash, as some
+  // programs do.
+  for (const m of last.matchAll(/\u001b(?:\][^\u0007]*?(?:\u0007|\u001b\\|$)|\[([0-9;?]*)([@-~])?|[\]()\*+][0-9A-Za-z]|.)/g)) {
     push(last.slice(at, m.index));
     at = m.index + m[0].length;
     if (m[2] !== "m") continue;
