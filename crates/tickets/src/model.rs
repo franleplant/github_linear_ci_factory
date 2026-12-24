@@ -42,6 +42,19 @@ impl Category {
     pub fn is_held(self) -> bool {
         self.rule().is_held()
     }
+    /// As it is written in an index, so this never changes.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Category::Triage => "triage",
+            Category::Backlog => "backlog",
+            Category::NotStarted => "not_started",
+            Category::InProgress => "in_progress",
+            Category::InReview => "in_review",
+            Category::Done => "done",
+            Category::Cancelled => "cancelled",
+            Category::Duplicate => "duplicate",
+        }
+    }
 }
 
 /// A time-limited hold on a ticket.
@@ -305,6 +318,8 @@ pub struct Brief {
     pub fields: BTreeMap<String, Value>,
 }
 
+/// The index of open tickets by category, and the name under which those from before it are entered.
+pub(crate) const BY_CATEGORY: &str = "tickets by category";
 impl Record for Ticket {
     const TABLE: &'static str = "ticket";
     type Key = String;
@@ -323,6 +338,10 @@ impl Record for Ticket {
         // The latest closed first, the most urgent open first.
         let order = if closed { u64::MAX - self.closed_at.unwrap_or(0) } else { priority };
         let mut all = vec![index(kind, (&self.team, closed, order, seq))];
+        // A view of what is in triage or in review should not read everything else that is open.
+        if !closed && self.temporary_until.is_none() {
+            all.push(index(BY_CATEGORY, (&self.team, self.category.name(), order, seq)));
+        }
         if let Some(at) = self.closed_at.filter(|_| self.summary.is_none()) {
             all.push(index("whole", (&self.team, at)));
         }
