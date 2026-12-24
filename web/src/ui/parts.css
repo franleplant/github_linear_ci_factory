@@ -528,3 +528,7 @@ li.trace-short > .status { color: var(--muted); }
 .outcome { display: grid; gap: var(--s2); justify-items: start; }
 .outcome ul { padding-inline-start: var(--s5); }
 .produced { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
+
+/* What to do with everything that is chosen in a list. */
+.bulk { position: sticky; inset-block-end: var(--s4); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); inline-size: fit-content; max-inline-size: 100%; padding: var(--s2) var(--s3); border: 1px solid var(--edge); border-radius: var(--radius-large); background: var(--raised); box-shadow: var(--lift); }
+.bulk > strong { padding-inline-end: var(--s2); }

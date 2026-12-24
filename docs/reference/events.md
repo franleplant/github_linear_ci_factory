@@ -324,6 +324,11 @@ A draft or scheduled message of yours changed. Only you see this.
 | `conversation` | text |  |
 
 
+## chat.order
+
+You changed how your channels are arranged. Only you see this.
+
+
 ## chat.read
 
 You read a conversation, or changed whether you follow it. Only you see this.
