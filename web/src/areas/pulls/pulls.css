@@ -5,9 +5,6 @@
 .pulls-sentence > .who, .pulls-sentence > .reference { vertical-align: middle; }
 
 /* What few need, one line each and without boxes, so that it does not outweigh what everyone does. */
-.pull-more { gap: 0; margin-inline-start: calc(-1 * var(--s2)); }
-.pull-more .button { min-block-size: 28px; padding-inline: var(--s2); border-color: transparent; background: none; font-weight: 400; }
-.pull-more .button:hover { background: var(--hover); }
 .old-intent { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
 
 /* What is still needed. Its place is at the side, so it is short, and says whose move it is. */
