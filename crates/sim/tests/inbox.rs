@@ -499,6 +499,17 @@ fn everyone_sees_what_an_agent_is_doing_and_whom_it_waits_for() {
     o.ok(&bot, "tickets.note", note);
     assert_eq!(work(&ada)["quiet_since"], Value::Null);
 
+    // A guest of the team sees who works there, and a guest from elsewhere hears of nobody.
+    let [gus, fay] = ["Gus", "Fay"].map(|n| o.add(n, "person"));
+    for g in [&gus, &fay] {
+        o.ok(&o.boss, "access.set_role", json!({ "member": g.member, "role": "guest" }));
+    }
+    o.give("team:den", &gus, "read");
+    assert_eq!((&work(&gus)["about"], &work(&gus)["goal"]), (&json!(format!("ticket:{t}")), &Value::Null));
+    assert_eq!((&of(&fay)["agents"], &of(&fay)["others"]), (&json!([]), &json!(0)));
+    let settings = o.ok(&gus, "settings.list", json!({}))["groups"].clone();
+    assert!(settings.as_array().unwrap().iter().all(|g| g["of"] == "person"), "{settings}");
+
     // Whoever may see none of it is told of nobody at work (G8).
     let hidden = of(&eve);
     assert_eq!((&hidden["agents"], &hidden["others"]), (&json!([]), &json!(2)), "{hidden}");

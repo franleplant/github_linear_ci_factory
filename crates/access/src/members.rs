@@ -66,6 +66,14 @@ impl Query for Me {
     }
 }
 
+/// The agents here that whoever asks may know of.
+pub fn agents(view: &View) -> Result<Vec<String>, Fault> {
+    let circle = circle(view)?;
+    let all = view.as_system("filtered below", |v| v.list::<Member>(&(), None, usize::MAX))?.items;
+    let known = |m: &Member| circle.as_ref().is_none_or(|c| c.contains(&m.id));
+    Ok(all.into_iter().filter(|m| m.active && m.is_agent() && known(m)).map(|m| m.id).collect())
+}
+
 /// The members someone may know of, or `None` for all. Members see each other. A guest sees those
 /// who can write where the guest was invited. Anyone sees those who can write to something public.
 fn circle(view: &View) -> Result<Option<BTreeSet<String>>, Fault> {

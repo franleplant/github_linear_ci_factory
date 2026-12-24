@@ -5,7 +5,7 @@ import { Fragment, type ReactNode, useId, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import { type OpName, type Ops, type Run, type StepRun, type TrialStep, type TryEvent, type WorkflowTrigger, events, ops } from "../../api/ops.gen";
-import { fromServer, number, relative, rich, t } from "../../text";
+import { duration, fromServer, relative, rich, t } from "../../text";
 import { Facts, Loaded, More, Notice, Reference, RefusalText, Section, SelectField, StatusMark, TextField, Time, Who, runStates } from "../../ui";
 import { dollars } from "./common";
 import { saySchedule } from "./schedule";
@@ -373,7 +373,7 @@ export function WouldDo(p: { step: StepRun }) {
         <p className="muted">{(w.ask.options ?? []).join(" / ")}</p>
       </>
     );
-  else if (w.wait) deed = <p>{w.wait.event ? t("Wait until: {event}", { event: about(w.wait.event) }) : t("Wait for {n} minutes", { n: number(w.wait.minutes ?? 0) })}</p>;
+  else if (w.wait) deed = <p>{w.wait.event ? t("Wait until: {event}", { event: about(w.wait.event) }) : t("Wait for {time}", { time: duration((w.wait.minutes ?? 0) * 60_000) })}</p>;
   else if (w.workflow)
     deed = (
       <>

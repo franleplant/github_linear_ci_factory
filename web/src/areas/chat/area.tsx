@@ -10,7 +10,7 @@ export const chat: Area = {
   path: "chat",
   name: t("Chat"),
   icon: MessageSquare,
-  key: "c",
+  key: "k",
   page: screen(() => import("./Chat").then((m) => m.Chat)),
   discussion: lazy(() => import("./Conversation").then((m) => ({ default: m.Discussion }))),
   asked: lazy(() => import("./Asked").then((m) => ({ default: m.AskedAbout }))),
