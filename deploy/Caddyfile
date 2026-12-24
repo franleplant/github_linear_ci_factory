@@ -1,3 +1,11 @@
+{
+	servers {
+		# A push is answered while it is still being sent. Without this, Caddy stops reading as soon as
+		# the answer begins, and every push of more than a few megabytes is cut off.
+		enable_full_duplex
+	}
+}
+
 (servers) {
 	reverse_proxy {
 		# All servers there are now, looked up again every second.
