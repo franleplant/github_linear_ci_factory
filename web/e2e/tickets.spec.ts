@@ -3,12 +3,18 @@ import { Agent, open, signIn, goTo } from "./product";
 
 test("a person plans work, and an agent claims and finishes it over MCP while they watch", { tag: "@film" }, async ({ page, request }) => {
   await signIn(page);
-  await say(page, "Sam has just signed in to a new organization. First, a team.");
-  await page.getByRole("button", { name: "Create the Core team" }).click();
+  await say(page, "Sam has just signed in. First, a team.");
+  await open(page, "members/teams");
+  await page.getByRole("button", { name: "New team" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Core");
+  await page.getByRole("textbox", { name: "Name in addresses" }).fill("core");
+  await page.getByRole("button", { name: "Create team" }).click();
+  await expect(page.getByRole("heading", { name: "Core" })).toBeVisible();
+  await open(page, "tickets/core/open");
   await expect(page.getByText("There is no open work")).toBeVisible();
 
   const add = async (title: string, description: string) => {
-    await goTo(page, "Tickets");
+    await open(page, "tickets/core/open");
     await page.getByRole("button", { name: "New ticket" }).click();
     await page.getByRole("textbox", { name: "Title" }).fill(title);
     await page.getByRole("textbox", { name: "Description" }).fill(description);
@@ -85,7 +91,7 @@ test("a circle of waits is refused, and work can be found from the keyboard", as
 
 test("an agent hands a ticket over with a note, and it is done only once its criteria are supported", { tag: "@film" }, async ({ page, request }) => {
   await signIn(page);
-  await open(page, "tickets");
+  await open(page, "tickets/core");
   await say(page, "A ticket can say what must be true before it is done.");
   await page.getByRole("button", { name: "New ticket" }).click();
   await page.getByRole("textbox", { name: "Title" }).fill("Reset the test database by itself");

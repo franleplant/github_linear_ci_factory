@@ -35,6 +35,11 @@ impl Command for DeleteOrganization {
             return Err(Fault::refuse(RefusalCode::Forbidden, "Only an owner can delete the organization."));
         };
         tx.allow(Action::ChangeAccess, &Scope::org())?;
+        if tx.is_held()? {
+            return Err(Fault::conflict(
+                "Something here is under a legal hold, so nothing can be erased. End every hold first, under Legal holds.",
+            ));
+        }
         if me.account.is_none() {
             return Err(Fault::conflict(
                 "You have no account of your own here, so you could not restore it. Ask an owner who signs in.",
