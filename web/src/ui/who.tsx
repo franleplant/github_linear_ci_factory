@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { call, org, useAll, useRead } from "../api/client";
 import type { Author, Member, Ops } from "../api/ops.gen";
-import { rich, t } from "../text";
+import { inOrder, rich, t } from "../text";
 import { Reference } from "./things";
 
 /**
@@ -11,9 +11,8 @@ import { Reference } from "./things";
 export const EVERYONE = { limit: 10_000 };
 
 const byId = new WeakMap<Ops["access.members"]["output"], Map<string, Member>>();
-const inOrder = new Intl.Collator(undefined, { numeric: true });
 /** People before agents, and each by name, the way a person looks for one. */
-const byName = (a: Member, b: Member) => Number(a.kind === "agent") - Number(b.kind === "agent") || inOrder.compare(a.name, b.name);
+const byName = (a: Member, b: Member) => Number(a.kind === "agent") - Number(b.kind === "agent") || inOrder(a.name, b.name);
 /** Members by identifier, in the order in which lists show them. */
 export function useMembers(): Map<string, Member> {
   const { data } = useAll("access.members", EVERYONE);

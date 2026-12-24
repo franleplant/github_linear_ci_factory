@@ -1,7 +1,7 @@
 // Ends an agent for good (LIFE-8), after showing what it has open and what becomes of that.
 import { useRead } from "../../api/client";
 import type { LeftHow, Member } from "../../api/ops.gen";
-import { plural, rich, t } from "../../text";
+import { inOrder, plural, rich, t } from "../../text";
 import { By, FormButton, Notice, Reference, SelectField, TextField, Time, useMembers } from "../../ui";
 
 const becomes: Record<LeftHow, string> = {
@@ -14,7 +14,7 @@ const becomes: Record<LeftHow, string> = {
 
 export function Retire(p: { agent: Member }) {
   const open = useRead("fleet.open_work", { agent: p.agent.id }).data;
-  const members = [...useMembers().values()].filter((m) => m.active && m.id !== p.agent.id).sort((a, b) => a.name.localeCompare(b.name));
+  const members = [...useMembers().values()].filter((m) => m.active && m.id !== p.agent.id).sort((a, b) => inOrder(a.name, b.name));
   if (!open?.may_retire) return null;
   const options = [{ value: "", name: t("Nobody yet") }, ...members.map((m) => ({ value: m.id, name: m.kind === "agent" ? t("{name}, an agent", { name: m.name }) : m.name }))];
   return (

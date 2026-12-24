@@ -267,6 +267,36 @@ It answers:
 plumbline pulls auto-merge $TARTS --on=false
 ```
 
+## What became of branches
+
+Which pull request each branch of a repository was last proposed with, and which branches are done: all that is on them has merged, and nothing open builds on them.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_branches` |
+| Command line | `plumbline pulls branches` |
+| API | `POST /api/v1/ORGANIZATION/pulls.branches` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {name, commit, pull, title, state, moved_on, done} | By name. A branch that you see no pull request of is not here. |
+
+```sh
+plumbline pulls branches shop
+```
+
 ## Bring up to date
 
 Takes what is new on the target branch into the branch of a pull request, with a commit that joins the two.

@@ -1,7 +1,7 @@
 // The operations an agent can be given, by area, in the words the rest of the product uses.
 import { titleOf } from "../../api/client";
 import { type OpName, ops } from "../../api/ops.gen";
-import { t } from "../../text";
+import { inOrder, t } from "../../text";
 
 const areaNames: Record<string, string> = {
   access: t("Members, teams and access"),
@@ -46,7 +46,7 @@ export const areas: { area: string; all: OpName[] }[] = (() => {
     const area = op.split(".")[0] ?? "";
     if (area !== "machines") by.set(area, [...(by.get(area) ?? []), op]);
   }
-  return [...by].map(([area, all]) => ({ area, all })).sort((a, b) => areaName(a.area).localeCompare(areaName(b.area)));
+  return [...by].map(([area, all]) => ({ area, all })).sort((a, b) => inOrder(areaName(a.area), areaName(b.area)));
 })();
 
 /** `tickets.*` or `tickets.create`, in words. */

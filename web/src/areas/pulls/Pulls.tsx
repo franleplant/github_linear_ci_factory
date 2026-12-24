@@ -128,12 +128,11 @@ function Proposal(p: { repo: string | undefined; from: string; into: string; chi
 /** Branches that nobody proposed yet, the newest first. One of them is nearly always the one that is meant. */
 function Unproposed(p: { repo: { id: string }; into: string; onPick: (branch: string) => void }) {
   const branches = useAll("code.branches", { repo: p.repo.id });
-  const open = useAll("pulls.list", { repo: p.repo.id });
-  const finished = useRead("pulls.list", { repo: p.repo.id, finished: true });
-  if (!branches.data || !open.data || !finished.data) return null;
+  const proposed = useRead("pulls.branches", { repo: p.repo.id }).data;
+  if (!branches.data || !proposed) return null;
+  const had = new Set(proposed.items.filter((x) => !x.moved_on).map((x) => x.name));
   const waiting = branches.data.items
-    .filter((b) => !b.default && b.name !== p.into)
-    .filter((b) => !open.data.items.some((x) => x.pull.from.repo === p.repo.id && x.pull.from.branch === b.name) && !finished.data.items.some((x) => x.pull.head === b.commit))
+    .filter((b) => !b.default && b.name !== p.into && !had.has(b.name))
     .sort((a, b) => b.moved_at - a.moved_at)
     .slice(0, 8);
   if (waiting.length === 0)

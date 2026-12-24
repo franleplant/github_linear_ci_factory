@@ -30,6 +30,7 @@ It answers:
 | `id` | text |  |
 | `kind` | undone\|fruitless\|circle\|nothing\|twice\|spending\|invented |  |
 | `about` | text | What it is about: a conversation, a ticket, or a branch as `REPOSITORY/BRANCH`. |
+| `place` | text |  |
 | `at` | number |  |
 | `last` | number |  |
 | `agents` | list of text |  |
@@ -68,7 +69,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, kind, about, at, last, agents, signs, hidden, cost, open, settled, can_pause} | The latest first. |
+| `items` | list of {id, kind, about, place, at, last, agents, signs, hidden, cost, open, settled, can_pause} | The latest first. |
 | `cut` | yes or no | There are more than these. |
 | `covers` | list of text | What is looked for, and what is not. |
 
@@ -105,6 +106,7 @@ It answers:
 | `id` | text |  |
 | `kind` | undone\|fruitless\|circle\|nothing\|twice\|spending\|invented |  |
 | `about` | text | What it is about: a conversation, a ticket, or a branch as `REPOSITORY/BRANCH`. |
+| `place` | text |  |
 | `at` | number |  |
 | `last` | number |  |
 | `agents` | list of text |  |

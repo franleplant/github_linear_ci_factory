@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDoing } from "../../api/ops.gen";
-import { fromServer, plural, t } from "../../text";
+import { fromServer, inOrder, plural, t } from "../../text";
 import { Loaded, Reference, Rows, Section, StatusMark, Time, Who, useKind } from "../../ui";
 
 type Doing = { agent: string; work: AgentDoing };
@@ -111,7 +111,7 @@ function byGoal(all: Doing[]): [string, Doing[]][] {
   const goals = new Map<string, Doing[]>();
   for (const d of all) goals.set(d.work.goal ?? "", [...(goals.get(d.work.goal ?? "") ?? []), d]);
   // Where most is going on first, and what serves no goal last.
-  return [...goals].sort(([a, x], [b, y]) => Number(a === "") - Number(b === "") || y.length - x.length || a.localeCompare(b));
+  return [...goals].sort(([a, x], [b, y]) => Number(a === "") - Number(b === "") || y.length - x.length || inOrder(a, b));
 }
 
 /** A goal on one line, with who works for it one press away. */

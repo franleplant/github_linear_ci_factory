@@ -4,7 +4,7 @@ import { Link, Route, Routes, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Ops, SettingFrom, SettingsOf } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Loaded, Notice, Page, Section, Tabs, Tag, TextField } from "../../ui";
+import { Loaded, Notice, Nowhere, Page, Section, Tabs, Tag, TextField } from "../../ui";
 import { ChoosePlace, PlaceName } from "../workflows/common";
 import { Policy } from "./Policy";
 
@@ -101,7 +101,8 @@ export function Settings() {
   return (
     <Routes>
       <Route path="policy" element={<Policy />} />
-      <Route path="*" element={<All />} />
+      <Route index element={<All />} />
+      <Route path="*" element={<Nowhere />} />
     </Routes>
   );
 }

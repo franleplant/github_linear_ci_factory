@@ -38,6 +38,7 @@ export function History(p: { repo: RepoView }) {
           <Loaded read={pages as never as Parameters<typeof Loaded<HistoryView>>[0]["read"]}>
             {(h) => (
               <>
+                {h.items.length === 0 && !h.gave_up && <p className="muted">{t("No commit here has a file or folder at this address.")}</p>}
                 <CommitRows repo={repo} commits={h.items} label={t("Commits")} />
                 <More next={pages.hasNextPage ? "more" : null} busy={pages.isFetchingNextPage} onMore={() => void pages.fetchNextPage()} />
                 {h.moved_from && (

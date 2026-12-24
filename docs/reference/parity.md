@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-784 views and actions. 732 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+785 views and actions. 733 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -797,6 +797,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Approve | pulls | `pulls_approve` | `plumbline pulls approve` |
 | Ask for review | pulls | `pulls_ask_review` | `plumbline pulls ask-review` |
 | Merge when ready | pulls | `pulls_auto_merge` | `plumbline pulls auto-merge` |
+| What became of branches | code, pulls | `pulls_branches` | `plumbline pulls branches` |
 | Bring up to date | pulls | `pulls_catch_up` | `plumbline pulls catch-up` |
 | Changed files | pulls | `pulls_changes` | `plumbline pulls changes` |
 | Checks | pulls | `pulls_checks` | `plumbline pulls checks` |

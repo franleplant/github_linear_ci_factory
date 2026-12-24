@@ -512,7 +512,7 @@ limits = "The count by itself. What counts as the same lines is tested, not prov
 
 [[claim]]
 supports = ["FAC-37"]
-claim = "Agents that set the same lines of a file back and forth over several pull requests are shown once, with each merge that did it, only to those who answer for them. A person says what stands, and the agents get it as a message."
+claim = "Agents that set the same lines of a file back and forth over several pull requests are shown once, with each merge that did it, only to those who answer for them. They find it on Now, among what to look at first. A person says what stands, and the agents get it as a message."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/between.rs"
@@ -1600,7 +1600,7 @@ limits = "Answers to questions only, with a stand-in for the model. The sentence
 
 [[claim]]
 supports = ["FAC-37"]
-claim = "A person sees that agents undo each other's changes and wait for each other, sees one of the two end by itself, and tells the agents what holds in the other."
+claim = "A person sees that agents undo each other's changes and wait for each other, sees one of the two end by itself, and tells the agents what holds in the other, on Now."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/working-trouble.spec.ts"
