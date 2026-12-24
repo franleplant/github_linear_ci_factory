@@ -340,3 +340,71 @@ fn the_roadmap_puts_projects_under_the_goals_they_serve() {
             .contains("over")
     );
 }
+
+/// PLAN-7: whether a goal moves is worked out from what happened to its tickets.
+#[test]
+fn a_goal_says_whether_it_moves_waits_for_a_person_or_is_stuck() {
+    let o = Org::new();
+    let goal = text(&o.ok("initiatives.create", json!({ "name": "Sell abroad", "teams": ["core"] }))["id"]);
+    let p = o.project("Prices", json!({ "initiative": goal, "state": "active" }));
+    let bo = o.person("Bo");
+    o.ok("access.add_to_team", json!({ "team": "core", "member": bo.member }));
+    // The project, its line in the list, and the larger goal always say the same.
+    let now = || {
+        let own = o.ok("projects.get", json!({ "project": p }))["now"].clone();
+        assert_eq!(o.ok("projects.list", json!({}))["items"][0]["now"], own);
+        let mut above = o.ok("initiatives.get", json!({ "initiative": goal }))["now"].clone();
+        assert_eq!(o.ok("initiatives.roadmap", json!({}))[0]["now"], above);
+        above["doubt"] = own["doubt"].clone();
+        assert_eq!(above, own);
+        own
+    };
+    let is = |stand: &str, doubt: Value| {
+        let n = now();
+        assert_eq!((&n["stand"], &n["doubt"]), (&json!(stand), &doubt), "{n}");
+        n
+    };
+    is("empty", Value::Null);
+    let a = o.ticket("Show prices", json!({ "project": p }));
+    let b = o.ticket("Round prices", json!({ "project": p }));
+    o.waits(&b, &a);
+    let n = is("not_begun", Value::Null);
+    assert_eq!((&n["ready"], &n["blocked"]), (&json!(1), &json!(1)));
+
+    o.at(&bo, "tickets.claim", json!({ "ticket": a })).unwrap();
+    assert_eq!(is("moves", Value::Null)["workers"], json!([bo.member]));
+    // Someone who holds a ticket and asked about it cannot go on.
+    let ask = json!({
+        "conversation": format!("ticket:{a}"), "question": "Round up or down?", "about": [format!("ticket:{a}")],
+        "options": [{ "label": "Up" }, { "label": "Down" }], "ask": [o.owner],
+    });
+    let d = text(&o.at(&bo, "decisions.ask", ask).unwrap()["id"]);
+    let n = is("waits_for_person", Value::Null);
+    assert_eq!((&n["waiting"], &n["waits_for"]), (&json!(1), &json!([format!("decision:{d}")])));
+    o.ok("decisions.answer", json!({ "decision": d, "option": 0 }));
+    is("moves", Value::Null);
+
+    // Given back, it is not stuck at once. After a day it is, whatever was typed.
+    o.at(&bo, "tickets.release", json!({ "ticket": a, "epoch": 1 })).unwrap();
+    is("moves", Value::Null);
+    o.ok("projects.post_update", json!({ "project": p, "health": "on_track", "text": "All well" }));
+    o.now.set(o.now.get() + DAY);
+    let n = is("stuck", json!("is_stuck"));
+    assert_eq!((&n["workers"], &n["quiet_since"]), (&json!([]), &json!(10)));
+
+    // Paused, and someone goes on with it all the same.
+    o.ok("projects.edit", json!({ "project": p, "state": "paused" }));
+    o.at(&bo, "tickets.claim", json!({ "ticket": a })).unwrap();
+    is("moves", json!("is_worked_on"));
+    // Marked as done, with work left.
+    o.at(&bo, "projects.edit", json!({ "project": p, "state": "done" })).unwrap();
+    let got = o.ok("projects.get", json!({ "project": p }));
+    assert_eq!(
+        (&got["now"]["doubt"], &got["project"]["state_by"]["member"]),
+        (&json!("work_is_left"), &json!(bo.member))
+    );
+    o.finish(&a);
+    o.finish(&b);
+    let got = o.ok("projects.get", json!({ "project": p }));
+    assert_eq!((&got["now"]["stand"], &got["now"]["doubt"]), (&json!("finished"), &Value::Null));
+}
