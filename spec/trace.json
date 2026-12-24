@@ -95,6 +95,12 @@
     "requirements": ["FAC-10", "FAC-16", "WF-10"],
     "stated": "That the most a request can cost is known before it starts. Budgets that renew each period."
   },
+  "G17": {
+    "lean": [],
+    "tla": [],
+    "requirements": ["FAC-4", "FAC-26", "NAV-15"],
+    "stated": "All of it. Nothing about it is modelled yet."
+  },
   "LIFE": {
     "lean": ["Life.pullRequest_sound", "Life.queueEntry_sound", "Life.ticket_sound", "Life.run_sound", "Life.runStep_sound", "Life.decision_sound", "Life.deployment_sound"],
     "tla": [],
