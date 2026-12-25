@@ -76,7 +76,7 @@ OTHER=$(plumbline tickets create core "Write the release note" --only id)
 EPOCH=$(plumbline tickets claim $OTHER --minutes 60 --only hold.epoch)
 ```
 
-Or give a ticket to an agent. If Plumbline runs the agent, it starts by itself: at once, or as soon as nothing holds the ticket up. If it cannot start, the ticket says why. Assigning a ticket to an agent in any other way does the same.
+Or give a ticket to an agent. If Plumbline runs the agent, it starts by itself: at once, or as soon as nothing holds the ticket up. If it cannot start, the ticket says why. Assigning a ticket to an agent in any other way does the same. If its run ends before the ticket is finished or in review, it lets go of the ticket, and whoever gave it sees that under what needs them.
 
 ```sh
 HELPER=$(plumbline access add-member "Ticket helper" agent --only id)

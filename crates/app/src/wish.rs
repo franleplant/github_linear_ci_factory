@@ -243,6 +243,11 @@ fn ticket(v: &View, t: Ticket) -> Result<Link, Fault> {
         let said = v.by::<Message>("by", &(holder,), None, EDITS)?.items;
         heard = heard.max(said.iter().find(|m| m.conversation == about).map(|m| m.at));
     }
+    let over = t.closed_at.filter(|_| t.category.is_closed() && t.category != Category::Duplicate);
+    let over_by = match over {
+        Some(_) => v.history(&about, None, EDITS)?.into_iter().find(|h| h.event.kind == "ticket.closed"),
+        None => None,
+    };
     let mut l = Link {
         words: Some(if t.description.trim().is_empty() { t.title.clone() } else { t.description }),
         title: t.title,
@@ -250,7 +255,8 @@ fn ticket(v: &View, t: Ticket) -> Result<Link, Fault> {
         by: Some(t.created_by.clone()),
         at: t.created_at,
         accountable: answers(v, &t.created_by.member)?,
-        over: t.closed_at.filter(|_| t.category.is_closed() && t.category != Category::Duplicate),
+        over,
+        over_by: over_by.and_then(|h| h.actor.run).map(|r| format!("run:{r}")),
         changed,
         heard,
         began,

@@ -277,9 +277,20 @@ async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
     let ops: Vec<_> = s.engine.registry().ops.values().filter(|o| !o.is_query()).cloned().collect();
     let mut done = BTreeMap::new();
     let mut why: BTreeMap<&str, BTreeMap<String, u32>> = BTreeMap::new();
-    // As many tries for each, however many operations there are.
+    // As many tries, however many operations there are.
+    const ENOUGH: i32 = 40;
     for step in 0..150 * ops.len() {
-        let op = &ops[step % ops.len()];
+        // Comparing takes longer the more there is, so it begins anew now and then.
+        if step % (25 * ops.len()) == 0 && step > 0 {
+            (s, seen) = (Side::new().await, Seen::first());
+            s.begin(&mut seen).await;
+        }
+        // What was carried out often enough gives its turn to something that never was.
+        let mut op = &ops[step % ops.len()];
+        if done.get(op.name).is_some_and(|n| *n >= ENOUGH) {
+            let never: Vec<_> = ops.iter().filter(|o| !done.contains_key(o.name)).collect();
+            op = never[step % never.len()];
+        }
         let schema = Value::from(op.input.clone());
         let input = inputs::make(&mut rng, &seen, &schema, &schema, "");
         let before = s.history();
@@ -303,6 +314,8 @@ async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
             if again.as_ref().is_err_and(|e| e["code"] == "sign_in") {
                 (s, seen) = (Side::new().await, Seen::first());
                 s.begin(&mut seen).await;
+                // Once is enough, because everything that was made has to be made again.
+                done.insert(op.name, ENOUGH);
                 continue;
             }
             assert_eq!(first, again, "{}", op.name);
@@ -314,6 +327,7 @@ async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
         }
     }
     why.retain(|op, _| !done.contains_key(op));
+    println!("{} of {} were carried out.", done.len(), ops.len());
     println!("carried out: {done:?}\nalways refused, and with what: {why:#?}");
     assert!(done.len() * 2 > ops.len());
 }

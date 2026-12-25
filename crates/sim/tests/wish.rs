@@ -118,7 +118,7 @@ fn work_leads_back_through_every_agent_to_the_words_of_a_person() {
     let words = steps(&w, "words");
     assert!(words[0].starts_with("Get the lamp lit by Friday."), "{words:?}");
     assert!(words[1].starts_with("Find out what the lamp burns"), "{words:?}");
-    assert_eq!(steps(&w, "title"), ["Lead", "Maker", "Buy oil"]);
+    assert_eq!(steps(&w, "title"), ["Lead: Get the lamp lit by Friday.", "Maker", "Buy oil"]);
     // And the ticket and the goal it is all for.
     let serves: Vec<String> = w["serves"].as_array().unwrap().iter().map(|s| text(&s["about"])).collect();
     assert_eq!(serves, [t, format!("project:{goal}")]);

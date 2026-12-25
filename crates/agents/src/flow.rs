@@ -206,8 +206,9 @@ pub struct AtWork {
 }
 /// The runs an agent is at work in, as far as whoever asks can see them.
 pub fn at_work(v: &View, agent: &str) -> Result<Vec<AtWork>, Fault> {
-    /// The latest pieces of work that are looked at. Older ones have ended.
-    const LATEST: usize = 20;
+    /// The latest pieces of work that are looked at, as many as go on at once (see `own::workflow`).
+    /// Older ones have ended.
+    const LATEST: usize = 50;
     let latest =
         v.as_system("each is shown only with its run", |v| v.by::<Session>("agent", &(agent,), None, LATEST))?;
     let mut all = Vec::new();

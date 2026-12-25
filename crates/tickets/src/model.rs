@@ -165,6 +165,9 @@ pub struct Ticket {
     pub created_at: u64,
     /// The log position it was created at, which orders tickets of the same priority.
     pub created_seq: u64,
+    /// Its place among those created together, such as all that a proposal says.
+    #[serde(default)]
+    pub created_nth: u64,
     pub updated_at: u64,
     pub closed_at: Option<u64>,
     pub parent: Option<String>,
@@ -219,6 +222,10 @@ impl Ticket {
             self.let_go();
         }
         self
+    }
+    /// Orders tickets by when they were created, also those of one command.
+    pub fn created(&self) -> (u64, u64) {
+        (self.created_seq, self.created_nth)
     }
     /// Nobody holds it any more, so anyone can take it.
     pub fn let_go(&mut self) {
@@ -340,6 +347,19 @@ pub struct Brief {
 pub(crate) const BY_CATEGORY: &str = "tickets by category";
 /// The index of tickets in progress by the words of their title, in all teams (TKT-25).
 pub(crate) const BY_WORD: &str = "tickets in progress by word";
+/// When a ticket was created, in an index. Its place among those created together is left out if it is
+/// not known, as it is for tickets from before it was kept, so theirs are found where they were.
+#[derive(Clone, Copy)]
+struct Created((u64, u64));
+impl kernel::key::KeyPart for Created {
+    fn encode(&self, out: &mut Vec<u8>) {
+        let (seq, nth) = self.0;
+        seq.encode(out);
+        if nth > 0 {
+            nth.encode(out);
+        }
+    }
+}
 impl Record for Ticket {
     const TABLE: &'static str = "ticket";
     type Key = String;
@@ -365,7 +385,7 @@ impl Record for Ticket {
         Some((self.created_by.member.clone(), gone))
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        let (priority, seq, closed) = (u64::from(self.priority), self.created_seq, self.category.is_closed());
+        let (priority, seq, closed) = (u64::from(self.priority), Created(self.created()), self.category.is_closed());
         let kind = if self.temporary_until.is_some() { "temporary" } else { "listed" };
         // The latest closed first, the most urgent open first.
         let order = if closed { u64::MAX - self.closed_at.unwrap_or(0) } else { priority };

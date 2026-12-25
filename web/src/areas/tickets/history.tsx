@@ -20,7 +20,7 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
       return fields.length > 0 ? rich("{who} edited the {fields}", { who: by, fields: list(fields.map(fieldName)) }) : undefined;
     }
     case "ticket.assigned":
-      return d.member ? rich("{who} assigned it to {member}", { who: by, member: <Who id={String(d.member)} /> }) : rich("{who} assigned it to nobody", { who: by });
+      return d.member ? rich("{who} assigned it to {member}", { who: by, member: <Who id={String(d.member)} /> }) : by ? rich("{who} assigned it to nobody", { who: by }) : t("Nobody has it now");
     case "ticket.moved": {
       // These causes have an event of their own, which says more.
       const told = ["claimed", "hold_ended", "taken_over", "reopened"];
@@ -37,7 +37,8 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
     case "ticket.taken_over":
       return rich("{who} took it over from {holder}", { who: by, holder: <Who id={String(d.from)} /> });
     case "ticket.released":
-      return rich("{who} gave it back", { who: by });
+      // Nobody did it if the run of whoever held it ended.
+      return by ? rich("{who} gave it back", { who: by }) : rich("{who} stopped, and let go of it", { who: <Who id={String(d.holder)} /> });
     case "ticket.hold_expired":
       return rich("The hold of {who} ran out", { who: <Who id={String(d.holder)} /> });
     case "ticket.noted":

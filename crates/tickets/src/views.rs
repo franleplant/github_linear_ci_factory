@@ -145,14 +145,14 @@ pub(crate) fn find(v: &View, look: &Look) -> Result<(Vec<Ticket>, bool), Fault> 
 }
 pub(crate) fn sort(all: &mut [Ticket], by: SortBy, reverse: bool) {
     match by {
-        SortBy::Priority => all.sort_by_key(|t| (t.priority, t.created_seq)),
-        SortBy::Created => all.sort_by_key(|t| Reverse(t.created_seq)),
-        SortBy::Updated => all.sort_by_key(|t| Reverse((t.updated_at, t.created_seq))),
+        SortBy::Priority => all.sort_by_key(|t| (t.priority, t.created())),
+        SortBy::Created => all.sort_by_key(|t| Reverse(t.created())),
+        SortBy::Updated => all.sort_by_key(|t| Reverse((t.updated_at, t.created()))),
         // Those without come last.
-        SortBy::Due => all.sort_by_key(|t| (t.due.is_none(), t.due.clone(), t.priority, t.created_seq)),
-        SortBy::Title => all.sort_by_key(|t| (t.title.to_lowercase(), t.created_seq)),
-        SortBy::Wanted => all.sort_by_key(|t| (Reverse(t.wanted), t.priority, t.created_seq)),
-        SortBy::Estimate => all.sort_by_key(|t| (Reverse(t.estimate), t.created_seq)),
+        SortBy::Due => all.sort_by_key(|t| (t.due.is_none(), t.due.clone(), t.priority, t.created())),
+        SortBy::Title => all.sort_by_key(|t| (t.title.to_lowercase(), t.created())),
+        SortBy::Wanted => all.sort_by_key(|t| (Reverse(t.wanted), t.priority, t.created())),
+        SortBy::Estimate => all.sort_by_key(|t| (Reverse(t.estimate), t.created())),
     }
     if reverse {
         all.reverse();

@@ -821,7 +821,9 @@ pub struct WhichProject {
 }
 /// Its tickets that the reader can see, and how many others there are.
 fn tickets_of(v: &View, id: &str) -> Result<(Vec<Ticket>, usize), Fault> {
-    let seen = v.by::<Ticket>("project", &(id,), None, usize::MAX)?.items;
+    let mut seen = v.by::<Ticket>("project", &(id,), None, usize::MAX)?.items;
+    // As it was planned, the most urgent first.
+    seen.sort_by_key(|t| (t.priority, t.created()));
     let all = v.as_system("only how many there are is told", |v| {
         Ok(v.by::<Ticket>("project", &(id,), None, usize::MAX)?.items.iter().filter(|t| counts(t)).count())
     })?;

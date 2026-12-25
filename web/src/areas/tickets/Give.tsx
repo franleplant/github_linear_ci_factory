@@ -4,7 +4,8 @@ import { Link } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import type { Scope } from "../../api/ops.gen";
 import { inOrder, t } from "../../text";
-import { Act, Menu, Notice, Reference, Who, toast } from "../../ui";
+import { Act, Menu, Notice, Reference, Time, Who, toast } from "../../ui";
+import { isClosed } from "./state";
 import type { Detail } from "./types";
 
 /** The agents that Plumbline runs and that can do this in a team, by name. Those that are paused are left out. */
@@ -36,12 +37,24 @@ export function GiveTo(p: { ticket: string; agents: { id: string; name: string }
 }
 
 /** An agent has it, and begins by itself or began. */
-export const isGiven = (d: Detail): boolean => d.given !== null && d.given !== undefined && d.given.agent === d.ticket.assignee && !d.given.not_started;
+export const isGiven = (d: Detail): boolean => d.given !== null && d.given !== undefined && d.given.agent === d.ticket.assignee && !d.given.not_started && !d.given.ended;
 
 /** What became of giving it, until the agent holds it. */
 export function Given(p: { detail: Detail }) {
   const { given: g, ticket: x, ready } = p.detail;
-  if (!g || x.hold || x.assignee !== g.agent) return null;
+  if (!g || x.hold) return null;
+  // It let go of the ticket when it stopped. Why, and how far it came, is in the run and in its note.
+  if (g.ended && (!x.assignee || x.assignee === g.agent) && !isClosed(x.category))
+    return (
+      <Notice title={t("The agent stopped before this was finished")}>
+        <p className="ticket-meta finger">
+          <Who id={g.agent} />
+          {g.run && <Reference subject={`run:${g.run}`} />}
+          <Time at={g.ended} />
+        </p>
+      </Notice>
+    );
+  if (x.assignee !== g.agent) return null;
   if (g.not_started)
     return (
       <Notice title={t("The agent could not start")}>

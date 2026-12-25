@@ -120,6 +120,12 @@ function without(input: unknown, apart: string[]): unknown {
   const all = input as { decisions?: string[] };
   return all.decisions ? { ...all, decisions: all.decisions.filter((d) => !apart.includes(`decision:${d}`)) } : input;
 }
+/** What tells one of them from the others: the ticket it is for, or else the run that asks. */
+function about(s: SameQuestion): string[] {
+  const run = s.by.run ? [`run:${s.by.run}`] : [];
+  const rest = s.affects.filter((a) => a !== run[0]);
+  return rest.length > 0 ? rest : run;
+}
 /** Everyone who asks the same, with what each will do where that differs. Any of them can be left out, and then stays open by itself. */
 function Askers(p: { same: SameQuestion[]; option: number; says: boolean; apart: string[]; onApart: (apart: string[]) => void }) {
   const names = useNames();
@@ -136,8 +142,8 @@ function Askers(p: { same: SameQuestion[]; option: number; says: boolean; apart:
               onChange={(e) => p.onApart(e.currentTarget.checked ? p.apart.filter((a) => a !== s.about) : [...p.apart, s.about])}
             />
             <span>
-              <By of={s.by} />{" "}
-              {s.affects.map((a) => (
+              <By of={{ ...s.by, run: null }} />{" "}
+              {about(s).map((a) => (
                 <Reference key={a} subject={a} plain />
               ))}
               {p.says && s.then[p.option] && (
@@ -251,7 +257,8 @@ function NeedOpen(p: { need: Need }) {
           <Said text={need.said} />
         </blockquote>
       )}
-      {need.for && <AskedFor of={need.for} />}
+      {/* Those who ask the same are listed below, each with what it is about. */}
+      {need.for && <AskedFor of={need.same?.length ? { ...need.for, waits: [] } : need.for} />}
       {/* What is agreed to is read before it is agreed to. */}
       {chooses && <InShort subject={need.about} />}
       {need.about.startsWith("decision:") && <Written question={need.about} />}

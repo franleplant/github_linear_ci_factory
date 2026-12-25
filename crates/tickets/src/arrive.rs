@@ -286,6 +286,7 @@ fn empty(tx: &mut Tx, b: &Beginning, flow: &Flow) -> Result<Ticket, Fault> {
         created_by: b.by.clone(),
         created_at: b.at,
         created_seq: tx.seq(),
+        created_nth: 0,
         updated_at: b.at,
         closed_at: None,
         parent: None,

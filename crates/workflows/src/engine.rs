@@ -247,6 +247,8 @@ pub fn short_of_money(tx: &mut Tx, a: &Attempt, budget: &str) -> Result<(), Faul
 /// Everything that decides what a new run is.
 pub struct Start {
     pub cause: Cause,
+    /// Which piece of work this is, where one workflow does many alike. It follows the name.
+    pub called: Option<String>,
     pub inputs: BTreeMap<String, Value>,
     pub contents: Option<Contents>,
     pub asked_by: Option<String>,
@@ -281,6 +283,7 @@ impl Start {
         Start {
             contents: contents(&cause.event),
             cause,
+            called: None,
             inputs: BTreeMap::new(),
             asked_by: None,
             audience: None,
@@ -443,7 +446,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         workflow: w.id.clone(),
         version: number,
         place: w.place.clone(),
-        name: w.name.clone(),
+        name: s.called.map_or_else(|| w.name.clone(), |of| format!("{}: {}", w.name, expr::cut(&of, 120))),
         state: RunState::Queued,
         note: String::new(),
         cause: s.cause,

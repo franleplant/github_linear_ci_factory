@@ -106,7 +106,7 @@ fn ready(v: &View, team: &str, limit: usize, fits: &dyn Fn(&Ticket) -> bool) -> 
             break;
         }
     }
-    found.sort_by_key(|t| (t.priority, t.created_seq));
+    found.sort_by_key(|t| (t.priority, t.created()));
     found.truncate(limit);
     Ok(found)
 }
@@ -280,11 +280,7 @@ impl Command for Release {
     fn run(tx: &mut Tx, i: HeldIn) -> Result<Ticket, Fault> {
         let mut t = mine(tx, &i.ticket)?;
         may_move(tx, &t, Some(i.epoch))?;
-        if let Some(h) = t.hold.clone() {
-            let home = Some(t.home.clone()).filter(|h| !h.is_empty());
-            life::enter(tx, &mut t, Category::NotStarted, Cause::HoldEnded, home)?;
-            tx.emit(&t.scope(), &t.subject(), &said::Released { ticket: t.id.clone(), holder: h.holder })?;
-        }
+        life::give_back(tx, &mut t)?;
         Ok(t)
     }
 }

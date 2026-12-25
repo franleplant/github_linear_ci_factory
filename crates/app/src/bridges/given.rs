@@ -12,7 +12,7 @@ use tickets::model::{Category, Ticket};
 use tickets::proposals::{self, Proposal, ProposalState};
 use workflows::engine::Start;
 use workflows::in_code::Repositories;
-use workflows::model::{Cause, Run, StartedBy};
+use workflows::model::{Cause, Run, RunState, StartedBy};
 use workflows::triggers::seen;
 
 /// Rings right after a ticket was given to an agent, or one that it was given is free.
@@ -32,6 +32,10 @@ pub fn assigned(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         Some(agent) if agent != by.member && is_ours(tx, e, agent)? => Some((agent, by)),
         _ => None,
     };
+    if to.is_none() && e.data["member"].is_null() && given::of(tx, ticket)?.is_some_and(|g| g.ended.is_some()) {
+        // Nobody took it since the agent stopped.
+        return Ok(());
+    }
     let is_given = to.is_some();
     given::note(tx, ticket, to)?;
     if is_given { ring(tx, e, ticket) } else { Ok(()) }
@@ -67,11 +71,15 @@ pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
             "{} was assigned to you. Read it with tickets.context, claim it with tickets.claim, and do what it asks. \
              If it does not say enough to know when it is done, write what is unclear in a note, release it, and stop. \
              When you are done, leave a note that says what was done, what was not, and what a person should look at \
-             first.",
+             first. If a pull request completes the ticket, that closes it once it merges. Otherwise close it yourself \
+             with tickets.finish. Once you stop, you no longer hold a ticket that is not finished or in review.",
             t.subject()
         ),
         information: Vec::new(),
-        start: started(tx, &g.by, payload, untrusted, contents(tx, &t, &g.agent)?)?,
+        start: Start {
+            called: Some(t.title.clone()),
+            ..started(tx, &g.by, payload, untrusted, contents(tx, &t, &g.agent)?)?
+        },
     };
     let run = own::start(tx, task)?.map(|r| r.id);
     given::began(tx, g, run)
@@ -132,7 +140,10 @@ pub fn plan(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
             p.subject()
         ),
         information: Vec::new(),
-        start: started(tx, &p.asked_by, payload, !tx.is_trusted(&place, &p.origin)?, None)?,
+        start: Start {
+            called: Some(format!("tickets for {}", p.goal)),
+            ..started(tx, &p.asked_by, payload, !tx.is_trusted(&place, &p.origin)?, None)?
+        },
     };
     let run = own::start(tx, task)?.map(|r| r.id);
     proposals::began(tx, p, run)
@@ -142,6 +153,12 @@ pub fn plan(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
 pub fn by_workflow(tx: &mut Tx, run: &str) -> Result<(), Fault> {
     let Some(r) = tx.get::<Run>(&run.to_owned())? else { return Ok(()) };
     let event = &r.cause.event;
+    if let (Some(before), Some(ticket)) = (&r.cause.repeats, event["data"]["ticket"].as_str())
+        && let Some(g) = given::of(tx, ticket)?.filter(|g| g.run.as_ref() == Some(before))
+    {
+        // Someone had it run again, which takes the place of the one before.
+        return given::began(tx, Given { ended: None, tells: None, ..g }, Ok(run.to_owned()));
+    }
     let text = |name: &str| event["data"][name].as_str().unwrap_or_default().to_owned();
     match event["kind"].as_str() {
         Some("ticket.assigned") => {
@@ -166,6 +183,15 @@ pub fn by_workflow(tx: &mut Tx, run: &str) -> Result<(), Fault> {
 fn works_in(v: &View, r: &Run, agent: &str) -> Result<bool, Fault> {
     let d = workflows::engine::version(v, &r.workflow, r.version)?.definition;
     Ok(d.steps.iter().any(|s| s.agent.as_ref().is_some_and(|a| a.agent == agent)))
+}
+
+/// A run is over. If it was for a ticket that was given to an agent, the agent does nothing more for it.
+pub fn ended(tx: &mut Tx, run: &str) -> Result<(), Fault> {
+    let Some(r) = tx.get::<Run>(&run.to_owned())? else { return Ok(()) };
+    match r.cause.event["data"]["ticket"].as_str() {
+        Some(ticket) => given::ended(tx, ticket, run, r.state == RunState::Cancelled),
+        None => Ok(()),
+    }
 }
 
 /// It went to another team, and so does what is known about who was given it.

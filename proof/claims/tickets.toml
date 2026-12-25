@@ -1218,6 +1218,15 @@ check = "an_agent_breaks_a_goal_down_and_another_does_all_of_it"
 limits = "Two tickets. A script stands in for the model."
 
 [[claim]]
+supports = ["ACC-4", "TKT-12", "NAV-12"]
+claim = "An agent whose run ends before its ticket is finished no longer holds the ticket. Whoever gave it is told on one line for all of that agent's tickets, and can give all of them again at once. Someone who goes on with a ticket, or stopped the run, hears nothing more."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "an_agent_that_stops_lets_go_of_its_ticket_and_who_gave_it_hears_of_it"
+limits = "Two tickets and one agent. A script stands in for the model. A ticket that is in review stays with the agent, which is not tried here."
+
+[[claim]]
 supports = ["ACC-4", "WF-2"]
 claim = "Where a workflow says what happens when a ticket is assigned to an agent, only that happens, and the ticket shows the run of the workflow."
 level = "tested"
@@ -1228,7 +1237,7 @@ limits = "One workflow. A workflow whose own condition refuses the ticket starts
 
 [[claim]]
 supports = ["TKT-20", "PLAN-6", "ACC-4"]
-claim = "Someone writes down a goal, has an agent propose its tickets, gives them all to another agent in one step, answers its question and merges its change. The next ticket then begins by itself."
+claim = "Someone writes down a goal, has an agent propose its tickets, gives them all to another agent in one step, answers its question and merges its change. The next ticket then begins by itself. A ticket on which the agent stops halfway says so, and is on Now to be given again."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/working-given.spec.ts"

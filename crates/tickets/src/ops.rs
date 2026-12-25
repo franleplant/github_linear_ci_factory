@@ -344,6 +344,7 @@ fn draft(
         created_by: tx.actor().author(),
         created_at: tx.now(),
         created_seq: tx.seq(),
+        created_nth: tx.made(),
         updated_at: tx.now(),
         closed_at: None,
         parent: None,

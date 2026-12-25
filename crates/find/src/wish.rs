@@ -68,6 +68,8 @@ pub struct Link {
     pub serves: Vec<String>,
     /// When it ended, for a ticket or a goal.
     pub over: Option<u64>,
+    /// The run that ended it, such as `run:9x2c`. That one knows, and only has to say how it went.
+    pub over_by: Option<String>,
     /// When what it asks for was last changed by someone other than whoever works on it.
     pub changed: Option<u64>,
     /// For a ticket: when whoever works on it last did something there. A goal that changed before
@@ -345,7 +347,8 @@ pub fn of(v: &View, about: &str) -> Result<Option<Wish>, Fault> {
         let own = is_goal(about).then(|| (about.to_owned(), Link { over: None, ..itself.clone() }));
         for (name, l) in own.iter().chain(&serves).chain(links.iter().skip(1)) {
             let changed = l.changed.filter(|at| !name.starts_with("project:") || heard.is_none_or(|h| h < *at));
-            let found = match rule::stands(began, itself.reacts, l.over, changed, wanted) {
+            let over = l.over.filter(|_| l.over_by.as_deref() != Some(about));
+            let found = match rule::stands(began, itself.reacts, over, changed, wanted) {
                 Stands::AsAsked => continue,
                 Stands::Changed => Trouble::Changed,
                 Stands::Over => Trouble::Over,

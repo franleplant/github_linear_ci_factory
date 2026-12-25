@@ -2,8 +2,8 @@
 //! once or as soon as nothing holds the ticket up. Which run that is, or why there is none, is kept here.
 //! Tickets do not know what an agent is, so `app` begins the work.
 
-use crate::life::load;
-use crate::model::{Ticket, said, subject};
+use crate::life::{self, load};
+use crate::model::{Category, Ticket, said, subject};
 use crate::ops::{Detail, Get, GetIn};
 use crate::{operation, ops};
 use kernel::*;
@@ -23,11 +23,20 @@ pub struct Given {
     pub run: Option<String>,
     /// Why the agent could not start.
     pub not_started: Option<String>,
+    /// When that run ended without finishing the ticket.
+    pub ended: Option<u64>,
+    /// The person who has to know that it goes no further: whoever gave it, or who answers for them.
+    pub tells: Option<String>,
 }
 impl Given {
     /// It begins once nothing holds the ticket up.
     pub fn is_pending(&self) -> bool {
         self.run.is_none() && self.not_started.is_none()
+    }
+    /// It stopped on this ticket, and nobody went on with it since.
+    pub fn still_waits(&self, t: &Ticket) -> bool {
+        let stopped = self.ended.is_some() || self.not_started.is_some();
+        stopped && t.hold.is_none() && !t.category.is_closed() && t.assignee.as_ref().is_none_or(|a| *a == self.agent)
     }
 }
 impl Record for Given {
@@ -38,6 +47,12 @@ impl Record for Given {
     }
     fn scope(&self) -> Scope {
         Scope::team(&self.team)
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        let at = self.ended.or(self.not_started.as_ref().map(|_| self.at));
+        let told = at.zip(self.tells.as_ref());
+        // The latest first.
+        told.map(|(at, who)| record::index("stopped", (who, u64::MAX - at))).into_iter().collect()
     }
 }
 
@@ -57,6 +72,8 @@ pub fn note(tx: &mut Tx, ticket: &str, to: Option<(&str, Author)>) -> Result<(),
             at: tx.now(),
             run: None,
             not_started: None,
+            ended: None,
+            tells: None,
         }),
         (None, Some(old)) => tx.remove(&old),
         (None, None) => Ok(()),
@@ -68,7 +85,38 @@ pub fn began(tx: &mut Tx, mut g: Given, run: Result<String, String>) -> Result<(
         Ok(run) => g.run = Some(run),
         Err(why) => g.not_started = Some(why),
     }
-    tx.as_system("what came of giving it", |tx| tx.put(&g))
+    tx.as_system("what came of giving it", |tx| {
+        if g.not_started.is_some() {
+            g.tells = who_knows(tx, &g)?;
+        }
+        tx.put(&g)
+    })
+}
+fn who_knows(v: &View, g: &Given) -> Result<Option<String>, Fault> {
+    let is_agent = v.get::<Member>(&g.by.member)?.is_some_and(|m| m.is_agent());
+    if is_agent { kernel::access::person_behind(v, &g.by.member) } else { Ok(Some(g.by.member.clone())) }
+}
+/// The run ended. If the ticket is still open and not in review, the agent does nothing more for it, so
+/// it no longer holds it, and anyone can take it. `on_purpose` if someone stopped the run, who knows then.
+pub fn ended(tx: &mut Tx, ticket: &str, run: &str, on_purpose: bool) -> Result<(), Fault> {
+    tx.as_system("an agent whose run is over works on nothing", |tx| {
+        let Some(g) = of(tx, ticket)?.filter(|g| g.run.as_deref() == Some(run)) else { return Ok(()) };
+        let Some(t) = tx.get::<Ticket>(&g.ticket)?.map(|t| t.at(tx.now())) else { return Ok(()) };
+        let its = t.hold.as_ref().is_none_or(|h| h.holder == g.agent);
+        if !its || !matches!(t.category, Category::NotStarted | Category::InProgress) {
+            return Ok(());
+        }
+        let tells = if on_purpose { None } else { who_knows(tx, &g)? };
+        tx.put(&Given { ended: Some(tx.now()), tells, ..g })?;
+        life::pass_on(tx, t, None)
+    })
+}
+/// Someone went on with it, or it is over, so that an agent stopped no longer matters.
+pub fn went_on(tx: &mut Tx, ticket: &str) -> Result<(), Fault> {
+    match of(tx, ticket)? {
+        Some(g) if g.ended.is_some() || g.not_started.is_some() => note(tx, ticket, None),
+        _ => Ok(()),
+    }
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -76,11 +124,15 @@ pub struct GiveIn {
     pub ticket: String,
     /// The agent that should do it.
     pub agent: String,
+    /// Other tickets to give to it along with this one. Those that someone holds by now, or that are
+    /// closed, are left as they are.
+    #[serde(default)]
+    pub more: Vec<String>,
 }
 operation!(Give: GiveIn => Detail, "tickets.give", "Give to an agent", "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more.");
 impl Command for Give {
     fn run(tx: &mut Tx, i: GiveIn) -> Result<Detail, Fault> {
-        let mut t = load(tx, &i.ticket)?;
+        let t = load(tx, &i.ticket)?;
         tx.require(&t.scope(), Level::Write)?;
         if t.category.is_closed() {
             return Err(Fault::conflict("This ticket is closed. Reopen it first if there is more to do."));
@@ -95,10 +147,22 @@ impl Command for Give {
         if !agent.is_some_and(|m| m.is_agent()) {
             return Err(Fault::invalid("Only agents start by themselves. Assign the ticket to a person instead."));
         }
-        t.assignee = Some(i.agent);
-        t.updated_at = tx.now();
-        tx.put(&t)?;
-        tx.emit(&t.scope(), &subject(&t.id), &said::Assigned { ticket: t.id.clone(), member: t.assignee.clone() })?;
-        Get::run(tx, GetIn { ticket: t.id, full: false })
+        let id = t.id.clone();
+        give(tx, t, &i.agent)?;
+        for other in i.more.iter().filter(|other| **other != id) {
+            let t = load(tx, other)?;
+            tx.require(&t.scope(), Level::Write)?;
+            if t.hold.is_none() && !t.category.is_closed() {
+                ops::check_member(tx, &i.agent, &t.team)?;
+                give(tx, t, &i.agent)?;
+            }
+        }
+        Get::run(tx, GetIn { ticket: id, full: false })
     }
+}
+fn give(tx: &mut Tx, mut t: Ticket, agent: &str) -> Result<(), Fault> {
+    t.assignee = Some(agent.to_owned());
+    t.updated_at = tx.now();
+    tx.put(&t)?;
+    tx.emit(&t.scope(), &subject(&t.id), &said::Assigned { ticket: t.id.clone(), member: t.assignee.clone() })
 }
