@@ -332,7 +332,7 @@ function Models() {
   ));
   if (wrong === 0)
     return (
-      <details className="model-check">
+      <details className="folded model-check">
         <summary>
           <StatusMark mark="done" tone="good">
             {t("Plumbline kept its own rules: its models allow every step")}
