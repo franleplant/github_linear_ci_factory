@@ -3,7 +3,7 @@
 import { Plus, X } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { t } from "../../text";
-import type { Option } from "../../ui";
+import { type Option, usePrefs } from "../../ui";
 
 type Shared = { label: string; hint?: string | undefined; problem?: string | undefined };
 
@@ -176,5 +176,18 @@ export function Anything(p: Shared & { value: unknown; onChange: (value: unknown
         p.onChange(read(s));
       }}
     />
+  );
+}
+
+/** Fields that few change, behind a line that says how they are now. Open while one of them is wrong. */
+export function Part(p: { title: string; now: string; wrong?: boolean; children: ReactNode }) {
+  const { full } = usePrefs();
+  return (
+    <details className="part" open={full || p.wrong}>
+      <summary>
+        <span>{p.title}</span> <span className="muted" dir="auto">{p.now}</span>
+      </summary>
+      <fieldset aria-label={p.title}>{p.children}</fieldset>
+    </details>
   );
 }

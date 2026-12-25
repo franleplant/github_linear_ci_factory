@@ -173,7 +173,7 @@ fn waits(v: &View) -> Result<Vec<Waits>, Fault> {
             all.push(Waits { about: d.subject(), agents: BTreeSet::from([d.asked_by.member]), since: d.asked_at });
         }
     }
-    for f in flags::List::run(v, FlagsIn { run: None, decided: false })?.items {
+    for f in flags::List::run(v, FlagsIn { run: None, agent: None, decided: false })?.items {
         let agents = f.flag.agents.into_iter().collect();
         all.push(Waits { about: format!("flag:{}", f.flag.id), agents, since: f.flag.at });
     }

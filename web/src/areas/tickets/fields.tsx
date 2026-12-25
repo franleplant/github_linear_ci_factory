@@ -1,9 +1,9 @@
 // The fields of a ticket, for adding and for editing one.
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import type { FieldDef, TypeDef } from "../../api/ops.gen";
 import type { Flow, Ops, Ticket } from "./types";
 import { t } from "../../text";
-import { type Option, SelectField, TextField, useMembers } from "../../ui";
+import { type Option, SelectField, TextField, useMembers, usePrefs } from "../../ui";
 import { priorities } from "./state";
 
 const words = (form: FormData, name: string): string[] =>
@@ -88,11 +88,22 @@ export const requirable: [string, string][] = [
 export const requiredNames = (flow: Flow, of: TypeDef): string[] =>
   (of.required ?? []).map((id) => requirable.find(([r]) => r === id)?.[1] ?? flow.fields.find((f) => `fields.${f.id}` === id)?.name ?? id);
 
+/** Few set these on a new ticket, so there they wait for a click. */
+function Seldom(p: { open: boolean; children: ReactNode }) {
+  return (
+    <details className="seldom" open={p.open}>
+      <summary>{t("Priority, type, date and labels")}</summary>
+      <div>{p.children}</div>
+    </details>
+  );
+}
 export function TicketFields(p: { flow: Flow | undefined; ticket?: Ticket }) {
   const x = p.ticket;
   const types = p.flow?.types ?? [];
   const [kind, setKind] = useState(x?.type ?? types[0]?.id ?? "task");
   const now = types.find((k) => k.id === kind);
+  const { full } = usePrefs();
+  const seldom = ["due", "estimate", "labels", ...(p.flow?.fields ?? []).map((f) => `fields.${f.id}`)];
   const around = useRef<HTMLDivElement>(null);
   // Another type starts with another text, as long as nobody typed their own.
   const change = (id: string) => {
@@ -121,6 +132,7 @@ export function TicketFields(p: { flow: Flow | undefined; ticket?: Ticket }) {
         rows={3}
         defaultValue={(x ? x.criteria.map((c) => c.text) : (now?.criteria ?? [])).join("\n")}
       />
+      <Seldom open={x !== undefined || full || seldom.some(must)}>
       <div className="side-by-side">
         <SelectField name="priority" label={t("Priority")} defaultValue={String(x?.priority ?? 2)} options={priorities.map((name, i) => ({ value: String(i), name }))} />
         <SelectField name="type" label={t("Type")} onChange={change} defaultValue={kind} options={(p.flow?.types ?? [{ id: "task", name: t("Task") }]).map((k) => ({ value: k.id, name: t(k.name) }))} />
@@ -135,6 +147,7 @@ export function TicketFields(p: { flow: Flow | undefined; ticket?: Ticket }) {
         </div>
       )}
       <TextField name="labels" label={t("Labels")} required={must("labels")} hint={t("Separated by commas.")} defaultValue={x?.labels.join(", ") ?? ""} />
+      </Seldom>
     </div>
   );
 }

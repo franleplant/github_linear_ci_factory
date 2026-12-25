@@ -15862,6 +15862,8 @@ export interface Ops {
   "flags.list": { input: {
   /** Only about this run. */
   run?: string | null;
+  /** Only about work that this agent had a part in. */
+  agent?: string | null;
   /** Those that people decided about, instead of those that wait. */
   decided?: boolean;
 }; output: {
@@ -25563,7 +25565,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "flags.accept": { title: "Accept a repaired version", about: "After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. It has to be later than any that was there when it was called a problem. Any other version stays held.", query: false, destructive: false, needs: ["flag","version"], fields: {"flag":"text","version":"text"} },
   "flags.decide": { title: "Decide about a flag", about: "Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.", query: false, destructive: false, needs: ["flag","harmless","reason"], fields: {"flag":"text","harmless":"flag","reason":"text"} },
   "flags.get": { title: "Flag", about: "What agents did, in order, with where to read each action, and what people decided about it.", query: true, destructive: false, needs: ["flag"], fields: {"flag":"text"} },
-  "flags.list": { title: "Flags on the work of agents", about: "What agents did that a person should look at, the latest first. A flag is a reason to look, and does not say that something is wrong.", query: true, destructive: false, needs: [], fields: {"run":"text","decided":"flag"} },
+  "flags.list": { title: "Flags on the work of agents", about: "What agents did that a person should look at, the latest first. A flag is a reason to look, and does not say that something is wrong.", query: true, destructive: false, needs: [], fields: {"run":"text","agent":"text","decided":"flag"} },
   "flags.on_runs": { title: "Flags on runs", about: "Which of several runs have flags that wait for a person or were called a problem. A run can succeed and still be worth a look, so check this before you rely on what it says.", query: true, destructive: false, needs: ["runs"], fields: {"runs":"texts"} },
   "flags.watch": { title: "Change what is watched for", about: "Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.", query: false, destructive: false, needs: ["policy","reason"], fields: {"policy":"json","reason":"text"} },
   "flags.watched": { title: "What is watched for", about: "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.", query: true, destructive: false, needs: [], fields: {} },

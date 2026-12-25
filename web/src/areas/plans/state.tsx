@@ -57,7 +57,6 @@ export function HowItStands(p: { now: Movement; over: boolean }) {
           <p>{t("What someone set or said is kept as theirs. This comes from what happened to its tickets.")}</p>
         </Notice>
       )}
-      <Standing now={p.now} over={p.over} />
       {waiting > 0 && (
         <div className="stacked">
           <p>{plural(waiting, { one: "1 ticket waits for an answer or a review.", other: "{n} tickets wait for an answer or a review." })}</p>

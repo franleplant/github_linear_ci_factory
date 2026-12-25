@@ -197,7 +197,7 @@ function Everyone() {
             ].map(
               (g) =>
                 g.all.length > 0 && (
-                  <Section key={g.name} title={`${g.name} (${number(g.all.length)})`}>
+                  <Section key={`${g.name} ${words !== ""}`} title={g.name} note={number(g.all.length)} folded={g.all === agents && people.length > 0 && words === "" && agents.length > MANY}>
                     <Rows label={g.name}>
                       {g.all.map((m) => (
                         <Row key={m.id} to={`/members/m/${m.id}`} lead={<Avatar member={m} />} title={m.name} meta={about(m)} />

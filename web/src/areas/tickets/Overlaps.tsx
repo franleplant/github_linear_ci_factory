@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 import { useAct, useRead } from "../../api/client";
 import type { OverlapOut, SameCode, SettledHow } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { By, Dialog, Form, Reference, RefusalText, Section, SelectField, StatusMark, Tag, TextField, Time, Who } from "../../ui";
+import { By, Dialog, Form, Reference, RefusalText, Section, SelectField, StatusMark, Tag, TextField, Time, Who, usePrefs } from "../../ui";
 import "./tickets.css";
 
 const how: Record<SettledHow, string> = {
@@ -42,6 +42,7 @@ function PutOff(p: { of: OverlapOut; onClose: () => void }) {
 function One(p: { of: OverlapOut }) {
   const { of: o } = p;
   const settle = useAct("overlaps.settle");
+  const { full } = usePrefs();
   const [waiting, setWaiting] = useState(false);
   const x = o.other;
   const tickets = [o.this, x.subject].every((s) => ticketOf(s));
@@ -52,60 +53,69 @@ function One(p: { of: OverlapOut }) {
       {name}
     </button>
   );
+  const paths = [...new Set(o.code.map((c) => c.path))];
   return (
     <li>
-      <p>
+      <p className="overlap-facts">
         <Reference subject={x.subject} />
+        {o.settled && !o.open ? (
+          <span className="overlap-facts small">
+            <StatusMark mark="done" tone="good">
+              {how[o.settled.how]}
+            </StatusMark>
+            <By of={o.settled.by} /> <Time at={o.settled.at} />
+          </span>
+        ) : (
+          <span className="muted small">
+            {paths.length > 0 ? plural(paths.length, { one: "Both change {path}", other: "Both change {path} and more" }, { path: paths[0] ?? "" }) : o.alike != null && t("Seems to ask for the same, by its title")}
+          </span>
+        )}
       </p>
-      <p className="overlap-facts muted small">
-        {x.holder && <Who id={x.holder} />}
-        {x.files > 0 && <span>{plural(x.files, { one: "{n} file changed so far", other: "{n} files changed so far" })}</span>}
-        <span>
-          {t("Noticed")} <Time at={o.since} />
-        </span>
-      </p>
-      {x.progress && <p>{t("Done there so far: {what}", { what: x.progress })}</p>}
-      {x.pulls.length > 0 && (
-        <p className="overlap-facts">
-          {x.pulls.map((s) => (
-            <Reference key={s} subject={s} />
-          ))}
-        </p>
-      )}
-      {o.code.length > 0 && (
-        <>
-          <p>{t("Both change the same code:")}</p>
-          <ul className="overlap-code">
-            {o.code.map((c) => (
-              <li key={`${c.repo} ${c.path} ${c.from}`}>
-                <code>{c.path}</code> <span className="muted small">{lines(c)}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {o.alike != null && (
-        <p>
-          <Tag>{t("Suggestion")}</Tag> {t("It seems to ask for the same thing. This is a guess from the titles.")}
-        </p>
-      )}
-      {o.settled && !o.open ? (
-        <p className="overlap-facts">
-          <StatusMark mark="done" tone="good">
-            {how[o.settled.how]}
-          </StatusMark>
-          <By of={o.settled.by} /> <Time at={o.settled.at} />
-        </p>
-      ) : (
-        o.can_settle && (
-          <div className="overlap-facts">
-            {button(t("Both go on"), <ArrowRightLeft aria-hidden="true" />, answer("go_on"))}
-            {tickets && button(t("Link them"), <Link2 aria-hidden="true" />, answer("link"))}
-            {(ticketOf(o.this) || ticketOf(x.subject)) && button(t("Put one off"), <Clock aria-hidden="true" />, () => setWaiting(true))}
-          </div>
-        )
-      )}
-      <RefusalText error={settle.error} />
+      <details open={full}>
+        <summary>{o.open && o.can_settle ? t("Compare, and say how both go on") : t("Compare")}</summary>
+        <div className="overlap-more">
+          <p className="overlap-facts muted small">
+            {x.holder && <Who id={x.holder} />}
+            {x.files > 0 && <span>{plural(x.files, { one: "{n} file changed so far", other: "{n} files changed so far" })}</span>}
+            <span>
+              {t("Noticed")} <Time at={o.since} />
+            </span>
+          </p>
+          {x.progress && <p>{t("Done there so far: {what}", { what: x.progress })}</p>}
+          {x.pulls.length > 0 && (
+            <p className="overlap-facts">
+              {x.pulls.map((s) => (
+                <Reference key={s} subject={s} />
+              ))}
+            </p>
+          )}
+          {o.code.length > 0 && (
+            <>
+              <p>{t("Both change the same code:")}</p>
+              <ul className="overlap-code">
+                {o.code.map((c) => (
+                  <li key={`${c.repo} ${c.path} ${c.from}`}>
+                    <code>{c.path}</code> <span className="muted small">{lines(c)}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {o.alike != null && (
+            <p>
+              <Tag>{t("Suggestion")}</Tag> {t("It seems to ask for the same thing. This is a guess from the titles.")}
+            </p>
+          )}
+          {!(o.settled && !o.open) && o.can_settle && (
+            <div className="overlap-facts">
+              {button(t("Both go on"), <ArrowRightLeft aria-hidden="true" />, answer("go_on"))}
+              {tickets && button(t("Link them"), <Link2 aria-hidden="true" />, answer("link"))}
+              {(ticketOf(o.this) || ticketOf(x.subject)) && button(t("Put one off"), <Clock aria-hidden="true" />, () => setWaiting(true))}
+            </div>
+          )}
+          <RefusalText error={settle.error} />
+        </div>
+      </details>
       {waiting && <PutOff of={o} onClose={() => setWaiting(false)} />}
     </li>
   );

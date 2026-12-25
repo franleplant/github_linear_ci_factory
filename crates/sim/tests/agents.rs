@@ -1410,6 +1410,9 @@ fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs()
         })
         .collect();
     let f = &o.flags(&ana, json!({}))[0];
+    // The page of an agent asks only for its own.
+    let own = |agent: &Value| o.flags(&ana, json!({ "agent": agent })).len();
+    assert_eq!((own(&f["agents"][0]), own(&json!(ana))), (1, 0));
     let away = |who: &str| -> Vec<Value> {
         let all = o.ok(who, "home.away", json!({ "since": 1 }))["flags"]["lines"].clone();
         all.as_array().unwrap().iter().map(|l| l["what"].clone()).collect()

@@ -671,6 +671,9 @@ pub struct FlagsIn {
     /// Only about this run.
     #[serde(default)]
     pub run: Option<String>,
+    /// Only about work that this agent had a part in.
+    #[serde(default)]
+    pub agent: Option<String>,
     /// Those that people decided about, instead of those that wait.
     #[serde(default)]
     pub decided: bool,
@@ -693,7 +696,8 @@ impl Query for List {
         })?;
         let mut items = Vec::new();
         for f in all.items {
-            if (i.run.is_some() || f.is_open() != i.decided) && items.len() <= SHOWN {
+            let theirs = i.agent.as_ref().is_none_or(|a| f.agents.contains(a));
+            if theirs && (i.run.is_some() || f.is_open() != i.decided) && items.len() <= SHOWN {
                 items.extend(shown(v, f)?);
             }
         }

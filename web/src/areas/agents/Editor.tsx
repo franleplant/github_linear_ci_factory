@@ -3,10 +3,10 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { titleOf, useAll, useRead } from "../../api/client";
 import type { AgentDefinition, AgentHand, AgentProblem, Effort, MachineSize, Ops } from "../../api/ops.gen";
-import { fromServer, t } from "../../text";
+import { fromServer, list, plural, t } from "../../text";
 import { Form, Loaded, Notice, Page } from "../../ui";
 import { Describe } from "./Describe";
-import { Choose, Labelled, Line, Tick } from "./fields";
+import { Choose, Labelled, Line, Part, Tick } from "./fields";
 import { areaName, areas } from "./tools";
 
 type Provider = Ops["providers.list"]["output"]["items"][number];
@@ -124,7 +124,12 @@ function Fields(p: { d: AgentDefinition; providers: Provider[]; problems: AgentP
   const hands = d.hands ?? [];
   const set = (more: Partial<AgentDefinition>) => p.onChange({ ...d, ...more });
   const programs = useRead("agent_programs.list", {}).data?.items ?? [];
+  // What is still empty is no mistake yet. The form says so when it is sent.
   const problem = (field: string) => p.problems.find((x) => x.field === field)?.message;
+  const wrong = (...fields: string[]) => p.problems.some((x) => fields.some((f) => x.field === f || x.field.startsWith(`${f}.`)));
+  const uses = [...new Set((d.tools ?? []).map((x) => x.split(".")[0] ?? x))].map((a) => (a.startsWith("@") ? t("Connected service") : areaName(a)));
+  const reach = new Set([...(d.may?.read ?? []), ...(d.may?.write ?? []), ...(d.may?.manage ?? [])]).size;
+  const sizeNow = sizes.find((x) => x.value === (d.machine?.size ?? "small"))?.name ?? "";
   const models = p.providers.flatMap((x) => x.models.map((m) => ({ value: m.name, name: m.title || m.name, by: x.name })));
   const model = (field: "model" | "fallback", none: string) => (id: string) => (
     <select id={id} value={d[field] ?? ""} onChange={(e) => set({ [field]: e.target.value || null })}>
@@ -142,15 +147,16 @@ function Fields(p: { d: AgentDefinition; providers: Provider[]; problems: AgentP
   );
   return (
     <div className="agent-fields">
-      <Labelled label={t("Name")} problem={problem("name")}>
+      <Labelled label={t("Name")} problem={d.name ? problem("name") : undefined}>
         {(id) => <input id={id} dir="auto" required maxLength={60} value={d.name} onChange={(e) => set({ name: e.target.value })} />}
       </Labelled>
       <Labelled label={t("What it is for")} hint={t("One sentence, for people who choose an agent.")} problem={problem("about")}>
         {(id) => <input id={id} dir="auto" value={d.about ?? ""} onChange={(e) => set({ about: e.target.value })} />}
       </Labelled>
-      <Labelled label={t("Instructions")} hint={t("How it should work, in plain words. It reads this before every task. The task itself comes from the workflow.")} problem={problem("instructions")}>
+      <Labelled label={t("Instructions")} hint={t("How it should work, in plain words. It reads this before every task. The task itself comes from the workflow.")} problem={d.instructions ? problem("instructions") : undefined}>
         {(id) => <textarea id={id} dir="auto" required rows={10} value={d.instructions ?? ""} onChange={(e) => set({ instructions: e.target.value })} />}
       </Labelled>
+      <Part title={t("What it thinks with")} now={[models.find((m) => m.value === d.model)?.name ?? d.model ?? t("The first one connected"), effortNames[d.effort ?? "medium"]].join(" · ")} wrong={wrong("model", "fallback")}>
       <div className="agents-side-by-side">
         <Labelled label={t("Model")} problem={problem("model")}>
           {model("model", t("The first one connected"))}
@@ -170,14 +176,13 @@ function Fields(p: { d: AgentDefinition; providers: Provider[]; problems: AgentP
           )}
         </Labelled>
       </div>
-      <fieldset>
-        <legend>{t("What it can use")}</legend>
+      </Part>
+      <Part title={t("What it can use")} now={uses.length > 0 ? list(uses) : t("Nothing yet")} wrong={wrong("tools")}>
         <p className="hint">{t("Give it only what its work needs. It is told when something is refused.")}</p>
         <Tools tools={d.tools ?? []} onChange={(tools) => set({ tools })} />
         {problem("tools") && <p className="refusal">{problem("tools")}</p>}
-      </fieldset>
-      <fieldset>
-        <legend>{t("A machine of its own")}</legend>
+      </Part>
+      <Part title={t("A machine of its own")} now={hands.length > 0 ? sizeNow : t("None")} wrong={wrong("program", "machine")}>
         <p className="hint">{t("An isolated container, only while it needs one. It reaches no address that its workflow does not name.")}</p>
         {handNames.map(([hand, name]) => (
           <Tick key={hand} label={name} value={hands.includes(hand)} onChange={(on) => set(withHands(d, on ? [...hands, hand] : hands.filter((h) => h !== hand)))} />
@@ -198,9 +203,8 @@ function Fields(p: { d: AgentDefinition; providers: Provider[]; problems: AgentP
         )}
         {problem("program") && <p className="refusal">{problem("program")}</p>}
         {problem("machine") && <p className="refusal">{problem("machine")}</p>}
-      </fieldset>
-      <fieldset>
-        <legend>{t("Where")}</legend>
+      </Part>
+      <Part title={t("Where")} now={reach > 0 ? plural(reach, { one: "{n} place", other: "{n} places" }) : t("Nowhere yet")} wrong={wrong("may")}>
         <Places d={d} onChange={(may) => set({ may: may ?? {} })} />
         <details>
           <summary>{t("After it read something from outside")}</summary>
@@ -208,20 +212,17 @@ function Fields(p: { d: AgentDefinition; providers: Provider[]; problems: AgentP
           <Tools tools={d.may?.when_untrusted ?? []} onChange={(when_untrusted) => set({ may: { ...d.may, when_untrusted } })} />
           {problem("may.when_untrusted") && <p className="refusal">{problem("may.when_untrusted")}</p>}
         </details>
-      </fieldset>
-      <fieldset>
-        <legend>{t("Memory")}</legend>
+      </Part>
+      <Part title={t("Memory")} now={d.memory ? t("Keeps what it learns") : t("Forgets after each task")}>
         <Tick label={t("Keeps what it learns for later tasks")} value={d.memory ?? false} onChange={(memory) => set({ memory })} />
         <p className="hint">{t("On its page, people see, correct and remove what it remembers from places that they can read.")}</p>
-      </fieldset>
-      <fieldset>
-        <legend>{t("Who can help it")}</legend>
+      </Part>
+      <Part title={t("Who can help it")} now={d.helpers?.length ? list(d.helpers) : t("Nobody")} wrong={wrong("helpers")}>
         <p className="hint">{t("It can give parts of its work to these agents. They can do no more than it can, and what they cost counts as its own.")}</p>
         <Helpers d={d} onChange={(helpers) => set({ helpers })} />
         {problem("helpers") && <p className="refusal">{problem("helpers")}</p>}
-      </fieldset>
-      <fieldset>
-        <legend>{t("Limits")}</legend>
+      </Part>
+      <Part title={t("Limits")} now={d.limits?.dollars != null ? t("At most {n} dollars for a task", { n: d.limits.dollars }) : t("As the workflow allows")} wrong={wrong("limits")}>
         <div className="agents-side-by-side">
           <Labelled label={t("One task, in dollars")} problem={problem("limits.dollars")}>
             {limit("dollars", "0", "any")}
@@ -234,7 +235,7 @@ function Fields(p: { d: AgentDefinition; providers: Provider[]; problems: AgentP
           </Labelled>
         </div>
         <p className="hint">{t("Work pauses before a limit is passed, and can go on once it is raised.")}</p>
-      </fieldset>
+      </Part>
     </div>
   );
 }

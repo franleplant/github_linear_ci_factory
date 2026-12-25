@@ -5,9 +5,11 @@
 .told ol { list-style: none; padding: 0; display: grid; gap: var(--s1); min-inline-size: 0; }
 .told ol > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--s3); }
 .told .sentence { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); }
+.told > .alike > button { grid-column: 2; justify-self: start; }
 .told ol button { justify-self: start; }
 .told time { color: var(--muted); font-size: var(--small); }
 @media (max-width: 720px) {
+  .told > .alike > button { grid-column: 1; }
   .told > li { grid-template-columns: minmax(0, 1fr); padding-block: var(--s3); }
 }
 .how-far { display: grid; gap: var(--s2); }

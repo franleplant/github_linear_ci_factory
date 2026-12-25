@@ -1,12 +1,12 @@
 import { useQueries } from "@tanstack/react-query";
-import { Bot, Hand, MessageCircleQuestion, Search } from "lucide-react";
+import { Bot, Hand, MessageCircleQuestion, Search, Settings2 } from "lucide-react";
 import { type ReactNode, useDeferredValue, useEffect, useId, useState } from "react";
 import { useNavigate } from "react-router";
 import { useRead } from "../api/client";
 import { useSaying } from "../areas/agents/saying";
 import { useAsking } from "../areas/search/Answer";
 import { useTelling } from "../areas/search/Suggestion";
-import { t } from "../text";
+import { fromServer, t } from "../text";
 import { Dialog, Keys, RefusalText } from "../ui";
 import { useCommands } from "../ui/commands";
 import { pasted } from "../ui/said";
@@ -60,6 +60,7 @@ function Inside(p: { onClose: () => void }) {
   // Any object also by its name or its address, whole as someone passed it on.
   const named = pasted(wanted, kinds) ?? { subject: wanted };
   const glance = useGlance(named.subject).data;
+  const settings = (useRead("settings.list", { words: wanted }, wanted.length > 2).data?.groups ?? []).flatMap((g) => g.settings);
   const searching = further.isFetching || answers.some((a) => a.isFetching);
 
   const seen = new Set<string>();
@@ -71,6 +72,8 @@ function Inside(p: { onClose: () => void }) {
   // What came last is nearest on the page itself. Places keep the order of the menu at the side.
   const place = (l: Line) => (l.group === order[0] ? 0 : commands.findLastIndex((c) => c.id === l.id));
   lines.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || place(a) - place(b));
+  for (const s of settings.slice(0, 4))
+    lines.push({ id: `setting:${s.id}`, group: t("Settings"), name: fromServer(s.name), icon: <Settings2 aria-hidden="true" />, end: s.now ? fromServer(s.now.value) : undefined, run: () => void go(s.address ?? `/settings?find=${encodeURIComponent(wanted)}`) });
   const found = new Map<string, Found>();
   if (glance) found.set(named.subject, { subject: named.subject, ...glance });
   for (const f of [...answers.flatMap((a) => a.data ?? []), ...(further.data?.items ?? [])]) {

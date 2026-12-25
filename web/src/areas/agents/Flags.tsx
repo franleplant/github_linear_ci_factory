@@ -39,7 +39,7 @@ function what(s: Seen): string {
   return t("Says that it made {thing}, but did nothing to it.", { thing: s.what.not_made });
 }
 
-function FlagRow(p: { flag: FlagOut }) {
+export function FlagRow(p: { flag: FlagOut }) {
   const f = p.flag;
   return (
     <Row
@@ -50,7 +50,7 @@ function FlagRow(p: { flag: FlagOut }) {
           {f.agents.map((a) => (
             <Who key={a} id={a} />
           ))}{" "}
-          {plural(f.seen.length, { one: "{n} time", other: "{n} times" })} · {f.runs.length > 0 && <>{plural(f.runs.length, { one: "{n} run", other: "{n} runs" })} · </>}<Time at={f.at} />
+          {f.seen.length > 1 && <>{plural(f.seen.length, { one: "{n} time", other: "{n} times" })} · </>}<Time at={f.at} />
         </>
       }
       status={<Outcome flag={f} />}
@@ -105,6 +105,25 @@ function ObstacleRow(p: { of: ReturnType<typeof useSharedObstacles>[number] }) {
         </>
       }
     />
+  );
+}
+
+/** What waits for a person about one agent, first on its page. */
+export function FlagsOf(p: { agent: string }) {
+  const flags = useRead("flags.list", { agent: p.agent }).data?.items ?? [];
+  const way = (useRead("trouble.list", {}).data?.items ?? []).filter((x) => x.agents.includes(p.agent));
+  if (flags.length + way.length === 0) return null;
+  return (
+    <Section title={t("Worth a look")}>
+      <Rows label={t("Worth a look")}>
+        {flags.map((f) => (
+          <FlagRow key={f.id} flag={f} />
+        ))}
+        {way.map((x) => (
+          <TroubleRow key={x.id} of={x} />
+        ))}
+      </Rows>
+    </Section>
   );
 }
 

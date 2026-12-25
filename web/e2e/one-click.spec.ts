@@ -77,3 +77,54 @@ test("whoever wants it has all of it open from the start", async ({ page, reques
   await open(page, "tickets/forge");
   await expect(page.getByRole("link", { name: "Closed", exact: true })).toBeVisible();
 });
+
+test("what a person wrote is not lost among what agents say to each other", { tag: "@film" }, async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Espalier", handle: "espalier", visibility: "organization" });
+  const crew = await Promise.all(["Pruner", "Picker"].map((n) => Agent.join(request, n, "espalier")));
+  const channel = async (name: string) => (await boss.use("chat_create_channel", { name, teams: ["espalier"] })).id as string;
+  const [pears, plums] = [await channel("pears"), await channel("plums")];
+  for (const c of [pears, plums]) {
+    for (const a of crew) {
+      await a.use("chat_join_channel", { channel: c });
+      await a.use("chat_post", { conversation: `channel:${c}`, text: "The ladder is back in the shed." });
+    }
+  }
+  const [pruner] = crew;
+  await pruner?.use("chat_post", { conversation: `channel:${pears}`, text: "@sam The frost comes tonight. Shall I cover the trees?" });
+
+  await signIn(page);
+  await open(page, "chat/unread");
+  const first = page.locator("section.pile").filter({ has: page.getByRole("link", { name: "#pears" }) });
+  await expect(first).toContainText("The frost comes tonight.");
+  await expect(first.getByText("The ladder is back in the shed.").first()).toBeHidden();
+  await say(page, "What people wrote, and what is for Sam, comes first.");
+  const between = page.locator("section").filter({ has: page.getByRole("heading", { name: "Only agents wrote here" }) });
+  const theirs = between.getByRole("listitem").filter({ has: page.getByRole("link", { name: "#plums" }) }).first();
+  await expect(theirs.getByText("The ladder is back in the shed.").first()).toBeHidden();
+  await say(page, "What agents said to each other is one line for each channel, and opens.");
+  await theirs.getByText("2 messages from agents").click();
+  await expect(theirs.getByText("The ladder is back in the shed.")).toHaveCount(2);
+  await expect(theirs.getByText("The ladder is back in the shed.").first()).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/one-click-unread.png" });
+});
+
+test("the box finds a setting, and forms begin with the few fields that everyone fills in", async ({ page }) => {
+  await signIn(page);
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Find, do or ask" }).fill("delete merged branches");
+  await page.getByRole("option", { name: "Branches that merged" }).click();
+  await expect(page.getByRole("searchbox", { name: "Find a setting" })).toHaveValue("delete merged branches");
+  await expect(page.getByRole("heading", { name: "Branches that merged" })).toBeVisible();
+
+  await open(page, "agents/new");
+  await expect(page.getByLabel("Instructions")).toBeVisible();
+  // Nobody has made a mistake yet.
+  await expect(page.locator("#main .refusal")).toHaveCount(0);
+  const limit = page.getByLabel("One task, in dollars");
+  await expect(limit).toBeHidden();
+  await page.getByText("At most 5 dollars for a task").click();
+  await limit.fill("7");
+  await expect(page.getByText("At most 7 dollars for a task")).toBeVisible();
+});

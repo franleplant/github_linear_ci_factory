@@ -58,6 +58,10 @@ export function sentence(h: Happened): ReactNode | undefined {
       return rich("{who} proposed to take it back: {other}", { who, other: <Reference subject={`pull:${String(d.by)}`} plain /> });
     case "pull.handed_over":
       return rich("{who} asked {other} to settle something", { who, other: <Who id={String(d.to)} /> });
+    case "spot_check.looked":
+      return rich("{who} looked at it afterwards, and said whether it was right to merge", { who });
+    case "spot_check.picked":
+      return t("It was picked for a person to look at");
     case "pull.needs_work":
       return d.needs_work ? t("Something waits on its author") : t("Nothing waits on its author any more");
     case "pull.auto_merge":
