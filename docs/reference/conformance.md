@@ -25,7 +25,15 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `models` | list of {model, version, reached, allowed, not_allowed, unknown, too_large, covers} |  |
+| `model` | text | Its name, and which text of it is in use. |
+| `version` | text |  |
+| `reached` | number | Up to which position the log was read. |
+| `allowed` | number | How many steps the model allows, and how many it does not. |
+| `not_allowed` | number |  |
+| `unknown` | number | Steps that could not be judged, because an older release did not write down enough. |
+| `too_large` | number | Steps that could not be judged, because too much hangs together. |
+| `covers` | text |  |
+| `models` | list of {model, version, reached, allowed, not_allowed, unknown, too_large, covers} | Every model, that of tickets included. |
 | `length` | number | How long the log is. |
 | `items` | list of {subject, step, seq, at, model, version} | Steps that are not allowed, the first ones first. |
 | `next` | text | Optional. |

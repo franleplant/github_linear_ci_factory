@@ -417,7 +417,7 @@ function Agents(p: { home: Screen }) {
       )}
       {others > 0 && (
         <p className="muted">
-          {idle ? plural(others, { one: "{n} agent has no work on record.", other: "{n} agents have no work on record." }) : plural(others, { one: "There is {n} more.", other: "There are {n} more." })}{" "}
+          {idle ? plural(others, { one: "{n} agent has no open work on record.", other: "{n} agents have no open work on record." }) : plural(others, { one: "There is {n} more.", other: "There are {n} more." })}{" "}
           <Link to="/agents/all">{t("See all agents")}</Link>
         </p>
       )}

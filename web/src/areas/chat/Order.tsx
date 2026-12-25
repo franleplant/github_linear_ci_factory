@@ -208,7 +208,9 @@ export function Browse() {
           dir="auto"
           onChange={(e) => {
             const q = e.target.value;
-            setParams((p) => {
+            setParams(() => {
+              // Not as last drawn: whoever typed right after changing the tab would be sent back to the one before.
+              const p = new URLSearchParams(window.location.search);
               if (q) p.set("q", q);
               else p.delete("q");
               return p;

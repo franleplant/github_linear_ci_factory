@@ -6534,7 +6534,7 @@ export type RosterRecord = {
   /** Tickets assigned to it that were finished. */
   tickets: number;
 };
-export type RosterState = "working" | "waiting" | "idle" | "paused" | "unknown";
+export type RosterState = "working" | "waiting" | "silent" | "idle" | "paused" | "unknown";
 /** Something an agent has to do. */
 export type RosterWork = {
   /** The object, such as `ticket:k3f9`. */
@@ -6544,6 +6544,8 @@ export type RosterWork = {
   what: string;
   /** It goes on now. Otherwise it waits. */
   goes_on: boolean;
+  /** Nothing was heard from the agent for hours, although it holds this. */
+  silent?: boolean;
   /** Milliseconds since 1970. */
   since: number;
 };
@@ -13098,6 +13100,20 @@ export interface Ops {
   /** From an earlier answer, for the next page. */
   after?: string | null;
 }; output: {
+  /** Its name, and which text of it is in use. */
+  model: string;
+  version: string;
+  /** Up to which position the log was read. */
+  reached: number;
+  /** How many steps the model allows, and how many it does not. */
+  allowed: number;
+  not_allowed: number;
+  /** Steps that could not be judged, because an older release did not write down enough. */
+  unknown: number;
+  /** Steps that could not be judged, because too much hangs together. */
+  too_large: number;
+  covers: string;
+  /** Every model, that of tickets included. */
   models: (ConformanceModel)[];
   /** How long the log is. */
   length: number;

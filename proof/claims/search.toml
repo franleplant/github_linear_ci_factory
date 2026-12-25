@@ -291,7 +291,7 @@ limits = "One hidden ticket."
 
 [[claim]]
 supports = ["NAV-15"]
-claim = "On screen, a pull request of an agent shows whose words it serves. Work that nobody asked for is marked in lists and on Now, and one press makes it someone's wish."
+claim = "On screen, a pull request of an agent shows whose words it serves. Work that nobody asked for is marked in lists, is on Now for whoever answers for the agent, and is listed in one place under Odd behavior. One press makes it someone's wish."
 level = "tested"
 covers = "code"
 file = "web/e2e/your-wishes.spec.ts"
