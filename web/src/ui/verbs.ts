@@ -11,7 +11,7 @@ export const verbs = {
   comment: { key: "r", starts: "Comment" },
   reply: { key: "r", starts: "Reply" },
   assign: { key: "a", starts: "Assign" },
-  claim: { key: "i", starts: "Claim" },
+  claim: { key: "i", starts: "Take" },
   release: { key: "u", starts: "Release" },
   clear: { key: "d", starts: "Clear" },
   finish: { key: "d", starts: "Finish" },

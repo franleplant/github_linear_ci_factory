@@ -68,13 +68,15 @@ const causes: Record<LikelyCause["kind"], string> = {
 };
 
 /** The likely cause, with what it goes by (CI-9). */
-function Why(p: { run: Run }) {
+function Why(p: { run: Run; steps: StepRun[] }) {
   const why = useRead("runs.explain", { run: p.run.id }).data;
-  if (!why || why.causes.length === 0) return null;
+  // What only repeats the step's own words, which stand beside the step, explains nothing.
+  const telling = (why?.causes ?? []).filter((c) => c.kind !== "unclear" || c.lines.length + c.tests.length + c.files.length > 0 || c.text !== p.steps.find((s) => s.at === c.at && s.item === c.item)?.note);
+  if (telling.length === 0) return null;
   return (
     <Section title={t("Why it probably failed")} actions={<Tag>{t("A suggestion")}</Tag>}>
       <ul className="workflows-causes">
-        {why.causes.map((c) => (
+        {telling.map((c) => (
           <li key={`${c.at}-${c.item}`}>
             <strong>
               <Lightbulb aria-hidden="true" />
@@ -488,7 +490,7 @@ export function OneRun() {
             {over(run.state) && <Went detail={d} />}
             {run.state === "failed" && !run.trial && (
               <>
-                <Why run={run} />
+                <Why run={run} steps={d.steps} />
                 <AskAgent run={run} />
               </>
             )}

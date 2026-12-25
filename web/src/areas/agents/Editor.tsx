@@ -4,7 +4,7 @@ import { useNavigate, useParams } from "react-router";
 import { titleOf, useAll, useRead } from "../../api/client";
 import type { AgentDefinition, AgentHand, AgentProblem, Effort, MachineSize, Ops } from "../../api/ops.gen";
 import { fromServer, list, plural, t } from "../../text";
-import { Form, Loaded, Notice, Page } from "../../ui";
+import { Form, HereAgain, Loaded, Notice, Page, useKept } from "../../ui";
 import { Describe } from "./Describe";
 import { Choose, Labelled, Line, Part, Tick } from "./fields";
 import { areaName, areas } from "./tools";
@@ -68,19 +68,20 @@ function Tools(p: { tools: string[]; onChange: (tools: string[]) => void }) {
 
 function Places(p: { d: AgentDefinition; onChange: (may: AgentDefinition["may"]) => void }) {
   const teams = useAll("access.teams", {}).data?.items ?? [];
+  const repos = useAll("code.repositories", {}).data?.items ?? [];
   const may = p.d.may ?? {};
   const levels: Level[] = ["read", "write", "manage"];
   const chosen = (scope: string) => levels.findLast((l) => may[l]?.includes(scope)) ?? "";
   const set = (scope: string, level: string) =>
     p.onChange({ ...may, ...Object.fromEntries(levels.map((l) => [l, [...(may[l] ?? []).filter((s) => s !== scope), ...(l === level ? [scope] : [])]])) });
   const known = new Map(teams.map((x) => [x.scope as string, x.name]));
-  for (const s of levels.flatMap((l) => may[l] ?? [])) if (!known.has(s)) known.set(s, s);
+  for (const s of levels.flatMap((l) => may[l] ?? [])) if (!known.has(s)) known.set(s, repos.find((r) => s === `repo:${r.id}`)?.name ?? (s === "org" ? t("Organization") : s));
   return (
     <ul className="places">
       {[...known].map(([scope, name]) => (
         <li key={scope}>
           <span dir="auto">{name}</span>
-          <select aria-label={t("Access to {place}", { place: name })} value={chosen(scope)} onChange={(e) => set(scope, e.target.value)}>
+          <select className="inline-select" aria-label={t("Access to {place}", { place: name })} value={chosen(scope)} onChange={(e) => set(scope, e.target.value)}>
             <option value="">{t("no access")}</option>
             {levels.map((l) => (
               <option key={l} value={l}>
@@ -204,7 +205,7 @@ function Fields(p: { d: AgentDefinition; providers: Provider[]; problems: AgentP
         {problem("program") && <p className="refusal">{problem("program")}</p>}
         {problem("machine") && <p className="refusal">{problem("machine")}</p>}
       </Part>
-      <Part title={t("Where")} now={reach > 0 ? plural(reach, { one: "{n} place", other: "{n} places" }) : t("Nowhere yet")} wrong={wrong("may")}>
+      <Part id="where" title={t("Where")} now={reach > 0 ? plural(reach, { one: "{n} place", other: "{n} places" }) : t("Nowhere yet")} wrong={wrong("may")}>
         <Places d={d} onChange={(may) => set({ may: may ?? {} })} />
         <details>
           <summary>{t("After it read something from outside")}</summary>
@@ -246,9 +247,12 @@ const given = (d: Draft) => (d.by === "text" ? { text: d.text } : { definition: 
 
 /** The form and the text of one agent. What is changed in one is worked out for the other by the server. */
 function Editor(p: { agent?: string; version?: number; start: Draft; onDone: (agent: string) => void; onCancel: () => void }) {
-  const [draft, setDraft] = useState(p.start);
+  // The version too: what was begun on an earlier one must not silently replace a later one.
+  const kept = useKept(`agent ${p.agent ?? "new"}`, { draft: p.start, version: p.version });
+  const { draft, version } = kept.value;
+  const setDraft = (draft: Draft) => kept.setValue((now) => ({ ...now, draft }));
   // Asked about a little after the last key, not after each.
-  const [asked, setAsked] = useState(p.start);
+  const [asked, setAsked] = useState(draft);
   useEffect(() => {
     const timer = setTimeout(() => setAsked(draft), 250);
     return () => clearTimeout(timer);
@@ -280,6 +284,7 @@ function Editor(p: { agent?: string; version?: number; start: Draft; onDone: (ag
   const isBlank = draft.by === "form" ? !draft.definition.name && !draft.definition.instructions : !draft.text.trim();
   return (
     <>
+      {kept.back && <HereAgain onStartOver={kept.startOver} />}
       <Describe what="agent" isNew={isBlank} text={draft.by === "text" ? draft.text : (current?.text ?? draft.text ?? "")} onText={take} />
       <div className="switch" role="group" aria-busy={!current} aria-label={t("How to edit")}>
         <button type="button" className="button" aria-pressed={draft.by === "form"} disabled={draft.by === "text" && current !== undefined && !current.definition} onClick={() => show("form")}>
@@ -292,9 +297,12 @@ function Editor(p: { agent?: string; version?: number; start: Draft; onDone: (ag
       <Form
         op="agents.save"
         submit={p.agent ? t("Save") : t("Create agent")}
-        {...(p.agent && p.version !== undefined ? { editing: { subject: `member:${p.agent}`, version: p.version } } : {})}
+        {...(p.agent && version !== undefined ? { editing: { subject: `member:${p.agent}`, version } } : {})}
         input={() => ({ ...(p.agent ? { agent: p.agent } : {}), ...given(draft) })}
-        onDone={(x) => p.onDone(x.agent.id)}
+        onDone={(x) => {
+          kept.sent();
+          p.onDone(x.agent.id);
+        }}
         onCancel={p.onCancel}
       >
         {draft.by === "form" ? (

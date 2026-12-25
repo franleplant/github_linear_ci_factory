@@ -14,8 +14,18 @@ import { type Found, useGlance, useKinds, useViewed } from "../ui/things";
 
 type Line = { id: string; group: string; name: string; icon?: ReactNode; keys?: string | undefined; end?: ReactNode; run: () => void };
 
+const inWords = (c: { name: string; also?: string | undefined }): string => `${c.name} ${c.also ?? ""}`.toLowerCase();
 /** Every word has to appear, in any order. */
-const fits = (name: string, words: string[]): boolean => words.every((w) => name.toLowerCase().includes(w));
+const fits = (c: { name: string; also?: string | undefined }, words: string[]): boolean => words.every((w) => inWords(c).includes(w));
+/** How many of the words it has, or none if that is less than half of them. A short one has to be the whole word. */
+const nearly = (c: { name: string; also?: string | undefined }, words: string[]): number => {
+  const own = inWords(c).split(/\s+/);
+  const telling = words.filter((w) => w.length > 2);
+  const has = telling.filter((w) => own.some((o) => o === w || (w.length > 3 && o.startsWith(w)))).length;
+  return has * 2 >= telling.length ? has : 0;
+};
+
+const groupOf = (id: string): string => (id.startsWith("go:") ? t("Go to") : id.startsWith("set:") ? t("Settings") : id.startsWith("start:") ? t("Begin") : t("On this page"));
 
 /** The one box to ask or tell (NAV-12): reaches any page, action and object (NAV-7), answers questions (NAV-6), and finds the action that someone's words mean. */
 export function CommandMenu(p: { open: boolean; onClose: () => void }) {
@@ -66,9 +76,9 @@ function Inside(p: { onClose: () => void }) {
   const seen = new Set<string>();
   const lines: Line[] = [...commands]
     .reverse()
-    .filter((c) => fits(c.name, words) && !seen.has(c.name) && seen.add(c.name))
-    .map((c) => ({ ...c, group: c.id.startsWith("go:") ? t("Go to") : c.id.startsWith("set:") ? t("Settings") : t("On this page") }));
-  const order = [t("On this page"), t("Go to"), t("Settings")];
+    .filter((c) => fits(c, words) && !(c.id.startsWith("start:") && words.length === 0) && !seen.has(c.name) && seen.add(c.name))
+    .map((c) => ({ ...c, group: groupOf(c.id) }));
+  const order = [t("On this page"), t("Begin"), t("Go to"), t("Settings")];
   // What came last is nearest on the page itself. Places keep the order of the menu at the side.
   const place = (l: Line) => (l.group === order[0] ? 0 : commands.findLastIndex((c) => c.id === l.id));
   lines.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || place(a) - place(b));
@@ -87,6 +97,12 @@ function Inside(p: { onClose: () => void }) {
     const name = f.subject.slice(kind.kind.length + 1);
     const part = f.subject === named.subject && named.part;
     lines.push({ id: f.subject, group: t("Found"), name: f.title, icon: <kind.icon aria-hidden="true" />, end: f.status, run: () => void go(kind.to(name) + (part ? `#${part}` : "")) });
+  }
+  // Nobody has to know what something is called here: "message Sam" is close to a new message.
+  if (lines.length === 0 && words.length > 1 && !searching) {
+    const near = commands.map((c) => ({ c, n: nearly(c, words) })).filter((x) => x.n > 0 && !x.c.id.startsWith("act:"));
+    const most = Math.max(0, ...near.map((x) => x.n));
+    for (const { c } of near.filter((x) => x.n === most && !seen.has(x.c.name) && seen.add(x.c.name)).slice(0, 4)) lines.push({ ...c, group: t("Close to that") });
   }
   const group = t("Ask or tell");
   if (question && model) {

@@ -40,6 +40,8 @@ export type Kind = {
 /** One line in an object's history of links: "Fixed by", and the pull request. */
 export type Connection = { how: string; subject: string };
 
+/** Something to begin: the page it is on, and the command there that begins it, if going there is not all. */
+export type Start = { name: string; also: string; to: string; command?: string; keys?: string; /** Who may: whoever writes in some team, or whoever manages the organization. Everyone, if it says nothing. */ needs?: "write" | "manage" };
 export type Area = {
   path: string;
   name: string;
@@ -47,6 +49,10 @@ export type Area = {
   /** The second key of `g` and then this, which goes there. */
   key: string;
   page: Screen;
+  /** Other words that people look for it by, such as what other tools call it. */
+  also?: string;
+  /** What people begin here. The command menu offers it from every page. */
+  starts?: Start[];
   /** Shown beside its name in the menu, such as how much waits there. */
   badge?: ComponentType;
   /** Pages under this address are for anyone, without signing in. */

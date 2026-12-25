@@ -915,7 +915,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Cancel run | agents, workflows | `runs_cancel` | `plumbline runs cancel` |
-| Why it failed | workflows | `runs_explain` | `plumbline runs explain` |
+| Why it failed | pulls, workflows | `runs_explain` | `plumbline runs explain` |
 | Files of a run | workflows | `runs_files` | `plumbline runs files` |
 | Run | agents, workflows | `runs_get` | `plumbline runs get` |
 | Who can fix it | workflows | `runs_helpers` | `plumbline runs helpers` |
@@ -1042,8 +1042,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Accept text | tickets | `tickets_accept` | `plumbline tickets accept` |
 | Change many tickets | tickets | `tickets_apply` | `plumbline tickets apply` |
 | Cancel ticket | tickets | `tickets_cancel` | `plumbline tickets cancel` |
-| Claim | tickets | `tickets_claim` | `plumbline tickets claim` |
-| Claim next | Not on screen | `tickets_claim_next` | `plumbline tickets claim-next` |
+| Take ticket | tickets | `tickets_claim` | `plumbline tickets claim` |
+| Take next ticket | Not on screen | `tickets_claim_next` | `plumbline tickets claim-next` |
 | Conflicts | tickets | `tickets_conflicts` | `plumbline tickets conflicts` |
 | Starting context | tickets | `tickets_context` | `plumbline tickets context` |
 | New ticket | tickets, workflows | `tickets_create` | `plumbline tickets create` |

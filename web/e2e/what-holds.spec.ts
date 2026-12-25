@@ -377,7 +377,7 @@ test("a ticket shows how what it asks for stands, wherever that is shown", async
   await boss.use("pulls_edit", { pull, closes: [ticket.id] });
   await signIn(page);
   await open(page, `tickets/t/${ticket.id}`);
-  const evidence = page.locator("section").filter({ has: page.getByRole("heading", { name: "Evidence" }) });
+  const evidence = page.locator("details").filter({ has: page.getByRole("heading", { name: "Evidence" }) });
   await expect(evidence.getByText("Asserted")).toBeVisible();
   const view = await boss.use("evidence_view", { on });
   const claim = view.claims.find((c: { claim: { text: string } }) => c.claim.text === asked).claim.id;

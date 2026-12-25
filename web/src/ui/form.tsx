@@ -1,11 +1,12 @@
 import { ChevronDown, TriangleAlert } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { ComboBox, Input, Button as Press, ListBox, ListBoxItem, Popover } from "react-aria-components";
-import { type Asking, type Now, Refused, type Shown, titleOf, unchanged, useAct, useCurrent } from "../api/client";
+import { type Asking, type Now, Refused, type Shown, org, titleOf, unchanged, useAct, useCurrent, useRead } from "../api/client";
 import { type OpName, type Ops, ops } from "../api/ops.gen";
 import { t } from "../text";
 import { Keys, useCommand } from "./commands";
 import { Dialog } from "./dialog";
+import { type Control, type Field, baseOf, controlsOf, fill, isWorthKeeping, keep, readKept, setValue, valueOf } from "./kept";
 import { NamingArea } from "./naming";
 import { RefusalText } from "./states";
 import { toast } from "./toast";
@@ -185,19 +186,14 @@ type FormProps<O extends OpName> = {
   cancel?: string;
   /** Shows what it does before the server has answered, where the form is one that can be put back. */
   now?: Now<O> | undefined;
+  /** What it is about, if that is the same wherever it is opened. Otherwise what was typed is there again only on the same page. */
+  about?: string;
   children: ReactNode;
 };
 /** What was typed in a form that was put away while it is saved, and why it is back. */
-type Typed = { fields: { name: string; value: string; base: string }[]; error: Refused };
+type Typed = { fields: Field[]; error: Refused };
 type Away = { onAway?: () => void; onBack?: (typed: Typed) => void; typed?: Typed | undefined };
 
-type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-const isCheck = (c: Control): c is HTMLInputElement => c.type === "checkbox";
-const valueOf = (c: Control): string => (isCheck(c) ? String(c.checked) : c.value);
-const setValue = (c: Control, value: string): void => {
-  if (isCheck(c)) c.checked = value === "true";
-  else c.value = value;
-};
 const nameOf = (c: Control): string => c.labels?.[0]?.firstChild?.textContent?.trim() || (c.getAttribute("aria-label") ?? c.name);
 type Clash = { control: Control; label: string; theirs: string };
 
@@ -224,8 +220,129 @@ function bringIn(form: HTMLFormElement): Clash[] {
 }
 
 const same = (a: Clash[], b: Clash[]): boolean => a.length === b.length && a.every((x, i) => x.control === b[i]?.control && x.theirs === b[i]?.theirs);
+/** Answers that leave open whether it was done. */
+const UNKNOWN = ["offline", "unavailable", "broken"];
 /** Long enough for what was read to be on the screen. */
 const drawn = () => new Promise((r) => setTimeout(r, 20));
+/**
+ * Holds on to what someone types. A field that is drawn anew, such as after choosing another team, gets it
+ * back, and so does the form when it is opened again after it was closed or the page was loaded again.
+ */
+function useTyped(form: RefObject<HTMLFormElement | null>, about: () => string) {
+  const me = useRead("access.me", {}, org() !== "").data?.id;
+  const typed = useRef(new Map<string, Field>());
+  const filled = useRef(new WeakSet<Control>());
+  const at = useRef<string>(undefined);
+  // What is filled in here is not typed, and the fields after it still wait for their turn.
+  const filling = useRef(false);
+  const [back, setBack] = useState(false);
+  /** Several can have one name, so each is known by its place among them too. */
+  const named = (): [string, Control][] => {
+    const count = new Map<string, number>();
+    return (form.current ? controlsOf(form.current) : []).map((c) => {
+      const n = count.get(c.name) ?? 0;
+      count.set(c.name, n + 1);
+      return [`${c.name} ${n}`, c];
+    });
+  };
+  const store = (fields: Field[]) => {
+    if (me && at.current && form.current && isWorthKeeping(form.current)) keep(me, at.current, fields);
+  };
+  useEffect(() => {
+    if (!me || at.current !== undefined || !form.current) return;
+    at.current = about();
+    const before = isWorthKeeping(form.current) ? (readKept(me, at.current) as Field[]) : [];
+    for (const f of before) if (!typed.current.has(f.name)) typed.current.set(f.name, f);
+    if (before.length > 0) setBack(true);
+  }, [me]);
+  // After any drawing, because fields come and go.
+  useEffect(() => {
+    if (typed.current.size === 0) return;
+    for (const [name, c] of named()) {
+      if (filled.current.has(c)) continue;
+      const was = typed.current.get(name);
+      // The choice may not have arrived yet.
+      if (was && c instanceof HTMLSelectElement && ![...c.options].some((o) => o.value === was.value)) continue;
+      filled.current.add(c);
+      if (!was) continue;
+      c.dataset.base = was.base;
+      filling.current = true;
+      fill(c, was.value);
+      filling.current = false;
+    }
+  });
+  return {
+    back,
+    heard: () => {
+      if (filling.current) return;
+      for (const [name, c] of named()) {
+        if (c.type === "password") continue;
+        filled.current.add(c);
+        if (valueOf(c) === baseOf(c)) typed.current.delete(name);
+        else typed.current.set(name, { name, value: valueOf(c), base: baseOf(c) });
+      }
+      store([...typed.current.values()]);
+    },
+    /** It was sent. */
+    sent: () => {
+      if (me && at.current) keep(me, at.current, []);
+    },
+    startOver: () => {
+      typed.current.clear();
+      store([]);
+      setBack(false);
+      for (const [, c] of named()) {
+        delete c.dataset.base;
+        fill(c, c.dataset.now ?? "");
+      }
+      // The button that was pressed is gone, and the focus would go with it.
+      const all = named().map(([, c]) => c);
+      (all.find((c) => !(c instanceof HTMLSelectElement)) ?? all[0])?.focus();
+    },
+  };
+}
+
+/** Why there is something in what was just opened, and the way to be rid of it. */
+export const HereAgain = (p: { onStartOver: () => void }) => (
+  <p className="muted" role="status">
+    {t("What you typed before is here again.")}{" "}
+    <button type="button" className="link" onClick={p.onStartOver}>
+      {t("Start over")}
+    </button>
+  </p>
+);
+
+/**
+ * Like `useState`, for an editor with a state of its own: what differs from the start is there again
+ * after the page was left or loaded again. Call `sent` once it is saved. Where the start moves on,
+ * `isChanged` says whether there is anything to keep.
+ */
+export function useKept<T>(what: string, start: T, isChanged?: (now: T) => boolean) {
+  const me = useRead("access.me", {}, org() !== "").data?.id ?? "";
+  const [first] = useState(start);
+  const [before] = useState(() => (me ? (readKept(me, what)[0] as T | undefined) : undefined));
+  const [value, setValue] = useState(before ?? first);
+  const [back, setBack] = useState(before !== undefined);
+  const over = useRef(false);
+  const changed = isChanged ? isChanged(value) : JSON.stringify(value) !== JSON.stringify(first);
+  useEffect(() => {
+    if (me && !over.current) keep(me, what, changed ? [value] : []);
+  }, [me, what, value, changed]);
+  return {
+    value,
+    setValue,
+    back,
+    startOver: () => {
+      setValue(first);
+      setBack(false);
+    },
+    sent: () => {
+      over.current = true;
+      if (me) keep(me, what, []);
+    },
+  };
+}
+
 /** Whether all it edits is in fields that take in what others change. A `Picker` is not, and neither is state of its own. */
 const whole = (form: HTMLFormElement): boolean => !form.querySelector("[data-own-state], input[name]:not([data-now])");
 
@@ -248,9 +365,25 @@ export function Form<O extends OpName>(p: FormProps<O> & Away) {
   const opened = useRef<number | undefined>(undefined);
   const shown = useRef<Shown>(new Map());
   const expect = useRef<Asking["expect"]>(undefined);
-  const act = useAct(p.op, () => (expect.current ? { expect: expect.current } : {}), p.now);
+  // Whether it arrived is not known when the connection ends. Sending the same again counts once.
+  const attempt = useRef({ said: "", key: "" });
+  const act = useAct(p.op, () => ({ key: attempt.current.key, ...(expect.current ? { expect: expect.current } : {}) }), p.now);
   const [refused, setRefused] = useState(p.typed?.error ?? null);
   const subject = typeof p.editing === "string" ? p.editing : p.editing?.subject;
+  const typed = useTyped(form, () => {
+    const what = subject ?? p.about;
+    if (what) return `${p.op} ${what}`;
+    // Forms for the same action stand beside each other, such as one for each test. What they start with tells them apart.
+    try {
+      return `${p.op} ${location.pathname} ${JSON.stringify(p.input(new FormData(form.current ?? undefined)))}`;
+    } catch {
+      return `${p.op} ${location.pathname}`;
+    }
+  });
+  const done = (output: Ops[O]["output"]) => {
+    typed.sent();
+    p.onDone?.(output);
+  };
 
   const look = (): Clash[] => {
     const left = form.current ? bringIn(form.current) : [];
@@ -266,7 +399,7 @@ export function Form<O extends OpName>(p: FormProps<O> & Away) {
     opened.current = current.at();
     shown.current = current.shown();
     if (!p.typed || !form.current) return;
-    const left = [...form.current.querySelectorAll<Control>("[data-now]")];
+    const left = controlsOf(form.current);
     for (const { name, value, base } of p.typed.fields) {
       const at = left.findIndex((c) => c.name === name);
       const [control] = at < 0 ? [] : left.splice(at, 1);
@@ -297,13 +430,15 @@ export function Form<O extends OpName>(p: FormProps<O> & Away) {
       if (!form.current || turn.current !== mine || look().length > 0) return;
       expect.current = subject && version !== undefined ? { subject, version } : undefined;
       const input = p.input(new FormData(form.current));
+      const said = JSON.stringify([input, expect.current]);
+      if (attempt.current.said !== said) attempt.current = { said, key: crypto.randomUUID() };
       // Put away while it is saved, except when it is back already.
       const away = p.now && p.onAway && !p.typed && whole(form.current);
       if (away) {
-        const fields = [...form.current.querySelectorAll<Control>("[data-now]")].map((c) => ({ name: c.name, value: valueOf(c), base: c.dataset.base ?? c.dataset.now ?? "" }));
+        const fields = controlsOf(form.current).map((c) => ({ name: c.name, value: valueOf(c), base: baseOf(c) }));
         const saved = act.mutateAsync(input);
         p.onAway?.();
-        await saved.then(p.onDone, async (error: Refused) => {
+        await saved.then(done, async (error: Refused) => {
           // What was shown ahead has to be gone from the page first. Otherwise what was typed looks saved, and goes with it.
           await drawn();
           p.onBack?.({ fields, error });
@@ -312,9 +447,11 @@ export function Form<O extends OpName>(p: FormProps<O> & Away) {
       }
       try {
         const output = await act.mutateAsync(input);
-        p.onDone?.(output);
+        done(output);
         return;
       } catch (e) {
+        // An answer settles it, and the next try is another one.
+        if (!(e instanceof Refused && UNKNOWN.includes(e.refusal.code))) attempt.current = { said: "", key: "" };
         if (!(e instanceof Refused && e.refusal.code === "stale")) return;
       }
       // It changed a moment ago. Take that in, and save again if it clashes with nothing typed here.
@@ -365,10 +502,12 @@ export function Form<O extends OpName>(p: FormProps<O> & Away) {
       className="form"
       onInvalidCapture={refuse}
       onSubmit={(e) => void submit(e)}
+      onInput={typed.heard}
       onKeyDown={(e) => {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) form.current?.requestSubmit();
       }}
     >
+      {typed.back && <HereAgain onStartOver={typed.startOver} />}
       {p.children}
       {clashes.length > 0 && (
         <div className="notice boxed clashes" role="alert">

@@ -3008,6 +3008,14 @@ export type Filter = {
   /** Only what waits on something. */
   waiting?: boolean;
 };
+/** A ticket that was finished meanwhile. */
+export type FinishedTicket = {
+  /** Such as `ticket:k3f9`. */
+  about: string;
+  title: string;
+  /** Milliseconds since 1970. */
+  at: number;
+};
 /** What the organization has already, as far as whoever asks can see. */
 export type FirstUseHas = {
   team: boolean;
@@ -3330,6 +3338,8 @@ export type GoalMoved = {
   open: number;
   /** Nothing happens on it any more, though work is left and nobody said that it rests. */
   stuck: boolean;
+  /** Those that were finished, the latest first, up to 20. */
+  finished: (FinishedTicket)[];
 };
 export type GoalStand = "empty" | "not_begun" | "moves" | "paused" | "waits_for_person" | "stuck" | "finished";
 /** What a project's goal was from some moment on. Whoever began before the latest one may not know it. */
@@ -16235,6 +16245,10 @@ export interface Ops {
   /** The goals you lead or follow that moved or are stuck: first those that are stuck, then those that moved most. */
   goals: (GoalMoved)[];
   more_goals: number;
+  /** How many tickets of all these goals were finished, also of those left out. */
+  done: number;
+  /** How many of all these goals are stuck, also of those left out. */
+  stuck: number;
   /** What merged or was deployed with no person involved. First what nobody asked for, then what claims nothing, then what changes a lot. */
   alone: AwayPart;
   /** Flags on work of agents that you may see, those still open first. */
@@ -16268,6 +16282,8 @@ export interface Ops {
   more_landed: boolean;
   /** When your last visit was, in milliseconds since 1970. `home.look` begins a new one. */
   last_visit: number;
+  /** You have never been here before this visit. Then `last_visit` is a day before it. */
+  first_visit: boolean;
 } };
   /** Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote, which leaves out code. All of it includes branches, tags and pull requests that merged, but not the commits of others, which are accepted by approving them. What others changed since is not included. */
   "imports.accept": { input: {
@@ -22883,7 +22899,7 @@ export interface Ops {
   /** Someone who manages the place hid what it says (ADM-13). */
   hidden?: Hidden | null;
 } };
-  /** Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you. */
+  /** Takes the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you. */
   "tickets.claim_next": { input: {
   team: string;
   /** Only work in this repository. */
@@ -26029,8 +26045,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.accept": { title: "Accept text", about: "Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.apply": { title: "Change many tickets", about: "Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["changes"], fields: {"team":"text","changes":"json"} },
   "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it. Whoever waits on it is told.", query: false, destructive: false, needs: ["ticket","reason"], fields: {"ticket":"text","reason":"text","epoch":"json"} },
-  "tickets.claim": { title: "Claim", about: "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. The answer has the epoch to quote when changing its status.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","minutes":"json"} },
-  "tickets.claim_next": { title: "Claim next", about: "Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you.", query: false, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","labels":"texts","abilities":"texts","minutes":"json"} },
+  "tickets.claim": { title: "Take ticket", about: "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. The answer has the epoch to quote when changing its status.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","minutes":"json"} },
+  "tickets.claim_next": { title: "Take next ticket", about: "Takes the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you.", query: false, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","labels":"texts","abilities":"texts","minutes":"json"} },
   "tickets.conflicts": { title: "Conflicts", about: "Edits made offline that could not be combined with what others did, oldest first. Nothing of them is lost.", query: true, destructive: false, needs: [], fields: {"team":"text","ticket":"text","after":"text"} },
   "tickets.context": { title: "Starting context", about: "What you need to begin on a ticket: what it asks for, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","limit":"json"} },
   "tickets.create": { title: "New ticket", about: "Creates a ticket in a team, ready to start unless you put it in the backlog. From someone without write access it waits in triage. While you hold another ticket, the new one is linked to it as found along the way.", query: false, destructive: false, needs: ["team","title"], fields: {"team":"text","title":"text","description":"text","type":"text","priority":"json","assignee":"text","labels":"texts","estimate":"json","start":"text","due":"text","project":"text","milestone":"text","cycle":"text","repositories":"texts","needs":"texts","fields":"json","criteria":"texts","proof":"text","backlog":"flag","blocked_by":"texts","parent":"text","found_while":"text","unrelated":"flag","temporary_hours":"json"} },

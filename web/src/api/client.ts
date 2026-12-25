@@ -3,6 +3,7 @@
 import { type Query, type QueryClient, type QueryKey, type UseQueryResult, hashKey, keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { fromServer, t } from "../text";
+import { forgetKept } from "../ui/kept";
 import { whileNeeded } from "./aside";
 import { asMcp as mcp } from "./command";
 import { type OpName, type Ops, ops } from "./ops.gen";
@@ -18,6 +19,8 @@ export class Refused extends Error {
 }
 
 const offline = (): Refusal => ({ code: "offline", message: t("Plumbline cannot be reached. Check your connection. It is tried again by itself.") });
+/** What someone did is not tried forever, because by then they may have thought of something else. */
+const notDone = (): Refusal => ({ code: "offline", message: t("Plumbline cannot be reached, so this may not be done yet. Check your connection, and try again.") });
 
 const translated = (r: Refusal): Refusal => ({ ...r, message: plainly(r.message) });
 
@@ -130,6 +133,7 @@ async function ask(op: OpName, input: unknown, asking: Asking & { preview?: bool
   try {
     return (await send(path, input, headers)) as Reply;
   } catch (e) {
+    if (e instanceof Refused && e.refusal.code === "offline" && !ops[op].query) throw new Refused(notDone());
     if (!(e instanceof Refused && e.refusal.code === "needs_person" && (await confirmed()))) throw e;
     return (await send(path, input, headers)) as Reply;
   }
@@ -691,6 +695,8 @@ export function useLive(): boolean {
 
 export async function signOut(): Promise<void> {
   await send("/auth/sign-out", {});
+  // The next person here is perhaps another one.
+  forgetKept();
 }
 
 /** The steps by which a person shows that it is them. Nobody can do these for them (MCP-3). */

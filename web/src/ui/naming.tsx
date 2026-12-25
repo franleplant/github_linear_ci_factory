@@ -82,7 +82,8 @@ export function NamingArea(p: TextareaHTMLAttributes<HTMLTextAreaElement> & { id
   const people = usePeople(find);
   const offers = find?.sign === "#" ? things : people;
   const look = () => {
-    const now = box.current && namingAt(box.current, "@#");
+    // What is filled in again was not typed just now.
+    const now = box.current && document.activeElement === box.current ? namingAt(box.current, "@#") : null;
     setFind(now);
     setAt(0);
   };

@@ -46,7 +46,7 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await expect(open.getByRole("heading").first()).toHaveText("Choose a winch for the jetty");
 
   await say(page, "Sam chooses a winch, takes the ticket and finishes it, all from here.");
-  await open.getByRole("button", { name: "Claim" }).click();
+  await open.getByRole("button", { name: "Take ticket" }).click();
   await expect(waiting).toContainText("You are working on this ticket.");
   await open.getByRole("button", { name: "Finish" }).click();
   await expect(waiting).toHaveCount(0);

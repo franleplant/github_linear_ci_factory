@@ -167,7 +167,7 @@ impl Query for Why {
     }
 }
 
-operation!(Claim: ClaimIn => Ticket, "tickets.claim", "Claim", "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. The answer has the epoch to quote when changing its status.");
+operation!(Claim: ClaimIn => Ticket, "tickets.claim", "Take ticket", "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. The answer has the epoch to quote when changing its status.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ClaimIn {
     pub ticket: String,
@@ -212,7 +212,7 @@ fn still_waits(tx: &Tx, t: &Ticket, what: &str) -> Result<(), Fault> {
         .with(json!({ "waiting_on": seen, "hidden": hidden })))
 }
 
-operation!(ClaimNext: ClaimNextIn => ClaimNextOut, "tickets.claim_next", "Claim next", "Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you.");
+operation!(ClaimNext: ClaimNextIn => ClaimNextOut, "tickets.claim_next", "Take next ticket", "Takes the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ClaimNextIn {
     pub team: String,

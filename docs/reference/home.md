@@ -58,8 +58,10 @@ It answers:
 | `since` | number |  |
 | `waits` | {lines, more, at_least} | What waits for you now, whenever it began. |
 | `decided` | {lines, more, at_least} | What was decided without you, and by whom or by which default. |
-| `goals` | list of {about, title, done, added, open, stuck} | The goals you lead or follow that moved or are stuck: first those that are stuck, then those that moved most. |
+| `goals` | list of {about, title, done, added, open, stuck, finished} | The goals you lead or follow that moved or are stuck: first those that are stuck, then those that moved most. |
 | `more_goals` | number |  |
+| `done` | number | How many tickets of all these goals were finished, also of those left out. |
+| `stuck` | number | How many of all these goals are stuck, also of those left out. |
 | `alone` | {lines, more, at_least} | What merged or was deployed with no person involved. First what nobody asked for, then what claims nothing, then what changes a lot. |
 | `flags` | {lines, more, at_least} | Flags on work of agents that you may see, those still open first. |
 | `spent` | {cost, runs, since} | What the runs that you can see took. |
@@ -133,6 +135,7 @@ It answers:
 | `landed` | list of {about, title, by, why, at} | What landed since your last visit and concerns you, the latest first: your work, your agents' work, and what you follow. |
 | `more_landed` | yes or no | There may be more than is shown. |
 | `last_visit` | number | When your last visit was, in milliseconds since 1970. `home.look` begins a new one. |
+| `first_visit` | yes or no | You have never been here before this visit. Then `last_visit` is a day before it. |
 
 ```sh
 plumbline home show

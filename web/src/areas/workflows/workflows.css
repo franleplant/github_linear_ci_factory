@@ -5,7 +5,7 @@
 .run-meta .workflows-about { display: block; min-inline-size: 0; max-inline-size: min(48ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workflows-lead { display: inline-flex; align-items: center; min-inline-size: 104px; }
 /* In a list of runs the same fact stands in the same place on every line. */
-.row-end:has(> .meta > .run-columns) { flex: 0 1 min(68%, 780px); min-inline-size: 0; }
+.row-end:has(> .meta > .run-columns) { flex: 0 1 min(60%, 620px); min-inline-size: 0; }
 .meta:has(> .run-columns) { inline-size: 100%; min-inline-size: 0; }
 .run-columns { display: grid; inline-size: 100%; grid-template-columns: minmax(0, 1fr) 64px 64px 48px; align-items: center; gap: 0 var(--s3); }
 .run-columns[data-place] { grid-template-columns: minmax(0, 1fr) 64px minmax(0, 120px) 64px 48px; }
@@ -24,6 +24,8 @@
 .workflows-plain, .workflows-steps, .workflows-files, .tests, .workflows-causes, .workflows-pauses, .signs, .earlier, .approvals, .secrets, .budgets, .considered-list, .test-history { list-style: none; padding: 0; }
 .workflows-causes, .workflows-pauses, .signs, .workflows-files, .earlier, .approvals, .test-history { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
 .workflows-fact-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+/* A step can say several lines, such as what a test wrote. */
+.as-written { white-space: pre-line; }
 .run-note { color: var(--muted); overflow-wrap: anywhere; }
 .run-note[data-state="failed"] { color: var(--bad); }
 .output, .workflows-quoted, .test-message { font: 400 var(--small)/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sunk); border-radius: var(--radius); padding: var(--s3); max-block-size: 320px; overflow: auto; }

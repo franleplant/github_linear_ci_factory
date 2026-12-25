@@ -213,6 +213,9 @@ pub struct Visit {
     /// When they last looked before this visit.
     pub since: u64,
     pub last: u64,
+    /// They had never looked before, so nothing happened since.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub first: bool,
 }
 impl Record for Visit {
     const TABLE: &'static str = "visit";

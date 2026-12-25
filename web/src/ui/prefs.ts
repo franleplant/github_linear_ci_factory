@@ -16,8 +16,10 @@ export type Prefs = {
   byPath: boolean;
   /** Parts of the list of conversations that are closed: identifiers of sections. */
   closed: string[];
+  /** The team whose tickets were looked at last. */
+  team: string;
 };
-const start: Prefs = { theme: "system", language: "en", letterKeys: true, full: false, details: false, split: false, ignoreSpace: false, byPath: false, closed: [] };
+const start: Prefs = { theme: "system", language: "en", letterKeys: true, full: false, details: false, split: false, ignoreSpace: false, byPath: false, closed: [], team: "" };
 
 function read(): Prefs {
   try {

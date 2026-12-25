@@ -406,6 +406,42 @@ check = "what holds work up is never behind a click"
 limits = "One ticket that waits for another. Refusals of actions behind a closed part are shown as a short message, which this does not try."
 
 [[claim]]
+supports = ["NAV-7", "NAV-12"]
+claim = "On their first day, someone begins a ticket from any page with one key, in the team they work in, and finds what was given to them in every team in one list. The command menu understands words from other tools, such as issue, and goes on on the page that can do it."
+level = "tested"
+covers = "code"
+file = "web/e2e/newcomer.spec.ts"
+check = "someone finds their own team, what is theirs, and how to begin, in the words they know"
+limits = "Four ways to say it, in English, for one person in one browser. The other words are a list that was chosen by hand, and nobody new to the product was watched while using it."
+
+[[claim]]
+supports = ["PR-4", "CI-9", "NAV-1"]
+claim = "When a check stops a pull request, Now says which one, and the pull request shows one click away what the check wrote last and the run it comes from. The run names the pull request it checks and leads back to it."
+level = "tested"
+covers = "code"
+file = "web/e2e/newcomer.spec.ts"
+check = "why a check failed is where the change waits, and the run leads back to the change"
+limits = "Where other things on Now hold up someone, this one is folded with those that hold up nobody. One check with one failed step that writes two lines, done by a stand-in for the runner. Only the last eight lines are shown there, and a check that another service reported has no run to open."
+
+[[claim]]
+supports = ["FAC-1", "NAV-12"]
+claim = "An agent that was given access to no place says that nobody can give it work yet, and leads to the one part of its form where that is chosen."
+level = "tested"
+covers = "code"
+file = "web/e2e/newcomer.spec.ts"
+check = "a new agent says what it lacks before anyone can give it work"
+limits = "One agent and its owner. That it also needs a model that answers is not said there."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "Pull requests that wait for the same are listed under what they wait for, which is said once."
+level = "tested"
+covers = "code"
+file = "web/e2e/newcomer.spec.ts"
+check = "many pull requests that wait for the same say it once"
+limits = "Four that wait for one approval. Each page of a long list is grouped by itself."
+
+[[claim]]
 supports = ["NAV-12"]
 claim = "Whoever wants it can have everything open from the start, with one setting that this browser keeps."
 level = "tested"
@@ -476,3 +512,30 @@ covers = "code"
 file = "web/e2e/work-with-dashboards.spec.ts"
 check = "chosen numbers are on one page, and on a wall screen"
 limits = "Six tiles or fewer at one size of screen, in Chrome. With so many tiles that even the numbers do not fit in small letters, it scrolls."
+
+[[claim]]
+supports = ["QUAL-8"]
+claim = "What someone typed for a new ticket is there again after they closed the form, loaded the page again, chose another team, or were signed out meanwhile, until they send it or start over. A session that ends leads to the sign-in and says that what they wrote is kept."
+level = "tested"
+covers = "code"
+file = "web/e2e/not-lost.spec.ts"
+check = "a ticket that was being written outlasts closing it, loading the page, another team and the end of the session"
+limits = "One form in one tab of Chrome. It is kept in that tab alone and is gone when the tab is closed. Fields that pick several things from a list are not brought back, and forms without a text of several lines keep nothing."
+
+[[claim]]
+supports = ["QUAL-8"]
+claim = "When the answer to an action never arrives, the form says that it may not be done yet, keeps what was typed, and sending the same again makes one ticket and not two."
+level = "tested"
+covers = "code"
+file = "web/e2e/not-lost.spec.ts"
+check = "what is sent while the connection is lost says so, and sending it again makes one"
+limits = "The browser script cuts off the answers of one operation. If someone changes what they typed before they send it again, it counts as another ticket. A button without a form begins anew each time it is pressed."
+
+[[claim]]
+supports = ["QUAL-8"]
+claim = "An agent or a workflow that was not saved is there again when the page for it is opened again."
+level = "tested"
+covers = "code"
+file = "web/e2e/not-lost.spec.ts"
+check = "an agent and a workflow that were not saved are there again"
+limits = "New ones only, in one tab. Editing one that exists keeps the version it was begun on, which this does not try."

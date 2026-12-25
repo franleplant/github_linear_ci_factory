@@ -121,7 +121,7 @@ test("a person takes and finishes work from a phone's first screen", async ({ pa
   const waiting = page.locator(".home-row", { hasText: "Oil the hinges" });
   await waiting.getByRole("link").tap();
   const settling = page.getByRole("article");
-  await settling.getByRole("button", { name: /^Claim/ }).tap();
+  await settling.getByRole("button", { name: /^Take ticket/ }).tap();
   await expect(settling).toContainText("You are working on this ticket.");
   await shot(page, "now");
   await settling.getByRole("button", { name: /^Finish/ }).tap();

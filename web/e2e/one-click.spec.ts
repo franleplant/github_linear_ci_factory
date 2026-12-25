@@ -13,7 +13,7 @@ test("a page shows what someone came for, and keeps the rest one click away", { 
   await open(page, `tickets/t/${glaze}`);
   await say(page, "A ticket shows what it is, where it stands, and one next step.");
   const header = page.locator(".object > header");
-  for (const name of [/^Claim/, /^Details/]) await expect(header.getByRole("button", { name })).toBeVisible();
+  for (const name of [/^Take ticket/, /^Details/]) await expect(header.getByRole("button", { name })).toBeVisible();
   await expect(header.getByRole("button")).toHaveCount(2);
   const details = page.getByRole("complementary", { name: "Details" });
   await expect(details).toBeHidden();

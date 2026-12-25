@@ -10,7 +10,7 @@ export { Dialog } from "./dialog";
 export { Follow, canFollow, followWord, useFollowChoices } from "./follow";
 export { ThingsField, mention, namedLike } from "./find";
 export { type Naming, type Offer, Offers, namingAt, usePeople, useThings } from "./naming";
-export { CheckField, Form, FormButton, type Option, Picker, SelectField, TextField } from "./form";
+export { CheckField, Form, FormButton, HereAgain, useKept, type Option, Picker, SelectField, TextField } from "./form";
 export { Given } from "./given";
 export { More, Row, Rows, Tabs } from "./list";
 export { type Choice, Menu } from "./menu";
@@ -33,7 +33,7 @@ export { OutcomeOf, PartlyMark, RunMark, outcomeIn, runStates, useRunFlags } fro
 export { EVERYONE, Avatar, By, Who, WhoByName, useMembers, useNames } from "./who";
 export { Questions } from "./questions";
 export { WishMark } from "./wish";
-export { type Prefs, setPrefs, usePrefs } from "./prefs";
+export { type Prefs, prefs, setPrefs, usePrefs } from "./prefs";
 
 // What conversations need besides.
 export { Asked } from "./act";

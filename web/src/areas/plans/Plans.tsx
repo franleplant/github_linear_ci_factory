@@ -102,7 +102,7 @@ function ProjectRows(p: { label: string; projects: Short[] }) {
           </span>
           <Standing now={s.now} over={isOver(s.project)} />
           {full && <span className="meta project-workers">{s.now.workers.length > 0 && <Workers now={s.now} />}</span>}
-          <Share percent={s.percent} label={t("{n} percent of {tickets}", { n: s.percent, tickets: plural(s.tickets, { one: "1 ticket", other: "{n} tickets" }) })} />
+          <Share percent={s.percent} label={s.tickets === 0 ? t("No tickets") : t("{n} percent done", { n: s.percent })} />
           {full && <span className="meta project-date">{s.forecast ? likely(s.forecast) : s.project.target ? t("Target {day}", { day: dayName(s.project.target) }) : t("No date")}</span>}
         </li>
       ))}

@@ -26,6 +26,7 @@ export function Describe(p: Props) {
   const read = useRead("agents.get_draft", { draft: draft ?? "" }, draft !== undefined);
   const now = read.data?.id === draft ? read.data : undefined;
   const providers = useRead("providers.list", {}).data?.items;
+  const allowed = useRead("providers.uses", {}).data?.items.find((x) => x.what === "drafts")?.on;
   const models = (providers ?? []).flatMap((x) => x.models);
   const { isNew, onText, text } = p;
   useEffect(() => {
@@ -36,6 +37,9 @@ export function Describe(p: Props) {
   // Without a model nobody writes it, so there is nothing to fill in yet.
   if (providers?.length === 0 && draft === undefined)
     return <p className="muted">{rich("A model can write this from a sentence of yours. {connect} first.", { connect: <Link key="to" to="/agents/models">{t("Connect a model")}</Link> })}</p>;
+  // Said before someone has written the sentence, and not after.
+  if (allowed === false && draft === undefined)
+    return <p className="muted">{rich("A model could write this from a sentence of yours, but drafts may not use one here. Whoever manages the organization turns that on under {models}.", { models: <Link key="to" to="/agents/models">{t("Models")}</Link> })}</p>;
   const writing = draft !== undefined && !read.error && (!now || now.state === "writing");
   return (
     <section className="describe" aria-label={t("Describe it")}>

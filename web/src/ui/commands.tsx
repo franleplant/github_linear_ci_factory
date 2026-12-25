@@ -7,6 +7,8 @@ import { prefs } from "./prefs";
 export type Command = {
   id: string;
   name: string;
+  /** Other words that people look for it by. */
+  also?: string | undefined;
   /** One letter, two in a row such as `g t`, or `mod+k`. */
   keys?: string | undefined;
   icon?: ReactNode;
@@ -33,17 +35,30 @@ export function useCommand(c: Command | null): void {
   const latest = useRef(c);
   latest.current = c;
   const repeated = useContext(Repeated);
-  const { id, name, keys } = c ?? {};
+  const { id, name, keys, also } = c ?? {};
   useEffect(() => {
     if (!id || !name || repeated) return;
-    const mine: Command = { id, name, keys, icon: latest.current?.icon, ...(c?.request ? { request: c.request } : {}), run: () => latest.current?.run() };
+    const mine: Command = { id, name, keys, also, icon: latest.current?.icon, ...(c?.request ? { request: c.request } : {}), run: () => latest.current?.run() };
     commands = [...commands, mine];
     tell();
+    if (awaited && id.startsWith(awaited.id) && Date.now() < awaited.until) {
+      awaited = undefined;
+      latest.current?.run();
+    }
     return () => {
       commands = commands.filter((x) => x !== mine);
       tell();
     };
-  }, [id, name, keys, repeated]);
+  }, [id, name, keys, also, repeated]);
+}
+
+/** What someone asked for before the page that can do it was there. */
+let awaited: { id: string; until: number } | undefined;
+/** Carries out the command whose `id` begins like this, now or once the page that has it is there. */
+export function runWhenThere(id: string): void {
+  const there = commands.findLast((c) => c.id.startsWith(id));
+  if (there) there.run();
+  else awaited = { id, until: Date.now() + 10_000 };
 }
 
 /** A box to tick takes no letters. */

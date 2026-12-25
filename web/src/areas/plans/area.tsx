@@ -11,6 +11,10 @@ export const plans: Area = {
   name: t("Plans"),
   icon: Rocket,
   key: "l",
+  also: t("goals projects roadmap epics milestones"),
+  starts: [
+    { name: t("New project"), also: t("create add goal plan epic"), to: "/plans", command: "form:projects.create", needs: "write" },
+  ],
   page: screen(() => import("./Plans").then((m) => m.Plans)),
   kinds: [
     {

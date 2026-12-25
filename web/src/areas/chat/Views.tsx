@@ -162,10 +162,10 @@ export function Unread() {
         empty={(r) =>
           r.conversations.length === 0 &&
           (none ? (
-            <Notice title={t("Nobody has said anything yet")}>
-              <p>{t("Channels are for work that several people follow. Start one, or look at those there are.")}</p>
+            <Notice title={t("You are in no channel yet")}>
+              <p>{t("Join the channels whose work you follow. What is new in them comes here.")}</p>
               <Link className="button" to="/chat/browse">
-                {t("All channels")}
+                {t("Find a channel")}
               </Link>
             </Notice>
           ) : (

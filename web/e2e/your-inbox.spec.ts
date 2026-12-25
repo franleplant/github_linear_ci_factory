@@ -55,7 +55,7 @@ test("what needs someone reaches them once, says why, and leaves when it is deal
 
   await say(page, "Sam starts to work on the last one, on its own page.");
   await page.getByRole("link", { name: "The price is wrong on the receipt" }).click();
-  await page.getByRole("button", { name: /^Claim/ }).first().click();
+  await page.getByRole("button", { name: /^Take ticket/ }).first().click();
   await say(page, "The inbox noticed. What is dealt with elsewhere leaves by itself.");
   await now.click();
   await inbox.click();
