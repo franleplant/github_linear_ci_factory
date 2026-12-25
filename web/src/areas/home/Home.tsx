@@ -400,7 +400,7 @@ function Agents(p: { home: Screen }) {
   const working = p.home.agents.filter((a) => a.work.length > 0);
   // What waits for the reader is above already.
   const above = new Set(p.home.needs.flatMap((n) => [n.about, ...(n.same ?? []).map((s) => s.about)]));
-  const shown = working.map((a) => ({ ...a, work: a.work.filter((w) => !above.has(w.about)) })).filter((a) => a.work.length > 0);
+  const shown = working.map((a) => ({ ...a, work: a.work.filter((w) => !above.has(w.about) && !(w.asked && above.has(w.asked))) })).filter((a) => a.work.length > 0);
   if (shown.length === 0 && p.home.agents.length + p.home.more_agents === working.length) return null;
   const stuck = shown.filter((a) => a.work.some((w) => w.stuck)).length;
   const others = p.home.agents.length - working.length + p.home.more_agents;

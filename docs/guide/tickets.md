@@ -76,6 +76,14 @@ OTHER=$(plumbline tickets create core "Write the release note" --only id)
 EPOCH=$(plumbline tickets claim $OTHER --minutes 60 --only hold.epoch)
 ```
 
+Or give a ticket to an agent. If Plumbline runs the agent, it starts by itself: at once, or as soon as nothing holds the ticket up. If it cannot start, the ticket says why. Assigning a ticket to an agent in any other way does the same.
+
+```sh
+HELPER=$(plumbline access add-member "Ticket helper" agent --only id)
+GIVEN=$(plumbline tickets create core "Check the links in the manual" --only id)
+plumbline tickets give $GIVEN $HELPER
+```
+
 A person's claim has no time limit unless they set one. An agent's ends after 30 minutes if it is not renewed, so that work does not stay stuck with an agent that stopped.
 
 ```sh

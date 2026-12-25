@@ -806,6 +806,8 @@ pub struct ProjectStanding {
     /// Its text came from outside, and nobody here has accepted it.
     pub untrusted: bool,
     pub version: u64,
+    /// Tickets that were proposed for it and that nobody has decided about, latest first.
+    pub proposals: Vec<crate::proposals::ProposalBrief>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct MilestoneStanding {
@@ -849,6 +851,7 @@ impl Query for Get {
             delays,
             milestones,
             updates: v.list::<ProjectReport>(&(&p.id,), None, 20)?.items,
+            proposals: crate::proposals::open_for(v, &p.id)?,
             untrusted: !v.is_trusted(&p.scope(), &p.origin)?,
             version: v.version(&p.subject())?,
             project: p,

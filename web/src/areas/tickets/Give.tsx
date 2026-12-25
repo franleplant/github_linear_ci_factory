@@ -1,0 +1,68 @@
+// Giving work to agents: a ticket, or all that a proposal says. The agent starts by itself (ACC-4, TKT-20).
+import { Bot } from "lucide-react";
+import { Link } from "react-router";
+import { useAct, useRead } from "../../api/client";
+import type { Scope } from "../../api/ops.gen";
+import { inOrder, t } from "../../text";
+import { Act, Menu, Notice, Reference, Who, toast } from "../../ui";
+import type { Detail } from "./types";
+
+/** The agents that Plumbline runs and that can do this in a team, by name. Those that are paused are left out. */
+export function useAble(able: string, team: string) {
+  const read = useRead("agents.list", { able, place: `team:${team}` as Scope });
+  const all = (read.data?.items ?? []).filter((a) => !a.paused).map((a) => ({ id: a.member.id, name: a.member.name, about: a.about }));
+  return { agents: all.sort((a, b) => inOrder(a.name, b.name)), known: read.data !== undefined };
+}
+
+/** One agent is one click. With more, the click asks which. */
+export function GiveTo(p: { ticket: string; agents: { id: string; name: string }[] }) {
+  const give = useAct("tickets.give");
+  const [first] = p.agents;
+  if (!first) return null;
+  if (p.agents.length === 1) return <Act op="tickets.give" input={{ ticket: p.ticket, agent: first.id }} label={t("Give to {name}", { name: first.name })} primary />;
+  return (
+    <Menu
+      label={t("Which agent should do it")}
+      className="button primary"
+      button={
+        <>
+          <Bot aria-hidden="true" />
+          {t("Give to an agent")}
+        </>
+      }
+      choices={p.agents.map((a) => ({ name: a.name, run: () => give.mutate({ ticket: p.ticket, agent: a.id }, { onError: (e) => toast({ text: e.refusal.message, problem: true }) }) }))}
+    />
+  );
+}
+
+/** An agent has it, and begins by itself or began. */
+export const isGiven = (d: Detail): boolean => d.given !== null && d.given !== undefined && d.given.agent === d.ticket.assignee && !d.given.not_started;
+
+/** What became of giving it, until the agent holds it. */
+export function Given(p: { detail: Detail }) {
+  const { given: g, ticket: x, ready } = p.detail;
+  if (!g || x.hold || x.assignee !== g.agent) return null;
+  if (g.not_started)
+    return (
+      <Notice title={t("The agent could not start")}>
+        <p className="ticket-meta">
+          <Who id={g.agent} /> <span dir="auto">{g.not_started}</span>
+        </p>
+        <Act op="tickets.give" input={{ ticket: x.id, agent: g.agent }} label={t("Try again")} />
+      </Notice>
+    );
+  return (
+    <p className="ticket-meta finger">
+      <Who id={g.agent} />
+      <span className="muted">{g.run ? t("was given this and began:") : ready ? t("was given this and is about to begin.") : t("was given this and begins once nothing holds it up.")}</span>
+      {g.run && <Reference subject={`run:${g.run}`} />}
+    </p>
+  );
+}
+
+/** Shown where an agent would do something and none can. */
+export const NobodyAble = (p: { about: string }) => (
+  <p className="muted">
+    {p.about} <Link to="/agents/ready">{t("Add a ready-made one")}</Link>
+  </p>
+);

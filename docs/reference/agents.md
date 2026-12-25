@@ -738,6 +738,13 @@ Changes nothing.
 | Command line | `plumbline agents list` |
 | API | `POST /api/v1/ORGANIZATION/agents.list` |
 
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `able` | text | Optional. Only agents that Plumbline runs and that may use this operation, such as `tickets.claim`. |
+| `place` | text | Optional. Where they have to be able to change things. |
+
 It answers:
 
 | Field | Value | |

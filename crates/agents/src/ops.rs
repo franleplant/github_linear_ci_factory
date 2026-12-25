@@ -405,7 +405,27 @@ fn budget(tx: &mut Tx, agent: &str, old: Option<&Definition>, new: &Definition) 
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "AgentsIn")]
-pub struct ListIn {}
+pub struct ListIn {
+    /// Only agents that Plumbline runs and that may use this operation, such as `tickets.claim`.
+    #[serde(default)]
+    pub able: Option<String>,
+    /// Where they have to be able to change things.
+    #[serde(default)]
+    pub place: Option<Scope>,
+}
+/// Whether an agent that Plumbline runs can do what is asked for.
+fn is_able(v: &View, a: Option<&Agent>, i: &ListIn) -> Result<bool, Fault> {
+    if i.able.is_none() && i.place.is_none() {
+        return Ok(true);
+    }
+    let Some(a) = a else { return Ok(false) };
+    let caps = a.definition.caps();
+    let there = i.place.as_ref().map(|p| {
+        let level = v.level_for(&Actor::member(&a.id, "run"), p)?;
+        Ok::<_, Fault>(level.min(caps.at(p)) >= Level::Write)
+    });
+    Ok(i.able.as_ref().is_none_or(|o| caps.allows(o)) && there.unwrap_or(Ok(true))?)
+}
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "AgentListed")]
 pub struct Listed {
@@ -426,7 +446,7 @@ pub struct ListOut {
 }
 operation!(List: ListIn => ListOut, "agents.list", "Agents", "The agents of the organization: what each is for, the model it thinks with, and who answers for it.");
 impl Query for List {
-    fn run(v: &View, _: ListIn) -> Result<ListOut, Fault> {
+    fn run(v: &View, i: ListIn) -> Result<ListOut, Fault> {
         v.require(&Scope::org(), Level::Read)?;
         let mut items = Vec::new();
         for m in v.list::<Member>(&(), None, usize::MAX)?.items {
@@ -434,6 +454,9 @@ impl Query for List {
                 continue;
             }
             let a = v.get::<Agent>(&m.id)?;
+            if !is_able(v, a.as_ref(), &i)? {
+                continue;
+            }
             let d = a.as_ref().map(|a| &a.definition);
             items.push(Listed {
                 about: d.map(|d| d.about.clone()).unwrap_or_default(),

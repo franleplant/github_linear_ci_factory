@@ -88,11 +88,11 @@ export const requirable: [string, string][] = [
 export const requiredNames = (flow: Flow, of: TypeDef): string[] =>
   (of.required ?? []).map((id) => requirable.find(([r]) => r === id)?.[1] ?? flow.fields.find((f) => `fields.${f.id}` === id)?.name ?? id);
 
-/** Few set these on a new ticket, so there they wait for a click. */
-function Seldom(p: { open: boolean; children: ReactNode }) {
+/** Few set these on something new, so there they wait for a click. */
+export function Seldom(p: { title: string; open: boolean; children: ReactNode }) {
   return (
     <details className="seldom" open={p.open}>
-      <summary>{t("Priority, type, date and labels")}</summary>
+      <summary>{p.title}</summary>
       <div>{p.children}</div>
     </details>
   );
@@ -132,7 +132,7 @@ export function TicketFields(p: { flow: Flow | undefined; ticket?: Ticket }) {
         rows={3}
         defaultValue={(x ? x.criteria.map((c) => c.text) : (now?.criteria ?? [])).join("\n")}
       />
-      <Seldom open={x !== undefined || full || seldom.some(must)}>
+      <Seldom title={t("Priority, type, date and labels")} open={x !== undefined || full || seldom.some(must)}>
       <div className="side-by-side">
         <SelectField name="priority" label={t("Priority")} defaultValue={String(x?.priority ?? 2)} options={priorities.map((name, i) => ({ value: String(i), name }))} />
         <SelectField name="type" label={t("Type")} onChange={change} defaultValue={kind} options={(p.flow?.types ?? [{ id: "task", name: t("Task") }]).map((k) => ({ value: k.id, name: t(k.name) }))} />

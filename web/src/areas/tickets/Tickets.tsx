@@ -4,7 +4,7 @@ import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { Brief, Place } from "../../api/ops.gen";
 import { number, t } from "../../text";
-import { Act, FormButton, Loaded, Menu, More, Notice, Nowhere, Page, Tabs } from "../../ui";
+import { Act, Loaded, Menu, More, Notice, Nowhere, Page, Tabs } from "../../ui";
 import { Conflicts } from "./Conflicts";
 import { StartingContext } from "./Context";
 import { GroupName, Looking, SavedLook } from "./Look";
@@ -17,28 +17,11 @@ import { TeamSettings } from "./Settings";
 import { Triage, useTriage } from "./Triage";
 import { NewTemplate, OneTemplate, Templates } from "./Templates";
 import { One } from "./Ticket";
-import { TicketFields, fieldsOf } from "./fields";
+import { NewTicket } from "./NewTicket";
 import { TicketRows, useFlow } from "./state";
 import "./tickets.css";
 
 const idOf = (p: Place): string => p.scope.slice("team:".length);
-
-function NewTicket(p: { team: string }) {
-  const go = useNavigate();
-  const flow = useFlow(p.team);
-  return (
-    <FormButton
-      op="tickets.create"
-      primary
-      icon={<Plus aria-hidden="true" />}
-      submit={t("Create ticket")}
-      input={(form) => ({ team: p.team, ...fieldsOf(form, flow) })}
-      onDone={(x) => void go(`/tickets/t/${x.id}`)}
-    >
-      <TicketFields flow={flow} />
-    </FormButton>
-  );
-}
 
 const empty: Record<string, string> = {
   ready: t("Nothing is ready. Work that waits on something, or that someone holds, is under Open."),
@@ -175,7 +158,7 @@ function Listed(p: { team: string; view: string }) {
 
 function Team(p: { teams: Place[]; team?: string; view?: string }) {
   const { team = p.team ?? "", view = p.view ?? "open" } = useParams();
-  const page = (children: ReactNode, actions: ReactNode = <NewTicket team={team} />) => (
+  const page = (children: ReactNode, actions: ReactNode = <NewTicket team={team} primary />) => (
     <TeamPage key={team} teams={p.teams} team={team} view={view} actions={actions}>
       {children}
     </TeamPage>

@@ -20,6 +20,7 @@ It takes:
 | `team` | text | Optional. The team the tickets are for. Taken from `ticket` if left out. |
 | `goal` | text | What should be true when all of it is done. |
 | `ticket` | text | Optional. A ticket to break up. |
+| `project` | text | Optional. A project that has this goal. What is created belongs to it. |
 | `writer` | text | Optional. The agent or person who should write it. |
 
 It answers:
@@ -30,10 +31,13 @@ It answers:
 | `team` | text |  |
 | `goal` | text |  |
 | `ticket` | text | Optional. The ticket to break up. What is created becomes part of it. |
+| `project` | text | Optional. The project it is for. What is created belongs to it. |
 | `state` | created\|dropped\|asked\|written |  |
 | `asked_by` | {member, client, run} |  |
 | `asked_at` | number |  |
 | `writer` | text | Optional. Who should write it. Anyone can, if left out. |
+| `run` | text | Optional. The run in which an agent writes it. |
+| `not_started` | text | Optional. Why the agent that was asked could not start. |
 | `written_by` | {member, client, run} | Optional. Who wrote or edited it last. |
 | `written_at` | number | Optional. |
 | `remarks` | text | What to know when judging it, such as what was left out and why. |
@@ -48,7 +52,7 @@ PLAN=$(plumbline proposals ask "Customers can pay in their own currency" --team 
 
 ## New tickets from proposal
 
-Creates everything in a proposal in one step. If it was made for a ticket, what is created becomes part of that ticket.
+Creates everything in a proposal in one step. If it was made for a ticket or a project, what is created becomes part of that. It can also give all of it to an agent, which starts on each ticket once nothing holds it up.
 
 | Through | Call |
 |---|---|
@@ -61,6 +65,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `proposal` | text |  |
+| `give_to` | text | Optional. The agent or person to whom every ticket is assigned that the proposal gives to nobody. |
 
 It answers:
 
@@ -119,10 +124,13 @@ It answers:
 | `team` | text |  |
 | `goal` | text |  |
 | `ticket` | text | Optional. The ticket to break up. What is created becomes part of it. |
+| `project` | text | Optional. The project it is for. What is created belongs to it. |
 | `state` | created\|dropped\|asked\|written |  |
 | `asked_by` | {member, client, run} |  |
 | `asked_at` | number |  |
 | `writer` | text | Optional. Who should write it. Anyone can, if left out. |
+| `run` | text | Optional. The run in which an agent writes it. |
+| `not_started` | text | Optional. Why the agent that was asked could not start. |
 | `written_by` | {member, client, run} | Optional. Who wrote or edited it last. |
 | `written_at` | number | Optional. |
 | `remarks` | text | What to know when judging it, such as what was left out and why. |
@@ -158,7 +166,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, team, goal, ticket, state, asked_by, asked_at, writer, written_by, written_at, remarks, changes, tickets, origin} |  |
+| `items` | list of {id, team, goal, ticket, project, state, asked_by, asked_at, writer, run, not_started, written_by, written_at, remarks, changes, tickets, origin} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -191,10 +199,13 @@ It answers:
 | `team` | text |  |
 | `goal` | text |  |
 | `ticket` | text | Optional. The ticket to break up. What is created becomes part of it. |
+| `project` | text | Optional. The project it is for. What is created belongs to it. |
 | `state` | created\|dropped\|asked\|written |  |
 | `asked_by` | {member, client, run} |  |
 | `asked_at` | number |  |
 | `writer` | text | Optional. Who should write it. Anyone can, if left out. |
+| `run` | text | Optional. The run in which an agent writes it. |
+| `not_started` | text | Optional. Why the agent that was asked could not start. |
 | `written_by` | {member, client, run} | Optional. Who wrote or edited it last. |
 | `written_at` | number | Optional. |
 | `remarks` | text | What to know when judging it, such as what was left out and why. |

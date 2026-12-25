@@ -1,6 +1,7 @@
 //! What happens in one area because of what happened in another, in the same commit. Areas do not
 //! know each other, so they meet here.
 
+mod given;
 pub(crate) mod mentions;
 mod wanted;
 
@@ -12,6 +13,7 @@ use workflows::engine::{Attempt, Doing, asked, cannot_ask, decided};
 use workflows::expr;
 use workflows::model::{RunState, StepState, run_subject};
 
+pub use given::{GIVEN, TO_PLAN, begin as take_up, plan};
 pub use mentions::{MENTIONED, begin};
 pub use wanted::{WANTED, begin as supply};
 
@@ -25,8 +27,17 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             decisions::withdraw_for_run(tx, &text("run"), Some(&step))
         }
         "message.mentioned" => mentions::mentioned(tx, e),
+        "ticket.assigned" => given::assigned(tx, e),
+        "ticket.ready" | "ticket.moved" if given::is_free(e) => given::freed(tx, e),
+        "ticket.moved_team" => given::moved_team(tx, e),
+        "proposal.asked" => given::to_plan(tx, e),
         "claim.evidence_wanted" => wanted::asked(tx, e),
-        "agent.worked" | "run.changed" => mentions::worked(tx, &text("run")),
+        "agent.worked" | "run.changed" => {
+            if e.kind == "run.changed" {
+                given::by_workflow(tx, &text("run"))?;
+            }
+            mentions::worked(tx, &text("run"))
+        }
         "run.finished" => {
             decisions::withdraw_for_run(tx, &text("run"), None)?;
             mentions::worked(tx, &text("run"))
