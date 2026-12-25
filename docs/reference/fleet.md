@@ -183,7 +183,7 @@ It takes:
 |---|---|---|
 | `team` | text | Optional. Only agents in this team, or that it answers for. |
 | `sponsor` | text | Optional. Only agents that this member answers for. |
-| `state` | working\|waiting\|idle\|paused\|unknown | Optional. |
+| `state` | working\|waiting\|silent\|idle\|paused\|unknown | Optional. |
 
 It answers:
 

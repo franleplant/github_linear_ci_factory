@@ -5,7 +5,7 @@ use crate::objects;
 use ::chat::Serves;
 use ::chat::alike::together;
 use ::chat::decisions::may_answer;
-use ::chat::model::{Decision, Outcome, Why};
+use ::chat::model::{Decision, Message, Outcome, Why};
 use ::chat::text::excerpt;
 use ::fleet::steer::SteerKind;
 use ::inbox::home::{
@@ -30,6 +30,8 @@ use workflows::model::Run;
 const MOST: usize = 200;
 /// How many open questions are looked through for those that agents asked.
 const QUESTIONS: usize = 2000;
+/// How many of the latest pull requests of an agent are looked at for a sign of life.
+const LATEST: usize = 5;
 /// How many merged pull requests are looked through for those that concern someone.
 const MERGED: usize = 1000;
 
@@ -1031,13 +1033,29 @@ pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<St
         let goal = goal(&part_of(v, std::slice::from_ref(&t.id))?);
         let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop();
         let noted = note.map(|n| n.findings).filter(|x| !x.trim().is_empty());
-        let quiet_since = t.hold.as_ref().and_then(|h| h.quiet_since(v.now()));
+        let quiet_since = match t.hold.as_ref().and_then(|h| h.quiet_since(v.now())) {
+            // It may have done something else since, such as merge a change for another ticket.
+            Some(at) => Some(heard_from(v, agent)?.map_or(at, |other| other.max(at))),
+            None => None,
+        };
+        let quiet_since = quiet_since.filter(|at| at.saturating_add(rules::plan::SILENT) <= v.now());
         let what =
             if quiet_since.is_some() { "It holds this ticket, and nothing was heard from it since." } else { what };
         let ticket = work(format!("ticket:{}", t.id), Some(t.title), what, !runs, t.updated_at);
         all.push(AgentWork { goal, quiet_since, noted: noted.map(|x| excerpt(&x, BEGINNING)), ..ticket });
     }
     Ok((all, covered))
+}
+/// When something this agent did last shows, whatever it was for: a pull request that it opened or
+/// that merged, or a message.
+fn heard_from(v: &View, agent: &str) -> Result<Option<u64>, Fault> {
+    let mut at = Vec::new();
+    for ended in [false, true] {
+        let latest = v.by::<Pull>("author", &(agent, ended), None, LATEST)?.items;
+        at.extend(latest.into_iter().flat_map(|p| [Some(p.created_at), p.landed.map(|l| l.at)]).flatten());
+    }
+    at.extend(v.by::<Message>("by", &(agent,), None, 1)?.items.into_iter().map(|m| m.at));
+    Ok(at.into_iter().max())
 }
 fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fault> {
     let (mut all, covered) = held(v, agent)?;

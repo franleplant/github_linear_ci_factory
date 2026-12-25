@@ -3,10 +3,11 @@
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
-import type { FlagKind, FlagOut, FlagPolicy, Seen } from "../../api/ops.gen";
-import { fromServer, plural, t } from "../../text";
-import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tag, TextField, Time, Who } from "../../ui";
+import type { FlagKind, FlagOut, FlagPolicy, Seen, WishAstray } from "../../api/ops.gen";
+import { fromServer, number, plural, t } from "../../text";
+import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tag, TextField, Time, Who, useKind } from "../../ui";
 import { AreaPage } from "./AreaPage";
+import { useSharedObstacles } from "./AtWork";
 import { TroubleRow, Troubles } from "./Trouble";
 import { toolName } from "./tools";
 
@@ -57,13 +58,65 @@ function FlagRow(p: { flag: FlagOut }) {
   );
 }
 
+/**
+ * Work that nobody asked for (NAV-15), one line for each agent, because one that does this does it again.
+ * What two agents undo of each other is listed as that already.
+ */
+function useUnasked(): { first: WishAstray; more: number }[] {
+  const items = useRead("wish.astray", {}).data?.items ?? [];
+  const troubles = useRead("trouble.list", {}).data?.items ?? [];
+  const listed = new Set(troubles.flatMap((x) => x.signs.map((s) => s.on)));
+  const each = new Map<string, { first: WishAstray; more: number }>();
+  for (const i of items.filter((i) => i.trouble === "unasked" && !listed.has(i.about))) {
+    const known = each.get(i.by);
+    if (known) known.more += 1;
+    else each.set(i.by, { first: i, more: 0 });
+  }
+  return [...each.values()];
+}
+function UnaskedRow(p: { of: { first: WishAstray; more: number }; among?: boolean }) {
+  const { first, more } = p.of;
+  const { kind, id } = useKind(first.about);
+  return (
+    <Row
+      to={kind?.to(id) ?? "/agents/flags"}
+      title={p.among ? t("Nobody asked for this: {title}", { title: first.title }) : first.title}
+      meta={
+        <>
+          <Who id={first.by} /> {first.merged && <>· {t("Merged without a person")} </>}
+          {more > 0 && <>· {plural(more, { one: "and {n} more of its changes", other: "and {n} more of its changes" })} </>}· <Time at={first.since} />
+        </>
+      }
+    />
+  );
+}
+
+/** One thing holds up several agents, so one person may be able to end it for all of them. */
+function ObstacleRow(p: { of: ReturnType<typeof useSharedObstacles>[number] }) {
+  const { words, agents, last } = p.of;
+  const { kind, id } = useKind(last.about);
+  return (
+    <Row
+      to={kind?.to(id) ?? "/agents"}
+      title={t("{n} agents wrote the same and fell silent: “{quote}”", { n: number(agents), quote: words })}
+      meta={
+        <>
+          {t("Last heard from:")} <Time at={last.quiet_since ?? last.since} />
+        </>
+      }
+    />
+  );
+}
+
 /** What waits for a person, first on the page of all agents. */
 export function OpenFlags() {
   const open = useRead("flags.list", {}).data;
   const way = useRead("trouble.list", {}).data?.items ?? [];
+  const unasked = useUnasked();
+  const shared = useSharedObstacles();
   if (!open) return null;
-  const all = <Link to="/agents/flags">{open.items.length + way.length > 0 ? t("All, and what is watched for") : t("What is watched for")}</Link>;
-  if (open.items.length + way.length === 0)
+  const all = <Link to="/agents/flags">{open.items.length + way.length + unasked.length > 0 ? t("All, and what is watched for") : t("What is watched for")}</Link>;
+  if (open.items.length + way.length + unasked.length + shared.length === 0)
     return (
       <p className="muted">
         {t("No odd behavior is waiting for a person.")} {all}
@@ -78,6 +131,12 @@ export function OpenFlags() {
         {way.slice(0, 5).map((x) => (
           <TroubleRow key={x.id} of={x} />
         ))}
+        {shared.slice(0, 5).map((x) => (
+          <ObstacleRow key={x.words} of={x} />
+        ))}
+        {unasked.slice(0, 5).map((x) => (
+          <UnaskedRow key={x.first.about} of={x} among />
+        ))}
       </Rows>
     </Section>
   );
@@ -87,6 +146,7 @@ export function FlagList() {
   const { which } = useParams();
   const decided = which === "decided";
   const read = useRead("flags.list", { decided });
+  const unasked = useUnasked();
   return (
     <AreaPage at="/agents/flags" actions={<Link to={decided ? "/agents/flags" : "/agents/flags/decided"} className="button">{decided ? t("What waits for a person") : t("Decided earlier")}</Link>}>
       <Section title={decided ? t("Decided earlier") : t("Worth a look")}>
@@ -101,6 +161,16 @@ export function FlagList() {
         </Loaded>
       </Section>
       {!decided && <Troubles />}
+      {!decided && unasked.length > 0 && (
+        <Section title={t("Nobody asked for this")}>
+          <p className="muted">{t("As far as the record shows, no person, ticket or goal is behind this work. Open it to say that you want it, or to stop it or take it back.")}</p>
+          <Rows label={t("Nobody asked for this")}>
+            {unasked.map((x) => (
+              <UnaskedRow key={x.first.about} of={x} />
+            ))}
+          </Rows>
+        </Section>
+      )}
       {!decided && <Watched />}
     </AreaPage>
   );

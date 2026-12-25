@@ -46,6 +46,8 @@ test("a person sees that agents undo each other's changes and wait for each othe
   await expect(page.getByRole("heading", { name: "Undo each other's changes" })).toBeVisible();
   const shows = page.locator("section").filter({ has: page.getByRole("heading", { name: "What shows it" }) });
   await expect(shows.getByRole("listitem")).toHaveCount(3);
+  // Only one of them can be what there is now.
+  await expect(shows.getByRole("listitem").filter({ hasText: "Stands now" })).toHaveCount(1);
   await say(page, "Every change that is part of it, with who made it. Each leads to its pull request.");
   await page.screenshot({ path: "../evidence-out/trouble.png", fullPage: true });
   // Whoever answers for them need not go looking for it.

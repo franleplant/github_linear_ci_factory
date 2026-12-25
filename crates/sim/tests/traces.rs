@@ -460,6 +460,11 @@ fn a_broken_rule_is_shown_to_administrators() {
     }
     let said = o.ask(&o.boss, "conformance.get", json!({})).unwrap();
     let of = &said["models"][0];
+    // Programs written before there were several models find that of tickets beside them.
+    assert_eq!(
+        (&said["model"], &said["allowed"], &said["not_allowed"]),
+        (&of["model"], &of["allowed"], &of["not_allowed"])
+    );
     assert_eq!(
         (&of["model"], &of["allowed"], &of["not_allowed"], &of["unknown"]),
         (&json!("Tickets"), &json!(1), &json!(1), &json!(0))

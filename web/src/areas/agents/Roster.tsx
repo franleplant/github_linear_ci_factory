@@ -14,6 +14,7 @@ import { dollars } from "./parts";
 const states: Record<RosterState, [string, Mark, Tone | undefined]> = {
   working: [t("At work"), "half", "active"],
   waiting: [t("Waiting"), "paused", "wait"],
+  silent: [t("Not heard from for hours"), "dashed", "wait"],
   unknown: [t("Nothing on record"), "dashed", undefined],
   idle: [t("Nothing to do"), "empty", undefined],
   paused: [t("Paused"), "paused", undefined],
@@ -200,7 +201,7 @@ export function AgentList() {
                   options={[
                     { value: "", name: t("All {n}", { n: number(x.agents.length) }) },
                     ...order.map((s) => ({ value: s, name: `${states[s][0]} (${number(x.agents.filter((a) => a.state === s).length)})` })),
-                    { value: "look", name: `${t("Worth a look")} (${number(look)})` },
+                    { value: "look", name: `${t("Idle, costly, or like another")} (${number(look)})` },
                   ]}
                 />
                 <SelectField name="grouping" label={t("Group by")} options={groupings} onChange={(g) => setGrouping(g as Grouping)} />
