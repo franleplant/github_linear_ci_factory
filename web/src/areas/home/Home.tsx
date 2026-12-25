@@ -80,10 +80,12 @@ function NeedRow(p: { need: Need; here: boolean; twin: boolean; onAgain: () => v
   );
 }
 
+/** They gave this answer themselves before. What someone else said is shown, and not chosen for them. */
+const own = (a: NeedAction): boolean => a.before !== undefined && a.before !== null && !a.before.by;
 /** The options of a decision, each with what happens then. An answer is final, so one is chosen first and then given. */
 function Options(p: { need: Need }) {
   const { actions } = p.need;
-  const [at, setAt] = useState(() => Math.max(0, actions.findIndex((a) => a.before), actions.some((a) => a.before) ? 0 : actions.findIndex((a) => a.recommended)));
+  const [at, setAt] = useState(() => Math.max(0, actions.findIndex(own), actions.some(own) ? 0 : actions.findIndex((a) => a.recommended)));
   const [apart, setApart] = useState<string[]>([]);
   const same = p.need.same ?? [];
   const box = useRef<HTMLDivElement>(null);
@@ -175,7 +177,13 @@ function Option(p: { action: NeedAction; n: number; chosen: boolean; onChoose: (
       <p id={id} className="muted">
         {action.recommended && <>{t("Recommended")}. </>}
         <bdi>{action.then}</bdi>
-        {action.before && (
+        {action.before?.by && (
+          <>
+            {" "}
+            {rich("{who} gave this answer to the same question, {time}.", { who: <Who key="w" id={action.before.by} />, time: <Time key="t" at={action.before.at} /> })}
+          </>
+        )}
+        {action.before && !action.before.by && (
           <>
             {" "}
             {action.before.place
@@ -218,6 +226,8 @@ function NeedOpen(p: { need: Need }) {
   const chooses = need.kind === "decision" && need.actions.length > 0;
   // A change is looked at before it is approved.
   const review = need.kind === "review";
+  // Each of several is a link of its own above.
+  const several = need.actions.some((a) => ((a.input as { more?: string[] }).more ?? []).length > 0);
   return (
     <article className="home-open" aria-labelledby="home-open-title">
       <p className="home-line">
@@ -272,7 +282,7 @@ function NeedOpen(p: { need: Need }) {
               <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} primary={i === 0} {...(a.label ? { label: a.label } : {})} />
             ))}
           {/* What has all it takes on this page needs no other. */}
-          {kind?.preview && !full ? null : <Open about={need.about} {...(review ? { label: t("Review") } : kind?.preview ? { label: t("See each step") } : {})} primary={review || need.actions.length === 0} />}
+          {(kind?.preview && !full) || several ? null : <Open about={need.about} {...(review ? { label: t("Review") } : kind?.preview ? { label: t("See each step") } : {})} primary={review || need.actions.length === 0} />}
         </div>
       )}
       <NeedMore need={need} brief={!chooses} />

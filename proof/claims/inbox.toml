@@ -263,6 +263,15 @@ check = "a_deployment_asks_whoever_can_approve_it_and_is_where_a_trace_ends"
 limits = "One story with one target and one repository. Only the last 200 deployments to a target are looked through."
 
 [[claim]]
+supports = ["NAV-12", "FAC-8"]
+claim = "When an agent asks two people the same question, the one who has not answered yet sees beside the option who chose it, unless it is an approval."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "the_same_question_from_several_is_one_and_one_answer_settles_it"
+limits = "Two people in one team. Questions count as the same by their words, and only the latest 300 that are settled are looked at. Nothing keeps the second person from answering differently."
+
+[[claim]]
 supports = ["NAV-14"]
 claim = "The same question from several agents is one on Now, with everyone who asks and what each will do. One answer settles those that the person leaves in, and nothing that approves something, needs a person to confirm, or differs in its words, options, place or kind of thing is put together."
 level = "tested"

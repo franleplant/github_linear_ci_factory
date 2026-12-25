@@ -1,7 +1,7 @@
 // How projects look wherever they appear.
 import type { Doubt, Forecast, Health, Movement, ProjectState, Project, GoalStand } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { type Mark, Notice, Reference, StatusMark, Tag, Time, type Tone, Who } from "../../ui";
+import { type Mark, Notice, References, StatusMark, Tag, Time, type Tone, Who } from "../../ui";
 import { dayName } from "../tickets/state";
 
 export const states: Record<ProjectState, { mark: Mark; name: string; tone?: Tone }> = {
@@ -60,13 +60,7 @@ export function HowItStands(p: { now: Movement; over: boolean }) {
       {waiting > 0 && (
         <div className="stacked">
           <p>{plural(waiting, { one: "1 ticket waits for an answer or a review.", other: "{n} tickets wait for an answer or a review." })}</p>
-          <ul className="plain">
-            {waits_for.map((s) => (
-              <li key={s}>
-                <Reference subject={s} />
-              </li>
-            ))}
-          </ul>
+          <References subjects={waits_for} />
         </div>
       )}
       {workers.length > 0 ? (

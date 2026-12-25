@@ -3306,10 +3306,12 @@ export type FromOutside = {
   email?: string | null;
   said: (Exchange)[];
 };
-/** When you decided the same question, and for whom. */
+/** When the same question was decided, by whom, and where it was asked. */
 export type GivenBefore = {
   /** Such as `decision:k3f9`. */
   about: string;
+  /** Who gave the answer, if it was not you. */
+  by?: string | null;
   /** What the team, repository or channel is called where it was asked. */
   place?: string | null;
   /** Milliseconds since 1970. */
@@ -4844,7 +4846,7 @@ export type NeedAction = {
   then?: string | null;
   /** Whoever asks would take this one. */
   recommended?: boolean;
-  /** You gave this answer to the same question before, somewhere else or earlier. */
+  /** You, or someone else, gave this answer to the same question before, somewhere else or earlier. */
   before?: GivenBefore | null;
 };
 /** What a question is for, as far as you may see it. */
