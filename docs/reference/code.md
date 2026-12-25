@@ -965,7 +965,7 @@ It answers:
 | `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
 ```sh
-plumbline code edit-repository shop --delete-merged true
+plumbline code edit-repository shop --delete-merged
 plumbline code edit-repository web --name website --description "What visitors see"
 ```
 
