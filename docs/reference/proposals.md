@@ -158,8 +158,7 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `team` | text | Optional. The team that they are for. This or `project` is needed. |
-| `project` | text | Optional. Only those for this project. |
+| `team` | text |  |
 | `over` | yes or no | Optional. Those that were created or dropped, instead. |
 | `after` | text | Optional. |
 

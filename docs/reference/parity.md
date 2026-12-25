@@ -779,7 +779,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New tickets from proposal | tickets | `proposals_create` | `plumbline proposals create` |
 | Drop proposal | tickets | `proposals_drop` | `plumbline proposals drop` |
 | Proposal | tickets | `proposals_get` | `plumbline proposals get` |
-| Proposals | plans, tickets | `proposals_list` | `plumbline proposals list` |
+| Proposals | tickets | `proposals_list` | `plumbline proposals list` |
 | Write proposal | tickets | `proposals_write` | `plumbline proposals write` |
 
 ## providers

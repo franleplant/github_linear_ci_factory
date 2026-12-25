@@ -5469,6 +5469,13 @@ export type Proposal = {
   tickets: (string)[];
   origin: Origin;
 };
+/** One line about a proposal. */
+export type ProposalBrief = {
+  id: string;
+  goal: string;
+  state: ProposalState;
+  writer?: string | null;
+};
 /** A rule that someone would like. It binds nobody. */
 export type ProposalOut = {
   id: string;
@@ -18423,6 +18430,8 @@ export interface Ops {
   /** Its text came from outside, and nobody here has accepted it. */
   untrusted: boolean;
   version: number;
+  /** Tickets that were proposed for it and that nobody has decided about, latest first. */
+  proposals: (ProposalBrief)[];
 } };
   /** Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others. */
   "projects.list": { input: {
@@ -18540,10 +18549,7 @@ export interface Ops {
 } };
   /** Goals that were asked to be broken into tickets, latest first. Those still open, unless you ask for the others. */
   "proposals.list": { input: {
-  /** The team that they are for. This or `project` is needed. */
-  team?: string | null;
-  /** Only those for this project. */
-  project?: string | null;
+  team: string;
   /** Those that were created or dropped, instead. */
   over?: boolean;
   after?: string | null;
@@ -25805,7 +25811,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "proposals.create": { title: "New tickets from proposal", about: "Creates everything in a proposal in one step. If it was made for a ticket or a project, what is created becomes part of that. It can also give all of it to an agent, which starts on each ticket once nothing holds it up.", query: false, destructive: false, needs: ["proposal"], fields: {"proposal":"text","give_to":"text"} },
   "proposals.drop": { title: "Drop proposal", about: "Puts a proposal aside without creating anything. It can still be read.", query: false, destructive: false, needs: ["proposal"], fields: {"proposal":"text"} },
   "proposals.get": { title: "Proposal", about: "What was proposed for a goal, and what became of it.", query: true, destructive: false, needs: ["proposal"], fields: {"proposal":"text"} },
-  "proposals.list": { title: "Proposals", about: "Goals that were asked to be broken into tickets, latest first. Those still open, unless you ask for the others.", query: true, destructive: false, needs: [], fields: {"team":"text","project":"text","over":"flag","after":"text"} },
+  "proposals.list": { title: "Proposals", about: "Goals that were asked to be broken into tickets, latest first. Those still open, unless you ask for the others.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","over":"flag","after":"text"} },
   "proposals.write": { title: "Write proposal", about: "Proposes the tickets and links for a goal, or replaces what was proposed. Nothing is created yet. Give each ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["proposal","changes"], fields: {"proposal":"text","changes":"json","remarks":"text"} },
   "providers.connect": { title: "Connect model provider", about: "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives only what the parts of Plumbline send that you turn on.", query: false, destructive: false, needs: ["kind"], fields: {"provider":"text","kind":"text","name":"text","address":"text","key":"text","models":"json","uses":"texts"} },
   "providers.disconnect": { title: "Disconnect model provider", about: "Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing.", query: false, destructive: true, needs: ["provider"], fields: {"provider":"text"} },

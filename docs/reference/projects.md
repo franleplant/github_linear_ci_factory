@@ -149,6 +149,7 @@ It answers:
 | `updates` | list of {project, seq, at, by, health, text, origin} | The latest first. |
 | `untrusted` | yes or no | Its text came from outside, and nobody here has accepted it. |
 | `version` | number |  |
+| `proposals` | list of {id, goal, state, writer} | Tickets that were proposed for it and that nobody has decided about, latest first. |
 
 ```sh
 plumbline projects get $PROJECT
