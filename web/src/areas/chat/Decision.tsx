@@ -7,7 +7,7 @@ import { plural, rich, t } from "../../text";
 import { DecisionState } from "./DecisionState";
 import { Holding } from "./Holding";
 import { OfferStanding, SettledBy, WouldDo } from "./Standing";
-import { EVERYONE, Act, AskedFor, By, CheckField, Dialog, Form, InShort, Loaded, Reference, RefusalText, Said, SelectField, Tag, TextField, Time, Written, usePrefs } from "../../ui";
+import { EVERYONE, Act, AskedFor, By, CheckField, Dialog, Form, InShort, Loaded, Reference, RefusalText, Said, SelectField, Tag, TextField, Time, Written, Who, usePrefs } from "../../ui";
 
 function silence(s: Silence, options: Decision["options"]): string {
   if (s === "wait") return t("If nobody answers in time, it stays open.");
@@ -140,7 +140,7 @@ function Known(p: { out: DecisionOut }) {
     <div className="decision-known small">
       {before.map((b) => (
         <p key={b.about}>
-          {rich("{who} answered this before, {time}: {option}", { who: <bdi key="w">{b.by.name}</bdi>, time: <Time key="t" at={b.at} />, option: <strong key="o" dir="auto">{b.option}</strong> })}
+          {rich("{who} answered this before, {time}: {option}", { who: <Who key="w" id={b.by.id} client={b.client} />, time: <Time key="t" at={b.at} />, option: <strong key="o" dir="auto">{b.option}</strong> })}
           {b.comment && <bdi className="comment">{b.comment}</bdi>} <Link to={`/at/${b.about}`}>{t("That question")}</Link>
         </p>
       ))}

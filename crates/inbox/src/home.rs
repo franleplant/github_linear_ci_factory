@@ -68,7 +68,7 @@ pub struct GivenBefore {
     pub about: String,
     /// Who gave the answer, if it was not you.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub by: Option<String>,
+    pub by: Option<kernel::Author>,
     /// What the team, repository or channel is called where it was asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,

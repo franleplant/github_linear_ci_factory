@@ -103,6 +103,9 @@ pub struct Before {
     /// What they added.
     pub comment: String,
     pub by: Writer,
+    /// The program that answered for them, if one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
     /// Where it was asked.
     pub place: Scope,
     /// Milliseconds since 1970.
@@ -131,6 +134,7 @@ pub fn before(v: &View, d: &Decision) -> Result<Vec<Before>, Fault> {
         if by.kind != MemberKind::Person || !spot::reads(v, &b)? || v.level_for(&asker, &b.place)? < Level::Read {
             continue;
         }
+        let client = b.closed_by.as_ref().and_then(|by| by.client.clone());
         let option = b.options.get(option).map(|o| o.label.clone()).unwrap_or_default();
         let at = b.closed_at.unwrap_or(b.asked_at);
         all.push(Before {
@@ -139,6 +143,7 @@ pub fn before(v: &View, d: &Decision) -> Result<Vec<Before>, Fault> {
             option,
             comment: b.comment,
             by,
+            client,
             place: b.place,
             at,
         });

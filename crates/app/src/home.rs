@@ -280,7 +280,7 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
     let mut given = BTreeMap::new();
     for b in earlier {
         let place = v.get::<Place>(&b.place.0)?.map(|p| p.name);
-        let by = Some(b.by.id).filter(|by| by != me);
+        let by = (b.by.id != me).then_some(Author { member: b.by.id, client: b.client, run: None });
         given.entry(b.option).or_insert(GivenBefore { about: b.about, by, place, at: b.at });
     }
     let ids: Vec<&String> = same.iter().map(|d| &d.id).collect();

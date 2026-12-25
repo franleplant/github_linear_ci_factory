@@ -1491,7 +1491,12 @@ fn the_same_question_from_several_is_one_and_one_answer_settles_it() {
         needs.as_array().unwrap().iter().find(|n| n["about"] == json!(format!("decision:{asked}"))).unwrap().clone();
     let said: Vec<_> =
         one["actions"].as_array().unwrap().iter().map(|a| a.get("before").map(|b| b["by"].clone())).collect();
-    assert_eq!(said, [Some(json!(ada.member)), None], "{one}");
+    assert_eq!(said, [Some(json!({ "member": ada.member })), None], "{one}");
+    // What a program answered for him is not shown as if he had written it.
+    let program = Actor { client: Some("Release helper".into()), in_person: false, ..bo.clone() };
+    o.ok(&program, "decisions.answer", json!({ "decision": asked, "option": 1 }));
+    let by = before(&same[2])[1].as_ref().unwrap()["by"].clone();
+    assert_eq!(by, json!({ "member": bo.member, "client": "Release helper" }));
 }
 
 /// Whoever was away sees on one screen what was decided, merged and moved without them, and only what

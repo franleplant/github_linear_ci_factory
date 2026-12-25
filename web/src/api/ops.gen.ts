@@ -2026,6 +2026,8 @@ export type DecidedBefore = {
   /** What they added. */
   comment: string;
   by: Writer;
+  /** The program that answered for them, if one did. */
+  client?: string | null;
   /** Where it was asked. */
   place: Scope;
   /** Milliseconds since 1970. */
@@ -3311,7 +3313,7 @@ export type GivenBefore = {
   /** Such as `decision:k3f9`. */
   about: string;
   /** Who gave the answer, if it was not you. */
-  by?: string | null;
+  by?: Author | null;
   /** What the team, repository or channel is called where it was asked. */
   place?: string | null;
   /** Milliseconds since 1970. */
