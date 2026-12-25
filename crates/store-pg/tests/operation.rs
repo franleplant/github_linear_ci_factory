@@ -139,7 +139,7 @@ fn a_backup_made_while_people_work_restores_to_one_whole_moment() {
 
     // A second backup only adds what is new, and old ones can go.
     let (_, _, copied) = backup::make(&o.store, &o.files, &into, 1_766_000_100_000).unwrap();
-    assert!(copied.new > 0 && copied.kept >= known.len(), "{copied:?} after {}", known.len());
+    assert!(copied.new > 0 && copied.kept >= known.len() as u64, "{copied:?} after {}", known.len());
     // Of something that is only in the first one, nothing stays when that one goes.
     let gone = known.iter().find(|f| f.id == note).unwrap();
     o.files.remove(&gone.hash).unwrap();
