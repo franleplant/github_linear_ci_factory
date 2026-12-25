@@ -3,7 +3,7 @@ import { Agent, asSam, open, org, signIn } from "./product";
 
 test("a list is read to its end, and not only its first page", async ({ page, request }) => {
   const boss = Agent.owner(request);
-  for (const [name, handle] of [["Aspen", "aspen"], ["Zelkova", "zelkova"]]) await boss.use("access_create_team", { name, handle, visibility: "organization" });
+  for (const [name, handle] of [["Aspen", "aspen"], ["Zelkova", "zelkova"]]) await boss.use("access_create_team", { name, handle, visibility: "organization" }).catch(() => undefined);
   const all: { name: string }[] = [];
   for (let after: string | undefined; ; ) {
     // Not as a tool, because agents get long answers in short.
