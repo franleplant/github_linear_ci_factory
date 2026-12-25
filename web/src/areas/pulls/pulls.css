@@ -68,6 +68,7 @@
 .from-to > .button { min-block-size: 35px; }
 
 /* Code */
+.pulls-own { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); padding-block-end: var(--s3); border-block-end: 1px solid var(--line); }
 .change-page { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--s5); }
 .change-page:not(:has(> .change-list)) { grid-template-columns: minmax(0, 1fr); }
 .change-list { position: sticky; inset-block-start: 160px; align-self: start; max-block-size: calc(100dvh - 180px); overflow-y: auto; font-size: var(--small); }

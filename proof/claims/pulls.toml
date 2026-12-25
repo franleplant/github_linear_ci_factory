@@ -263,6 +263,24 @@ limits = "A script plays the agent. The branch asks for no checks and no evidenc
 completes = true
 
 [[claim]]
+supports = ["PR-5", "PR-10"]
+claim = "Reviews that wait are listed from the one that waited longest. Files are gone through, marked as viewed and commented on by keyboard. After a verdict the page says what the reader said and leads to the next review, and new commits lead to only what is new since then."
+level = "tested"
+covers = "code"
+file = "web/e2e/review-at-hand.spec.ts"
+check = "whoever reviews goes from one change to the next, and is told what is new since they looked"
+limits = "Two pull requests and three files, in one browser. Reviews asked of a team, not of a person, are not gone through."
+
+[[claim]]
+supports = ["PR-5"]
+claim = "Someone who cannot write in a repository is told, before and after, that their approval does not count toward its rules."
+level = "tested"
+covers = "code"
+file = "web/e2e/review-at-hand.spec.ts"
+check = "someone who may only read is told that their approval does not count"
+limits = "Only for lack of write access. Other reasons, such as having worked on the change, are said beside each review."
+
+[[claim]]
 supports = ["PR-13", "PR-18"]
 claim = "A person sees the order of a stack and only the change of each layer, and settles a conflict in the browser."
 level = "demonstrated"

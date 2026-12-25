@@ -15,8 +15,8 @@ export function Shortcuts(p: Open) {
   const commands = useCommands();
   const { letterKeys } = usePrefs();
   const shown = new Map(commands.filter((c) => c.keys).map((c) => [c.keys ?? "", c.name]));
-  shown.set("j", t("Next in the list"));
-  shown.set("k", t("Previous in the list"));
+  if (!shown.has("j")) shown.set("j", t("Next in the list"));
+  if (!shown.has("k")) shown.set("k", t("Previous in the list"));
   return (
     <Dialog open={p.open} label={t("Keyboard shortcuts")} onClose={p.onClose}>
       <div className="dialog-body">
