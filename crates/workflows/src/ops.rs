@@ -1058,6 +1058,7 @@ pub fn again(tx: &mut Tx, old: &Run, from_failed: bool, more: Option<&str>) -> R
             || (from_failed && (old.untrusted || tx.is_untrusted_run(&old.id)?))
             || tx.in_untrusted_run(),
         most: Some(old.limits.cost()),
+        called: old.name.strip_prefix(&format!("{}: ", w.name)).map(str::to_owned),
         edited: old.edited,
         parent,
         ..Start::new(cause)

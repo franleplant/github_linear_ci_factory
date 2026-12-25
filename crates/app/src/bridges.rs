@@ -29,6 +29,7 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "message.mentioned" => mentions::mentioned(tx, e),
         "ticket.assigned" => given::assigned(tx, e),
         "ticket.ready" | "ticket.moved" if given::is_free(e) => given::freed(tx, e),
+        "ticket.moved" => tickets::given::went_on(tx, &text("ticket")),
         "ticket.moved_team" => given::moved_team(tx, e),
         "proposal.asked" => given::to_plan(tx, e),
         "claim.evidence_wanted" => wanted::asked(tx, e),
@@ -40,6 +41,7 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         }
         "run.finished" => {
             decisions::withdraw_for_run(tx, &text("run"), None)?;
+            given::ended(tx, &text("run"))?;
             mentions::worked(tx, &text("run"))
         }
         "decision.answered" | "decision.expired" | "decision.withdrawn" => decision_moved(tx, &text("decision")),

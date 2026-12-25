@@ -1148,6 +1148,10 @@ impl<'a> Tx<'a> {
         self.is_new(&id);
         id
     }
+    /// How many identifiers this command made so far. Orders what it makes, which has one position.
+    pub fn made(&self) -> u64 {
+        self.ids
+    }
     /// Says that nothing with this identifier was there before, where it is known otherwise than by
     /// [`Tx::new_id`]. What is saved about it then asks nothing. In tests it is looked up.
     pub fn is_new(&self, id: &str) {

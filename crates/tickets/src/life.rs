@@ -294,17 +294,20 @@ pub fn hand_on(tx: &mut Tx, mut t: Ticket, to: String) -> Result<Ticket, Fault> 
 /// Ends what someone who is no longer here has to do with an open ticket, and leaves it to someone
 /// else or to nobody. Whoever gets it still has to claim it. Call as the system.
 pub fn pass_on(tx: &mut Tx, mut t: Ticket, to: Option<String>) -> Result<(), Fault> {
-    if let Some(h) = t.hold.clone() {
-        let home = Some(t.home.clone()).filter(|h| !h.is_empty());
-        enter(tx, &mut t, Category::NotStarted, Cause::HoldEnded, home)?;
-        tx.emit(&t.scope(), &t.subject(), &said::Released { ticket: t.id.clone(), holder: h.holder })?;
-    }
+    give_back(tx, &mut t)?;
     if t.assignee == to {
         return Ok(());
     }
     t.assignee.clone_from(&to);
     tx.put(&t)?;
     tx.emit(&t.scope(), &t.subject(), &said::Assigned { ticket: t.id.clone(), member: to })
+}
+/// Ends the hold on a ticket, if there is one, so that anyone can take it.
+pub fn give_back(tx: &mut Tx, t: &mut Ticket) -> Result<(), Fault> {
+    let Some(h) = t.hold.clone() else { return Ok(()) };
+    let home = Some(t.home.clone()).filter(|h| !h.is_empty());
+    enter(tx, t, Category::NotStarted, Cause::HoldEnded, home)?;
+    tx.emit(&t.scope(), &t.subject(), &said::Released { ticket: t.id.clone(), holder: h.holder })
 }
 /// Everything open that a member holds or is assigned to.
 pub fn open_for(v: &View, member: &str) -> Result<Vec<Ticket>, Fault> {

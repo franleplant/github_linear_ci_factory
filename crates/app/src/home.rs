@@ -20,6 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use tickets::bulk::Change;
 use tickets::dates;
 use tickets::direction::{DirectionKind, DirectionOut, DirectionState};
+use tickets::given::Given;
 use tickets::model::{Block, Category, Note, Ticket};
 use tickets::projects::Project;
 use tickets::proposals::{Proposal as Goal, ProposalState};
@@ -83,6 +84,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(customers(v, &me)?);
     all.extend(broken_down(v, &me)?);
     all.extend(failures(v, &me)?);
+    all.extend(unfinished(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
             all.push(own(v, &me, p)?);
@@ -134,6 +136,69 @@ fn broken_down(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             since: p.written_at.unwrap_or(p.asked_at),
             // Nobody should create what they have not read, and all of it is on its page.
             actions: vec![],
+            same: vec![],
+        });
+    }
+    Ok(all)
+}
+
+/// Tickets they gave to an agent that stopped before they were finished, or that could not begin. One
+/// thing often stops many of them, so all of one agent's that went the same way are one line (ACC-4).
+fn unfinished(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    /// So many are named.
+    const FIRST: usize = 8;
+    let mut alike = BTreeMap::<(String, bool), Vec<(Given, Ticket)>>::new();
+    for g in v.by::<Given>("stopped", &(me,), None, MOST)?.items {
+        let t = v.get::<Ticket>(&g.ticket)?.map(|t| t.at(v.now()));
+        let Some(t) = t.filter(|t| g.still_waits(t)) else { continue };
+        alike.entry((g.agent.clone(), g.not_started.is_some())).or_default().push((g, t));
+    }
+    let mut all = Vec::new();
+    for ((agent, _), mut its) in alike {
+        its.sort_by_key(|(_, t)| (t.priority, t.created()));
+        let (g, t) = &its[0];
+        let Some(m) = v.get::<Member>(&agent)? else { continue };
+        let what = match &g.not_started {
+            Some(_) => format!("{} could not start on this.", m.name),
+            None => format!("{} stopped before this was finished.", m.name),
+        };
+        let (title, what, said) = if its.len() == 1 {
+            let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop();
+            let said = g.not_started.clone().or(note.map(|n| excerpt(&n.findings, BEGINNING)));
+            (t.title.clone(), what, said)
+        } else {
+            let mut each: Vec<String> = its.iter().take(FIRST).map(|(_, t)| format!("- #{}", t.id)).collect();
+            each.extend((its.len() > FIRST).then(|| "- …".into()));
+            let (name, n) = (&m.name, its.len());
+            let (title, what) = match &g.not_started {
+                Some(why) => (format!("{name} could not start on {n} tickets"), why.clone()),
+                None => (
+                    format!("{name} stopped before {n} tickets were finished"),
+                    "You gave it these, and nobody goes on with them now.".into(),
+                ),
+            };
+            (title, what, Some(each.join("\n")))
+        };
+        let said = said.filter(|s| !s.trim().is_empty());
+        let goals = part_of(v, &its.iter().map(|(_, t)| t.id.clone()).collect::<Vec<_>>())?;
+        let more: Vec<&String> = its[1..].iter().map(|(_, t)| &t.id).collect();
+        let label = if more.is_empty() { "Give it again" } else { "Give all of them again" };
+        let again = action("tickets.give", json!({ "ticket": t.id, "agent": agent, "more": more }));
+        all.push(Need {
+            about: t.subject(),
+            title: Some(title),
+            place: t.scope(),
+            kind: NeedKind::Look,
+            what,
+            said,
+            part_of: goals.into_iter().filter(|g| !g.starts_with("ticket:")).collect(),
+            work: 0,
+            serves: None,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since: its.iter().map(|(g, _)| g.ended.unwrap_or(g.at)).max().unwrap_or(g.at),
+            actions: vec![Action { label: Some(label.into()), ..again }],
             same: vec![],
         });
     }
@@ -1092,6 +1157,7 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
                     }
                     _ => None,
                 };
+                let of = of.filter(|of| !r.name.contains(of.as_str()));
                 let name = of.map_or(r.name.clone(), |of| format!("{}: {of}", r.name));
                 all.push(AgentWork { at: r.at, ..work(subject.clone(), Some(name), what, r.blocked, r.since) });
                 line_of.insert(r.run, subject);

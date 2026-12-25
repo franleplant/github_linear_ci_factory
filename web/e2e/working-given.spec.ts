@@ -11,6 +11,8 @@ const PLAN = [
   { create: { name: "work", title: "Work out what one thing of an order cost", criteria: ["Nobody gets back more than they paid"] } },
   { create: { title: "Say it on the receipt", blocked_by: ["$work"] } },
 ];
+// The one that the agent does not finish.
+const LEFT = "Thank them for the answer";
 const use = (operation: string, input: object): [string, object] => ["use", { operation, input }];
 const finish = (summary: string): Line => ({ uses: [["finish", { outcome: "done", summary }]] });
 
@@ -40,7 +42,9 @@ test("someone says a goal, an agent proposes the tickets, and another does them"
             },
             { uses: [use("pulls.create", { repo: code.id, branch: "one-thing", title: "Give back the price of one thing", description: "A third of what was paid, as you decided.", unsure: {}, closes: [ticket] })] },
           ] as Line[])
-        : []),
+        : told.includes(LEFT)
+          ? []
+          : [{ uses: [use("tickets.finish", { ticket, epoch: 1 })] }]),
     ];
     return lines[turn] ?? finish("It is ready to be looked at.");
   }, 100);
@@ -118,22 +122,30 @@ test("someone says a goal, an agent proposes the tickets, and another does them"
     await expect(page.getByText("Merged").first()).toBeVisible();
     await page.screenshot({ path: "../evidence-out/given-merged.png" });
     await open(page, `tickets/t/${second}`);
-    await expect(page.getByText("In progress").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("Done", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
     await page.screenshot({ path: "../evidence-out/given-second.png" });
-    await say(page, "Merging finished the first ticket, so the agent began the second. Nobody had to tell it.");
+    await say(page, "Merging finished the first ticket, so the agent did the second. Nobody had to tell it.");
     await page.goto(goal);
-    await expect(page.getByText("1 of 2 tickets done")).toBeVisible();
+    await expect(page.getByText("2 of 2 tickets done")).toBeVisible();
     await page.screenshot({ path: "../evidence-out/given-goal.png" });
     await say(page, "The goal shows how far it is.");
 
     // A single ticket is given with one click, and says why if the agent cannot begin.
-    const third = (await boss.use("tickets_create", { team: "giveback", title: "Thank them for the answer" })).id;
+    const third = (await boss.use("tickets_create", { team: "giveback", title: LEFT })).id;
     await open(page, `tickets/t/${third}`);
     const give = page.getByRole("button", { name: "Give to Mender" });
     await expect(give).toBeVisible();
     await page.screenshot({ path: "../evidence-out/given-one.png" });
     await give.click();
-    await expect(page.getByText("In progress").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("The agent stopped before this was finished")).toBeVisible({ timeout: 30_000 });
+    await page.screenshot({ path: "../evidence-out/given-stopped.png" });
+    await say(page, "This time the agent stopped halfway. It lets go of the ticket and says so.");
+    await open(page, "home");
+    await page.getByRole("link", { name: LEFT }).first().click();
+    await expect(page.getByText("Mender stopped before this was finished.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Give it again" })).toBeVisible();
+    await page.screenshot({ path: "../evidence-out/given-stopped-now.png" });
+    await say(page, "It is on Now as well. One click gives it again.");
     const fourth = (await boss.use("tickets_create", { team: "giveback", title: "Thank them again" })).id;
     await boss.use("agents_pause", { agent: mender.agent.id, why: "To look at what it does" });
     await boss.use("tickets_give", { ticket: fourth, agent: mender.agent.id });
@@ -142,7 +154,7 @@ test("someone says a goal, an agent proposes the tickets, and another does them"
     await page.screenshot({ path: "../evidence-out/given-not.png" });
     await inPerson(page, "agents_resume", { agent: mender.agent.id });
     await page.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByText("In progress").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("Done", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
   } finally {
     if (provider) await boss.use("providers_disconnect", { provider: provider.id });
     mind.stop();

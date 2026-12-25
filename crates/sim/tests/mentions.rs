@@ -330,14 +330,16 @@ fn an_agent_starts_on_a_ticket_that_someone_assigns_to_it() {
     o.settle();
     assert!(o.tasks()[0].contains(&format!("ticket:{t}")), "{:?}", o.tasks());
     let d = get();
-    assert_eq!(d["ticket"]["hold"]["holder"], json!(scout), "{d}");
+    assert!(!was_claimed_by(&o, &t, &scout).is_empty(), "{d}");
     // It is work for whoever gave it, and can be traced to them.
     let run = o.ask(&ada, "runs.get", json!({ "run": d["given"]["run"] }));
     assert_eq!(run["run"]["asked_by"], json!(ada), "{run}");
+    // Many are at work under one name, so each says what it is for.
+    assert_eq!(run["run"]["name"], json!("Scout: Slow start"));
 
     // Giving it back starts nothing. Giving it again does.
     let began = o.tasks().len();
-    o.ask(&o.owner, "tickets.take_over", json!({ "ticket": t, "reason": "To look at it" }));
+    o.ask(&o.owner, "tickets.claim", json!({ "ticket": t }));
     let epoch = &get()["ticket"]["hold"]["epoch"];
     assert!(o.try_as(&ada, "tickets.give", json!({ "ticket": t, "agent": scout })).unwrap_err().contains("holds"));
     o.ask(&o.owner, "tickets.release", json!({ "ticket": t, "epoch": epoch }));
@@ -347,7 +349,81 @@ fn an_agent_starts_on_a_ticket_that_someone_assigns_to_it() {
     o.says(claims(&t));
     o.ask(&ada, "tickets.give", json!({ "ticket": t, "agent": scout }));
     o.settle();
-    assert_eq!((o.tasks().len() > began, &get()["ticket"]["hold"]["holder"]), (true, &json!(scout)));
+    assert_eq!((o.tasks().len() > began, was_claimed_by(&o, &t, &scout).len()), (true, 2));
+}
+/// Each time that this member took the ticket.
+fn was_claimed_by(o: &Org, ticket: &str, who: &str) -> Vec<Value> {
+    let all = o.ask(&o.owner, "activity.list", json!({ "subject": format!("ticket:{ticket}") }))["changes"].clone();
+    let all = all.as_array().unwrap().iter();
+    all.filter(|e| e["kind"] == "ticket.claimed" && e["data"]["holder"] == json!(who)).cloned().collect()
+}
+
+#[test]
+fn an_agent_that_stops_lets_go_of_its_ticket_and_who_gave_it_hears_of_it() {
+    let o = Org::new();
+    let (ada, scout) = (o.teammate("Ada"), o.agent());
+    let new = |title: &str| id(&o.ask(&ada, "tickets.create", json!({ "team": "core", "title": title })));
+    let (a, b) = (new("First"), new("Second"));
+    let get = |t: &str| o.ask(&ada, "tickets.get", json!({ "ticket": t }));
+    let stopped = |who: &str| {
+        let all = o.ask(who, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        all.into_iter().filter(|n| n["kind"] == "look").collect::<Vec<_>>()
+    };
+    o.says(claims(&a));
+    o.ask(&ada, "tickets.give", json!({ "ticket": a, "agent": scout }));
+    o.settle();
+    let d = get(&a);
+    assert_eq!((&d["ticket"]["hold"], &d["ticket"]["category"]), (&Value::Null, &json!("not_started")), "{d}");
+    assert!(d["given"]["ended"].is_u64() && d["ready"] == json!(true), "{d}");
+    let needs = stopped(&ada);
+    assert_eq!(needs[0]["what"], json!("Scout stopped before this was finished."), "{needs:?}");
+    assert!(stopped(&o.owner).is_empty());
+
+    // Another is on the same line, and one click gives it both again.
+    o.says(claims(&b));
+    o.ask(&ada, "tickets.give", json!({ "ticket": b, "agent": scout }));
+    o.settle();
+    let needs = stopped(&ada);
+    assert!(needs.len() == 1 && needs[0]["title"] == json!("Scout stopped before 2 tickets were finished"));
+    let began = o.tasks().len();
+    o.says(vec![finish("Nothing."), finish("Nothing.")]);
+    let again = &needs[0]["actions"][0];
+    o.ask(&ada, again["op"].as_str().unwrap(), again["input"].clone());
+    assert!(stopped(&ada).is_empty(), "it is about to begin again");
+    o.settle();
+    let new = o.tasks().split_off(began);
+    assert!([&a, &b].iter().all(|t| new.iter().any(|x| x.contains(&format!("ticket:{t}")))), "{new:?}");
+
+    // Whoever goes on with one takes it off the line, and what is done was not left.
+    let epoch = &o.ask(&ada, "tickets.claim", json!({ "ticket": a }))["hold"]["epoch"];
+    assert_eq!((&get(&a)["given"], stopped(&ada).len()), (&Value::Null, 1));
+    o.ask(&ada, "tickets.release", json!({ "ticket": a, "epoch": epoch }));
+    assert_eq!(stopped(&ada)[0]["about"], json!(format!("ticket:{b}")));
+    o.says(vec![
+        vec![uses("tickets.claim", &json!({ "ticket": b }))],
+        vec![uses("tickets.finish", &json!({ "ticket": b, "epoch": 2 }))],
+        finish("Done."),
+    ]);
+    o.ask(&ada, "tickets.give", json!({ "ticket": b, "agent": scout }));
+    while get(&b)["ticket"]["category"] != json!("done") {
+        assert!(o.next());
+    }
+    // It still says how it went, which is no work for something that is over.
+    let needs = o.ask(&o.owner, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+    assert!(needs.iter().all(|n| !n["about"].as_str().unwrap().starts_with("run:")), "{needs:?}");
+    o.settle();
+    assert_eq!(get(&b)["ticket"]["category"], json!("done"));
+    assert!(stopped(&ada).is_empty());
+
+    // Whoever stops it knows that it stopped. The ticket is free all the same.
+    o.says(claims(&a));
+    o.ask(&ada, "tickets.give", json!({ "ticket": a, "agent": scout }));
+    while get(&a)["ticket"]["hold"].is_null() {
+        assert!(o.next());
+    }
+    o.ask(&ada, "runs.cancel", json!({ "run": get(&a)["given"]["run"] }));
+    o.settle();
+    assert_eq!((&get(&a)["ticket"]["hold"], stopped(&ada).len()), (&Value::Null, 0));
 }
 
 #[test]
@@ -371,6 +447,9 @@ fn an_agent_that_is_given_a_ticket_that_waits_starts_once_it_is_free() {
     o.settle();
     let given = &o.ask(&ada, "tickets.get", json!({ "ticket": t }))["given"];
     assert!(given["not_started"].as_str().is_some_and(|w| w.contains("paused")), "{given}");
+    let needs = o.ask(&ada, "home.show", json!({}))["needs"].clone();
+    let about_it = |n: &&Value| n["what"].as_str().is_some_and(|w| w.starts_with("Scout could not start"));
+    assert!(needs.as_array().unwrap().iter().any(|n| about_it(&n)), "{needs}");
 }
 
 #[test]
@@ -411,10 +490,9 @@ fn an_agent_breaks_a_goal_down_and_another_does_all_of_it() {
     let new = o.tasks().split_off(before);
     assert!(!new.is_empty() && new.iter().all(|t| t.contains(&format!("ticket:{a}"))), "{new:?}");
     let all = o.ask(&ada, "projects.tickets", json!({ "project": p }));
-    assert!(
-        all.as_array().unwrap().len() == 2 && all.as_array().unwrap().iter().all(|t| t["assignee"] == json!(scout)),
-        "{all}"
-    );
+    // In the order that was planned. The first is free again, because the agent stopped before it was done.
+    let all: Vec<_> = all.as_array().unwrap().iter().map(|t| (&t["title"], &t["assignee"])).collect();
+    assert_eq!(all, [(&json!("Send it"), &Value::Null), (&json!("Tell them"), &json!(scout))]);
     assert_eq!(open(), json!([]));
     // Nobody has to mark a project as active because work on it began.
     let now = &o.ask(&ada, "projects.get", json!({ "project": p }))["now"];

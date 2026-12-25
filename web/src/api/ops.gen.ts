@@ -8004,6 +8004,8 @@ export type Ticket = {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -8095,6 +8097,10 @@ export type TicketGiven = {
   run?: string | null;
   /** Why the agent could not start. */
   not_started?: string | null;
+  /** When that run ended without finishing the ticket. */
+  ended?: number | null;
+  /** The person who has to know that it goes no further: whoever gave it, or who answers for them. */
+  tells?: string | null;
 };
 export type TicketGroup = {
   /** What its tickets have in common, such as a status or a member's identifier. Absent for those that have none. */
@@ -14956,6 +14962,8 @@ export interface Ops {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -22660,6 +22668,8 @@ export interface Ops {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -22749,6 +22759,8 @@ export interface Ops {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -22825,6 +22837,8 @@ export interface Ops {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -22976,6 +22990,8 @@ export interface Ops {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -23054,6 +23070,8 @@ export interface Ops {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -23135,6 +23153,8 @@ export interface Ops {
   ticket: string;
   /** The agent that should do it. */
   agent: string;
+  /** Other tickets to give to it along with this one. Those that someone holds by now, or that are closed, are left as they are. */
+  more?: (string)[];
 }; output: {
   ticket: Ticket;
   /** It can be started now. */
@@ -23221,6 +23241,8 @@ export interface Ops {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -23334,6 +23356,8 @@ export interface Ops {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -23461,6 +23485,8 @@ export interface Ops {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -23555,6 +23581,8 @@ export interface Ops {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -23631,6 +23659,8 @@ export interface Ops {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -23705,6 +23735,8 @@ export interface Ops {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -23791,6 +23823,8 @@ export interface Ops {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -23892,6 +23926,8 @@ export interface Ops {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -23985,6 +24021,8 @@ export interface Ops {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -24097,6 +24135,8 @@ export interface Ops {
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
   updated_at: number;
   closed_at?: number | null;
   parent?: string | null;
@@ -25987,7 +26027,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.finish": { title: "Finish", about: "Marks a ticket you hold as done. Refused while something is missing, unless you manage the team and say why it is done anyway.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","epoch":"json","anyway":"text"} },
   "tickets.flagged": { title: "Needs someone now", about: "Tickets that are about to miss a target of the team or already did, and those whose pull request has waited on others for too long. The most pressing first.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "tickets.get": { title: "Ticket", about: "One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","full":"flag"} },
-  "tickets.give": { title: "Give to an agent", about: "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more.", query: false, destructive: false, needs: ["ticket","agent"], fields: {"ticket":"text","agent":"text"} },
+  "tickets.give": { title: "Give to an agent", about: "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more.", query: false, destructive: false, needs: ["ticket","agent"], fields: {"ticket":"text","agent":"text","more":"texts"} },
   "tickets.guidance": { title: "Repository guidance", about: "What a repository tells whoever works in it, in full.", query: true, destructive: false, needs: ["repository","path"], fields: {"repository":"text","path":"text"} },
   "tickets.hand_back": { title: "Hand back for review", about: "Says that the open pull request for a ticket you hold is ready to be looked at again.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json"} },
   "tickets.history": { title: "Ticket history", about: "Everything that happened to a ticket, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","before":"json"} },

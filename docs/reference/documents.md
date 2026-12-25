@@ -318,6 +318,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
 | `updated_at` | number |  |
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |

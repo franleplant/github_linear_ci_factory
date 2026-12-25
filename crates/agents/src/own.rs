@@ -252,6 +252,7 @@ impl Command for Assign {
         let start = Start {
             asked_by: Some(me.asked_by.unwrap_or(me.member)),
             most: i.dollars.map(millionths),
+            called: i.task.trim().lines().next().map(|l| expr::cut(l, 60)),
             ..Start::new(cause)
         };
         // They can write here, which is what giving out work takes.

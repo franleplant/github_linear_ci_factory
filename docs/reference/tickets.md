@@ -48,6 +48,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
 | `updated_at` | number |  |
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
@@ -147,6 +148,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
 | `updated_at` | number |  |
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
@@ -219,6 +221,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
 | `updated_at` | number |  |
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
@@ -269,7 +272,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed, hidden} | Optional. |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed, hidden} | Optional. |
 
 ```sh
 plumbline tickets claim-next core
@@ -406,6 +409,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
 | `updated_at` | number |  |
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
@@ -479,6 +483,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
 | `updated_at` | number |  |
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
@@ -549,7 +554,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed, hidden} |  |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed, hidden} |  |
 | `ready` | yes or no | It can be started now. |
 | `parent` | {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} | Optional. |
 | `blocked_by` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} |  |
@@ -565,7 +570,7 @@ It answers:
 | `untrusted` | yes or no | Its text is from outside the team, or from a run that read such text, and nobody here has accepted it. |
 | `promises` | list of {ticket, team, promise, target, since, due, flagged, missed, kept} | What it was promised by the team's targets, and whether that was kept. |
 | `from_outside` | {at, email, said} | Optional. It was sent through the public form or by email, and this was said since. |
-| `given` | {ticket, team, agent, by, at, run, not_started} | Optional. The agent it was given to, and the run that began because of it. |
+| `given` | {ticket, team, agent, by, at, run, not_started, ended, tells} | Optional. The agent it was given to, and the run that began because of it. |
 | `version` | number | Pass as `expect` when changing the ticket, to be refused if it changed in between. |
 
 ```sh
@@ -589,12 +594,13 @@ It takes:
 |---|---|---|
 | `ticket` | text |  |
 | `agent` | text | The agent that should do it. |
+| `more` | list of text | Optional. Other tickets to give to it along with this one. Those that someone holds by now, or that are closed, are left as they are. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed, hidden} |  |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed, hidden} |  |
 | `ready` | yes or no | It can be started now. |
 | `parent` | {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} | Optional. |
 | `blocked_by` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} |  |
@@ -610,7 +616,7 @@ It answers:
 | `untrusted` | yes or no | Its text is from outside the team, or from a run that read such text, and nobody here has accepted it. |
 | `promises` | list of {ticket, team, promise, target, since, due, flagged, missed, kept} | What it was promised by the team's targets, and whether that was kept. |
 | `from_outside` | {at, email, said} | Optional. It was sent through the public form or by email, and this was said since. |
-| `given` | {ticket, team, agent, by, at, run, not_started} | Optional. The agent it was given to, and the run that began because of it. |
+| `given` | {ticket, team, agent, by, at, run, not_started, ended, tells} | Optional. The agent it was given to, and the run that began because of it. |
 | `version` | number | Pass as `expect` when changing the ticket, to be refused if it changed in between. |
 
 ```sh
@@ -695,6 +701,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
 | `updated_at` | number |  |
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
@@ -872,6 +879,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
 | `updated_at` | number |  |
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
@@ -1044,6 +1052,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
 | `updated_at` | number |  |
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
@@ -1151,6 +1160,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
 | `updated_at` | number |  |
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
@@ -1222,6 +1232,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
 | `updated_at` | number |  |
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
@@ -1291,6 +1302,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
 | `updated_at` | number |  |
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
@@ -1385,6 +1397,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
 | `updated_at` | number |  |
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
@@ -1530,6 +1543,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
 | `updated_at` | number |  |
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
@@ -1632,6 +1646,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
 | `updated_at` | number |  |
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
@@ -1742,6 +1757,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
 | `updated_at` | number |  |
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
