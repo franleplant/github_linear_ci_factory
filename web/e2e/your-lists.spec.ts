@@ -99,3 +99,46 @@ test("a screen whose code is here is shown without a waiting state", async ({ pa
   await page.getByRole("navigation", { name: "Main screens" }).first().getByRole("link", { name: "Agents" }).hover();
   await code;
 });
+
+test("the audit log and a team's tickets are read back to their beginning, and stay on screen meanwhile", async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Rowan", handle: "rowan", visibility: "organization" });
+  const made = ["Air the loft", "Beat the rugs", "Clean the flue", "Dust the rafters", "Empty the bins", "Fix the latch", "Grease the hinge"];
+  for (const title of made) await boss.use("tickets_create", { team: "rowan", title });
+  await signIn(page);
+  // As if there were many times as much: the server gives a small part at a time, whatever the page asks for.
+  let part = 0;
+  for (const op of ["access.audit", "tickets.list"])
+    await page.route(`**/api/v1/${org}/${op}`, (route) => route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), limit: part }) }));
+  /** Goes to the end, and says how often the list was taken off the screen on the way. */
+  const toTheEnd = async (list: string) => {
+    await expect(page.locator(list).first()).toBeVisible();
+    await page.evaluate((list) => {
+      new MutationObserver(() => {
+        if (!document.querySelector(list)) document.body.dataset.gone = "yes";
+      }).observe(document.body, { childList: true, subtree: true });
+    }, list);
+    await expect(async () => {
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0, { timeout: 200 });
+    }).toPass({ timeout: 20_000 });
+    expect(await page.evaluate(() => document.body.dataset.gone)).toBeUndefined();
+  };
+
+  const whole: number[] = [];
+  for (let before: number | undefined; ; ) {
+    const some = (await boss.use("access_audit", { limit: 1000, ...(before ? { before } : {}) })) as { entries: { seq: number }[]; next?: number | null };
+    whole.push(...some.entries.map((e) => e.seq));
+    if (!some.next) break;
+    before = some.next;
+  }
+  part = Math.ceil(whole.length / 5);
+  await open(page, "organization/audit");
+  await toTheEnd("#main .audit");
+  await expect(page.locator("#main .audit > li")).toHaveCount(whole.length);
+
+  part = 3;
+  await open(page, "tickets/rowan/open");
+  await toTheEnd("#main .row");
+  for (const title of made) await expect(page.getByRole("link", { name: title }).first()).toBeVisible();
+});
