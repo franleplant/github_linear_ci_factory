@@ -415,6 +415,24 @@ check = "someone finds their own team, what is theirs, and how to begin, in the 
 limits = "Four ways to say it, in English, for one person in one browser. The other words are a list that was chosen by hand, and nobody new to the product was watched while using it."
 
 [[claim]]
+supports = ["PR-4", "CI-9", "NAV-1"]
+claim = "When a check stops a pull request, Now says which one, and the pull request shows one click away what the check wrote last and the run it comes from. The run names the pull request it checks and leads back to it."
+level = "tested"
+covers = "code"
+file = "web/e2e/newcomer.spec.ts"
+check = "why a check failed is where the change waits, and the run leads back to the change"
+limits = "Where other things on Now hold up someone, this one is folded with those that hold up nobody. One check with one failed step that writes two lines, done by a stand-in for the runner. Only the last eight lines are shown there, and a check that another service reported has no run to open."
+
+[[claim]]
+supports = ["FAC-1", "NAV-12"]
+claim = "An agent that was given access to no place says that nobody can give it work yet, and leads to the one part of its form where that is chosen."
+level = "tested"
+covers = "code"
+file = "web/e2e/newcomer.spec.ts"
+check = "a new agent says what it lacks before anyone can give it work"
+limits = "One agent and its owner. That it also needs a model that answers is not said there."
+
+[[claim]]
 supports = ["NAV-12"]
 claim = "Pull requests that wait for the same are listed under what they wait for, which is said once."
 level = "tested"

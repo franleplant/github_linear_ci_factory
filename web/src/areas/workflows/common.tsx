@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import { type Run, events } from "../../api/ops.gen";
 import { duration, fromServer, number, rich, t } from "../../text";
-import { By, Menu, SelectField, Tag, useNow } from "../../ui";
+import { By, Menu, Reference, SelectField, Tag, useNow } from "../../ui";
 
 export const percent = (n: number): string => number(n / 100, { style: "percent" });
 
@@ -127,6 +127,7 @@ export function Cause(p: { run: Pick<Run, "cause" | "asked_by" | "deploys">; /**
     case "plumbline":
       return t("Started by Plumbline");
     default:
+      if (event?.kind === "pull.tried" && event.subject) return rich("Checks {change}", { change: <Reference subject={event.subject} plain /> });
       if (event?.kind === "branch.moved" && event.data?.branch) return rich("Push to {branch}", { branch: <span className="mono">{event.data.branch}</span> });
       return t((events[event?.kind ?? ""] ?? t("Something happened")).replace(/\.$/, ""));
   }
@@ -138,7 +139,7 @@ export const Commit = (p: { id: string }) => (
 );
 
 /** A sentence that the server wrote about something here. */
-export const Told = (p: { text: string | null | undefined; className?: string }) => (p.text ? <span className={p.className}>{fromServer(p.text)}</span> : null);
+export const Told = (p: { text: string | null | undefined; className?: string }) => (p.text ? <span className={`as-written ${p.className ?? ""}`.trim()}>{fromServer(p.text)}</span> : null);
 
 export const Untrusted = () => <Tag tone="wait">{t("Untrusted")}</Tag>;
 export const PlainLink = (p: { to: string; children: ReactNode }) => <Link to={p.to}>{p.children}</Link>;

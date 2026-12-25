@@ -1,4 +1,5 @@
 // Checks, on exactly what would land.
+import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import { t } from "../../text";
 import { Act, Loaded, Notice, Reference, Row, Rows, Section, StatusMark, Tag, Time } from "../../ui";
@@ -63,5 +64,35 @@ export function Runs(p: { detail: Detail }) {
       </Section>
       <Requests pull={x.id} />
     </>
+  );
+}
+
+/** Why one run failed, in the words of its step, and where the rest is. */
+function WhyOne(p: { check: string; run: string }) {
+  const why = useRead("runs.explain", { run: p.run }).data?.causes[0];
+  return (
+    <>
+      <span className="mono">{p.check}</span> <Link to={`/workflows/run/${p.run}`}>{t("Open the run")}</Link>
+      {why?.text && (
+        <pre className="check-says" dir="auto">
+          {why.text.trim().split("\n").slice(-LINES).join("\n")}
+        </pre>
+      )}
+    </>
+  );
+}
+/** What went wrong is nearly always in the last lines. */
+const LINES = 8;
+
+/** The checks that stop it, each with why. One that another service reported has no run here. */
+export function WhyFailed(p: { pull: number; checks: string[] }) {
+  const all = useRead("pulls.checks", { pull: p.pull }).data?.checks;
+  return (
+    <ul className="about">
+      {p.checks.map((check) => {
+        const run = all?.find((c) => c.check === check)?.run;
+        return <li key={check}>{run ? <WhyOne check={check} run={run} /> : <span className="mono">{check}</span>}</li>;
+      })}
+    </ul>
   );
 }

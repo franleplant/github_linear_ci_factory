@@ -17,7 +17,7 @@ import { Conversation, Intent, Rest, usePeople } from "./Conversation";
 import { History } from "./History";
 import { HandOver } from "./Requests";
 import { Reviewers } from "./Reviewers";
-import { Runs } from "./Runs";
+import { Runs, WhyFailed } from "./Runs";
 import { SayUnsure } from "./Unsure";
 import { WhyMerged } from "./WhyMerged";
 import { PullMark, Verdictline, home, isFinished, needMark, tabOf, useBriefs, waitsOn } from "./state";
@@ -77,7 +77,8 @@ function Need(p: { detail: Detail; need: Detail["needed"][number]; me: string | 
         <summary>
           <StatusMark {...needMark(n)}>{plainly(n.text)}</StatusMark>
         </summary>
-        {n.about && n.about.length > 0 && (
+        {n.what === "check_failed" && n.about && <WhyFailed pull={pull.id} checks={n.about} />}
+        {n.what !== "check_failed" && n.about && n.about.length > 0 && (
           <ul className="about">
             {n.about.slice(0, 5).map((x) => (
               <li key={x}><About it={x} pull={pull.id} /></li>

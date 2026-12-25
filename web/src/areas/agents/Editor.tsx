@@ -68,19 +68,20 @@ function Tools(p: { tools: string[]; onChange: (tools: string[]) => void }) {
 
 function Places(p: { d: AgentDefinition; onChange: (may: AgentDefinition["may"]) => void }) {
   const teams = useAll("access.teams", {}).data?.items ?? [];
+  const repos = useAll("code.repositories", {}).data?.items ?? [];
   const may = p.d.may ?? {};
   const levels: Level[] = ["read", "write", "manage"];
   const chosen = (scope: string) => levels.findLast((l) => may[l]?.includes(scope)) ?? "";
   const set = (scope: string, level: string) =>
     p.onChange({ ...may, ...Object.fromEntries(levels.map((l) => [l, [...(may[l] ?? []).filter((s) => s !== scope), ...(l === level ? [scope] : [])]])) });
   const known = new Map(teams.map((x) => [x.scope as string, x.name]));
-  for (const s of levels.flatMap((l) => may[l] ?? [])) if (!known.has(s)) known.set(s, s);
+  for (const s of levels.flatMap((l) => may[l] ?? [])) if (!known.has(s)) known.set(s, repos.find((r) => s === `repo:${r.id}`)?.name ?? (s === "org" ? t("Organization") : s));
   return (
     <ul className="places">
       {[...known].map(([scope, name]) => (
         <li key={scope}>
           <span dir="auto">{name}</span>
-          <select aria-label={t("Access to {place}", { place: name })} value={chosen(scope)} onChange={(e) => set(scope, e.target.value)}>
+          <select className="inline-select" aria-label={t("Access to {place}", { place: name })} value={chosen(scope)} onChange={(e) => set(scope, e.target.value)}>
             <option value="">{t("no access")}</option>
             {levels.map((l) => (
               <option key={l} value={l}>
@@ -204,7 +205,7 @@ function Fields(p: { d: AgentDefinition; providers: Provider[]; problems: AgentP
         {problem("program") && <p className="refusal">{problem("program")}</p>}
         {problem("machine") && <p className="refusal">{problem("machine")}</p>}
       </Part>
-      <Part title={t("Where")} now={reach > 0 ? plural(reach, { one: "{n} place", other: "{n} places" }) : t("Nowhere yet")} wrong={wrong("may")}>
+      <Part id="where" title={t("Where")} now={reach > 0 ? plural(reach, { one: "{n} place", other: "{n} places" }) : t("Nowhere yet")} wrong={wrong("may")}>
         <Places d={d} onChange={(may) => set({ may: may ?? {} })} />
         <details>
           <summary>{t("After it read something from outside")}</summary>
