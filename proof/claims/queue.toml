@@ -515,7 +515,7 @@ level = "checked_within_limits"
 covers = "code"
 file = "crates/sim/tests/every_order_of_a_queue.rs"
 check = "going_ahead_loses_nobody_in_any_order"
-limits = "Three pull requests, of which one is put ahead once. Urgent ones are not in it. Groups of at most two, two tests at once, one check, and squash merges. The checks answer as a table says, the clock is made up, and the store is the one in memory."
+limits = "Three pull requests, of which one is put ahead once where everyone can be overtaken once, and two where nobody can be. Urgent ones are not in it. Groups of at most two, one test at once, one check, and squash merges. The checks answer as a table says, the clock is made up, and the store is the one in memory."
 
 [[claim]]
 supports = ["MQ-10"]
