@@ -3,14 +3,15 @@
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
-import type { AwayPart, AwayWhole, Ops } from "../../api/ops.gen";
-import { clock, plural, shortDate, t } from "../../text";
-import { By, Loaded, Page, Rows, Section, StatusMark, Tabs } from "../../ui";
+import type { AwayPart, AwayWhole, GoalMoved, Ops } from "../../api/ops.gen";
+import { clock, list, plural, shortDate, t } from "../../text";
+import { By, Loaded, Page, Reference, Rows, Section, StatusMark, Tabs, useKind } from "../../ui";
 import { dollars } from "../workflows/common";
 import { Line } from "./Line";
 import "./home.css";
 
 const DAY = 24 * 60 * 60_000;
+const LONG = 8 * 60 * 60_000;
 const PARTS: AwayWhole[] = ["waits", "decided", "alone", "flags"];
 type Happened = Ops["home.away"]["output"];
 
@@ -49,12 +50,59 @@ export function Away() {
   );
 }
 
+/** After more than a night away, Now begins with what happened, in one line that opens the rest. */
+export function CaughtUp(p: { since: number }) {
+  return Date.now() - p.since > LONG ? <Happenings since={p.since} /> : null;
+}
+function Happenings(p: { since: number }) {
+  const all = useRead("home.away", {}).data;
+  if (!all) return null;
+  const count = (part: AwayPart) => part.lines.length + part.more;
+  const said = [
+    all.stuck > 0 && plural(all.stuck, { one: "{n} goal is stuck", other: "{n} goals are stuck" }),
+    count(all.decided) > 0 && plural(count(all.decided), { one: "{n} thing was decided without you", other: "{n} things were decided without you" }),
+    all.done > 0 && plural(all.done, { one: "{n} ticket finished", other: "{n} tickets finished" }),
+    count(all.alone) > 0 && plural(count(all.alone), { one: "{n} change went out with no person involved", other: "{n} changes went out with no person involved" }),
+  ].filter((x) => x !== false);
+  if (said.length === 0) return null;
+  return (
+    <p className="home-since">
+      <Link to="/home/away">{t("Since you were away")}</Link>
+      <span className="muted">{t("From {day}, {time}: {what}.", { day: shortDate(p.since), time: clock(p.since), what: list(said) })}</span>
+    </p>
+  );
+}
+
 function Part(p: { title: string; none: string; empty: boolean; more?: ReactNode; children: ReactNode }) {
   return (
     <Section title={p.title}>
       {p.empty ? <p className="muted small">{p.none}</p> : <Rows label={p.title}>{p.children}</Rows>}
       {p.more}
     </Section>
+  );
+}
+/** What a goal's finished tickets are called waits for a press on their number. */
+function Finished(p: { goal: GoalMoved }) {
+  const { done, finished, about } = p.goal;
+  const { kind, id } = useKind(about);
+  const many = plural(done, { one: "{n} ticket finished", other: "{n} tickets finished" });
+  if (finished.length === 0) return <span>{many}</span>;
+  return (
+    <details className="home-finished">
+      <summary>{many}</summary>
+      <ul>
+        {finished.map((x) => (
+          <li key={x.about}>
+            <Reference subject={x.about} plain />
+          </li>
+        ))}
+        {done > finished.length && kind && (
+          <li>
+            <Link to={kind.to(id)}>{plural(done - finished.length, { one: "{n} more", other: "{n} more" })}</Link>
+          </li>
+        )}
+      </ul>
+    </details>
   );
 }
 /** How many are left out, and where they are. */
@@ -118,9 +166,9 @@ function Parts(p: { all: Happened; allOf: (part: AwayWhole) => string }) {
                       {t("Stuck")}
                     </StatusMark>
                   )}
-                  <span>{plural(g.done, { one: "{n} ticket finished", other: "{n} tickets finished" })}</span>
                   <span>{plural(g.added, { one: "{n} added", other: "{n} added" })}</span>
                   <span>{plural(g.open, { one: "{n} still open", other: "{n} still open" })}</span>
+                  <Finished goal={g} />
                 </>
               }
             />

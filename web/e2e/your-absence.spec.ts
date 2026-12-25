@@ -39,7 +39,8 @@ test("whoever comes back sees on one screen what happened without them", { tag: 
   }).toPass({ timeout: 15_000 });
   await expect(decided).toContainText("Nobody answered in time");
   const goal = page.getByRole("list", { name: "How your goals moved" }).getByRole("listitem").filter({ hasText: "A brighter lamp" });
-  await expect(goal).toContainText("1 ticket finished");
+  await goal.getByText("1 ticket finished").click();
+  await expect(goal.getByRole("link", { name: "Polish the lens" })).toBeVisible();
   await expect(goal).toContainText("6 still open");
   const alone = page.getByRole("list", { name: "Went out with no person involved" }).getByRole("listitem").filter({ hasText: "Make the lens shine" });
   await expect(alone).toContainText("Keeper");
@@ -54,4 +55,36 @@ test("whoever comes back sees on one screen what happened without them", { tag: 
   await expect(page.getByRole("heading", { name: "Make the lens shine" })).toBeVisible();
   await say(page, "Every line opens what it stands for.");
   await look(page);
+});
+
+test("after a night away, Now begins with what happened, and after a short while it does not", async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Harbour", handle: "quay", visibility: "organization" }).catch(() => undefined);
+  const me = (await boss.use("access_me", {})).id;
+  const project = (await boss.use("projects_create", { name: "A dry quay", teams: ["quay"], lead: me })).id;
+  const { id: ticket } = await boss.use("tickets_create", { team: "quay", title: "Clear the drain of the quay", project });
+  const claimed = await boss.use("tickets_claim", { ticket });
+  await boss.use("tickets_finish", { ticket, epoch: claimed.hold.epoch });
+  // Only the time of the last visit is made up. What happened since is what the server says.
+  let hours = 12;
+  await page.route("**/home.show", async (route) => {
+    const answer = await route.fetch();
+    const body = await answer.json();
+    body.output.first_visit = false;
+    body.output.last_visit = Date.now() - hours * 60 * 60_000;
+    await route.fulfill({ response: answer, json: body });
+  });
+  await signIn(page);
+  const now = page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: /^Now/ });
+  await now.click();
+  const main = page.getByRole("main");
+  await expect(main.getByText(/tickets? finished/).first()).toBeVisible();
+  await main.getByRole("link", { name: "Since you were away" }).first().click();
+  await expect(page.getByRole("heading", { name: "How your goals moved" })).toBeVisible();
+
+  hours = 1;
+  await now.click();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Now", level: 1 })).toBeVisible();
+  await expect(main.getByText(/tickets? finished/)).toHaveCount(0);
 });
