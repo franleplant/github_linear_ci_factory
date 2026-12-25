@@ -59,3 +59,24 @@ create table if not exists found_to (
   version integer not null,
   seq bigint not null
 );
+-- Postgres looks over a table by itself when enough of it changed. With its usual settings it reads
+-- as fast as the disk can, 30,000 scattered pages for the statistics alone, and until that is over
+-- each commit waits for the disk too. Here it reads a little and then rests. How these tables are
+-- asked does not depend on statistics, except for `found`, so a small sample is enough.
+do $$
+declare
+  t text;
+  c record;
+begin
+  foreach t in array array['pair', 'log', 'found'] loop
+    -- Only once, because this stops Postgres if it is at work there.
+    if not exists (select from pg_class where oid = t::regclass and 'autovacuum_vacuum_cost_limit=20' = any(reloptions)) then
+      execute format('alter table %I set (autovacuum_vacuum_cost_delay = 10, autovacuum_vacuum_cost_limit = 20)', t);
+    end if;
+  end loop;
+  for c in select attrelid::regclass as of, attname from pg_attribute
+    where attrelid in ('pair'::regclass, 'log'::regclass) and attnum > 0 and not attisdropped and attstattarget is distinct from 10
+  loop
+    execute format('alter table %s alter column %I set statistics 10', c.of, c.attname);
+  end loop;
+end $$;
