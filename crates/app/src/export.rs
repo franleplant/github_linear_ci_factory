@@ -424,6 +424,8 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("conformance_landed", AGAIN),
     ("conformance_queue", AGAIN),
     ("conformance_reached", AGAIN),
+    ("conformance_run", AGAIN),
+    ("conformance_runs", AGAIN),
     ("conformance_ticket", AGAIN),
     ("connection_heard", AGAIN),
     ("deleted_repo", AGAIN),
