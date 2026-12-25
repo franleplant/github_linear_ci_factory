@@ -239,6 +239,8 @@ pub struct Home {
     pub more_landed: bool,
     /// When your last visit was, in milliseconds since 1970. `home.look` begins a new one.
     pub last_visit: u64,
+    /// You have never been here before this visit. Then `last_visit` is a day before it.
+    pub first_visit: bool,
 }
 
 /// What the areas say about someone. `crates/app` fills it in.
@@ -266,7 +268,8 @@ impl Query for Show {
         let needs = all.into_iter().take(MOST).collect();
 
         let mut agents = now(v, theirs(v, &me, &teams)?)?;
-        let last_visit = v.get::<Visit>(&me)?.map_or(v.now().saturating_sub(DAY), |s| s.since);
+        let visit = v.get::<Visit>(&me)?;
+        let last_visit = visit.as_ref().map_or(v.now().saturating_sub(DAY), |s| s.since);
         let theirs: BTreeSet<&str> = agents.iter().map(|a| a.agent.as_str()).collect();
         let finished = (desk.finished)(v, last_visit)?;
         let mut more_landed = finished.more;
@@ -290,7 +293,16 @@ impl Query for Show {
         // Only now, because what landed can be the work of an agent that is not shown.
         let more_agents = agents.len().saturating_sub(MOST);
         agents.truncate(MOST);
-        Ok(Home { needs, more, agents, more_agents, landed, more_landed, last_visit })
+        Ok(Home {
+            needs,
+            more,
+            agents,
+            more_agents,
+            landed,
+            more_landed,
+            last_visit,
+            first_visit: visit.is_none_or(|s| s.first),
+        })
     }
 }
 
@@ -392,12 +404,12 @@ operation!(Look: Nothing => Looked, "home.look", "Look at what needs you", "Says
 impl Command for Look {
     fn run(tx: &mut Tx, _: Nothing) -> Result<Looked, Fault> {
         let (me, now) = (me(tx)?, tx.now());
-        let since = match tx.get::<Visit>(&me)? {
-            Some(old) if now.saturating_sub(old.last) < AWAY => old.since,
-            Some(old) => old.last,
-            None => now.saturating_sub(DAY),
+        let (since, first) = match tx.get::<Visit>(&me)? {
+            Some(old) if now.saturating_sub(old.last) < AWAY => (old.since, old.first),
+            Some(old) => (old.last, false),
+            None => (now.saturating_sub(DAY), true),
         };
-        tx.put(&Visit { member: me, since, last: now })?;
+        tx.put(&Visit { member: me, since, last: now, first })?;
         Ok(Looked { last_visit: since })
     }
 }

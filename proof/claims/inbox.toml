@@ -291,7 +291,7 @@ limits = "One story in one browser, with agents that work from outside."
 
 [[claim]]
 supports = ["NAV-13"]
-claim = "Whoever was away sees what waits for them, what others or a default decided without them, how the goals they lead moved, and what merged with no person involved. Each part is cut to four lines and says how many it leaves out, and nobody sees what they cannot read."
+claim = "Whoever was away sees what waits for them, what others or a default decided without them, how the goals they lead moved and which tickets that finished, and what merged with no person involved. What others decide about the work of a goal is told to whoever leads it. Each part is cut to four lines and says how many it leaves out, and nobody sees what they cannot read."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/inbox.rs"
@@ -316,6 +316,15 @@ file = "web/e2e/your-absence.spec.ts"
 check = "whoever comes back sees on one screen what happened without them"
 limits = "One story in one browser. No words are written by a model."
 completes = true
+
+[[claim]]
+supports = ["NAV-13"]
+claim = "After more than eight hours away, Now begins with one line that counts what happened and opens the rest. After a short while away it does not."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-absence.spec.ts"
+check = "after a night away, Now begins with what happened, and after a short while it does not"
+limits = "One story in one browser. The time of the last visit is put into the server's answer, because the script cannot wait for a night."
 
 [[claim]]
 supports = ["NAV-13", "NAV-4"]

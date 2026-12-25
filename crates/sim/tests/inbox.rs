@@ -594,10 +594,14 @@ fn what_landed_since_the_last_visit_is_shown_until_the_next() {
     o.now.set(o.now.get() + 20 * 60_000);
     o.ok(&ada, "home.look", json!({}));
     assert_eq!(landed(&ada), all);
+    // Until then it is her first visit, so nothing is said to have happened since the last one.
+    let first = |who: &Actor| o.ok(who, "home.show", json!({}))["first_visit"].clone();
+    assert_eq!((first(&ada), first(&eve)), (json!(true), json!(true)));
     let late = land(&ada, "late", None);
     o.now.set(o.now.get() + 40 * 60_000);
     o.ok(&ada, "home.look", json!({}));
     assert_eq!(landed(&ada), [is(&late, "yours")]);
+    assert_eq!(first(&ada), json!(false));
 
     // Nor is it shown to someone who lost access (G8).
     o.ok(&o.boss, "access.give", json!({ "place": format!("repo:{repo}"), "to": { "team": "web" }, "level": "none" }));
@@ -1573,20 +1577,36 @@ fn whoever_was_away_sees_what_happened_without_them() {
     assert_eq!(lines(&all, "decided"), decided);
     assert_eq!(lines(&all, "alone"), [(alone.clone(), Value::Null, json!(bot.member))]);
     let about = format!("project:{}", project["id"].as_str().unwrap());
-    assert_eq!(
-        all["goals"],
-        json!([{ "about": about, "title": "Speed", "done": 1, "added": 1, "open": 2, "stuck": false }])
-    );
+    let finished = json!([{ "about": format!("ticket:{old}"), "title": "Old", "at": 1500 }]);
+    let goal = json!({
+        "about": about, "title": "Speed", "done": 1, "added": 1, "open": 2, "stuck": false, "finished": finished,
+    });
+    assert_eq!((&all["goals"], &all["done"], &all["stuck"]), (&json!([goal]), &json!(1), &json!(0)));
     assert!(o.ok(&o.boss, "tickets.get", json!({ "ticket": left })).is_object());
+
+    // What others decide among themselves about the work of a goal concerns whoever leads it, and not
+    // everyone who can read it.
+    let [lead, other] = ["Lee", "Kim"].map(|n| o.add(n, "person"));
+    for a in [&lead, &other] {
+        o.give("team:core", a, "write");
+    }
+    let input = json!({ "name": "Calm", "teams": ["core"], "lead": lead.member });
+    let calm = o.ok(&o.boss, "projects.create", input)["id"].clone();
+    let quiet = o.ticket(json!({ "title": "Quiet", "project": calm }));
+    let about = json!({ "conversation": format!("ticket:{quiet}"), "ask": [ada.member] });
+    let between = ask("Between us?", about);
+    answer(&ada, &between);
+    assert_eq!(lines(&away(&lead), "decided"), [(d(&between), json!("No"), json!(ada.member))]);
+    assert!(lines(&away(&other), "decided").is_empty());
 
     // However much happened, it is cut to what fits, and says so.
     for i in 0..6 {
         answer(&ada, &ask(&format!("More {i}?"), json!({})));
     }
     let all = away(&o.boss);
-    assert_eq!((all["decided"]["lines"].as_array().unwrap().len(), &all["decided"]["more"]), (4, &json!(4)));
+    assert_eq!((all["decided"]["lines"].as_array().unwrap().len(), &all["decided"]["more"]), (4, &json!(5)));
     let whole = o.ok(&o.boss, "home.away", json!({ "since": since, "whole": "decided" }));
-    assert_eq!((whole["decided"]["lines"].as_array().unwrap().len(), &whole["decided"]["more"]), (8, &json!(0)));
+    assert_eq!((whole["decided"]["lines"].as_array().unwrap().len(), &whole["decided"]["more"]), (9, &json!(0)));
 
     // What nobody asked for comes before a newer change that somebody asked for.
     let input = json!({ "repo": repo, "branch": "asked", "title": "asked", "description": "Why.", "unsure": {}, "closes": [left] });
@@ -1601,7 +1621,7 @@ fn whoever_was_away_sees_what_happened_without_them() {
         [&all["alone"]["lines"][0]["about"], &all["alone"]["lines"][1]["about"]],
         [&json!(alone), &json!(format!("pull:{p}"))]
     );
-    assert!(said(0).starts_with("Nobody asked for this") && said(1) == "It merged with no person involved.", "{all}");
+    assert!(said(0).starts_with("Nobody asked for this") && said(1) == "It merged.", "{all}");
 
     // Those that claim something are measured, and a large one is said to be large.
     let long = "line\n".repeat(1200);
@@ -1620,8 +1640,8 @@ fn whoever_was_away_sees_what_happened_without_them() {
         let all = whole["alone"]["lines"].as_array().unwrap();
         all.iter().find(|l| l["about"] == about).unwrap()["what"].as_str().unwrap().to_owned()
     };
-    assert_eq!(says(&small), "It merged with no person involved.");
-    assert_eq!(says(&large), "It is a large change, and merged with no person involved.");
+    assert_eq!(says(&small), "It merged.");
+    assert_eq!(says(&large), "It is a large change.");
 
     // Nobody hears of what they cannot read, and what an agent did concerns whoever answers for it.
     let none = away(&eve);
@@ -1688,7 +1708,7 @@ fn whoever_was_away_sees_what_was_deployed_without_a_person_and_what_was_spent()
     let lines = all["alone"]["lines"].as_array().unwrap();
     assert_eq!(lines.len(), 1, "{all}");
     assert_eq!((&lines[0]["about"], &lines[0]["by"]["member"]), (&json!(alone), &json!(bot.member)));
-    assert_eq!(lines[0]["what"], "It was deployed with no person involved.");
+    assert_eq!(lines[0]["what"], "It was deployed.");
     // Each deployment is a run, and its one part is another. Together they worked for four minutes on a
     // small machine.
     assert_eq!((&all["spent"]["runs"], &all["spent"]["cost"]), (&json!(4), &json!(2 * 2 * 6_000)));

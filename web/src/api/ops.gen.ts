@@ -3008,6 +3008,14 @@ export type Filter = {
   /** Only what waits on something. */
   waiting?: boolean;
 };
+/** A ticket that was finished meanwhile. */
+export type FinishedTicket = {
+  /** Such as `ticket:k3f9`. */
+  about: string;
+  title: string;
+  /** Milliseconds since 1970. */
+  at: number;
+};
 /** What the organization has already, as far as whoever asks can see. */
 export type FirstUseHas = {
   team: boolean;
@@ -3330,6 +3338,8 @@ export type GoalMoved = {
   open: number;
   /** Nothing happens on it any more, though work is left and nobody said that it rests. */
   stuck: boolean;
+  /** Those that were finished, the latest first, up to 20. */
+  finished: (FinishedTicket)[];
 };
 export type GoalStand = "empty" | "not_begun" | "moves" | "paused" | "waits_for_person" | "stuck" | "finished";
 /** What a project's goal was from some moment on. Whoever began before the latest one may not know it. */
@@ -16235,6 +16245,10 @@ export interface Ops {
   /** The goals you lead or follow that moved or are stuck: first those that are stuck, then those that moved most. */
   goals: (GoalMoved)[];
   more_goals: number;
+  /** How many tickets of all these goals were finished, also of those left out. */
+  done: number;
+  /** How many of all these goals are stuck, also of those left out. */
+  stuck: number;
   /** What merged or was deployed with no person involved. First what nobody asked for, then what claims nothing, then what changes a lot. */
   alone: AwayPart;
   /** Flags on work of agents that you may see, those still open first. */
@@ -16268,6 +16282,8 @@ export interface Ops {
   more_landed: boolean;
   /** When your last visit was, in milliseconds since 1970. `home.look` begins a new one. */
   last_visit: number;
+  /** You have never been here before this visit. Then `last_visit` is a day before it. */
+  first_visit: boolean;
 } };
   /** Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote, which leaves out code. All of it includes branches, tags and pull requests that merged, but not the commits of others, which are accepted by approving them. What others changed since is not included. */
   "imports.accept": { input: {

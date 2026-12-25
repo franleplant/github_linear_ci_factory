@@ -42,6 +42,15 @@ pub struct AwayPart {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub at_least: bool,
 }
+/// A ticket that was finished meanwhile.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedTicket {
+    /// Such as `ticket:k3f9`.
+    pub about: String,
+    pub title: String,
+    /// Milliseconds since 1970.
+    pub at: u64,
+}
 /// How a goal moved.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct GoalMoved {
@@ -54,6 +63,8 @@ pub struct GoalMoved {
     pub open: u64,
     /// Nothing happens on it any more, though work is left and nobody said that it rests.
     pub stuck: bool,
+    /// Those that were finished, the latest first, up to 20.
+    pub finished: Vec<FinishedTicket>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AwaySpent {
@@ -133,6 +144,10 @@ pub struct AwayOut {
     /// moved most.
     pub goals: Vec<GoalMoved>,
     pub more_goals: usize,
+    /// How many tickets of all these goals were finished, also of those left out.
+    pub done: u64,
+    /// How many of all these goals are stuck, also of those left out.
+    pub stuck: usize,
     /// What merged or was deployed with no person involved. First what nobody asked for, then what
     /// claims nothing, then what changes a lot.
     pub alone: AwayPart,
@@ -185,6 +200,8 @@ impl Query for Since {
         let waits = All { lines: waits.collect(), at_least: false }.part(most(AwayWhole::Waits));
         let mut goals = (away.goals)(v, &reader, since)?;
         goals.sort_by_key(|g| (!g.stuck, std::cmp::Reverse(g.done + g.added), g.about.clone()));
+        let done = goals.iter().map(|g| g.done).sum();
+        let stuck = goals.iter().filter(|g| g.stuck).count();
         let more_goals = goals.len().saturating_sub(LINES);
         goals.truncate(LINES);
         Ok(AwayOut {
@@ -193,6 +210,8 @@ impl Query for Since {
             decided: (away.decided)(v, &reader, since)?.part(most(AwayWhole::Decided)),
             goals,
             more_goals,
+            done,
+            stuck,
             alone,
             flags: (away.flags)(v, &reader, since)?.part(most(AwayWhole::Flags)),
             spent: (away.spent)(v, since)?,

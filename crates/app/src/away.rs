@@ -3,13 +3,13 @@
 use ::chat::model::{Decision, Outcome};
 use ::chat::text::excerpt;
 use ::find::wish::End;
-use ::inbox::away::{All, Away, AwayLine, AwaySpent, GoalMoved, Reader};
+use ::inbox::away::{All, Away, AwayLine, AwaySpent, FinishedTicket, GoalMoved, Reader};
 use ::pulls::Pull;
 use ::pulls::model::{Review, Verdict};
 use kernel::*;
 use objects::Source as _;
 use std::collections::BTreeSet;
-use tickets::model::Ticket;
+use tickets::model::{Category, Ticket};
 use tickets::projects::{self, Initiative, Project, ProjectState};
 use tickets::standing::GoalStand;
 use workflows::deploy::{self, Deployment, Target};
@@ -18,6 +18,8 @@ use workflows::usage;
 /// How many of each kind are looked through.
 const LOOK: usize = 1000;
 const TITLE: usize = 120;
+/// How many finished tickets of a goal are named.
+const NAMED: usize = 20;
 const DAY: u64 = 24 * 60 * 60_000;
 /// A change of this many lines or files is a large one.
 const LARGE: (u64, usize) = (1000, 50);
@@ -34,6 +36,7 @@ fn decided(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
     let open = v.by::<Decision>("state", &(false,), None, LOOK)?;
     let at_least = all.next.is_some();
     let mut lines = Vec::new();
+    let mut led = None;
     // One whose time ran out counts as over at once, and may still be filed as open.
     for d in all.items.into_iter().chain(open.items).map(|d| d.at(v.now())) {
         let at = d.closed_at.unwrap_or(0);
@@ -48,6 +51,17 @@ fn decided(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
         concerns = concerns || standing.as_ref().is_some_and(|s| s == r.me);
         for about in &d.about {
             concerns = concerns || r.follows(v, about, &d.place)?;
+        }
+        // Whoever leads a goal answers for what is decided about its work.
+        for ticket in d.about.iter().filter_map(|a| a.strip_prefix("ticket:")) {
+            if concerns {
+                break;
+            }
+            let Some(goal) = v.get::<Ticket>(&ticket.to_owned())?.and_then(|t| t.project) else { continue };
+            if led.is_none() {
+                led = Some(theirs(v, r)?.into_iter().map(|p| p.id).collect::<BTreeSet<_>>());
+            }
+            concerns = led.as_ref().is_some_and(|l| l.contains(&goal));
         }
         if !concerns {
             continue;
@@ -71,7 +85,8 @@ fn decided(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
     Ok(All { lines, at_least })
 }
 
-fn goals(v: &View, r: &Reader, since: u64) -> Result<Vec<GoalMoved>, Fault> {
+/// The goals that they lead or follow, or that belong to something larger that they do.
+fn theirs(v: &View, r: &Reader) -> Result<Vec<Project>, Fault> {
     let goals = v.list::<Initiative>(&(), None, LOOK)?.items;
     let mut led = BTreeSet::new();
     for g in goals {
@@ -81,22 +96,33 @@ fn goals(v: &View, r: &Reader, since: u64) -> Result<Vec<GoalMoved>, Fault> {
     }
     let mut all = Vec::new();
     for p in v.list::<Project>(&(), None, LOOK)?.items {
-        let about = format!("project:{}", p.id);
-        let theirs = p.lead.as_ref().is_some_and(|l| r.is_theirs(l))
+        if p.lead.as_ref().is_some_and(|l| r.is_theirs(l))
             || p.initiative.as_ref().is_some_and(|i| led.contains(i))
-            || r.follows(v, &about, &p.scope())?;
-        if !theirs {
-            continue;
+            || r.follows(v, &format!("project:{}", p.id), &p.scope())?
+        {
+            all.push(p);
         }
+    }
+    Ok(all)
+}
+
+fn goals(v: &View, r: &Reader, since: u64) -> Result<Vec<GoalMoved>, Fault> {
+    let mut all = Vec::new();
+    for p in theirs(v, r)? {
+        let about = format!("project:{}", p.id);
         let stuck = p.state != ProjectState::Paused && !p.state.over();
         let stuck = stuck && projects::movement(v, &p)?.stand == GoalStand::Stuck;
-        let mut g = GoalMoved { about, title: p.name, done: 0, added: 0, open: 0, stuck };
+        let mut g = GoalMoved { about, title: p.name, done: 0, added: 0, open: 0, stuck, finished: Vec::new() };
         for t in v.by::<Ticket>("project", &(&p.id,), None, usize::MAX)?.items {
-            g.done +=
-                u64::from(t.category == tickets::model::Category::Done && t.closed_at.is_some_and(|at| at > since));
             g.added += u64::from(t.created_at > since);
             g.open += u64::from(!t.category.is_closed());
+            if let Some(at) = t.closed_at.filter(|at| t.category == Category::Done && *at > since) {
+                g.done += 1;
+                g.finished.push(FinishedTicket { about: format!("ticket:{}", t.id), title: t.title, at });
+            }
         }
+        g.finished.sort_by(|a, b| (b.at, &a.about).cmp(&(a.at, &b.about)));
+        g.finished.truncate(NAMED);
         if g.stuck || g.done + g.added > 0 || p.ended_at.is_some_and(|at| at > since) {
             all.push(g);
         }
@@ -113,10 +139,10 @@ fn is_person(v: &View, member: &str) -> Result<bool, Fault> {
 fn worth_a_look(v: &View, p: &Pull, measure: bool) -> Result<(u8, &'static str), Fault> {
     let wish = ::find::wish::of(v, &p.subject())?;
     if wish.is_some_and(|w| w.end == End::Agent && !w.cut) {
-        return Ok((0, "Nobody asked for this, and it merged with no person involved."));
+        return Ok((0, "Nobody asked for this."));
     }
     if ::evidence::position::of(v, &p.subject())?.is_some_and(|e| e.claims + e.claims_not_shown == 0) {
-        return Ok((1, "It claims nothing about what it does, and merged with no person involved."));
+        return Ok((1, "It claims nothing about what it does."));
     }
     if let (true, Some(l)) = (measure, &p.landed) {
         let s = ::pulls::change::repo(v, &p.repo)?.reader(v)?;
@@ -126,10 +152,10 @@ fn worth_a_look(v: &View, p: &Pull, measure: bool) -> Result<(u8, &'static str),
             u64::from(f.lines_added.unwrap_or(0)) + u64::from(f.lines_removed.unwrap_or(0))
         };
         if all.total >= LARGE.1 || all.files.iter().map(lines).sum::<u64>() >= LARGE.0 {
-            return Ok((2, "It is a large change, and merged with no person involved."));
+            return Ok((2, "It is a large change."));
         }
     }
-    Ok((3, "It merged with no person involved."))
+    Ok((3, "It merged."))
 }
 
 /// Changes where no person wrote, approved, asked for or did the merge, and deployments that no person
@@ -180,7 +206,7 @@ fn alone(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
             let line = AwayLine {
                 about,
                 title: format!("{} to {}", d.name, d.target),
-                what: "It was deployed with no person involved.".into(),
+                what: "It was deployed.".into(),
                 answer: None,
                 by: Some(d.asked_by).filter(|a| !a.member.is_empty()),
                 at,

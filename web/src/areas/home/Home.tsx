@@ -9,7 +9,7 @@ import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, S
 import { fromServer, number, plural, rich, t } from "../../text";
 import { Act, AskedFor, By, Day, InShort, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, Written, useBrief, useCommand, useGlance, useKind, useMembers, useNames, usePrefs } from "../../ui";
 import { Badge as InboxBadge } from "../inbox/Badge";
-import { Away } from "./Away";
+import { Away, CaughtUp } from "./Away";
 import { Line } from "./Line";
 import "./home.css";
 
@@ -531,6 +531,7 @@ function Shown(p: { home: Screen }) {
   return (
     <div className="home" data-open={asked} data-calm={!need}>
       <div className="home-list">
+        {!home.first_visit && <CaughtUp since={home.last_visit} />}
         <Needs groups={groups} more={home.more} open={need} />
         {home.landed.length > 0 && <Landed home={home} />}
         {home.agents.length > 0 && <Agents home={home} />}
