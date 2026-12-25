@@ -1,7 +1,7 @@
 import { ChevronDown, Plus } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
-import { useAll, useRead } from "../../api/client";
+import { useAll, useBack, useRead } from "../../api/client";
 import type { Brief, Place } from "../../api/ops.gen";
 import { number, t } from "../../text";
 import { Act, Loaded, Menu, More, Notice, Nowhere, Page, Tabs, prefs, setPrefs } from "../../ui";
@@ -139,21 +139,22 @@ function Ready(p: { team: string }) {
   );
 }
 function Listed(p: { team: string; view: string }) {
-  const [limit, setLimit] = useState(100);
-  const read = useRead("tickets.list", { team: p.team, closed: p.view === "closed", limit });
+  const input = { team: p.team, closed: p.view === "closed", limit: 100 };
+  const { first, pages, busy, more } = useBack("tickets.list", input, (page) => (page.next ? { ...input, after: page.next } : undefined));
+  const items = pages.flatMap((page) => page.items);
   return (
-    <Loaded read={read}>
-      {(r) => (
+    <Loaded read={first}>
+      {() => (
         <>
           {p.view === "open" ? (
-            <Selecting team={p.team} tickets={r.items}>
+            <Selecting team={p.team} tickets={items}>
               <Flagged team={p.team} />
-              {shown(r.items, p.view)}
+              {shown(items, p.view)}
             </Selecting>
           ) : (
-            shown(r.items, p.view)
+            shown(items, p.view)
           )}
-          <More next={limit < 500 ? r.next : null} busy={read.isFetching} onMore={() => setLimit(Math.min(500, limit + 100))} />
+          {more && <More next={String(items.length)} busy={busy} onMore={more} />}
         </>
       )}
     </Loaded>

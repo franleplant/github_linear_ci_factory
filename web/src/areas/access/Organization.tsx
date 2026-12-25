@@ -2,7 +2,7 @@ import "./access.css";
 import { Download } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useLocation } from "react-router";
-import { type Refused, call, keepProviderSecret, org, useRead } from "../../api/client";
+import { type Refused, call, keepProviderSecret, org, useBack, useRead } from "../../api/client";
 import { type AuditEntry, type Ops, events, ops } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
 import { Review, Reviews } from "./Reviews";
@@ -359,16 +359,17 @@ function Models() {
 
 function Audit() {
   const [asked, setAsked] = useState<Asked>({});
-  const [limit, setLimit] = useState(50);
   const [saving, setSaving] = useState(false);
-  const read = useRead("access.audit", { ...asked, limit });
+  const input = { ...asked, limit: 50 };
+  // The server reads only so much of the log for one page, so that one may be short, or empty, with more behind it.
+  const { first, pages, busy, more } = useBack("access.audit", input, (page) => (page.next ? { ...input, before: page.next } : undefined));
+  const entries = pages.flatMap((page) => page.entries);
   const members = useMembers();
   const day = (text: FormDataEntryValue | null, after = 0) => (text ? new Date(`${String(text)}T00:00`).getTime() + after : undefined);
   const change = (e: FormEvent<HTMLFormElement>) => {
     const form = new FormData(e.currentTarget);
     const [since, until] = [day(form.get("since")), day(form.get("until"), 86_400_000)];
     const [event, object] = [String(form.get("event")), String(form.get("object")).trim()];
-    setLimit(50);
     setAsked({ ...(asked.member ? { member: asked.member } : {}), ...(event ? { event } : {}), ...(object ? { object } : {}), ...(since ? { since } : {}), ...(until ? { until } : {}) });
   };
   return (
@@ -394,19 +395,20 @@ function Audit() {
         <TextField name="until" label={t("To")} type="date" />
       </form>
       <Loaded
-        read={read}
-        empty={(v) =>
-          v.entries.length === 0 && (
+        read={first}
+        empty={() =>
+          entries.length === 0 &&
+          !more && (
             <Notice title={t("Nothing fits")}>
               <p>{t("Nothing like this has happened. Look at a longer time, or for anything by anyone.")}</p>
             </Notice>
           )
         }
       >
-        {(page) => (
+        {() => (
           <>
             <div className="audit-head">
-              {page.intact ? (
+              {pages.every((page) => page.intact) ? (
                 <StatusMark mark="done" tone="good">
                   {t("Unaltered: every entry matches the one before it")}
                 </StatusMark>
@@ -431,11 +433,11 @@ function Audit() {
               </button>
             </div>
             <ol className="audit">
-              {page.entries.map((x) => (
+              {entries.map((x) => (
                 <Entry key={x.seq} entry={x} />
               ))}
             </ol>
-            <More next={page.next && limit < 1000 ? "more" : null} busy={read.isFetching} onMore={() => setLimit(limit + 50)} />
+            {more && <More next={String(entries.length)} busy={busy} onMore={more} />}
           </>
         )}
       </Loaded>

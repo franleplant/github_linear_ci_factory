@@ -1,7 +1,7 @@
 // The only file that talks to the server, so everything the screen can do is an operation, and
 // every operation is also an MCP tool (G15). `scripts/check.sh` fails if another file calls fetch.
 import { type Query, type QueryClient, type QueryKey, type UseQueryResult, hashKey, keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fromServer, t } from "../text";
 import { forgetKept } from "../ui/kept";
 import { whileNeeded } from "./aside";
@@ -356,6 +356,45 @@ export function useAll<O extends Paged>(op: O, input: Ops[O]["input"], enabled =
 export function useEach<O extends OpName>(op: O, inputs: Ops[O]["input"][]): Ops[O]["output"][] {
   const there = (all: UseQueryResult[]) => all.flatMap((r) => (r.data === undefined ? [] : [r.data as Ops[O]["output"]]));
   return useQueries({ queries: inputs.map((i) => ({ ...reading(op, i, true), placeholderData: keepPreviousData })), combine: there }) as Ops[O]["output"][];
+}
+/** What there is of a list that is read further back on demand. */
+export type Back<T> = {
+  /** The newest page, to show while there is none, or one that could not be read. */
+  first: UseQueryResult<T, Refused>;
+  /** All that was read, newest first, without a gap. */
+  pages: T[];
+  busy: boolean;
+  /** Absent once there is no more. */
+  more: (() => void) | undefined;
+};
+/**
+ * A list that has no end worth reading at once, page by page. `then` says what to ask after an answer,
+ * if there is more. When something new comes, every page begins somewhere else and is read again. What
+ * was there stays on screen until all of them are.
+ */
+export function useBack<O extends OpName>(op: O, input: Ops[O]["input"], then: (page: Ops[O]["output"]) => Ops[O]["input"] | undefined): Back<Ops[O]["output"]> {
+  const client = useQueryClient();
+  const of = hashKey(keyOf(op, input));
+  const [asked, setAsked] = useState({ of, many: 1 });
+  const many = asked.of === of ? asked.many : 1;
+  const inputs = [input];
+  for (let at: Ops[O]["input"] | undefined = input; inputs.length < many; inputs.push(at)) {
+    const page: Ops[O]["output"] | undefined = client.getQueryData(keyOf(op, at));
+    at = page && then(page);
+    if (!at) break;
+  }
+  const all = useQueries({ queries: inputs.map((i) => reading(op, i, true)) }) as UseQueryResult<Ops[O]["output"], Refused>[];
+  const there = all.flatMap((r) => (r.data === undefined ? [] : [r.data]));
+  const kept = useRef({ of, pages: there });
+  if (there.length === all.length || kept.current.of !== of) kept.current = { of, pages: there };
+  const { pages } = kept.current;
+  const last = pages.at(-1);
+  return {
+    first: (all.find((r) => r.error && r.data === undefined) ?? all[0]) as UseQueryResult<Ops[O]["output"], Refused>,
+    pages,
+    busy: there.length < all.length,
+    more: last && then(last) ? () => setAsked({ of, many: inputs.length + 1 }) : undefined,
+  };
 }
 /** Only so that a mistake in the server cannot make a page ask forever. */
 const MOST_PAGES = 1000;
