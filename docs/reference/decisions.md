@@ -220,7 +220,7 @@ It answers:
 | `closed_by` | {id, name, kind} | Optional. |
 | `for` | {ticket, within, goal, waits} | What it is for, and what waits for an answer. |
 | `waits_for` | list of {id, name, kind} | Who has it now: whoever took it, or else those it was asked of, or who stands in for them. Empty if anyone who can write may answer, and once it is over. |
-| `decided_before` | list of {about, question, option, comment, by, place, at} | Optional. What people decided earlier about nearly the same question, where both you and whoever asks can read it. Only for one question that is still open. |
+| `decided_before` | list of {about, question, option, comment, by, client, place, at} | Optional. What people decided earlier about nearly the same question, where both you and whoever asks can read it. Only for one question that is still open. |
 | `settled_by` | {id, name, kind} | Optional. Whose standing answer settled it, if one did. |
 | `offer` | {operation, places, place_names, most, until, times} | Optional. You have answered this kind of question the same way several times. This would settle it from now on. Set it with `decisions.set_standing`, with these limits or your own. |
 

@@ -180,7 +180,7 @@ function Option(p: { action: NeedAction; n: number; chosen: boolean; onChoose: (
         {action.before?.by && (
           <>
             {" "}
-            {rich("{who} gave this answer to the same question, {time}.", { who: <Who key="w" id={action.before.by} />, time: <Time key="t" at={action.before.at} /> })}
+            {rich("{who} gave this answer to the same question, {time}.", { who: <Who key="w" id={action.before.by.member} client={action.before.by.client} />, time: <Time key="t" at={action.before.at} /> })}
           </>
         )}
         {action.before && !action.before.by && (
