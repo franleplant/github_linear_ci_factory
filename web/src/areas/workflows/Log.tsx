@@ -81,13 +81,13 @@ function One(p: { which: Which; line: Line; aim: number | undefined }) {
       <button type="button" className="log-number" aria-label={t("Copy link to line {n}", { n })} onClick={() => void copyLink(`run:${p.which.run}`, address)}>
         {n}
       </button>
-      <span className="log-text">
+      <code className="log-text">
         {pieces(text).map((x, i) => (
           <span key={i} className={x.look || undefined}>
             {x.text}
           </span>
         ))}
-      </span>
+      </code>
     </div>
   );
 }
@@ -98,7 +98,7 @@ function Folded(p: { part: Exclude<Part, { line: Line }>; children: ReactNode })
     <details className="log-part" open={part.open}>
       <summary>
         <ChevronRight aria-hidden="true" className="flip" />
-        <span className="log-text">{part.title}</span>
+        <code className="log-text">{part.title}</code>
         <span className="muted">{plural(part.lines.length, { one: "{n} line", other: "{n} lines" })}</span>
       </summary>
       {p.children}

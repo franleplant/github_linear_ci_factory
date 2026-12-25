@@ -74,7 +74,7 @@
 .log-line[data-here="true"] { background: var(--chalk-soft); box-shadow: inset 2px 0 var(--chalk); }
 .log-number { font: inherit; color: var(--muted); text-align: end; border: 0; padding: 0; background: none; cursor: pointer; user-select: none; }
 .log-number:hover { color: var(--text); text-decoration: underline; }
-.log-text { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.log-text { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
 .log-text .bad { color: var(--bad); }
 .log-text .good { color: var(--good); }
 .log-text .warn { color: var(--warn); }

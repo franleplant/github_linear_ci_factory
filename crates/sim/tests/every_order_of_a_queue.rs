@@ -9,10 +9,10 @@
 
 use files::store::Files;
 use kernel::store::{Realm, Snapshot};
-use kernel::{Actor, Engine, Fault, key};
+use kernel::{Actor, Engine, Fault};
 use objects::{Oid, Source};
 use serde_json::{Value, json};
-use sim::every::{World, every};
+use sim::every::{World, every, rows};
 use sim::faults::FaultyStore;
 use sim::world::{self, Pushing};
 use std::collections::{BTreeMap, BTreeSet};
@@ -102,10 +102,6 @@ struct Pull {
     merged: bool,
 }
 
-fn rows(realm: &Realm, table: &str) -> Vec<Value> {
-    let all = realm.scan(&key::encode(&("r", table)), None, usize::MAX).unwrap();
-    all.into_iter().map(|(_, v)| serde_json::from_slice(&v).unwrap()).collect()
-}
 fn text(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
 }
@@ -293,7 +289,7 @@ impl Going {
             }
         }
         // Whom it names has to be the one.
-        for e in &entries {
+        for e in entries.iter() {
             for other in e["removal"]["with"].as_array().into_iter().flatten() {
                 let (a, b) = (self.of(e), self.pulls.iter().position(|p| Some(p.id) == other.as_u64()).unwrap());
                 let (a, b) = (self.site.changes[a], self.site.changes[b]);
@@ -313,7 +309,7 @@ impl Going {
 
     /// Tests whose check somebody still runs.
     fn running(&self) -> Vec<Value> {
-        let mut all = rows(&self.realm, "queue_test");
+        let mut all = rows(&self.realm, "queue_test").to_vec();
         all.retain(|t| {
             let c = &t["checks"][0];
             let tries = c["tries"].as_array().map_or(0, Vec::len);
@@ -343,10 +339,9 @@ impl Going {
     }
     /// What still rings, and matters here.
     fn alarms(&self) -> Vec<Value> {
-        let mut all = rows(&self.realm, "effect");
         let known = &self.site.server.registry().timers;
-        all.retain(|e| known.contains_key(text(&e["kind"])) && Self::due(e) <= self.now + 61 * MINUTE);
-        all
+        let counts = |e: &&Value| known.contains_key(text(&e["kind"])) && Self::due(e) <= self.now + 61 * MINUTE;
+        rows(&self.realm, "effect").iter().filter(counts).cloned().collect()
     }
 }
 
@@ -400,7 +395,7 @@ impl World for Going {
             out += &format!("{}{}{}{}{turn:?}{e:?}{failed:?}", q.pushed, q.asked, q.merged, q.may_leave);
         }
         let mut order: Vec<Value> = vec![];
-        for l in rows(&self.realm, "merge_queue") {
+        for l in rows(&self.realm, "merge_queue").iter() {
             for w in l["waiting"].as_array().unwrap() {
                 out += &p.id(text(w));
             }
@@ -408,7 +403,7 @@ impl World for Going {
             order.extend(l["groups"].as_array().unwrap().clone());
         }
         let searches = rows(&self.realm, "queue_search");
-        for s in &searches {
+        for s in searches.iter() {
             out += &format!("{}{}{}", p.id(text(&s["entry"])), s["good"], s["bad"]);
             for a in s["ahead"].as_array().unwrap() {
                 out += &format!("{}{}", a[0], p.commit(&a[1]));
@@ -423,7 +418,7 @@ impl World for Going {
             out += &format!("{}{}{}{}", t["begun"], t["trouble"], t["passed"], p.time(&t["until"]));
         }
         let mut said = BTreeSet::new();
-        for t in &tests {
+        for t in tests.iter() {
             let last = t["entries"].as_array().and_then(|e| e.last()).map(text).unwrap_or_default().to_owned();
             // What an entry that left was tested on is of no use to any other.
             if entries.iter().any(|e| e["id"] == last.as_str() && is_open(e)) || order.contains(&t["id"]) {
@@ -434,7 +429,7 @@ impl World for Going {
                 }
             }
         }
-        for r in rows(&self.realm, "check_result") {
+        for r in rows(&self.realm, "check_result").iter() {
             let of = tests.iter().find(|t| t["tree"] == r["tree"]).map(|t| self.contents(text(&t["commit"])));
             said.insert(format!("{of:?}{}", r["passed"]));
         }
@@ -446,12 +441,13 @@ impl World for Going {
     }
     fn next(&self) -> Vec<(String, Self)> {
         let mut out = vec![];
+        let (alarms, key) = (self.alarms(), self.key());
         for kind in self.site.server.registry().timers.keys() {
-            let due = |s: &Self| s.alarms().iter().any(|e| e["kind"] == *kind && Self::due(e) <= s.now);
-            if due(self) {
+            let due = |all: &[Value]| all.iter().any(|e| e["kind"] == *kind && Self::due(e) <= self.now);
+            if due(&alarms) {
                 let mut then = self.clone();
                 // Those that change nothing belong to the same event.
-                while due(&then) && then.key() == self.key() {
+                while due(&then.alarms()) && then.key() == key {
                     then = then.then(|_| {}, |s| s.server.ring(REALM, kind, self.now).unwrap()).1;
                 }
                 out.push((format!("the timer {kind} rings"), then));
@@ -529,10 +525,10 @@ impl World for Going {
             let done = self.say("queue.resume", json!({ "repo": repo }), |s| s.paused = false);
             out.push(("the queue goes on".into(), done.expect("a pause can be ended").1));
         }
-        let next = self.alarms().iter().map(Self::due).filter(|d| *d > self.now).min();
+        let next = alarms.iter().map(Self::due).filter(|d| *d > self.now).min();
         if let Some(t) = next {
             let long = t - self.now > SOON;
-            let on_time = !self.alarms().iter().any(|e| Self::due(e) <= self.now);
+            let on_time = !alarms.iter().any(|e| Self::due(e) <= self.now);
             if on_time && (!long || self.left.slow > 0 && !self.running().is_empty()) {
                 out.push(self.with(format!("{} seconds pass", (t - self.now) / 1000), |s| {
                     s.now = t;
@@ -547,7 +543,8 @@ impl World for Going {
             return self.broken.clone();
         }
         let entries = rows(&self.realm, "queue_entry");
-        let quiet = !self.alarms().iter().any(|e| Self::due(e) <= self.now);
+        let alarms = self.alarms();
+        let quiet = !alarms.iter().any(|e| Self::due(e) <= self.now);
         for (n, p) in self.pulls.iter().enumerate() {
             let open: Vec<&Value> = entries.iter().filter(|e| is_open(e) && self.of(e) == n).collect();
             if open.len() > usize::from(p.entry.is_some()) {
@@ -557,10 +554,10 @@ impl World for Going {
                 return Some(format!("{n} is still in line after it was taken out"));
             }
         }
-        if entries.iter().any(|e| e["overtaken"].as_u64() > Some(OVERTAKES)) {
+        let limit = rows(&self.realm, "merge_queue").iter().filter_map(|l| l["settings"]["overtakes"].as_u64()).max();
+        if limit.is_some() && entries.iter().any(|e| e["overtaken"].as_u64() > limit) {
             return Some("Someone was overtaken too often".into());
         }
-        let alarms = self.alarms();
         let ends =
             |t: &Value| alarms.iter().any(|e| e["kind"] == "queue.look" && Some(Self::due(e)) <= t["until"].as_u64());
         if quiet && self.running().iter().any(|t| !ends(t)) {
@@ -568,7 +565,7 @@ impl World for Going {
         }
         // Everything that was due was done, so whoever is in line waits for something that comes.
         let waits = entries.iter().any(is_open) && !self.paused;
-        let comes = !self.running().is_empty() || self.alarms().iter().any(|e| Self::due(e) <= self.now + SOON);
+        let comes = !self.running().is_empty() || alarms.iter().any(|e| Self::due(e) <= self.now + SOON);
         if quiet && waits && !comes {
             return Some("Someone is in line, and nothing will happen".into());
         }
@@ -630,7 +627,11 @@ fn new_commits_and_leaving_are_seen_in_every_order() {
 }
 #[test]
 fn going_ahead_loses_nobody_in_any_order() {
-    go(&[FINE, FINE_TOO, WRONG], two_at_once(), Left { ahead: 1, ..NONE }, 20_000);
+    // One test at a time, so that more of them wait and can be overtaken.
+    let with = |limit: u64| json!({ "most": 2, "least": 1, "wait_minutes": 0, "at_once": 1, "overtakes": limit });
+    go(&[FINE, FINE_TOO, WRONG], with(OVERTAKES), Left { ahead: 1, ..NONE }, 7000);
+    // Being put ahead once is already too often.
+    go(&[FINE, FINE_TOO], with(0), Left { ahead: 1, ..NONE }, 200);
 }
 #[test]
 fn nothing_merges_while_it_is_paused_in_any_order() {

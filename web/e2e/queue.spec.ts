@@ -134,7 +134,7 @@ test("an urgent fix goes ahead, and the queue can be paused and frozen for all t
   await dialog.getByRole("textbox", { name: "Reason" }).fill("The front door does not close");
   await page.screenshot({ path: "../evidence-out/queue-priority.png" });
   await dialog.getByRole("button", { name: "Change queue priority" }).click();
-  await expect(page.getByText("Place 1")).toBeVisible();
+  await expect(page.getByText("Place 1", { exact: true })).toBeVisible();
   await expect(page.getByText("The front door does not close")).toBeVisible();
   await say(page, "It is first now. Who did it and why is part of its history.");
 
