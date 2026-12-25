@@ -562,7 +562,7 @@ It answers:
 | `children` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} |  |
 | `relations` | list of {kind, outgoing, ticket} | Links that carry information and hold nothing up, from this ticket and to it. |
 | `waits_on` | list of {kind, id, title, through} | Pull requests, runs, and decisions it was told to wait on. |
-| `pulls` | list of {id, scope, title, branch, state, needs_work, counts, closes, after, waiting_since, merged} | Pull requests that close it. |
+| `pulls` | list of {id, scope, title, branch, state, needs_work, counts, closes, after, waiting_since, given_back_at, merged} | Pull requests that close it. |
 | `steps` | list of {parent, team, ticket, title, category, outcome, removed_at} | What is left of temporary tickets that were removed. |
 | `note` | {ticket, team, seq, at, author, progress, findings, next, origin} | Optional. The latest note for whoever works on it next. |
 | `compact` | yes or no | It was closed long ago, and only its summary is here. Ask with `full` for the original. |
@@ -608,7 +608,7 @@ It answers:
 | `children` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} |  |
 | `relations` | list of {kind, outgoing, ticket} | Links that carry information and hold nothing up, from this ticket and to it. |
 | `waits_on` | list of {kind, id, title, through} | Pull requests, runs, and decisions it was told to wait on. |
-| `pulls` | list of {id, scope, title, branch, state, needs_work, counts, closes, after, waiting_since, merged} | Pull requests that close it. |
+| `pulls` | list of {id, scope, title, branch, state, needs_work, counts, closes, after, waiting_since, given_back_at, merged} | Pull requests that close it. |
 | `steps` | list of {parent, team, ticket, title, category, outcome, removed_at} | What is left of temporary tickets that were removed. |
 | `note` | {ticket, team, seq, at, author, progress, findings, next, origin} | Optional. The latest note for whoever works on it next. |
 | `compact` | yes or no | It was closed long ago, and only its summary is here. Ask with `full` for the original. |

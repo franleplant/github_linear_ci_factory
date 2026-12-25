@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { t } from "../../text";
 import { useAll } from "../../api/client";
-import { FormButton, SelectField, yoursFirst } from "../../ui";
+import { FormButton, Picker, SelectField, useMembers, yoursFirst } from "../../ui";
 import { TicketFields, fieldsOf } from "./fields";
 import { useFlow } from "./state";
 
@@ -14,6 +14,7 @@ export function NewTicket(p: { team: string; /** To choose from, if not all of t
   const [chosen, setChosen] = useState(p.team);
   const flow = useFlow(chosen);
   const known = useAll("access.teams", {}).data?.items ?? [];
+  const members = [...useMembers().values()].filter((m) => m.active);
   const teams = p.teams ?? yoursFirst(known).map((x) => ({ value: x.scope.slice("team:".length), name: x.name }));
   return (
     <FormButton
@@ -22,11 +23,12 @@ export function NewTicket(p: { team: string; /** To choose from, if not all of t
       icon={<Plus aria-hidden="true" />}
       about={p.project ?? "new"}
       submit={t("Create ticket")}
-      input={(form) => ({ team: chosen, ...(p.project ? { project: p.project } : {}), ...fieldsOf(form, flow) })}
+      input={(form) => ({ team: chosen, ...(p.project ? { project: p.project } : {}), ...(form.get("assignee") ? { assignee: String(form.get("assignee")) } : {}), ...fieldsOf(form, flow) })}
       onDone={(x) => void go(`/tickets/t/${x.id}`)}
     >
       {teams.length > 1 && <SelectField name="team" label={t("Team")} options={teams} defaultValue={chosen} onChange={setChosen} />}
       <TicketFields key={chosen} flow={flow} />
+      <Picker name="assignee" label={t("Assign to")} placeholder={t("Nobody yet")} options={members.map((m) => ({ value: m.id, name: m.name, ...(m.kind === "agent" ? { note: t("Agent") } : {}) }))} />
     </FormButton>
   );
 }

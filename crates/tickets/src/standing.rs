@@ -128,7 +128,8 @@ impl Count {
             if asked.is_empty() {
                 let queued = v.as_system("whether it moves is told, and not where", |v| links::closers(v, &t.id))?;
                 let queued = queued.iter().any(|p| p.state == PullState::Queued);
-                let quiet = t.hold.as_ref().and_then(|h| Some((h, h.quiet_since(v.now())?)));
+                let since = quiet_since(v, &t)?;
+                let quiet = t.hold.as_ref().zip(since);
                 if queued {
                     self.facts.working += 1;
                 } else if is_paused(v, &t)? {
@@ -195,6 +196,27 @@ impl Count {
             blocked: self.blocked,
         }
     }
+}
+
+/// Since when nothing was heard from whoever holds a ticket, if that is hours. Nobody is silent while
+/// they wait for others, so it counts from the last answer or review at the earliest.
+pub fn quiet_since(v: &View, t: &Ticket) -> Result<Option<u64>, Fault> {
+    let Some(heard) = t.hold.as_ref().and_then(|h| h.quiet_since(v.now())) else { return Ok(None) };
+    let since = heard.max(given_at(v, &t.id)?.unwrap_or_default());
+    Ok(Some(since).filter(|at| at.saturating_add(plan::SILENT) <= v.now()))
+}
+/// When others last gave what a ticket waited for: the answer to a question, or a review.
+fn given_at(v: &View, ticket: &str) -> Result<Option<u64>, Fault> {
+    v.as_system("whether its holder is silent is told, and not what was answered", |v| {
+        let decision = OutsideKind::Decision.name();
+        let mut all = v.by::<Outside>("about", &(subject(ticket), decision), None, usize::MAX)?.items;
+        for a in v.list::<Await>(&(ticket, decision), None, usize::MAX)?.items {
+            all.extend(v.get::<Outside>(&(decision.into(), a.id))?);
+        }
+        let answers = all.into_iter().filter_map(|o| o.finished_at);
+        let reviews = links::closers(v, &ticket.to_owned())?.into_iter().filter_map(|p| p.given_back_at);
+        Ok(answers.chain(reviews).max())
+    })
 }
 
 /// Whether nobody goes on with a ticket because the work of agents on it is paused. A person who

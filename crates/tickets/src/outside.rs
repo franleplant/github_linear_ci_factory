@@ -32,6 +32,8 @@ pub fn pull_changed(tx: &mut Tx, mut new: Pull, opened_by: Option<&Actor>) -> Re
     let on_others = new.in_review() && !new.needs_work;
     let since = old.as_ref().and_then(|o| o.waiting_since);
     new.waiting_since = on_others.then(|| since.unwrap_or(tx.now()));
+    let given_back = since.is_some() && !on_others;
+    new.given_back_at = given_back.then(|| tx.now()).or(old.as_ref().and_then(|o| o.given_back_at));
     new.merged = match new.state {
         PullState::Merged => old.as_ref().and_then(|o| o.merged).or(Some(tx.seq())),
         _ => None,
@@ -95,8 +97,10 @@ pub fn pull_reverted(tx: &mut Tx, id: &str) -> Result<(), Fault> {
 }
 
 /// A run or decision that tickets may wait on is new, or has changed.
-pub fn changed(tx: &mut Tx, new: Outside) -> Result<(), Fault> {
-    let was = tx.get::<Outside>(&new.key())?.is_some_and(|o| o.finished);
+pub fn changed(tx: &mut Tx, mut new: Outside) -> Result<(), Fault> {
+    let old = tx.get::<Outside>(&new.key())?.filter(|o| o.finished);
+    let was = old.is_some();
+    new.finished_at = new.finished.then(|| old.and_then(|o| o.finished_at).unwrap_or(tx.now()));
     tx.put(&new)?;
     if was == new.finished { Ok(()) } else { ripple(tx, On::Outside(new.kind, new.id)) }
 }

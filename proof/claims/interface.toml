@@ -539,3 +539,12 @@ covers = "code"
 file = "web/e2e/not-lost.spec.ts"
 check = "an agent and a workflow that were not saved are there again"
 limits = "New ones only, in one tab. Editing one that exists keeps the version it was begun on, which this does not try."
+
+[[claim]]
+supports = ["NAV-2", "QUAL-7"]
+claim = "With a finger on a phone, whoever leads agents reads a whole question, answers it without scrolling, is told that it was answered and gets the next one. One typed sentence begins a ticket that is given to an agent in the same form. An agent's page has what tells it something and what pauses it."
+level = "tested"
+covers = "code"
+file = "web/e2e/phone-at-hand.spec.ts"
+check = "whoever leads agents answers, begins work, writes and stops one with a finger"
+limits = "One person and three agents, in Chromium that pretends to be a phone of 390 by 844. No real phone, no Safari and no keyboard on the screen, which would cover half of it."

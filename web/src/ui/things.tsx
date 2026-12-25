@@ -41,7 +41,7 @@ export type Kind = {
 export type Connection = { how: string; subject: string };
 
 /** Something to begin: the page it is on, and the command there that begins it, if going there is not all. */
-export type Start = { name: string; also: string; to: string; command?: string; keys?: string; /** Who may: whoever writes in some team, or whoever manages the organization. Everyone, if it says nothing. */ needs?: "write" | "manage" };
+export type Start = { name: string; also: string; to: string; command?: string; keys?: string; /** Who may: whoever writes in some team, or whoever manages the organization. Everyone, if it says nothing. */ needs?: "write" | "manage"; /** A sentence can begin it: what the command menu says then. */ named?: (text: string) => string };
 export type Area = {
   path: string;
   name: string;

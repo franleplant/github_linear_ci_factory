@@ -558,6 +558,9 @@ pub struct Outside {
     /// Where words in it came from. Absent for a run, whose name is that of its workflow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<Origin>,
+    /// When it finished. Kept here, whatever is reported.
+    #[serde(default)]
+    pub finished_at: Option<u64>,
 }
 impl Record for Outside {
     const TABLE: &'static str = "ticket_outside";
@@ -605,6 +608,9 @@ pub struct Pull {
     /// Since when it has waited only on others. Kept here, whatever is reported.
     #[serde(default)]
     pub waiting_since: Option<u64>,
+    /// When others last gave it back to its author, such as with a review. Kept here too.
+    #[serde(default)]
+    pub given_back_at: Option<u64>,
     /// The log position at which it merged. Kept here too.
     #[serde(default)]
     pub merged: Option<u64>,

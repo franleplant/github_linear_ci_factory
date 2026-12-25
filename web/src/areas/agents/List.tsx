@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDefinition, Member, Ops, Scope } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, Notice, ObjectPage, Questions, Row, Rows, Said, Section, SelectField, Side, StatusMark, SteerButton, Steered, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, MessageButton, Notice, ObjectPage, Questions, Row, Rows, Said, Section, SelectField, Side, StatusMark, SteerButton, Steered, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
 import { DoingNow, WorkOf } from "./AtWork";
 import { Comparisons } from "./Compare";
 import { effortNames, levelNames } from "./Editor";
@@ -227,12 +227,20 @@ export function OneAgent() {
             crumbs={[{ name: t("Agents"), to: "/agents/all" }]}
             status={!x.member.active ? <StatusMark mark="failed">{t("Retired")}</StatusMark> : x.paused ? <StatusMark mark="paused" tone="wait">{x.tree.held_by || x.holds.length > 0 ? t("Paused") : t("Paused, nobody answers for it")}</StatusMark> : x.used_up ? <StatusMark mark="paused" tone="wait">{t("Paused, its budget is used up")}</StatusMark> : <DoingNow work={working} outside={!d} />}
             facts={!d && <Tag>{t("Works elsewhere")}</Tag>}
-            actions={x.member.active && d && !x.paused && <Assign agent={id} d={d} />}
+            actions={
+              x.member.active && (
+                <>
+                  {d && !x.paused && <Assign agent={id} d={d} />}
+                  <MessageButton to={id} name={x.member.name} />
+                  {/* Whoever sees it go wrong stops it at once. */}
+                  {x.can_pause && !x.holds.some((h) => h.cause.startsWith("hand:")) && <PauseAgent agent={id} elsewhere={!d} />}
+                </>
+              )
+            }
             more={
               x.member.active && (
                 <>
                   <Retire agent={x.member} />
-                  {x.can_pause && !x.holds.some((h) => h.cause.startsWith("hand:")) && <PauseAgent agent={id} elsewhere={!d} />}
                   {d && x.can_change && (
                     <button type="button" className="button" onClick={() => void go(`/agents/a/${id}/edit`)}>
                       <Pencil aria-hidden="true" />

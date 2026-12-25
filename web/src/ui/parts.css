@@ -263,7 +263,7 @@ html:has(.object[data-sticky="true"]) { scroll-padding-block: 165px 40px; }
 .page section { display: grid; gap: var(--s2); min-inline-size: 0; }
 :where(.page section > *) { min-inline-size: 0; }
 .page section > header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); min-block-size: var(--control); }
-@media (max-width: 360px) { .page section > header { flex-wrap: wrap; } }
+@media (max-width: 720px) { .page section > header { flex-wrap: wrap; } }
 /* A command to copy scrolls by itself, and not the page around it. */
 .page section > pre { padding: var(--s3) var(--s4); overflow: auto; border-radius: var(--radius); background: var(--sunk); }
 .main section > .form { padding: 0; margin-block-start: var(--s3); }
@@ -372,6 +372,8 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
 @media (max-width: 720px) {
   .page { --pad: var(--s4); padding-block-end: var(--s6); }
   .page:not(.object) > header h1 { font-size: var(--title); letter-spacing: -0.017em; }
+  /* A short title and what can be done share a line. */
+  .page:not(.object) > header > div:first-child { flex-basis: auto; }
   .object .columns { min-block-size: 0; }
   .object .columns > aside { padding-block-start: 0; padding-inline-start: 0; border-inline-start: 0; }
   .object .columns { grid-template-columns: minmax(0, 1fr); gap: var(--s5); }

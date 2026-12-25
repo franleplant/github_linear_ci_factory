@@ -195,7 +195,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Mentions | chat | `chat_mentions` | `plumbline chat mentions` |
 | Mute channel | chat | `chat_mute_channel` | `plumbline chat mute-channel` |
 | Mute channels | chat | `chat_mute_channels` | `plumbline chat mute-channels` |
-| New direct message | chat | `chat_open_direct` | `plumbline chat open-direct` |
+| New direct message | chat, everywhere | `chat_open_direct` | `plumbline chat open-direct` |
 | Chat | chat | `chat_overview` | `plumbline chat overview` |
 | Pin | chat | `chat_pin` | `plumbline chat pin` |
 | Pinned | chat | `chat_pinned` | `plumbline chat pinned` |

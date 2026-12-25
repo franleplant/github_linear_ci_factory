@@ -194,7 +194,7 @@ type FormProps<O extends OpName> = {
 };
 /** What was typed in a form that was put away while it is saved, and why it is back. */
 type Typed = { fields: Field[]; error: Refused };
-type Away = { onAway?: () => void; onBack?: (typed: Typed) => void; typed?: Typed | undefined };
+type Away = { onAway?: () => void; onBack?: (typed: Typed) => void; typed?: Typed | undefined; /** What someone already wrote elsewhere. It goes into the first field for text. */ words?: string | undefined };
 
 const nameOf = (c: Control): string => c.labels?.[0]?.firstChild?.textContent?.trim() || (c.getAttribute("aria-label") ?? c.name);
 type Clash = { control: Control; label: string; theirs: string };
@@ -400,7 +400,12 @@ export function Form<O extends OpName>(p: FormProps<O> & Away) {
   useEffect(() => {
     opened.current = current.at();
     shown.current = current.shown();
-    if (!p.typed || !form.current) return;
+    if (!form.current) return;
+    if (!p.typed) {
+      const first = p.words && controlsOf(form.current).find((c) => c instanceof HTMLTextAreaElement || (c instanceof HTMLInputElement && c.type === "text"));
+      if (first) fill(first, p.words ?? "");
+      return;
+    }
     const left = controlsOf(form.current);
     for (const { name, value, base } of p.typed.fields) {
       const at = left.findIndex((c) => c.name === name);
@@ -571,9 +576,11 @@ const blank = (op: OpName) => Object.fromEntries(ops[op].needs.map((f) => [f, f.
 export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> & { label?: string; short?: string; primary?: boolean; icon?: ReactNode; /** Only the icon, on a row that has more of these. */ compact?: boolean; /** A letter of its own, as for `Act`. */ letter?: string; /** Open from the start, for whoever was sent here to fill it in. */ begun?: boolean }) {
   const [open, setOpen] = useState(p.begun ?? false);
   const [typed, setTyped] = useState<Typed>();
+  const [words, setWords] = useState<string>();
   const button = useRef<HTMLButtonElement>(null);
-  const start = () => {
+  const start = (begins?: string) => {
     setTyped(undefined);
+    setWords(begins);
     setOpen(true);
   };
   const { label, short, primary, icon, compact, letter, begun: _begun, onDone, ...form } = p;
@@ -583,7 +590,7 @@ export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> &
   useCommand({ id: `form:${p.op}:${name}`, name, keys, icon, request: { op: p.op, input: blank(p.op) }, run: start });
   return (
     <>
-      <button ref={button} type="button" className={compact ? "icon-button" : primary ? "button primary" : "button"} aria-keyshortcuts={keys} aria-haspopup="dialog" {...(short || compact ? { "aria-label": name } : {})} {...(compact ? { title: name } : {})} onClick={start}>
+      <button ref={button} type="button" className={compact ? "icon-button" : primary ? "button primary" : "button"} aria-keyshortcuts={keys} aria-haspopup="dialog" {...(short || compact ? { "aria-label": name } : {})} {...(compact ? { title: name } : {})} onClick={() => start()}>
         {icon}
         {!compact && (short ?? name)}
         {(primary || letter) && keys && <Keys keys={keys} seen />}
@@ -592,6 +599,7 @@ export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> &
         <Form
           {...(form as FormProps<O>)}
           typed={typed}
+          words={words}
           onAway={() => setOpen(false)}
           onBack={(back) => {
             // Whoever left the page has no form to come back to.

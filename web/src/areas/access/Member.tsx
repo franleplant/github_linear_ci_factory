@@ -3,13 +3,14 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import type { Member, RoleName } from "../../api/ops.gen";
-import { t } from "../../text";
+import { number, t } from "../../text";
 import {
   Act,
   Avatar,
   Facts,
   FormButton,
   Loaded,
+  MessageButton,
   ObjectPage,
   Picker,
   RefusalText,
@@ -136,7 +137,7 @@ export function OneMember() {
               </>
             }
             actions={
-              mine && profile
+              mine ? profile : m.active && <MessageButton to={m.id} name={m.name} />
             }
             more={
               <>
@@ -173,7 +174,7 @@ export function OneMember() {
               </div>
             )}
             {about ? <Said text={about} /> : <p className="muted">{t("No description.")}</p>}
-            <Section title={t("Teams and access")}>
+            <Section title={t("Teams and access")} folded note={number(inside.length + access.length)}>
               {inside.length + access.length === 0 ? (
                 <p className="muted">{t("Nothing of their own, beyond what their role gives them.")}</p>
               ) : (

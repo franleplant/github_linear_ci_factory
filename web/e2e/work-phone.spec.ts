@@ -113,7 +113,8 @@ test("a person reads and replies from a phone, and decides what an agent waits f
   await shot(page, "decision");
   await fits(page, "the decision");
   await page.getByRole("button", { name: "Answer Cover the plants" }).tap();
-  await expect(page.getByRole("heading", { name: "Agents wait for you" }).or(page.getByRole("heading", { name: "Yours, and holding nobody up" })).or(page.getByText("Nobody waits for you")).first()).toBeVisible();
+  await expect(page.getByText("Answered: Cover the plants")).toBeVisible();
+  await expect(page.getByRole("article").filter({ hasText: "It freezes tonight" })).toHaveCount(0);
   await expect(asked).toHaveCount(0);
 });
 

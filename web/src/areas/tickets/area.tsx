@@ -13,7 +13,7 @@ export const tickets: Area = {
   key: "t",
   also: t("issues tasks bugs work backlog"),
   starts: [
-    { name: t("New ticket"), also: t("write create add open issue task bug report"), to: "/tickets", command: "form:tickets.create", keys: "c" },
+    { name: t("New ticket"), also: t("write create add open issue task bug report"), to: "/tickets", command: "form:tickets.create", keys: "c", named: (text) => t("New ticket “{text}”", { text }) },
     { name: t("Your tickets"), also: t("my mine assigned issues tasks work"), to: "/tickets/yours" },
   ],
   outside: { path: "send", page: lazy(() => import("./Outside").then((m) => ({ default: m.FromOutside }))) },

@@ -5621,6 +5621,8 @@ export type Pull = {
   after: (string)[];
   /** Since when it has waited only on others. Kept here, whatever is reported. */
   waiting_since?: number | null;
+  /** When others last gave it back to its author, such as with a review. Kept here too. */
+  given_back_at?: number | null;
   /** The log position at which it merged. Kept here too. */
   merged?: number | null;
 };

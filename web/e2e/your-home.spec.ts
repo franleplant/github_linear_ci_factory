@@ -133,7 +133,7 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await expect(side.getByRole("link", { name: /^Now/ }).locator(".badge")).toHaveText(String(needs - 1));
 });
 
-test("on a phone what needs someone opens in place of the list, and answering leads back to it", async ({ page, request }) => {
+test("on a phone what needs someone opens in place of the list, and answering leads on", async ({ page, request }) => {
   const boss = Agent.owner(request);
   const me = (await boss.use("access_me", {})).id;
   const agent = await Agent.join(request, "Stoker", "quay");
@@ -165,7 +165,9 @@ test("on a phone what needs someone opens in place of the list, and answering le
   await row.getByRole("link").click();
   await open.getByRole("radio", { name: "Wood" }).check();
   await open.getByRole("button", { name: "Answer Wood" }).click();
-  await expect(open).toBeHidden();
+  // It says so, and what else needs someone is there in its place, or that nothing does.
+  await expect(page.getByText("Answered: Wood")).toBeVisible();
+  await expect(open.filter({ hasText: "Do we burn oil" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Now", exact: true })).toBeVisible();
   await expect(row).toHaveCount(0);
 });

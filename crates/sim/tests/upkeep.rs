@@ -164,6 +164,7 @@ fn a_pull_request_that_waits_on_others_for_too_long_is_flagged() {
             closes: vec![t.clone()],
             after: vec![],
             waiting_since: None,
+            given_back_at: None,
             merged: None,
         };
         let change = |tx: &mut Tx| tickets::outside::pull_changed(tx, pull, None).map(|()| Value::Null);
@@ -344,9 +345,11 @@ fn every_number_of_a_report_is_the_tickets_it_names() {
     o.ok("tickets.reopen", json!({ "ticket": a }));
     let r = o.ok("insights.team", json!({ "team": "core", "weeks": 2 }));
     let week = |n: usize, of: &str| (r["weeks"][n][of]["value"].clone(), r["weeks"][n][of]["tickets"].clone());
-    assert_eq!(week(0, "created"), (json!(3), json!([a, b, c])));
-    assert_eq!(week(0, "finished"), (json!(2), json!([a, b])));
-    assert_eq!(week(0, "work"), (json!(4), json!([a, b])));
+    // They are named in the order of their identifiers.
+    let named = |all: &[&String]| json!(all.iter().collect::<std::collections::BTreeSet<_>>());
+    assert_eq!(week(0, "created"), (json!(3), named(&[&a, &b, &c])));
+    assert_eq!(week(0, "finished"), (json!(2), named(&[&a, &b])));
+    assert_eq!(week(0, "work"), (json!(4), named(&[&a, &b])));
     assert_eq!((week(0, "by_people"), week(0, "by_agents")), ((json!(1), json!([a])), (json!(1), json!([b]))));
     assert_eq!(week(1, "reopened"), (json!(1), json!([a])));
     let stay = list(&r["stays"]).iter().find(|s| s["category"] == "in_progress").unwrap().clone();

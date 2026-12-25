@@ -98,6 +98,7 @@ impl Product {
             closes: vec![ticket.into()],
             after: vec![],
             waiting_since: None,
+            given_back_at: None,
             merged: None,
         };
         let by = by.cloned();
