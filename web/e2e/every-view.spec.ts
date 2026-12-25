@@ -63,8 +63,8 @@ async function offers(page: Page): Promise<Set<string>> {
   await page.evaluate(() => {
     for (const d of document.querySelectorAll<HTMLDetailsElement>("#main details")) d.open = true;
   });
-  // Activity has no end, and each stretch of it asks for hundreds of things. What it offers is there at its start.
-  const rounds = (await page.locator("#main .told").count()) > 0 ? 1 : 20;
+  // Activity and the audit log have no end, and each stretch asks for hundreds of things. What they offer is there at the start.
+  const rounds = (await page.locator("#main :is(.told, .audit)").count()) > 0 ? 1 : 20;
   for (let last = 0, i = 0; i < rounds; i++) {
     await pause(page);
     // Step by step, because some rows only ask for what they show once they are in sight. Only as far as the
@@ -91,15 +91,15 @@ async function offers(page: Page): Promise<Set<string>> {
     page.locator(among).evaluateAll((all) =>
       all.flatMap((e) => {
         // A button that opens a menu is not an offer by itself. What is in the menu is. Nor is a list of one
-        // file beside that file. Activity has no end, and how far each screen got in it says nothing about it.
-        if (!e.checkVisibility() || e.closest("[inert]") || e.closest(".change-list:not(:has(li ~ li))") || e.matches(".told :is(a, button)") || e.matches("[aria-haspopup=menu], [aria-haspopup=true], .tabs-rare > button")) return [];
+        // file beside that file. Activity and the audit log have no end, and how far each screen got says nothing about them.
+        if (!e.checkVisibility() || e.closest("[inert]") || e.closest(".change-list:not(:has(li ~ li))") || e.matches(":is(.told, .audit) :is(a, button)") || e.matches("[aria-haspopup=menu], [aria-haspopup=true], .tabs-rare > button")) return [];
         const label = (e as HTMLInputElement).labels?.[0]?.innerText;
         // Without the key that does the same, which is only shown to those who have a keyboard.
         const keys = [...e.querySelectorAll<HTMLElement>("kbd, .keys")].map((k) => k.innerText);
         const text = keys.reduce((t, k) => (t.trim().endsWith(k) ? t.trim().slice(0, -k.length) : t), (e as HTMLElement).innerText);
         const name = e.getAttribute("aria-label") || label || text || e.getAttribute("title") || "";
         // A count at the end, or how long ago it was, may have changed since the other screen was read, and so may what is new.
-        const still = name.replaceAll(/\s+/g, " ").replaceAll(/\b(\d+ \w+ ago|\d+ (sec|min|h)|now|yesterday)\b/gi, "").replace(/( \d+)? \d+ new messages?$/, "");
+        const still = name.replaceAll(/\s+/g, " ").replaceAll(/\b(\d+ \w+ ago|\d+ ?(sec|min|[smhdw])|now|yesterday)\b/gi, "").replace(/( \d+)? \d+ new messages?$/, "");
         return still.trim() ? [still.trim().replaceAll(/ +/g, " ").replace(/ \d+$/, "")] : [];
       }),
     );
