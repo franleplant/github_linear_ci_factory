@@ -100,6 +100,13 @@ REPO=$(plumbline code repository web --only id)
 plumbline checks given $REPO test
 ```
 
+To see which checks there are to ask for, and how they went on some versions:
+
+```sh
+plumbline checks offered $REPO
+plumbline checks of-versions $REPO main
+```
+
 ## Tune it
 
 ```sh

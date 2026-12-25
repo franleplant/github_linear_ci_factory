@@ -2,9 +2,9 @@
 import type { WorkflowInput } from "../../api/ops.gen";
 import { CheckField, SelectField, TextField } from "../../ui";
 
-export function InputField(p: { input: WorkflowInput }) {
+export function InputField(p: { input: WorkflowInput; autoFocus?: boolean }) {
   const { name, about, kind = "text", options = [], default: usual } = p.input;
-  const shared = { name: `in:${name}`, label: <bdi>{name}</bdi>, ...(about ? { hint: <bdi>{about}</bdi> } : {}) };
+  const shared = { autoFocus: p.autoFocus ?? false, name: `in:${name}`, label: <bdi>{name}</bdi>, ...(about ? { hint: <bdi>{about}</bdi> } : {}) };
   if (kind === "yes_no") return <CheckField {...shared} defaultChecked={usual === true} />;
   if (kind === "choice") return <SelectField {...shared} options={options.map((o) => ({ value: o, name: o }))} {...(typeof usual === "string" ? { defaultValue: usual } : {})} />;
   return <TextField {...shared} type={kind === "number" ? "number" : "text"} required={usual === undefined || usual === null} {...(usual === undefined || usual === null ? {} : { defaultValue: String(usual) })} />;

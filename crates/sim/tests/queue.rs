@@ -754,6 +754,11 @@ fn the_queue_says_when_nothing_runs_a_check() {
     assert!(o.view()["entries"][0]["why"].as_str().unwrap().contains("0 of 1 checks passed"));
     let eve = o.add("Eve", None);
     o.no(&eve, "checks.given", json!({ "repo": other, "checks": ["test"] }));
+    // Whoever writes a rule is offered what there is, each once, and at its best.
+    let offered = o.ok(&ada, "checks.offered", json!({ "repo": o.repo }));
+    assert_eq!(offered["checks"], json!([{ "check": "test", "gives": "ready" }]));
+    o.no(&eve, "checks.offered", json!({ "repo": other }));
+    o.no(&eve, "checks.of_versions", json!({ "repo": other, "commits": ["x"] }));
 }
 
 /// PR-15 with a queue: it goes in line once nothing is missing, and does not go round in circles.

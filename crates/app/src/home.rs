@@ -1020,10 +1020,13 @@ fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
                 if p.state != State::Open || p.needs_work || v.level(&p.scope())? < Level::Write {
                     continue;
                 }
-                let missing = standing(v, &p, &Asking::default())?.items;
+                let now = standing(v, &p, &Asking::default())?;
+                let missing = now.items;
                 let for_a_person = missing.iter().any(|i| matches!(i.waits, Waits::Writer | Waits::Reviewers));
                 let what = if for_a_person && !is_asked(v, &p)? {
                     "A person has to look at this before it can merge, and nobody was asked."
+                } else if missing.is_empty() && !now.failing.is_empty() && left_alone(v, &p)? {
+                    "A check failed, and no rule asks for it. A person decides whether it merges all the same."
                 } else if missing.is_empty() && p.auto.is_none() && left_alone(v, &p)? {
                     "Nothing is missing any more. It merges once a person merges it."
                 } else {

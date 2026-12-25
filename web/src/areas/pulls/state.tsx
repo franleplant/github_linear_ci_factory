@@ -66,12 +66,18 @@ export function useBriefs(pulls: Pick<PullRequest, "id" | "state">[]) {
 
 /** The answer to "can this merge?", in one line. A good sign only if its evidence is one too. */
 export function Verdictline(p: { detail: Detail }) {
-  const { needed, pull, needs_queue } = p.detail;
+  const { failing, needed, pull, needs_queue } = p.detail;
   const [brief] = useBriefs([pull]);
   if (isFinished(pull)) return null;
   const said = brief && shows(brief);
   const first = needed[0];
   if (!first && pull.state === "queued") return <StatusMark mark="half" tone="active">{t("The merge queue is testing it")}</StatusMark>;
+  if (!first && failing.length > 0)
+    return (
+      <StatusMark mark="failed" tone="bad">
+        {failing.length === 1 ? t("{check} failed.", { check: failing[0] ?? "" }) : plural(failing.length, { one: "{n} check failed.", other: "{n} checks failed." })} <span className="muted">{t("No rule asks for it, so it can merge.")}</span>
+      </StatusMark>
+    );
   if (!first && (!brief || !holdsUp(brief)))
     return (
       <StatusMark mark={said?.mark ?? "half"} {...(said?.tone ? { tone: said.tone } : {})}>

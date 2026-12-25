@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { plainly, useRead } from "../../api/client";
 import type { OpName, Ops, PullRequest } from "../../api/ops.gen";
-import { plural, rich, t } from "../../text";
+import { list, plural, rich, t } from "../../text";
 import { CorrectionsAbout } from "../agents/Corrections";
 import { SpotCheck } from "../agents/SpotChecks";
 import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, holdsUp, useAreas, usePrefs } from "../../ui";
@@ -17,7 +17,7 @@ import { Conversation, Intent, Rest, usePeople } from "./Conversation";
 import { History } from "./History";
 import { HandOver } from "./Requests";
 import { Reviewers } from "./Reviewers";
-import { Runs, WhyFailed } from "./Runs";
+import { FailedUnasked, Runs, WhyFailed } from "./Runs";
 import { SayUnsure } from "./Unsure";
 import { WhyMerged } from "./WhyMerged";
 import { NextReview, OwnReview, judged } from "./Yours";
@@ -146,14 +146,16 @@ function MergeNow(p: { detail: Detail }) {
   const { detail: d } = p;
   const x = d.pull;
   const [brief] = useBriefs([x]);
-  const primary = brief !== undefined && holdsUp(brief);
+  const { failing } = d;
+  const primary = brief !== undefined && holdsUp(brief) && failing.length === 0;
+  const after = t("Its commits go into the branch at once, and the tickets it finishes are done. To take it back later, press Revert on this pull request.");
   return d.needs_queue ? (
     <Act op="queue.add" input={{ pull: x.id, head: x.head }} primary={primary} />
   ) : (
     <Act
       op="pulls.merge"
       input={{ pull: x.id, head: x.head }}
-      ahead={t("Its commits go into the branch at once, and the tickets it finishes are done. To take it back later, press Revert on this pull request.")}
+      ahead={failing.length > 0 ? `${plural(failing.length, { one: "The check {checks} failed. No rule asks for it, so nothing stops this.", other: "These checks failed: {checks}. No rule asks for them, so nothing stops this." }, { checks: list(failing) })} ${after}` : after}
       primary={primary}
     />
   );
@@ -421,7 +423,7 @@ export function OnePull() {
                   x.closed_at && <Time at={x.closed_at} />
                 ) : (
                   // What is missing stands in full on the first tab, so there it is only said again once that is out of view.
-                  <span className={tab === "evidence" && d.needed.length > 0 ? "once-gone" : undefined}>
+                  <span className={tab === "evidence" && d.needed.length + d.failing.length > 0 ? "once-gone" : undefined}>
                     <Verdictline detail={d} />
                   </span>
                 )}
@@ -429,7 +431,14 @@ export function OnePull() {
             }
             actions={<Actions detail={d} me={me} reading={tab === "code"} />}
             more={<MoreActions detail={d} me={me} reading={tab === "code"} />}
-            needs={(tab === "evidence" || (everything && tab !== "code")) && <Needs detail={d} me={me} />}
+            needs={
+              (tab === "evidence" || (everything && tab !== "code")) && (
+                <>
+                  <Needs detail={d} me={me} />
+                  <FailedUnasked detail={d} />
+                </>
+              )
+            }
             tabs={<Tabs label={t("Parts of the pull request")} at={tabs.find((k) => k.key === tab)?.to ?? ""} tabs={tabs} />}
             side={
               <>

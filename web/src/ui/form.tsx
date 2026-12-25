@@ -1,6 +1,7 @@
 import { ChevronDown, TriangleAlert } from "lucide-react";
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { ComboBox, Input, Button as Press, ListBox, ListBoxItem, Popover } from "react-aria-components";
+import { useLocation } from "react-router";
 import { type Asking, type Now, Refused, type Shown, org, titleOf, unchanged, useAct, useCurrent, useRead } from "../api/client";
 import { type OpName, type Ops, ops } from "../api/ops.gen";
 import { t } from "../text";
@@ -8,6 +9,7 @@ import { Keys, useCommand } from "./commands";
 import { Dialog } from "./dialog";
 import { type Control, type Field, baseOf, controlsOf, fill, isWorthKeeping, keep, readKept, setValue, valueOf } from "./kept";
 import { NamingArea } from "./naming";
+import { usePrefs } from "./prefs";
 import { RefusalText } from "./states";
 import { toast } from "./toast";
 import { verbOf, verbs } from "./verbs";
@@ -566,15 +568,15 @@ const blank = (op: OpName) => Object.fromEntries(ops[op].needs.map((f) => [f, f.
 
 /** A button that opens a form in a dialog. It has the operation's name and key, like `Act`. */
 /** `short`: what stands on the button where the page around it says the rest. It has to be a part of `label`. */
-export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> & { label?: string; short?: string; primary?: boolean; icon?: ReactNode; /** Only the icon, on a row that has more of these. */ compact?: boolean; /** A letter of its own, as for `Act`. */ letter?: string }) {
-  const [open, setOpen] = useState(false);
+export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> & { label?: string; short?: string; primary?: boolean; icon?: ReactNode; /** Only the icon, on a row that has more of these. */ compact?: boolean; /** A letter of its own, as for `Act`. */ letter?: string; /** Open from the start, for whoever was sent here to fill it in. */ begun?: boolean }) {
+  const [open, setOpen] = useState(p.begun ?? false);
   const [typed, setTyped] = useState<Typed>();
   const button = useRef<HTMLButtonElement>(null);
   const start = () => {
     setTyped(undefined);
     setOpen(true);
   };
-  const { label, short, primary, icon, compact, letter, onDone, ...form } = p;
+  const { label, short, primary, icon, compact, letter, begun: _begun, onDone, ...form } = p;
   const name = label ?? titleOf(p.op);
   const verb = verbOf(p.op);
   const keys = letter ?? (verb && verbs[verb].key);
@@ -605,5 +607,24 @@ export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> &
         />
       </Dialog>
     </>
+  );
+}
+
+/** Fields that few change, behind a line that says how they are now. Open while one of them is wrong, or for whoever was sent to them by the address. */
+export function Part(p: { title: string; now: string; wrong?: boolean; id?: string; children: ReactNode }) {
+  const { full } = usePrefs();
+  const { hash } = useLocation();
+  const sent = p.id !== undefined && hash === `#${p.id}`;
+  const line = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (sent) line.current?.focus();
+  }, [sent]);
+  return (
+    <details className="part" id={p.id} open={full || p.wrong || sent} onInvalidCapture={(e) => (e.currentTarget.open = true)}>
+      <summary ref={line}>
+        <span>{p.title}</span> <span className="muted" dir="auto">{p.now}</span>
+      </summary>
+      <fieldset aria-label={p.title}>{p.children}</fieldset>
+    </details>
   );
 }

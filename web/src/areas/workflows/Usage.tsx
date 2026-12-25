@@ -63,9 +63,10 @@ function Days(p: { days: UsageOfDay[]; span: number }) {
   );
 }
 
-function Table(p: { title: string; rows: UsageOf[]; name: (u: UsageOf) => ReactNode }) {
+function Table(p: { title: string; folded?: boolean; rows: UsageOf[]; name: (u: UsageOf) => ReactNode }) {
+  if (p.rows.length === 0) return null;
   return (
-    <Section title={p.title}>
+    <Section title={p.title} {...(p.folded ? { folded: true, note: number(p.rows.length) } : {})}>
       <div className="table-scroll" role="region" aria-label={p.title} tabIndex={0}>
         <table className="usage">
           <thead>
@@ -99,9 +100,11 @@ function Table(p: { title: string; rows: UsageOf[]; name: (u: UsageOf) => ReactN
 /** Who or what the money went to. The bar compares each with the first, which cost most. */
 function Costs(p: { title: string; rows: CostOf[]; name: (c: CostOf) => ReactNode }) {
   const most = Math.max(1, ...p.rows.map((c) => c.cost.models + c.cost.machines));
-  if (p.rows.length === 0) return null;
+  // The one that cost most answers the question of most people who come here.
+  const [first] = p.rows;
+  if (!first) return null;
   return (
-    <Section title={p.title}>
+    <Section title={p.title} folded note={<>{first.id ? p.name(first) : t("None in particular")} {dollars(first.cost.models + first.cost.machines)}</>}>
       <div className="table-scroll" role="region" aria-label={p.title} tabIndex={0}>
         <table className="usage">
           <thead>
@@ -137,7 +140,7 @@ function Costs(p: { title: string; rows: CostOf[]; name: (c: CostOf) => ReactNod
 function Stored(p: { of: Ops["usage.costs"]["output"]["storage"] }) {
   if (p.of.at == null) return null;
   return (
-    <Section title={t("Stored")}>
+    <Section title={t("Stored")} folded note={size(p.of.places.reduce((n, s) => n + s.used.bytes, 0))}>
       <div className="table-scroll" role="region" aria-label={t("Stored")} tabIndex={0}>
         <table className="usage">
           <thead>
@@ -259,15 +262,10 @@ export function Usage() {
               </ul>
             </Section>
           )}
-          <Spending days={days} place={place} />
           <Table title={t("By workflow")} rows={u.by_workflow} name={(x) => <Link to={`/workflows/w/${x.id}`}><bdi>{x.name}</bdi></Link>} />
-          <Table title={t("By place")} rows={u.by_place} name={(x) => <PlaceName scope={x.id} />} />
-          {u.by_day.length > 0 && (
-            <details>
-              <summary>{t("By day, as a table")}</summary>
-              <Table title={t("By day")} rows={[...u.by_day].reverse().map((d) => ({ id: String(d.at), name: "", sum: d.sum }))} name={(x) => <Time at={Number(x.id) + DAY / 2} />} />
-            </details>
-          )}
+          <Table title={t("By place")} folded rows={u.by_place} name={(x) => <PlaceName scope={x.id} />} />
+          <Spending days={days} place={place} />
+          <Table title={t("By day, as a table")} folded rows={[...u.by_day].reverse().map((d) => ({ id: String(d.at), name: "", sum: d.sum }))} name={(x) => <Time at={Number(x.id) + DAY / 2} />} />
         </>
       )}
     </Loaded>

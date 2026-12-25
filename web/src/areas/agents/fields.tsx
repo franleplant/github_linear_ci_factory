@@ -1,10 +1,9 @@
 // Fields that change what is shown at once, for editors where a form and a drawing or a text are
 // the same thing. Forms that are sent when they are done use those of `ui`.
 import { Plus, X } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { useLocation } from "react-router";
+import { type ReactNode, useId, useState } from "react";
 import { t } from "../../text";
-import { type Option, usePrefs } from "../../ui";
+import type { Option } from "../../ui";
 
 type Shared = { label: string; hint?: string | undefined; problem?: string | undefined };
 
@@ -177,24 +176,5 @@ export function Anything(p: Shared & { value: unknown; onChange: (value: unknown
         p.onChange(read(s));
       }}
     />
-  );
-}
-
-/** Fields that few change, behind a line that says how they are now. Open while one of them is wrong, or for whoever was sent to them by the address. */
-export function Part(p: { title: string; now: string; wrong?: boolean; id?: string; children: ReactNode }) {
-  const { full } = usePrefs();
-  const { hash } = useLocation();
-  const sent = p.id !== undefined && hash === `#${p.id}`;
-  const line = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (sent) line.current?.focus();
-  }, [sent]);
-  return (
-    <details className="part" id={p.id} open={full || p.wrong || sent}>
-      <summary ref={line}>
-        <span>{p.title}</span> <span className="muted" dir="auto">{p.now}</span>
-      </summary>
-      <fieldset aria-label={p.title}>{p.children}</fieldset>
-    </details>
   );
 }

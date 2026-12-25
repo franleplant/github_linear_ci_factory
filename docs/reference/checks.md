@@ -61,6 +61,63 @@ It answers:
 plumbline checks list $REPO 1111111111111111111111111111111111111111
 ```
 
+## Checks of several versions
+
+How the checks went on each of several versions of a repository, in one word each, for lists of commits and branches. `checks.list` has all of one version.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `checks_of_versions` |
+| Command line | `plumbline checks of-versions` |
+| API | `POST /api/v1/ORGANIZATION/checks.of_versions` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `commits` | list of text | At most 100. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `versions` | list of {commit, state, failed} | In the order they were asked for. |
+
+```sh
+plumbline checks of-versions $REPO main
+```
+
+## Checks to ask for
+
+The checks that the workflows of a repository give, by name, for choosing which of them a branch asks for.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `checks_offered` |
+| Command line | `plumbline checks offered` |
+| API | `POST /api/v1/ORGANIZATION/checks.offered` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `checks` | list of {check, gives} |  |
+
+```sh
+plumbline checks offered $REPO
+```
+
 ## Report a check
 
 For another service: says how its check went on one exact version. It is always shown as reported, and is required for a branch only if the branch's rules name it and you.

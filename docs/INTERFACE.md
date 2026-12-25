@@ -86,6 +86,7 @@ For each part of a page, ask what someone does differently because they saw it. 
 | `Page` | title, the one or two `actions` that people come for, the list | `more`, behind the button with three dots |
 | `Tabs` | the two to five that people open every day | the others, with `rare: true`, behind More |
 | `Section` | what the page is about | with `folded`, what answers a question that few have. Its heading stays, and `note` says how much is in it. |
+| `Part` | in a form: nothing | the fields that few change. Its line says how they are now, and it opens by itself when one of them is wrong. |
 | `Rows` | what it is, whose it is, and what makes someone act now | everything else, on the page that the row opens |
 
 - **What stops work or warns is never behind a click** (NAV-12). A refusal, a hold, a weaker check, a flag, a question: give it as `needs`, or put it in the page above everything else.

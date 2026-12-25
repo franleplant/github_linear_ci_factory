@@ -15,6 +15,8 @@ export const commit = (repo: string, id: string): string => `${home(repo)}/commi
 /** What runs for a repository, and what ran on one version of it. */
 export const workflows = (id: string): string => `/workflows/all${query({ in: `repo:${id}` })}`;
 export const checks = (id: string, commit: string): string => `/workflows/checks/${id}/${commit}`;
+/** The rules of its branches. With checks, the form to ask for them is open. */
+export const rules = (repo: string, checks: string[] = []): string => `${home(repo)}/rules${checks.length ? `?${new URLSearchParams(checks.map((c) => ["check", c]))}` : ""}`;
 export const search = (q: string): string => `/code/~search${query({ q })}`;
 /** The map of a repository, and one part of it. The part without a name is everything else. */
 export const map = (repo: string): string => `${home(repo)}/map`;

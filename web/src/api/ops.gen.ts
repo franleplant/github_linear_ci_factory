@@ -1349,6 +1349,13 @@ export type CheckWarning = {
   after?: string | null;
   accepted?: SaidAbout | null;
 };
+export type CheckedVersion = {
+  commit: string;
+  /** `failed` if any failed, `running` if any has not ended, and `passed` if all did. `none` if nothing checked it. */
+  state: CheckState;
+  /** Those that failed. */
+  failed: (string)[];
+};
 export type Choice = {
   text: string;
 } | "here" | "there";
@@ -11807,6 +11814,21 @@ export interface Ops {
 }; output: {
   checks: (Check)[];
 } };
+  /** How the checks went on each of several versions of a repository, in one word each, for lists of commits and branches. `checks.list` has all of one version. */
+  "checks.of_versions": { input: {
+  repo: string;
+  /** At most 100. */
+  commits: (string)[];
+}; output: {
+  /** In the order they were asked for. */
+  versions: (CheckedVersion)[];
+} };
+  /** The checks that the workflows of a repository give, by name, for choosing which of them a branch asks for. */
+  "checks.offered": { input: {
+  repo: string;
+}; output: {
+  checks: (OneCheckGiven)[];
+} };
   /** For another service: says how its check went on one exact version. It is always shown as reported, and is required for a branch only if the branch's rules name it and you. */
   "checks.report": { input: {
   repo: string;
@@ -18724,6 +18746,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -18768,6 +18792,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -18824,6 +18850,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -18869,6 +18897,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -18913,6 +18943,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -18997,6 +19029,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -19111,6 +19145,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -19180,6 +19216,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -19222,6 +19260,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -19328,6 +19368,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -19402,6 +19444,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -19447,6 +19491,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -19496,6 +19542,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -19572,6 +19620,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -19654,6 +19704,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -19704,6 +19756,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -19748,6 +19802,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -19824,6 +19880,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -19939,6 +19997,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -20002,6 +20062,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
   /** Why the rules are there that ask for some of it, and who can change them. */
   behind: (RuleBehind)[];
   /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
@@ -25523,6 +25585,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "chat.unschedule": { title: "Do not send", about: "Takes back a message that waits for its time. You get its text back.", query: false, destructive: false, needs: ["id"], fields: {"id":"text"} },
   "checks.given": { title: "Who gives a check", about: "Whether a workflow gives the checks that a branch's rules ask for, by name. If none does, nothing that needs the check can merge. Checks that another service reports are not looked at, because it says so only when it does.", query: true, destructive: false, needs: ["repo","checks"], fields: {"repo":"text","checks":"texts"} },
   "checks.list": { title: "Checks", about: "Every check on one exact version of a repository, with all of its results.", query: true, destructive: false, needs: ["repo","commit"], fields: {"repo":"text","commit":"text"} },
+  "checks.of_versions": { title: "Checks of several versions", about: "How the checks went on each of several versions of a repository, in one word each, for lists of commits and branches. `checks.list` has all of one version.", query: true, destructive: false, needs: ["repo","commits"], fields: {"repo":"text","commits":"texts"} },
+  "checks.offered": { title: "Checks to ask for", about: "The checks that the workflows of a repository give, by name, for choosing which of them a branch asks for.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "checks.report": { title: "Report a check", about: "For another service: says how its check went on one exact version. It is always shown as reported, and is required for a branch only if the branch's rules name it and you.", query: false, destructive: false, needs: ["repo","commit","name","state"], fields: {"repo":"text","commit":"text","name":"text","state":"text","link":"text"} },
   "code.about_path": { title: "Who owns a file", about: "Who owns a file, and which parts of it are critical and why, by what the same version of the repository says.", query: true, destructive: false, needs: ["repo","path"], fields: {"repo":"text","at":"text","path":"text"} },
   "code.accept": { title: "Accept change to rules", about: "Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force.", query: false, destructive: false, needs: ["repo","path"], fields: {"repo":"text","path":"text","from":"text","to":"text"} },

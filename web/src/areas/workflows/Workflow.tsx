@@ -244,10 +244,10 @@ export function NewWorkflow() {
   return (
     <Page title={t("New workflow")} crumbs={[{ name: t("Workflows"), to: "/workflows/all" }]} actions={<ChoosePlace every={false} name={(place) => t("Belongs to {place}", { place })} />} wide>
       {kept.back && <HereAgain onStartOver={kept.startOver} />}
-      <Describe what="workflow" place={place as Scope} isNew={all.some((s) => s.text === text)} text={text} onText={setText} />
+      <Describe quiet what="workflow" place={place as Scope} isNew={all.some((s) => s.text === text)} text={text} onText={setText} />
       <div className="starters" role="group" aria-label={t("Start from")}>
         <span className="muted" aria-hidden="true">
-          {t("Or start from")}
+          {t("Start from")}
         </span>
         {all.map((s) => (
           <button key={s.name} type="button" className="starter" aria-pressed={text === s.text} title={s.about} onClick={() => setText(s.text)}>
@@ -533,8 +533,8 @@ function StartByHand(p: { detail: Detail }) {
   if (inputs.length === 0) return <Act op="workflows.start" input={{ workflow: w.id }} icon={Play} primary onDone={open} />;
   return (
     <FormButton op="workflows.start" primary icon={<Play aria-hidden="true" />} input={(form) => ({ workflow: w.id, inputs: inputsOf(inputs, form) })} onDone={open}>
-      {inputs.map((i) => (
-        <InputField key={i.name} input={i} />
+      {inputs.map((i, n) => (
+        <InputField key={i.name} input={i} autoFocus={n === 0} />
       ))}
     </FormButton>
   );

@@ -110,6 +110,9 @@ pub struct Counted {
 pub struct Standing {
     /// Nothing here means that it can merge, or enter the queue if there is one.
     pub items: Vec<Item>,
+    /// Checks that failed on exactly what would land, and that no rule asks for. They hold nothing
+    /// back, and nobody should merge without knowing.
+    pub failing: Vec<String>,
     pub needs_queue: bool,
     pub method: Method,
     pub rules: Vec<Rule>,
@@ -130,7 +133,14 @@ impl Standing {
     }
     /// The first thing that is missing, for lists.
     pub fn in_short(&self) -> Option<WaitsFor> {
-        let first = first(&self.items)?;
+        let Some(first) = first(&self.items) else {
+            let failed = failed(&self.failing)?;
+            return Some(WaitsFor {
+                text: format!("{failed} No rule asks for {}.", if self.failing.len() == 1 { "it" } else { "them" }),
+                waits: Waits::Author,
+                more: 0,
+            });
+        };
         Some(WaitsFor { text: first.text.clone(), waits: first.waits, more: self.items.len() as u32 - 1 })
     }
     /// Whether it can merge, in one line. That no rule holds it back says nothing about whether it
@@ -147,10 +157,22 @@ impl Standing {
         }
         match stands {
             _ if p.state == State::Queued => "The merge queue is testing it.".into(),
+            _ if !self.failing.is_empty() => {
+                format!("No rule holds it back. {}", failed(&self.failing).unwrap_or_default())
+            }
             Some(s) if s.good => format!("Nothing is missing. {}.", s.summary),
             Some(s) => format!("No rule holds it back, but its evidence is not complete. {}.", s.summary),
             None => "No rule holds it back.".into(),
         }
+    }
+}
+
+/// "test failed.", or how many did.
+fn failed(checks: &[String]) -> Option<String> {
+    match checks {
+        [] => None,
+        [one] => Some(format!("{one} failed.")),
+        many => Some(format!("{} checks failed.", many.len())),
     }
 }
 
@@ -529,8 +551,16 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
         met.push(Met { rule: None, what: Condition::Queue, waived: false });
     }
     items.sort_by_key(|i| i.what);
+    let mut failing = Vec::new();
+    if let Some(tree) = trial.as_ref().and_then(|t| t.tree) {
+        let settled = v.list::<CheckResult>(&(&repo.id, tree.to_string()), None, usize::MAX)?.items;
+        let asked =
+            |c: &String| on.iter().any(|r| r.rule.checks.contains(c)) || items.iter().any(|i| i.about.contains(c));
+        failing.extend(settled.into_iter().filter(|c| !c.passed && !asked(&c.check)).map(|c| c.check));
+    }
     Ok(Standing {
         items,
+        failing,
         needs_queue,
         method,
         trial,

@@ -112,6 +112,14 @@ fn named(line: &str) -> Vec<(String, Option<u64>)> {
     all
 }
 
+/// The first line that is an error. One that ends with a colon says nothing without what follows it.
+fn whole(log: &[logs::LogLine]) -> Option<String> {
+    let mut said = log.iter().skip_while(|l| !l.error).map(|l| logs::plain(&l.text).trim().to_owned());
+    let first = said.next()?;
+    let next = if first.ends_with(':') { said.find(|l| !l.is_empty() && *l != first) } else { None };
+    Some(next.map_or(first.clone(), |n| format!("{first} {n}")))
+}
+
 /// Signs in a line, and what they mean.
 fn sign(line: &str) -> Option<(CauseKind, String)> {
     let text = logs::plain(line);
@@ -182,8 +190,12 @@ fn step(v: &View, run: &Run, s: &StepRun, changed: &BTreeSet<String>) -> Result<
             logs::ReadIn { run: s.run.clone(), at: s.at, item: s.item, attempt: None, from, at_error, search, limit };
         logs::Read::run(v, i)
     };
-    let log = read(true, None, Some(60))?;
-    let mut lines: Vec<_> = log.lines.into_iter().filter(|l| l.error).take(5).collect();
+    let log = read(true, None, Some(60))?.lines;
+    let whole = whole(&log);
+    let mut lines: Vec<_> = log.into_iter().filter(|l| l.error).collect();
+    // Test programs often say the same twice, once where it happens and once at the end.
+    lines.dedup_by(|a, b| logs::plain(&a.text).trim() == logs::plain(&b.text).trim());
+    lines.truncate(5);
     let mut signs = lines.iter().find_map(|l| sign(&l.text));
     if signs.is_none() {
         let blocked = read(false, Some("Blocked a connection to".into()), Some(3))?.lines;
@@ -255,9 +267,9 @@ fn step(v: &View, run: &Run, s: &StepRun, changed: &BTreeSet<String>) -> Result<
         sign
     } else if own.iter().any(|w| s.note.contains(w)) {
         (CauseKind::Settings, s.note.clone())
-    } else if let Some(l) = lines.first() {
+    } else if let Some(text) = whole {
         let kind = if first_changed.is_some() { CauseKind::Change } else { CauseKind::Unclear };
-        (kind, crate::expr::cut(logs::plain(&l.text).trim(), 300))
+        (kind, crate::expr::cut(&text, 300))
     } else {
         (CauseKind::Unclear, s.note.clone())
     };
@@ -311,6 +323,19 @@ mod tests {
         for none in ["https://example.com/a.js", "error: 3.5 s", "e.g. nothing", "/usr/lib/x.so:3", "v1.2.3"] {
             assert!(of(none).iter().all(|(p, _)| p == "e.g"), "{none}: {:?}", of(none));
         }
+    }
+    #[test]
+    fn what_a_message_announces_goes_with_it() {
+        let line = |text: &str, error| logs::LogLine { n: 0, text: text.into(), error };
+        let log = [
+            line("running", false),
+            line("Expected values to be strictly equal:", true),
+            line("", false),
+            line("401 !== 400", false),
+        ];
+        assert_eq!(whole(&log).as_deref(), Some("Expected values to be strictly equal: 401 !== 400"));
+        assert_eq!(whole(&log[1..2]).as_deref(), Some("Expected values to be strictly equal:"));
+        assert_eq!(whole(&log[..1]), None);
     }
     #[test]
     fn signs_say_what_to_do() {

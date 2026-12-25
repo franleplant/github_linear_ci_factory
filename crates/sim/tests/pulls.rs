@@ -2100,3 +2100,32 @@ fn work_that_nobody_asked_for_is_pointed_out_after_it_merged_unless_a_person_loo
     let at = |now: u64| o.at(now, &o.boss, "wish.astray", json!({})).unwrap()["items"].as_array().unwrap().len();
     assert_eq!((at(10 + 6 * 86_400_000), at(11 + 7 * 86_400_000)), (1, 0));
 }
+
+/// PR-4: nothing holds back a pull request whose check failed if no rule asks for that check. It says so
+/// wherever someone decides about merging, until the check passes or a rule asks for it.
+#[test]
+fn a_failed_check_that_no_rule_asks_for_is_said_all_the_same() {
+    let o = Org::new();
+    let (p, _) = o.propose(&o.boss, "x", json!({}));
+    let report = |passed: bool| {
+        let tree: Oid = o.get(p)["pull"]["trial"]["tree"].as_str().unwrap().parse().unwrap();
+        let repo = o.repo.clone();
+        let say = move |tx: &mut kernel::Tx| {
+            let repo = code::ops::find(tx, &repo)?;
+            code::checks::report(tx, &repo, tree, "tests", passed, "r1").map(|()| Value::Null)
+        };
+        o.engine.system("r", "test", 10, say).unwrap();
+    };
+    assert_eq!(o.get(p)["failing"], json!([]));
+    report(false);
+    let d = o.get(p);
+    assert_eq!((&d["failing"], &d["needed"]), (&json!(["tests"]), &json!([])));
+    assert_eq!(d["verdict"], "No rule holds it back. tests failed.");
+    report(true);
+    assert_eq!(o.get(p)["failing"], json!([]));
+    report(false);
+    // Once a rule asks for it, it is what is missing, and not said twice.
+    let rule = json!({ "pattern": "main", "checks": ["tests"] });
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "id": null, "rule": rule, "reason": "R" }));
+    assert_eq!((&o.get(p)["failing"], o.needs(p)), (&json!([]), vec!["check_failed".to_owned()]));
+}

@@ -885,10 +885,38 @@ pub fn sentence(text: &str) -> String {
     format!("{first}{}{}", rest.as_str(), if text.ends_with('.') { "" } else { "." })
 }
 
+/// "invalid type: map, expected a sequence" speaks of the library's kinds of values, and not of what
+/// someone types.
+fn plainly(text: &str) -> String {
+    let Some((found, wanted)) = text.strip_prefix("invalid type: ").and_then(|t| t.split_once(", expected ")) else {
+        return sentence(text);
+    };
+    let (kind, value) = found.split_once(' ').unwrap_or((found, ""));
+    let (kind, value) = if kind == "floating" { ("number", value.trim_start_matches("point ")) } else { (kind, value) };
+    let (found, value) = match kind {
+        "map" => ("a table", ""),
+        "sequence" => ("a list", ""),
+        "string" => ("the text", value),
+        "integer" | "number" => ("the number", value),
+        "boolean" => ("the value", value),
+        _ => return sentence(text),
+    };
+    let wanted = match wanted {
+        "a sequence" => "a list, such as [\"a\"], or a table under [[two brackets]]",
+        "a map" => "a table",
+        "a string" => "a text in quotes",
+        "a boolean" => "true or false",
+        w if w.starts_with(['u', 'i']) && w[1..].parse::<u8>().is_ok() => "a whole number",
+        w => w.strip_prefix("struct ").map_or(w, |_| "a table"),
+    };
+    let gap = if value.is_empty() { "" } else { " " };
+    format!("Here is {found}{gap}{value}, and this needs {wanted}.")
+}
+
 pub fn read(text: &str) -> Result<Definition, Problem> {
     toml::from_str(text).map_err(|e: toml::de::Error| {
         let line = e.span().map(|s| text[..s.start.min(text.len())].matches('\n').count() + 1);
-        Problem { line, step: None, field: String::new(), message: sentence(e.message()) }
+        Problem { line, step: None, field: String::new(), message: plainly(e.message()) }
     })
 }
 pub fn write(d: &Definition) -> Result<String, String> {
@@ -1472,6 +1500,18 @@ pub fn inputs(d: &Definition, given: &BTreeMap<String, Value>) -> Result<BTreeMa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wrong_kind_of_value_is_named_in_plain_words() {
+        let of = |text: &str| read(text).unwrap_err().message;
+        assert_eq!(
+            of("name = \"x\"\n[on]\nby_hand = true\n"),
+            "Here is a table, and this needs a list, such as [\"a\"], or a table under [[two brackets]]."
+        );
+        assert_eq!(of("name = 3\n"), "Here is the number `3`, and this needs a text in quotes.");
+        assert_eq!(of("name = [\"x\"]\n"), "Here is a list, and this needs a text in quotes.");
+        assert!(of("nmae = \"x\"\n").starts_with("Unknown field"));
+    }
 
     fn check(text: &str) -> Vec<String> {
         let known = Known { event: &|e| e == "ticket.closed", op: &|o| o == "tickets.create" };
