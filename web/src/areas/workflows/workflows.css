@@ -68,12 +68,11 @@
 .log-search input { flex: 1; min-inline-size: 0; min-block-size: var(--control); border: 0; background: none; color: var(--text); outline-offset: -2px; }
 .log-search input::placeholder, .test-tools input::placeholder { color: var(--muted); opacity: 1; }
 .log { display: block !important; max-block-size: min(60vh, 560px); min-block-size: 38px; overflow: auto; padding-block: var(--s2); font: 400 var(--tiny)/1.65 var(--mono); outline-offset: -2px; overscroll-behavior: contain; }
-.log-line { display: grid; grid-template-columns: 6ch minmax(0, 1fr); gap: var(--s3); padding-inline: var(--s2) var(--s3); }
+.log-line { display: grid; grid-template-columns: 6ch minmax(0, 1fr); gap: var(--s3); align-items: baseline; padding-inline: var(--s2) var(--s3); }
 .log-line:hover { background: var(--sunk); }
 .log-line[data-error="true"] { background: var(--bad-soft); }
 .log-line[data-here="true"] { background: var(--chalk-soft); box-shadow: inset 2px 0 var(--chalk); }
-.log-number { font: inherit; color: var(--muted); text-align: end; border: 0; padding: 0; background: none; cursor: pointer; user-select: none; }
-@media (pointer: coarse) { .log-line { align-items: baseline; } .log-number { min-block-size: 24px; } }
+.log-number { font: inherit; color: var(--muted); text-align: end; border: 0; padding: 0; background: none; cursor: pointer; user-select: none; min-block-size: 24px; }
 .log-number:hover { color: var(--text); text-decoration: underline; }
 .log-text { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
 .log-text .bad { color: var(--bad); }

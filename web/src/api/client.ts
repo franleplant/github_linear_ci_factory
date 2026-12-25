@@ -28,11 +28,11 @@ const translated = (r: Refusal): Refusal => ({ ...r, message: plainly(r.message)
 async function patiently(path: string, init: RequestInit): Promise<Response> {
   for (let tries = 1; ; tries++) {
     const response = await fetch(path, init);
-    if (response.status !== 429 || tries > 7) return response;
+    if (response.status !== 429 || tries > 10) return response;
     const seconds = Number(response.headers.get("retry-after")) || 1;
     if (seconds > 10) return response;
     // Longer each time, because everything else that was refused comes back too.
-    await new Promise((go) => setTimeout(go, Math.max(seconds, tries) * 1000));
+    await new Promise((go) => setTimeout(go, Math.max(seconds, Math.min(tries, 3)) * 1000));
   }
 }
 

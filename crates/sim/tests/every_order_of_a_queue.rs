@@ -554,7 +554,8 @@ impl World for Going {
                 return Some(format!("{n} is still in line after it was taken out"));
             }
         }
-        if entries.iter().any(|e| e["overtaken"].as_u64() > Some(OVERTAKES)) {
+        let limit = rows(&self.realm, "merge_queue").iter().filter_map(|l| l["settings"]["overtakes"].as_u64()).max();
+        if limit.is_some() && entries.iter().any(|e| e["overtaken"].as_u64() > limit) {
             return Some("Someone was overtaken too often".into());
         }
         let ends =
@@ -627,8 +628,10 @@ fn new_commits_and_leaving_are_seen_in_every_order() {
 #[test]
 fn going_ahead_loses_nobody_in_any_order() {
     // One test at a time, so that more of them wait and can be overtaken.
-    let settings = json!({ "most": 2, "least": 1, "wait_minutes": 0, "at_once": 1, "overtakes": OVERTAKES });
-    go(&[FINE, FINE_TOO, WRONG], settings, Left { ahead: 1, ..NONE }, 10);
+    let with = |limit: u64| json!({ "most": 2, "least": 1, "wait_minutes": 0, "at_once": 1, "overtakes": limit });
+    go(&[FINE, FINE_TOO, WRONG], with(OVERTAKES), Left { ahead: 1, ..NONE }, 7000);
+    // Being put ahead once is already too often.
+    go(&[FINE, FINE_TOO], with(0), Left { ahead: 1, ..NONE }, 200);
 }
 #[test]
 fn nothing_merges_while_it_is_paused_in_any_order() {
