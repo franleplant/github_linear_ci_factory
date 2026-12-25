@@ -105,15 +105,18 @@ pub fn credit(done: bool, criteria: u64, supported: u64, changes: u64, merged: u
 pub struct Facts {
     pub open: u64,
     pub done: u64,
-    /// Open tickets that someone works on, without waiting for an answer or a review.
+    /// Open tickets that someone works on, or that an agent was just asked to review, without waiting
+    /// for a person.
     pub working: u64,
-    /// Open tickets that someone holds, who gave no sign of life for hours.
+    /// Open tickets that someone holds, who gave no sign of life for hours, or that wait for the review
+    /// of an agent that has not come for hours.
     pub silent: u64,
     /// Open tickets on which all work of agents is paused.
     pub paused: u64,
-    /// Open tickets that wait for an answer or a review.
+    /// Open tickets that wait for a person's answer or review.
     pub waiting: u64,
-    /// When one was last begun, handed on or finished, or the holder of a silent one was last heard.
+    /// When one was last begun, handed on or finished, or the holder of a silent one was last heard, or
+    /// the agent asked.
     pub last_move: Option<u64>,
 }
 impl Facts {

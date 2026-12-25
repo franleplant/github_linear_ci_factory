@@ -1,6 +1,7 @@
 //! What needs someone in each area. An area where something can wait for a person adds it here. See
 //! `inbox::home`.
 
+use crate::by_agents::{self, still_to_review};
 use crate::objects;
 use ::chat::Serves;
 use ::chat::alike::together;
@@ -22,8 +23,9 @@ use tickets::dates;
 use tickets::direction::{DirectionKind, DirectionOut, DirectionState};
 use tickets::given::Given;
 use tickets::model::{Block, Category, Note, Ticket};
-use tickets::projects::Project;
+use tickets::projects::{self, Project, ProjectState};
 use tickets::proposals::{Proposal as Goal, ProposalState};
+use tickets::standing::GoalStand;
 use workflows::deploy;
 use workflows::model::Run;
 
@@ -93,6 +95,8 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     for t in v.by::<Ticket>("assignee", &(&me, false), None, MOST)?.items {
         all.extend(ticket(v, &me, t)?);
     }
+    all.extend(late_reviews(v, &me, teams)?);
+    all.extend(stuck_goals(v, &me, &all)?);
     // Whatever needs them anyway is there once, and marked.
     let known: BTreeSet<String> = all.iter().map(|n| n.about.clone()).collect();
     all.extend(astray(v, &me, teams)?.into_iter().filter(|n| !known.contains(&n.about)));
@@ -137,6 +141,7 @@ fn broken_down(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             // Nobody should create what they have not read, and all of it is on its page.
             actions: vec![],
             same: vec![],
+            others: vec![],
         });
     }
     Ok(all)
@@ -200,6 +205,7 @@ fn unfinished(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             since: its.iter().map(|(g, _)| g.ended.unwrap_or(g.at)).max().unwrap_or(g.at),
             actions: vec![Action { label: Some(label.into()), ..again }],
             same: vec![],
+            others: vec![],
         });
     }
     Ok(all)
@@ -238,6 +244,7 @@ fn customers(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             since: n.at,
             actions,
             same: vec![],
+            others: vec![],
             part_of: vec![],
         });
     }
@@ -334,6 +341,7 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
         since: first.asked_at,
         actions: actions.collect(),
         same: each.collect(),
+        others: vec![],
     })
 }
 
@@ -378,6 +386,7 @@ fn checks(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             before: None,
         }],
         same: vec![],
+        others: vec![],
     };
     Ok(::spotchecks::asked(v, me, MOST)?.into_iter().map(need).collect())
 }
@@ -399,6 +408,7 @@ fn moved(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         since: o.moved.at,
         actions: vec![],
         same: vec![],
+        others: vec![],
     };
     Ok(::moves::waiting(v, me)?.into_iter().map(need).collect())
 }
@@ -435,6 +445,7 @@ fn passed_on(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
                 vec![answer("Send it", true), answer("Do not send it", false)]
             },
             same: vec![],
+            others: vec![],
         }
     };
     Ok(::assistants::waiting(v, me)?.into_iter().map(need).collect())
@@ -461,6 +472,7 @@ fn freedom(v: &View) -> Result<Vec<Need>, Fault> {
         // They look at its record first, on its page.
         actions: vec![],
         same: vec![],
+        others: vec![],
     };
     Ok(::freedom::waiting(v, MOST)?.into_iter().map(need).collect())
 }
@@ -490,6 +502,7 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
         since: f.flag.at,
         actions: vec![],
         same: vec![],
+        others: vec![],
     };
     Ok(open.into_iter().filter(|f| f.can_decide).map(need).collect())
 }
@@ -531,9 +544,64 @@ fn in_the_way(v: &View) -> Result<Vec<Need>, Fault> {
             since: t.at,
             actions: vec![],
             same: vec![],
+            others: vec![],
         }
     };
     Ok(open.into_iter().map(need).collect())
+}
+
+/// Goals they lead on which nothing happens, though nobody said that they rest. What they are asked
+/// anyway is left out, because the goal goes on once they did that.
+fn stuck_goals(v: &View, me: &str, known: &[Need]) -> Result<Vec<Need>, Fault> {
+    let mut all = Vec::new();
+    for p in v.by::<Project>("over", &(false,), None, MOST)?.items {
+        if p.lead.as_deref() != Some(me) || p.state == ProjectState::Paused {
+            continue;
+        }
+        let now = projects::movement(v, &p)?;
+        if now.stand != GoalStand::Stuck {
+            continue;
+        }
+        let is_known = |s: &String| known.iter().any(|n| n.about == *s || n.others.contains(s));
+        if now.silent.is_empty() && !now.on_agents.is_empty() && now.on_agents.iter().all(is_known) {
+            continue;
+        }
+        let what = if !now.silent.is_empty() {
+            "Nothing was heard for hours from those who hold its tickets, and nobody else works on it."
+        } else if !now.on_agents.is_empty() {
+            "Its changes wait for the review of agents that do not come, and nobody works on the rest."
+        } else if now.ready > 0 {
+            "Nobody works on it, though tickets are ready to be taken."
+        } else {
+            "Nobody works on it, and no ticket is ready to be taken."
+        };
+        // Those who are silent keep others from taking their tickets.
+        let input = json!({ "of": p.subject(), "kind": "stop", "why": "Nothing was heard for hours." });
+        let free = Action {
+            label: Some("Free its tickets".into()),
+            then: Some("Agents give back the tickets they hold, and others can take them.".into()),
+            ..action("fleet.steer", input)
+        };
+        all.push(Need {
+            about: p.subject(),
+            title: Some(format!("Stuck: {}", p.name)),
+            place: p.scope(),
+            kind: NeedKind::Look,
+            what: what.into(),
+            said: None,
+            part_of: vec![],
+            work: 0,
+            serves: None,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since: now.quiet_since.unwrap_or(p.changed_at),
+            actions: (!now.silent.is_empty()).then_some(free).into_iter().collect(),
+            same: vec![],
+            others: vec![],
+        });
+    }
+    Ok(all)
 }
 
 /// Merge queues of repositories they manage in which nothing can merge, because a check that the branch
@@ -563,6 +631,7 @@ fn stuck_queues(v: &View) -> Result<Vec<Need>, Fault> {
             since,
             actions: vec![],
             same: vec![],
+            others: vec![],
         });
     }
     Ok(all)
@@ -603,6 +672,7 @@ fn steering(v: &View) -> Result<Vec<Need>, Fault> {
                     .into_iter()
                     .collect(),
                 same: vec![],
+                others: vec![],
                 holds_up: vec![s.by.member.clone()],
                 urgent: s.kind != SteerKind::Priority,
                 due: None,
@@ -639,6 +709,7 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             since: p.proposal.at,
             actions: vec![agree],
             same: vec![],
+            others: vec![],
         });
     }
     for r in all.rules.into_iter().filter(|r| r.to_confirm && r.can_change) {
@@ -663,6 +734,7 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             place: r.rule.place,
             actions: vec![],
             same: vec![],
+            others: vec![],
         });
     }
     Ok(needs)
@@ -699,6 +771,7 @@ fn directions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             since: o.direction.at,
             actions: vec![],
             same: vec![],
+            others: vec![],
         }
     };
     Ok(tickets::direction::for_reader(v)?.into_iter().map(need).collect())
@@ -745,6 +818,7 @@ fn conversations(v: &View) -> Result<Vec<Need>, Fault> {
             since: first.at,
             actions: vec![action("chat.mark_read", json!({ "conversation": c.conversation, "upto": last.n }))],
             same: vec![],
+            others: vec![],
         });
     }
     Ok(all)
@@ -777,6 +851,7 @@ fn deployments(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             since: d.began_at.unwrap_or(d.created_at),
             actions: vec![option("Approve", true), option("Refuse", false)],
             same: vec![],
+            others: vec![],
         });
     }
     Ok(all)
@@ -820,6 +895,7 @@ fn failures(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             since: f.since,
             actions,
             same: vec![],
+            others: vec![],
         }
     };
     Ok(deploy::in_trouble(v)?.into_iter().map(need).collect())
@@ -872,6 +948,7 @@ fn astray(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
             since: w.since,
             actions,
             same: vec![],
+            others: vec![],
         });
     }
     Ok(all)
@@ -925,6 +1002,7 @@ fn reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
                 // Nobody should approve what they have not looked at.
                 actions: vec![],
                 same: vec![],
+                others: vec![],
                 title: Some(p.title),
             });
         }
@@ -939,13 +1017,12 @@ fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
     for (kind, id) in [("member", me)].into_iter().chain(teams.iter().map(|t| ("team", t.as_str()))) {
         for agent in v.by::<Member>("sponsor", &(kind, id), None, usize::MAX)?.items {
             for p in v.by::<Pull>("author", &(&agent.id, false), None, MOST)?.items {
-                let is_asked = !p.reviewers.is_empty() || !p.owners_asked.is_empty();
                 if p.state != State::Open || p.needs_work || v.level(&p.scope())? < Level::Write {
                     continue;
                 }
                 let missing = standing(v, &p, &Asking::default())?.items;
                 let for_a_person = missing.iter().any(|i| matches!(i.waits, Waits::Writer | Waits::Reviewers));
-                let what = if for_a_person && !is_asked {
+                let what = if for_a_person && !is_asked(v, &p)? {
                     "A person has to look at this before it can merge, and nobody was asked."
                 } else if missing.is_empty() && p.auto.is_none() && left_alone(v, &p)? {
                     "Nothing is missing any more. It merges once a person merges it."
@@ -968,12 +1045,76 @@ fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
                     // Nobody should accept what they have not looked at.
                     actions: vec![],
                     same: vec![],
+                    others: vec![],
                     title: Some(p.title),
                 });
             }
         }
     }
     Ok(all)
+}
+
+/// Changes of their agents that only other agents were asked to review, who have not come. The same
+/// agents often leave many of them, so all of them are one line, the oldest first.
+fn late_reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
+    let mut late = Vec::new();
+    for (kind, id) in [("member", me)].into_iter().chain(teams.iter().map(|t| ("team", t.as_str()))) {
+        for agent in v.by::<Member>("sponsor", &(kind, id), None, usize::MAX)?.items {
+            for p in v.by::<Pull>("author", &(&agent.id, false), None, MOST)?.items {
+                let waits = by_agents::waits(v, &p)?.filter(|w| w.is_late(v.now()));
+                if let Some(w) = waits.filter(|_| v.level(&p.scope()).is_ok_and(|l| l >= Level::Write)) {
+                    late.push((w.since, p));
+                }
+            }
+        }
+    }
+    late.sort_by_key(|(since, p)| (*since, p.id));
+    let Some((since, first)) = late.first() else { return Ok(vec![]) };
+    let (title, kind, what) = match late.len() {
+        1 => (
+            first.title.clone(),
+            NeedKind::Review,
+            "An agent was asked hours ago to review this, and has not. Review it yourself, or ask someone else.",
+        ),
+        n => (
+            format!("{n} changes wait for agents that have not reviewed them"),
+            NeedKind::Request,
+            "The agents were asked hours ago. Review these yourself, or ask someone else.",
+        ),
+    };
+    let tickets: Vec<String> = late.iter().flat_map(|(_, p)| p.closes.clone()).collect();
+    let part_of = if late.len() == 1 { part_of(v, &tickets)? } else { vec![] };
+    let authors: BTreeSet<&String> = late.iter().map(|(_, p)| &p.author.member).collect();
+    Ok(vec![Need {
+        about: first.subject(),
+        title: Some(title),
+        place: first.scope(),
+        kind,
+        what: what.into(),
+        said: None,
+        part_of,
+        work: open(v, tickets)?.len() as u64,
+        serves: None,
+        holds_up: authors.into_iter().cloned().collect(),
+        urgent: false,
+        due: None,
+        since: *since,
+        // Nobody should accept what they have not looked at.
+        actions: vec![],
+        same: vec![],
+        others: late[1..].iter().map(|(_, p)| p.subject()).collect(),
+    }])
+}
+
+/// Whether someone was asked whose word would do: a person, a team, or an agent whose approval counts.
+fn is_asked(v: &View, p: &Pull) -> Result<bool, Fault> {
+    for a in &p.reviewers {
+        match &a.who {
+            Subject::Member(m) if v.get::<Member>(m)?.is_some_and(|m| m.is_agent()) => {}
+            _ => return Ok(true),
+        }
+    }
+    Ok(!p.owners_asked.is_empty() || by_agents::waits(v, p)?.is_some())
 }
 
 /// If the agent that opened it does not go on with it by itself: its run is over, or nothing was heard
@@ -1010,6 +1151,7 @@ fn own(v: &View, me: &str, p: Pull) -> Result<Need, Fault> {
         since: p.updated_at,
         actions: again.into_iter().collect(),
         same: vec![],
+        others: vec![],
         title: Some(p.title),
     })
 }
@@ -1051,6 +1193,7 @@ fn ticket(v: &View, me: &str, t: Ticket) -> Result<Option<Need>, Fault> {
         due: t.due,
         actions: vec![next],
         same: vec![],
+        others: vec![],
         title: Some(t.title),
     }))
 }
@@ -1076,7 +1219,7 @@ pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<St
     let mut all = Vec::new();
     let mut covered = BTreeSet::new();
     for p in v.by::<Pull>("author", &(agent, false), None, MOST)?.items {
-        let waits_for = still_to_review(v, &p)?;
+        let waits_for: Vec<String> = still_to_review(v, &p)?.into_iter().map(|(who, _)| who).collect();
         let (what, stuck) = match p.state {
             State::Draft => ("Its pull request is a draft.", false),
             State::Queued => ("Its pull request is in the merge queue.", false),
@@ -1220,15 +1363,6 @@ fn work(about: String, title: Option<String>, what: &str, stuck: bool, since: u6
         goal: None,
         since,
     }
-}
-/// The members who were asked to review it and have not done so since.
-fn still_to_review(v: &View, p: &Pull) -> Result<Vec<String>, Fault> {
-    let given = v.list::<Review>(&(p.id,), None, usize::MAX)?.items;
-    let waits = p.reviewers.iter().filter_map(|a| match &a.who {
-        Subject::Member(m) if !given.iter().any(|r| r.by.member == *m && r.at >= a.at) => Some(m.clone()),
-        _ => None,
-    });
-    Ok(waits.collect())
 }
 fn tickets_of(about: &[String]) -> Vec<String> {
     about.iter().filter_map(|a| a.strip_prefix("ticket:").map(Into::into)).collect()

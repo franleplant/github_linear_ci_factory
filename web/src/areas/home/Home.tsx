@@ -227,7 +227,7 @@ function NeedOpen(p: { need: Need }) {
   // A change is looked at before it is approved.
   const review = need.kind === "review";
   // Each of several is a link of its own above.
-  const several = need.actions.some((a) => ((a.input as { more?: string[] }).more ?? []).length > 0);
+  const several = need.others !== undefined || need.actions.some((a) => ((a.input as { more?: string[] }).more ?? []).length > 0);
   return (
     <article className="home-open" aria-labelledby="home-open-title">
       <p className="home-line">
@@ -261,6 +261,15 @@ function NeedOpen(p: { need: Need }) {
         </p>
       )}
       {review && <Evidence of={need.about} />}
+      {need.others && (
+        <ul className="plain">
+          {[need.about, ...need.others].map((s) => (
+            <li key={s}>
+              <Reference subject={s} />
+            </li>
+          ))}
+        </ul>
+      )}
       {need.kind === "look" && <Preview subject={need.about} />}
       {need.said && (
         <blockquote className="home-said">
@@ -279,7 +288,7 @@ function NeedOpen(p: { need: Need }) {
           {/* The server says which operation it is, and has checked that it takes this. */}
           {!review &&
             need.actions.map((a: NeedAction, i) => (
-              <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} primary={i === 0} {...(a.label ? { label: fromServer(a.label) } : {})} />
+              <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} primary={i === 0} {...(a.label ? { label: fromServer(a.label) } : {})} {...(a.then ? { asks: fromServer(a.then) } : {})} />
             ))}
           {/* What has all it takes on this page needs no other. */}
           {(kind?.preview && !full) || several ? null : <Open about={need.about} {...(review ? { label: t("Review") } : kind?.preview ? { label: t("See each step") } : {})} primary={review || need.actions.length === 0} />}
