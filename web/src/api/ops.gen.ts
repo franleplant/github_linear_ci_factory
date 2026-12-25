@@ -3326,6 +3326,8 @@ export type GoalMoved = {
   done: number;
   added: number;
   open: number;
+  /** Nothing happens on it any more, though work is left and nobody said that it rests. */
+  stuck: boolean;
 };
 export type GoalStand = "empty" | "not_begun" | "moves" | "paused" | "waits_for_person" | "stuck" | "finished";
 /** What a project's goal was from some moment on. Whoever began before the latest one may not know it. */
@@ -4773,10 +4775,12 @@ export type Movement = {
   workers: (string)[];
   /** Those of them of whom nothing was heard for hours. */
   silent?: (string)[];
-  /** How many of its tickets wait for an answer or a review. */
+  /** How many of its tickets wait for a person's answer or review. */
   waiting: number;
   /** What they wait for, such as `decision:…` or `pull:…`. The first few that the reader can see. */
   waits_for: (string)[];
+  /** Changes that wait only for the review of an agent, such as `pull:…`. The first few that the reader can see. */
+  on_agents: (string)[];
   /** Tickets that anyone could start now. */
   ready: number;
   /** Tickets that wait on other work. */
@@ -4834,6 +4838,8 @@ export type Need = {
   actions: (NeedAction)[];
   /** Everyone who asks this, if several ask the same. The actions answer all of them. To answer one separately, leave its decision out of the input. */
   same?: (SameQuestion)[];
+  /** Other objects that need just the same from you, for the same reason. They are not listed again. */
+  others?: (string)[];
 };
 /** Something you can do about it right there. */
 export type NeedAction = {
@@ -16224,7 +16230,7 @@ export interface Ops {
   waits: AwayPart;
   /** What was decided without you, and by whom or by which default. */
   decided: AwayPart;
-  /** The goals you lead or follow, those that moved most first. */
+  /** The goals you lead or follow that moved or are stuck: first those that are stuck, then those that moved most. */
   goals: (GoalMoved)[];
   more_goals: number;
   /** What merged or was deployed with no person involved. First what nobody asked for, then what claims nothing, then what changes a lot. */

@@ -17,7 +17,11 @@ A deployment that you can approve is there with what it brings, until enough peo
 
 A deployment to production that failed is there for whoever manages the place, with what went wrong. It leaves when it goes on, goes back to the version before, or another one is live.
 
-A change of an agent that you answer for is there if a person has to look at it and nobody was asked. It is also there if nothing is missing any more, its agent has gone, and only someone who merges it is needed. If you asked for a goal to be broken into tickets, the proposal is there once an agent wrote it.
+A change of an agent that you answer for is there if a person has to look at it and nobody was asked. It is also there if nothing is missing any more, its agent has gone, and only someone who merges it is needed. Changes that only other agents were asked to review are there once those have not come for two hours, all of them in one line, with the rest under `others`.
+
+A goal that you lead is there when it is stuck: work is left, no person was asked for anything, and nothing happens on it. If agents hold its tickets and nothing was heard from them for hours, one step has them give those back. Pause the goal if it is meant to rest.
+
+If you asked for a goal to be broken into tickets, the proposal is there once an agent wrote it.
 
 Below that is what the agents you answer for are doing.
 
@@ -45,7 +49,7 @@ plumbline home look
 
 ## What happened while you were away
 
-This tells you on one screen what waits for you, what was decided without you and by whom or by which default, how the goals that you lead or follow moved, what merged or was deployed with no person involved, flags on the work of agents, and what was spent. It begins at your last visit, unless you say since when, in milliseconds since 1970.
+This tells you on one screen what waits for you, what was decided without you and by whom or by which default, how the goals that you lead or follow moved and which of them are stuck, what merged or was deployed with no person involved, flags on the work of agents, and what was spent. It begins at your last visit, unless you say since when, in milliseconds since 1970.
 
 ```sh
 plumbline home away

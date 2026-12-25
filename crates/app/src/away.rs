@@ -10,7 +10,8 @@ use kernel::*;
 use objects::Source as _;
 use std::collections::BTreeSet;
 use tickets::model::Ticket;
-use tickets::projects::{Initiative, Project};
+use tickets::projects::{self, Initiative, Project, ProjectState};
+use tickets::standing::GoalStand;
 use workflows::deploy::{self, Deployment, Target};
 use workflows::usage;
 
@@ -87,14 +88,16 @@ fn goals(v: &View, r: &Reader, since: u64) -> Result<Vec<GoalMoved>, Fault> {
         if !theirs {
             continue;
         }
-        let mut g = GoalMoved { about, title: p.name, done: 0, added: 0, open: 0 };
+        let stuck = p.state != ProjectState::Paused && !p.state.over();
+        let stuck = stuck && projects::movement(v, &p)?.stand == GoalStand::Stuck;
+        let mut g = GoalMoved { about, title: p.name, done: 0, added: 0, open: 0, stuck };
         for t in v.by::<Ticket>("project", &(&p.id,), None, usize::MAX)?.items {
             g.done +=
                 u64::from(t.category == tickets::model::Category::Done && t.closed_at.is_some_and(|at| at > since));
             g.added += u64::from(t.created_at > since);
             g.open += u64::from(!t.category.is_closed());
         }
-        if g.done + g.added > 0 || p.ended_at.is_some_and(|at| at > since) {
+        if g.stuck || g.done + g.added > 0 || p.ended_at.is_some_and(|at| at > since) {
             all.push(g);
         }
     }

@@ -32,7 +32,7 @@ pub enum ProjectState {
     Cancelled,
 }
 impl ProjectState {
-    pub(crate) fn over(self) -> bool {
+    pub fn over(self) -> bool {
         matches!(self, ProjectState::Done | ProjectState::Cancelled)
     }
 }
@@ -175,7 +175,7 @@ crate::events! {
     InitiativeChanged "initiative.changed" "A larger goal for projects was edited." { initiative: String }
 }
 impl Project {
-    fn subject(&self) -> String {
+    pub fn subject(&self) -> String {
         format!("project:{}", self.id)
     }
 }
@@ -883,6 +883,12 @@ pub struct ListIn {
     pub over: bool,
     #[serde(default)]
     pub after: Option<String>,
+}
+/// How it stands now, as far as whoever asks can see its tickets. Without whether it is likely late.
+pub fn movement(v: &View, p: &Project) -> Result<Movement, Fault> {
+    let mut count = Count::default();
+    count.add(v, &tickets_of(v, &p.id)?.0)?;
+    Ok(count.movement(typed(p), false, v.now()))
 }
 fn is_late(p: &Project, forecast: Option<&Forecast>) -> bool {
     matches!((forecast, &p.target), (Some(f), Some(t)) if f.late > *t)

@@ -6,6 +6,7 @@ mod asks;
 mod assistant;
 mod away;
 mod bridges;
+mod by_agents;
 mod checks;
 mod corrections;
 mod dashboards;
@@ -119,6 +120,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(fleet::areas())
         .with(steering::areas())
         .with(::tickets::life::Pauses(steering::ticket_paused))
+        .with(::tickets::standing::ByAgents(by_agents::for_goals))
         .with(workflows::engine::Pauses(steering::run_paused))
         .with(trace::links())
         .with(wish::wishes())

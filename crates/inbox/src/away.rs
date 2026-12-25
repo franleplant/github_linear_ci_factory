@@ -52,6 +52,8 @@ pub struct GoalMoved {
     pub done: u64,
     pub added: u64,
     pub open: u64,
+    /// Nothing happens on it any more, though work is left and nobody said that it rests.
+    pub stuck: bool,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AwaySpent {
@@ -127,7 +129,8 @@ pub struct AwayOut {
     pub waits: AwayPart,
     /// What was decided without you, and by whom or by which default.
     pub decided: AwayPart,
-    /// The goals you lead or follow, those that moved most first.
+    /// The goals you lead or follow that moved or are stuck: first those that are stuck, then those that
+    /// moved most.
     pub goals: Vec<GoalMoved>,
     pub more_goals: usize,
     /// What merged or was deployed with no person involved. First what nobody asked for, then what
@@ -181,7 +184,7 @@ impl Query for Since {
         });
         let waits = All { lines: waits.collect(), at_least: false }.part(most(AwayWhole::Waits));
         let mut goals = (away.goals)(v, &reader, since)?;
-        goals.sort_by_key(|g| (std::cmp::Reverse(g.done + g.added), g.about.clone()));
+        goals.sort_by_key(|g| (!g.stuck, std::cmp::Reverse(g.done + g.added), g.about.clone()));
         let more_goals = goals.len().saturating_sub(LINES);
         goals.truncate(LINES);
         Ok(AwayOut {
