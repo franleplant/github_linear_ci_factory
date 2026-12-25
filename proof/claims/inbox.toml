@@ -497,3 +497,12 @@ covers = "code"
 file = "crates/sim/tests/wish.rs"
 check = "a_ticket_that_a_run_made_and_its_agent_holds_is_one_line_with_the_run"
 limits = "One run with one ticket and one question, with a stand-in for the model. If a run made several, only the first is put together with it."
+
+[[claim]]
+supports = ["NAV-4"]
+claim = "Someone who is told of one thing for two reasons has it in their inbox once, with the nearer reason."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_flag_reaches_someone_once_who_is_told_for_two_reasons"
+limits = "One kind of event, a flag on the work of an agent. That a phone rings once for it is checked in crates/server/tests/notice_mail.rs."

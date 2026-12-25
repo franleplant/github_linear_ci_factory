@@ -58,6 +58,11 @@ function Listed(p: { repo: RepoView; branches: Branch[] }) {
           }
         >
           {g.about && <p className="muted">{g.about}</p>}
+          {g.key === "done" && repo.access === "manage" && !repo.delete_merged && repo.state === "active" && (
+            <p>
+              <Act op="code.edit_repository" input={{ repo: repo.id, delete_merged: true }} label={t("Delete them by themselves")} done={t("From now on, a branch goes once it merged")} undo={() => ({ op: "code.edit_repository", input: { repo: repo.id, delete_merged: false } })} />
+            </p>
+          )}
           <Rows label={g.name}>
             {g.all.map((x) => (
               <OneBranch key={x.name} repo={repo} branch={x} pull={pulls.get(x.name)} writes={writes} />

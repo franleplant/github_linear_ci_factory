@@ -6,9 +6,12 @@
 use access::account::model::Account;
 use files::store::Files;
 use identity::base64url;
+use inbox::Notice;
+use inbox::model::{Kind, Why};
 use kernel::op::ACCOUNTS;
 use kernel::store::MemStore;
-use kernel::{Actor, Engine, Member};
+use kernel::tx::Happened;
+use kernel::{Actor, Engine, Event, Member, Scope, Tx};
 use p256::ecdh::diffie_hellman;
 use p256::elliptic_curve::sec1::ToSec1Point;
 use p256::{PublicKey, SecretKey};
@@ -323,6 +326,31 @@ fn a_phone_is_alerted_of_what_its_owner_chose_and_can_answer_from_there() {
         o.ask(&o.ana, at, answers[0]["op"].as_str().unwrap(), answers[0]["input"].clone());
         assert_eq!(o.ask(&o.ana, at, "decisions.get", json!({ "decision": d }))["decision"]["chosen"], 0);
     }
+
+    // Told for two reasons, it rings once.
+    phone.status.send(201).unwrap();
+    let (about, to, boss) = (format!("ticket:{door}"), o.ana.member.clone(), o.boss.clone());
+    let twice = move |tx: &mut Tx| {
+        let place = Scope("team:core".into());
+        let event = Event {
+            kind: "ticket.updated".into(),
+            subject: about.clone(),
+            scope: place.clone(),
+            data: json!({}),
+            untrusted: false,
+            audited: false,
+        };
+        let h = Happened { seq: tx.seq(), at, actor: boss, event };
+        let what = "Oil it soon.".to_owned();
+        let n = Notice { about, place, what, kind: Kind::Request, waits_for: None };
+        inbox::tell(tx, &h, &to, Why::Yours, &n)?;
+        inbox::tell(tx, &h, &to, Why::Manages, &n)?;
+        Ok(json!(null))
+    };
+    o.engine.system("r", "inbox", at, twice).unwrap();
+    send();
+    assert_eq!(phone.got.try_recv().unwrap().1["title"], "The door sticks");
+    assert!(phone.got.try_recv().is_err(), "it rang twice");
 
     // What is taken back before it is sent is not sent.
     let gone = give("Not hers after all");

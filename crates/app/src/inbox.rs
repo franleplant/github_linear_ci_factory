@@ -1053,7 +1053,7 @@ fn automation(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         }
         "flag.raised" => {
             let Some(f) = tx.get::<Flag>(&text(h, "flag"))?.filter(Flag::is_open) else { return Ok(()) };
-            let n = asks(h, Kind::Request, "Agents did something that a person should look at.", "decide");
+            let n = asks(h, Kind::Request, "Look at it, and say whether it is harmless or a problem.", "decide");
             for a in &f.agents {
                 let Some(sponsor) = tx.get::<Member>(a)?.and_then(|m| m.sponsor) else { continue };
                 let (to, why) = match sponsor {

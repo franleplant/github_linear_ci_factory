@@ -89,7 +89,10 @@ impl Org {
         self.ok(&self.boss, "tickets.get", json!({ "ticket": ticket }))["ticket"]["category"].clone()
     }
     fn settle(&self) {
-        while ["pulls.take_in", "pulls.look"].iter().any(|t| self.engine.ring("r", t, 10).unwrap()) {}
+        while ["pulls.take_in", "pulls.look", "pulls.clear_branch"]
+            .iter()
+            .any(|t| self.engine.ring("r", t, 10).unwrap())
+        {}
     }
     fn merge(&self, who: &Actor, pull: u64, head: Oid) -> Result<Value, Refusal> {
         self.at(10, who, "pulls.merge", json!({ "pull": pull, "head": head }))
@@ -991,6 +994,63 @@ fn a_branch_is_done_once_all_of_it_merged_and_nothing_builds_on_it() {
     let eve = o.add("Eve", "person", None);
     o.no(&eve, "pulls.branches", json!({ "repo": o.repo }));
     assert_eq!(of("b").map(|b| b.0), Some(pb), "{b}");
+}
+
+/// CODE-3: with many agents nobody deletes branches by hand. What is still needed stays.
+#[test]
+fn a_branch_goes_by_itself_once_it_merged_if_the_repository_says_so() {
+    let o = Org::new();
+    let boss = &o.boss;
+    let there = || -> Vec<String> {
+        let all = o.ok(boss, "code.branches", json!({ "repo": o.repo }));
+        all["items"].as_array().unwrap().iter().map(|b| b["name"].as_str().unwrap().to_owned()).collect()
+    };
+    let propose = |branch: &str| {
+        let main: Oid = {
+            let all = o.ok(boss, "code.branches", json!({ "repo": o.repo, "starting": "main" }));
+            all["items"][0]["commit"].as_str().unwrap().parse().unwrap()
+        };
+        let mut files = o.on("main");
+        files.push((branch.to_owned(), "1".to_owned()));
+        let files: Vec<(&str, &str)> = files.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        let head = o.push(boss, branch, None, &[main], &files);
+        (o.open(boss, branch, "main"), head)
+    };
+    let land = |p: (u64, Oid)| {
+        o.merge(boss, p.0, p.1).unwrap();
+        o.settle();
+    };
+    land(propose("before"));
+    assert_eq!(there(), ["before", "main"], "nobody asked for it");
+    let ada = o.add("Ada", "person", Some("write"));
+    o.no(&ada, "code.edit_repository", json!({ "repo": o.repo, "delete_merged": true }));
+    o.ok(boss, "code.edit_repository", json!({ "repo": o.repo, "delete_merged": true }));
+
+    // One is built on another. That one goes, and the upper one goes into main now.
+    let low = propose("low");
+    let mut files = o.on("low");
+    files.push(("high".into(), "1".into()));
+    let files: Vec<(&str, &str)> = files.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    o.push(boss, "high", None, &[low.1], &files);
+    let high = o.open(boss, "high", "low");
+    land(low);
+    assert_eq!(there(), ["before", "high", "main"]);
+    assert_eq!((o.get(high)["pull"]["into"].clone(), o.state(high)), (json!("main"), "open".to_owned()));
+    // It can come back, as the commit is still there.
+    let back = json!({ "repo": o.repo, "moves": [{ "name": "refs/heads/low", "to": low.1.to_string() }] });
+    o.ok(boss, "code.push", back);
+    o.settle();
+    assert_eq!(there(), ["before", "high", "low", "main"]);
+
+    // A protected one stays, and so does one that was only closed.
+    let rule = json!({ "pattern": "keep", "checks": ["test"] });
+    let kept = propose("keep");
+    o.ok(boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "We agreed on it." }));
+    land(kept);
+    let closed = propose("closed");
+    o.ok(boss, "pulls.close", json!({ "pull": closed.0 }));
+    o.settle();
+    assert_eq!(there(), ["before", "closed", "high", "keep", "low", "main"]);
 }
 
 #[test]

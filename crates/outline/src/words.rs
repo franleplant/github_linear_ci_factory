@@ -61,7 +61,8 @@ pub fn of(path: &str, text: &str) -> Option<Words> {
             let line = lines().find(|(_, l)| l.trim_start().starts_with("\"description\"")).map_or(1, |l| l.0);
             Some((line, said))
         }
-        n if n.starts_with("readme") => paragraph(lines().filter(|(_, l)| !l.trim_start().starts_with("<!--")), true),
+        n if n.starts_with("readme") => paragraph(lines().filter(|(_, l)| !l.trim_start().starts_with("<!--")), true)
+            .map(|(n, t)| (n, unlinked(&t))),
         n if n.ends_with(".rs") => {
             let said = lines().skip_while(|(_, l)| l.trim().is_empty()).take_while(|(_, l)| l.starts_with("//!"));
             paragraph(said.map(|(n, l)| (n, &l[3..])), true).map(|(n, t)| (n, unlinked(&t)))
@@ -115,7 +116,9 @@ fn paragraph<'a>(lines: impl Iterator<Item = (u32, &'a str)>, markdown: bool) ->
                 || t.starts_with(['#', '|', '<', '>'])
                 || t.starts_with("![")
                 || t.starts_with("[![")
-                || t.starts_with("```"));
+                || t.starts_with("```")
+                // Where a link leads that is written elsewhere: `[name]: https://…`.
+                || t.starts_with('[') && t.contains("]: "));
         match &mut out {
             None if t.is_empty() || other => {}
             None => out = Some((n, t.to_owned())),
@@ -131,7 +134,7 @@ fn paragraph<'a>(lines: impl Iterator<Item = (u32, &'a str)>, markdown: bool) ->
     }
     out
 }
-/// Text whose links lead to names in the code, which mean nothing outside of it.
+/// Text without where its links lead, which means nothing outside of its file.
 fn unlinked(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -143,7 +146,9 @@ fn unlinked(text: &str) -> String {
             continue;
         };
         out.push_str(name);
-        rest = after.strip_prefix('(').and_then(|a| a.split_once(')')).map_or(after, |a| a.1);
+        let target = after.strip_prefix('(').and_then(|a| a.split_once(')'));
+        let target = target.or_else(|| after.strip_prefix('[').and_then(|a| a.split_once(']')));
+        rest = target.map_or(after, |a| a.1);
     }
     out + rest
 }

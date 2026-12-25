@@ -528,8 +528,8 @@ test("a credential is kept out, and allowed only with a reason", { tag: "@film" 
   await say(page, "This key was replaced already, so it opens nothing. Someone who manages the repository can allow it.");
   await open(page, "code/deploy/security");
   await expect(page.getByText("None were found")).toBeVisible();
-  await page.getByRole("button", { name: "Allow a refused one" }).click();
-  await page.getByRole("textbox", { name: "Code of the credential" }).fill(code);
+  await page.getByRole("button", { name: "Allow what was refused" }).click();
+  await page.getByRole("textbox", { name: "Code", exact: true }).fill(code);
   await page.getByRole("textbox", { name: "Why it does no harm" }).fill("Replaced on Monday. It opens nothing any more.");
   await look(page);
   await page.getByRole("button", { name: "Allow credential" }).click();

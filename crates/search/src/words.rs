@@ -22,6 +22,8 @@ pub struct Query {
     /// All of them have to be in a file, each in some line.
     texts: Vec<Regex>,
     plan: Plan,
+    /// Its words side by side, in the order they were written, if there are several.
+    together: Option<Box<Query>>,
     /// A name that is defined.
     pub symbol: Option<String>,
     pub repos: Vec<String>,
@@ -134,20 +136,40 @@ fn word_of(rest: &mut &str) -> String {
     a.to_owned()
 }
 
+fn regex(s: &str, any_case: bool) -> Result<Regex, String> {
+    let r = RegexBuilder::new(s).case_insensitive(any_case).multi_line(true).size_limit(4 << 20).build();
+    r.map_err(|e| match e {
+        regex::Error::CompiledTooBig(_) => format!("The pattern {s} is too large. Search for less at once."),
+        _ => format!("{s} is not a pattern that can be read. To search for it as it is, put it in quotation marks."),
+    })
+}
+
 impl Query {
     /// Reads a search, or says what is wrong with it.
     pub fn read(text: &str) -> Result<Query, String> {
         if text.len() > 1000 {
             return Err("A search has at most 1,000 characters.".into());
         }
-        let mut q = Query { texts: vec![], plan: Plan::Any, symbol: None, repos: vec![], paths: vec![], endings: None };
+        let mut q = Query {
+            texts: vec![],
+            plan: Plan::Any,
+            together: None,
+            symbol: None,
+            repos: vec![],
+            paths: vec![],
+            endings: None,
+        };
         let mut sources = Vec::new();
+        let mut plain = true;
         let mut any_case = true;
         for p in parts(text)? {
             match p {
                 Part::Plain(t) | Part::With(_, t) if t.is_empty() => {}
                 Part::Plain(t) => sources.push(regex::escape(&t)),
-                Part::Pattern(t) => sources.push(t),
+                Part::Pattern(t) => {
+                    plain = false;
+                    sources.push(t);
+                }
                 Part::With("repo", t) => q.repos.push(t),
                 Part::With("path", t) => q.paths.push((t, true)),
                 Part::With("-path", t) => q.paths.push((t, false)),
@@ -168,14 +190,7 @@ impl Query {
             }
         }
         for s in &sources {
-            let r = RegexBuilder::new(s).case_insensitive(any_case).multi_line(true).size_limit(4 << 20).build();
-            let r = r.map_err(|e| match e {
-                regex::Error::CompiledTooBig(_) => format!("The pattern {s} is too large. Search for less at once."),
-                _ => format!(
-                    "{s} is not a pattern that can be read. To search for it as it is, put it in quotation marks."
-                ),
-            })?;
-            q.texts.push(r);
+            q.texts.push(regex(s, any_case)?);
         }
         let plans = sources.iter().map(|s| Plan::pattern(s, any_case).unwrap_or(Plan::Any));
         let names = q.symbol.iter().map(|s| Plan::name(s.rsplit('.').next().unwrap_or_default()));
@@ -194,6 +209,11 @@ impl Query {
         if q.symbol.is_some() && !q.texts.is_empty() {
             return Err("Search for a symbol by itself, or with repo:, path: and lang:.".into());
         }
+        if plain && sources.len() > 1 {
+            let phrase = sources.join("[ \\t]+");
+            let plan = Plan::all([Plan::pattern(&phrase, any_case).unwrap_or(Plan::Any), q.plan.clone()]);
+            q.together = Some(Box::new(Query { texts: vec![regex(&phrase, any_case)?], plan, ..q.clone() }));
+        }
         Ok(q)
     }
     pub fn wanted(&self) -> Wanted {
@@ -202,6 +222,10 @@ impl Query {
             (None, false) => Wanted::Text,
             (None, true) => Wanted::Files,
         }
+    }
+    /// The same search for its words side by side, which is what most people mean by several.
+    pub fn together(&self) -> Option<&Query> {
+        self.together.as_deref()
     }
     /// Which files can have what is looked for.
     pub fn plan(&self) -> &Plan {

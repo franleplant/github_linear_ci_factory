@@ -381,6 +381,10 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
   .toasts { inset-block-end: calc(68px + env(safe-area-inset-bottom)); }
 }
 
+/* A button that reads as a link, because it leads somewhere. */
+.link { padding: 0; border: 0; background: none; color: inherit; text-decoration: underline var(--edge); text-underline-offset: 3px; cursor: pointer; }
+.link:hover { text-decoration-color: currentColor; }
+
 /* Small layouts that several areas use. */
 .service-parts { list-style: none; padding: 0; display: grid; grid-template-columns: fit-content(60%) minmax(0, 1fr); gap: var(--s2) var(--s6); }
 .service-parts > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }

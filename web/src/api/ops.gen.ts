@@ -6281,6 +6281,8 @@ export type RepoView = {
   created_by: Author;
   /** Milliseconds since 1970. */
   created_at: number;
+  /** A branch is deleted by itself once all that is on it has merged. */
+  delete_merged?: boolean;
   visibility: VisibilityName;
   /** Your own level: `read`, `write` or `manage`. */
   access: LevelName;
@@ -11833,10 +11835,10 @@ export interface Ops {
   /** Connecting with it ends with the access token it was added with. */
   until?: number | null;
 } };
-  /** Lets one credential be in the repository, with a reason that stays on record. For one that was replaced, or that opens nothing. Needs manage access. */
+  /** Lets a credential be in the repository, or all of those that one push brought, with a reason that stays on record. For what was replaced, or opens nothing. Needs manage access. */
   "code.allow_secret": { input: {
   repo: string;
-  /** The code of the credential, from the refusal or from `code.secrets`. */
+  /** The code of the credential, from the refusal or from `code.secrets`. A refusal of several also has one code that stands for exactly those. */
   secret: string;
   /** Why it does no harm, such as that it was replaced or is only for a test. */
   reason: string;
@@ -11863,6 +11865,8 @@ export interface Ops {
   created_by: Author;
   /** Milliseconds since 1970. */
   created_at: number;
+  /** A branch is deleted by itself once all that is on it has merged. */
+  delete_merged?: boolean;
   visibility: VisibilityName;
   /** Your own level: `read`, `write` or `manage`. */
   access: LevelName;
@@ -12027,6 +12031,8 @@ export interface Ops {
   created_by: Author;
   /** Milliseconds since 1970. */
   created_at: number;
+  /** A branch is deleted by itself once all that is on it has merged. */
+  delete_merged?: boolean;
   visibility: VisibilityName;
   /** Your own level: `read`, `write` or `manage`. */
   access: LevelName;
@@ -12292,7 +12298,7 @@ export interface Ops {
   published_at?: number | null;
   origin: Origin;
 } };
-  /** Renames a repository, or changes its description or default branch. Links and Git addresses with the old name keep working. */
+  /** Renames a repository, changes its description or default branch, or has branches deleted once they merged. Links and Git addresses with the old name keep working. */
   "code.edit_repository": { input: {
   repo: string;
   /** The old name goes on leading here. */
@@ -12300,6 +12306,8 @@ export interface Ops {
   description?: string | null;
   /** Another branch that people see first, and that new work starts from. Owners, critical code and workflows are then read from it. */
   default_branch?: string | null;
+  /** Whether a branch is deleted by itself once all that is on it has merged and nothing open builds on it. Protected branches stay. This holds for what merges from now on. */
+  delete_merged?: boolean | null;
 }; output: {
   /** Never changes, unlike the name. */
   id: string;
@@ -12310,6 +12318,8 @@ export interface Ops {
   created_by: Author;
   /** Milliseconds since 1970. */
   created_at: number;
+  /** A branch is deleted by itself once all that is on it has merged. */
+  delete_merged?: boolean;
   visibility: VisibilityName;
   /** Your own level: `read`, `write` or `manage`. */
   access: LevelName;
@@ -12408,6 +12418,8 @@ export interface Ops {
   created_by: Author;
   /** Milliseconds since 1970. */
   created_at: number;
+  /** A branch is deleted by itself once all that is on it has merged. */
+  delete_merged?: boolean;
   visibility: VisibilityName;
   /** Your own level: `read`, `write` or `manage`. */
   access: LevelName;
@@ -12707,6 +12719,8 @@ export interface Ops {
   created_by: Author;
   /** Milliseconds since 1970. */
   created_at: number;
+  /** A branch is deleted by itself once all that is on it has merged. */
+  delete_merged?: boolean;
   visibility: VisibilityName;
   /** Your own level: `read`, `write` or `manage`. */
   access: LevelName;
@@ -12735,6 +12749,8 @@ export interface Ops {
   created_by: Author;
   /** Milliseconds since 1970. */
   created_at: number;
+  /** A branch is deleted by itself once all that is on it has merged. */
+  delete_merged?: boolean;
   visibility: VisibilityName;
   /** Your own level: `read`, `write` or `manage`. */
   access: LevelName;
@@ -12770,7 +12786,7 @@ export interface Ops {
 } };
   /** Searches the default branch of every repository you can read: text, regular expressions, file paths, and definitions by name. */
   "code.search": { input: {
-  /** Words that all have to be in a file, `"text with spaces"` or `/a regular expression/`. `symbol:name` finds definitions and `path:name` files. Narrow it down with `repo:`, `path:`, `-path:` and `lang:`. Large and small letters are the same unless you add `case:yes`. */
+  /** Words that all have to be in a file, and files that have them side by side come first, `"text with spaces"` or `/a regular expression/`. `symbol:name` finds definitions and `path:name` files. Narrow it down with `repo:`, `path:`, `-path:` and `lang:`. Large and small letters are the same unless you add `case:yes`. */
   query: string;
   /** `next` of the page before. */
   after?: string | null;
@@ -12971,6 +12987,8 @@ export interface Ops {
   created_by: Author;
   /** Milliseconds since 1970. */
   created_at: number;
+  /** A branch is deleted by itself once all that is on it has merged. */
+  delete_merged?: boolean;
   visibility: VisibilityName;
   /** Your own level: `read`, `write` or `manage`. */
   access: LevelName;
@@ -25347,7 +25365,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.about_path": { title: "Who owns a file", about: "Who owns a file, and which parts of it are critical and why, by what the same version of the repository says.", query: true, destructive: false, needs: ["repo","path"], fields: {"repo":"text","at":"text","path":"text"} },
   "code.accept": { title: "Accept change to rules", about: "Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force.", query: false, destructive: false, needs: ["repo","path"], fields: {"repo":"text","path":"text","from":"text","to":"text"} },
   "code.add_key": { title: "Add key", about: "Adds a public key. Commits signed with it show who signed them, and an SSH key also lets you clone, fetch and push over SSH. A key belongs to one member.", query: false, destructive: false, needs: ["name","key"], fields: {"name":"text","key":"text","member":"text"} },
-  "code.allow_secret": { title: "Allow credential", about: "Lets one credential be in the repository, with a reason that stays on record. For one that was replaced, or that opens nothing. Needs manage access.", query: false, destructive: false, needs: ["repo","secret","reason"], fields: {"repo":"text","secret":"text","reason":"text"} },
+  "code.allow_secret": { title: "Allow credential", about: "Lets a credential be in the repository, or all of those that one push brought, with a reason that stays on record. For what was replaced, or opens nothing. Needs manage access.", query: false, destructive: false, needs: ["repo","secret","reason"], fields: {"repo":"text","secret":"text","reason":"text"} },
   "code.archive": { title: "Archive repository", about: "Keeps a repository as it is: it can be read and not changed, until someone opens it again.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.arrivals": { title: "Repositories on their way", about: "The repositories you took over from other organizations lately, and whether they are here.", query: true, destructive: false, needs: [], fields: {} },
   "code.blame": { title: "Who wrote each line", about: "For each line of a file, the commit that wrote it, also where the file has moved since.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },
@@ -25371,7 +25389,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.draft_notes": { title: "Draft release notes", about: "Writes a first version of the notes for a release, from the pull requests and tickets merged since the one before. Saves nothing.", query: true, destructive: false, needs: ["repo","tag"], fields: {"repo":"text","tag":"text","at":"text"} },
   "code.edit": { title: "Edit files", about: "Changes, adds, moves and deletes files as one signed commit, on a branch or on a new one. The rules for the branch apply, as with git push. To propose a change, give new_branch and open a pull request from it.", query: false, destructive: false, needs: ["repo","message","changes"], fields: {"repo":"text","branch":"text","from":"text","new_branch":"text","message":"text","changes":"json"} },
   "code.edit_release": { title: "Edit release", about: "Changes the title, notes and files of a release, or publishes a draft. The tag of a published release stays as it is.", query: false, destructive: false, needs: ["repo","release","tag"], fields: {"repo":"text","release":"text","tag":"text","title":"text","notes":"text","early":"flag","files":"texts","publish":"flag"} },
-  "code.edit_repository": { title: "Edit repository", about: "Renames a repository, or changes its description or default branch. Links and Git addresses with the old name keep working.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","name":"text","description":"text","default_branch":"text"} },
+  "code.edit_repository": { title: "Edit repository", about: "Renames a repository, changes its description or default branch, or has branches deleted once they merged. Links and Git addresses with the old name keep working.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","name":"text","description":"text","default_branch":"text","delete_merged":"flag"} },
   "code.file": { title: "File", about: "One file at a branch, tag or commit, with its text.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },
   "code.file_locks": { title: "Locked files", about: "Files that someone has locked because changes to them cannot be merged, such as drawings.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.files": { title: "All files", about: "The paths of all files under a folder at a branch, tag or commit.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },

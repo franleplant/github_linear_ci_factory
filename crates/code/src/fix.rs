@@ -92,6 +92,7 @@ pub fn begin(tx: &mut Tx, of: &Repo) -> Result<Repo, Fault> {
             state: RepoState::Active,
             created_by: tx.actor().author(),
             created_at: tx.now(),
+            delete_merged: false,
         };
         tx.put(&r)?;
         tx.put(&FixCopy { repo: id.clone(), of: of.id.clone() })?;

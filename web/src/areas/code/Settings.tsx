@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router";
 import { useRead } from "../../api/client";
 import type { RepoView, VisibilityName } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, By, FormButton, Loaded, Notice, Page, PlaceAccess, Row, Rows, Section, SelectField, StatusMark, SteerButton, Steered, TextField, Time } from "../../ui";
+import { Act, By, CheckField, FormButton, Loaded, Notice, Page, PlaceAccess, Row, Rows, Section, SelectField, StatusMark, SteerButton, Steered, TextField, Time } from "../../ui";
 import { Mirrors } from "./Mirrors";
 import { Transfer } from "./Transfer";
 import { RepoPage, Visibility } from "./parts";
@@ -153,7 +153,7 @@ export function Settings(p: { repo: RepoView }) {
       <div className="rules">
         <section>
           <header>
-            <h2>{t("Name and branch")}</h2>
+            <h2>{t("Name and branches")}</h2>
             {manages && isActive && (
               <span className="actions">
                 <FormButton
@@ -161,12 +161,13 @@ export function Settings(p: { repo: RepoView }) {
                   editing={`repo:${repo.id}`}
                   label={t("Edit")}
                   submit={t("Save")}
-                  input={(form) => ({ repo: repo.id, name: String(form.get("name")).trim(), description: String(form.get("description")), default_branch: String(form.get("default_branch")).trim() })}
+                  input={(form) => ({ repo: repo.id, name: String(form.get("name")).trim(), description: String(form.get("description")), default_branch: String(form.get("default_branch")).trim(), delete_merged: form.has("delete_merged") })}
                   onDone={(r) => void go(`${links.home(r.name)}/settings`, { replace: true })}
                 >
                   <TextField name="name" label={t("Name")} hint={t("Links and Git addresses with the old name keep working.")} required defaultValue={repo.name} maxLength={100} />
                   <TextField name="description" label={t("Description")} defaultValue={repo.description} maxLength={500} />
                   <TextField name="default_branch" label={t("Default branch")} hint={t("What people see first, and where owners, critical code and workflows are read from.")} required mono defaultValue={repo.default_branch} />
+                  <CheckField name="delete_merged" label={t("Delete branches once they merged")} hint={t("Protected branches stay, and so does what something open goes into. The commits stay with the pull request.")} defaultChecked={repo.delete_merged ?? false} />
                 </FormButton>
               </span>
             )}
@@ -180,6 +181,8 @@ export function Settings(p: { repo: RepoView }) {
             <dd>{repo.description ? <bdi>{repo.description}</bdi> : <span className="muted">{t("None")}</span>}</dd>
             <dt>{t("Default branch")}</dt>
             <dd className="mono">{repo.default_branch}</dd>
+            <dt>{t("Branches that merged")}</dt>
+            <dd>{repo.delete_merged ? t("Deleted by themselves") : t("Kept until someone deletes them")}</dd>
           </dl>
         </section>
         <Section title={t("Agent work")} actions={<SteerButton of={`repo:${repo.id}`} />}>

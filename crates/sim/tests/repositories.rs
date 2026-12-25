@@ -266,3 +266,49 @@ fn what_a_program_or_a_run_does_in_a_repository_says_so() {
         is(&gone.as_array().unwrap().iter().find(|d| d["name"] == name).unwrap()["by"]);
     }
 }
+
+/// CODE-13. A project that comes from elsewhere can bring many at once, such as the keys of its tests.
+/// One code allows exactly those, and nothing that comes with them later.
+#[test]
+fn credentials_that_came_together_are_allowed_together() {
+    let files = Files::memory();
+    let s = app::engine(Arc::new(MemStore::default()), files.clone());
+    let boss = Actor::member(&world::found(&s, "r").owner, "api");
+    let ask = |who: &Actor, op: &str, input: Value| match world::ask(&s, "r", who, op, input, None, 5) {
+        Ok(r) => Ok(r.output),
+        Err(Fault::Refused(r)) => Err(r),
+        Err(e) => panic!("{op}: {e:?}"),
+    };
+    let repo = ask(&boss, "code.create", json!({ "name": "old" })).unwrap()["id"].as_str().unwrap().to_owned();
+    let main = Pushing { repo: &repo, branch: "main", from: None, parents: &[], files: &[("a", "1")] };
+    let mut at = world::push(&s, &files, "r", &boss, &main, 5).unwrap();
+    // In two parts, so that this file has none.
+    let key = |n: usize| format!("KEY={}Q7WXN2PLR5TVZK{}M\n", "AKIA", ["2", "3", "4", "5"][n % 4]);
+    let mut save = |many: usize| {
+        let write = |n: usize| json!({ "do": "add", "path": format!("tests/{n}/env"), "text": key(n) });
+        let changes: Vec<Value> = (0..many).map(write).collect();
+        let edit = json!({ "repo": repo, "branch": "main", "from": at, "message": "Bring it", "changes": changes });
+        let r = ask(&boss, "code.edit", edit)?;
+        at = r["commit"].as_str().unwrap().parse().unwrap();
+        Ok::<(), kernel::op::Refusal>(())
+    };
+    let refused = save(3).unwrap_err();
+    let one = refused.detail["secrets"][0]["secret"].as_str().unwrap().to_owned();
+    let all = refused.detail["all"].as_str().unwrap().to_owned();
+    assert_eq!((&refused.detail["how_many"], refused.detail["secrets"][2]["path"].is_string()), (&json!(3), true));
+    assert!(refused.message.ends_with(&format!("The code {all} allows all 3 of them at once.")), "{}", refused.message);
+    let allow = |code: &str| json!({ "repo": repo, "secret": code, "reason": "Only for tests" });
+
+    // One more than was allowed is not what was allowed.
+    ask(&boss, "code.allow_secret", allow(&all)).unwrap();
+    let four = save(4).unwrap_err();
+    assert_eq!(four.detail["how_many"], 4);
+    save(3).unwrap();
+    let listed = ask(&boss, "code.secrets", json!({ "repo": repo })).unwrap()["items"].clone();
+    let listed = listed.as_array().unwrap();
+    assert_eq!(listed.len(), 3, "each by itself, and no longer all of them as one: {listed:?}");
+    for c in listed {
+        assert_eq!((&c["allowed"]["reason"], c["from"]["path"].is_string()), (&json!("Only for tests"), true), "{c}");
+    }
+    assert!(listed.iter().any(|c| c["id"] == one.as_str()));
+}

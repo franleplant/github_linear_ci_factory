@@ -31,6 +31,9 @@ pub struct Repo {
     pub created_by: Author,
     /// Milliseconds since 1970.
     pub created_at: u64,
+    /// A branch is deleted by itself once all that is on it has merged.
+    #[serde(default)]
+    pub delete_merged: bool,
 }
 impl Repo {
     /// Whether it is one of this organization's repositories: neither deleted nor given away.
