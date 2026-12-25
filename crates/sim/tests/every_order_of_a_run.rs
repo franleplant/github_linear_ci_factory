@@ -10,9 +10,9 @@ use agents::talk::{Block, Failure, Kind, Minds, Models, Raw, Stop, Trouble, Turn
 use files::store::Files;
 use kernel::log::{LogRecord, sha256_hex};
 use kernel::store::{Realm, Snapshot};
-use kernel::{Actor, Engine, Fault, key};
+use kernel::{Actor, Engine, Fault};
 use serde_json::{Value, json};
-use sim::every::{World, every};
+use sim::every::{World, every, rows};
 use sim::faults::FaultyStore;
 use sim::mind;
 use sim::world;
@@ -162,10 +162,6 @@ struct Did {
     state: String,
 }
 
-fn rows(realm: &Realm, table: &str) -> Vec<Value> {
-    let all = realm.scan(&key::encode(&("r", table)), None, usize::MAX).unwrap();
-    all.into_iter().map(|(_, v)| serde_json::from_slice(&v).unwrap()).collect()
-}
 fn text(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
 }
@@ -391,8 +387,8 @@ impl Going {
         let mut all: Vec<(String, Work, usize)> = Vec::new();
         for kind in registry.timers.keys().filter(|k| self.rings(k)) {
             // An alarm of a run that is over changes nothing, so the next one belongs to the same event.
-            let mut then = self.clone();
-            while then.key() == self.key() && then.rings(kind) {
+            let (mut then, key) = (self.clone(), self.key());
+            while then.key() == key && then.rings(kind) {
                 then = then.then(|s| s.servers[0].ring(REALM, kind, self.now).unwrap()).1;
             }
             out.push((format!("the timer {kind} rings"), then));
@@ -534,7 +530,7 @@ impl Going {
     /// Every time that something waits for.
     fn times(&self) -> Vec<u64> {
         let mut all = Vec::new();
-        for e in rows(&self.realm, "effect") {
+        for e in rows(&self.realm, "effect").iter() {
             all.push(e["due"].as_u64().max(e["until"].as_u64()).unwrap());
         }
         all.extend(rows(&self.realm, "run_step").iter().filter_map(|s| s["hold"]["until"].as_u64()));
@@ -604,13 +600,13 @@ const LEFT_OUT: [&str; 13] = [
 impl World for Going {
     fn key(&self) -> String {
         let mut p = Plain { now: self.now, far: self.site.far, ids: vec![] };
-        let mut runs = rows(&self.realm, "run");
+        let mut runs = rows(&self.realm, "run").to_vec();
         runs.sort_by_key(|r| r["created_seq"].as_u64());
         let ids: Vec<String> = runs.iter().map(|r| text(&r["id"]).to_owned()).collect();
         let runs_open: Vec<String> =
             runs.iter().filter(|r| !is_over(text(&r["state"]))).map(|r| text(&r["id"]).to_owned()).collect();
         let runs: Vec<Value> = runs.iter().map(|r| p.of(r)).collect();
-        let mut steps = rows(&self.realm, "run_step");
+        let mut steps = rows(&self.realm, "run_step").to_vec();
         // The order in which they were offered counts, not when.
         let mut offers: Vec<u64> = steps.iter().filter_map(|s| s["offered"].as_u64()).collect();
         offers.sort_unstable();
@@ -625,9 +621,9 @@ impl World for Going {
             steps.iter().find(same).is_some_and(|s| s["attempt"] == a["attempt"])
         };
         let is_open = |run: &Value| runs_open.contains(&text(run).to_owned());
-        let mut effects = rows(&self.realm, "effect");
+        let mut effects = rows(&self.realm, "effect").to_vec();
         effects.sort_by_key(|e| (e["due"].as_u64().max(e["until"].as_u64()), text(&e["id"]).to_owned()));
-        let mut sessions = rows(&self.realm, "agent_session");
+        let mut sessions = rows(&self.realm, "agent_session").to_vec();
         for a in &mut sessions {
             a["live"] = newest(a).into();
         }
@@ -747,7 +743,7 @@ impl World for Going {
             }
         }
         let decisions = rows(&self.realm, "decision");
-        for r in &runs {
+        for r in runs.iter() {
             if decisions.iter().filter(|d| run_of(d) == text(&r["id"])).count() > 1 {
                 return Some("People are asked the same thing twice".into());
             }

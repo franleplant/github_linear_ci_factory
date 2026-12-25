@@ -73,7 +73,9 @@ function Numbers(p: { flow: FlowOut }) {
   );
 }
 
-function Item(p: { item: FlowItem; flags: ReturnType<typeof useRunFlags> }) {
+type Flags = ReturnType<typeof useRunFlags>;
+
+function Item(p: { item: FlowItem; flags: Flags }) {
   const x = p.item;
   const agent = x.agents[0];
   return (
@@ -96,9 +98,11 @@ function Item(p: { item: FlowItem; flags: ReturnType<typeof useRunFlags> }) {
 
 const busy = (l: FlowLane): boolean => l.items.some((i) => i.stage !== "done");
 
-function Lane(p: { lane: FlowLane }) {
-  const { lane } = p;
-  const flags = useRunFlags(lane.items.map((i) => ({ id: i.run, state: i.state })));
+/** What is shown at a stage. What ended is counted, and the last few are enough to open one. */
+const shownAt = (lane: FlowLane, stage: FlowStage): FlowItem[] => lane.items.filter((i) => i.stage === stage).slice(0, stage === "done" ? 3 : undefined);
+
+function Lane(p: { lane: FlowLane; flags: Flags }) {
+  const { lane, flags } = p;
   const done = lane.ended.succeeded + lane.ended.failed + lane.ended.cancelled;
   const facts = [
     done > 0 && plural(done, { one: "{n} ended", other: "{n} ended" }),
@@ -121,8 +125,7 @@ function Lane(p: { lane: FlowLane }) {
       </header>
       <div className="stages">
         {stages.map(([stage, name]) => {
-          // What ended is counted beside the name. The last few are enough to open one.
-          const items = lane.items.filter((i) => i.stage === stage).slice(0, stage === "done" ? 3 : undefined);
+          const items = shownAt(lane, stage);
           return (
             <div key={stage} data-empty={items.length === 0}>
               <h3>
@@ -141,6 +144,13 @@ function Lane(p: { lane: FlowLane }) {
       </div>
     </article>
   );
+}
+
+/** Those with work going on come first, and otherwise their order stays. */
+function Lanes(p: { lanes: FlowLane[] }) {
+  // Asked once for all of them, because there can be very many.
+  const flags = useRunFlags(p.lanes.flatMap((l) => stages.flatMap(([stage]) => shownAt(l, stage))).map((i) => ({ id: i.run, state: i.state })));
+  return [...p.lanes.filter(busy), ...p.lanes.filter((l) => !busy(l))].map((l) => <Lane key={l.workflow} lane={l} flags={flags} />);
 }
 
 /** An emergency stop in force, and the two ways to lift it (FAC-17). */
@@ -237,10 +247,7 @@ export function Flow() {
                       );
                     })}
                   </div>
-                  {/* Those with work going on come first, and otherwise their order stays. */}
-                  {[...flow.lanes.filter(busy), ...flow.lanes.filter((l) => !busy(l))].map((l) => (
-                    <Lane key={l.workflow} lane={l} />
-                  ))}
+                  <Lanes lanes={flow.lanes} />
                 </div>
               </Section>
             )}

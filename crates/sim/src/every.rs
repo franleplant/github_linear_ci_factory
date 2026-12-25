@@ -3,8 +3,33 @@
 //!
 //! Breadth first, so what it finds wrong is shown with the shortest way there.
 
+use kernel::key;
+use kernel::store::{Realm, Snapshot};
+use serde_json::Value;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write;
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// All records of one kind, as they are stored. A search asks for the same ones again and again, so
+/// those of the last few moments are kept as they were read.
+pub fn rows(realm: &Arc<Realm>, table: &'static str) -> Rc<Vec<Value>> {
+    type Read = (Arc<Realm>, BTreeMap<&'static str, Rc<Vec<Value>>>);
+    thread_local!(static READ: RefCell<VecDeque<Read>> = const { RefCell::new(VecDeque::new()) });
+    READ.with_borrow_mut(|read| {
+        let at = read.iter().position(|(r, _)| Arc::ptr_eq(r, realm)).unwrap_or_else(|| {
+            read.truncate(3);
+            read.push_front((realm.clone(), BTreeMap::new()));
+            0
+        });
+        let all = || {
+            let all = realm.scan(&key::encode(&("r", table)), None, usize::MAX).expect("it is in memory");
+            Rc::new(all.iter().map(|(_, v)| serde_json::from_slice(v).expect("a record")).collect())
+        };
+        read[at].1.entry(table).or_insert_with(all).clone()
+    })
+}
 
 /// Something that can happen in different orders.
 pub trait World: Clone {

@@ -1,6 +1,6 @@
 // The only file that talks to the server, so everything the screen can do is an operation, and
 // every operation is also an MCP tool (G15). `scripts/check.sh` fails if another file calls fetch.
-import { type Query, type QueryClient, type QueryKey, type UseQueryResult, hashKey, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type Query, type QueryClient, type QueryKey, type UseQueryResult, hashKey, keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { fromServer, t } from "../text";
 import { whileNeeded } from "./aside";
@@ -21,12 +21,27 @@ const offline = (): Refusal => ({ code: "offline", message: t("Plumbline cannot 
 
 const translated = (r: Refusal): Refusal => ({ ...r, message: plainly(r.message) });
 
+/**
+ * Asks again by itself where the server says that this was too much at once. Nothing was done then, so
+ * that is safe for actions as well. After about half a minute, whoever asked hears about it.
+ */
+async function patiently(path: string, init: RequestInit): Promise<Response> {
+  for (let tries = 1; ; tries++) {
+    const response = await fetch(path, init);
+    if (response.status !== 429 || tries > 10) return response;
+    const seconds = Number(response.headers.get("retry-after")) || 1;
+    if (seconds > 10) return response;
+    // Longer each time, because everything else that was refused comes back too.
+    await new Promise((go) => setTimeout(go, Math.max(seconds, Math.min(tries, 3)) * 1000));
+  }
+}
+
 async function send(path: string, body: unknown, headers: Record<string, string> = {}): Promise<unknown> {
   let response: Response;
   let text: string;
   try {
     const init = { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) };
-    response = await fetch(path, init);
+    response = await patiently(path, init);
     // The connection can also end halfway through the answer.
     text = await response.text();
   } catch {
@@ -46,7 +61,7 @@ async function send(path: string, body: unknown, headers: Record<string, string>
 export async function upload(file: File): Promise<Ops["files.put"]["output"]> {
   let response: Response;
   try {
-    response = await fetch(`/files/${org()}?name=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
+    response = await patiently(`/files/${org()}?name=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
   } catch {
     throw new Refused(offline());
   }
@@ -203,6 +218,12 @@ function isCurrent(q: Query): boolean {
   return last !== undefined && last.round === roundOf(q) - 1 && [...last.hashes].every((h) => current.has(h));
 }
 
+/**
+ * Whether another part of the page shows it already. While this page follows what happens, it is read
+ * again for that one, so the same name in a hundred rows is not asked for a hundred times.
+ */
+export const isShownToo = (q: Query): boolean => page !== undefined && q.state.data !== undefined && !q.state.isInvalidated && q.getObserversCount() > 1;
+
 /** Asks, and has the server keep the answer current. */
 async function follow(client: QueryClient, key: QueryKey, op: OpName, input: unknown): Promise<Reply> {
   const [hash, to, on] = [hashKey(key), page, connection];
@@ -271,7 +292,7 @@ const reading = <O extends OpName>(op: O, input: Ops[O]["input"], enabled: boole
   networkMode: "always" as const,
   // Another part of the page that shows it too has no need to ask, while the server says when it is
   // another one. Coming back to the page still asks, because the connection may have gone silent.
-  staleTime: (q: unknown) => (isCurrent(q as Query) ? Number.POSITIVE_INFINITY : 0),
+  staleTime: (q: unknown) => (isCurrent(q as Query) || isShownToo(q as Query) ? Number.POSITIVE_INFINITY : 0),
   refetchOnWindowFocus: "always" as const,
   refetchOnReconnect: "always" as const,
   meta: { read: true },
@@ -326,6 +347,11 @@ export function useAll<O extends Paged>(op: O, input: Ops[O]["input"], enabled =
   // What goes wrong is always a `Refused`, but queries in a list have no way to say so.
   const combine = joined as (pages: UseQueryResult[]) => UseQueryResult;
   return useQueries({ queries: inputs.map((i) => reading(op, i, enabled)), combine }) as UseQueryResult<Ops[O]["output"], Refused>;
+}
+/** What is there of the answers to several inputs, for more than can be asked about at a time. While one changes, its last answer stays. */
+export function useEach<O extends OpName>(op: O, inputs: Ops[O]["input"][]): Ops[O]["output"][] {
+  const there = (all: UseQueryResult[]) => all.flatMap((r) => (r.data === undefined ? [] : [r.data as Ops[O]["output"]]));
+  return useQueries({ queries: inputs.map((i) => ({ ...reading(op, i, true), placeholderData: keepPreviousData })), combine: there }) as Ops[O]["output"][];
 }
 /** Only so that a mistake in the server cannot make a page ask forever. */
 const MOST_PAGES = 1000;

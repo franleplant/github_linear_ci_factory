@@ -1,6 +1,6 @@
 // How a run went, wherever one is shown. "Succeeded" says that nothing broke. Whether the work was done
 // is for the agents in it to say, and whether that can be relied on is for flags (FAC-11, FAC-30).
-import { useRead } from "../api/client";
+import { useEach } from "../api/client";
 import type { AgentOutcome, Run, RunFlags, RunState } from "../api/ops.gen";
 import { t } from "../text";
 import { Said } from "./said";
@@ -25,9 +25,10 @@ const MOST = 100;
 type Went = { id: string; state: RunState; partly?: boolean };
 /** The flags on each of these runs. Only one that succeeded can look better than it is. */
 export function useRunFlags(runs: Went[]): Map<string, RunFlags> {
-  const asked = runs.filter((r) => r.state === "succeeded").map((r) => r.id).slice(0, MOST);
-  const items = useRead("flags.on_runs", { runs: asked }, asked.length > 0).data?.items ?? [];
-  return new Map(items.map((x) => [x.run, x]));
+  // Always in one order, so that runs which only change places are not asked about again.
+  const asked = [...new Set(runs.filter((r) => r.state === "succeeded").map((r) => r.id))].sort();
+  const parts = Array.from({ length: Math.ceil(asked.length / MOST) }, (_, n) => ({ runs: asked.slice(n * MOST, (n + 1) * MOST) }));
+  return new Map(useEach("flags.on_runs", parts).flatMap((x) => x.items).map((x) => [x.run, x]));
 }
 function lookOf(run: Went, flags: RunFlags | undefined): Look {
   if (run.state !== "succeeded") return runStates[run.state];
