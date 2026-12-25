@@ -11,7 +11,7 @@ import { DeleteFile, UploadFiles, useBranch } from "./Edit";
 import { AboutFile } from "./Owned";
 import { Names, SearchBox, SearchHere, hasNames } from "./Search";
 import { ForkButton, Forked } from "./Settings";
-import { Behind, FileFinder, PathLinks, RepoPage, VersionFinder, isCommit, short, useAt } from "./parts";
+import { Behind, FileFinder, Newest, PathLinks, RepoPage, VersionFinder, isCommit, short, useAt } from "./parts";
 import { useNoteRead } from "./Map";
 import * as links from "./links";
 
@@ -451,6 +451,7 @@ export function Files(p: { repo: RepoView; authors?: boolean }) {
         <Loaded read={folder}>
           {(f) => (
             <>
+              {!path && <Newest repo={repo} commit={f.commit} />}
               <Listing repo={repo} path={path} at={at} folder={f} />
               {f.items.some((x) => !x.changed) && <p className="muted small">{t("What shows no change here last changed more than 1,000 commits ago.")}</p>}
               {f.readme && <Readme repo={repo} path={f.readme} at={f.commit} version={at} />}

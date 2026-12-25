@@ -210,3 +210,10 @@
 .gives h3 { margin-block-start: var(--s2); font-size: var(--small); font-weight: 600; }
 .gives li { padding-block: 2px; }
 .gives .labels { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.rule-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+.rule-checks { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+.rule-checks > [role="group"] { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.rule-checks [aria-pressed="true"] { border-color: var(--text); background: var(--chosen); }
+.newest-checks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); margin: 0; }
+.commit-checks { position: relative; z-index: 1; display: inline-flex; align-items: center; min-block-size: 24px; }
+.commit-ends { display: inline-flex; align-items: center; gap: var(--s3); }

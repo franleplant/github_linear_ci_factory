@@ -17,6 +17,8 @@ type Props = {
   /** What there is now. */
   text: string;
   onText: (text: string) => void;
+  /** Say nothing where no model can write it, because there are other ways to begin beside it. */
+  quiet?: boolean;
 };
 
 export function Describe(p: Props) {
@@ -34,6 +36,7 @@ export function Describe(p: Props) {
     setTaken({ draft: now.id, before: isNew ? "" : text });
     onText(now.text);
   }, [now, taken, isNew, text, onText]);
+  if (p.quiet && draft === undefined && (providers?.length === 0 || allowed === false)) return null;
   // Without a model nobody writes it, so there is nothing to fill in yet.
   if (providers?.length === 0 && draft === undefined)
     return <p className="muted">{rich("A model can write this from a sentence of yours. {connect} first.", { connect: <Link key="to" to="/agents/models">{t("Connect a model")}</Link> })}</p>;

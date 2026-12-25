@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-787 views and actions. 736 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+789 views and actions. 738 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -230,6 +230,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Who gives a check | code | `checks_given` | `plumbline checks given` |
 | Checks | workflows | `checks_list` | `plumbline checks list` |
+| Checks of several versions | code | `checks_of_versions` | `plumbline checks of-versions` |
+| Checks to ask for | code | `checks_offered` | `plumbline checks offered` |
 | Report a check | Not on screen | `checks_report` | `plumbline checks report` |
 
 ## code
@@ -292,7 +294,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Repository | code, everywhere, evidence, pulls, workflows | `code_repository` | `plumbline code repository` |
 | Restore repository | code | `code_restore` | `plumbline code restore` |
 | Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
-| Branch rules | code, settings | `code_rules` | `plumbline code rules` |
+| Branch rules | code, settings, workflows | `code_rules` | `plumbline code rules` |
 | Search code | code | `code_search` | `plumbline code search` |
 | Credentials in code | code | `code_secrets` | `plumbline code secrets` |
 | Set mirror | code | `code_set_mirror` | `plumbline code set-mirror` |

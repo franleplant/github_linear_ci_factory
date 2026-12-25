@@ -559,3 +559,21 @@ covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "a_branch_goes_by_itself_once_it_merged_if_the_repository_says_so"
 limits = "One repository. While something open goes into a branch, it is tried again every hour, without an end."
+
+[[claim]]
+supports = ["PR-4", "CODE-8"]
+claim = "A check that failed is said on the pull request, with its last lines, in every part of the page and again before merging, even if no rule asks for it. From there it becomes a rule of the branch with the check filled in, and then it holds the change back."
+level = "tested"
+covers = "code"
+file = "web/e2e/checks-at-hand.spec.ts"
+check = "a check that failed is said although no rule asks for it, and becomes a rule in a few presses"
+limits = "One check, one repository and one pull request, with a machine that a script plays. A check that another service reports is not among those that are offered."
+
+[[claim]]
+supports = ["PR-4"]
+claim = "What the server answers about a pull request names the checks that failed and that no rule asks for, until they pass or a rule asks for them, and its verdict says so."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_failed_check_that_no_rule_asks_for_is_said_all_the_same"
+limits = "Results are reported directly to the tree that would land, by the test. One check at a time."

@@ -130,6 +130,15 @@ section > .notice > strong { font-size: var(--body); }
 .notice:has(.rows) > strong { font-size: var(--body); }
 .stacked > .notice:has(.rows) { justify-self: stretch; }
 .notice.boxed { max-inline-size: none; padding: var(--s4); border-radius: var(--radius); background: var(--warn-soft); color: var(--text); }
+/* Fields that few change, behind a line that says how they are. */
+.part { border-block-start: 1px solid var(--line); }
+.part + .part { margin-block-start: calc(-1 * var(--s5)); }
+.part > summary { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); align-items: center; gap: var(--s3); min-block-size: 44px; overflow-wrap: anywhere; }
+.part > summary > :first-child { font-weight: 500; }
+.part > summary:hover { background: var(--hover); }
+.part > fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); min-inline-size: 0; margin: 0; border: 0; padding-inline: 0; padding-block: var(--s2) var(--s5); }
+.form .part + .part { margin-block-start: 0; }
+
 /* Stays in sight above the end of a long form, whichever field it is about. */
 .form > .clashes { position: sticky; inset-block-end: var(--s4); max-block-size: 46vh; overflow: auto; box-shadow: var(--lift); }
 .clash { display: grid; gap: var(--s2); inline-size: 100%; }
@@ -212,6 +221,7 @@ a.row-main:focus-visible { outline: none; }
 
 .page { --pad: var(--s5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-content: start; padding: 0 var(--pad) var(--s7); }
 .page > * { min-inline-size: 0; }
+.page > .folded { --between: var(--s4); }
 .page:not([data-wide="true"]) > :not(header, .tabs) { max-inline-size: 1180px; }
 .page > .notice:not(.boxed, :has(.rows)) { max-inline-size: 60ch; }
 /* The title and the views of a page are lines across it. What the page is about starts under them. */

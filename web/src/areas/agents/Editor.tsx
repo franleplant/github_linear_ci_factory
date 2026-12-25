@@ -4,9 +4,9 @@ import { useNavigate, useParams } from "react-router";
 import { titleOf, useAll, useRead } from "../../api/client";
 import type { AgentDefinition, AgentHand, AgentProblem, Effort, MachineSize, Ops } from "../../api/ops.gen";
 import { fromServer, list, plural, t } from "../../text";
-import { Form, HereAgain, Loaded, Notice, Page, useKept } from "../../ui";
+import { Form, HereAgain, Loaded, Notice, Page, useKept, Part } from "../../ui";
 import { Describe } from "./Describe";
-import { Choose, Labelled, Line, Part, Tick } from "./fields";
+import { Choose, Labelled, Line, Tick } from "./fields";
 import { areaName, areas } from "./tools";
 
 type Provider = Ops["providers.list"]["output"]["items"][number];

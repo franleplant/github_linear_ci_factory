@@ -3,9 +3,10 @@ import { Archive, ArrowRight, GitBranch, Lock, type LucideIcon, Search } from "l
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
-import type { CommitView, Included, RepoView, VisibilityName } from "../../api/ops.gen";
-import { rich, t } from "../../text";
+import type { CheckedVersion, CommitView, Included, RepoView, VisibilityName } from "../../api/ops.gen";
+import { list, rich, t } from "../../text";
 import { Dialog, Follow, Page, Reference, Row, Rows, Tabs, Tag, Time, short, useCommand } from "../../ui";
+import { CheckMark } from "../workflows/marks";
 import * as links from "./links";
 
 /** The branch, tag or commit this page is about, if its address names one. */
@@ -233,7 +234,54 @@ function FolderLink(p: { to: string; name: string; last: boolean }) {
   );
 }
 
+/** How the checks went on each of these commits, for those that something checked. */
+export function useChecked(repo: string, commits: string[]): Map<string, CheckedVersion> {
+  const read = useRead("checks.of_versions", { repo, commits: commits.slice(0, 100) }, commits.length > 0).data;
+  return new Map(read?.versions.filter((x) => x.state !== "none").map((x) => [x.commit, x]));
+}
+/** How they went, which leads to each of them. */
+export function Checked(p: { repo: string; of: CheckedVersion }) {
+  return (
+    <Link className="commit-checks" to={links.checks(p.repo, p.of.commit)}>
+      <CheckMark state={p.of.state} />
+    </Link>
+  );
+}
+
+/** How the checks went on what is shown, or the way to some where nothing tests the repository. */
+export function Newest(p: { repo: RepoView; commit: string }) {
+  const { repo } = p;
+  const read = useRead("checks.of_versions", { repo: repo.id, commits: [p.commit] }).data;
+  const version = read?.versions[0];
+  const bare = version?.state === "none" && (repo.access === "write" || repo.access === "manage");
+  const known = useRead("checks.offered", { repo: repo.id }, bare).data?.checks;
+  if (version && version.state !== "none")
+    return (
+      <p className="newest-checks">
+        <span className="muted">{t("Checks")}</span> <Checked repo={repo.id} of={version} />
+        {version.failed.length > 0 && <span className="mono small">{list(version.failed)}</span>}
+        <Link className="mono muted small finger" to={links.commit(repo.name, p.commit)}>
+          {short(p.commit)}
+        </Link>
+      </p>
+    );
+  if (!bare || known?.length !== 0) return null;
+  return (
+    <p className="newest-checks muted">
+      {t("Nothing tests this repository yet.")}
+      <Link className="finger" to={links.workflows(repo.id)}>
+        {t("Set up checks")}
+      </Link>
+    </p>
+  );
+}
+
 export function CommitRows(p: { repo: RepoView; commits: CommitView[]; label: string }) {
+  const checked = useChecked(p.repo.id, p.commits.map((c) => c.id));
+  const how = (id: string) => {
+    const of = checked.get(id);
+    return of && <Checked repo={p.repo.id} of={of} />;
+  };
   return (
     <Rows label={p.label}>
       {p.commits.map((c) => (
@@ -246,7 +294,7 @@ export function CommitRows(p: { repo: RepoView; commits: CommitView[]; label: st
               <bdi>{c.author.name}</bdi>, <Time at={c.author.at} />
             </>
           }
-          status={<span><span className="mono muted small">{short(c.id)}</span></span>}
+          status={<span className="commit-ends">{how(c.id)} <span className="mono muted small">{short(c.id)}</span></span>}
         />
       ))}
     </Rows>
