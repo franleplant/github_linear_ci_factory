@@ -16,7 +16,7 @@ Measured on 2026-12-24 with the database, the server, and everything that plays 
 | A ticket is made | | 0.1 to 0.3 s | 0.6 to 4.5 s |
 | A ticket, or a channel, is read | | 0.04 to 0.1 s | 0.1 to 0.2 s |
 
-The left column was measured three times for 30 seconds. The right one was measured six times: once before the last small repairs, and five times after them, one of them while a profiler ran and two with fewer or more pages allowed to read at once. The best figures are from the one before the repairs, the worst from one with more pages. A small test of the processors by themselves gave up to 30 % less at some moments than at others, so nothing can be said about what the last repairs changed. How long a workflow takes to reach a machine when there are only the runs was measured earlier the same day.
+The left column was measured three times for 30 seconds. Later the same day it was measured twice more, while a browser was open too: once with the same result, and once 95 of 100 claims took 7.2 s and messages 4.5 s. That was right after the browser tests had kept the computer busy, and why it was so slow is not known. It is not in the table. The right one was measured six times: once before the last small repairs, and five times after them, one of them while a profiler ran and two with fewer or more pages allowed to read at once. The best figures are from the one before the repairs, the worst from one with more pages. A small test of the processors by themselves gave up to 30 % less at some moments than at others, so nothing can be said about what the last repairs changed. How long a workflow takes to reach a machine when there are only the runs was measured earlier the same day.
 
 **Not reached:** what changes something, once 500 runs start and work on the same computer while the thousand pages are open. All changes of an organization are made one after the other, and there are nearly more than this computer finishes. Reading does not wait for them. What was found and repaired is in [what made it slow](#what-made-it-slow).
 
@@ -65,18 +65,20 @@ From the last click or key until the browser draws the effect, in Chrome on the 
 
 | | Little else happens | Under load |
 |---|---|---|
-| Send a message | 0.03, 0.04 | 0.03, 0.03 |
-| React to it | 0.04, 0.04 | 0.04, 0.05 |
-| Comment on a ticket | 0.03, 0.04 | 0.03, 0.03 |
-| Change its priority | 0.05, 0.06 | 0.05, 0.05 |
-| Clear a notification | 0.02, 0.03 | 0.02, 0.02 |
-| Open a menu or a form | 0.03, 0.06 | 0.04, 0.04 |
-| Save a form | 0.06, 0.08 | **0.54, 0.62** |
-| Claim a ticket | 0.09, **0.17** | **0.54, 0.61** |
-| Finish it | 0.04, 0.07 | **0.37, 0.41** |
-| Make a ticket, until its page is there | **0.13, 0.18** | **0.87, 0.92** |
+| Send a message | 0.02, 0.04 | 0.04, 0.04 |
+| React to it | 0.04, 0.04 | 0.04, 0.04 |
+| Comment on a ticket | 0.03, 0.04 | 0.05, **0.13** |
+| Change its priority | 0.04, 0.05 | 0.05, 0.10 |
+| Clear a notification | 0.02, 0.04 | 0.02, 0.02 |
+| Open a menu or a form | 0.03, 0.04 | 0.04, 0.05 |
+| Save the form of a ticket | 0.06, 0.07 | 0.07, 0.09 |
+| Claim a ticket | 0.05, 0.05 | 0.05, 0.05 |
+| Finish it | 0.05, 0.05 | 0.05, 0.05 |
+| Make a ticket, until its page is there | **0.14, 0.15** | **0.18, 0.32** |
 
-The upper ones show before the server has answered, and are taken back if it refuses. The lower ones wait for it, so a distant server adds the time that a request takes there and back. Few tries were made, so these say little about the slowest 5 of 100. Actions that are not listed were not measured. Most wait for the server.
+All but the last show before the server has answered, and are taken back if it refuses. The last one waits for it, because only the server gives a ticket its address, so a distant server adds the time that a request takes there and back. Before claiming, finishing and saving showed at once, they took 0.4 to 0.6 s under load.
+
+What this does not say: claiming shows at once only where the ticket is ready and not assigned to someone else, and finishing only where it waits on nothing and has no criteria or pull requests. Otherwise the server can well refuse, so the page waits for it. The buttons that go on from a claim come with the answer. Few tries were made, so these say little about the slowest 5 of 100. Actions that are not listed were not measured. Most wait for the server, among them most other forms.
 
 ## A thousand agents at once
 

@@ -160,7 +160,7 @@ function Board(p: { groups: Shown; by: GroupBy; flow: Flow | undefined; fields: 
       else {
         // Whoever holds it quotes the epoch of their hold.
         const hold = x.holder === me ? (await call("tickets.get", { ticket: id })).ticket.hold : null;
-        await start(act.op, { ...act.input, epoch: hold?.epoch ?? null });
+        await start(act.op, { ...act.input, epoch: hold?.epoch || null });
       }
     } catch (e) {
       forget(id);
