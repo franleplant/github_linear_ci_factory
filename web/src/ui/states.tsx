@@ -74,7 +74,8 @@ export function Loaded<T>(p: { read: UseQueryResult<T, Refused>; empty?: (value:
   const gone = error && ["not_found", "forbidden", "sign_in"].includes(error.refusal.code);
   if (data !== undefined && !gone) return <>{p.empty?.(data) || p.children(data)}</>;
   const problem = error ?? failureReason;
-  if (isPending && !problem) return <Waiting />;
+  // It asked for too much at once, and asks again by itself in a moment.
+  if (isPending && (!problem || problem.refusal.code === "too_many")) return <Waiting />;
   const s = states[problem?.refusal.code ?? ""];
   return (
     <div role="alert">
