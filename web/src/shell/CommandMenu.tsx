@@ -113,6 +113,9 @@ function Inside(p: { onClose: () => void }) {
   }
   // It has a model of its own, whether or not this box may ask one.
   if (question && saying.to) lines.push({ id: "say", group, name: t("Tell {name} “{text}”", { name: saying.to, text: question }), icon: <Bot aria-hidden="true" />, end: t("Your own agent"), run: () => undefined });
+  // A sentence is enough to begin some things. Two words are more likely a name, unless nothing has it. It opens the form with these words in it.
+  if (question && (words.length > 2 || found.size === 0))
+    for (const c of commands.filter((c) => c.named)) lines.push({ id: `with:${c.id}`, group: t("Begin"), name: c.named?.(question) ?? c.name, icon: c.icon, run: () => c.run(question) });
   if (wanted)
     lines.push({
       id: "search",

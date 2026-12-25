@@ -1251,7 +1251,7 @@ pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<St
         let goal = goal(&part_of(v, std::slice::from_ref(&t.id))?);
         let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop();
         let noted = note.map(|n| n.findings).filter(|x| !x.trim().is_empty());
-        let quiet_since = match t.hold.as_ref().and_then(|h| h.quiet_since(v.now())) {
+        let quiet_since = match tickets::standing::quiet_since(v, &t)? {
             // It may have done something else since, such as merge a change for another ticket.
             Some(at) => Some(heard_from(v, agent)?.map_or(at, |other| other.max(at))),
             None => None,

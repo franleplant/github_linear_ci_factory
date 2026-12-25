@@ -370,6 +370,7 @@ fn tell(tx: &mut Tx, p: &Pull, opened_by: Option<&Actor>) -> Result<(), Fault> {
         closes: p.closes.clone(),
         after: after.iter().map(u64::to_string).collect(),
         waiting_since: None,
+        given_back_at: None,
         merged: None,
     };
     let mut told: BTreeSet<String> =

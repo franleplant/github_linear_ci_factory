@@ -661,6 +661,7 @@ fn pull_step(
                     closes: p.closes.iter().cloned().collect(),
                     after: p.after.iter().cloned().collect(),
                     waiting_since: None,
+                    given_back_at: None,
                     merged: None,
                 };
                 tickets::outside::pull_changed(tx, pull, opener.as_ref())

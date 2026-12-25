@@ -1364,6 +1364,17 @@ fn a_goal_that_waits_for_agents_moves_until_they_do_not_come() {
     // A person who is asked is waited for.
     o.ok(&bot, "pulls.ask_review", json!({ "pull": pull, "who": [{ "member": ada.member }] }));
     assert_eq!((&now()["stand"], told(&ada)), (&json!("waits_for_person"), None));
+    // She takes hours, and then its agent has something to do. It is not silent for having waited for her.
+    let epoch = o.ok(&bot, "tickets.get", json!({ "ticket": ticket }))["ticket"]["hold"]["epoch"].clone();
+    o.ok(&bot, "tickets.release", json!({ "ticket": ticket, "epoch": epoch }));
+    o.ok(&bot, "tickets.claim", json!({ "ticket": ticket, "minutes": 24 * 60 }));
+    o.now.set(o.now.get() + 2 * rules::plan::SILENT);
+    let head = o.ok(&ada, "pulls.get", json!({ "pull": pull }))["pull"]["head"].clone();
+    o.ok(&ada, "pulls.request_changes", json!({ "pull": pull, "head": head, "text": "No." }));
+    let reviewed = o.now.get();
+    assert_eq!((&now()["stand"], told(&ada)), (&json!("moves"), None));
+    o.now.set(reviewed + rules::plan::SILENT);
+    assert_eq!((&now()["stand"], &now()["quiet_since"]), (&json!("stuck"), &json!(reviewed)));
 }
 
 /// PLAN-7: nothing is heard of the agent that holds the tickets of a goal. Whoever leads the goal is told,

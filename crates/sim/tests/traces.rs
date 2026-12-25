@@ -110,6 +110,7 @@ impl Org {
                 closes: vec![self.tickets[t].clone()],
                 after: vec![],
                 waiting_since: None,
+                given_back_at: None,
                 merged: None,
             };
             let by = by.cloned();

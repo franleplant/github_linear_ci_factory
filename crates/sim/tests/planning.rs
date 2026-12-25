@@ -410,6 +410,19 @@ fn a_goal_says_whether_it_moves_waits_for_a_person_or_is_stuck() {
         (&n["workers"], &n["silent"], &n["quiet_since"]),
         (&json!([bo.member]), &json!([bo.member]), &json!(heard))
     );
+    // Whoever waited hours for an answer was not silent. It counts from when they got it.
+    let ask = json!({
+        "conversation": format!("ticket:{a}"), "question": "Say it in words too?", "about": [format!("ticket:{a}")],
+        "options": [{ "label": "Yes" }, { "label": "No" }], "ask": [o.owner],
+    });
+    let d = text(&o.at(&bo, "decisions.ask", ask).unwrap()["id"]);
+    is("waits_for_person", Value::Null);
+    let answered = o.now.get() + 3 * 3_600_000;
+    o.now.set(answered);
+    o.ok("decisions.answer", json!({ "decision": d, "option": 0 }));
+    assert_eq!(is("moves", Value::Null)["silent"], json!([]));
+    o.now.set(answered + rules::plan::SILENT);
+    assert_eq!(is("stuck", json!("is_stuck"))["quiet_since"], json!(answered));
     o.at(&bo, "tickets.release", json!({ "ticket": a, "epoch": epoch })).unwrap();
     // Work of agents on it is paused, so nobody goes on, and that is no fault of the goal.
     let pause = json!({ "of": format!("project:{p}"), "kind": "pause", "why": "Prices change on Monday" });

@@ -14,7 +14,9 @@ export type Command = {
   icon?: ReactNode;
   /** The operation it carries out, for showing an agent how (MCP-4). */
   request?: { op: OpName; input: unknown };
-  run: () => void;
+  /** What a sentence that someone typed would begin, such as "New ticket “…”". `run` gets the sentence then. */
+  named?: ((text: string) => string) | undefined;
+  run: (words?: string) => void;
 };
 
 let commands: Command[] = [];
@@ -38,12 +40,13 @@ export function useCommand(c: Command | null): void {
   const { id, name, keys, also } = c ?? {};
   useEffect(() => {
     if (!id || !name || repeated) return;
-    const mine: Command = { id, name, keys, also, icon: latest.current?.icon, ...(c?.request ? { request: c.request } : {}), run: () => latest.current?.run() };
+    const mine: Command = { id, name, keys, also, icon: latest.current?.icon, ...(c?.request ? { request: c.request } : {}), ...(c?.named ? { named: c.named } : {}), run: (words) => latest.current?.run(words) };
     commands = [...commands, mine];
     tell();
     if (awaited && id.startsWith(awaited.id) && Date.now() < awaited.until) {
+      const { words } = awaited;
       awaited = undefined;
-      latest.current?.run();
+      latest.current?.run(words);
     }
     return () => {
       commands = commands.filter((x) => x !== mine);
@@ -53,12 +56,12 @@ export function useCommand(c: Command | null): void {
 }
 
 /** What someone asked for before the page that can do it was there. */
-let awaited: { id: string; until: number } | undefined;
-/** Carries out the command whose `id` begins like this, now or once the page that has it is there. */
-export function runWhenThere(id: string): void {
+let awaited: { id: string; words: string | undefined; until: number } | undefined;
+/** Carries out the command whose `id` begins like this, now or once the page that has it is there, with the words it begins with. */
+export function runWhenThere(id: string, words?: string): void {
   const there = commands.findLast((c) => c.id.startsWith(id));
-  if (there) there.run();
-  else awaited = { id, until: Date.now() + 10_000 };
+  if (there) there.run(words);
+  else awaited = { id, words, until: Date.now() + 10_000 };
 }
 
 /** A box to tick takes no letters. */

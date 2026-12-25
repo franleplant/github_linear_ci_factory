@@ -14,7 +14,7 @@
 .home-row .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .home-needs > .folded { margin-block: 0; }
 .home-more { display: grid; gap: var(--s4); padding-block: var(--s2); }
-.home-list section > header h2, .home-list .folded h2, .home-open > .folded h3 { font-size: var(--small); font-weight: 500; color: var(--muted); }
+.home-list section > header h2, .home-list .folded h2, .home-open .folded h3 { font-size: var(--small); font-weight: 500; color: var(--muted); }
 
 .row.home-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 1px 10px; align-items: start; padding-block: 9px 10px; }
 .home-kind { inline-size: 16px; block-size: 16px; margin-block-start: 2px; color: var(--muted); }
@@ -26,7 +26,8 @@
 .home-open { position: sticky; inset-block-start: 0; align-self: start; display: grid; gap: var(--s3); inline-size: min(680px, 100%); margin-inline: auto; padding-block: var(--s4) var(--s6); padding-inline-start: var(--s6); }
 .home-open > h2 { font-size: var(--title); line-height: 1.3; letter-spacing: -0.015em; overflow-wrap: anywhere; text-wrap: pretty; }
 .home-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-block-size: var(--control); color: var(--muted); font-size: var(--small); }
-.home-back { display: none; }
+.home-back, .home-next { display: none; }
+.home-open > h2:focus { outline: none; }
 .home-said { margin: 0; padding-inline-start: var(--s3); border-inline-start: 2px solid var(--edge); overflow-wrap: anywhere; }
 /* What it is comes below what can be done, and the parts of it are apart from each other. */
 .home-open > section { margin-block-start: var(--s3); }
@@ -49,6 +50,7 @@
 .home-askers li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; align-items: center; padding-block: var(--s1); }
 .home-askers input { margin: 0; inline-size: 16px; block-size: 16px; accent-color: var(--text); }
 .home-askers li > span { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
+.home-do + .folded { margin-block-start: var(--s4); }
 .home-do { display: flex; flex-wrap: wrap; align-items: start; gap: var(--s2); margin-block-start: var(--s3); }
 .home-holds { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s4); margin: var(--s4) 0 0; padding-block-start: var(--s3); border-block-start: 1px solid var(--line); font-size: var(--small); }
 .home-holds dt { color: var(--muted); }
@@ -64,6 +66,8 @@
   .home[data-open="true"] > .home-list, .home[data-open="false"] > article { display: none; }
   .home[data-open="false"] .home-row:has([aria-current]) { background: none; }
   .home-open { position: static; padding-inline-start: 0; }
+  .home-row .name { -webkit-line-clamp: 4; }
+  .home-next { display: inline-flex; margin-inline: auto calc(-1 * var(--s2)); }
   .home-back { display: inline-flex; margin-inline-start: calc(-1 * var(--s2)); }
 }
 

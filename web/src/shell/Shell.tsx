@@ -35,7 +35,7 @@ function AreaKey(p: { area: Area }) {
 }
 /** A page that can do this itself comes later, so its own command goes before this one. */
 function StartKey(p: { start: Start; icon: ReactNode }) {
-  const { name, also, to, command, keys, needs } = p.start;
+  const { name, also, to, command, keys, needs, named } = p.start;
   const go = useNavigate();
   const teams = useAll("access.teams", {}, needs === "write").data?.items ?? [];
   const role = useRead("access.me", {}).data?.role;
@@ -46,9 +46,10 @@ function StartKey(p: { start: Start; icon: ReactNode }) {
     also,
     keys,
     icon: p.icon,
-    run: () => {
+    named,
+    run: (words) => {
       void go(to);
-      if (command) runWhenThere(command);
+      if (command) runWhenThere(command, words);
     },
   });
   return null;

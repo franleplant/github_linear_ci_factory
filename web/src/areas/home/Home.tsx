@@ -1,8 +1,8 @@
 // What needs someone now (NAV-2). The server decides the order: what may be going
 // wrong, then what people wait for, then agents, then other work, then the rest, each by how long. The one that is open
 // is beside the list, with everything it takes to settle it.
-import { ChevronLeft, CircleHelp } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, CircleHelp } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router";
 import { useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, SameQuestion } from "../../api/ops.gen";
@@ -91,6 +91,9 @@ function Options(p: { need: Need }) {
   const box = useRef<HTMLDivElement>(null);
   const chosen = actions[at];
   if (!chosen) return null;
+  // Where an answer means something else for each of them, that is read before it is given.
+  const differs = !chosen.then && same.some((s) => s.then[at]);
+  const askers = same.length > 0 && <Askers same={same} option={at} says={differs} apart={apart} onApart={setApart} />;
   const choose = (i: number) => {
     setAt(i);
     box.current?.querySelectorAll("input")[i]?.focus();
@@ -109,11 +112,12 @@ function Options(p: { need: Need }) {
           <Option key={JSON.stringify(a.input)} action={a} n={i + 1} chosen={i === at} onChoose={() => choose(i)} />
         ))}
       </ul>
-      {same.length > 0 && <Askers same={same} option={at} says={!chosen.then} apart={apart} onApart={setApart} />}
+      {differs && askers}
       <div className="home-do">
-        {(same.length === 0 || apart.length < same.length) && <Act op={chosen.op as OpName} input={without(chosen.input, apart) as Ops[OpName]["input"]} of={chosen.label ?? ""} primary />}
+        {(same.length === 0 || apart.length < same.length) && <Act op={chosen.op as OpName} input={without(chosen.input, apart) as Ops[OpName]["input"]} of={chosen.label ?? ""} done={t("Answered: {option}", { option: chosen.label ?? "" })} primary />}
         <Open about={p.need.about} />
       </div>
+      {!differs && askers}
     </div>
   );
 }
@@ -131,9 +135,14 @@ function about(s: SameQuestion): string[] {
 /** Everyone who asks the same, with what each will do where that differs. Any of them can be left out, and then stays open by itself. */
 function Askers(p: { same: SameQuestion[]; option: number; says: boolean; apart: string[]; onApart: (apart: string[]) => void }) {
   const names = useNames();
+  const { full } = usePrefs();
   return (
-    <fieldset className="home-askers">
-      <legend>{t("Who asks this")}</legend>
+    <details className="folded" open={full || p.says}>
+      <summary>
+        <h3>{t("Who asks this")}</h3>
+        <span className="muted small">{number(p.same.length)}</span>
+      </summary>
+    <fieldset className="home-askers" aria-label={t("Who asks this")}>
       <ul>
         {p.same.map((s) => (
           <li key={s.about}>
@@ -159,6 +168,7 @@ function Askers(p: { same: SameQuestion[]; option: number; says: boolean; apart:
       </ul>
       <p className="muted small">{t("Leave one out to answer it separately.")}</p>
     </fieldset>
+    </details>
   );
 }
 function Option(p: { action: NeedAction; n: number; chosen: boolean; onChoose: () => void }) {
@@ -219,8 +229,9 @@ function Evidence(p: { of: string }) {
 }
 
 /** What needs someone, with all it takes to settle it. */
-function NeedOpen(p: { need: Need }) {
-  const { need } = p;
+function NeedOpen(p: { need: Need; at: number; all: Need[] }) {
+  const { need, at, all } = p;
+  const next = all[(at + 1) % all.length];
   const { full } = usePrefs();
   const { kind, id } = useKind(need.about);
   const chooses = need.kind === "decision" && need.actions.length > 0;
@@ -248,8 +259,15 @@ function NeedOpen(p: { need: Need }) {
             </span>
           </Tag>
         )}
+        {/* On a phone the list is not beside it. */}
+        {next && next !== need && (
+          <Link className="button quiet home-next" to={`?need=${encodeURIComponent(keyOf(next))}`} replace aria-label={t("Next. This is {n} of {all}.", { n: at + 1, all: all.length })}>
+            {t("{n} of {all}", { n: at + 1, all: all.length })}
+            <ChevronRight aria-hidden="true" />
+          </Link>
+        )}
       </p>
-      <h2 id="home-open-title" dir="auto">
+      <h2 id="home-open-title" dir="auto" tabIndex={-1}>
         {need.title ?? id}
       </h2>
       <p>{fromServer(need.what)}</p>
@@ -288,7 +306,7 @@ function NeedOpen(p: { need: Need }) {
           {/* The server says which operation it is, and has checked that it takes this. */}
           {!review &&
             need.actions.map((a: NeedAction, i) => (
-              <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} primary={i === 0} {...(a.label ? { label: fromServer(a.label) } : {})} {...(a.then ? { asks: fromServer(a.then) } : {})} />
+              <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} primary={i === 0} {...(a.label ? { label: fromServer(a.label) } : {})} {...(a.then ? { asks: fromServer(a.then) } : {})} done={t("Done: {what}", { what: need.title ?? id })} />
             ))}
           {/* What has all it takes on this page needs no other. */}
           {(kind?.preview && !full) || several ? null : <Open about={need.about} {...(review ? { label: t("Review") } : kind?.preview ? { label: t("See each step") } : {})} primary={review || need.actions.length === 0} />}
@@ -346,8 +364,8 @@ function useGroups(needs: Need[]): Group[] {
  * The one that is open. It stays while others come and go above it, so nobody answers something
  * else than what they were reading. Once it is settled, the one that took its place opens.
  */
-function useOpen(needs: Need[]): { need: Need | undefined; asked: boolean } {
-  const [query] = useSearchParams();
+function useOpen(needs: Need[]): { need: Need | undefined; at: number; asked: boolean } {
+  const [query, setQuery] = useSearchParams();
   const asked = query.get("need");
   const last = useRef<{ key: string; index: number; asked: string | null } | null>(null);
   const key = last.current?.asked === asked ? last.current.key : asked;
@@ -355,7 +373,15 @@ function useOpen(needs: Need[]): { need: Need | undefined; asked: boolean } {
   if (index < 0) index = Math.min(last.current?.index ?? 0, needs.length - 1);
   const need = needs[index];
   if (need) last.current = { key: keyOf(need), index, asked };
-  return { need, asked: asked !== null && needs.some((n) => keyOf(n) === asked) };
+  const there = asked !== null && needs.some((n) => keyOf(n) === asked);
+  // A phone shows only what its address names, so that has to go on to the next one too.
+  const settled = useRef(false);
+  const next = settled.current && asked !== null && !there && need && !wide() ? keyOf(need) : undefined;
+  settled.current = there || next !== undefined;
+  useEffect(() => {
+    if (next) setQuery({ need: next }, { replace: true });
+  }, [next]);
+  return { need, at: index, asked: there || next !== undefined };
 }
 
 function Needs(p: { groups: Group[]; more: number; open: Need | undefined }) {
@@ -527,17 +553,28 @@ function Now() {
 function Shown(p: { home: Screen }) {
   const { home } = p;
   const groups = useGroups(home.needs);
-  const { need, asked } = useOpen(groups.flatMap((g) => g.needs));
+  const all = groups.flatMap((g) => g.needs);
+  const { need, at, asked } = useOpen(all);
+  const shown = asked && need ? keyOf(need) : undefined;
+  const list = useRef(0);
+  // On a phone one takes the place of the other. Each question starts at its top, and the list is where it was.
+  const before = useRef(shown);
+  useLayoutEffect(() => {
+    if (before.current === shown || wide()) return;
+    before.current = shown;
+    scrollTo(0, shown ? 0 : list.current);
+    if (shown) document.getElementById("home-open-title")?.focus({ preventScroll: true });
+  }, [shown]);
   return (
     <div className="home" data-open={asked} data-calm={!need}>
-      <div className="home-list">
+      <div className="home-list" onClickCapture={() => (list.current = scrollY)}>
         {!home.first_visit && <CaughtUp since={home.last_visit} />}
         <Needs groups={groups} more={home.more} open={need} />
         {home.landed.length > 0 && <Landed home={home} />}
         {home.agents.length > 0 && <Agents home={home} />}
       </div>
       {need ? (
-        <NeedOpen key={keyOf(need)} need={need} />
+        <NeedOpen key={keyOf(need)} need={need} at={at} all={all} />
       ) : (
         <div className="home-nothing">
           <Notice title={t("Nobody waits for you")}>

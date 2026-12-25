@@ -39,5 +39,6 @@ export { type Prefs, prefs, setPrefs, usePrefs } from "./prefs";
 
 // What conversations need besides.
 export { Asked } from "./act";
+export { MessageButton } from "./message";
 export { Emoji, useEmoji } from "./said";
 export { Waiting } from "./states";

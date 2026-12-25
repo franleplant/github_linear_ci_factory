@@ -154,6 +154,8 @@ fn an_identifier_is_short_unique_and_stays_when_a_ticket_moves() {
     assert_eq!(ids.iter().collect::<BTreeSet<_>>().len(), 500);
     let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
     assert!(ids.iter().all(|i| (5..=6).contains(&i.len()) && i.chars().all(plain)), "{ids:?}");
+    // `#46661` is read as a pull request and `#facade` as a color, so none is only digits or only letters.
+    assert!(ids.iter().all(|i| tickets::ops::is_short_id(i)), "{ids:?}");
     // A ticket that moves is found under the name it always had.
     o.ok("access.create_team", json!({ "handle": "ops", "name": "Ops" }));
     o.ok("tickets.move", json!({ "ticket": ids[0], "team": "ops" }));
@@ -215,6 +217,7 @@ fn a_ticket_waits_on_dates_changes_runs_decisions_and_other_teams() {
         after: vec![],
         needs_work: false,
         waiting_since: None,
+        given_back_at: None,
         merged: None,
     };
     let outside = |kind: OutsideKind, finished: bool| Outside {
@@ -226,6 +229,7 @@ fn a_ticket_waits_on_dates_changes_runs_decisions_and_other_teams() {
         outcome: None,
         about: vec![],
         origin: None,
+        finished_at: None,
     };
     let system = |f: Change| {
         o.engine.system("r", "the other areas", o.now.get(), move |tx| f(tx).map(|()| Value::Null)).unwrap();

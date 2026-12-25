@@ -18,22 +18,13 @@ use tickets::documents;
 use tickets::documents::Doc;
 use tickets::flow::Flow;
 use tickets::model::{Await, Category, OutsideKind, Ticket};
-use tickets::ops::{Create, CreateIn, Fields};
+use tickets::ops::{Create, CreateIn, Fields, is_short_id};
 use tickets::projects::{Health, Initiative, Project, ProjectState};
 use tickets::proposals::{Proposal, ProposalState};
 use tickets::templates::Template;
 use workflows::model::{Run, RunState, run_subject};
 
 pub struct Product;
-
-/// Identifiers people type, such as `k3f9` in `#k3f9`.
-fn is_short_id(s: &str) -> bool {
-    (5..=12).contains(&s.len())
-        && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        // `#facade` is more often a color than a ticket, and `#12345` is a pull request.
-        && s.bytes().any(|b| b.is_ascii_digit())
-        && s.bytes().any(|b| b.is_ascii_lowercase())
-}
 
 fn run_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
     let Some(r) = v.get::<Run>(&id.to_owned())? else { return Ok(None) };

@@ -695,12 +695,12 @@ completes = true
 
 [[claim]]
 supports = ["TKT-4"]
-claim = "Identifiers are short, differ between 500 tickets, and stay when a ticket moves to another team."
+claim = "Identifiers are short, differ between 500 tickets, are never read as the number of a pull request or as a word, and stay when a ticket moves to another team."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/ticket_basics.rs"
 check = "an_identifier_is_short_unique_and_stays_when_a_ticket_moves"
-limits = "One organization. Identifiers given while disconnected are in the claims for TKT-21."
+limits = "One organization. Identifiers given while disconnected are in the claims for TKT-21. Tickets from before this rule keep an identifier that has only digits or only letters, and `#` before it finds nothing in a message."
 completes = true
 
 [[claim]]

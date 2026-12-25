@@ -478,7 +478,7 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
     const offered = given ? [] : agents.filter((a) => a.id !== me);
     return (
       <>
-        {!(given && !d.ready) && <Act op="tickets.claim" input={{ ticket: x.id }} primary={offered.length === 0 && !given} now={canClaim ? moved("in_progress", { holder: me, epoch: COMING }) : undefined} />}
+        {!(given && !d.ready) && <Act op="tickets.claim" input={{ ticket: x.id }} primary={offered.length === 0 && !given && (!x.assignee || x.assignee === me)} now={canClaim ? moved("in_progress", { holder: me, epoch: COMING }) : undefined} />}
         <GiveTo ticket={x.id} agents={offered} />
       </>
     );
@@ -600,6 +600,7 @@ export function One() {
     <Loaded read={read}>
       {(d) => {
         const x = d.ticket;
+        const who = x.hold?.holder ?? x.assignee;
         const writes = places.data?.items.some((p) => p.scope === `team:${x.team}` && p.access !== "read");
         const mine = x.hold && x.hold.epoch !== COMING && x.hold.holder === me.data?.id ? x.hold.epoch : undefined;
         const lists: [string, Detail["blocks"]][] = [
@@ -616,6 +617,7 @@ export function One() {
             status={<State ticket={{ ...x, waiting: x.waiting }} />}
             facts={
               <>
+                {who && !isClosed(x.category) && !(x.category === "not_started" && isGiven(d)) && <Who id={who} />}
                 {everything && d.ready && <Tag tone="active">{t("Ready to start")}</Tag>}
                 {x.temporary_until && (
                   <Tag>

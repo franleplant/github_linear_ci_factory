@@ -527,7 +527,7 @@ limits = "One kind of event, a flag on the work of an agent. That a phone rings 
 
 [[claim]]
 supports = ["PLAN-7", "NAV-2"]
-claim = "A goal whose changes wait only for the review of agents moves, and does not wait for a person. Once those agents have not come for two hours it is stuck, and whoever leads it sees that on Now and among what happened while they were away, unless they said that it rests."
+claim = "A goal whose changes wait only for the review of agents moves, and does not wait for a person. Once those agents have not come for two hours it is stuck, and whoever leads it sees that on Now and among what happened while they were away, unless they said that it rests. An agent that waited hours for a review is not silent for that: its silence counts from the review."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/inbox.rs"

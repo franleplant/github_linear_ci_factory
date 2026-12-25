@@ -283,10 +283,22 @@ impl Command for Create {
 pub fn create(tx: &mut Tx, i: CreateIn, inside: bool) -> Result<Ticket, Fault> {
     create_as(tx, i, inside, None)
 }
-/// Short to read out loud, longer only when a short one is taken (TKT-4).
+/// Whether text can be the identifier of a ticket that people type, such as `k3f9a` in `#k3f9a`.
+pub fn is_short_id(s: &str) -> bool {
+    (5..=12).contains(&s.len())
+        && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        // `#facade` is more often a color than a ticket, and `#12345` is a pull request.
+        && s.bytes().any(|b| b.is_ascii_digit())
+        && s.bytes().any(|b| b.is_ascii_lowercase())
+}
+/// Short to read out loud, longer only when a short one is taken, and never one that reads as something
+/// else when it is typed (TKT-4).
 pub(crate) fn short_id(tx: &mut Tx) -> Result<String, Fault> {
-    let long = tx.new_id();
     let mut n = 5;
+    let mut long = tx.new_id();
+    while !is_short_id(&long[..n]) {
+        long = tx.new_id();
+    }
     while n < long.len() && tx.is_taken::<Ticket>(&long[..n].to_owned())? {
         n += 1;
     }
