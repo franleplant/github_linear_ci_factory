@@ -5,6 +5,7 @@ use crate::bulk::{self, Applied, Change};
 use crate::model::Ticket;
 use crate::operation;
 use crate::ops::Changed;
+use crate::projects::Project;
 use kernel::record::index;
 use kernel::tx::Page;
 use kernel::*;
@@ -29,11 +30,20 @@ pub struct Proposal {
     pub goal: String,
     /// The ticket to break up. What is created becomes part of it.
     pub ticket: Option<String>,
+    /// The project it is for. What is created belongs to it.
+    #[serde(default)]
+    pub project: Option<String>,
     pub state: ProposalState,
     pub asked_by: Author,
     pub asked_at: u64,
     /// Who should write it. Anyone can, if left out.
     pub writer: Option<String>,
+    /// The run in which an agent writes it.
+    #[serde(default)]
+    pub run: Option<String>,
+    /// Why the agent that was asked could not start.
+    #[serde(default)]
+    pub not_started: Option<String>,
     /// Who wrote or edited it last.
     pub written_by: Option<Author>,
     pub written_at: Option<u64>,
@@ -55,10 +65,12 @@ impl Record for Proposal {
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let over = matches!(self.state, ProposalState::Created | ProposalState::Dropped);
-        vec![
+        let mut all = vec![
             index("team", (&self.team, over, u64::MAX - self.asked_at)),
             index("asker", (&self.asked_by.member, over, u64::MAX - self.asked_at)),
-        ]
+        ];
+        all.extend(self.project.iter().map(|p| index("project", (p, over, u64::MAX - self.asked_at))));
+        all
     }
     fn origins(&self) -> Vec<&Origin> {
         vec![&self.origin]
@@ -92,6 +104,9 @@ pub struct AskIn {
     /// A ticket to break up.
     #[serde(default)]
     pub ticket: Option<String>,
+    /// A project that has this goal. What is created belongs to it.
+    #[serde(default)]
+    pub project: Option<String>,
     /// The agent or person who should write it.
     #[serde(default)]
     pub writer: Option<String>,
@@ -106,6 +121,9 @@ impl Command for Ask {
         let team = team.ok_or_else(|| Fault::invalid("Say which team the tickets are for."))?;
         let place = Scope::team(&team);
         tx.require(&place, Level::Write)?;
+        if let Some(p) = &i.project {
+            tx.get::<Project>(p)?.ok_or_else(|| Fault::not_found("such project"))?;
+        }
         if i.goal.trim().is_empty() || i.goal.len() > 50_000 {
             return Err(Fault::invalid("Say what the goal is, in at most 50,000 bytes."));
         }
@@ -118,10 +136,13 @@ impl Command for Ask {
             team,
             goal: i.goal,
             ticket: i.ticket,
+            project: i.project,
             state: ProposalState::Asked,
             asked_by: tx.actor().author(),
             asked_at: tx.now(),
             writer: i.writer,
+            run: None,
+            not_started: None,
             written_by: None,
             written_at: None,
             remarks: String::new(),
@@ -133,6 +154,14 @@ impl Command for Ask {
         tx.emit(&place, &p.subject(), &e)?;
         Ok(p)
     }
+}
+/// The agent that was asked began to write it, or could not.
+pub fn began(tx: &mut Tx, mut p: Proposal, run: Result<String, String>) -> Result<(), Fault> {
+    match run {
+        Ok(run) => p.run = Some(run),
+        Err(why) => p.not_started = Some(why),
+    }
+    tx.as_system("what came of asking an agent", |tx| tx.put(&p))
 }
 fn open(tx: &Tx, id: &str) -> Result<Proposal, Fault> {
     let p = tx.get::<Proposal>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such proposal"))?;
@@ -180,9 +209,17 @@ impl Command for Write {
 pub struct WhichProposal {
     pub proposal: String,
 }
-operation!(Create: WhichProposal => Applied, "proposals.create", "New tickets from proposal", "Creates everything in a proposal in one step. If it was made for a ticket, what is created becomes part of that ticket.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "CreateProposedIn")]
+pub struct CreateIn {
+    pub proposal: String,
+    /// The agent or person to whom every ticket is assigned that the proposal gives to nobody.
+    #[serde(default)]
+    pub give_to: Option<String>,
+}
+operation!(Create: CreateIn => Applied, "proposals.create", "New tickets from proposal", "Creates everything in a proposal in one step. If it was made for a ticket or a project, what is created becomes part of that. It can also give all of it to an agent, which starts on each ticket once nothing holds it up.");
 impl Command for Create {
-    fn run(tx: &mut Tx, i: WhichProposal) -> Result<Applied, Fault> {
+    fn run(tx: &mut Tx, i: CreateIn) -> Result<Applied, Fault> {
         let mut p = open(tx, &i.proposal)?;
         if p.state == ProposalState::Asked {
             return Err(Fault::conflict("Nothing has been proposed yet. Wait for it, or write it yourself."));
@@ -193,6 +230,14 @@ impl Command for Create {
                 && new.parent.is_none()
             {
                 new.parent.clone_from(&p.ticket);
+            }
+            if let Change::Create(new) = c {
+                if new.set.project.is_none() {
+                    new.set.project.clone_from(&p.project);
+                }
+                if new.set.assignee.is_none() {
+                    new.set.assignee.clone_from(&i.give_to);
+                }
             }
         }
         // A person who creates them has read them.
@@ -230,7 +275,12 @@ impl Query for Get {
 operation!(List: ListIn => Page<Proposal>, "proposals.list", "Proposals", "Goals that were asked to be broken into tickets, latest first. Those still open, unless you ask for the others.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ListIn {
-    pub team: String,
+    /// The team that they are for. This or `project` is needed.
+    #[serde(default)]
+    pub team: Option<String>,
+    /// Only those for this project.
+    #[serde(default)]
+    pub project: Option<String>,
     /// Those that were created or dropped, instead.
     #[serde(default)]
     pub over: bool,
@@ -239,7 +289,17 @@ pub struct ListIn {
 }
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<Page<Proposal>, Fault> {
-        v.require(&Scope::team(&i.team), Level::Read)?;
-        v.by::<Proposal>("team", &(&i.team, i.over), i.after.as_deref(), 50)
+        match (&i.team, &i.project) {
+            (_, Some(p)) => {
+                let mut all = v.by::<Proposal>("project", &(p, i.over), i.after.as_deref(), 50)?;
+                all.items.retain(|x| i.team.as_ref().is_none_or(|t| *t == x.team));
+                Ok(all)
+            }
+            (Some(team), None) => {
+                v.require(&Scope::team(team), Level::Read)?;
+                v.by::<Proposal>("team", &(team, i.over), i.after.as_deref(), 50)
+            }
+            (None, None) => Err(Fault::invalid("Say for which team or project.")),
+        }
     }
 }

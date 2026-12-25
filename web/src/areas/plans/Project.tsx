@@ -6,12 +6,15 @@ import { Link, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Category, DelayCause, Forecast, Health, Ops, ProjectState } from "../../api/ops.gen";
 import { number, plural, t } from "../../text";
-import { By, Day, Facts, FormButton, Loaded, Menu, ObjectPage, Reference, RefusalText, Said, Section, SelectField, Share, Side, StatusMark, SteerButton, Steered, TextField, Time, Who } from "../../ui";
+import { By, Day, Facts, FormButton, Loaded, Menu, ObjectPage, Reference, RefusalText, Row, Rows, Said, Section, SelectField, Share, Side, StatusMark, SteerButton, Steered, TextField, Time, Who } from "../../ui";
 import { TicketRows, dayName, isClosed } from "../tickets/state";
+import { NewTicket } from "../tickets/NewTicket";
+import { AskForTickets } from "../tickets/Proposals";
+import { ProposalMark, titleOfGoal } from "../tickets/state";
 import { DocumentRows, NewDocument } from "../documents/Documents";
 import { WantedBy } from "./Customers";
 import { ChangeDirection, EarlierGoals, OpenDirections } from "./Direction";
-import { ProjectFields, cleared, fieldsOf } from "./fields";
+import { ProjectFields, cleared, fieldsOf, useTeams } from "./fields";
 import { Doubted, HowItStands, Late, Standing, healths, isOver, likely, states } from "./state";
 
 type Detail = Ops["projects.get"]["output"];
@@ -22,7 +25,7 @@ function Progress(p: { detail: Detail }) {
   if (x.tickets === 0)
     return (
       <p className="muted">
-        {t("No ticket belongs to it yet. Set the project on a ticket's page, or add one.")} {x.hidden > 0 && plural(x.hidden, { one: "1 ticket is somewhere you cannot see.", other: "{n} tickets are somewhere you cannot see." })}
+        {t("No ticket belongs to it that you can see.")} {x.hidden > 0 && plural(x.hidden, { one: "1 ticket is somewhere you cannot see.", other: "{n} tickets are somewhere you cannot see." })}
       </p>
     );
   return (
@@ -158,11 +161,40 @@ function Papers(p: { project: string }) {
   );
 }
 
+/** How a goal gets its tickets: someone adds one, or an agent proposes them all. */
+function Add(p: { project: Detail["project"]; first: boolean }) {
+  const { project: x } = p;
+  const teams = useTeams().filter((o) => x.teams.includes(o.value));
+  const [team] = teams;
+  if (!team || isOver(x)) return null;
+  return (
+    <div className="actions">
+      <NewTicket team={team.value} teams={teams} project={x.id} />
+      <AskForTickets team={team.value} teams={teams} project={{ id: x.id, goal: x.goal || x.name }} primary={p.first} />
+    </div>
+  );
+}
+/** What was asked for and is not decided. */
+function Proposed(p: { project: string }) {
+  const all = useAll("proposals.list", { project: p.project }).data?.items ?? [];
+  if (all.length === 0) return null;
+  return (
+    <Section title={t("Proposed tickets")}>
+      <Rows label={t("Proposed tickets")}>
+        {all.map((x) => (
+          <Row key={x.id} title={titleOfGoal(x.goal)} to={`/tickets/proposal/${x.id}`} meta={x.writer && <Who id={x.writer} />} status={<ProposalMark state={x.state} />} />
+        ))}
+      </Rows>
+    </Section>
+  );
+}
+
 export function OneProject() {
   const { id = "" } = useParams();
   const change = useAct("projects.edit");
   const read = useRead("projects.get", { project: id });
-  const tickets = useRead("projects.tickets", { project: id }).data ?? [];
+  const known = useRead("projects.tickets", { project: id }).data;
+  const tickets = known ?? [];
   const roadmap = useRead("initiatives.roadmap", {}).data ?? [];
   return (
     <Loaded read={read}>
@@ -170,6 +202,7 @@ export function OneProject() {
         const x = d.project;
         const open = tickets.filter((k) => !isClosed(k.category));
         const closed = tickets.filter((k) => isClosed(k.category));
+        const begun = d.progress.tickets + d.progress.hidden > 0;
         const before = roadmap.flatMap((l) => l.projects).filter((s) => s.project.after.includes(id));
         const facts: [string, ReactNode][] = [
           [
@@ -229,23 +262,33 @@ export function OneProject() {
             <Steered of={`project:${id}`} />
             <OpenDirections project={id} />
             {x.goal && <Said text={x.goal} />}
-            <Section title={t("How it stands")}>
-              <HowItStands now={d.now} over={isOver(x)} />
-            </Section>
-            <Section title={t("Progress")}>
-              <Progress detail={d} />
-            </Section>
-            {!isOver(x) && <Outlook detail={d} />}
+            <Proposed project={id} />
+            {begun && (
+              <>
+                <Section title={t("How it stands")}>
+                  <HowItStands now={d.now} over={isOver(x)} />
+                </Section>
+                <Section title={t("Progress")}>
+                  <Progress detail={d} />
+                </Section>
+              </>
+            )}
+            {known && !begun && (
+              <Section title={t("Tickets")} actions={<Add project={x} first />}>
+                <p className="muted">{isOver(x) ? t("No ticket belonged to it.") : t("There are none yet. An agent can propose them from the goal, and you decide which are created.")}</p>
+              </Section>
+            )}
+            {(open.length > 0 || (begun && !isOver(x))) && (
+              <Section title={t("Open tickets")} actions={<Add project={x} first={false} />}>
+                {open.length > 0 ? <TicketRows label={t("Open tickets")} tickets={open} /> : <p className="muted">{t("None that you can see.")}</p>}
+              </Section>
+            )}
+            {begun && !isOver(x) && <Outlook detail={d} />}
             <Milestones detail={d} />
             <WantedBy about={`project:${id}`} />
             <Updates detail={d} />
             <EarlierGoals project={id} />
             <Papers project={id} />
-            {open.length > 0 && (
-              <Section title={t("Open tickets")}>
-                <TicketRows label={t("Open tickets")} tickets={open} />
-              </Section>
-            )}
             {closed.length > 0 && (
               <Section title={t("Closed tickets")} folded note={number(closed.length)}>
                 <TicketRows label={t("Closed tickets")} tickets={closed} />

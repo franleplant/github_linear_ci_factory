@@ -428,8 +428,8 @@ It answers:
 
 ```sh
 plumbline --offline tickets create core "Explain the retry in the documentation" --blocked-by $FIRST
+GIVEN=$(plumbline tickets create core "Check the links in the manual" --only id)
 OTHER=$(plumbline tickets create core "Write the release note" --only id)
-LATER=$(plumbline tickets create core "Retry refunds too" --backlog --only id)
 ```
 
 ## Finish
@@ -565,11 +565,58 @@ It answers:
 | `untrusted` | yes or no | Its text is from outside the team, or from a run that read such text, and nobody here has accepted it. |
 | `promises` | list of {ticket, team, promise, target, since, due, flagged, missed, kept} | What it was promised by the team's targets, and whether that was kept. |
 | `from_outside` | {at, email, said} | Optional. It was sent through the public form or by email, and this was said since. |
+| `given` | {ticket, team, agent, by, at, run, not_started} | Optional. The agent it was given to, and the run that began because of it. |
 | `version` | number | Pass as `expect` when changing the ticket, to be refused if it changed in between. |
 
 ```sh
 MINE=$(plumbline tickets get $FIRST --only ticket.hold.epoch)
 VERSION=$(plumbline tickets get $ID --only version)
+```
+
+## Give to an agent
+
+Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_give` |
+| Command line | `plumbline tickets give` |
+| API | `POST /api/v1/ORGANIZATION/tickets.give` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `agent` | text | The agent that should do it. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed, hidden} |  |
+| `ready` | yes or no | It can be started now. |
+| `parent` | {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} | Optional. |
+| `blocked_by` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} |  |
+| `blocks` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} |  |
+| `children` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} |  |
+| `relations` | list of {kind, outgoing, ticket} | Links that carry information and hold nothing up, from this ticket and to it. |
+| `waits_on` | list of {kind, id, title, through} | Pull requests, runs, and decisions it was told to wait on. |
+| `pulls` | list of {id, scope, title, branch, state, needs_work, counts, closes, after, waiting_since, merged} | Pull requests that close it. |
+| `steps` | list of {parent, team, ticket, title, category, outcome, removed_at} | What is left of temporary tickets that were removed. |
+| `note` | {ticket, team, seq, at, author, progress, findings, next, origin} | Optional. The latest note for whoever works on it next. |
+| `compact` | yes or no | It was closed long ago, and only its summary is here. Ask with `full` for the original. |
+| `done_without_support` | yes or no | Done, although not all of its criteria are supported by evidence. |
+| `untrusted` | yes or no | Its text is from outside the team, or from a run that read such text, and nobody here has accepted it. |
+| `promises` | list of {ticket, team, promise, target, since, due, flagged, missed, kept} | What it was promised by the team's targets, and whether that was kept. |
+| `from_outside` | {at, email, said} | Optional. It was sent through the public form or by email, and this was said since. |
+| `given` | {ticket, team, agent, by, at, run, not_started} | Optional. The agent it was given to, and the run that began because of it. |
+| `version` | number | Pass as `expect` when changing the ticket, to be refused if it changed in between. |
+
+```sh
+plumbline tickets give $GIVEN $HELPER
 ```
 
 ## Repository guidance

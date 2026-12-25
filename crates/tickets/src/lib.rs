@@ -15,6 +15,7 @@ pub mod dates;
 pub mod direction;
 pub mod documents;
 pub mod flow;
+pub mod given;
 pub mod insights;
 pub mod intake;
 pub mod labels;
@@ -92,6 +93,7 @@ pub fn register(r: Registry) -> Registry {
         .query::<work::Why>()
         .command::<work::Claim>()
         .command::<work::ClaimNext>()
+        .command::<given::Give>()
         .command::<work::Renew>()
         .command::<work::Release>()
         .command::<work::TakeOver>()

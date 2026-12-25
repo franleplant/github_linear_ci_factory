@@ -1,0 +1,181 @@
+//! Giving work to an agent by assigning a ticket to it, or by asking it to break a goal down, starts it
+//! (ACC-4, TKT-20), as mentioning it does. A ticket that waits on something starts it once it is free.
+//! Where a workflow says what happens then, that counts instead, and its run is the one that is shown.
+
+use super::mentions::is_taken_care_of;
+use agents::ops::Agent;
+use agents::own::{self, Task};
+use kernel::{Author, Event, Fault, Record, Scope, Tx, View};
+use serde_json::{Value, json};
+use tickets::given::{self, Given};
+use tickets::model::{Category, Ticket};
+use tickets::proposals::{self, Proposal, ProposalState};
+use workflows::engine::Start;
+use workflows::in_code::Repositories;
+use workflows::model::{Cause, Run, StartedBy};
+use workflows::triggers::seen;
+
+/// Rings right after a ticket was given to an agent, or one that it was given is free.
+pub const GIVEN: &str = "ticket.given_to_agent";
+/// Rings right after an agent was asked to break a goal down.
+pub const TO_PLAN: &str = "proposal.asked_of_agent";
+
+fn is_ours(v: &View, e: &Event, agent: &str) -> Result<bool, Fault> {
+    Ok(v.is_taken::<Agent>(&agent.to_owned())? && !is_taken_care_of(v, e, agent)?)
+}
+
+pub fn assigned(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let ticket = e.data["ticket"].as_str().unwrap_or_default();
+    let by = tx.actor().author();
+    let to = match e.data["member"].as_str() {
+        // What an agent takes for itself it is at already.
+        Some(agent) if agent != by.member && is_ours(tx, e, agent)? => Some((agent, by)),
+        _ => None,
+    };
+    let is_given = to.is_some();
+    given::note(tx, ticket, to)?;
+    if is_given { ring(tx, e, ticket) } else { Ok(()) }
+}
+/// Something it waited on is over, or it was taken out of triage or the backlog.
+pub fn freed(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let ticket = e.data["ticket"].as_str().unwrap_or_default();
+    let waits = tx.as_system("only whether an agent waits for it", |tx| given::of(tx, ticket))?;
+    if waits.is_some_and(|g| g.is_pending()) { ring(tx, e, ticket) } else { Ok(()) }
+}
+/// In a commit of its own, so that assigning does not wait for it (QUAL-4).
+fn ring(tx: &mut Tx, e: &Event, ticket: &str) -> Result<(), Fault> {
+    tx.at(GIVEN, &e.scope, json!({ "ticket": ticket, "event": seen(tx, e) }), tx.now())?;
+    Ok(())
+}
+
+pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
+    let ticket = payload["ticket"].as_str().unwrap_or_default().to_owned();
+    let Some(g) = given::of(tx, &ticket)?.filter(Given::is_pending) else { return Ok(()) };
+    let Some(t) = tx.get::<Ticket>(&ticket)?.map(|t| t.at(tx.now())) else { return Ok(()) };
+    if t.assignee.as_ref() != Some(&g.agent) || t.hold.is_some() || t.category.is_closed() {
+        // Someone else has it by now, or it is over.
+        return given::note(tx, &ticket, None);
+    }
+    if !t.is_ready(tx.now()) {
+        return Ok(());
+    }
+    let untrusted = !tx.is_trusted(&t.scope(), &t.origin)?;
+    let task = Task {
+        agent: g.agent.clone(),
+        place: t.scope(),
+        text: format!(
+            "{} was assigned to you. Read it with tickets.context, claim it with tickets.claim, and do what it asks. \
+             If it does not say enough to know when it is done, write what is unclear in a note, release it, and stop. \
+             When you are done, leave a note that says what was done, what was not, and what a person should look at \
+             first.",
+            t.subject()
+        ),
+        information: Vec::new(),
+        start: started(tx, &g.by, payload, untrusted, contents(tx, &t, &g.agent)?)?,
+    };
+    let run = own::start(tx, task)?.map(|r| r.id);
+    given::began(tx, g, run)
+}
+/// The code to begin with: of the one repository that the ticket names, or that the agent may change.
+fn contents(tx: &Tx, t: &Ticket, agent: &str) -> Result<Option<workflows::model::Contents>, Fault> {
+    let mut all = t.repositories.clone();
+    if all.is_empty() {
+        let a = tx.get::<Agent>(&agent.to_owned())?;
+        let may = a.map(|a| a.definition.may.write).unwrap_or_default();
+        all = may.iter().filter_map(|p| p.0.strip_prefix("repo:").map(str::to_owned)).collect();
+    }
+    match all.as_slice() {
+        [one] => Repositories::newest(tx, one),
+        _ => Ok(None),
+    }
+}
+fn started(
+    tx: &Tx,
+    by: &Author,
+    payload: &Value,
+    untrusted: bool,
+    contents: Option<workflows::model::Contents>,
+) -> Result<Start, Fault> {
+    let cause = Cause {
+        by: StartedBy::Event,
+        event: payload["event"].clone(),
+        author: Some(by.clone()),
+        run: by.run.clone(),
+        repeats: None,
+        replays: None,
+    };
+    let parent = by.run.as_ref().map(|r| tx.get::<Run>(r)).transpose()?.flatten();
+    Ok(Start { parent, contents, asked_by: Some(by.member.clone()), untrusted, ..Start::new(cause) })
+}
+
+pub fn to_plan(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let Some(agent) = e.data["writer"].as_str() else { return Ok(()) };
+    if is_ours(tx, e, agent)? {
+        tx.at(TO_PLAN, &e.scope, json!({ "proposal": e.data["proposal"], "event": seen(tx, e) }), tx.now())?;
+    }
+    Ok(())
+}
+pub fn plan(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
+    let id = payload["proposal"].as_str().unwrap_or_default().to_owned();
+    // Someone wrote it already, or it was dropped.
+    let Some(p) = tx.get::<Proposal>(&id)?.filter(|p| p.state == ProposalState::Asked) else { return Ok(()) };
+    let Some(agent) = p.writer.clone() else { return Ok(()) };
+    let place = Scope::team(&p.team);
+    let task = Task {
+        agent,
+        place: place.clone(),
+        text: format!(
+            "Break a goal into tickets. Read what is asked with proposals.get, for {}, and look at what the team has \
+             about it already, so that you do not propose what exists. Each ticket is one piece of work that can be \
+             reviewed by itself, with criteria that can be checked. Link a ticket only to what it really has to wait \
+             on. Then write the proposal with proposals.write. People change it and decide.",
+            p.subject()
+        ),
+        information: Vec::new(),
+        start: started(tx, &p.asked_by, payload, !tx.is_trusted(&place, &p.origin)?, None)?,
+    };
+    let run = own::start(tx, task)?.map(|r| r.id);
+    proposals::began(tx, p, run)
+}
+
+/// A workflow started because of it. If the agent works in that, this is the run that does what was given.
+pub fn by_workflow(tx: &mut Tx, run: &str) -> Result<(), Fault> {
+    let Some(r) = tx.get::<Run>(&run.to_owned())? else { return Ok(()) };
+    let event = &r.cause.event;
+    let text = |name: &str| event["data"][name].as_str().unwrap_or_default().to_owned();
+    match event["kind"].as_str() {
+        Some("ticket.assigned") => {
+            let (ticket, agent) = (text("ticket"), text("member"));
+            let Some(t) = tx.get::<Ticket>(&ticket)? else { return Ok(()) };
+            let known = given::of(tx, &ticket)?.is_some_and(|g| g.run.as_deref() == Some(run));
+            if known || r.state.is_final() || t.assignee.as_ref() != Some(&agent) || !works_in(tx, &r, &agent)? {
+                return Ok(());
+            }
+            let by = event["actor"].as_str().unwrap_or_default().to_owned();
+            given::note(tx, &ticket, Some((&agent, Author { member: by, client: None, run: r.cause.run.clone() })))?;
+            given::of(tx, &ticket)?.map_or(Ok(()), |g| given::began(tx, g, Ok(run.to_owned())))
+        }
+        Some("proposal.asked") => {
+            let p = tx.get::<Proposal>(&text("proposal"))?;
+            let p = p.filter(|p| p.state == ProposalState::Asked && p.run.is_none() && p.not_started.is_none());
+            p.map_or(Ok(()), |p| proposals::began(tx, p, Ok(run.to_owned())))
+        }
+        _ => Ok(()),
+    }
+}
+fn works_in(v: &View, r: &Run, agent: &str) -> Result<bool, Fault> {
+    let d = workflows::engine::version(v, &r.workflow, r.version)?.definition;
+    Ok(d.steps.iter().any(|s| s.agent.as_ref().is_some_and(|a| a.agent == agent)))
+}
+
+/// It went to another team, and so does what is known about who was given it.
+pub fn moved_team(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let ticket = e.data["ticket"].as_str().unwrap_or_default().to_owned();
+    tx.as_system("what goes along with a ticket", |tx| {
+        let (Some(g), Some(t)) = (given::of(tx, &ticket)?, tx.get::<Ticket>(&ticket)?) else { return Ok(()) };
+        if g.team == t.team { Ok(()) } else { tx.put(&Given { team: t.team, ..g }) }
+    })
+}
+pub fn is_free(e: &Event) -> bool {
+    e.kind == "ticket.ready" || e.data["to"] == json!(Category::NotStarted)
+}

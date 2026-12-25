@@ -5448,11 +5448,17 @@ export type Proposal = {
   goal: string;
   /** The ticket to break up. What is created becomes part of it. */
   ticket?: string | null;
+  /** The project it is for. What is created belongs to it. */
+  project?: string | null;
   state: ProposalState;
   asked_by: Author;
   asked_at: number;
   /** Who should write it. Anyone can, if left out. */
   writer?: string | null;
+  /** The run in which an agent writes it. */
+  run?: string | null;
+  /** Why the agent that was asked could not start. */
+  not_started?: string | null;
   /** Who wrote or edited it last. */
   written_by?: Author | null;
   written_at?: number | null;
@@ -8071,6 +8077,18 @@ export type TicketChoice = {
 };
 /** What becomes of a ticket. */
 export type TicketFate = "cancel" | "keep" | "rewrite" | "aside" | "back";
+/** That a ticket was given to an agent, and what came of it. */
+export type TicketGiven = {
+  ticket: string;
+  team: string;
+  agent: string;
+  by: Author;
+  at: number;
+  /** The run that works on it. Absent while something holds the ticket up. */
+  run?: string | null;
+  /** Why the agent could not start. */
+  not_started?: string | null;
+};
 export type TicketGroup = {
   /** What its tickets have in common, such as a status or a member's identifier. Absent for those that have none. */
   key?: string | null;
@@ -10396,7 +10414,12 @@ export interface Ops {
   runs: (string)[];
 } };
   /** The agents of the organization: what each is for, the model it thinks with, and who answers for it. */
-  "agents.list": { input: Record<string, never>; output: {
+  "agents.list": { input: {
+  /** Only agents that Plumbline runs and that may use this operation, such as `tickets.claim`. */
+  able?: string | null;
+  /** Where they have to be able to change things. */
+  place?: Scope | null;
+}; output: {
   items: (AgentListed)[];
   /** Whether any model provider is connected. Without one, agents that Plumbline runs cannot work. */
   can_think: boolean;
@@ -18439,6 +18462,8 @@ export interface Ops {
   goal: string;
   /** A ticket to break up. */
   ticket?: string | null;
+  /** A project that has this goal. What is created belongs to it. */
+  project?: string | null;
   /** The agent or person who should write it. */
   writer?: string | null;
 }; output: {
@@ -18447,11 +18472,17 @@ export interface Ops {
   goal: string;
   /** The ticket to break up. What is created becomes part of it. */
   ticket?: string | null;
+  /** The project it is for. What is created belongs to it. */
+  project?: string | null;
   state: ProposalState;
   asked_by: Author;
   asked_at: number;
   /** Who should write it. Anyone can, if left out. */
   writer?: string | null;
+  /** The run in which an agent writes it. */
+  run?: string | null;
+  /** Why the agent that was asked could not start. */
+  not_started?: string | null;
   /** Who wrote or edited it last. */
   written_by?: Author | null;
   written_at?: number | null;
@@ -18462,9 +18493,11 @@ export interface Ops {
   tickets: (string)[];
   origin: Origin;
 } };
-  /** Creates everything in a proposal in one step. If it was made for a ticket, what is created becomes part of that ticket. */
+  /** Creates everything in a proposal in one step. If it was made for a ticket or a project, what is created becomes part of that. It can also give all of it to an agent, which starts on each ticket once nothing holds it up. */
   "proposals.create": { input: {
   proposal: string;
+  /** The agent or person to whom every ticket is assigned that the proposal gives to nobody. */
+  give_to?: string | null;
 }; output: {
   /** Every ticket that was created or changed, as it is now, in the order of the changes. */
   tickets: (Brief)[];
@@ -18484,11 +18517,17 @@ export interface Ops {
   goal: string;
   /** The ticket to break up. What is created becomes part of it. */
   ticket?: string | null;
+  /** The project it is for. What is created belongs to it. */
+  project?: string | null;
   state: ProposalState;
   asked_by: Author;
   asked_at: number;
   /** Who should write it. Anyone can, if left out. */
   writer?: string | null;
+  /** The run in which an agent writes it. */
+  run?: string | null;
+  /** Why the agent that was asked could not start. */
+  not_started?: string | null;
   /** Who wrote or edited it last. */
   written_by?: Author | null;
   written_at?: number | null;
@@ -18501,7 +18540,10 @@ export interface Ops {
 } };
   /** Goals that were asked to be broken into tickets, latest first. Those still open, unless you ask for the others. */
   "proposals.list": { input: {
-  team: string;
+  /** The team that they are for. This or `project` is needed. */
+  team?: string | null;
+  /** Only those for this project. */
+  project?: string | null;
   /** Those that were created or dropped, instead. */
   over?: boolean;
   after?: string | null;
@@ -18522,11 +18564,17 @@ export interface Ops {
   goal: string;
   /** The ticket to break up. What is created becomes part of it. */
   ticket?: string | null;
+  /** The project it is for. What is created belongs to it. */
+  project?: string | null;
   state: ProposalState;
   asked_by: Author;
   asked_at: number;
   /** Who should write it. Anyone can, if left out. */
   writer?: string | null;
+  /** The run in which an agent writes it. */
+  run?: string | null;
+  /** Why the agent that was asked could not start. */
+  not_started?: string | null;
   /** Who wrote or edited it last. */
   written_by?: Author | null;
   written_at?: number | null;
@@ -23071,6 +23119,46 @@ export interface Ops {
   promises: (Watch)[];
   /** It was sent through the public form or by email, and this was said since (PLAN-15). */
   from_outside?: FromOutside | null;
+  /** The agent it was given to, and the run that began because of it. */
+  given?: TicketGiven | null;
+  /** Pass as `expect` when changing the ticket, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more. */
+  "tickets.give": { input: {
+  ticket: string;
+  /** The agent that should do it. */
+  agent: string;
+}; output: {
+  ticket: Ticket;
+  /** It can be started now. */
+  ready: boolean;
+  parent?: Brief | null;
+  blocked_by: (Brief)[];
+  blocks: (Brief)[];
+  children: (Brief)[];
+  /** Links that carry information and hold nothing up, from this ticket and to it. */
+  relations: (Related)[];
+  /** Pull requests, runs, and decisions it was told to wait on. */
+  waits_on: (Shown)[];
+  /** Pull requests that close it. */
+  pulls: (Pull)[];
+  /** What is left of temporary tickets that were removed. */
+  steps: (StepDone)[];
+  /** The latest note for whoever works on it next. */
+  note?: Note | null;
+  /** It was closed long ago, and only its summary is here. Ask with `full` for the original. */
+  compact: boolean;
+  /** Done, although not all of its criteria are supported by evidence (PLAN-8). */
+  done_without_support: boolean;
+  /** Its text is from outside the team, or from a run that read such text, and nobody here has accepted it (ACC-14). */
+  untrusted: boolean;
+  /** What it was promised by the team's targets, and whether that was kept (PLAN-12). */
+  promises: (Watch)[];
+  /** It was sent through the public form or by email, and this was said since (PLAN-15). */
+  from_outside?: FromOutside | null;
+  /** The agent it was given to, and the run that began because of it. */
+  given?: TicketGiven | null;
   /** Pass as `expect` when changing the ticket, to be refused if it changed in between. */
   version: number;
 } };
@@ -25268,7 +25356,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.improve_workflow": { title: "Propose an improvement to a workflow", about: "Has a model read what went wrong in the latest runs of a workflow and propose a change to its text. Read it with agents.get_draft. Nothing changes: give the draft to agents.compare_workflow to have it do past runs again beside the version in force, and a person decides then.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text","model":"text"} },
   "agents.judge": { title: "Judge a task", about: "Says which version did a task better, after reading what both did. That counts instead of how the agents say it went.", query: false, destructive: false, needs: ["comparison","task"], fields: {"comparison":"text","task":"text","better":"text"} },
   "agents.lift_stop": { title: "Lift emergency stop", about: "Lets agents work again. Runs that were paused stay paused unless you choose to continue them all.", query: false, destructive: false, needs: ["place"], fields: {"place":"text","resume":"flag"} },
-  "agents.list": { title: "Agents", about: "The agents of the organization: what each is for, the model it thinks with, and who answers for it.", query: true, destructive: false, needs: [], fields: {} },
+  "agents.list": { title: "Agents", about: "The agents of the organization: what each is for, the model it thinks with, and who answers for it.", query: true, destructive: false, needs: [], fields: {"able":"text","place":"text"} },
   "agents.memory": { title: "What an agent remembers", about: "What an agent keeps from one task to the next, and where each thing came from. You see what came only from places that you can read.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","search":"text","after":"json"} },
   "agents.pause": { title: "Pause agent", about: "Stops one agent until a person lets it go on. It starts nothing new and can do nothing here, its runs wait, and so do the agents and workflows that it added. If it works in a program of its own, that program does not stop.", query: false, destructive: false, needs: ["agent","why"], fields: {"agent":"text","why":"text"} },
   "agents.quality": { title: "Quality of work", about: "What became of the changes that a workflow or an agent made: how many were merged, taken back, sent back by a reviewer or abandoned, about how much time people spent on them, and what a merged change cost. Only work in places you can read is counted.", query: true, destructive: false, needs: [], fields: {"workflow":"text","agent":"text","weeks":"json"} },
@@ -25713,11 +25801,11 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "projects.list": { title: "Projects", about: "Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others.", query: true, destructive: false, needs: [], fields: {"team":"text","over":"flag","after":"text"} },
   "projects.post_update": { title: "Post update", about: "Says how a project is going, for everyone who follows it.", query: false, destructive: false, needs: ["project","health","text"], fields: {"project":"text","health":"text","text":"text"} },
   "projects.tickets": { title: "Tickets of project", about: "Every ticket in a project that you can see, also closed ones.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
-  "proposals.ask": { title: "Break down a goal", about: "Asks for a goal to be broken into linked tickets. An agent proposes them, and nothing is created until someone accepts the proposal.", query: false, destructive: false, needs: ["goal"], fields: {"team":"text","goal":"text","ticket":"text","writer":"text"} },
-  "proposals.create": { title: "New tickets from proposal", about: "Creates everything in a proposal in one step. If it was made for a ticket, what is created becomes part of that ticket.", query: false, destructive: false, needs: ["proposal"], fields: {"proposal":"text"} },
+  "proposals.ask": { title: "Break down a goal", about: "Asks for a goal to be broken into linked tickets. An agent proposes them, and nothing is created until someone accepts the proposal.", query: false, destructive: false, needs: ["goal"], fields: {"team":"text","goal":"text","ticket":"text","project":"text","writer":"text"} },
+  "proposals.create": { title: "New tickets from proposal", about: "Creates everything in a proposal in one step. If it was made for a ticket or a project, what is created becomes part of that. It can also give all of it to an agent, which starts on each ticket once nothing holds it up.", query: false, destructive: false, needs: ["proposal"], fields: {"proposal":"text","give_to":"text"} },
   "proposals.drop": { title: "Drop proposal", about: "Puts a proposal aside without creating anything. It can still be read.", query: false, destructive: false, needs: ["proposal"], fields: {"proposal":"text"} },
   "proposals.get": { title: "Proposal", about: "What was proposed for a goal, and what became of it.", query: true, destructive: false, needs: ["proposal"], fields: {"proposal":"text"} },
-  "proposals.list": { title: "Proposals", about: "Goals that were asked to be broken into tickets, latest first. Those still open, unless you ask for the others.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","over":"flag","after":"text"} },
+  "proposals.list": { title: "Proposals", about: "Goals that were asked to be broken into tickets, latest first. Those still open, unless you ask for the others.", query: true, destructive: false, needs: [], fields: {"team":"text","project":"text","over":"flag","after":"text"} },
   "proposals.write": { title: "Write proposal", about: "Proposes the tickets and links for a goal, or replaces what was proposed. Nothing is created yet. Give each ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["proposal","changes"], fields: {"proposal":"text","changes":"json","remarks":"text"} },
   "providers.connect": { title: "Connect model provider", about: "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives only what the parts of Plumbline send that you turn on.", query: false, destructive: false, needs: ["kind"], fields: {"provider":"text","kind":"text","name":"text","address":"text","key":"text","models":"json","uses":"texts"} },
   "providers.disconnect": { title: "Disconnect model provider", about: "Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing.", query: false, destructive: true, needs: ["provider"], fields: {"provider":"text"} },
@@ -25893,6 +25981,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.finish": { title: "Finish", about: "Marks a ticket you hold as done. Refused while something is missing, unless you manage the team and say why it is done anyway.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","epoch":"json","anyway":"text"} },
   "tickets.flagged": { title: "Needs someone now", about: "Tickets that are about to miss a target of the team or already did, and those whose pull request has waited on others for too long. The most pressing first.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "tickets.get": { title: "Ticket", about: "One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","full":"flag"} },
+  "tickets.give": { title: "Give to an agent", about: "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more.", query: false, destructive: false, needs: ["ticket","agent"], fields: {"ticket":"text","agent":"text"} },
   "tickets.guidance": { title: "Repository guidance", about: "What a repository tells whoever works in it, in full.", query: true, destructive: false, needs: ["repository","path"], fields: {"repository":"text","path":"text"} },
   "tickets.hand_back": { title: "Hand back for review", about: "Says that the open pull request for a ticket you hold is ready to be looked at again.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json"} },
   "tickets.history": { title: "Ticket history", about: "Everything that happened to a ticket, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","before":"json"} },

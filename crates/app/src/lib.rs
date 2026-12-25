@@ -163,6 +163,7 @@ pub fn registry() -> Registry {
     let r = workflows::register(r).reaction(bridges::on_event).timer(bridges::MENTIONED, bridges::begin);
     let r = convert::register(r);
     let r = r.timer(bridges::WANTED, bridges::supply);
+    let r = r.timer(bridges::GIVEN, bridges::take_up).timer(bridges::TO_PLAN, bridges::plan);
     let r =
         r.reaction(waits::on_run).reaction(waits::on_decision).reaction(waits::on_message).reaction(guidance::on_code);
     let r = ::inbox::register(r);

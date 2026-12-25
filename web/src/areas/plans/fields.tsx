@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useAll, useRead } from "../../api/client";
 import type { Milestone, Ops, Project } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Picker, SelectField, TextField, useMembers } from "../../ui";
+import { Picker, SelectField, TextField, useMembers, usePrefs } from "../../ui";
+import { Seldom } from "../tickets/fields";
 
 const text = (form: FormData, name: string): string => String(form.get(name) ?? "").trim();
 const all = (form: FormData, name: string): string[] => form.getAll(name).map(String).filter(Boolean);
@@ -88,6 +89,7 @@ export function ProjectFields(p: { project?: Project }) {
   const goals = lanes.flatMap((l) => (l.initiative ? [{ value: l.initiative.id, name: l.initiative.name }] : []));
   const others = lanes.flatMap((l) => l.projects.map((s) => ({ value: s.project.id, name: s.project.name }))).filter((o) => o.value !== x?.id);
   const none = { value: "", name: t("None") };
+  const { full } = usePrefs();
   // The only team there is needs no choosing.
   const first = teams.length === 1 ? teams[0]?.value : undefined;
   return (
@@ -95,14 +97,16 @@ export function ProjectFields(p: { project?: Project }) {
       <TextField name="name" label={t("Name")} required autoFocus maxLength={200} defaultValue={x?.name ?? ""} />
       <TextField name="goal" label={t("Goal")} hint={t("What is true when it is done.")} rows={3} defaultValue={x?.goal ?? ""} />
       <Several key={first} field="team" label={t("Teams")} options={teams} chosen={x?.teams ?? (first ? [first] : [])} />
-      <div className="side-by-side">
-        <SelectField key={`lead ${members.length}`} name="lead" label={t("Lead")} defaultValue={x?.lead ?? ""} options={[none, ...members.map((m) => ({ value: m.id, name: m.name }))]} />
-        <TextField name="start" label={t("Start")} type="date" defaultValue={x?.start ?? ""} />
-        <TextField name="target" label={t("Target date")} type="date" defaultValue={x?.target ?? ""} />
-        {goals.length > 0 && <SelectField key={`goal ${goals.length}`} name="initiative" label={t("Initiative")} defaultValue={x?.initiative ?? ""} options={[none, ...goals]} />}
-      </div>
-      {others.length > 0 && <Several field="after" label={t("Has to come after")} options={others} chosen={x?.after ?? []} />}
-      <Milestones milestones={x?.milestones ?? []} />
+      <Seldom title={t("Lead, dates, milestones and what comes before")} open={x !== undefined || full}>
+        <div className="side-by-side">
+          <SelectField key={`lead ${members.length}`} name="lead" label={t("Lead")} defaultValue={x?.lead ?? ""} options={[none, ...members.map((m) => ({ value: m.id, name: m.name }))]} />
+          <TextField name="start" label={t("Start")} type="date" defaultValue={x?.start ?? ""} />
+          <TextField name="target" label={t("Target date")} type="date" defaultValue={x?.target ?? ""} />
+          {goals.length > 0 && <SelectField key={`goal ${goals.length}`} name="initiative" label={t("Initiative")} defaultValue={x?.initiative ?? ""} options={[none, ...goals]} />}
+        </div>
+        {others.length > 0 && <Several field="after" label={t("Has to come after")} options={others} chosen={x?.after ?? []} />}
+        <Milestones milestones={x?.milestones ?? []} />
+      </Seldom>
     </>
   );
 }

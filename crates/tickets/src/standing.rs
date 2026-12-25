@@ -220,7 +220,8 @@ pub fn typed(p: &Project) -> Typed {
     Typed {
         over: matches!(p.state, ProjectState::Done | ProjectState::Cancelled),
         given_up: p.state == ProjectState::Cancelled,
-        resting: matches!(p.state, ProjectState::Planned | ProjectState::Paused),
+        // Every project starts as planned. Only where someone set that does it say that nobody should be at it.
+        resting: p.state == ProjectState::Paused || p.state == ProjectState::Planned && p.state_by.is_some(),
         going: p.state == ProjectState::Active,
         well: p.health == Some(Health::OnTrack),
         badly: matches!(p.health, Some(Health::AtRisk | Health::OffTrack)),

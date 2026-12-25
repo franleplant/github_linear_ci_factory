@@ -31,7 +31,7 @@ pub(crate) fn why_paused(v: &View, m: &Member) -> Result<String, Fault> {
         return Ok("This agent is paused. Whoever answers for it can let it go on.".into());
     }
     if let Some(h) = v.holds(&m.id)?.first() {
-        return Ok(format!("{} is paused: {} Whoever answers for it can let it go on.", m.name, h.why));
+        return Ok(format!("{} is paused: {} Whoever answers for it can let it go on.", m.name, h.reason()));
     }
     Ok(match v.held_by(m)? {
         Some(by) => format!(

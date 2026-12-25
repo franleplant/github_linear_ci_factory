@@ -4,7 +4,7 @@ Say what you want to be true, and have it broken into linked tickets. Nothing is
 
 ## Ask
 
-Give a goal, or a ticket to break up. You can name the agent or person who should write it.
+Give a goal, or a ticket to break up. You can name the agent or person who should write it, and an agent that Plumbline runs starts by itself. With `--project`, the tickets become part of that project.
 
 ```sh
 PLAN=$(plumbline proposals ask "Customers can pay in their own currency" --team core --only id)
@@ -22,7 +22,7 @@ plumbline proposals get $PLAN
 
 ## Decide
 
-Create everything in one step, or put the proposal aside. Either way it can still be read.
+Create everything in one step, or put the proposal aside. With `--give-to`, an agent gets all the tickets, and starts on each once nothing holds it up. Either way it can still be read.
 
 ```sh
 plumbline proposals create $PLAN
