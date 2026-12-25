@@ -22,7 +22,8 @@ const from: Record<SettingFrom, string | null> = {
   here: null,
   organization: t("From the organization"),
   both: t("Also from the organization"),
-  beginning: t("Not changed"),
+  // What is usual is not said.
+  beginning: null,
 };
 
 export function SettingsPage(p: { at: string; children: React.ReactNode }) {
@@ -49,10 +50,12 @@ export function SettingsPage(p: { at: string; children: React.ReactNode }) {
   );
 }
 
-function OneGroup(p: { group: Group }) {
+function OneGroup(p: { group: Group; looking: boolean }) {
   const { of, place, settings } = p.group;
+  // Until a place is chosen there is only what could be set there.
+  const none = settings.every((s) => !s.now);
   return (
-    <Section title={about[of]} actions={place && of !== "organization" && of !== "person" ? <PlaceName scope={place} /> : null}>
+    <Section title={about[of]} folded={none && !p.looking} note={none && (of === "team" ? t("Choose a team above to see them.") : t("Choose a repository above to see them."))} actions={place && of !== "organization" && of !== "person" ? <PlaceName scope={place} /> : null}>
       <ul className="every-setting">
         {settings.map((s) => (
           <li key={s.id}>
@@ -60,12 +63,10 @@ function OneGroup(p: { group: Group }) {
               <h3>{s.address ? <Link to={s.address}>{fromServer(s.name)}</Link> : fromServer(s.name)}</h3>
               <p className="muted small">{fromServer(s.about)}</p>
             </div>
-            {s.now ? (
+            {s.now && (
               <p>
                 <bdi>{fromServer(s.now.value)}</bdi> {from[s.now.from] && <Tag>{from[s.now.from]}</Tag>}
               </p>
-            ) : (
-              <p className="muted small">{of === "team" ? t("Choose a team above to see it.") : t("Choose a repository above to see it.")}</p>
             )}
           </li>
         ))}
@@ -83,7 +84,7 @@ const mine = () => [
 const has = (text: string, words: string): boolean => {
   const low = text.toLowerCase();
   // One and several are the same, as they are for the server.
-  return words.toLowerCase().split(/\s+/).every((w) => low.includes(w.replace(/s$/, "")));
+  return words.toLowerCase().split(/\s+/).every((w) => low.includes(w.replace(/(?<=.{4})es$|s$/, "")));
 };
 
 function Mine(p: { settings: ReturnType<typeof mine> }) {
@@ -111,12 +112,12 @@ function Mine(p: { settings: ReturnType<typeof mine> }) {
 function All() {
   const [params] = useSearchParams();
   const place = params.get("in");
-  const [words, setWords] = useState("");
+  const [words, setWords] = useState(params.get("find") ?? "");
   const read = useRead("settings.list", { ...(place && place !== "org" ? { place } : {}), ...(words.trim() ? { words } : {}) });
   const own = place && place !== "org" ? [] : mine().filter((s) => has(`${s.name} ${s.about} ${s.words}`, words.trim()));
   return (
     <SettingsPage at="/settings">
-      <TextField name="words" type="search" label={t("Find a setting")} placeholder={t("Such as budget, or who can push")} onChange={setWords} />
+      <TextField name="words" type="search" label={t("Find a setting")} placeholder={t("Such as budget, or who can push")} defaultValue={words} onChange={setWords} />
       <Loaded
         read={read}
         empty={(r) =>
@@ -133,7 +134,7 @@ function All() {
         {(r) => (
           <>
             {r.groups.map((g) => (
-              <OneGroup key={g.of} group={g} />
+              <OneGroup key={g.of} group={g} looking={words.trim() !== ""} />
             ))}
             {own.length > 0 && <Mine settings={own} />}
           </>

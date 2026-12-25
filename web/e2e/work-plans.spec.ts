@@ -201,14 +201,15 @@ test("a goal says by itself that it moves, waits for a person, or is not what wa
   await boss.use("projects_post_update", { project, health: "on_track", text: "We will be loading by spring." });
   await signIn(page);
   await open(page, `plans/p/${project}`);
+  const state = page.locator(".object > header");
   const stands = page.locator("section").filter({ has: page.getByRole("heading", { name: "How it stands" }) });
-  await expect(stands).toContainText("Not begun");
+  await expect(state).toContainText("Not begun");
   await expect(stands).toContainText("Nobody works on it now.");
   await say(page, "Someone said that this project is on track. Plumbline shows that as theirs, and says itself how it stands: nobody has begun.");
 
   const agent = await Agent.join(request, "Marin", "seaport");
   await agent.use("tickets_claim", { ticket: rates.id });
-  await expect(stands).toContainText("Moving");
+  await expect(state).toContainText("Moving");
   await expect(stands).toContainText("Marin");
   await say(page, "Marin, an agent, takes a ticket. The project moves, and shows who works on it.");
   const asked = await agent.use("decisions_ask", {
@@ -217,22 +218,22 @@ test("a goal says by itself that it moves, waits for a person, or is not what wa
     options: [{ label: "Yes, take it" }, { label: "No, be fast" }],
     about: [`ticket:${rates.id}`],
   });
-  await expect(stands).toContainText("Waits for a person");
+  await expect(state).toContainText("Waits for a person");
   await expect(stands.getByRole("link", { name: /The cheapest line/ })).toBeVisible();
   await say(page, "Now Marin needs an answer to go on. The project says that it waits for a person, and for what.");
   await page.screenshot({ path: "../evidence-out/goal-waits.png", fullPage: true });
 
   await open(page, `plans/i/${goal.id}`);
-  await expect(stands).toContainText("Waits for a person");
+  await expect(state).toContainText("Waits for a person");
   await say(page, "So does the larger goal that the project serves.");
   await boss.use("decisions_answer", { decision: asked.id, option: 0 });
-  await expect(stands).toContainText("Moving");
+  await expect(state).toContainText("Moving");
 
   const pause = await boss.use("fleet_steer", { of: `project:${project}`, kind: "pause", why: "The lines change their rates on Monday." });
-  await expect(stands).toContainText("Paused");
+  await expect(state).toContainText("Paused");
   await say(page, "Someone pauses the work of all agents on the project. It no longer says that it moves.");
   await boss.use("fleet_resume", { steering: pause.steering.id });
-  await expect(stands).toContainText("Moving");
+  await expect(state).toContainText("Moving");
 
   await say(page, "Someone marks the project as done, although two tickets are left.");
   await boss.use("projects_edit", { project, state: "done" });
@@ -305,7 +306,7 @@ test("a person changes a goal after seeing what it means for each ticket", { tag
   expect(told).toContain("This ticket was cancelled, because the direction of its project changed.");
 
   await open(page, `plans/p/${project}`);
-  const versions = page.locator("section").filter({ has: page.getByRole("heading", { name: "How the goal changed" }) });
+  const versions = page.locator("details.folded").filter({ has: page.getByRole("heading", { name: "How the goal changed" }) });
   await expect(versions).toContainText("Orders reach the whole coast by barge.");
   await expect(versions).toContainText("Why: The northern port closes in spring.");
   await versions.scrollIntoViewIfNeeded();

@@ -414,7 +414,7 @@ export function EarlierGoals(p: { project: string }) {
     ...stops.map((d) => ({ key: d.id, at: d.at, by: d.by, why: d.why, direction: d.id, what: <p>{kinds[d.kind].mark}</p> })),
   ].sort((a, b) => b.at - a.at);
   return (
-    <Section title={t("How the goal changed")}>
+    <Section title={t("How the goal changed")} folded note={plural(lines.length - 1, { one: "{n} time", other: "{n} times" })}>
       <ol className="goal-versions">
         {lines.map((l) => (
           <li key={l.key}>

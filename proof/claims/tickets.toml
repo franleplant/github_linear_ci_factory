@@ -1189,3 +1189,48 @@ file = "web/e2e/work-with-dashboards.spec.ts"
 check = "chosen numbers are on one page, and on a wall screen"
 limits = "Four tiles in one team, in Chromium at one size."
 completes = true
+
+[[claim]]
+supports = ["ACC-4", "TKT-1", "G17"]
+claim = "Assigning a ticket to an agent that Plumbline runs starts it, once each time. It works for whoever gave it the ticket, and an agent that cannot start leaves the reason on the ticket."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "an_agent_starts_on_a_ticket_that_someone_assigns_to_it"
+limits = "A script stands in for the model. One agent and one ticket. Agents that run elsewhere are only told."
+
+[[claim]]
+supports = ["TKT-9", "ACC-4"]
+claim = "An agent that is given a ticket that waits on another begins by itself once the other is finished. A paused agent does not, and the ticket says so."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "an_agent_that_is_given_a_ticket_that_waits_starts_once_it_is_free"
+limits = "One blocker. Tickets that wait on a date or in triage use the same event and are not tried here."
+
+[[claim]]
+supports = ["TKT-20", "PLAN-6"]
+claim = "An agent that is asked to break down the goal of a project starts by itself. What it proposes can be created and given to another agent in one step, and becomes part of the project."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "an_agent_breaks_a_goal_down_and_another_does_all_of_it"
+limits = "Two tickets. A script stands in for the model."
+
+[[claim]]
+supports = ["ACC-4", "WF-2"]
+claim = "Where a workflow says what happens when a ticket is assigned to an agent, only that happens, and the ticket shows the run of the workflow."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "a_workflow_that_says_what_happens_then_does_it_instead"
+limits = "One workflow. A workflow whose own condition refuses the ticket starts nothing, and neither does the agent."
+
+[[claim]]
+supports = ["TKT-20", "PLAN-6", "ACC-4"]
+claim = "Someone writes down a goal, has an agent propose its tickets, gives them all to another agent in one step, answers its question and merges its change. The next ticket then begins by itself."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-given.spec.ts"
+check = "someone says a goal, an agent proposes the tickets, and another does them"
+limits = "A script stands in for the models, and the change itself was pushed by the script."

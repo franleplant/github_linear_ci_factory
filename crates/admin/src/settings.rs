@@ -117,7 +117,10 @@ impl Query for List {
         let all = &v.service::<Settings>()?.0;
         let words: Vec<String> = i.words.iter().flat_map(|w| w.split_whitespace()).map(str::to_lowercase).collect();
         // One and several of something are the same to whoever looks for it.
-        let words: Vec<&str> = words.iter().map(|w| w.strip_suffix('s').unwrap_or(w)).collect();
+        let words: Vec<&str> = words
+            .iter()
+            .map(|w| w.strip_suffix("es").filter(|x| x.len() > 3).or(w.strip_suffix('s')).unwrap_or(w))
+            .collect();
         let me = Scope::member(&v.actor().member);
         let places = match &i.place {
             Some(p) => vec![(of(p)?, Some(p.clone()))],

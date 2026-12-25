@@ -2,34 +2,48 @@
 import { Pencil, Split } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { useAll, useRead } from "../../api/client";
+import { useAct, useAll, useRead } from "../../api/client";
 import type { Proposal } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, By, Facts, Form, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Said, Section, SelectField, Side, TextField, Time, Who, useMembers } from "../../ui";
+import { Act, By, Facts, Form, FormButton, Loaded, Menu, Notice, ObjectPage, Reference, Row, Rows, Said, Section, SelectField, Side, TextField, Time, Who, toast, useMembers } from "../../ui";
+import { NobodyAble, useAble } from "./Give";
+import type { InTeam } from "./NewTicket";
 import { PlanFields, PlanView, stepsOf, typed, usePlan } from "./plan";
 import { ProposalMark, titleOfGoal } from "./state";
 
-export function AskForTickets(p: { team: string; ticket?: { id: string; title: string }; primary?: boolean }) {
+type Goal = { ticket?: { id: string; title: string }; project?: { id: string; goal: string } };
+export function AskForTickets(p: Goal & { team: string; /** To choose from, where the place does not say. */ teams?: InTeam[]; primary?: boolean }) {
   const go = useNavigate();
-  const agents = [...useMembers().values()].filter((m) => m.kind === "agent" && m.active);
+  const [team, setTeam] = useState(p.team);
+  const { agents, known } = useAble("proposals.write", team);
+  const others = [...useMembers().values()].filter((m) => m.active && !agents.some((a) => a.id === m.id));
   return (
     <FormButton
       op="proposals.ask"
-      {...(p.ticket ? { label: t("Break it down") } : {})}
+      {...(p.ticket ? { label: t("Break it down") } : p.project ? { label: t("Have an agent propose tickets") } : {})}
       icon={<Split aria-hidden="true" />}
       submit={t("Ask for a proposal")}
       primary={p.primary ?? false}
       input={(form) => ({
-        team: p.team,
+        team,
         ticket: p.ticket?.id ?? null,
+        project: p.project?.id ?? null,
         goal: String(form.get("goal")),
         writer: String(form.get("writer") ?? "") || null,
       })}
       onDone={(made) => void go(`/tickets/proposal/${made.id}`)}
     >
       <p className="muted">{t("An agent proposes linked tickets. You can change them, and nothing is created until you say so.")}</p>
-      <TextField name="goal" label={t("What should be true when it is all done")} required autoFocus rows={4} defaultValue={p.ticket?.title ?? ""} />
-      <SelectField name="writer" label={t("Who should propose")} defaultValue="" options={[{ value: "", name: t("Anyone") }, ...agents.map((m) => ({ value: m.id, name: m.name }))]} />
+      <TextField name="goal" label={t("What should be true when it is all done")} required autoFocus rows={4} defaultValue={p.ticket?.title ?? p.project?.goal ?? ""} />
+      {p.teams && p.teams.length > 1 && <SelectField name="team" label={t("Team")} options={p.teams} defaultValue={team} onChange={setTeam} />}
+      <SelectField
+        key={agents[0]?.id ?? "nobody"}
+        name="writer"
+        label={t("Who should propose")}
+        defaultValue={agents[0]?.id ?? ""}
+        options={[...agents.map((m) => ({ value: m.id, name: m.name })), { value: "", name: t("Anyone") }, ...others.map((m) => ({ value: m.id, name: m.name }))]}
+      />
+      {known && agents.length === 0 && <NobodyAble about={t("No agent of yours can propose tickets here yet, so nobody starts by itself.")} />}
     </FormButton>
   );
 }
@@ -84,15 +98,28 @@ function Write(p: { proposal: Proposal; version?: number; onDone: () => void }) 
   );
 }
 
+/** An agent is at it, and this is where to watch it. */
+const Working = (p: { run: string; agent: string | null | undefined }) => (
+  <span className="ticket-meta">
+    {p.agent && <Who id={p.agent} />}
+    <span>{p.agent ? t("is writing it. It appears here by itself.") : t("An agent is writing it. It appears here by itself.")}</span>
+    <Reference subject={`run:${p.run}`} />
+  </span>
+);
+
 export function OneProposal() {
   const { id = "" } = useParams();
   const read = useRead("proposals.get", { proposal: id });
   const [writing, setWriting] = useState(false);
+  const go = useNavigate();
+  const { agents } = useAble("tickets.claim", read.data?.team ?? "");
+  const create = useAct("proposals.create");
   return (
     <Loaded read={read}>
       {(x) => {
         const steps = stepsOf(x.changes);
         const open = x.state === "asked" || x.state === "written";
+        const done = () => x.project && void go(`/plans/p/${x.project}`);
         return (
           <ObjectPage
             subject={`proposal:${x.id}`}
@@ -104,6 +131,21 @@ export function OneProposal() {
             status={<ProposalMark state={x.state} />}
             facts={steps.length > 0 && <span>{plural(steps.length, { one: "{n} ticket", other: "{n} tickets" })}</span>}
             actions={
+              !writing &&
+              (x.state === "written" ? (
+                <>
+                  {agents.length > 0 && (
+                    <Menu
+                      label={t("Create these tickets and give them to an agent")}
+                      button={t("Create and give to")}
+                      choices={agents.map((a) => ({ name: a.name, run: () => create.mutate({ proposal: x.id, give_to: a.id }, { onSuccess: done, onError: (e) => toast({ text: e.refusal.message, problem: true }) }) }))}
+                    />
+                  )}
+                  <Act op="proposals.create" input={{ proposal: x.id }} label={t("Create these tickets")} primary onDone={done} />
+                </>
+              ) : null)
+            }
+            more={
               open &&
               !writing && (
                 <>
@@ -112,7 +154,6 @@ export function OneProposal() {
                     {x.state === "asked" ? t("Write it yourself") : t("Change it")}
                   </button>
                   <Act op="proposals.drop" input={{ proposal: x.id }} />
-                  {x.state === "written" && <Act op="proposals.create" input={{ proposal: x.id }} label={t("Create these tickets")} primary />}
                 </>
               )
             }
@@ -124,6 +165,8 @@ export function OneProposal() {
                     [t("Asked"), <Time key="at" at={x.asked_at} />],
                     ...(x.writer && x.written_by?.member !== x.writer ? [[t("To be written by"), <Who key="to" id={x.writer} />] as [string, React.ReactNode]] : []),
                     ...(x.written_by ? [[t("Written by"), <By key="who" of={x.written_by} />] as [string, React.ReactNode]] : []),
+                    ...(x.run ? [[t("Run"), <Reference key="run" subject={`run:${x.run}`} />] as [string, React.ReactNode]] : []),
+                    ...(x.project ? [[t("Project"), <Reference key="p" subject={`project:${x.project}`} />] as [string, React.ReactNode]] : []),
                     ...(x.ticket ? [[t("Breaks up"), <Reference key="t" subject={`ticket:${x.ticket}`} />] as [string, React.ReactNode]] : []),
                   ]}
                 />
@@ -132,8 +175,8 @@ export function OneProposal() {
           >
             {x.goal.trim() !== titleOfGoal(x.goal) && <Said text={x.goal} />}
             {x.state === "asked" && !writing && (
-              <Notice title={t("Nobody has proposed anything yet")}>
-                <p>{x.writer ? t("Whoever you asked has been told. The proposal appears here by itself.") : t("Any agent of the team can propose, and so can you. It appears here by itself.")}</p>
+              <Notice title={x.not_started ? t("The agent could not start") : t("Nobody has proposed anything yet")}>
+                <p dir="auto">{x.not_started ? x.not_started : x.run ? <Working run={x.run} agent={x.writer} /> : x.writer ? t("Whoever you asked has been told. The proposal appears here by itself.") : t("Any agent of the team can propose, and so can you. It appears here by itself.")}</p>
               </Notice>
             )}
             {writing && open ? (

@@ -193,7 +193,7 @@ fn flags(v: &View, _: &Reader, since: u64) -> Result<All, Fault> {
     let mut lines = Vec::new();
     let mut at_least = false;
     for decided in [false, true] {
-        let all = <agents::flags::List as Query>::run(v, agents::flags::FlagsIn { run: None, decided })?;
+        let all = <agents::flags::List as Query>::run(v, agents::flags::FlagsIn { run: None, agent: None, decided })?;
         at_least |= all.cut;
         for f in all.items {
             let last = f.flag.decisions.last();

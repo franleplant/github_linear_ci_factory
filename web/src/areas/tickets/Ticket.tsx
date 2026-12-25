@@ -11,6 +11,7 @@ import { Moderate, Order } from "../moderation/parts";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
 import { Exchange } from "./Outside";
+import { GiveTo, Given, isGiven, useAble } from "./Give";
 import { AskForTickets } from "./Proposals";
 import { Suggestions } from "./Triage";
 import { TicketFields, cleared, fieldsOf } from "./fields";
@@ -33,16 +34,18 @@ const kinds: [LinkKind, string][] = [
 ];
 
 /** Says what holds the ticket up, down to the work at the bottom of it (TKT-10). */
-function WhyNot(p: { ticket: Ticket }) {
+function WhyNot(p: { ticket: Ticket; /** Someone who has it begins by themselves, so only what they wait for matters. */ given: boolean }) {
   const why = useRead("tickets.why", { ticket: p.ticket.id }).data;
   if (!why || why.ready || why.reasons.length === 0) return null;
   return (
     <Section title={t("Why it is not ready")}>
-      <ul className="reasons">
-        {why.reasons.map((r) => (
-          <li key={r}>{fromServer(r)}</li>
-        ))}
-      </ul>
+      {!(p.given && why.roots.length > 0) && (
+        <ul className="reasons">
+          {why.reasons.map((r) => (
+            <li key={r}>{fromServer(r)}</li>
+          ))}
+        </ul>
+      )}
       {why.roots.length > 0 && (
         <p className="roots finger">
           <span className="muted">{t("Start here:")}</span>
@@ -462,13 +465,24 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
   const x = d.ticket;
   const moved = useMoved(x);
   const me = useRead("access.me", {}).data?.id;
+  const { agents } = useAble("tickets.claim", x.team);
   // These show at once where nothing is known that stands against them.
   const canClaim = me !== undefined && d.ready && (!x.assignee || x.assignee === me);
   const canFinish = d.blocked_by.length + d.waits_on.length + d.pulls.length + x.criteria.length === 0;
   if (isClosed(x.category)) return <Act op="tickets.reopen" input={{ ticket: x.id }} />;
   if (mine !== undefined && x.category === "in_review") return <Act op="tickets.hand_back" input={{ ticket: x.id, epoch: mine }} primary />;
   if (mine !== undefined && x.category === "in_progress") return <Act op="tickets.finish" input={{ ticket: x.id, epoch: mine }} primary now={canFinish ? moved("done") : undefined} />;
-  if (x.category === "not_started") return <Act op="tickets.claim" input={{ ticket: x.id }} primary now={canClaim ? moved("in_progress", { holder: me, epoch: COMING }) : undefined} />;
+  if (x.category === "not_started") {
+    // An agent that has it already starts by itself. Until then, someone else can still take it.
+    const given = isGiven(d);
+    const offered = given ? [] : agents.filter((a) => a.id !== me);
+    return (
+      <>
+        {!(given && !d.ready) && <Act op="tickets.claim" input={{ ticket: x.id }} primary={offered.length === 0 && !given} now={canClaim ? moved("in_progress", { holder: me, epoch: COMING }) : undefined} />}
+        <GiveTo ticket={x.id} agents={offered} />
+      </>
+    );
+  }
   return null;
 }
 function MoreActions(p: { detail: Detail; mine: number | undefined }) {
@@ -631,7 +645,14 @@ export function One() {
                 <Moderate on={`ticket:${d.ticket.id}`} by={d.ticket.created_by.member} mine={d.ticket.created_by.member === me.data?.id} hidden={d.ticket.hidden} />
               </>
             }
-            needs={x.category === "not_started" && !d.ready && <WhyNot ticket={x} />}
+            needs={
+              x.category === "not_started" && (
+                <>
+                  <Given detail={d} />
+                  {!d.ready && <WhyNot ticket={x} given={isGiven(d)} />}
+                </>
+              )
+            }
             side={<Details detail={d} mine={mine} />}
           >
             <Order on={`ticket:${d.ticket.id}`} by={d.ticket.created_by.member} mine={d.ticket.created_by.member === me.data?.id} hidden={d.ticket.hidden} />

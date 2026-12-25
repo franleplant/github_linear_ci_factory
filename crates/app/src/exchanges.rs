@@ -228,7 +228,7 @@ fn became(v: &View, about: &str) -> Result<Option<Became>, Fault> {
 fn open_flags(v: &View, runs: &BTreeSet<String>) -> Result<Vec<String>, Fault> {
     let mut all = BTreeSet::new();
     for run in runs {
-        let found = <flags::List as Query>::run(v, FlagsIn { run: Some(run.clone()), decided: false })?;
+        let found = <flags::List as Query>::run(v, FlagsIn { run: Some(run.clone()), agent: None, decided: false })?;
         all.extend(found.items.into_iter().map(|f| format!("flag:{}", f.flag.id)));
     }
     Ok(all.into_iter().collect())

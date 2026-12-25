@@ -490,6 +490,8 @@ pub struct Detail {
     pub promises: Vec<crate::targets::Watch>,
     /// It was sent through the public form or by email, and this was said since (PLAN-15).
     pub from_outside: Option<crate::intake::FromOutside>,
+    /// The agent it was given to, and the run that began because of it.
+    pub given: Option<crate::given::Given>,
     /// Pass as `expect` when changing the ticket, to be refused if it changed in between.
     pub version: u64,
 }
@@ -556,6 +558,7 @@ impl Query for Get {
             done_without_support,
             promises: crate::targets::of(v, &id)?,
             from_outside: crate::intake::of(v, &id)?,
+            given: crate::given::of(v, &id)?,
             untrusted: !v.is_trusted(&ticket.scope(), &ticket.origin)?,
             version: v.version(&ticket.subject())?,
             ticket,

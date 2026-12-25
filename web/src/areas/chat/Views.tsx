@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { call, useAll, useGathered, useRead } from "../../api/client";
 import type { About, Card, DecisionOut, MessageFound, Has, MessageShown, Unread as Pile, Worth } from "../../api/ops.gen";
 import { fullTime, list, plural, rich, t } from "../../text";
-import { EVERYONE, Act, Loaded, Notice, Page, Tabs, Tag, Time, useGlance, useNames, Reference, Waiting } from "../../ui";
+import { EVERYONE, Act, Loaded, Notice, Page, Section, Tabs, Tag, Time, useGlance, useNames, usePrefs, Reference, Waiting } from "../../ui";
 import { DecisionRow } from "./Decision";
 import { StandingAnswers } from "./Standing";
 import { Cards, Excerpt, useDo } from "./Message";
@@ -60,32 +60,81 @@ export const MoreButton = (p: { next: string | null; onMore: () => void }) =>
     </button>
   ) : null;
 
+const Excerpts = (p: { of: MessageShown[] }) => (
+  <ul className="excerpts">
+    {p.of.map((m) => (
+      <Excerpt key={m.id} m={m} />
+    ))}
+  </ul>
+);
+const fromAgents = (n: number) => plural(n, { one: "{n} message from an agent", other: "{n} messages from agents" });
+
+/**
+ * What people wrote, and what is for the reader, comes first. What agents said to each other in a
+ * channel is one line for each channel, and opens (CHAT-10).
+ */
 function Piles(p: { piles: Pile[] }) {
+  const { full } = usePrefs();
+  const mine = new Set((useRead("chat.mentions", {}).data?.items ?? []).map((x) => x.found.message.id));
+  const forMe = (m: MessageShown) => m.author.kind !== "agent" || m.urgent || m.decision != null || mine.has(m.id);
+  const sorted = p.piles.map((x) => {
+    const talk = x.about.id.startsWith("channel:") && x.about.channel?.kind !== "direct";
+    return { x, first: x.messages.filter((m) => !talk || forMe(m)), others: x.messages.filter((m) => talk && !forMe(m)) };
+  });
+  const between = sorted.filter((s) => s.first.length === 0);
+  const read = (x: Pile) => <Act op="chat.mark_read" input={{ conversation: x.about.id, upto: x.about.last }} />;
+  const left = (x: Pile) =>
+    x.count > x.messages.length && (
+      <Link className="small" to={conversationPath(x.about)}>
+        {plural(x.count - x.messages.length, { one: "{n} more in the conversation", other: "{n} more in the conversation" })}
+      </Link>
+    );
+  const name = (x: Pile) => (
+    <Link to={conversationPath(x.about)} dir="auto">
+      <PlaceName about={x.about} />
+    </Link>
+  );
   return (
     <WithCards messages={p.piles.flatMap((x) => x.messages)}>
-      {p.piles.map((x) => (
-        <section key={x.about.id} className="pile">
-          <header>
-            <h2>
-              <Link to={conversationPath(x.about)} dir="auto">
-                <PlaceName about={x.about} />
-              </Link>{" "}
-              <span className="count">{plural(x.count, { one: "{n} new", other: "{n} new" })}</span>
-            </h2>
-            <Act op="chat.mark_read" input={{ conversation: x.about.id, upto: x.about.last }} />
-          </header>
-          <ul className="excerpts">
-            {x.messages.map((m) => (
-              <Excerpt key={m.id} m={m} />
+      {sorted
+        .filter((s) => s.first.length > 0)
+        .map(({ x, first, others }) => (
+          <section key={x.about.id} className="pile">
+            <header>
+              <h2>
+                {name(x)} <span className="count">{plural(x.count, { one: "{n} new", other: "{n} new" })}</span>
+              </h2>
+              {read(x)}
+            </header>
+            <Excerpts of={first} />
+            {others.length > 0 && (
+              <details open={full}>
+                <summary>{fromAgents(others.length)}</summary>
+                <Excerpts of={others} />
+              </details>
+            )}
+            {left(x)}
+          </section>
+        ))}
+      {between.length > 0 && (
+        <Section title={t("Only agents wrote here")}>
+          <ul className="between">
+            {between.map(({ x, others }) => (
+              <li key={x.about.id} className="pile">
+                <header>
+                  <h3>{name(x)}</h3>
+                  {read(x)}
+                </header>
+                <details open={full}>
+                  <summary>{fromAgents(x.count)}</summary>
+                  <Excerpts of={others} />
+                  {left(x)}
+                </details>
+              </li>
             ))}
           </ul>
-          {x.count > x.messages.length && (
-            <Link className="small" to={conversationPath(x.about)}>
-              {plural(x.count - x.messages.length, { one: "{n} more in the conversation", other: "{n} more in the conversation" })}
-            </Link>
-          )}
-        </section>
-      ))}
+        </Section>
+      )}
     </WithCards>
   );
 }

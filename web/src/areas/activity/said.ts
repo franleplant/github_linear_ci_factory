@@ -237,7 +237,7 @@ export const said: Record<string, string | null> = {
   "security.reported": t("{who} reported it in private"),
   "signing_key.added": t("{who} added a signing key"),
   "signing_key.removed": t("{who} removed a signing key"),
-  "spot_check.looked": t("{who} said whether they would have accepted it"),
+  "spot_check.looked": t("{who} looked at it afterwards, and said whether it was right to merge"),
   "spot_check.picked": t("It was picked for a person to look at"),
   "spot_check.policy_changed": null,
   "steering.answered": t("{who} answered whether it counts for a place they manage"),

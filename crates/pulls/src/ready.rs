@@ -130,7 +130,7 @@ impl Standing {
     }
     /// The first thing that is missing, for lists.
     pub fn in_short(&self) -> Option<WaitsFor> {
-        let first = self.items.first()?;
+        let first = first(&self.items)?;
         Some(WaitsFor { text: first.text.clone(), waits: first.waits, more: self.items.len() as u32 - 1 })
     }
     /// Whether it can merge, in one line. That no rule holds it back says nothing about whether it
@@ -139,7 +139,7 @@ impl Standing {
         if p.state.is_finished() {
             return format!("This is {}.", if p.state == State::Merged { "merged" } else { "closed" });
         }
-        if let Some(first) = self.items.first() {
+        if let Some(first) = first(&self.items) {
             return match self.items.len() - 1 {
                 0 => first.text.clone(),
                 n => format!("{} And {}.", first.text, plenty(n, "more thing", "more things")),
@@ -178,6 +178,13 @@ pub struct Asking {
     pub queue: bool,
     /// The commit that the queue tested. What a run can repeat has to be shown about that one.
     pub tested: Option<objects::Oid>,
+}
+
+/// What says most about it. An approval or a check that has not ended is missing on nearly every pull
+/// request, so anything else goes first.
+fn first(items: &[Item]) -> Option<&Item> {
+    let usual = |i: &&Item| matches!(i.what, What::Approvals | What::CheckWaiting | What::Before);
+    items.iter().find(|i| !usual(i)).or(items.first())
 }
 
 fn item(what: What, waits: Waits, text: impl Into<String>) -> Item {
@@ -607,4 +614,19 @@ pub fn visible(v: &View, mut items: Vec<Item>) -> Result<Vec<Item>, Fault> {
         i.about = seen;
     }
     Ok(items)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_out_of_the_ordinary_is_said_first() {
+        let of = |what| item(what, Waits::Reviewers, "");
+        let said = |all: &[What]| first(&all.iter().map(|w| of(*w)).collect::<Vec<_>>()).map(|i| i.what);
+        assert_eq!(said(&[]), None);
+        assert_eq!(said(&[What::Approvals, What::CheckWaiting]), Some(What::Approvals));
+        assert_eq!(said(&[What::Approvals, What::Evidence, What::Flagged]), Some(What::Evidence));
+        assert_eq!(said(&[What::Draft, What::Approvals]), Some(What::Draft));
+    }
 }

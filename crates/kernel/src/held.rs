@@ -24,6 +24,13 @@ pub struct AgentHold {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<u64>,
 }
+impl AgentHold {
+    /// Why, as a sentence that another can follow.
+    pub fn reason(&self) -> String {
+        let why = self.why.trim();
+        if why.ends_with(['.', '!', '?']) { why.to_owned() } else { format!("{why}.") }
+    }
+}
 impl Record for AgentHold {
     const TABLE: &'static str = "agent_hold";
     type Key = (String, String);

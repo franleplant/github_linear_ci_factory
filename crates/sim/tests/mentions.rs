@@ -1,5 +1,5 @@
 //! Agents that are mentioned in chat, from end to end, with a model that says what each test wants
-//! it to say (CHAT-8).
+//! it to say (CHAT-8), and agents that are given a ticket or a goal (ACC-4, TKT-20).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -309,4 +309,134 @@ fn a_workflow_that_answers_for_it_here_does_so_instead() {
     o.settle();
     let runs = o.ask(&o.owner, "runs.list", json!({ "place": c }))["items"].as_array().unwrap().clone();
     assert_eq!((runs.len(), &runs[0]["workflow"]), (1, &w["id"]));
+}
+
+fn claims(ticket: &str) -> Lines {
+    vec![vec![uses("tickets.claim", &json!({ "ticket": ticket }))], finish("I took it.")]
+}
+
+#[test]
+fn an_agent_starts_on_a_ticket_that_someone_assigns_to_it() {
+    let o = Org::new();
+    let (ada, scout) = (o.teammate("Ada"), o.agent());
+    let t = id(&o.ask(&ada, "tickets.create", json!({ "team": "core", "title": "Slow start" })));
+    let get = || o.ask(&ada, "tickets.get", json!({ "ticket": t }));
+    o.settle();
+    assert_eq!((o.tasks().len(), &get()["given"]), (0, &Value::Null));
+
+    o.says(claims(&t));
+    o.ask(&ada, "tickets.update", json!({ "ticket": t, "assignee": scout }));
+    assert_eq!((&get()["given"]["agent"], &get()["given"]["by"]["member"]), (&json!(scout), &json!(ada)));
+    o.settle();
+    assert!(o.tasks()[0].contains(&format!("ticket:{t}")), "{:?}", o.tasks());
+    let d = get();
+    assert_eq!(d["ticket"]["hold"]["holder"], json!(scout), "{d}");
+    // It is work for whoever gave it, and can be traced to them.
+    let run = o.ask(&ada, "runs.get", json!({ "run": d["given"]["run"] }));
+    assert_eq!(run["run"]["asked_by"], json!(ada), "{run}");
+
+    // Giving it back starts nothing. Giving it again does.
+    let began = o.tasks().len();
+    o.ask(&o.owner, "tickets.take_over", json!({ "ticket": t, "reason": "To look at it" }));
+    let epoch = &get()["ticket"]["hold"]["epoch"];
+    assert!(o.try_as(&ada, "tickets.give", json!({ "ticket": t, "agent": scout })).unwrap_err().contains("holds"));
+    o.ask(&o.owner, "tickets.release", json!({ "ticket": t, "epoch": epoch }));
+    o.settle();
+    assert_eq!(o.tasks().len(), began);
+    assert!(o.try_as(&ada, "tickets.give", json!({ "ticket": t, "agent": ada })).unwrap_err().contains("Only agents"));
+    o.says(claims(&t));
+    o.ask(&ada, "tickets.give", json!({ "ticket": t, "agent": scout }));
+    o.settle();
+    assert_eq!((o.tasks().len() > began, &get()["ticket"]["hold"]["holder"]), (true, &json!(scout)));
+}
+
+#[test]
+fn an_agent_that_is_given_a_ticket_that_waits_starts_once_it_is_free() {
+    let o = Org::new();
+    let (ada, scout) = (o.teammate("Ada"), o.agent());
+    let first = id(&o.ask(&ada, "tickets.create", json!({ "team": "core", "title": "First" })));
+    let then = json!({ "team": "core", "title": "Then", "assignee": scout, "blocked_by": [first] });
+    let then = id(&o.ask(&ada, "tickets.create", then));
+    o.settle();
+    assert!(o.tasks().is_empty());
+    let epoch = &o.ask(&ada, "tickets.claim", json!({ "ticket": first }))["hold"]["epoch"];
+    o.says(claims(&then));
+    o.ask(&ada, "tickets.finish", json!({ "ticket": first, "epoch": epoch }));
+    o.settle();
+    assert!(o.tasks()[0].contains(&format!("ticket:{then}")), "{:?}", o.tasks());
+
+    // One that cannot work is not silent about it.
+    o.ask(&o.owner, "agents.pause", json!({ "agent": scout, "why": "It is confused." }));
+    let t = id(&o.ask(&ada, "tickets.create", json!({ "team": "core", "title": "Now", "assignee": scout })));
+    o.settle();
+    let given = &o.ask(&ada, "tickets.get", json!({ "ticket": t }))["given"];
+    assert!(given["not_started"].as_str().is_some_and(|w| w.contains("paused")), "{given}");
+}
+
+#[test]
+fn an_agent_breaks_a_goal_down_and_another_does_all_of_it() {
+    let o = Org::new();
+    let (ada, scout) = (o.teammate("Ada"), o.agent());
+    let text = "name = 'Planner'\ninstructions = 'Plan.'\ntools = ['proposals.*']\nmay = { write = ['team:core'] }";
+    let planner = o.ask(&o.owner, "agents.save", json!({ "text": text }))["agent"]["id"].clone();
+    let able = |op: &str| {
+        let all = o.ask(&ada, "agents.list", json!({ "able": op, "place": "team:core" }));
+        all["items"].as_array().unwrap().iter().map(|a| a["member"]["id"].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!((able("proposals.write"), able("tickets.claim")), (vec![planner.clone()], vec![json!(scout)]));
+
+    let p = id(&o.ask(
+        &ada,
+        "projects.create",
+        json!({ "name": "Refunds", "goal": "Money goes back.", "teams": ["core"] }),
+    ));
+    let ask = json!({ "team": "core", "goal": "Money goes back.", "project": p, "writer": planner });
+    let asked = id(&o.ask(&ada, "proposals.ask", ask));
+    let changes = json!([
+        { "create": { "name": "a", "title": "Send it" } }, { "create": { "title": "Tell them", "blocked_by": ["$a"] } }
+    ]);
+    let wrote = uses("proposals.write", &json!({ "proposal": asked, "changes": changes }));
+    o.says(vec![vec![wrote], finish("Two tickets.")]);
+    o.settle();
+    let open = || o.ask(&ada, "projects.get", json!({ "project": p }))["proposals"].clone();
+    assert_eq!((&open()[0]["id"], &open()[0]["state"]), (&json!(asked), &json!("written")));
+    assert!(o.ask(&ada, "proposals.get", json!({ "proposal": asked }))["run"].is_string());
+
+    let before = o.tasks().len();
+    let made = o.ask(&ada, "proposals.create", json!({ "proposal": asked, "give_to": scout }));
+    let a = made["names"]["a"].as_str().unwrap().to_owned();
+    o.says(claims(&a));
+    o.settle();
+    // Only the first can be begun. The other waits for it.
+    let new = o.tasks().split_off(before);
+    assert!(!new.is_empty() && new.iter().all(|t| t.contains(&format!("ticket:{a}"))), "{new:?}");
+    let all = o.ask(&ada, "projects.tickets", json!({ "project": p }));
+    assert!(
+        all.as_array().unwrap().len() == 2 && all.as_array().unwrap().iter().all(|t| t["assignee"] == json!(scout)),
+        "{all}"
+    );
+    assert_eq!(open(), json!([]));
+    // Nobody has to mark a project as active because work on it began.
+    let now = &o.ask(&ada, "projects.get", json!({ "project": p }))["now"];
+    assert_eq!((&now["stand"], &now["doubt"]), (&json!("moves"), &Value::Null), "{now}");
+}
+
+#[test]
+fn a_workflow_that_says_what_happens_then_does_it_instead() {
+    let o = Org::new();
+    let (ada, scout) = (o.teammate("Ada"), o.agent());
+    let text = format!(
+        "name = 'Do it'\n[[on]]\nevent = 'ticket.assigned'\nwhen = \"event.data.member == '{scout}'\"\n[may]\nwrite = ['team:core']\n\
+         [[steps]]\nid = 'do'\nname = 'Do'\nagent = {{ agent = '{scout}', task = 'By the book: {{{{ event.subject }}}}' }}\n"
+    );
+    let w = id(&o.ask(&o.owner, "workflows.save", json!({ "place": "team:core", "text": text })));
+    o.ask(&o.owner, "workflows.turn_on", json!({ "workflow": w }));
+    let t = id(&o.ask(&ada, "tickets.create", json!({ "team": "core", "title": "Slow start" })));
+    o.says(claims(&t));
+    o.ask(&ada, "tickets.give", json!({ "ticket": t, "agent": scout }));
+    o.settle();
+    assert!(o.tasks().iter().all(|x| x.contains("By the book")), "{:?}", o.tasks());
+    let given = &o.ask(&ada, "tickets.get", json!({ "ticket": t }))["given"];
+    let run = o.ask(&ada, "runs.get", json!({ "run": given["run"] }));
+    assert_eq!((&run["run"]["workflow"], &given["by"]["member"]), (&json!(w), &json!(ada)));
 }

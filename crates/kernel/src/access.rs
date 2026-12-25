@@ -1147,7 +1147,7 @@ pub(crate) fn may_run(state: &State, actor: &Actor, operation: &str) -> Result<(
             ));
         }
         if let Some(h) = crate::held::all(state, &m.id)?.first() {
-            return paused(format!("{} is paused: {} Whoever answers for it can let it go on.", m.name, h.why));
+            return paused(format!("{} is paused: {} Whoever answers for it can let it go on.", m.name, h.reason()));
         }
         if let Some(by) = held_by(state, &m)? {
             return paused(format!(
