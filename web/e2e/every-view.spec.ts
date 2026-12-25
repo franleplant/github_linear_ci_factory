@@ -63,7 +63,9 @@ async function offers(page: Page): Promise<Set<string>> {
   await page.evaluate(() => {
     for (const d of document.querySelectorAll<HTMLDetailsElement>("#main details")) d.open = true;
   });
-  for (let last = 0, i = 0; i < 20; i++) {
+  // Activity has no end, and each stretch of it asks for hundreds of things. What it offers is there at its start.
+  const rounds = (await page.locator("#main .told").count()) > 0 ? 1 : 20;
+  for (let last = 0, i = 0; i < rounds; i++) {
     await pause(page);
     // Step by step, because some rows only ask for what they show once they are in sight. Only as far as the
     // page went when the round began, because a long list grows as fast as one scrolls.
