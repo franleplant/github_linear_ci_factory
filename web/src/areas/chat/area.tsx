@@ -11,6 +11,11 @@ export const chat: Area = {
   name: t("Chat"),
   icon: MessageSquare,
   key: "k",
+  also: t("messages channels talk slack"),
+  starts: [
+    { name: t("New direct message"), also: t("write send message dm chat talk to someone"), to: "/chat", command: "chat:direct" },
+    { name: t("Find a channel"), also: t("join all channels browse"), to: "/chat/browse" },
+  ],
   page: screen(() => import("./Chat").then((m) => m.Chat)),
   discussion: lazy(() => import("./Conversation").then((m) => ({ default: m.Discussion }))),
   asked: lazy(() => import("./Asked").then((m) => ({ default: m.AskedAbout }))),

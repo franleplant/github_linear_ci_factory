@@ -1,10 +1,10 @@
 import { ChevronDown, Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { Brief, Place } from "../../api/ops.gen";
 import { number, t } from "../../text";
-import { Act, Loaded, Menu, More, Notice, Nowhere, Page, Tabs } from "../../ui";
+import { Act, Loaded, Menu, More, Notice, Nowhere, Page, Tabs, prefs, setPrefs } from "../../ui";
 import { Conflicts } from "./Conflicts";
 import { StartingContext } from "./Context";
 import { GroupName, Looking, SavedLook } from "./Look";
@@ -18,7 +18,7 @@ import { Triage, useTriage } from "./Triage";
 import { NewTemplate, OneTemplate, Templates } from "./Templates";
 import { One } from "./Ticket";
 import { NewTicket } from "./NewTicket";
-import { TicketRows, useFlow } from "./state";
+import { StateName, TicketRows, useFlow, useMe, yoursFirst } from "./state";
 import "./tickets.css";
 
 const idOf = (p: Place): string => p.scope.slice("team:".length);
@@ -41,9 +41,13 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
   const here = teams.find((x) => idOf(x) === team);
   const waiting = useAll("tickets.conflicts", { team }).data?.items.length ?? 0;
   const toDecide = useTriage(team).data?.groups.reduce((n, g) => n + g.tickets.length, 0) ?? 0;
+  useEffect(() => {
+    if (here && prefs().team !== team) setPrefs({ team });
+  }, [here, team]);
   const counts: Record<string, number> = { conflicts: waiting, ...(toDecide ? { triage: toDecide } : {}) };
   const tabs: [string, string][] = [
     ["open", t("Open")],
+    ["yours", t("Yours")],
     ...(waiting > 0 || view === "conflicts" ? [["conflicts", t("Edits to decide on")] as [string, string]] : []),
     ["triage", t("Triage")],
     ["ready", t("Ready")],
@@ -61,7 +65,7 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
       wide={view === "views"}
       actions={
         <>
-          {teams.length > 1 && (
+          {teams.length > 1 && view !== "yours" && (
             <Menu
               label={t("Choose a team")}
               button={
@@ -69,7 +73,7 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
                   <bdi>{here?.name ?? team}</bdi> <ChevronDown aria-hidden="true" />
                 </>
               }
-              choices={teams.map((x) => ({ name: x.name, chosen: idOf(x) === team, run: () => void go(`/tickets/${idOf(x)}/${view}`) }))}
+              choices={teams.map((x) => ({ name: x.name, chosen: idOf(x) === team, run: () => void go(`/tickets/${idOf(x)}/${view === "yours" ? "open" : view}`) }))}
             />
           )}
           {p.actions}
@@ -78,8 +82,8 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
       tabs={
         <Tabs
           label={t("Which tickets")}
-          at={`/tickets/${team}/${view}`}
-          tabs={tabs.map(([path, name]) => ({ to: `/tickets/${team}/${path}`, name, rare: rare.has(path) || (path === "triage" && toDecide === 0), ...(path in counts ? { count: counts[path] } : {}) }))}
+          at={view === "yours" ? "/tickets/yours" : `/tickets/${team}/${view}`}
+          tabs={tabs.map(([path, name]) => ({ to: path === "yours" ? "/tickets/yours" : `/tickets/${team}/${path}`, name, rare: rare.has(path) || (path === "triage" && toDecide === 0), ...(path in counts ? { count: counts[path] } : {}) }))}
         />
       }
     >
@@ -156,6 +160,34 @@ function Listed(p: { team: string; view: string }) {
   );
 }
 
+/** What someone has taken on or was given, in every team. */
+function Yours() {
+  const me = useMe();
+  const read = useAll("tickets.list", { filter: { assignee: me ?? "" } }, me !== undefined);
+  return (
+    <Loaded read={read}>
+      {(r) => {
+        const states = furthest.map((c) => r.items.filter((x) => x.category === c)).filter((g) => g.length > 0);
+        if (states.length === 0)
+          return (
+            <Notice title={t("You have no open tickets")}>
+              <p>{t("Those that you take, or that someone gives you, come here from every team.")}</p>
+            </Notice>
+          );
+        return states.map((g) => (
+          <section key={g[0]?.category} className="grouped">
+            <header>
+              <h2>{g[0] && <StateName of={g[0].category} />}</h2>
+              <span className="muted">{number(g.length)}</span>
+            </header>
+            <TicketRows label={t("Tickets")} tickets={g} plain />
+          </section>
+        ));
+      }}
+    </Loaded>
+  );
+}
+
 function Team(p: { teams: Place[]; team?: string; view?: string }) {
   const { team = p.team ?? "", view = p.view ?? "open" } = useParams();
   const page = (children: ReactNode, actions: ReactNode = <NewTicket team={team} primary />) => (
@@ -186,6 +218,8 @@ function Team(p: { teams: Place[]; team?: string; view?: string }) {
       return page(<Conflicts team={team} />);
     case "views":
       return page(<Looking team={team} />);
+    case "yours":
+      return page(<Yours />);
     case "ready":
       return page(<Ready team={team} />);
     case "open":
@@ -201,7 +235,8 @@ export function Tickets() {
   return (
     <Loaded read={teams}>
       {(page) => {
-        const first = page.items[0];
+        // Where someone was last, or else where they work.
+        const first = page.items.find((x) => idOf(x) === prefs().team) ?? yoursFirst(page.items)[0];
         if (!first)
           return (
             <Page title={t("Tickets")}>
@@ -223,6 +258,7 @@ export function Tickets() {
             <Route path=":team/:view" element={<Team teams={page.items} />} />
             {/* An address without a team, such as /tickets/open, is that list of the first team. It is
                 shown here and not sent on, which could undo where someone went meanwhile. */}
+            {!page.items.some((x) => idOf(x) === "yours") && <Route path="yours" element={<Team teams={page.items} team={idOf(first)} view="yours" />} />}
             {!page.items.some((x) => idOf(x) in empty) &&
               Object.keys(empty).map((view) => <Route key={view} path={view} element={<Team teams={page.items} team={idOf(first)} view={view} />} />)}
             <Route path=":team" element={<Team teams={page.items} />} />

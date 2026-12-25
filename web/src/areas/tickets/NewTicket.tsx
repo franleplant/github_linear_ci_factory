@@ -3,15 +3,18 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { t } from "../../text";
+import { useAll } from "../../api/client";
 import { FormButton, SelectField } from "../../ui";
 import { TicketFields, fieldsOf } from "./fields";
-import { useFlow } from "./state";
+import { useFlow, yoursFirst } from "./state";
 
 export type InTeam = { value: string; name: string };
-export function NewTicket(p: { team: string; /** To choose from, where the place does not say. */ teams?: InTeam[]; project?: string; primary?: boolean }) {
+export function NewTicket(p: { team: string; /** To choose from, if not all of them. */ teams?: InTeam[]; project?: string; primary?: boolean }) {
   const go = useNavigate();
   const [chosen, setChosen] = useState(p.team);
   const flow = useFlow(chosen);
+  const known = useAll("access.teams", {}).data?.items ?? [];
+  const teams = p.teams ?? yoursFirst(known).map((x) => ({ value: x.scope.slice("team:".length), name: x.name }));
   return (
     <FormButton
       op="tickets.create"
@@ -21,7 +24,7 @@ export function NewTicket(p: { team: string; /** To choose from, where the place
       input={(form) => ({ team: chosen, ...(p.project ? { project: p.project } : {}), ...fieldsOf(form, flow) })}
       onDone={(x) => void go(`/tickets/t/${x.id}`)}
     >
-      {p.teams && p.teams.length > 1 && <SelectField name="team" label={t("Team")} options={p.teams} defaultValue={chosen} onChange={setChosen} />}
+      {teams.length > 1 && <SelectField name="team" label={t("Team")} options={teams} defaultValue={chosen} onChange={setChosen} />}
       <TicketFields key={chosen} flow={flow} />
     </FormButton>
   );

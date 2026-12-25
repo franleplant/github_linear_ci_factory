@@ -8,7 +8,7 @@ import { plural, rich, t } from "../../text";
 import { By, CheckField, Form, Loaded, Menu, More, Notice, Page, Picker, Reference, Section, SelectField, Tabs, TextField, ThingsField, Time } from "../../ui";
 import { OnePull } from "./Pull";
 import { Conflicts } from "./Conflicts";
-import { PullRows, home } from "./state";
+import { PullsByWait, home } from "./state";
 import "./pulls.css";
 
 type Asked = Ops["pulls.list"]["input"];
@@ -39,7 +39,7 @@ function Some(p: { asked: Asked; first?: boolean; empty: ReactNode; keep?: (x: L
         const items = p.keep ? r.items.filter(p.keep) : r.items;
         return (
           <>
-            {items.length > 0 ? <PullRows label={t("Pull requests")} items={items} /> : p.first && !r.next && p.empty}
+            {items.length > 0 ? <PullsByWait label={t("Pull requests")} items={items} /> : p.first && !r.next && p.empty}
             {r.next && (more ? <Some asked={{ ...p.asked, after: r.next }} empty={null} {...(p.keep ? { keep: p.keep } : {})} /> : <More next={r.next} onMore={() => setMore(true)} />)}
           </>
         );

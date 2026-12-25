@@ -1,7 +1,7 @@
 import { Bot, CircleHelp, CloudOff, Contrast, Keyboard, LogOut, Menu as MenuIcon, Search, UserRound } from "lucide-react";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
-import { type Refusal, org, rememberOrg, signOut, useLive, useRead } from "../api/client";
+import { type Refusal, org, rememberOrg, signOut, useAll, useLive, useRead } from "../api/client";
 import type { Member } from "../api/ops.gen";
 import { ConfirmPerson } from "../account/ConfirmPerson";
 import { Personal } from "../account/Personal";
@@ -11,10 +11,10 @@ import { Arrivals } from "../areas/inbox/notify";
 import { type Place, placeOf, places } from "../places";
 import { t } from "../text";
 import { Avatar, Keys, Loaded, Menu, Notice, Page, useCommand } from "../ui";
-import { useKeys } from "../ui/commands";
+import { runWhenThere, useKeys } from "../ui/commands";
 import { Waiting } from "../ui/states";
 import { arrive } from "../ui/arrival";
-import { type Area, Areas, At } from "../ui/things";
+import { type Area, Areas, At, type Start } from "../ui/things";
 import { Toasts } from "../ui/toast";
 import { Everything } from "./Everything";
 import { CommandMenu } from "./CommandMenu";
@@ -30,7 +30,27 @@ import "./shell.css";
 function AreaKey(p: { area: Area }) {
   const { area } = p;
   const go = useNavigate();
-  useCommand({ id: `go:${area.path}`, name: area.name, keys: `g ${area.key}`, icon: <area.icon aria-hidden="true" />, run: () => void go(`/${area.path}`) });
+  useCommand({ id: `go:${area.path}`, name: area.name, also: area.also, keys: `g ${area.key}`, icon: <area.icon aria-hidden="true" />, run: () => void go(`/${area.path}`) });
+  return area.starts?.map((s) => <StartKey key={s.name} start={s} icon={<area.icon aria-hidden="true" />} />);
+}
+/** A page that can do this itself comes later, so its own command goes before this one. */
+function StartKey(p: { start: Start; icon: ReactNode }) {
+  const { name, also, to, command, keys, needs } = p.start;
+  const go = useNavigate();
+  const teams = useAll("access.teams", {}, needs === "write").data?.items ?? [];
+  const role = useRead("access.me", {}).data?.role;
+  const may = !needs || (needs === "write" ? teams.some((x) => x.access !== "read") : role === "owner" || role === "admin");
+  useCommand(!may ? null : {
+    id: `start:${to}:${command ?? ""}`,
+    name,
+    also,
+    keys,
+    icon: p.icon,
+    run: () => {
+      void go(to);
+      if (command) runWhenThere(command);
+    },
+  });
   return null;
 }
 
@@ -98,10 +118,10 @@ function SignedIn(p: { me: Member }) {
   const close = () => setOpen(null);
   useKeys();
   const settings = [
-    { id: "set:account", name: t("Your account"), icon: <UserRound aria-hidden="true" />, run: () => location.assign("/account/signing-in") },
+    { id: "set:account", name: t("Your account"), also: t("profile password passkey email sign in"), icon: <UserRound aria-hidden="true" />, run: () => location.assign("/account/signing-in") },
     { id: "set:agents", name: t("This page for an agent"), icon: <Bot aria-hidden="true" />, run: () => setOpen("agents") },
-    { id: "set:help", name: t("Help"), icon: <CircleHelp aria-hidden="true" />, run: () => location.assign("/help/") },
-    { id: "set:look", name: t("Appearance and language"), icon: <Contrast aria-hidden="true" />, run: () => setOpen("look") },
+    { id: "set:help", name: t("Help"), also: t("documentation guide how support"), icon: <CircleHelp aria-hidden="true" />, run: () => location.assign("/help/") },
+    { id: "set:look", name: t("Appearance and language"), also: t("dark light theme colors text size translate"), icon: <Contrast aria-hidden="true" />, run: () => setOpen("look") },
     { id: "set:keys", name: t("Keyboard shortcuts"), keys: "?", icon: <Keyboard aria-hidden="true" />, run: () => setOpen("keys") },
     { id: "set:out", name: t("Sign out"), icon: <LogOut aria-hidden="true" />, run: () => void signOut().then(() => location.reload()) },
   ];

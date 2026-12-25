@@ -175,7 +175,7 @@ plumbline tickets cancel $ID "No longer wanted" --preview
 plumbline tickets cancel $ID "No longer wanted" --expect ticket:$ID@$VERSION
 ```
 
-## Claim
+## Take ticket
 
 Takes a ticket that is ready and assigns it to you, so that nobody else works on it. The answer has the epoch to quote when changing its status.
 
@@ -248,9 +248,9 @@ EPOCH=$(plumbline tickets claim $OTHER --minutes 60 --only hold.epoch)
 plumbline tickets claim $TICKET
 ```
 
-## Claim next
+## Take next ticket
 
-Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you.
+Takes the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you.
 
 | Through | Call |
 |---|---|

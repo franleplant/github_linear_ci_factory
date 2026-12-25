@@ -56,6 +56,8 @@ const EDITS = /^(?!account\.).*\.(set|change|update|edit|correct|rename)(_|$)/;
 export function check(code: string, file: string): { problems: string[]; texts: string[] } {
   const problems: string[] = [];
   const texts: string[] = [];
+  /** What people may type to find something: words of other tools belong there, and nobody reads them. */
+  const typed = new Set<string>();
   const say = (n: Any, what: string) => problems.push(`${file}:${code.slice(0, n.start ?? 0).split("\n").length}: ${what}`);
   const raw = (n: Any, value: string) => say(n, `"${value.trim().slice(0, 60)}" is shown but cannot be translated. Write t("…").`);
   const literal = (n: unknown): string | undefined => {
@@ -79,6 +81,10 @@ export function check(code: string, file: string): { problems: string[]; texts: 
     if (Array.isArray(n)) return n.forEach((x) => walk(x, element));
     if (!n || typeof n !== "object") return;
     const x = n as Any;
+    if (x.type === "Property" && (x.key as Any)?.name === "also") {
+      const said = ((x.value as Any).arguments as Any[] | undefined)?.[0]?.value;
+      if (typeof said === "string") typed.add(said);
+    }
     if (x.type === "JSXText" && letters(x.value)) raw(x, x.value);
     if (x.type === "JSXElement") {
       const name = (x.openingElement as { name: { name?: string } }).name.name ?? "";
@@ -117,7 +123,7 @@ export function check(code: string, file: string): { problems: string[]; texts: 
     for (const { 0: found, index } of code.matchAll(/new Intl\.(DateTime|Number|RelativeTime|List)Format\(|\.toLocale\w*String\(|toISOString\(\)\.(slice|split|substring)\(/g))
       say({ start: index }, `"${found}" can show another language or another day than the reader's. Use moment, dayAt, number or list from text.ts.`);
   walk(parseAst(code, { lang: file.endsWith("x") ? "tsx" : "ts" }));
-  for (const text of texts) for (const w of wordsIn(text)) problems.push(`${file}: ${w}`);
+  for (const text of texts) if (!typed.has(text)) for (const w of wordsIn(text)) problems.push(`${file}: ${w}`);
   return { problems, texts };
 }
 
@@ -220,7 +226,8 @@ if (process.argv[1] === import.meta.filename) {
   for (const [op, { title, about }] of Object.entries(ops)) {
     texts.add(title);
     for (const w of [...wordsIn(title), ...wordsIn(about)]) problems.push(`operation ${op}: ${w}`);
-    const verb = op.split(".")[1]?.split("_")[0] ?? "";
+    // There a claim is what a change says of itself, and nothing that someone does.
+    const verb = op === "evidence.claim_history" ? "" : (op.split(".")[1]?.split("_")[0] ?? "");
     const starts = verb in verbs ? verbs[verb as keyof typeof verbs].starts : "";
     if (!title.startsWith(starts)) problems.push(`operation ${op}: "${title}" should start with "${starts}", as every other "${verb}" does. See web/src/ui/verbs.ts.`);
   }

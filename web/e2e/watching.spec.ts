@@ -23,7 +23,7 @@ test("a person watches agents work, with who did what and how, and never presses
   await look(page);
   await say(page, "Then it claims the ticket and starts.");
   const held = await agent.use("tickets_claim", { ticket: ticket.id });
-  await expect(told.filter({ hasText: "claimed it" }).first()).toBeVisible();
+  await expect(told.filter({ hasText: "took it" }).first()).toBeVisible();
   await look(page);
   await agent.use("tickets_note", { ticket: ticket.id, epoch: held.hold.epoch, progress: "Two queries take longer than a second." });
   await expect(told.filter({ hasText: "wrote a note" }).first()).toBeVisible();
@@ -169,7 +169,7 @@ test("what a person does shows at once, and the page asks only for what that cha
   await quiet();
   const all = new Set(asked).size;
   asked.length = 0;
-  await page.getByRole("button", { name: /^Claim/ }).click();
+  await page.getByRole("button", { name: /^Take ticket/ }).click();
   await expect(page.getByRole("button", { name: /^Finish/ })).toBeVisible();
   await page.waitForTimeout(1000);
   // It shows about thirty things. One's own account is not in the log of the organization, and is asked for each time.
@@ -214,7 +214,7 @@ test("claiming, finishing and saving show before the server has answered, and ar
   await open(page, `tickets/t/${id}`);
   const header = page.locator("main header").first();
   const title = page.locator("main h1").first();
-  const claim = page.getByRole("button", { name: /^Claim/ });
+  const claim = page.getByRole("button", { name: /^Take ticket/ });
   const finish = page.getByRole("button", { name: /^Finish/ });
   const edit = page.getByRole("button", { name: "Edit", exact: true });
 

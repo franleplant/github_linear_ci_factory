@@ -1042,8 +1042,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Accept text | tickets | `tickets_accept` | `plumbline tickets accept` |
 | Change many tickets | tickets | `tickets_apply` | `plumbline tickets apply` |
 | Cancel ticket | tickets | `tickets_cancel` | `plumbline tickets cancel` |
-| Claim | tickets | `tickets_claim` | `plumbline tickets claim` |
-| Claim next | Not on screen | `tickets_claim_next` | `plumbline tickets claim-next` |
+| Take ticket | tickets | `tickets_claim` | `plumbline tickets claim` |
+| Take next ticket | Not on screen | `tickets_claim_next` | `plumbline tickets claim-next` |
 | Conflicts | tickets | `tickets_conflicts` | `plumbline tickets conflicts` |
 | Starting context | tickets | `tickets_context` | `plumbline tickets context` |
 | New ticket | tickets, workflows | `tickets_create` | `plumbline tickets create` |

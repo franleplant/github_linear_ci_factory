@@ -15,6 +15,11 @@ export const pulls: Area = {
   name: t("Pull requests"),
   icon: GitPullRequest,
   key: "p",
+  also: t("merge requests changes prs reviews"),
+  starts: [
+    { name: t("New pull request"), also: t("create open propose change merge pr"), to: "/pulls/new" },
+    { name: t("For you to review"), also: t("my reviews approve pull requests waiting"), to: "/pulls/review" },
+  ],
   page: Pages,
   team: TeamReviews,
   kinds: [

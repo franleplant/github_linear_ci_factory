@@ -98,7 +98,7 @@ test("what a page offers to an agent works as copied", async ({ page, request })
   };
   const read = await copy("Copy request Ticket");
   expect((await boss.use(read.name, read.arguments)).ticket.title).toBe("Read by an agent");
-  const act = await copy("Copy request Claim");
+  const act = await copy("Copy request Take ticket");
   await boss.use(act.name, act.arguments);
   await expect(page.locator(".facts")).toContainText("In progress");
 });

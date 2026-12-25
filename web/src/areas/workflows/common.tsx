@@ -101,12 +101,12 @@ type Event = { kind?: string; subject?: string; actor?: string; data?: { branch?
 export const eventOf = (run: Pick<Run, "cause">): Event => run.cause.event as Event;
 
 /** What started a run, in a few words. */
-export function Cause(p: { run: Pick<Run, "cause" | "asked_by" | "deploys"> }): ReactNode {
+export function Cause(p: { run: Pick<Run, "cause" | "asked_by" | "deploys">; /** Without the program that someone used, which the run itself shows. */ brief?: boolean }): ReactNode {
   const { by, repeats, author } = p.run.cause;
   const event = eventOf(p.run);
   const asker = p.run.asked_by;
   // The program they used is known for whoever started it, and not for someone further back.
-  const who = author && (!asker || asker === author.member) ? author : asker ? { member: asker } : undefined;
+  const who = p.brief && (asker || author) ? { member: asker ?? author?.member ?? "" } : author && (!asker || asker === author.member) ? author : asker ? { member: asker } : undefined;
   const { deploys } = p.run;
   if (deploys) {
     const target = <bdi>{deploys.target}</bdi>;

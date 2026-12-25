@@ -5,7 +5,7 @@
 .run-meta .workflows-about { display: block; min-inline-size: 0; max-inline-size: min(48ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workflows-lead { display: inline-flex; align-items: center; min-inline-size: 104px; }
 /* In a list of runs the same fact stands in the same place on every line. */
-.row-end:has(> .meta > .run-columns) { flex: 0 1 min(68%, 780px); min-inline-size: 0; }
+.row-end:has(> .meta > .run-columns) { flex: 0 1 min(60%, 620px); min-inline-size: 0; }
 .meta:has(> .run-columns) { inline-size: 100%; min-inline-size: 0; }
 .run-columns { display: grid; inline-size: 100%; grid-template-columns: minmax(0, 1fr) 64px 64px 48px; align-items: center; gap: 0 var(--s3); }
 .run-columns[data-place] { grid-template-columns: minmax(0, 1fr) 64px minmax(0, 120px) 64px 48px; }

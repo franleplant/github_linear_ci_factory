@@ -9,6 +9,10 @@ export const agents: Area = {
   name: t("Agents"),
   icon: Workflow,
   key: "a",
+  also: t("bots ai assistants"),
+  starts: [
+    { name: t("New agent"), also: t("create start add make bot"), to: "/agents/new" },
+  ],
   page: screen(() => import("./Agents").then((m) => m.Agents)),
   kinds: [
     {
