@@ -324,6 +324,7 @@ fn runs_keep_their_promises_through_failures() {
             t.lost_commands,
         ];
         assert!(common.iter().all(|n| *n > 200) && rare.iter().all(|n| *n >= 10), "{t:?}");
+        assert!(t.judged > 10_000 && t.caught.len() == 6 && t.caught.values().all(|n| *n >= 10), "{t:?}");
     }
 }
 

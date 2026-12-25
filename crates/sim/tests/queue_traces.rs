@@ -373,7 +373,7 @@ fn the_product_goes_through_every_history_of_the_queue_model() {
             }
             compared += 1;
         }
-        let [_, judged] = world::conforms(&p.engine, REALM, p.now);
+        let [_, judged, _] = world::conforms(&p.engine, REALM, p.now);
         assert_eq!((judged.unknown, judged.too_large), (0, 0));
         let all = |v: &View| v.as_system("a test", |v| Ok(v.events(0, usize::MAX)?.0));
         let log = p.engine.look(REALM, Actor::nobody("test"), p.now, all).unwrap().0;

@@ -44,3 +44,12 @@ covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "only_what_passed_lands_and_only_the_responsible_leave_through_failures"
 limits = "200 random histories. Only what is in the log. Approvals, policy other than required checks, priorities, private fixes and merges past the queue are not judged. A stack counts as one pull request."
+
+[[claim]]
+supports = ["G11", "WF-11", "WF-15"]
+claim = "Every server holds its own log against the TLA+ model of workflow runs. In simulated histories with machines that die, crashes, lost replies and people who interfere, the model allows everything that was recorded, and it notices each of six ways to alter a log."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "runs_keep_their_promises_through_failures"
+limits = "600 random histories. Only what is in the log: not which event started a run, approvals, times, whose result a step took, or whether a run should have failed. Each step of a run is judged by itself, and of the other runs only the oldest that has not ended."

@@ -315,7 +315,7 @@ function HeldUp() {
   );
 }
 
-const models: Record<string, string> = { Tickets: t("Tickets"), MergeQueue: t("Merge queues") };
+const models: Record<string, string> = { Tickets: t("Tickets"), MergeQueue: t("Merge queues"), Workflows: t("Runs of workflows") };
 
 /** Whether what happened here is allowed by the models that Plumbline was checked with (G1 to G5). */
 function Models() {

@@ -301,7 +301,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
         s.observe(step);
     }
     s.drain(steps);
-    let [_, judged] = world::conforms(&s.servers[0], REALM, s.now);
+    let [_, judged, _] = world::conforms(&s.servers[0], REALM, s.now);
     assert_eq!((judged.unknown, judged.too_large), (0, 0), "seed {seed}");
     s.t.judged = usize::try_from(judged.allowed).unwrap();
     s.t
