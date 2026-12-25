@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { AwayPart, AwayWhole, Ops } from "../../api/ops.gen";
 import { clock, plural, shortDate, t } from "../../text";
-import { By, Loaded, Page, Rows, Section, Tabs } from "../../ui";
+import { By, Loaded, Page, Rows, Section, StatusMark, Tabs } from "../../ui";
 import { dollars } from "../workflows/common";
 import { Line } from "./Line";
 import "./home.css";
@@ -104,7 +104,7 @@ function Parts(p: { all: Happened; allOf: (part: AwayWhole) => string }) {
       <div className="home-away">
         <Lines title={t("Waits for you now")} none={t("Nothing waits for you.")} part={all.waits} to={allOf("waits")} />
         <Lines title={t("Decided without you")} none={t("Nothing that concerns you was decided without you.")} part={all.decided} to={allOf("decided")} />
-        <Part title={t("How your goals moved")} none={t("No goal that you lead or follow moved.")} empty={all.goals.length === 0} more={<More n={all.more_goals} to="/plans" />}>
+        <Part title={t("How your goals moved")} none={t("No goal that you lead or follow moved, and none is stuck.")} empty={all.goals.length === 0} more={<More n={all.more_goals} to="/plans" />}>
           {all.goals.map((g) => (
             <Line
               key={g.about}
@@ -113,6 +113,11 @@ function Parts(p: { all: Happened; allOf: (part: AwayWhole) => string }) {
               what=""
               more={
                 <>
+                  {g.stuck && (
+                    <StatusMark mark="warn" tone="bad">
+                      {t("Stuck")}
+                    </StatusMark>
+                  )}
                   <span>{plural(g.done, { one: "{n} ticket finished", other: "{n} tickets finished" })}</span>
                   <span>{plural(g.added, { one: "{n} added", other: "{n} added" })}</span>
                   <span>{plural(g.open, { one: "{n} still open", other: "{n} still open" })}</span>

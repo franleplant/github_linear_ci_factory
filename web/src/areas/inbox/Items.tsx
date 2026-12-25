@@ -6,7 +6,7 @@ import { Link, useSearchParams } from "react-router";
 import { type Refused, useRead, useStart } from "../../api/client";
 import type { InboxItem, InboxPart, NoticeKind, Notification } from "../../api/ops.gen";
 import { fromServer, moment, plural, t } from "../../text";
-import { By, Dialog, Loaded, More, Notice, Rows, StatusMark, Time, toast, useCommand, useKind } from "../../ui";
+import { By, Dialog, Loaded, More, Notice, References, Rows, StatusMark, Time, toast, useCommand, useKind } from "../../ui";
 import { Why, kinds } from "./words";
 
 type Doing = { clear: (item: InboxItem) => void; putOff: (item: InboxItem) => void; bringBack: (item: InboxItem) => void };
@@ -23,10 +23,33 @@ function Said(p: { n: Notification; about: string }) {
 }
 
 const SHOWN = 3;
-function Item(p: { item: InboxItem; same: number; part: InboxPart; onHere: () => void; doing: Doing }) {
+/** So many things that happened alike, such as many agents handed over at once, are one row. */
+const ALIKE = 3;
+/** The same for all that happened alike: one thing, that waits for nothing, by the same member, to objects of one kind. */
+function news(i: InboxItem): string | undefined {
+  const [n, more] = i.notifications;
+  return n && !more && !n.waits && !i.same_as ? JSON.stringify([i.about.split(":")[0], n.what, n.by?.member]) : undefined;
+}
+/** Which row each item is on that has none of its own: the question it repeats, or the first of those that happened alike. */
+function rows(items: InboxItem[]): Map<string, string> {
+  const on = new Map<string, string>();
+  const alike = new Map<string, InboxItem[]>();
+  for (const i of items) {
+    if (i.same_as && items.some((x) => x.about === i.same_as)) on.set(i.about, i.same_as);
+    const key = news(i);
+    if (key) alike.set(key, [...(alike.get(key) ?? []), i]);
+  }
+  for (const [first, ...others] of alike.values()) if (first && others.length + 1 >= ALIKE) for (const o of others) on.set(o.about, first.about);
+  return on;
+}
+
+function Item(p: { item: InboxItem; others: InboxItem[]; part: InboxPart; onHere: () => void; doing: Doing }) {
   const { item, part, doing } = p;
   const { kind, id } = useKind(item.about);
   const [all, setAll] = useState(false);
+  const [listed, setListed] = useState(false);
+  const alike = p.others.filter((i) => !i.same_as);
+  const same = p.others.length - alike.length;
   const Icon = kind?.icon ?? CircleHelp;
   const waits = part !== "done" && item.notifications.some((n) => n.waits);
   const lines = all ? item.notifications : item.notifications.slice(0, SHOWN);
@@ -68,9 +91,17 @@ function Item(p: { item: InboxItem; same: number; part: InboxPart; onHere: () =>
             </li>
           ))}
         </ul>
-        {p.same > 0 && (
+        {alike.length > 0 && (
+          <>
+            <button type="button" className="inline-choice inbox-more small" aria-expanded={listed} onClick={() => setListed(!listed)}>
+              {plural(alike.length, { one: "{n} more like this", other: "{n} more like this" })}
+            </button>
+            {listed && <References subjects={alike.map((i) => i.about)} />}
+          </>
+        )}
+        {same > 0 && (
           <p className="small">
-            {plural(p.same, { one: "{n} more asks the same.", other: "{n} more ask the same." })} <Link to="/home">{t("Answer them together")}</Link>
+            {plural(same, { one: "{n} more asks the same.", other: "{n} more ask the same." })} <Link to="/home">{t("Answer them together")}</Link>
           </p>
         )}
         {more > 0 && (
@@ -206,9 +237,10 @@ function PageOf(p: { part: InboxPart; kind: NoticeKind | undefined; after: strin
   // It is a new item once something was added to it.
   const name = (i: InboxItem) => `${i.about} ${i.notifications[0]?.at ?? 0} ${i.part}`;
   const left = (read.data?.items ?? []).filter((i) => !gone.has(name(i)));
-  // The same question from several is there once, and what is done with it is done with all of them.
-  const items = left.filter((i) => !i.same_as || !left.some((x) => x.about === i.same_as));
-  const withSame = (item: InboxItem) => [item, ...left.filter((i) => i.same_as === item.about && i !== item)];
+  // The same question from several is there once, like what happened to many at once, and what is done with it is done with all of them.
+  const on = rows(left);
+  const items = left.filter((i) => !on.has(i.about));
+  const withSame = (item: InboxItem) => [item, ...left.filter((i) => on.get(i.about) === item.about)];
   const all = (item: InboxItem) => withSame(item).map((i) => i.about);
 
   /** Takes a row away at once, and moves on to the next one. */
@@ -252,11 +284,11 @@ function PageOf(p: { part: InboxPart; kind: NoticeKind | undefined; after: strin
     },
   };
   const chosen = items.find((i) => i.about === here) ?? (p.first ? items[0] : undefined);
-  const on = (does: boolean, id: string, label: string, keys: string, run: (i: InboxItem) => void) =>
+  const key = (does: boolean, id: string, label: string, keys: string, run: (i: InboxItem) => void) =>
     does && chosen && (p.first || chosen.about === here) ? { id: `inbox:${id}`, name: label, keys, run: () => run(chosen) } : null;
-  useCommand(on(p.part !== "done", "clear", t("Clear"), "d", doing.clear));
-  useCommand(on(p.part === "open", "put-off", t("Put off"), "l", doing.putOff));
-  useCommand(on(p.part === "later" || (p.part === "done" && chosen?.by_hand === true), "bring-back", t("Bring back"), "b", doing.bringBack));
+  useCommand(key(p.part !== "done", "clear", t("Clear"), "d", doing.clear));
+  useCommand(key(p.part === "open", "put-off", t("Put off"), "l", doing.putOff));
+  useCommand(key(p.part === "later" || (p.part === "done" && chosen?.by_hand === true), "bring-back", t("Bring back"), "b", doing.bringBack));
 
   return (
     <Loaded read={read}>
@@ -265,7 +297,7 @@ function PageOf(p: { part: InboxPart; kind: NoticeKind | undefined; after: strin
           {items.length > 0 ? (
             <Rows label={t("Inbox")}>
               {items.map((i) => (
-                <Item key={i.about} item={i} same={withSame(i).length - 1} part={p.part} onHere={() => setHere(i.about)} doing={doing} />
+                <Item key={i.about} item={i} others={withSame(i).slice(1)} part={p.part} onHere={() => setHere(i.about)} doing={doing} />
               ))}
             </Rows>
           ) : (

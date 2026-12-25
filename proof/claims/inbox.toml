@@ -515,3 +515,39 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "a_flag_reaches_someone_once_who_is_told_for_two_reasons"
 limits = "One kind of event, a flag on the work of an agent. That a phone rings once for it is checked in crates/server/tests/notice_mail.rs."
+
+[[claim]]
+supports = ["PLAN-7", "NAV-2"]
+claim = "A goal whose changes wait only for the review of agents moves, and does not wait for a person. Once those agents have not come for two hours it is stuck, and whoever leads it sees that on Now and among what happened while they were away, unless they said that it rests."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "a_goal_that_waits_for_agents_moves_until_they_do_not_come"
+limits = "One goal with one ticket and one change. An agent that works on the review for longer than two hours counts as one that does not come. A team that was asked counts as people, also if only agents are in it."
+
+[[claim]]
+supports = ["PLAN-7", "NAV-2"]
+claim = "When nothing is heard from the agents that hold the tickets of a goal, whoever leads it is told on Now, and one step frees those tickets for others."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "a_goal_whose_agents_fell_silent_is_freed_in_one_step"
+limits = "One goal with one ticket, whose leader manages the team. Someone who does not manage it asks whoever does, which is checked for steering and not here."
+
+[[claim]]
+supports = ["NAV-2", "PR-5"]
+claim = "Asking an agent for a review where its approval would not count is no reason to leave a change off Now. Where it counts, whoever answers for the author is told after two hours without a review, in one line for all such changes."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "a_change_that_waits_for_a_person_whom_nobody_asked_is_not_lost"
+limits = "One rule for one branch, and two changes that wait."
+
+[[claim]]
+supports = ["NAV-3"]
+claim = "What happened alike to three or more objects, by the same member and with nothing left to do, is one row of the inbox that names the others, and is cleared and brought back as one."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-inbox.spec.ts"
+check = "what happened alike to many is one row, and is cleared as one"
+limits = "Four agents, in one browser. Only what is on the same page of 50 is put together, and the number beside the inbox still counts each."

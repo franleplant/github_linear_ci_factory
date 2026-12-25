@@ -16,7 +16,7 @@ plumbline projects create "Invoices in Portuguese" --teams core --initiative $GO
 plumbline initiatives get $GOAL
 ```
 
-`now` says whether the goal moves, waits for a person, is paused, or is stuck, and who works on it. This comes from what happened to its tickets, not from what someone typed: a goal is stuck when work is left, nobody holds any of it, nobody was asked for anything, and nothing moved for a day. Where someone holds a ticket and nothing was heard from them for two hours, `silent` names them, and holding it does not count as work. Where someone marked the goal or a project otherwise, `doubt` says how the record disagrees.
+`now` says whether the goal moves, waits for a person, is paused, or is stuck, and who works on it. This comes from what happened to its tickets, not from what someone typed: a goal is stuck when work is left, nobody holds any of it, no person was asked for anything, and nothing moved for a day. Waiting for a review that only agents were asked for counts as moving for two hours, and `on_agents` names those changes. Where someone holds a ticket and nothing was heard from them for two hours, `silent` names them, and holding it does not count as work. Where someone marked the goal or a project otherwise, `doubt` says how the record disagrees.
 
 It lists each project with how far it is and whether it is likely to be late. The percentage counts a project with many tickets for more than one with few.
 

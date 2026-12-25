@@ -167,7 +167,7 @@ pub fn may_set_aside(v: &View, p: &Pull, reviews: &[&Review]) -> Result<Vec<u64>
     })
 }
 /// Whether an approval that they gave now would count for every rule of the target branch.
-fn would_count(v: &View, p: &Pull, by: &Author) -> Result<Result<(), rule::Discounted>, Fault> {
+pub fn would_count(v: &View, p: &Pull, by: &Author) -> Result<Result<(), rule::Discounted>, Fault> {
     if p.is_author(&by.member) {
         return Ok(Err(rule::Discounted::Contributed));
     }

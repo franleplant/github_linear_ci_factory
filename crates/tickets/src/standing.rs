@@ -25,10 +25,10 @@ pub enum GoalStand {
     Moves,
     /// Nobody can go on, because the work of agents on it is paused.
     Paused,
-    /// Nobody can go on until a question is answered or a review is given.
+    /// Nobody can go on until a person answers a question, or reviews or merges a change.
     WaitsForPerson,
-    /// Work is left, nobody does any or nothing was heard for hours from those who should, and nobody
-    /// was asked for anything.
+    /// Work is left, nobody does any or nothing was heard for hours from those who should, and no
+    /// person was asked for anything.
     Stuck,
     /// Every ticket is closed, and at least one is done.
     Finished,
@@ -81,10 +81,13 @@ pub struct Movement {
     /// Those of them of whom nothing was heard for hours.
     #[serde(default)]
     pub silent: Vec<String>,
-    /// How many of its tickets wait for an answer or a review.
+    /// How many of its tickets wait for a person's answer or review.
     pub waiting: u32,
     /// What they wait for, such as `decision:…` or `pull:…`. The first few that the reader can see.
     pub waits_for: Vec<String>,
+    /// Changes that wait only for the review of an agent, such as `pull:…`. The first few that the
+    /// reader can see.
+    pub on_agents: Vec<String>,
     /// Tickets that anyone could start now.
     pub ready: u32,
     /// Tickets that wait on other work.
@@ -102,6 +105,7 @@ pub struct Count {
     workers: BTreeSet<String>,
     silent: BTreeSet<String>,
     waits_for: BTreeSet<String>,
+    on_agents: BTreeSet<String>,
     ready: u32,
     blocked: u32,
     unsupported: bool,
@@ -136,9 +140,21 @@ impl Count {
                 } else {
                     self.facts.working += u64::from(t.hold.is_some());
                 }
+            } else if let Some(since) = asked.iter().map(|a| a.by_agents).min().flatten() {
+                // Agents hand work to each other. That is work going on, until nothing comes of it.
+                let last = asked.iter().filter_map(|a| a.by_agents).max().unwrap_or(since);
+                if v.now().saturating_sub(last) < plan::SILENT {
+                    self.facts.working += 1;
+                } else {
+                    self.facts.silent += 1;
+                    self.moved(Some(last));
+                }
+                for a in asked {
+                    self.on_agents.extend(readable(v, a)?);
+                }
             } else {
                 self.facts.waiting += 1;
-                for a in asked {
+                for a in asked.into_iter().filter(|a| a.by_agents.is_none()) {
                     // What they cannot read is counted and not named.
                     self.waits_for.extend(readable(v, a)?);
                 }
@@ -159,6 +175,7 @@ impl Count {
         self.workers.extend(other.workers.iter().cloned());
         self.silent.extend(other.silent.iter().cloned());
         self.waits_for.extend(other.waits_for.iter().cloned());
+        self.on_agents.extend(other.on_agents.iter().cloned());
         self.ready += other.ready;
         self.blocked += other.blocked;
         self.unsupported |= other.unsupported;
@@ -173,6 +190,7 @@ impl Count {
             silent: self.silent.into_iter().collect(),
             waiting: u32::try_from(self.facts.waiting).unwrap_or(u32::MAX),
             waits_for: self.waits_for.into_iter().take(NAMED).collect(),
+            on_agents: self.on_agents.into_iter().take(NAMED).collect(),
             ready: self.ready,
             blocked: self.blocked,
         }
@@ -188,27 +206,40 @@ fn is_paused(v: &View, t: &Ticket) -> Result<bool, Fault> {
     let Ok(pauses) = v.service::<Pauses>().map(|p| p.0) else { return Ok(false) };
     Ok(pauses(v, t)?.is_some())
 }
+/// Says since when a pull request waits for the review of agents, if it waits for no person.
+/// `crates/app` fills it in.
+pub struct ByAgents(pub fn(&View, &str) -> Result<Option<u64>, Fault>);
+
+/// Something that has to be done before a ticket can go on.
+struct Asked {
+    kind: OutsideKind,
+    id: String,
+    /// Only agents were asked, the last of them at this time.
+    by_agents: Option<u64>,
+}
 /// The open decisions about a ticket or that it waits on, and the pull requests that wait for a
 /// review before they can finish it.
-fn asked(v: &View, ticket: &str) -> Result<Vec<(OutsideKind, String)>, Fault> {
+fn asked(v: &View, ticket: &str) -> Result<Vec<Asked>, Fault> {
     v.as_system("a goal waits for a person, whoever can see the question", |v| {
         let decision = OutsideKind::Decision;
+        let question = |id| Asked { kind: decision, id, by_agents: None };
         let about = v.by::<Outside>("about", &(subject(ticket), decision.name()), None, usize::MAX)?.items;
-        let mut all: Vec<_> = about.into_iter().filter(|o| !o.finished).map(|o| (decision, o.id)).collect();
+        let mut all: Vec<_> = about.into_iter().filter(|o| !o.finished).map(|o| question(o.id)).collect();
         for a in v.list::<Await>(&(ticket, decision.name()), None, usize::MAX)?.items {
             if v.get::<Outside>(&(decision.name().into(), a.id.clone()))?.is_some_and(|o| !o.finished) {
-                all.push((decision, a.id));
+                all.push(question(a.id));
             }
         }
         for p in links::closers(v, &ticket.to_owned())? {
             if p.state == PullState::Open && !p.needs_work {
-                all.push((OutsideKind::PullRequest, p.id));
+                let by_agents = v.service::<ByAgents>().map(|s| s.0).map_or(Ok(None), |by| by(v, &p.id))?;
+                all.push(Asked { kind: OutsideKind::PullRequest, id: p.id, by_agents });
             }
         }
         Ok(all)
     })
 }
-fn readable(v: &View, (kind, id): (OutsideKind, String)) -> Result<Option<String>, Fault> {
+fn readable(v: &View, Asked { kind, id, .. }: Asked) -> Result<Option<String>, Fault> {
     Ok(match kind {
         OutsideKind::PullRequest => v.get::<Pull>(&id)?.map(|p| format!("pull:{}", p.id)),
         _ => v.get::<Outside>(&(kind.name().into(), id))?.map(|o| format!("{}:{}", kind.name(), o.id)),

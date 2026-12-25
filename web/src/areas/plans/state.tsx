@@ -45,11 +45,12 @@ export function Standing(p: { now: Movement; over?: boolean }) {
     </StatusMark>
   );
 }
-export const Doubted = (p: { now: Movement }) => (p.now.doubt ? <Tag tone="wait">{doubts[p.now.doubt]}</Tag> : null);
+/** Beside how it stands, which says already that it is stuck. */
+export const Doubted = (p: { now: Movement }) => (p.now.doubt && p.now.doubt !== "is_stuck" ? <Tag tone="wait">{doubts[p.now.doubt]}</Tag> : null);
 
 /** Why a goal stands as it does, and who works on it. */
 export function HowItStands(p: { now: Movement; over: boolean }) {
-  const { stand, workers, silent = [], waiting, waits_for, ready, blocked, quiet_since, doubt } = p.now;
+  const { stand, workers, silent = [], waiting, waits_for, on_agents, ready, blocked, quiet_since, doubt } = p.now;
   return (
     <div className="stacked">
       {doubt && (
@@ -59,8 +60,14 @@ export function HowItStands(p: { now: Movement; over: boolean }) {
       )}
       {waiting > 0 && (
         <div className="stacked">
-          <p>{plural(waiting, { one: "1 ticket waits for an answer or a review.", other: "{n} tickets wait for an answer or a review." })}</p>
+          <p>{plural(waiting, { one: "1 ticket waits for a person's answer or review.", other: "{n} tickets wait for a person's answer or review." })}</p>
           <References subjects={waits_for} />
+        </div>
+      )}
+      {on_agents.length > 0 && (
+        <div className="stacked">
+          <p>{stand === "stuck" ? t("Agents were asked to review these changes hours ago, and have not:") : t("Agents were asked to review these changes:")}</p>
+          <References subjects={on_agents} />
         </div>
       )}
       {workers.length > 0 ? (

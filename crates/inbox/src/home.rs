@@ -142,6 +142,9 @@ pub struct Need {
     /// separately, leave its decision out of the input.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub same: Vec<SameQuestion>,
+    /// Other objects that need just the same from you, for the same reason. They are not listed again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<String>,
 }
 /// Something an agent is doing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -435,6 +438,7 @@ fn asked(v: &View, me: &str, said: &[&str], needs: &mut Vec<Need>) -> Result<(),
                     since: l.at,
                     actions: vec![],
                     same: vec![],
+                    others: vec![],
                 });
                 break;
             }

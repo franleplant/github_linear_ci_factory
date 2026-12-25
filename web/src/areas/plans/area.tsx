@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import { CalendarRange, LayoutDashboard, MessageSquareQuote, Rocket, Signpost, Target } from "lucide-react";
 import { call } from "../../api/client";
 import { t } from "../../text";
@@ -17,6 +18,7 @@ export const plans: Area = {
       name: t("Project"),
       icon: Rocket,
       to: (id) => `/plans/p/${id}`,
+      brief: lazy(() => import("./InShort").then((m) => ({ default: m.ProjectInShort }))),
       look: async (id) => {
         const { project, now } = await call("projects.get", { project: id });
         return { title: project.name, status: <Standing now={now} over={isOver(project)} /> };

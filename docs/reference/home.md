@@ -58,7 +58,7 @@ It answers:
 | `since` | number |  |
 | `waits` | {lines, more, at_least} | What waits for you now, whenever it began. |
 | `decided` | {lines, more, at_least} | What was decided without you, and by whom or by which default. |
-| `goals` | list of {about, title, done, added, open} | The goals you lead or follow, those that moved most first. |
+| `goals` | list of {about, title, done, added, open, stuck} | The goals you lead or follow that moved or are stuck: first those that are stuck, then those that moved most. |
 | `more_goals` | number |  |
 | `alone` | {lines, more, at_least} | What merged or was deployed with no person involved. First what nobody asked for, then what claims nothing, then what changes a lot. |
 | `flags` | {lines, more, at_least} | Flags on work of agents that you may see, those still open first. |
@@ -126,7 +126,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `needs` | list of {about, title, place, kind, what, part_of, said, holds_up, work, for, urgent, due, since, actions, same} | What needs you: open flags and failures in production, then what people wait for, then what agents wait for, then the rest, each by how long. |
+| `needs` | list of {about, title, place, kind, what, part_of, said, holds_up, work, for, urgent, due, since, actions, same, others} | What needs you: open flags and failures in production, then what people wait for, then what agents wait for, then the rest, each by how long. |
 | `more` | number | How many more there are. |
 | `agents` | list of {agent, work} | What your agents are doing, those that are stuck first. |
 | `more_agents` | number | How many more agents you answer for. Those shown are the ones that do something, as far as there are any. |

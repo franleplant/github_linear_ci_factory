@@ -1,5 +1,6 @@
 import { expect, look, say, test } from "./film";
-import { Agent, open, signIn } from "./product";
+import { member } from "./person";
+import { Agent, open, org, signIn } from "./product";
 
 test.beforeAll(async ({ request }) => {
   // After a failure this starts again, and the team is there already.
@@ -160,4 +161,26 @@ test("the browser shows what someone chose to see there, unless they are looking
   await agent.use("tickets_create", { team: "floor", title: "Feed the cat", assignee: me });
   await page.waitForTimeout(1500);
   expect(await kept()).toHaveLength(1);
+});
+
+test("what happened alike to many is one row, and is cleared as one", async ({ page, request, browser }) => {
+  const boss = Agent.owner(request);
+  const { id, cookies } = await member(browser, "Ines Alma");
+  for (const n of [1, 2, 3, 4]) {
+    const agent = await Agent.join(request, `Shelf counter ${n}`, "floor");
+    await boss.use("access_set_sponsor", { agent: agent.id, sponsor: { member: id } });
+  }
+  await page.context().addCookies(cookies);
+  await page.goto(`/${org}/inbox`);
+  const rows = page.getByRole("list", { name: "Inbox" }).locator(".inbox-item");
+  const theirs = rows.filter({ hasText: "You answer for this agent now." });
+  await expect(theirs).toHaveCount(1);
+  await expect(theirs).toContainText("Shelf counter 4");
+  await theirs.getByRole("button", { name: "3 more like this" }).click();
+  for (const n of [1, 2, 3]) await expect(theirs.getByRole("link", { name: `Shelf counter ${n}` })).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/inbox-alike.png" });
+  await theirs.getByRole("button", { name: /^Clear/ }).click();
+  await expect(theirs).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(theirs.getByRole("button", { name: "3 more like this" })).toBeVisible();
 });

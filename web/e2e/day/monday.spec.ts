@@ -21,6 +21,9 @@ test("J11: one person steers many agents", { tag: "@film" }, async ({ page, requ
   await page.screenshot({ path: "../evidence-out/monday-away.png" });
 
   await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Now" }).click();
+  // A goal that nothing happens on, and changes whose reviewers never came, are told without looking for them.
+  await expect(page.locator(".home-row").filter({ hasText: "Stuck: Learn from what people say" })).toBeVisible();
+  await expect(page.locator(".home-row").filter({ hasText: "changes wait for agents that have not reviewed them" })).toHaveCount(1);
   const n = day.question.askers.length;
   const asked = page.locator(".home-row").filter({ hasText: `${n} ask the same` });
   await asked.getByRole("link").first().click();

@@ -986,7 +986,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/planning.rs"
 check = "a_goal_says_whether_it_moves_waits_for_a_person_or_is_stuck"
-limits = "One goal with one project and two tickets. A review counts as waiting for a person, also when an agent was asked for it. A question that does not name its ticket is not seen. Silence is known only of holds that run out, because each sign of life renews those."
+limits = "One goal with one project and two tickets. A question that does not name its ticket is not seen. Silence is known only of holds that run out, because each sign of life renews those."
 
 [[claim]]
 supports = ["PLAN-7"]

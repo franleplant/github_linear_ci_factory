@@ -1272,17 +1272,120 @@ fn a_change_that_waits_for_a_person_whom_nobody_asked_is_not_lost() {
     o.now.set(o.now.get() + 3_600_000);
     assert_eq!(what(&o.boss, free), "Nothing is missing any more. It merges once a person merges it.");
     assert_eq!(what(&ada, free), "", "she does not answer for the agent");
-    o.ok(
-        &o.boss,
-        "code.set_rule",
-        json!({ "repo": repo, "rule": { "pattern": "main", "approvals": 1 }, "reason": "Two look." }),
-    );
+    let two = json!({ "repo": repo, "rule": { "pattern": "main", "approvals": 1 }, "reason": "Two look." });
+    let two = o.ok(&o.boss, "code.set_rule", two)["id"].clone();
     let held = pull("held");
     assert!(what(&o.boss, held).contains("nobody was asked"));
     assert_eq!(what(&ada, held), "", "it is not hers to find someone");
     o.ok(&bot, "pulls.ask_review", json!({ "pull": held, "who": [{ "member": ada.member }] }));
     assert_eq!(what(&ada, held), "You were asked to review this pull request.");
     assert!(!what(&o.boss, held).contains("nobody was asked"));
+
+    // The approval of an agent does not count here, so asking one asks nobody.
+    let look = o.add("Look", "agent");
+    o.give(&format!("repo:{repo}"), &look, "write");
+    let alike = pull("alike");
+    o.ok(&bot, "pulls.ask_review", json!({ "pull": alike, "who": [{ "member": look.member }] }));
+    assert!(what(&o.boss, alike).contains("nobody was asked"));
+    // Where it counts, the agent is waited for, and not for ever.
+    let rule = json!({ "pattern": "main", "approvals": 1, "review": { "agents": "always", "same_sponsor": true } });
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": repo, "id": two, "rule": rule, "reason": "Agents review here." }));
+    assert!(!what(&o.boss, alike).contains("asked to") && !what(&o.boss, alike).contains("nobody was asked"));
+    o.now.set(o.now.get() + rules::plan::SILENT);
+    assert!(what(&o.boss, alike).starts_with("An agent was asked hours ago"));
+    // However many they leave, that is one line.
+    o.ok(&bot, "pulls.ask_review", json!({ "pull": held, "take_back": true, "who": [{ "member": ada.member }] }));
+    o.ok(&bot, "pulls.ask_review", json!({ "pull": held, "who": [{ "member": look.member }] }));
+    o.now.set(o.now.get() + rules::plan::SILENT);
+    let needs = o.ok(&o.boss, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+    let late: Vec<_> = needs.iter().filter(|n| n["title"].as_str().unwrap().contains("not reviewed them")).collect();
+    assert_eq!((late.len(), &late[0]["about"]), (1, &json!(format!("pull:{alike}"))));
+    assert_eq!(late[0]["others"], json!([format!("pull:{held}")]));
+    // Another agent approves one. What is left of that is not for the one who did not come.
+    let other = o.add("Other", "agent");
+    o.give(&format!("repo:{repo}"), &other, "write");
+    let head = o.ok(&other, "pulls.get", json!({ "pull": alike }))["pull"]["head"].clone();
+    o.ok(&other, "pulls.approve", json!({ "pull": alike, "head": head }));
+    assert!(what(&o.boss, held).starts_with("An agent was asked hours ago"));
+    assert!(!what(&o.boss, alike).contains("asked hours ago"));
+}
+
+/// PLAN-7: a goal whose changes wait for agents does not wait for a person. If the agents do not come, it
+/// is stuck, and whoever leads it is told.
+#[test]
+fn a_goal_that_waits_for_agents_moves_until_they_do_not_come() {
+    let o = Org::new();
+    let (repo, main) = o.repo();
+    let (ada, bot, look) = (o.add("Ada", "person"), o.add("Bot", "agent"), o.add("Look", "agent"));
+    for a in [&ada, &bot, &look] {
+        o.give(&format!("repo:{repo}"), a, "write");
+        o.give("team:core", a, "write");
+    }
+    let rule = json!({ "pattern": "main", "approvals": 1, "review": { "agents": "always", "same_sponsor": true } });
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": repo, "rule": rule, "reason": "Agents review here." }));
+    let input = json!({ "name": "Pay fast", "teams": ["core"], "lead": ada.member, "state": "active" });
+    let goal = o.ok(&o.boss, "projects.create", input)["id"].as_str().unwrap().to_owned();
+    let ticket = o.ticket(json!({ "project": goal }));
+    o.push(&repo, &bot, "fast", Some(main), &[("fast", "2")]);
+    let input = json!({
+        "repo": repo, "branch": "fast", "title": "Fast", "description": "Why.", "unsure": {}, "closes": [ticket],
+    });
+    let pull = o.ok(&bot, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+    let now = || o.ok(&ada, "projects.get", json!({ "project": goal }))["now"].clone();
+    let told = |who: &Actor| {
+        let needs = o.ok(who, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        needs.into_iter().find(|n| n["about"] == json!(format!("project:{goal}"))).map(|n| n["what"].clone())
+    };
+    let away = || o.ok(&ada, "home.away", json!({}))["goals"][0].clone();
+    assert_eq!(now()["stand"], "waits_for_person", "nobody was asked, so a person has to see to it");
+
+    o.ok(&bot, "pulls.ask_review", json!({ "pull": pull, "who": [{ "member": look.member }] }));
+    let n = now();
+    assert_eq!(
+        (&n["stand"], &n["waiting"], &n["on_agents"]),
+        (&json!("moves"), &json!(0), &json!([format!("pull:{pull}")]))
+    );
+    assert_eq!((told(&ada), &away()["stuck"]), (None, &json!(false)));
+
+    o.now.set(o.now.get() + rules::plan::SILENT);
+    assert_eq!(now()["stand"], "stuck");
+    assert!(told(&ada).unwrap().as_str().unwrap().contains("agents that do not come"));
+    assert_eq!(told(&o.boss), None, "it is not theirs, and the change itself is on their list");
+    assert_eq!(away()["stuck"], json!(true));
+
+    // Whoever leads it says that it rests, and is left alone.
+    o.ok(&o.boss, "projects.edit", json!({ "project": goal, "state": "paused" }));
+    assert_eq!((told(&ada), &away()["stuck"]), (None, &json!(false)));
+    o.ok(&o.boss, "projects.edit", json!({ "project": goal, "state": "active" }));
+    // A person who is asked is waited for.
+    o.ok(&bot, "pulls.ask_review", json!({ "pull": pull, "who": [{ "member": ada.member }] }));
+    assert_eq!((&now()["stand"], told(&ada)), (&json!("waits_for_person"), None));
+}
+
+/// PLAN-7: nothing is heard of the agent that holds the tickets of a goal. Whoever leads the goal is told,
+/// and one step gives its tickets to whoever wants them.
+#[test]
+fn a_goal_whose_agents_fell_silent_is_freed_in_one_step() {
+    let o = Org::new();
+    let bot = o.add("Bot", "agent");
+    o.give("team:core", &bot, "write");
+    let input = json!({ "name": "Pay fast", "teams": ["core"], "lead": o.boss.member, "state": "active" });
+    let goal = o.ok(&o.boss, "projects.create", input)["id"].as_str().unwrap().to_owned();
+    let ticket = o.ticket(json!({ "project": goal }));
+    o.ok(&bot, "tickets.claim", json!({ "ticket": ticket, "minutes": 24 * 60 }));
+    let told = || {
+        let needs = o.ok(&o.boss, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        needs.into_iter().find(|n| n["about"] == json!(format!("project:{goal}")))
+    };
+    assert_eq!(told(), None);
+    o.now.set(o.now.get() + rules::plan::SILENT);
+    let need = told().unwrap();
+    assert_eq!((&need["title"], &need["kind"]), (&json!("Stuck: Pay fast"), &json!("look")));
+    let free = &need["actions"][0];
+    o.ok(&o.boss, free["op"].as_str().unwrap(), free["input"].clone());
+    assert_eq!(told(), None);
+    let t = o.ok(&o.boss, "tickets.get", json!({ "ticket": ticket }))["ticket"].clone();
+    assert_eq!((&t["hold"], &t["assignee"]), (&Value::Null, &Value::Null), "another can take it");
 }
 
 /// Several agents ask the same. It is one question on Now, one answer settles it, and nothing that only
@@ -1465,7 +1568,10 @@ fn whoever_was_away_sees_what_happened_without_them() {
     assert_eq!(lines(&all, "decided"), decided);
     assert_eq!(lines(&all, "alone"), [(alone.clone(), Value::Null, json!(bot.member))]);
     let about = format!("project:{}", project["id"].as_str().unwrap());
-    assert_eq!(all["goals"], json!([{ "about": about, "title": "Speed", "done": 1, "added": 1, "open": 2 }]));
+    assert_eq!(
+        all["goals"],
+        json!([{ "about": about, "title": "Speed", "done": 1, "added": 1, "open": 2, "stuck": false }])
+    );
     assert!(o.ok(&o.boss, "tickets.get", json!({ "ticket": left })).is_object());
 
     // However much happened, it is cut to what fits, and says so.
