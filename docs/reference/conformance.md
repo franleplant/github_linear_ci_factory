@@ -5,7 +5,7 @@ Everything that can be done with conformance. [The guide](../guide/conformance.m
 
 ## Check against the models
 
-Says whether everything that happened to tickets and in merge queues here is allowed by the models that Plumbline was checked with, and lists what is not. For administrators.
+Says whether everything that happened to tickets, in merge queues and in runs of workflows here is allowed by the models that Plumbline was checked with, and lists what is not. For administrators.
 
 Changes nothing.
 
