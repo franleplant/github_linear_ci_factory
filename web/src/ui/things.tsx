@@ -2,7 +2,7 @@
 //
 // Every object is named as events name it: `ticket:k3f9`. That name is also its permanent
 // address, `/at/ticket:k3f9`, which keeps working if an area moves its pages.
-import { type Query, useQuery } from "@tanstack/react-query";
+import { type Query, useQueries, useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import { type ComponentType, Suspense, createContext, type ReactNode, useContext } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
@@ -132,6 +132,39 @@ export function Reference(p: { subject: string; part?: string; plain?: boolean }
       <span dir="auto">{data?.title ?? id}</span>
       {!p.plain && data?.status}
     </Link>
+  );
+}
+
+/** Links to several objects, one on each line. Those of one kind that read the same, such as a question that many ask, are one line that says how many. */
+export function References(p: { subjects: string[] }) {
+  const kinds = useKinds();
+  const glances = useQueries({
+    queries: p.subjects.map((subject) => {
+      const [kind = "", id = ""] = subject.split(":");
+      const known = kinds.find((k) => k.kind === kind);
+      return {
+        queryKey: ["glance", subject],
+        queryFn: () => (known ? known.look(id) : Promise.reject(new Error(subject))),
+        enabled: known !== undefined,
+        retry: false,
+        staleTime: 5000,
+      };
+    }),
+  });
+  const lines = new Map<string, string[]>();
+  for (const [i, subject] of p.subjects.entries()) {
+    const title = glances[i]?.data?.title;
+    const key = title === undefined ? subject : `${subject.split(":")[0]} ${title}`;
+    lines.set(key, [...(lines.get(key) ?? []), subject]);
+  }
+  return (
+    <ul className="plain">
+      {[...lines.values()].map((same) => (
+        <li key={same[0]}>
+          <Reference subject={same[0] ?? ""} /> {same.length > 1 && <span className="muted">{t("{n} like this", { n: same.length })}</span>}
+        </li>
+      ))}
+    </ul>
   );
 }
 

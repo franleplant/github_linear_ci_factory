@@ -267,13 +267,15 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
     let recommended = first.recommended.filter(|r| same.iter().all(|d| d.recommended == Some(*r)));
     options.sort_by_key(|i| Some(*i) != recommended);
     // The same in another team is another question, but the answer is likely the same.
-    let mine = match ::chat::asking::before(v, first)?.into_iter().find(|b| b.by.id == me) {
-        Some(b) => {
-            let place = v.get::<Place>(&b.place.0)?.map(|p| p.name);
-            Some((b.option, GivenBefore { about: b.about, place, at: b.at }))
-        }
-        None => None,
-    };
+    // What they said themselves counts first. What someone else said keeps the answers from going apart.
+    let mut earlier = ::chat::asking::before(v, first)?;
+    earlier.sort_by_key(|b| b.by.id != me);
+    let mut given = BTreeMap::new();
+    for b in earlier {
+        let place = v.get::<Place>(&b.place.0)?.map(|p| p.name);
+        let by = Some(b.by.id).filter(|by| by != me);
+        given.entry(b.option).or_insert(GivenBefore { about: b.about, by, place, at: b.at });
+    }
     let ids: Vec<&String> = same.iter().map(|d| &d.id).collect();
     let actions = options.iter().map(|&i| {
         let o = &first.options[i];
@@ -288,7 +290,7 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
             input,
             then: Some(o.consequence.clone()).filter(|c| alike && !c.trim().is_empty()),
             recommended: recommended == Some(i),
-            before: mine.as_ref().filter(|(label, _)| *label == o.label && !o.approves).map(|(_, b)| b.clone()),
+            before: given.get(&o.label).filter(|_| !o.approves).cloned(),
         }
     });
     let what = match (one, first.ask.len()) {

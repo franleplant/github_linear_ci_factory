@@ -1375,6 +1375,20 @@ fn the_same_question_from_several_is_one_and_one_answer_settles_it() {
     let yes = given[0].as_ref().unwrap();
     assert_eq!((&yes["about"], &yes["place"]), (&json!(format!("decision:{}", same[0])), &json!("Core")));
     assert_eq!((&given[1], before(&apart[2])), (&None, vec![None, None]));
+    assert!(yes.get("by").is_none(), "it was herself");
+
+    // Someone else who is asked the same sees what she said, and who said it.
+    let (first, options) = (state(&same[0]), json!([{ "label": "Yes" }, { "label": "No" }]));
+    let to_bo = json!({
+        "conversation": first["conversation"], "question": first["question"], "ask": [bo.member], "options": options,
+    });
+    let asked = o.ok(&bots[0], "decisions.ask", to_bo)["id"].as_str().unwrap().to_owned();
+    let needs = o.ok(&bo, "home.show", json!({}))["needs"].clone();
+    let one =
+        needs.as_array().unwrap().iter().find(|n| n["about"] == json!(format!("decision:{asked}"))).unwrap().clone();
+    let said: Vec<_> =
+        one["actions"].as_array().unwrap().iter().map(|a| a.get("before").map(|b| b["by"].clone())).collect();
+    assert_eq!(said, [Some(json!(ada.member)), None], "{one}");
 }
 
 /// Whoever was away sees on one screen what was decided, merged and moved without them, and only what
