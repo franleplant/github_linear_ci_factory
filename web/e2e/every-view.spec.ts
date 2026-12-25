@@ -78,7 +78,8 @@ async function offers(page: Page): Promise<Set<string>> {
     }, last);
     await page.waitForTimeout(150);
     const more = page.locator('#main button[aria-busy="true"], #main [data-state="loading"]');
-    await expect(more).toHaveCount(0, { timeout: 15_000 });
+    // All checks here ask as one person, and together sometimes for more than one may, so a page waits its turn.
+    await expect(more).toHaveCount(0, { timeout: 60_000 });
     if (tall === last) break;
     last = tall;
   }
@@ -86,8 +87,8 @@ async function offers(page: Page): Promise<Set<string>> {
     page.locator(among).evaluateAll((all) =>
       all.flatMap((e) => {
         // A button that opens a menu is not an offer by itself. What is in the menu is. Nor is a list of one
-        // file beside that file.
-        if (!e.checkVisibility() || e.closest("[inert]") || e.closest(".change-list:not(:has(li ~ li))") || e.matches("[aria-haspopup=menu], [aria-haspopup=true], .tabs-rare > button")) return [];
+        // file beside that file. Activity has no end, and how far each screen got in it says nothing about it.
+        if (!e.checkVisibility() || e.closest("[inert]") || e.closest(".change-list:not(:has(li ~ li))") || e.matches(".told a") || e.matches("[aria-haspopup=menu], [aria-haspopup=true], .tabs-rare > button")) return [];
         const label = (e as HTMLInputElement).labels?.[0]?.innerText;
         // Without the key that does the same, which is only shown to those who have a keyboard.
         const keys = [...e.querySelectorAll<HTMLElement>("kbd, .keys")].map((k) => k.innerText);
@@ -333,7 +334,7 @@ test("a new organization is told what to do on every view", async ({ page }) => 
   for (const path of links) {
     await page.goto(path);
     // There is nothing to show yet, so this leads on to the first steps.
-    if (path.endsWith("/home")) await page.waitForURL(/\/start$/);
+    if (path.endsWith("/home")) await expect(page.getByRole("heading", { name: "First steps" })).toBeVisible();
     await settle(page);
     await accessible(page, `${path}, empty`);
     const notice = page.locator('#main [data-state="empty"]').first();
@@ -351,7 +352,7 @@ test("no text on any view is left out of translation", async ({ page }) => {
     await settle(page);
     const left = await page.evaluate(() => {
       const out: string[] = [];
-      const theirs = "[dir=auto], bdi, .mono, .keys, time, pre, code, script, style, option[lang], .avatar";
+      const theirs = "[dir=auto], bdi, .mono, .log-text, .keys, time, pre, code, script, style, option[lang], .avatar";
       const plain = (s: string) => {
         let last = "";
         for (let now = s; now !== last; ) {
