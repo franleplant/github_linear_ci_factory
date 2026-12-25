@@ -112,7 +112,7 @@ pub fn follow(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
 }
 /// Asks the TLA+ models whether all that happened is allowed. Gives what came of it, and panics with the
 /// steps that are not.
-pub fn conforms(engine: &Engine, realm: &str, now: u64) -> [conformance::Reached; 2] {
+pub fn conforms(engine: &Engine, realm: &str, now: u64) -> [conformance::Reached; 3] {
     // What happened just now is left for later otherwise.
     loop {
         match (engine.registry().workers[conformance::NAME])(engine, realm, now + 60_000) {
@@ -123,8 +123,9 @@ pub fn conforms(engine: &Engine, realm: &str, now: u64) -> [conformance::Reached
     }
     let see = |v: &kernel::View| {
         v.as_system("a test", |v| {
-            let [tickets, queues] = conformance::Which::ALL;
-            let reached = [conformance::reached(v, tickets)?, conformance::reached(v, queues)?];
+            let all = conformance::Which::ALL.map(|w| conformance::reached(v, w));
+            let [tickets, queues, runs] = all;
+            let reached = [tickets?, queues?, runs?];
             Ok((reached, v.list::<conformance::Found>(&(), None, 20)?.items))
         })
     };

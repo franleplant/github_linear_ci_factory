@@ -3,7 +3,7 @@
 //! by `rules::runs` and the money by `rules::budget`.
 
 use crate::authors::{self, Held};
-use crate::definition::{After, Definition, IfUnknown, Kind, Size, Step};
+use crate::definition::{After, Definition, IfUnknown, Kind, OverlapName, Size, Step};
 use crate::deploy::{self, PartOf};
 use crate::doors::{self, Behind, Door};
 use crate::expr;
@@ -14,6 +14,7 @@ use crate::spending::{Spent, What};
 use crate::trial::{self, Instead, Trial};
 use crate::trouble;
 use kernel::access::{ForRun, Subject, Token};
+use kernel::log::sha256_hex;
 use kernel::{Actor, Author, Event, Fault, Level, Member, Scope, Tx, View};
 use rules::budget;
 use rules::runs::{self, Admit, RunFacts, RunMove, StepFacts, StepMove};
@@ -509,7 +510,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         };
         tx.put(&fresh(&run, at, 0, step, door.as_ref().and_then(|d| d.each.clone())))?;
     }
-    moved(tx, &run)?;
+    is_made(tx, &run, if alone { OverlapName::Wait } else { d.limits.overlap })?;
     // Started a moment later, in a commit of its own, so that whoever caused the event does not
     // wait for it, and nothing in a workflow can make what they did fail (QUAL-4).
     tx.at(QUEUE, &w.place, json!({ "workflow": w.id }), tx.now())?;
@@ -602,8 +603,16 @@ fn moved(tx: &mut Tx, run: &Run) -> Result<(), Fault> {
     if state.is_final() {
         tx.emit(&run.place, &run_subject(&run.id), &RunEnded { run: id, workflow, state })
     } else {
-        tx.emit(&run.place, &run_subject(&run.id), &RunMoved { run: id, workflow, state })
+        tx.emit(&run.place, &run_subject(&run.id), &RunMoved { run: id, workflow, state, line: None, overlap: None })
     }
+}
+/// Says of a new run with which others it takes turns. What it is about may be in someone's words, so only a
+/// hash of that is told.
+fn is_made(tx: &mut Tx, run: &Run, overlap: OverlapName) -> Result<(), Fault> {
+    let line = sha256_hex(format!("{}\n{}", run.workflow, run.about).as_bytes())[..16].to_owned();
+    let (id, workflow, state) = (run.id.clone(), run.workflow.clone(), run.state);
+    let e = RunMoved { run: id, workflow, state, line: Some(line), overlap: Some(overlap) };
+    tx.emit(&run.place, &run_subject(&run.id), &e)
 }
 
 /// Starts every queued run of a workflow whose turn it is (LIFE-4, WF-10, WF-11).
@@ -2334,7 +2343,8 @@ impl Doing {
                 deploy::left(tx, d, note)?;
             }
             if before.is_none_or(|b| b.state != s.state || b.offered.is_some() != s.offered.is_some()) {
-                let e = StepMoved { run: s.run.clone(), step: s.id.clone(), item: s.item, state: s.state };
+                let cleanup = self.d.steps.get(s.at as usize).map(|d| d.cleanup);
+                let e = StepMoved { run: s.run.clone(), step: s.id.clone(), item: s.item, state: s.state, cleanup };
                 tx.emit(&self.run.place, &run_subject(&self.run.id), &e)?;
             }
         }

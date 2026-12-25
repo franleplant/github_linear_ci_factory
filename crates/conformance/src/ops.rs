@@ -29,6 +29,9 @@ fn covers(which: Which) -> &'static str {
         Which::MergeQueue => {
             "This covers that a queue only merges what passed every check that is required at that moment, as exactly the commit that was tested on top of the branch as it is, each pull request once and with the commits it was queued with, and that nothing leaves for a failure while something ahead of it is to blame. It does not cover approvals and other policy, priorities, private fixes, merges past the queue, or whether the checks themselves were right. What the log does not say is not seen."
         }
+        Which::Workflows => {
+            "This covers how a run of a workflow and its steps move: that runs about the same thing take turns as their workflow says, that a step only works while its run does and succeeds once, that nothing but cleanup works after a run was stopped, that a run only succeeds when none of its steps is still going on, and that a run that ended stays so. It does not cover which event started a run, approvals, times, who did a step, or whether a run should have failed. What the log does not say is not seen."
+        }
     }
 }
 
@@ -88,7 +91,7 @@ pub struct GetOut {
     pub next: Option<String>,
 }
 
-operation!(Get: GetIn => GetOut, "conformance.get", "Check against the models", "Says whether everything that happened to tickets and in merge queues here is allowed by the models that Plumbline was checked with, and lists what is not. For administrators.");
+operation!(Get: GetIn => GetOut, "conformance.get", "Check against the models", "Says whether everything that happened to tickets, in merge queues and in runs of workflows here is allowed by the models that Plumbline was checked with, and lists what is not. For administrators.");
 impl Query for Get {
     fn run(v: &View, i: GetIn) -> Result<GetOut, Fault> {
         v.require(&Scope::org(), Level::Manage)?;

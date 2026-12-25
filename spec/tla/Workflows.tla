@@ -27,9 +27,7 @@ vars == <<events, on, inbox, outcome, runs, believes, effects, stalls, redeliver
 Nobody   == "nobody"
 Ended    == {"succeeded", "cancelled"}
 Working  == {"running", "waiting", "cleaning"}
-Active   == Working \cup {"paused"}
 RunIds   == DOMAIN runs
-ActiveRuns == {i \in RunIds : runs[i].state \in Active}
 Pending    == {i \in RunIds : runs[i].state \notin Ended}
 Done(i, s) == \E k \in DOMAIN effects : effects[k].run = i /\ effects[k].step = s
 Accepted   == {e.id : e \in events}
@@ -88,7 +86,9 @@ Handle(x) ==
   /\ IF Handled(x) /\ Bug # "noDedupe" THEN UNCHANGED <<outcome, runs>> ELSE HandleNew(x)
   /\ UNCHANGED <<events, on, believes, effects, stalls, redelivered, toggles, pauses>>
 
-MayStart(i) == Overlap = "both" \/ (ActiveRuns = {} /\ \A j \in Pending : i <= j)
+\* The oldest that has not ended goes next. A newer one may be paused before it
+\* ever starts, and nobody waits for that one.
+MayStart(i) == Overlap = "both" \/ \A j \in Pending : i <= j
 
 Start(i, r) ==
   /\ runs[i].state = "queued" /\ (MayStart(i) \/ Bug = "ignoreOverlap")

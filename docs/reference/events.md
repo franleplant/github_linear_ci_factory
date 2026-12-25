@@ -2798,13 +2798,15 @@ A rule stopped someone from doing something.
 
 ## run.changed
 
-A run was queued, started, or is waiting, paused or stopping.
+A run was queued, started, or is waiting, paused or stopping. When it is made, `line` is the same for all runs of the workflow about the same thing, and `overlap` says how they take turns.
 
 | Field | Value | |
 |---|---|---|
 | `run` | text |  |
 | `workflow` | text |  |
 | `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+| `line` | text | Optional. |
+| `overlap` | cancel_older\|skip\|both\|wait | Optional. |
 
 
 ## run.finished
@@ -3185,6 +3187,7 @@ A step of a run started, ended, or is waiting.
 | `step` | text |  |
 | `item` | number |  |
 | `state` | pending\|running\|waiting\|succeeded\|failed\|skipped\|cancelled\|unknown |  |
+| `cleanup` | yes or no | Optional. |
 
 
 ## step.errand

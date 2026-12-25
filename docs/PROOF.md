@@ -77,9 +77,9 @@ A refusal leaves the state as it was, and `{"op":"reset"}` starts again. The sim
 
 ## The models in the running product
 
-A model that only a checker reads says nothing about the server that people use. So every server carries `spec/tla/Tickets.tla` and `spec/tla/MergeQueue.tla`, the same files that TLC checks, and holds its own log against them.
+A model that only a checker reads says nothing about the server that people use. So every server carries `spec/tla/Tickets.tla`, `spec/tla/MergeQueue.tla` and `spec/tla/Workflows.tla`, the same files that TLC checks, and holds its own log against them.
 
-**What it recorded is a history of the model.** A worker (`crates/conformance`) reads the log after the fact. Every event that says who holds a ticket, what it waits for, or that it is finished becomes a step of the model, such as `Claim` or `Finish`, and the model says whether that step was possible. So does every test, removal and merge of a merge queue. What the worker knows comes from events alone, never from the ticket or the queue itself, because a mistake would be in both. No command waits for it. A step takes 0.02 to 0.05 ms, and up to 10 ms when 60 tickets hang together. More than that are not judged, and are counted. How far it read, what it knows, and what it found are kept in one commit, so it goes on where it was after a crash.
+**What it recorded is a history of the model.** A worker (`crates/conformance`) reads the log after the fact. Every event that says who holds a ticket, what it waits for, or that it is finished becomes a step of the model, such as `Claim` or `Finish`, and the model says whether that step was possible. So does every test, removal and merge of a merge queue, and every move of a workflow run and its steps. What the worker knows comes from events alone, never from the ticket, the queue or the run itself, because a mistake would be in both. No command waits for it. A step takes 0.02 to 0.05 ms, and up to 10 ms when 60 tickets hang together. More than that are not judged, and are counted. How far it read, what it knows, and what it found are kept in one commit, so it goes on where it was after a crash.
 
 **What it finds changes nothing.** A step that is not allowed goes in the audit log, on the page of the audit log for administrators, in the answer of `conformance.get`, and in what the server prints: which object, which step, the position in the log, and the version of the model. Then it goes on from what really happened. It repairs nothing, because it cannot know which of the two is wrong.
 
@@ -87,16 +87,18 @@ A model that only a checker reads says nothing about the server that people use.
 
 **The model's histories are repeated by the product.** `crates/sim/tests/traces.rs` takes the 80 ticket histories that TLC made, does the same with the shipped code, and compares after each step who holds what, with which number, what is ready and what is done. `queue_traces.rs` does it with 40 histories of the merge queue, and compares the line, the branch, and what passed and failed. In these the model does at once what the queue can do, as the product does. On the way it asks for everything that anyone could ask for in that state, and the product has to accept exactly what the model allows.
 
-**The check itself can fail.** The same test alters the logs it recorded in six ways, such as a finish with an old number or two holders at once, and every one has to be found at that step. `crates/tla` reads the models in Rust. Its test compares it with TLC: the same steps in every exported history, and the same number of states in small versions of every model.
+**The check itself can fail.** The same test alters the logs it recorded in six ways, such as a finish with an old number or two holders at once, and every one has to be found at that step. The simulation of workflow runs does the same with its logs, also in six ways, such as work after a stop or a run that starts before its turn. `crates/tla` reads the models in Rust. Its test compares it with TLC: the same steps in every exported history, and the same number of states in small versions of every model.
 
 | Part | Its histories repeated by the product | What a server recorded checked against it |
 |---|---|---|
 | Tickets: holds, waits, finishing (G3, G4, G5) | Yes | Yes |
 | Messages: order and repeats (G12) | Yes, also in the web app | No |
 | Merge queue (G1, G2) | Yes | Yes |
-| Workflow runs (G10, G11) | No | No |
+| Workflow runs (G11) | No | Yes |
 
 For the merge queue it covers that only the very commit lands that passed every check required at that moment, on top of the branch as it is, once, with the commits that were queued, and that nothing is removed for a failure while something ahead of it may be to blame. It does not cover approvals and other policy, because the log does not say enough to judge them, nor priorities, private fixes, or merges past the queue. A stack counts as one pull request.
+
+For workflow runs it covers that runs about the same thing take turns as their workflow says, that a step works only while its run does and succeeds once, that nothing but cleanup works after a run was stopped, that a run succeeds only when none of its steps is still going on, and that a run that ended stays so. One command often does several steps of the model, so what is asked is whether some way through the model leads to what was recorded. The model does steps one after the other, so each step of a run is judged as the only one that is left. It does not cover which event started a run (G10), approvals, whose result a step took, or whether a run should have failed, because the log does not say those in a way that could be judged. The first simulated histories showed a mistake in the model: a newer run that was paused before it ever began held up the older one. The product was right, and the model was corrected.
 
 Within tickets it does not cover when a hold ends, since the model has no clock, nor waiting for pull requests, runs, decisions or dates. It also sees only what is in the log: a refusal that should not have been leaves no event, and only the repeated histories look for that.
 

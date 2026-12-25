@@ -13125,7 +13125,7 @@ export interface Ops {
   /** Your organization's first. */
   items: (Component)[];
 } };
-  /** Says whether everything that happened to tickets and in merge queues here is allowed by the models that Plumbline was checked with, and lists what is not. For administrators. */
+  /** Says whether everything that happened to tickets, in merge queues and in runs of workflows here is allowed by the models that Plumbline was checked with, and lists what is not. For administrators. */
   "conformance.get": { input: {
   /** From an earlier answer, for the next page. */
   after?: string | null;
@@ -25533,7 +25533,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.write_descriptions": { title: "Have a model describe parts", about: "Has the organization's model say what parts of a repository do, from their code. The organization pays for it. What it writes is marked, and replaces nothing that a person wrote. If you know the code, use code.describe_part and say it yourself.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","parts":"texts"} },
   "components.get": { title: "Component", about: "One component: how to use it, what it asks for and gives back, its text, and which workflows use it.", query: true, destructive: false, needs: ["component"], fields: {"component":"text","version":"json"} },
   "components.list": { title: "Components", about: "Steps and workflows that you can use in yours: those that are built in, and those that your organization shares.", query: true, destructive: false, needs: [], fields: {"search":"text"} },
-  "conformance.get": { title: "Check against the models", about: "Says whether everything that happened to tickets and in merge queues here is allowed by the models that Plumbline was checked with, and lists what is not. For administrators.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
+  "conformance.get": { title: "Check against the models", about: "Says whether everything that happened to tickets, in merge queues and in runs of workflows here is allowed by the models that Plumbline was checked with, and lists what is not. For administrators.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "connections.allow": { title: "Choose tools", about: "Says which tools of a connected service agents can use.", query: false, destructive: false, needs: ["connection","tools"], fields: {"connection":"text","tools":"texts"} },
   "connections.connect": { title: "Connect a service", about: "Connects an outside service with a key of yours, or changes one that is connected. The key is sealed and nobody can read it back. Agents can use the tools you allow, and workflows can start from what happens there.", query: false, destructive: false, needs: [], fields: {"connection":"text","service":"text","id":"text","name":"text","address":"text","key":"text","secret":"text","private":"flag","inside":"flag","tools":"texts"} },
   "connections.disconnect": { title: "Disconnect a service", about: "Removes a connection with its key. Agents can no longer use its tools, and it starts no more workflows.", query: false, destructive: true, needs: ["connection"], fields: {"connection":"text"} },
@@ -26345,7 +26345,7 @@ export const events: Record<string, string> = {
   "rule.proposed": "Someone proposed a rule, or changed the text of a proposal. It binds nobody yet.",
   "rule.questioned": "Someone asked about a rule, or was answered.",
   "rule.stopped": "A rule stopped someone from doing something.",
-  "run.changed": "A run was queued, started, or is waiting, paused or stopping.",
+  "run.changed": "A run was queued, started, or is waiting, paused or stopping. When it is made, `line` is the same for all runs of the workflow about the same thing, and `overlap` says how they take turns.",
   "run.finished": "A run succeeded, failed, or was cancelled.",
   "run.pause_changed": "Something else keeps a paused run from going on too, or one of several causes is gone. It is still paused.",
   "sample.changed": "The sample project was made, or removed.",

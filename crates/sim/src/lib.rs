@@ -31,6 +31,7 @@ pub mod queue;
 pub mod rng;
 pub mod rulebook;
 pub mod runs;
+pub mod runs_model;
 pub mod script;
 pub mod tickets;
 pub mod trust;
