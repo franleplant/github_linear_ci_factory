@@ -83,12 +83,14 @@ async function offers(page: Page): Promise<Set<string>> {
     if (tall === last) break;
     last = tall;
   }
+  // What did not load offers less, which says nothing about the size of the screen.
+  await expect(page.locator('#main [data-state="error"], #main [data-state="offline"]')).toHaveCount(0);
   const names = (among: string) =>
     page.locator(among).evaluateAll((all) =>
       all.flatMap((e) => {
         // A button that opens a menu is not an offer by itself. What is in the menu is. Nor is a list of one
         // file beside that file. Activity has no end, and how far each screen got in it says nothing about it.
-        if (!e.checkVisibility() || e.closest("[inert]") || e.closest(".change-list:not(:has(li ~ li))") || e.matches(".told a") || e.matches("[aria-haspopup=menu], [aria-haspopup=true], .tabs-rare > button")) return [];
+        if (!e.checkVisibility() || e.closest("[inert]") || e.closest(".change-list:not(:has(li ~ li))") || e.matches(".told :is(a, button)") || e.matches("[aria-haspopup=menu], [aria-haspopup=true], .tabs-rare > button")) return [];
         const label = (e as HTMLInputElement).labels?.[0]?.innerText;
         // Without the key that does the same, which is only shown to those who have a keyboard.
         const keys = [...e.querySelectorAll<HTMLElement>("kbd, .keys")].map((k) => k.innerText);
@@ -338,7 +340,8 @@ test("a new organization is told what to do on every view", async ({ page }) => 
     await settle(page);
     await accessible(page, `${path}, empty`);
     const notice = page.locator('#main [data-state="empty"]').first();
-    const something = page.locator("#main :is(.row, li, dl):not(nav *)").first();
+    // A closed part counts as well, by the line that says what is in it.
+    const something = page.locator("#main :is(.row, li, dl, summary):not(nav *)").filter({ visible: true }).first();
     await expect.soft(notice.or(something).first(), `${path} shows something`).toBeVisible();
     if (await notice.isVisible()) await expect.soft(notice.locator("p"), `${path} says what to do`).not.toHaveCount(0);
   }

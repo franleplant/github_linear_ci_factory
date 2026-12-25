@@ -1,6 +1,6 @@
 //! What is stored about workflows, runs, steps, checks and money.
 
-use crate::definition::{Definition, Kind, Limits, Size};
+use crate::definition::{Definition, Kind, Limits, OverlapName, Size};
 use kernel::access::Subject;
 use kernel::record::index;
 use kernel::{Author, EventType, Record, Scope};
@@ -966,10 +966,10 @@ events! {
     WorksAgain "workflow.works_again" "A step of a workflow that had failed succeeded." { workflow: String, step: String, run: String }
     HeldUp "workflow.held_up" "A paused run of a workflow keeps later ones waiting. It is said once for each pause." { workflow: String, run: String, waiting: String, owner: String }
     Looped "workflow.looped" "Workflows started each other so many times in a row that the next one was not started." { workflow: String, run: String, owner: String }
-    RunMoved "run.changed" "A run was queued, started, or is waiting, paused or stopping." { run: String, workflow: String, state: RunState }
+    RunMoved "run.changed" "A run was queued, started, or is waiting, paused or stopping. When it is made, `line` is the same for all runs of the workflow about the same thing, and `overlap` says how they take turns." { run: String, workflow: String, state: RunState, line: Option<String>, overlap: Option<OverlapName> }
     PauseChanged "run.pause_changed" "Something else keeps a paused run from going on too, or one of several causes is gone. It is still paused." { run: String, workflow: String }
     RunEnded "run.finished" "A run succeeded, failed, or was cancelled." { run: String, workflow: String, state: RunState }
-    StepMoved "step.changed" "A step of a run started, ended, or is waiting." { run: String, step: String, item: u64, state: StepState }
+    StepMoved "step.changed" "A step of a run started, ended, or is waiting." { run: String, step: String, item: u64, state: StepState, cleanup: Option<bool> }
     StepWorks "step.agent" "A run handed a step to an agent, or handed it back after a pause." { run: String, at: u64, item: u64, attempt: u64 }
     HandedBack "step.handed_back" "A person gave the machine of an agent back to it." { run: String, at: u64, item: u64, attempt: u64, door: String }
     Errand "step.errand" "A machine did what an agent wanted done on it." { run: String, at: u64, item: u64, attempt: u64, number: u64 }

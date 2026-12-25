@@ -24,7 +24,7 @@ use workflows::vault::Vault;
 const REALM: &str = "runs";
 const MINUTE: u64 = 60_000;
 
-#[derive(Default, Debug, Clone, Copy)]
+#[derive(Default, Debug, Clone)]
 pub struct Tally {
     pub calls: usize,
     /// Calls of which nobody knows whether they were made.
@@ -59,10 +59,16 @@ pub struct Tally {
     /// Commands that agents ran on machines, and those of which nobody knows how far they got.
     pub commands: usize,
     pub lost_commands: usize,
+    /// Steps that the model of workflow runs allows.
+    pub judged: u64,
+    /// Altered logs of which it noticed that something is wrong, by what was altered.
+    pub caught: BTreeMap<&'static str, usize>,
 }
 impl Tally {
     pub fn add(&mut self, o: Tally) {
         self.calls += o.calls;
+        self.judged += o.judged;
+        o.caught.into_iter().for_each(|(what, n)| *self.caught.entry(what).or_default() += n);
         self.unknown += o.unknown;
         self.secrets += o.secrets;
         self.runs += o.runs;
@@ -521,6 +527,13 @@ pub fn run(seed: u64, steps: usize) -> Tally {
         sim.must("runs.list", json!({ "place": "team:core", "open": true }))
     );
     check_history(&mut sim, &made);
+    // The TLA+ model of workflow runs allows all of it, and notices when it is altered.
+    let [.., judged] = world::conforms(&sim.servers[0], REALM, sim.now);
+    assert_eq!((judged.unknown, judged.too_large), (0, 0), "seed {seed}");
+    sim.tally.judged += judged.allowed;
+    let log = |v: &kernel::View| v.as_system("a test", |v| Ok(v.events(0, usize::MAX)?.0));
+    let (log, _) = sim.servers[0].look(REALM, Actor::nobody("test"), sim.now, log).unwrap();
+    crate::runs_model::check_the_check(log, &mut sim.tally.caught);
     sim.tally
 }
 

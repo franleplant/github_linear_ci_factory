@@ -2,7 +2,7 @@
 //!
 //! TLC checks that the models in `spec/tla` keep their promises. The product is other code, so here
 //! the product's own log is read as a history of the same model, from the same file: every event about a
-//! ticket or a merge queue has to be a step that the model could take. It is done on every server, all the time, after the
+//! ticket, a merge queue or a run of a workflow has to be a step that the model could take. It is done on every server, all the time, after the
 //! fact. Nothing waits for it, and what it finds changes nothing: it is kept for people to look into.
 //!
 //! What it keeps are references and numbers, never what someone wrote.
@@ -22,6 +22,7 @@ macro_rules! operation {
 
 mod ops;
 pub mod queue;
+pub mod runs;
 pub mod tickets;
 mod work;
 

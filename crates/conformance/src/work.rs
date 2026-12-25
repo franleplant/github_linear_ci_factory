@@ -2,6 +2,7 @@
 
 use crate::ops::NotAllowed;
 use crate::queue::{self, Queues};
+use crate::runs::{self, Runs};
 use crate::tickets::{self, Tickets};
 use crate::{Judged, Verdict};
 use kernel::log::sha256_hex;
@@ -18,13 +19,15 @@ pub const NAME: &str = "conformance";
 pub enum Which {
     Tickets,
     MergeQueue,
+    Workflows,
 }
 impl Which {
-    pub const ALL: [Which; 2] = [Which::Tickets, Which::MergeQueue];
+    pub const ALL: [Which; 3] = [Which::Tickets, Which::MergeQueue, Which::Workflows];
     pub fn name(self) -> &'static str {
         match self {
             Which::Tickets => "Tickets",
             Which::MergeQueue => "MergeQueue",
+            Which::Workflows => "Workflows",
         }
     }
     /// Which text of it judges: the beginning of its SHA-256 hash.
@@ -32,6 +35,7 @@ impl Which {
         let text = match self {
             Which::Tickets => tickets::TEXT,
             Which::MergeQueue => queue::TEXT,
+            Which::Workflows => runs::TEXT,
         };
         sha256_hex(text.as_bytes())[..12].to_owned()
     }
@@ -43,6 +47,7 @@ impl Which {
                 kind.starts_with("queue.")
                     || matches!(kind, "branch.moved" | "branch.deleted" | "pull.updated" | "pull.merged")
             }
+            Which::Workflows => matches!(kind, "run.changed" | "run.finished" | "step.changed"),
         }
     }
 }
@@ -118,6 +123,7 @@ struct Read {
 enum Keep {
     Tickets(Vec<tickets::Known>),
     Queues(Vec<queue::Queue>, Vec<queue::Landed>),
+    Runs(Vec<runs::Line>, Vec<runs::Place>),
 }
 impl Keep {
     fn put(&self, tx: &mut Tx) -> Result<(), Fault> {
@@ -126,6 +132,14 @@ impl Keep {
             Keep::Queues(all, landed) => {
                 tx.put_all(all.iter())?;
                 tx.put_all(landed.iter())
+            }
+            Keep::Runs(lines, places) => {
+                // A line that nobody stands in says nothing.
+                for l in lines.iter().filter(|l| l.runs.is_empty()) {
+                    tx.remove(l)?;
+                }
+                tx.put_all(lines.iter().filter(|l| !l.runs.is_empty()))?;
+                tx.put_all(places.iter())
             }
         }
     }
@@ -157,6 +171,13 @@ fn read(v: &View, which: Which) -> Result<Option<Read>, Fault> {
             }
             let landed = queues.landed.into_iter().map(|pull| queue::Landed { pull }).collect();
             Keep::Queues(queues.changed.into_values().collect(), landed)
+        }
+        Which::Workflows => {
+            let mut runs = Runs::new(v);
+            for did in commands {
+                judged.extend(runs.read(did)?);
+            }
+            Keep::Runs(runs.lines.into_values().collect(), runs.places.into_values().collect())
         }
     };
     let mut next = Reached { seq: to, ..before.clone() };
