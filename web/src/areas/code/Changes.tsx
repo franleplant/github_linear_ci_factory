@@ -97,6 +97,8 @@ export function OneCommit(p: { repo: RepoView }) {
             <>
               <bdi title={t("As written in the commit: {email}", { email: c.author.email })}>{c.author.name}</bdi>
               <Time at={c.author.at} />
+              {/* Why it was done is there. */}
+              {c.brought && <Behind why={c.brought} />}
             </>
           }
           more={
@@ -123,7 +125,6 @@ export function OneCommit(p: { repo: RepoView }) {
                       {t("What ran on this version")}
                     </Link>,
                   ],
-                  ...(c.brought ? [[t("Came with"), <Behind key="why" why={c.brought} />] as [string, ReactNode]] : []),
                   ...c.branches.map((b): [string, ReactNode] => [
                     t("Branch"),
                     <Link key={b} className="mono" to={links.files(repo.name, "", b)}>

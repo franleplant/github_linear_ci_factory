@@ -110,7 +110,7 @@ For each part of a page, ask what someone does differently because they saw it. 
 | Who can reach a place: a repository, team, project, channel | `PlaceAccess`, with `LevelSelect` where only a level is chosen |
 | Something to copy: a command, an address, a secret shown once | `Copyable`. Make the secret with `useSecret`, and send only its hash. |
 | A part of an object: comment, evidence item, log line | `Anchored`, which gives it an address |
-| Lists | `Rows` and `Row`, and `TicketRows` for tickets, in columns that line up. For times in a column, `<Time style="age">`. J, K, arrows and Enter work. `More` for the next page. Where many things are answered one after the other, the open one stands beside the list, a letter answers it (`keys` of `Act`, `letter` of `FormButton`), and the next one opens: see Triage. |
+| Lists | `Rows` and `Row`, and `TicketRows` for tickets, in columns that line up. For times in a column, `<Time style="age">`. J, K, arrows and Enter work. `More` for the next page. Where many things are answered one after the other, the open one stands beside the list, a letter answers it (`keys` of `Act`, `letter` of `FormButton`), and the next one opens: see Triage. Where each takes a page of its own, that page says what someone answered and leads to the next (N): see `Yours.tsx` of pull requests. |
 
 If you need a part that is not here and another area could need it too, add it to `web/src/ui`.
 
