@@ -398,8 +398,9 @@ fn an_agent_breaks_a_goal_down_and_another_does_all_of_it() {
     let wrote = uses("proposals.write", &json!({ "proposal": asked, "changes": changes }));
     o.says(vec![vec![wrote], finish("Two tickets.")]);
     o.settle();
-    let of = |over: bool| o.ask(&ada, "proposals.list", json!({ "project": p, "over": over }))["items"].clone();
-    assert_eq!((&of(false)[0]["state"], of(false)[0]["run"].is_string()), (&json!("written"), true));
+    let open = || o.ask(&ada, "projects.get", json!({ "project": p }))["proposals"].clone();
+    assert_eq!((&open()[0]["id"], &open()[0]["state"]), (&json!(asked), &json!("written")));
+    assert!(o.ask(&ada, "proposals.get", json!({ "proposal": asked }))["run"].is_string());
 
     let before = o.tasks().len();
     let made = o.ask(&ada, "proposals.create", json!({ "proposal": asked, "give_to": scout }));
@@ -414,7 +415,7 @@ fn an_agent_breaks_a_goal_down_and_another_does_all_of_it() {
         all.as_array().unwrap().len() == 2 && all.as_array().unwrap().iter().all(|t| t["assignee"] == json!(scout)),
         "{all}"
     );
-    assert_eq!(of(true).as_array().unwrap().len(), 1);
+    assert_eq!(open(), json!([]));
     // Nobody has to mark a project as active because work on it began.
     let now = &o.ask(&ada, "projects.get", json!({ "project": p }))["now"];
     assert_eq!((&now["stand"], &now["doubt"]), (&json!("moves"), &Value::Null), "{now}");

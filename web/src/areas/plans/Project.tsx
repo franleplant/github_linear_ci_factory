@@ -175,8 +175,8 @@ function Add(p: { project: Detail["project"]; first: boolean }) {
   );
 }
 /** What was asked for and is not decided. */
-function Proposed(p: { project: string }) {
-  const all = useAll("proposals.list", { project: p.project }).data?.items ?? [];
+function Proposed(p: { all: Detail["proposals"] }) {
+  const { all } = p;
   if (all.length === 0) return null;
   return (
     <Section title={t("Proposed tickets")}>
@@ -262,7 +262,7 @@ export function OneProject() {
             <Steered of={`project:${id}`} />
             <OpenDirections project={id} />
             {x.goal && <Said text={x.goal} />}
-            <Proposed project={id} />
+            <Proposed all={d.proposals} />
             {begun && (
               <>
                 <Section title={t("How it stands")}>

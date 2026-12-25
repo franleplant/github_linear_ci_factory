@@ -272,15 +272,24 @@ impl Query for Get {
     }
 }
 
+/// One line about a proposal.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ProposalBrief {
+    pub id: String,
+    pub goal: String,
+    pub state: ProposalState,
+    pub writer: Option<String>,
+}
+/// Those for a project that nobody has decided about, latest first.
+pub fn open_for(v: &View, project: &str) -> Result<Vec<ProposalBrief>, Fault> {
+    let all = v.by::<Proposal>("project", &(project, false), None, 20)?.items;
+    Ok(all.into_iter().map(|p| ProposalBrief { id: p.id, goal: p.goal, state: p.state, writer: p.writer }).collect())
+}
+
 operation!(List: ListIn => Page<Proposal>, "proposals.list", "Proposals", "Goals that were asked to be broken into tickets, latest first. Those still open, unless you ask for the others.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ListIn {
-    /// The team that they are for. This or `project` is needed.
-    #[serde(default)]
-    pub team: Option<String>,
-    /// Only those for this project.
-    #[serde(default)]
-    pub project: Option<String>,
+    pub team: String,
     /// Those that were created or dropped, instead.
     #[serde(default)]
     pub over: bool,
@@ -289,17 +298,7 @@ pub struct ListIn {
 }
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<Page<Proposal>, Fault> {
-        match (&i.team, &i.project) {
-            (_, Some(p)) => {
-                let mut all = v.by::<Proposal>("project", &(p, i.over), i.after.as_deref(), 50)?;
-                all.items.retain(|x| i.team.as_ref().is_none_or(|t| *t == x.team));
-                Ok(all)
-            }
-            (Some(team), None) => {
-                v.require(&Scope::team(team), Level::Read)?;
-                v.by::<Proposal>("team", &(team, i.over), i.after.as_deref(), 50)
-            }
-            (None, None) => Err(Fault::invalid("Say for which team or project.")),
-        }
+        v.require(&Scope::team(&i.team), Level::Read)?;
+        v.by::<Proposal>("team", &(&i.team, i.over), i.after.as_deref(), 50)
     }
 }
