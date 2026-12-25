@@ -17,5 +17,5 @@ test("the models allow everything that the scripts did", async ({ request }) => 
   const { models, items } = await ask();
   expect(items).toEqual([]);
   expect(models.map((m) => [m.not_allowed, m.too_large])).toEqual(models.map(() => [0, 0]));
-  expect(models.map((m) => [m.model, m.allowed > 5])).toEqual([["Tickets", true], ["MergeQueue", true]]);
+  expect(models.map((m) => [m.model, m.allowed > 5])).toEqual([["Tickets", true], ["MergeQueue", true], ["Workflows", true]]);
 });
