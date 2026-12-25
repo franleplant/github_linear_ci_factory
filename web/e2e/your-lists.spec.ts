@@ -1,5 +1,5 @@
 import { expect, test } from "./film";
-import { Agent, open, org, signIn } from "./product";
+import { Agent, asSam, open, org, signIn } from "./product";
 
 test("a list is read to its end, and not only its first page", async ({ page, request }) => {
   const boss = Agent.owner(request);
@@ -127,7 +127,8 @@ test("the audit log and a team's tickets are read back to their beginning, and s
 
   const whole: number[] = [];
   for (let before: number | undefined; ; ) {
-    const some = (await boss.use("access_audit", { limit: 1000, ...(before ? { before } : {}) })) as { entries: { seq: number }[]; next?: number | null };
+    // Not as a tool, because agents get long answers in short.
+    const some = (await asSam(request, "access_audit", { limit: 1000, ...(before ? { before } : {}) })).output as { entries: { seq: number }[]; next?: number | null };
     whole.push(...some.entries.map((e) => e.seq));
     if (!some.next) break;
     before = some.next;
