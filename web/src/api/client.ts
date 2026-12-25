@@ -127,7 +127,8 @@ export async function call<O extends OpName>(op: O, input: Ops[O]["input"], aski
   return (await (kept ? follow(client, ["call", op, input], op, input) : ask(op, input, asking))).output as Ops[O]["output"];
 }
 
-const again = (e: unknown) => e instanceof Refused && ["offline", "unavailable"].includes(e.refusal.code);
+/** What passes by itself. Whoever asked for too much at once only waits a moment, and is not shown a failure. */
+const again = (e: unknown) => e instanceof Refused && ["offline", "unavailable", "too_many"].includes(e.refusal.code);
 
 /** First parts of addresses that are about a person, and in no organization. */
 const PERSONAL = ["account", "join"];

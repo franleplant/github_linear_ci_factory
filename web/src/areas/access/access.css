@@ -9,6 +9,7 @@
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s3); align-items: end; }
 .audit-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s3); }
 .audit-head .status { white-space: normal; }
+.model-check .status { white-space: normal; }
 .audit { list-style: none; padding: 0; border-block-start: 1px solid var(--line); }
 .audit-entry { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: var(--s3); padding-block: var(--s2); border-block-end: 1px solid var(--line); }
 .audit-by { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); }
