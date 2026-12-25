@@ -3,15 +3,23 @@ import { Agent, asSam, open, org, signIn } from "./product";
 
 test("a list is read to its end, and not only its first page", async ({ page, request }) => {
   const boss = Agent.owner(request);
-  for (const [name, handle] of [["Aspen", "aspen"], ["Zelkova", "zelkova"]]) await boss.use("access_create_team", { name, handle, visibility: "organization" });
-  const all = (await boss.use("access_teams", {})).items as { name: string }[];
+  for (const [name, handle] of [["Aspen", "aspen"], ["Zelkova", "zelkova"]]) await boss.use("access_create_team", { name, handle, visibility: "organization" }).catch(() => undefined);
+  const all: { name: string }[] = [];
+  for (let after: string | undefined; ; ) {
+    // Not as a tool, because agents get long answers in short.
+    const some = (await asSam(request, "access_teams", after ? { after } : {})).output as { items: { name: string }[]; next?: string | null };
+    all.push(...some.items);
+    if (!some.next) break;
+    after = some.next;
+  }
+  expect(all.map((team) => team.name)).toContain("Zelkova");
   // The server gives a hundred at a time. Here it is a third of them, so that nobody has to create hundreds.
   const some = Math.ceil(all.length / 3);
   await page.route(`**/api/v1/${org}/access.teams`, async (route) => {
     const at = Number(route.request().postDataJSON().after ?? 0);
     const answer = await (await route.fetch({ postData: "{}" })).json();
     const next = at + some < all.length ? String(at + some) : null;
-    await route.fulfill({ json: { ...answer, current: null, output: { items: answer.output.items.slice(at, at + some), next } } });
+    await route.fulfill({ json: { ...answer, current: null, output: { items: all.slice(at, at + some), next } } });
   });
   await signIn(page);
   await open(page, "workflows/new");
