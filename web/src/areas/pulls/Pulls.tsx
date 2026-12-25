@@ -8,7 +8,8 @@ import { plural, rich, t } from "../../text";
 import { By, CheckField, Form, Loaded, Menu, More, Notice, Page, Picker, Reference, Section, SelectField, Tabs, TextField, ThingsField, Time } from "../../ui";
 import { OnePull } from "./Pull";
 import { Conflicts } from "./Conflicts";
-import { PullsByWait, home } from "./state";
+import { PullRows, PullsByWait, home } from "./state";
+import { useWaiting } from "./Yours";
 import "./pulls.css";
 
 type Asked = Ops["pulls.list"]["input"];
@@ -27,6 +28,12 @@ function NewButton() {
       {t("New pull request")}
     </Link>
   );
+}
+
+/** What waits for someone's review. Whoever waited longest comes first, so all of it is read. */
+function Waiting(p: { asked: Asked; me: string; empty: ReactNode }) {
+  const { read, since } = useWaiting(p.me, p.asked.repo);
+  return <Loaded read={read}>{(r) => (r.items.length > 0 ? <PullRows label={t("Pull requests")} items={r.items} since={since} /> : p.empty)}</Loaded>;
 }
 
 /** One page of a list, and the next once it is asked for. */
@@ -62,6 +69,11 @@ function List(p: { view: View }) {
     ...(view === "review" ? { reviewer: { member: me ?? "" } } : {}),
   };
   const at = (v: string) => `/pulls/${v}${repo ? `?repo=${encodeURIComponent(repo)}` : ""}`;
+  const empty = (
+    <Notice title={t("Nothing here")}>
+      <p>{views[view].empty}</p>
+    </Notice>
+  );
   return (
     <Page
       title={t("Pull requests")}
@@ -86,18 +98,7 @@ function List(p: { view: View }) {
       }
       tabs={<Tabs label={t("Which pull requests")} at={at(view)} tabs={(Object.keys(views) as View[]).map((v) => ({ to: at(v), name: views[v].name }))} />}
     >
-      {(me || view === "open" || view === "finished") && (
-        <Some
-          key={JSON.stringify(asked)}
-          asked={asked}
-          first
-          empty={
-            <Notice title={t("Nothing here")}>
-              <p>{views[view].empty}</p>
-            </Notice>
-          }
-        />
-      )}
+      {view === "review" ? me && <Waiting asked={asked} me={me} empty={empty} /> : (me || view !== "yours") && <Some key={JSON.stringify(asked)} asked={asked} first empty={empty} />}
     </Page>
   );
 }

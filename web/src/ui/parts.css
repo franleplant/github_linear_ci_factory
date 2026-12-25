@@ -425,6 +425,8 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
   .pull-rows.few > .row:has(> .pull-repo) { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 112px) minmax(190px, 300px) 180px; }
   .pull-rows.few.plain-state > .row { grid-template-columns: 40px minmax(0, 1fr) minmax(190px, 300px); }
   .pull-rows.few.plain-state > .row:has(> .pull-repo) { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 112px) minmax(190px, 300px); }
+  .pull-rows.few.aged.plain-state > .row { grid-template-columns: 40px minmax(0, 1fr) minmax(190px, 300px) 48px; }
+  .pull-rows.few.aged.plain-state > .row:has(> .pull-repo) { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 112px) minmax(190px, 300px) 48px; }
 }
 .ticket-title { grid-column: title; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); min-inline-size: 0; }
 .ticket-title > .row-main { flex: 0 1 auto; min-inline-size: 0; }

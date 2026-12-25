@@ -20,6 +20,7 @@ import { Reviewers } from "./Reviewers";
 import { Runs, WhyFailed } from "./Runs";
 import { SayUnsure } from "./Unsure";
 import { WhyMerged } from "./WhyMerged";
+import { NextReview, OwnReview, judged } from "./Yours";
 import { PullMark, Verdictline, home, isFinished, needMark, tabOf, useBriefs, waitsOn } from "./state";
 import type { Detail } from "./types";
 
@@ -104,7 +105,7 @@ function Need(p: { detail: Detail; need: Detail["needed"][number]; me: string | 
         {/* What a reviewer does is at the top of the page. */}
         {/* Nobody accepts it without having seen it: the button is beside the check itself. */}
         {n.resolve?.op === "evidence.accept_warning" && <Link to={`${home(pull.id)}#weaker`}>{t("See what became weaker")}</Link>}
-        {n.resolve && n.resolve.op !== "evidence.accept_warning" && !(n.resolve.op === "pulls.approve" && (pull.author.member === p.me || leads(p.detail, p.me, false) === "review")) && <Act op={n.resolve.op as OpName} input={n.resolve.input as Ops[OpName]["input"]} />}
+        {n.resolve && n.resolve.op !== "evidence.accept_warning" && n.resolve.op !== "pulls.approve" && <Act op={n.resolve.op as OpName} input={n.resolve.input as Ops[OpName]["input"]} />}
       </div>
     </li>
   );
@@ -115,9 +116,10 @@ function leads(d: Detail, me: string | undefined, reading: boolean): "review" | 
   if (d.pull.state !== "open") return undefined;
   // Nobody judges their own.
   const judges = me !== undefined && d.pull.author.member !== me;
-  const said = d.reviews.some((r) => r.by.member === me && r.version === d.pull.versions && r.verdict !== "comment" && !r.set_aside);
+  const said = judged(d, me);
   if (d.needed.length === 0 && writes(d) && !(reading && judges && !said)) return "merge";
-  return judges ? "review" : undefined;
+  // Whoever judged it as it is now has nothing left to do here. To say something else is under More.
+  return judges && !said ? "review" : undefined;
 }
 
 function Review(p: { detail: Detail; me: string | undefined }) {
@@ -133,6 +135,7 @@ function Review(p: { detail: Detail; me: string | undefined }) {
       <FormButton op="pulls.approve" primary={!ready} input={(form) => ({ pull: pull.id, head: pull.head, text: String(form.get("text")) })}>
         <BeforeApproving subject={`pull:${pull.id}`} />
         <p className="muted">{seen}</p>
+        {p.detail.access === "read" && <p>{t("It does not count toward the rules, because you cannot write in this repository. Others see it all the same.")}</p>}
         <TextField name="text" label={t("Anything to say with it")} autoFocus rows={3} />
       </FormButton>
     </>
@@ -172,7 +175,12 @@ function Actions(p: { detail: Detail; me: string | undefined; reading: boolean }
   if (x.state === "draft") return mine ? <Act op="pulls.ready" input={{ pull: x.id }} primary /> : null;
   const next = leads(d, me, p.reading);
   if (next === "review") return <Review detail={d} me={me} />;
-  return next === "merge" ? <MergeNow detail={d} /> : null;
+  return (
+    <>
+      {me && judged(d, me) && <NextReview after={x.id} me={me} primary={next === undefined} />}
+      {next === "merge" && <MergeNow detail={d} />}
+    </>
+  );
 }
 
 function MoreActions(p: { detail: Detail; me: string | undefined; reading: boolean }) {
@@ -433,6 +441,7 @@ export function OnePull() {
             }
           >
             <Order on={`pull:${d.pull.id}`} by={d.pull.author.member} mine={d.pull.author.member === me} hidden={d.pull.hidden} />
+            <OwnReview detail={d} me={me} />
             {tab !== "code" && <Warnings detail={d} />}
             {x.state === "merged" && tab === "evidence" && <SpotCheck subject={`pull:${id}`} />}
             {(tab === "evidence" || tab === "conversation") && <WhyMerged detail={d} />}

@@ -137,41 +137,45 @@ export function PullsByWait(p: { label: string; items: Listed[] }) {
 }
 
 /** Pull requests in columns that line up: where each is, what it is, and who it is from. `said`: where they stand is above them. */
-export function PullRows(p: { label: string; items: Listed[]; repo?: boolean; said?: boolean }) {
+export function PullRows(p: { label: string; items: Listed[]; repo?: boolean; said?: boolean; /** They wait for whoever looks since then, so that needs no other word. */ since?: (x: Listed) => number }) {
   const briefs = useBriefs(p.items.map((x) => x.pull));
   const { full } = usePrefs();
   // Which repository it is in says something only where there are several.
   const repo = p.repo ?? (full || new Set(p.items.map((x) => x.repo_name)).size > 1);
   return (
-    <Rows label={p.label} className={full ? "pull-rows" : p.said ? "pull-rows few plain-state" : "pull-rows few"}>
-      {p.items.map(({ pull, repo_name, approvals, changes_requested }, i) => (
-        <li className="row" key={pull.id}>
-          <span className="mono muted">#{pull.id}</span>
-          <span className="pull-title">
-            <Link className="row-main" to={home(pull.id)}>
-              <span className="name" dir="auto">
-                {pull.title}
-              </span>
-            </Link>
-            {full && briefs[i] && <Shows brief={briefs[i]} />}
-            {full && pull.state === "open" && approvals > 0 && <Tag tone="good">{plural(approvals, { one: "{n} approval", other: "{n} approvals" })}</Tag>}
-            {pull.state === "open" && changes_requested && <Tag tone="bad">{t("Changes requested")}</Tag>}
-            {full && pull.state !== "closed" && <WishMark subject={`pull:${pull.id}`} />}
-            {full && pull.auto && !isFinished(pull) && <Tag tone="active">{t("Merges when ready")}</Tag>}
-          </span>
-          {(repo || full) && <span className="pull-repo mono muted">{repo && <bdi>{repo_name}</bdi>}</span>}
-          <span className="pull-by">
-            {/* The run it came from is on its page. Here it would leave no room for the name. */}
-            {full ? <By of={{ ...pull.author, run: null }} /> : <Who id={pull.author.member} />}
-          </span>
-          {!p.said && <PullMark pull={pull} waits first={!full} />}
-          {full && (
-            <span className="pull-age muted">
-              <Time at={pull.closed_at ?? pull.created_at} style="age" />
+    <Rows label={p.label} className={full ? "pull-rows" : `pull-rows few${p.said || p.since ? " plain-state" : ""}${p.since ? " aged" : ""}`}>
+      {p.items.map((x, i) => {
+        const { pull, repo_name, approvals, changes_requested } = x;
+        return (
+          <li className="row" key={pull.id}>
+            <span className="mono muted">#{pull.id}</span>
+            <span className="pull-title">
+              <Link className="row-main" to={home(pull.id)}>
+                <span className="name" dir="auto">
+                  {pull.title}
+                </span>
+              </Link>
+              {full && briefs[i] && <Shows brief={briefs[i]} />}
+              {full && pull.state === "open" && approvals > 0 && <Tag tone="good">{plural(approvals, { one: "{n} approval", other: "{n} approvals" })}</Tag>}
+              {p.since && pull.versions > 1 && <Tag>{t("Version {n}", { n: pull.versions })}</Tag>}
+              {pull.state === "open" && changes_requested && <Tag tone="bad">{t("Changes requested")}</Tag>}
+              {full && pull.state !== "closed" && <WishMark subject={`pull:${pull.id}`} />}
+              {full && pull.auto && !isFinished(pull) && <Tag tone="active">{t("Merges when ready")}</Tag>}
             </span>
-          )}
-        </li>
-      ))}
+            {(repo || full) && <span className="pull-repo mono muted">{repo && <bdi>{repo_name}</bdi>}</span>}
+            <span className="pull-by">
+              {/* The run it came from is on its page. Here it would leave no room for the name. */}
+              {full ? <By of={{ ...pull.author, run: null }} /> : <Who id={pull.author.member} />}
+            </span>
+            {!p.said && (full || !p.since) && <PullMark pull={pull} waits first={!full} />}
+            {(full || p.since) && (
+              <span className="pull-age muted">
+                <Time at={p.since?.(x) ?? pull.closed_at ?? pull.created_at} style="age" />
+              </span>
+            )}
+          </li>
+        );
+      })}
     </Rows>
   );
 }

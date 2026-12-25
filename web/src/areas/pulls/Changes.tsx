@@ -5,7 +5,7 @@ import { Link, useLocation, useSearchParams } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import type { Changed, Line, MovedLines, Ops, TouchedCode } from "../../api/ops.gen";
 import { number, plural, t } from "../../text";
-import { ChangedLines, type ChangedRange, Counts, Loaded, Menu, Notice, Reference, StatusMark, Tag, setPrefs, useCommand, usePrefs } from "../../ui";
+import { ChangedLines, type ChangedRange, Counts, Loaded, Menu, Notice, Reference, Repeated, StatusMark, Tag, setPrefs, useCommand, usePrefs } from "../../ui";
 import { CommentOnLines, type Comments, StartComment, Suggestions, ThreadBox, useComments } from "./Comments";
 import { kinds, tabOf } from "./state";
 import type { Detail } from "./types";
@@ -192,7 +192,12 @@ function OneFile(p: { detail: Detail; file: Changed; since: number | undefined; 
           />
           {t("Viewed")}
         </label>
-        {open && !p.since && <CommentOnLines pull={p.detail.pull} path={file.path} deleted={!file.after} />}
+        {/* R opens the one of the file someone is at. */}
+        {open && !p.since && (
+          <Repeated value={true}>
+            <CommentOnLines pull={p.detail.pull} path={file.path} deleted={!file.after} />
+          </Repeated>
+        )}
         {p.repo && file.after && (
           <Link className="muted small" to={`/code/${encodeURIComponent(p.repo)}/files/${file.path.split("/").map(encodeURIComponent).join("/")}?at=${p.detail.pull.head}`}>
             {t("Open the whole file")}
@@ -262,6 +267,63 @@ function twiceIn(paths: string[]): Set<string> {
   return new Set(names.filter((n, i) => names.indexOf(n) !== i));
 }
 
+/** Under the title and tabs of the page, which stay in view. */
+const BELOW_TITLE = 170;
+/** Goes through the files with J and K, marks the one someone is at with V, and comments on it with R. */
+function useFileKeys(comments: boolean) {
+  const box = useRef<HTMLDivElement>(null);
+  const all = () => [...(box.current?.querySelectorAll<HTMLDetailsElement>("details.change") ?? [])].filter((x) => x.checkVisibility());
+  /** Where the focus is, or else what is at the top. */
+  const at = (files: HTMLDetailsElement[]): number => {
+    const focus = files.findIndex((x) => x.contains(document.activeElement));
+    return focus >= 0 ? focus : files.findLastIndex((x) => x.getBoundingClientRect().top <= BELOW_TITLE);
+  };
+  const move = (by: number) => {
+    const files = all();
+    const next = files[Math.max(0, at(files) + by)];
+    if (!next) return;
+    next.querySelector("summary")?.focus({ preventScroll: true });
+    next.scrollIntoView({ block: "start" });
+  };
+  const here = () => {
+    const files = all();
+    return files[Math.max(0, at(files))];
+  };
+  useCommand({ id: "file-next", name: t("Next file"), keys: "j", run: () => move(1) });
+  useCommand({ id: "file-before", name: t("Previous file"), keys: "k", run: () => move(-1) });
+  useCommand({
+    id: "file-viewed",
+    name: t("Mark file as viewed, and go on"),
+    keys: "v",
+    run: () => {
+      const file = here();
+      const mark = file?.querySelector<HTMLInputElement>(".viewed input");
+      if (!file || !mark) return;
+      const done = !mark.checked;
+      file.querySelector("summary")?.focus({ preventScroll: true });
+      mark.click();
+      // Once it is folded, the next one is where it will be.
+      if (done) requestAnimationFrame(() => move(1));
+    },
+  });
+  useCommand(
+    comments
+      ? {
+          id: "file-comment",
+          name: t("Comment on lines"),
+          keys: "r",
+          run: () => {
+            const file = here();
+            if (!file) return;
+            file.open = true;
+            requestAnimationFrame(() => file.querySelector<HTMLElement>('.change-tools [aria-haspopup="dialog"]')?.click());
+          },
+        }
+      : null,
+  );
+  return box;
+}
+
 function Files(p: { detail: Detail; me: string | undefined; out: Out; since: number | undefined; tools: (viewed: number, of: number) => ReactNode }) {
   const { files, total, moved, mixed } = p.out;
   const pull = p.detail.pull;
@@ -299,6 +361,7 @@ function Files(p: { detail: Detail; me: string | undefined; out: Out; since: num
       }}
     />
   );
+  const box = useFileKeys(!p.since);
   const twice = twiceIn(files.map((f) => f.path));
   const line = (f: Changed) => {
     const [folder, name] = [f.path.slice(0, f.path.lastIndexOf("/") + 1), f.path.slice(f.path.lastIndexOf("/") + 1)];
@@ -336,7 +399,7 @@ function Files(p: { detail: Detail; me: string | undefined; out: Out; since: num
           {list}
         </nav>
       )}
-      <div className="changes">
+      <div className="changes" ref={box}>
         {p.tools(viewed, own.length)}
         <p className="muted small">
           {plural(total, { one: "{n} file", other: "{n} files" })}

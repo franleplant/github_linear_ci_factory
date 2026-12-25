@@ -199,7 +199,8 @@ function useAuthors(repo: RepoView, blame: BlameView | undefined): ((line: numbe
       return (
         <Link to={links.commit(repo.name, c.id)} title={t("{title}, by {name}", { title: c.title, name: c.author.name })}>
           <span dir="auto">{c.title}</span>
-          <Time at={c.author.at} />
+          <bdi>{c.author.name}</bdi>
+          <Time at={c.author.at} style="age" />
         </Link>
       );
     };
