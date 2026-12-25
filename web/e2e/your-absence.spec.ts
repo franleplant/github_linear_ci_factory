@@ -10,7 +10,9 @@ test("whoever comes back sees on one screen what happened without them", { tag: 
   const its = (await keeper.use("access_me", {})).id;
   const project = (await boss.use("projects_create", { name: "A brighter lamp", teams: ["lamp"], lead: me })).id;
   const { id: ticket } = await boss.use("tickets_create", { team: "lamp", title: "Polish the lens", project });
-  await boss.use("tickets_create", { team: "lamp", title: "Oil the gears of the lamp", project });
+  // The screen shows the goals that moved most, and other scripts move theirs as well.
+  for (const title of ["Oil the gears of the lamp", "Paint the rail", "Mend the stairs", "Count the spare wicks", "Clear the gutter", "Wash the panes"])
+    await boss.use("tickets_create", { team: "lamp", title, project });
   await keeper.use("decisions_ask", {
     conversation: `ticket:${ticket}`,
     question: "Which cloth for the lens?",
@@ -38,7 +40,7 @@ test("whoever comes back sees on one screen what happened without them", { tag: 
   await expect(decided).toContainText("Nobody answered in time");
   const goal = page.getByRole("list", { name: "How your goals moved" }).getByRole("listitem").filter({ hasText: "A brighter lamp" });
   await expect(goal).toContainText("1 ticket finished");
-  await expect(goal).toContainText("1 still open");
+  await expect(goal).toContainText("6 still open");
   const alone = page.getByRole("list", { name: "Went out with no person involved" }).getByRole("listitem").filter({ hasText: "Make the lens shine" });
   await expect(alone).toContainText("Keeper");
   await say(page, "Sam was away. This one screen tells what happened in between.");
