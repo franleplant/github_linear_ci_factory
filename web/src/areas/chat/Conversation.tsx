@@ -10,13 +10,12 @@ import { NewDirect, others } from "./Direct";
 import { Asking, Cards, Message, type Place, posted } from "./Message";
 import { type Talk, type Waiting, blockOf, isNear, useLooking, useMe, useOutbox, useTalk, visits } from "./talk";
 import "./chat.css";
+import { day, sameVoice } from "./parts";
 
-const TOGETHER = 5 * 60_000;
 const folds = (m: MessageShown): boolean => posted(m) || (m.automatic && m.author.kind === "agent" && !m.progress);
 /** How many posts of one automation in a row are shown before the earlier ones fold (CHAT-14). */
 const FOLD = 3;
 
-const day = (at: number): string => new Date(at).toDateString();
 function dayName(at: number): string {
   const today = new Date();
   const yesterday = new Date(today);
@@ -26,8 +25,6 @@ function dayName(at: number): string {
   const other = new Date(at).getFullYear() !== today.getFullYear();
   return moment(at, { weekday: "long", month: "long", day: "numeric", ...(other ? { year: "numeric" } : {}) });
 }
-const sameVoice = (a: MessageShown | undefined, b: MessageShown): boolean =>
-  a !== undefined && a.by === b.by && a.client === b.client && a.run === b.run && a.asked_by === b.asked_by && !a.urgent && !b.urgent && b.at - a.at < TOGETHER && day(a.at) === day(b.at) && !b.origin.untrusted === !a.origin.untrusted;
 
 /** Messages in order, with days, what is new, and posts of one automation in a row folded. */
 function Lines(p: { messages: MessageShown[]; place: Place; newFrom: number | null; here: number | null; me: string | undefined }) {

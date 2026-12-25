@@ -1,6 +1,6 @@
 // How tickets look wherever they appear.
 import { Link } from "react-router";
-import type { Brief, Category, FieldType, LevelName, ProposalState, Ticket } from "../../api/ops.gen";
+import type { Brief, Category, FieldType, ProposalState, Ticket } from "../../api/ops.gen";
 import { useAll, useRead } from "../../api/client";
 import { dayAt, plural, rich, shortDate, t } from "../../text";
 import { type Mark, Reference, Rows, StatusMark, Tag, Time, type Tone, Who, WishMark, useNames, usePrefs } from "../../ui";
@@ -34,8 +34,6 @@ export function useFlow(team: string) {
   return useRead("teams.workflow", { team }, team !== "").data as Flow | undefined;
 }
 
-/** The teams someone writes in come before those they only read. */
-export const yoursFirst = <T extends { access: LevelName }>(teams: T[]): T[] => [...teams.filter((x) => x.access !== "read"), ...teams.filter((x) => x.access === "read")];
 export const useMe = (): string | undefined => useRead("access.me", {}).data?.id;
 
 export type Any = Pick<Brief, "category" | "status" | "team"> & { waiting?: boolean; holder?: string | null; hold?: Ticket["hold"] };

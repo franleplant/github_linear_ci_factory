@@ -903,3 +903,12 @@ covers = "code"
 file = "web/e2e/one-click.spec.ts"
 check = "what a person wrote is not lost among what agents say to each other"
 limits = "Two channels and two agents, in Chromium. An agent that asks for something without naming the reader stays among the others."
+
+[[claim]]
+supports = ["CHAT-7", "CHAT-10"]
+claim = "What was written to the reader alone is first among what is unread, and a message that names them says so and is answered from there. A conversation that opens is ready to write in, also after a file was chosen. A ticket made from a message begins with what the message says as its title."
+level = "tested"
+covers = "code"
+file = "web/e2e/talk-at-hand.spec.ts"
+check = "whoever comes from another chat writes, answers and makes a ticket without a click too many"
+limits = "One person and one agent, in Chromium with a mouse. On a screen that is touched, the box waits to be tapped, and no script tries that."
