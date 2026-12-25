@@ -1,6 +1,7 @@
 // What runs took, what they cost, and what would make that less (CI-18).
 import { ChartColumn, Lightbulb } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { CostOf, Ops, UsageOf, UsageOfDay, UsageSum } from "../../api/ops.gen";
 import { dayAt, fromServer, number, plural, shortDate, t } from "../../text";
@@ -259,7 +260,7 @@ export function Usage() {
             </Section>
           )}
           <Spending days={days} place={place} />
-          <Table title={t("By workflow")} rows={u.by_workflow} name={(x) => <Reference subject={`workflow:${x.id}`} plain />} />
+          <Table title={t("By workflow")} rows={u.by_workflow} name={(x) => <Link to={`/workflows/w/${x.id}`}><bdi>{x.name}</bdi></Link>} />
           <Table title={t("By place")} rows={u.by_place} name={(x) => <PlaceName scope={x.id} />} />
           {u.by_day.length > 0 && (
             <details>
