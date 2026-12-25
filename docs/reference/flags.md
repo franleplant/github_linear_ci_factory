@@ -152,6 +152,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `run` | text | Optional. Only about this run. |
+| `agent` | text | Optional. Only about work that this agent had a part in. |
 | `decided` | yes or no | Optional. Those that people decided about, instead of those that wait. |
 
 It answers:

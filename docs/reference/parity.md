@@ -458,7 +458,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Evidence behind something | evidence | `evidence_about` | `plumbline evidence about` |
 | Accept match | evidence | `evidence_accept_match` | `plumbline evidence accept-match` |
 | Accept report against claim | evidence | `evidence_accept_report` | `plumbline evidence accept-report` |
-| Accept weakened check | evidence | `evidence_accept_warning` | `plumbline evidence accept-warning` |
+| Accept weakened check | evidence, pulls | `evidence_accept_warning` | `plumbline evidence accept-warning` |
 | Add claim | evidence | `evidence_add_claim` | `plumbline evidence add-claim` |
 | Ask for stronger evidence | evidence | `evidence_ask` | `plumbline evidence ask` |
 | Evidence in short | everywhere | `evidence_brief` | `plumbline evidence brief` |
@@ -972,7 +972,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Settings | settings | `settings_list` | `plumbline settings list` |
+| Settings | everywhere, settings | `settings_list` | `plumbline settings list` |
 
 ## spotchecks
 

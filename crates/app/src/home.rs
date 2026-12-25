@@ -399,7 +399,9 @@ fn freedom(v: &View) -> Result<Vec<Need>, Fault> {
 }
 /// Flags on work of agents that they may decide about. They have to look at what happened first.
 fn flags(v: &View) -> Result<Vec<Need>, Fault> {
-    let open = <agents::flags::List as Query>::run(v, agents::flags::FlagsIn { run: None, decided: false })?.items;
+    let open =
+        <agents::flags::List as Query>::run(v, agents::flags::FlagsIn { run: None, agent: None, decided: false })?
+            .items;
     let need = |f: agents::flags::FlagOut| Need {
         about: format!("flag:{}", f.flag.id),
         title: Some(f.title),

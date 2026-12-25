@@ -7,7 +7,7 @@ import { plural, rich, t } from "../../text";
 import { DecisionState } from "./DecisionState";
 import { Holding } from "./Holding";
 import { OfferStanding, SettledBy, WouldDo } from "./Standing";
-import { EVERYONE, Act, AskedFor, By, CheckField, Dialog, Form, InShort, Loaded, Reference, RefusalText, Said, SelectField, Tag, TextField, Time, Written } from "../../ui";
+import { EVERYONE, Act, AskedFor, By, CheckField, Dialog, Form, InShort, Loaded, Reference, RefusalText, Said, SelectField, Tag, TextField, Time, Written, usePrefs } from "../../ui";
 
 function silence(s: Silence, options: Decision["options"]): string {
   if (s === "wait") return t("If nobody answers in time, it stays open.");
@@ -31,55 +31,37 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
   const answer = useAct("decisions.answer");
   const [comment, setComment] = useState("");
   const [again, setAgain] = useState(false);
+  const { full } = usePrefs();
   const me = useRead("access.me", {}).data?.id;
   const open = d.state === "open";
   const approval = approvalOf(d);
   // Its own page shows what is approved above the question.
   const there = useLocation().pathname.includes("/agents/approval/");
+  // Where people talk, what is settled is its question and its answer. The rest waits for a click.
+  const settled = !open && !p.alone && !full;
   const about = d.about.filter((o) => (o !== approval || !there) && o !== p.out.for.ticket);
-  return (
-    <div role="group" className="decision" data-decision={d.id} data-state={d.state} aria-label={t("Decision")}>
-      <header>
-        <DecisionState decision={d} />
-        {open && d.deadline && <span className="muted small">{rich("Ends {time}", { time: <Time key="t" at={d.deadline} /> })}</span>}
-        {d.needs_person && <Tag>{t("A person decides")}</Tag>}
-      </header>
-      {p.alone ? <Said text={d.question} /> : <div className="question"><Said text={d.question} /></div>}
-      {open && approval && !there && <InShort subject={approval} />}
-      {open && !approval && <Known out={p.out} />}
-      {open && <Written question={`decision:${d.id}`} />}
-      <ol className="choices-of">
-        {d.options.map((o, i) => (
-          <li key={i} data-chosen={d.chosen === i}>
-            {open && can_answer ? (
-              <button type="button" className="choice" aria-disabled={answer.isPending} onClick={() => !answer.isPending && answer.mutate({ decision: d.id, option: i, ...(comment.trim() ? { comment } : {}) })}>
-                <Option option={o} recommended={d.recommended === i} plain={!!approval} />
-              </button>
-            ) : (
-              <div className="choice">
-                <Option option={o} recommended={open && d.recommended === i} plain={!!approval} />
-              </div>
-            )}
-            {(d.would ?? []).filter((w) => w.option === i && (open || d.chosen === i)).map((w) => (
-              <WouldDo key={i} would={w} />
-            ))}
-          </li>
-        ))}
-      </ol>
-      {open && can_answer && (
-        <input type="text" className="why" aria-label={t("Why, if it helps")} placeholder={t("Why, if it helps")} dir="auto" value={comment} onChange={(e) => setComment(e.target.value)} />
-      )}
-      <RefusalText error={answer.error} />
-      {open && d.deadline && <p className="muted small">{silence(d.on_silence, d.options)}</p>}
-      {open && <Holding out={p.out} />}
-      {!open && (
-        <p className="muted small">
-          {p.out.settled_by ? <SettledBy out={p.out} /> : closed_by && d.closed_at ? rich("{who}, {time}", { who: <bdi key="w">{closed_by.name}</bdi>, time: <Time key="t" at={d.closed_at} /> }) : d.closed_at && <Time at={d.closed_at} />}
-          {d.comment && <bdi className="comment">{d.comment}</bdi>}
-        </p>
-      )}
-      <AskedFor of={p.out.for} />
-      {p.out.offer && <OfferStanding offer={p.out.offer} />}
+  const options = (
+    <ol className="choices-of">
+      {d.options.map((o, i) => (
+        <li key={i} data-chosen={d.chosen === i}>
+          {open && can_answer ? (
+            <button type="button" className="choice" aria-disabled={answer.isPending} onClick={() => !answer.isPending && answer.mutate({ decision: d.id, option: i, ...(comment.trim() ? { comment } : {}) })}>
+              <Option option={o} recommended={d.recommended === i} plain={!!approval} />
+            </button>
+          ) : (
+            <div className="choice">
+              <Option option={o} recommended={open && d.recommended === i} plain={!!approval} />
+            </div>
+          )}
+          {(d.would ?? []).filter((w) => w.option === i && (open || d.chosen === i)).map((w) => (
+            <WouldDo key={i} would={w} />
+          ))}
+        </li>
+      ))}
+    </ol>
+  );
+  const links = (
+    <>
       {about.length > 0 && (
         <p className="small became">
           <span className="muted">{t("Affects")}</span>
@@ -93,6 +75,45 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
           <span className="muted">{t("Asked again, instead of")}</span>
           <Reference subject={`decision:${d.instead_of}`} />
         </p>
+      )}
+    </>
+  );
+  return (
+    <div role="group" className="decision" data-decision={d.id} data-state={d.state} aria-label={t("Decision")}>
+      <header>
+        <DecisionState decision={d} />
+        {open && d.deadline && <span className="muted small">{rich("Ends {time}", { time: <Time key="t" at={d.deadline} /> })}</span>}
+        {d.needs_person && <Tag>{t("A person decides")}</Tag>}
+      </header>
+      {p.alone ? <Said text={d.question} /> : <div className="question"><Said text={d.question} /></div>}
+      {open && approval && !there && <InShort subject={approval} />}
+      {open && !approval && <Known out={p.out} />}
+      {open && <Written question={`decision:${d.id}`} />}
+      {!settled && options}
+      {open && can_answer && (
+        <input type="text" className="why" aria-label={t("Why, if it helps")} placeholder={t("Why, if it helps")} dir="auto" value={comment} onChange={(e) => setComment(e.target.value)} />
+      )}
+      <RefusalText error={answer.error} />
+      {open && d.deadline && <p className="muted small">{silence(d.on_silence, d.options)}</p>}
+      {open && <Holding out={p.out} />}
+      {!open && (
+        <p className="muted small">
+          {p.out.settled_by ? <SettledBy out={p.out} /> : closed_by && d.closed_at ? rich("{who}, {time}", { who: <bdi key="w">{closed_by.name}</bdi>, time: <Time key="t" at={d.closed_at} /> }) : d.closed_at && <Time at={d.closed_at} />}
+          {d.comment && <bdi className="comment">{d.comment}</bdi>}
+        </p>
+      )}
+      {!settled && <AskedFor of={p.out.for} />}
+      {p.out.offer && <OfferStanding offer={p.out.offer} />}
+      {!settled && links}
+      {settled && (
+        <details>
+          <summary>{t("What else was possible, and for what")}</summary>
+          <div className="decision-more">
+            {options}
+            <AskedFor of={p.out.for} />
+            {links}
+          </div>
+        </details>
       )}
       {/* An answer stays as it was given. Whoever thinks better of it asks a new question that leads to it. */}
       {!open && (

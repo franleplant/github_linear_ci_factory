@@ -6,8 +6,9 @@ import { Suspense, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
 import { type AgentWork, type OpName, type StepRun, type ToolResult, type TranscriptEntry, ops } from "../../api/ops.gen";
 import { duration, fromServer, number, plural, rich, t } from "../../text";
-import { Act, By, Copyable, Facts, Form, FormButton, Loaded, OutcomeOf, Reference, RunMark, Said, SelectField, StatusMark, Tag, TextField, Time, Who, useAreas, useNow } from "../../ui";
+import { Act, By, Copyable, Facts, Form, FormButton, Loaded, OutcomeOf, Reference, Rows, RunMark, Said, SelectField, StatusMark, Tag, TextField, Time, Who, useAreas, useNow, usePrefs } from "../../ui";
 import { CorrectionsOfRun } from "./Corrections";
+import { FlagRow } from "./Flags";
 import { StepMark, dollars } from "./parts";
 
 type Which = { run: string; at: number; item: number };
@@ -320,10 +321,11 @@ function Helpers(p: { all: AgentWork["helpers"] }) {
 }
 
 /** One agent's step of a run, while it works and afterwards. */
-export function AgentStep(p: Which) {
+export function AgentStep(p: Which & { unsure?: boolean }) {
   // It moves with the clock of the page, and with everything new that the agent does.
   const now = Math.max(useNow(), Date.now());
   const line = useLine();
+  const { full } = usePrefs();
   const [open, setOpen] = useState(line !== undefined);
   const which = { run: p.run, at: p.at, item: p.item };
   const read = useRead("agents.work", which);
@@ -355,9 +357,13 @@ export function AgentStep(p: Which) {
                 {work.can_steer && <Act op="agents.hand_back" input={which} primary />}
               </div>
             )}
-            {work.outcome && <OutcomeOf outcome={work.outcome} />}
+            {work.outcome && <OutcomeOf outcome={work.outcome} unsure={p.unsure ?? false} />}
             <Milestones work={work} working={working} />
             {work.screen != null && <Screen which={which} line={work.screen} />}
+            <details open={full}>
+              <summary>
+                {t("What it took")} <span className="muted">{dollars(work.cost)} · {duration(Math.max(0, (work.ended_at ?? now) - work.started_at))}</span>
+              </summary>
             <Facts
               facts={[
                 [
@@ -372,6 +378,7 @@ export function AgentStep(p: Which) {
                 [t("Read and written"), t("{read} and {written} tokens", { read: number(work.used.input + work.used.cache_read + work.used.cache_write), written: number(work.used.output) })],
               ]}
             />
+            </details>
             {work.guidance && work.guidance.length > 0 && (
               <details>
                 <summary>{plural(work.guidance.length, { one: "Followed {n} file of guidance", other: "Followed {n} files of guidance" })}</summary>
@@ -427,6 +434,8 @@ function Talk(p: { run: string }) {
 /** A run, opened where it was seen. */
 export function RunInPlace(p: { run: string }) {
   const read = useRead("runs.get", { run: p.run });
+  const flags = useRead("flags.list", { run: p.run }, read.data?.run.has_agent === true).data?.items ?? [];
+  const unsure = flags.some((f) => f.decisions.at(-1)?.harmless !== true);
   return (
     <Loaded read={read}>
       {({ run, steps }) => {
@@ -443,6 +452,13 @@ export function RunInPlace(p: { run: string }) {
               {run.untrusted && <Tag tone="wait">{t("Read something from outside")}</Tag>}
             </div>
             {run.note && <p className="muted">{fromServer(run.note)}</p>}
+            {flags.length > 0 && (
+              <Rows label={t("Worth a look")}>
+                {flags.map((f) => (
+                  <FlagRow key={f.id} flag={f} />
+                ))}
+              </Rows>
+            )}
             {run.state === "waiting" && <Talk run={run.id} />}
             <ol className="run-steps">
               {steps.map((s) => (
@@ -453,7 +469,7 @@ export function RunInPlace(p: { run: string }) {
                     <span className="small muted">{kinds[s.kind]}</span>
                   </div>
                   {s.note && s.kind !== "agent" && <p className="small muted" dir="auto">{fromServer(s.note)}</p>}
-                  {s.kind === "agent" && s.items == null && s.attempt > 0 ? <AgentStep run={s.run} at={s.at} item={s.item} /> : s.kind === "agent" && s.note && <p className="small muted" dir="auto">{fromServer(s.note)}</p>}
+                  {s.kind === "agent" && s.items == null && s.attempt > 0 ? <AgentStep run={s.run} at={s.at} item={s.item} unsure={unsure} /> : s.kind === "agent" && s.note && <p className="small muted" dir="auto">{fromServer(s.note)}</p>}
                 </li>
               ))}
             </ol>

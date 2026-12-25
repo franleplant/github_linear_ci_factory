@@ -54,7 +54,8 @@ const nouns: Record<string, string> = {
 /** What it happened to: a link where there is a page. */
 function Thing(p: { subject: string }) {
   const { kind, id } = useKind(p.subject);
-  if (kind) return <Reference subject={p.subject} />;
+  // The line says what happened to it. How it stands is on its page.
+  if (kind) return <Reference subject={p.subject} plain />;
   const [what = ""] = p.subject.split(":");
   return (
     <span>
@@ -113,6 +114,41 @@ function Told(p: { subject: string; changes: Change[] }) {
 /** As many lines about one thing as fit beside what else happened. */
 const FEW = 3;
 
+type Group = [subject: string, changes: Change[]];
+/** Things in a row to which the same person or agent did the same, such as answering one question that many asked. */
+function alike(groups: Group[]): Group[][] {
+  const out: Group[][] = [];
+  let before = "";
+  for (const g of groups) {
+    const [last] = g[1];
+    const now = last && last.route !== "system" ? `${g[0].split(":")[0]} ${last.kind} ${last.by}` : "";
+    if (now && now === before) out.at(-1)?.push(g);
+    else out.push([g]);
+    before = now;
+  }
+  return out;
+}
+/** The first of them, and the others once someone asks. Two are no more than the button would be. */
+function Alike(p: { things: Group[] }) {
+  const { full } = usePrefs();
+  const [open, setOpen] = useState(false);
+  const all = full || open || p.things.length < 3;
+  return (
+    <>
+      {(all ? p.things : p.things.slice(0, 1)).map(([subject, changes]) => (
+        <Told key={subject} subject={subject} changes={changes} />
+      ))}
+      {!all && (
+        <li className="alike">
+          <button type="button" className="link finger" onClick={() => setOpen(true)}>
+            {t("The same with {n} others", { n: p.things.length - 1 })}
+          </button>
+        </li>
+      )}
+    </>
+  );
+}
+
 type Asked = Ops["activity.list"]["input"];
 
 /** Changes before a position, and then those before them. What is shown stays while it is read again. */
@@ -132,8 +168,8 @@ function Stretch(p: { asked: Asked; before?: number; deep: number; onMore: () =>
   }
   return (
     <>
-      {[...groups].map(([subject, changes]) => (
-        <Told key={subject} subject={subject} changes={changes} />
+      {alike([...groups]).map((some) => (
+        <Alike key={some[0]?.[0]} things={some} />
       ))}
       {page.earlier &&
         (p.deep > 0 ? (

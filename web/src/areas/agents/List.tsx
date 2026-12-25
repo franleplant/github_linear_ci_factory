@@ -9,6 +9,7 @@ import { Act, By, Facts, FormButton, Loaded, Notice, ObjectPage, Questions, Row,
 import { DoingNow, WorkOf } from "./AtWork";
 import { Comparisons } from "./Compare";
 import { effortNames, levelNames } from "./Editor";
+import { FlagsOf } from "./Flags";
 import { Improve } from "./Improve";
 import { CorrectionsOf } from "./Corrections";
 import { Memory } from "./Memory";
@@ -269,6 +270,7 @@ export function OneAgent() {
             {version === undefined && <Holds page={x} />}
             {version === undefined && <UsedUp page={x} />}
             {x.member.active && <Steered of={`agent:${id}`} />}
+            {version === undefined && <FlagsOf agent={id} />}
             {d?.about && <p dir="auto">{d.about}</p>}
             {x.member.active && <WorkOf agent={id} />}
             {version === undefined && <AddedBy page={x} />}

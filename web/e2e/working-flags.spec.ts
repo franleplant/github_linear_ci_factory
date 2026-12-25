@@ -53,6 +53,10 @@ test("a person sees that an agent kept trying what it was refused, holds its wor
     await expect(waiting.getByRole("listitem").filter({ hasText: "Guide says that tests passed, and none ran" })).toBeVisible({ timeout: 30_000 });
     await say(page, "The agent Guide went to work. Two things about it are odd, and they show up at once.");
     await page.screenshot({ path: "../evidence-out/flags.png", fullPage: true });
+    await open(page, `agents/a/${agent.id}`);
+    await expect(waiting.getByRole("listitem").filter({ hasText: "kept trying what it was refused" })).toBeVisible();
+    await say(page, "The page of the agent begins with them too.");
+    await open(page, "agents/flags");
     await row.getByRole("link").first().click();
     await expect(page.getByRole("heading", { name: "Guide kept trying what it was refused" })).toBeVisible();
     const happened = page.locator("section").filter({ has: page.getByRole("heading", { name: "What happened" }) });
