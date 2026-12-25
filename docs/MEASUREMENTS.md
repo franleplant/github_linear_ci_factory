@@ -9,16 +9,16 @@ Measured on 2026-12-24 with the database, the server, and everything that plays 
 | | Goal | Pages and requests | With 500 runs as well |
 |---|---|---|---|
 | A page shows its content, in a browser | 1 s | see [below](#pages-in-a-browser) | not measured |
-| A message is on other people's pages | 1 s | 0.2 to 0.5 s | **0.8 to 4.6 s** |
+| A message is on other people's pages | 1 s | 0.1 to 0.5 s | 0.4 to 0.9 s, **up to 4.6** when the computer is slower |
 | A search | 1 s | 0.1 to 0.2 s | 0.2 s |
-| An event has its workflow on a machine | 5 s | 0.8 s, with only the runs | **2.1 to 6.4 s** |
-| An agent claims the next ticket | 1 s | 0.1 to 0.5 s | **1.1 to 7.5 s** |
-| A ticket is made | | 0.1 to 0.3 s | 0.6 to 4.5 s |
+| An event has its workflow on a machine | 5 s | 0.8 s, with only the runs | 0.8 to 1.4 s, **up to 6.4** |
+| An agent claims the next ticket | 1 s | 0.1 to 0.5 s | 0.3 to 0.9 s, **up to 7.5** |
+| A ticket is made | | 0.1 to 0.3 s | 0.2 to 0.4 s, up to 4.5 |
 | A ticket, or a channel, is read | | 0.04 to 0.1 s | 0.1 to 0.2 s |
 
-The left column was measured three times for 30 seconds. Later the same day it was measured twice more, while a browser was open too: once with the same result, and once 95 of 100 claims took 7.2 s and messages 4.5 s. That was right after the browser tests had kept the computer busy, and why it was so slow is not known. It is not in the table. The right one was measured six times: once before the last small repairs, and five times after them, one of them while a profiler ran and two with fewer or more pages allowed to read at once. The best figures are from the one before the repairs, the worst from one with more pages. A small test of the processors by themselves gave up to 30 % less at some moments than at others, so nothing can be said about what the last repairs changed. How long a workflow takes to reach a machine when there are only the runs was measured earlier the same day.
+The left column was measured for half a minute to two minutes at a time, several times. One run that was much slower is not in the table, but told of [below](#what-made-it-slow). The right one was measured ten times. Six were in the afternoon, when a small test of the processors by themselves gave 1.0 to 1.4 million of its steps in 2 seconds, and gave the figures after "up to" or a little better. Four were around midnight, when the same test gave 2.3 million, with the server of the last five of those, and all four reach the goals. This computer is a rented share of a larger one, and how much of it there is changes. How long a workflow takes to reach a machine when there are only the runs was measured earlier the same day.
 
-**Not reached:** what changes something, once 500 runs start and work on the same computer while the thousand pages are open. All changes of an organization are made one after the other, and there are nearly more than this computer finishes. Reading does not wait for them. What was found and repaired is in [what made it slow](#what-made-it-slow).
+**Reached only while the computer gives its full speed:** what changes something, once 500 runs start and work on the same computer while the thousand pages are open. All changes of an organization are made one after the other, and there are nearly as many as this computer finishes. At half the speed there are more, and they wait longer and longer. Reading does not wait for them. What was found and repaired is in [what made it slow](#what-made-it-slow).
 
 **Not shown:**
 
@@ -43,6 +43,7 @@ These were found on 2026-12-24 by looking at what the server does under load, an
 - Saving something new first looked in the database for an old one. What is known to be new is not looked for.
 - When one team was added, each of the thousand pages worked out its list of teams again, with two questions to the database for each team in it. That kept messages waiting for up to 5 to 7 s. A list now asks once about everything in it.
 - The check of the ticket log asked the database for each ticket by itself, and a run was read twice for each line that its step wrote. Both are done once now. The figures vary too much to show a gain.
+- Once, 95 of 100 claims took up to 7.2 s with the pages alone. Postgres had begun to look over its largest table by itself, as it does when a tenth of it changed. It reads 30,000 scattered pages for that, as fast as the disk can, and meanwhile it took 10 ms and not 0.04 to have a change safely on the disk, for which all others wait. With this set off on purpose, 95 of 100 claims took 1.8 and 0.9 s. It now reads a tenth of that, with rests, and they took 0.1 s. That this was all that made it 7 s then is likely, but not shown. For the same reason Postgres now clears old rows out of the large tables more slowly. How long that takes for a table of 10 GB was not measured.
 - Tried and not kept: letting 6 or 20 pages read from the database at once, not 16. There was no clear gain. Also carrying out each change once in advance, so that what it needs is in memory at its turn. It halved the trips to the database while others wait, but was twice the work, and everything took longer.
 
 ## How much it varies
