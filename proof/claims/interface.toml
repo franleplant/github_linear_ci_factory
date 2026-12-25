@@ -512,3 +512,30 @@ covers = "code"
 file = "web/e2e/work-with-dashboards.spec.ts"
 check = "chosen numbers are on one page, and on a wall screen"
 limits = "Six tiles or fewer at one size of screen, in Chrome. With so many tiles that even the numbers do not fit in small letters, it scrolls."
+
+[[claim]]
+supports = ["QUAL-8"]
+claim = "What someone typed for a new ticket is there again after they closed the form, loaded the page again, chose another team, or were signed out meanwhile, until they send it or start over. A session that ends leads to the sign-in and says that what they wrote is kept."
+level = "tested"
+covers = "code"
+file = "web/e2e/not-lost.spec.ts"
+check = "a ticket that was being written outlasts closing it, loading the page, another team and the end of the session"
+limits = "One form in one tab of Chrome. It is kept in that tab alone and is gone when the tab is closed. Fields that pick several things from a list are not brought back, and forms without a text of several lines keep nothing."
+
+[[claim]]
+supports = ["QUAL-8"]
+claim = "When the answer to an action never arrives, the form says that it may not be done yet, keeps what was typed, and sending the same again makes one ticket and not two."
+level = "tested"
+covers = "code"
+file = "web/e2e/not-lost.spec.ts"
+check = "what is sent while the connection is lost says so, and sending it again makes one"
+limits = "The browser script cuts off the answers of one operation. If someone changes what they typed before they send it again, it counts as another ticket. A button without a form begins anew each time it is pressed."
+
+[[claim]]
+supports = ["QUAL-8"]
+claim = "An agent or a workflow that was not saved is there again when the page for it is opened again."
+level = "tested"
+covers = "code"
+file = "web/e2e/not-lost.spec.ts"
+check = "an agent and a workflow that were not saved are there again"
+limits = "New ones only, in one tab. Editing one that exists keeps the version it was begun on, which this does not try."

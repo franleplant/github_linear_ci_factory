@@ -10,7 +10,7 @@ export { Dialog } from "./dialog";
 export { Follow, canFollow, followWord, useFollowChoices } from "./follow";
 export { ThingsField, mention, namedLike } from "./find";
 export { type Naming, type Offer, Offers, namingAt, usePeople, useThings } from "./naming";
-export { CheckField, Form, FormButton, type Option, Picker, SelectField, TextField } from "./form";
+export { CheckField, Form, FormButton, HereAgain, useKept, type Option, Picker, SelectField, TextField } from "./form";
 export { Given } from "./given";
 export { More, Row, Rows, Tabs } from "./list";
 export { type Choice, Menu } from "./menu";
