@@ -20,7 +20,7 @@ export function RunRows(p: { runs: Run[]; label: string; place?: boolean }) {
           meta={
             <span className="run-columns" data-place={p.place ? "" : undefined}>
               <span className="run-cause">
-                <Cause run={r} />
+                <Cause run={r} brief />
                 {!r.ended_at && <WishMark subject={`run:${r.id}`} />}
                 {r.untrusted && <Untrusted />}
                 {r.edited && <Tag>{t("Changed on its branch")}</Tag>}

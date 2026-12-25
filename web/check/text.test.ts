@@ -60,6 +60,11 @@ test("words we do not use are found", () => {
   assert.deepEqual(wordsIn("A branch is written refs/heads/… in full."), []);
 });
 
+test("what people may type to find something can be the words of other tools", () => {
+  assert.deepEqual(check(`const a = { name: t("New ticket"), also: t("issue bug") };`, "a.ts"), { problems: [], texts: ["New ticket", "issue bug"] });
+  assert.equal(check(`const a = { name: t("New issue"), also: t("bug") };`, "a.ts").problems.length, 1);
+});
+
 test("styles that break from right to left, or leave the visual language, are found", () => {
   for (const css of [".a { margin-left: 4px; }", ".a { left: 0; }", ".a { text-align: right; }", ".a { padding: 1px 2px 1px 4px; }", ".a { color: #123456; }", ".a { font-size: 13px; }"])
     assert.equal(checkStyle(css, "a.css").length, 1, css);

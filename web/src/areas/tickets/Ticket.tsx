@@ -96,7 +96,7 @@ function Stands(p: { state: Closer["state"] }) {
     case "queued":
       return <StatusMark mark="half">{t("In the merge queue")}</StatusMark>;
     case "open":
-      return <StatusMark mark="half">{t("Open for review")}</StatusMark>;
+      return <StatusMark mark="half">{t("In review")}</StatusMark>;
     case "draft":
       return <StatusMark mark="dashed">{t("Draft")}</StatusMark>;
     case "closed":
@@ -594,11 +594,13 @@ export function One() {
   const read = useRead("tickets.get", { ticket: id, full });
   const me = useRead("access.me", {});
   const teams = useTeams();
+  const places = useAll("access.teams", {});
   const { full: everything } = usePrefs();
   return (
     <Loaded read={read}>
       {(d) => {
         const x = d.ticket;
+        const writes = places.data?.items.some((p) => p.scope === `team:${x.team}` && p.access !== "read");
         const mine = x.hold && x.hold.epoch !== COMING && x.hold.holder === me.data?.id ? x.hold.epoch : undefined;
         const lists: [string, Detail["blocks"]][] = [
           [t("Waits on"), d.blocked_by],
@@ -661,7 +663,7 @@ export function One() {
             {d.untrusted && (
               <Notice title={t("This came from outside")}>
                 <p>{t("Someone who cannot write here wrote it, or an agent that had read such text. An agent that reads it cannot use secrets, until a person says that the text is fine as it is.")}</p>
-                <Act op="tickets.accept" input={{ ticket: x.id }} />
+                {writes ? <Act op="tickets.accept" input={{ ticket: x.id }} /> : <p>{t("Someone who can write in {team} has to say so.", { team: teams.get(x.team) ?? x.team })}</p>}
               </Notice>
             )}
             {x.category === "triage" && <Suggestions ticket={x.id} team={x.team} labels={x.labels} />}
@@ -690,10 +692,6 @@ export function One() {
             {x.description ? <Said text={x.description} /> : !d.compact && <p className="muted">{t("No description.")}</p>}
             <Overlapping about={`ticket:${x.id}`} />
             <Criteria ticket={x} pulls={d.pulls} />
-            <WantedBy about={`ticket:${x.id}`} />
-            <EvidenceOf subject={`ticket:${x.id}`} />
-            {d.from_outside && <Exchange ticket={x} from={d.from_outside} />}
-            <LatestNote detail={d} mine={mine} />
             {d.pulls.length > 0 && (
               <Section title={t("Pull requests that close it")}>
                 <ul className="plain">
@@ -705,6 +703,10 @@ export function One() {
                 </ul>
               </Section>
             )}
+            <WantedBy about={`ticket:${x.id}`} />
+            <EvidenceOf subject={`ticket:${x.id}`} />
+            {d.from_outside && <Exchange ticket={x} from={d.from_outside} />}
+            <LatestNote detail={d} mine={mine} />
             <WaitsOutside ticket={x} on={d.waits_on} />
             {lists.map(
               ([title, tickets]) =>

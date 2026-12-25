@@ -33,7 +33,7 @@ test("a person plans work, and an agent claims and finishes it over MCP while th
   await page.getByRole("option", { name: /Retry failed payments once/ }).click();
   await expect(page.getByRole("heading", { name: "Why it is not ready" })).toBeVisible();
   await say(page, "Sam tries to start it anyway.");
-  await page.getByRole("button", { name: "Claim" }).click();
+  await page.getByRole("button", { name: "Take ticket" }).click();
   await expect(page.getByRole("alert")).toContainText("waits on other work");
   await say(page, "Refused, with the reason. The Ready list shows only what can start now.");
   await open(page, "tickets/core/open");

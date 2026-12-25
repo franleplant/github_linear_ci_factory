@@ -21,6 +21,7 @@ export const workflows: Area = {
   name: t("Workflows"),
   icon: Workflow,
   key: "w",
+  also: t("ci builds pipelines jobs checks tests failed runs"),
   page: screen(() => import("./Workflows").then((m) => m.Workflows)),
   kinds: [
     {

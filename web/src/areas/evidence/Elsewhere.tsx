@@ -21,8 +21,11 @@ export function EvidenceElsewhere(p: { subject: string }) {
   const changes = data?.changes.filter((c) => c.claims.length > 0 || !p.subject.startsWith("ticket:")) ?? [];
   const reports = data?.reports ?? [];
   if (changes.length + reports.length === 0) return null;
+  const ticket = p.subject.startsWith("ticket:");
+  // Its criteria and its pull requests stand above, so one line is enough until someone wants to know more.
+  const all = changes.flatMap((c) => c.claims);
   return (
-    <Section title={t("Evidence")}>
+    <Section title={t("Evidence")} folded={ticket} note={ticket && all.length > 0 && summary(all)}>
       {reports.length > 0 && (
         <Rows label={t("What its tools said")}>
           {reports.map((b) => (
@@ -35,7 +38,7 @@ export function EvidenceElsewhere(p: { subject: string }) {
           <Reference subject={c.on} />
           {changes.length <= FEW || c.claims.length === 0 ? (
             <>
-              {!p.subject.startsWith("ticket:") && <p>{summary(c.claims, c.claims_not_shown)}</p>}
+              {!ticket && <p>{summary(c.claims, c.claims_not_shown)}</p>}
               {c.claims.length > 0 && <Claims of={c} />}
             </>
           ) : (

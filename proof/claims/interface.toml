@@ -406,6 +406,24 @@ check = "what holds work up is never behind a click"
 limits = "One ticket that waits for another. Refusals of actions behind a closed part are shown as a short message, which this does not try."
 
 [[claim]]
+supports = ["NAV-7", "NAV-12"]
+claim = "On their first day, someone begins a ticket from any page with one key, in the team they work in, and finds what was given to them in every team in one list. The command menu understands words from other tools, such as issue, and goes on on the page that can do it."
+level = "tested"
+covers = "code"
+file = "web/e2e/newcomer.spec.ts"
+check = "someone finds their own team, what is theirs, and how to begin, in the words they know"
+limits = "Four ways to say it, in English, for one person in one browser. The other words are a list that was chosen by hand, and nobody new to the product was watched while using it."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "Pull requests that wait for the same are listed under what they wait for, which is said once."
+level = "tested"
+covers = "code"
+file = "web/e2e/newcomer.spec.ts"
+check = "many pull requests that wait for the same say it once"
+limits = "Four that wait for one approval. Each page of a long list is grouped by itself."
+
+[[claim]]
 supports = ["NAV-12"]
 claim = "Whoever wants it can have everything open from the start, with one setting that this browser keeps."
 level = "tested"

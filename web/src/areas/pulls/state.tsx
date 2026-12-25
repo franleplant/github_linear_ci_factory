@@ -2,7 +2,7 @@
 import { Link } from "react-router";
 import type { FileKind, Listed, Needed, NeededFrom, PullRequest, Subject, Verdict } from "../../api/ops.gen";
 import { plainly, useAll } from "../../api/client";
-import { plural, t } from "../../text";
+import { number, plural, t } from "../../text";
 import { By, type Mark, Rows, Shows, StatusMark, Tag, Time, type Tone, Who, WishMark, holdsUp, shows, useBrief, usePrefs } from "../../ui";
 import type { Detail } from "./types";
 
@@ -115,14 +115,35 @@ export function Party(p: { who: Subject }) {
   return <bdi>{teams?.items.find((x) => x.scope === scope)?.name ?? t("A team")}</bdi>;
 }
 
-/** Pull requests in columns that line up: where each is, what it is, and who it is from. */
-export function PullRows(p: { label: string; items: Listed[]; repo?: boolean }) {
+const waitFor = (x: Listed): string => (x.pull.state === "open" && x.pull.waits_for ? x.pull.waits_for.text : x.pull.state);
+/** The same, under what they wait for, so that it is said once. What only a few wait for comes first. */
+export function PullsByWait(p: { label: string; items: Listed[] }) {
+  const { full } = usePrefs();
+  const groups = new Map<string, Listed[]>();
+  for (const x of p.items) groups.set(waitFor(x), [...(groups.get(waitFor(x)) ?? []), x]);
+  if (full || p.items.length < 4 || groups.size > p.items.length / 2) return <PullRows {...p} />;
+  const repo = new Set(p.items.map((x) => x.repo_name)).size > 1;
+  return [...groups]
+    .sort(([, a], [, b]) => a.length - b.length)
+    .map(([why, items]) => (
+      <section key={why} className="grouped">
+        <header>
+          <h2>{items[0] && <PullMark pull={items[0].pull} waits first />}</h2>
+          <span className="muted">{number(items.length)}</span>
+        </header>
+        <PullRows label={p.label} items={items} repo={repo} said />
+      </section>
+    ));
+}
+
+/** Pull requests in columns that line up: where each is, what it is, and who it is from. `said`: where they stand is above them. */
+export function PullRows(p: { label: string; items: Listed[]; repo?: boolean; said?: boolean }) {
   const briefs = useBriefs(p.items.map((x) => x.pull));
   const { full } = usePrefs();
   // Which repository it is in says something only where there are several.
-  const repo = p.repo !== false && (full || new Set(p.items.map((x) => x.repo_name)).size > 1);
+  const repo = p.repo ?? (full || new Set(p.items.map((x) => x.repo_name)).size > 1);
   return (
-    <Rows label={p.label} className={full ? "pull-rows" : "pull-rows few"}>
+    <Rows label={p.label} className={full ? "pull-rows" : p.said ? "pull-rows few plain-state" : "pull-rows few"}>
       {p.items.map(({ pull, repo_name, approvals, changes_requested }, i) => (
         <li className="row" key={pull.id}>
           <span className="mono muted">#{pull.id}</span>
@@ -143,7 +164,7 @@ export function PullRows(p: { label: string; items: Listed[]; repo?: boolean }) 
             {/* The run it came from is on its page. Here it would leave no room for the name. */}
             {full ? <By of={{ ...pull.author, run: null }} /> : <Who id={pull.author.member} />}
           </span>
-          <PullMark pull={pull} waits first={!full} />
+          {!p.said && <PullMark pull={pull} waits first={!full} />}
           {full && (
             <span className="pull-age muted">
               <Time at={pull.closed_at ?? pull.created_at} style="age" />

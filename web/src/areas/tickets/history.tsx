@@ -33,7 +33,7 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
     case "ticket.closed":
       return undefined;
     case "ticket.claimed":
-      return rich("{who} claimed it", { who: h.actor.member === d.holder ? by : <Who id={String(d.holder)} /> });
+      return rich("{who} took it", { who: h.actor.member === d.holder ? by : <Who id={String(d.holder)} /> });
     case "ticket.taken_over":
       return rich("{who} took it over from {holder}", { who: by, holder: <Who id={String(d.from)} /> });
     case "ticket.released":
