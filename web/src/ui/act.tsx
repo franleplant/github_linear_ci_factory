@@ -22,6 +22,8 @@ export type ActProps<O extends OpName> = {
   of?: string;
   icon?: LucideIcon;
   primary?: boolean;
+  /** A letter of its own, where one page asks the same of many things in turn. It is shown on the button. */
+  keys?: string;
   /** Only the icon is shown. */
   compact?: boolean;
   /** The version the person was looking at, so a change they have not seen is not lost (QUAL-10). */
@@ -106,7 +108,7 @@ export function Act<O extends OpName>(p: ActProps<O>) {
   const undoable = p.undo && t("Can be undone for {n} seconds.", { n: UNDO_SECONDS });
   const name = p.label ?? titleOf(p.op);
   const verb = verbOf(p.op);
-  const keys = verb && verbs[verb].key;
+  const keys = p.keys ?? (verb && verbs[verb].key);
 
   const run = (input: Ops[O]["input"]) => {
     act.mutate(input, {
@@ -163,7 +165,7 @@ export function Act<O extends OpName>(p: ActProps<O>) {
         {Icon && <Icon aria-hidden="true" />}
         {!p.compact && (copied ? t("Copied") : name)}
         {p.of && <bdi className="unseen">{p.of}</bdi>}
-        {!p.compact && p.primary && keys && <Keys keys={keys} seen />}
+        {!p.compact && (p.primary || p.keys) && keys && <Keys keys={keys} seen />}
       </button>
       <RefusalText error={act.error as Refused | null} />
       {asks && (

@@ -113,7 +113,10 @@ pub fn apply(tx: &mut Tx, team: Option<&String>, changes: Vec<Change>) -> Result
             }
         }
         let name = if let Change::Create(c) = &change { c.name.clone() } else { None };
-        let id = one(tx, team, change).map_err(|e| numbered(i + 1, e))?;
+        // An update says which ticket it is, because whoever chose them in a list does not count them.
+        let to =
+            if matches!(change, Change::Create(_)) { None } else { change.tickets().first().map(|t| (*t).clone()) };
+        let id = one(tx, team, change).map_err(|e| numbered(i + 1, to, e))?;
         if let Some(name) = name {
             names.insert(name, id.clone());
         }
@@ -123,10 +126,11 @@ pub fn apply(tx: &mut Tx, team: Option<&String>, changes: Vec<Change>) -> Result
     }
     Ok(Applied { tickets: briefs(tx, touched)?, names })
 }
-fn numbered(n: usize, e: Fault) -> Fault {
+fn numbered(n: usize, to: Option<String>, e: Fault) -> Fault {
     match e {
         Fault::Refused(mut r) => {
-            r.message = format!("Change {n}: {} Nothing was changed.", r.message);
+            let to = to.map(|t| format!(", to {t}")).unwrap_or_default();
+            r.message = format!("Change {n}{to}: {} Nothing was changed.", r.message);
             Fault::Refused(r)
         }
         other => other,

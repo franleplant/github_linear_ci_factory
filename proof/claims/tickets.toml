@@ -473,6 +473,24 @@ limits = "One ticket, accepted. Declining, putting off and merging use operation
 completes = true
 
 [[claim]]
+supports = ["PLAN-3", "PLAN-4"]
+claim = "What waits in triage is read beside its list and answered with one letter each, after which the next one opens. Several tickets are chosen at once and changed more than once, and a refused change says which ticket it was."
+level = "tested"
+covers = "code"
+file = "web/e2e/plan-at-hand.spec.ts"
+check = "whoever plans answers what arrived, changes several and narrows a list without leaving the keyboard"
+limits = "Four tickets in triage and three changed together, in one browser. Suggestions, merging as a duplicate and the look on a phone are checked elsewhere."
+
+[[claim]]
+supports = ["PLAN-3"]
+claim = "In a menu with more than a dozen choices, typing a part of a name leaves only what fits."
+level = "tested"
+covers = "code"
+file = "web/e2e/plan-at-hand.spec.ts"
+check = "a menu with many choices is searched by typing"
+limits = "One menu with 14 members or more. Accents and other scripts are not tried."
+
+[[claim]]
 supports = ["PLAN-13"]
 claim = "A repeating ticket comes on its days, waits for the last one if asked, and comes once after the server was away."
 level = "tested"

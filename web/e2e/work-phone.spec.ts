@@ -27,11 +27,17 @@ test("a person sorts what came in from a phone", async ({ page, request }) => {
   const one = (title: string) => page.getByRole("list", { name: "Triage" }).locator(":scope > li").filter({ hasText: title });
   await expect(one("Water the roses")).toBeVisible();
   await page.screenshot({ path: "../evidence-out/phone-triage.png" });
-  await one("Water the roses").getByRole("button", { name: "Accept" }).tap();
+  // One opens in place of the list. Once it is answered the next one is there.
+  const here = page.getByRole("article");
+  await one("Water the roses").getByRole("link").tap();
+  await here.getByRole("button", { name: "Accept" }).tap();
+  await expect(here.getByRole("heading", { name: "Paint the gate" })).toBeVisible();
+  await here.getByRole("link", { name: "Back to the list" }).tap();
   await expect(one("Water the roses")).toHaveCount(0);
-  await one("Move the shed").getByRole("button", { name: "Put in backlog" }).tap();
-  await expect(one("Move the shed")).toHaveCount(0);
-  await one("Paint the gate").getByRole("button", { name: "Decline" }).tap();
+  await one("Move the shed").getByRole("link").tap();
+  await here.getByRole("button", { name: "Put in backlog" }).tap();
+  await expect(here.getByRole("heading", { name: "Paint the gate" })).toBeVisible();
+  await here.getByRole("button", { name: "Decline" }).tap();
   await page.getByRole("textbox", { name: "Why it will not be done" }).fill("The gate goes next week.");
   await page.getByRole("dialog").getByRole("button", { name: "Decline" }).tap();
   await expect(page.getByText("Nothing to decide")).toBeVisible();

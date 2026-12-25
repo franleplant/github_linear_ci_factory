@@ -1,10 +1,10 @@
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown, Plus, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { useAll, useBack, useRead } from "../../api/client";
 import type { Brief, Place } from "../../api/ops.gen";
 import { number, t } from "../../text";
-import { Act, Loaded, Menu, More, Notice, Nowhere, Page, Tabs, prefs, setPrefs, yoursFirst } from "../../ui";
+import { Act, Loaded, Menu, More, Notice, Nowhere, Page, Tabs, prefs, useCommand, setPrefs, yoursFirst } from "../../ui";
 import { Conflicts } from "./Conflicts";
 import { StartingContext } from "./Context";
 import { GroupName, Looking, SavedLook } from "./Look";
@@ -62,7 +62,7 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
   return (
     <Page
       title={t("Tickets")}
-      wide={view === "views"}
+      wide={view === "views" || view === "triage"}
       actions={
         <>
           {teams.length > 1 && view !== "yours" && (
@@ -141,7 +141,8 @@ function Ready(p: { team: string }) {
 function Listed(p: { team: string; view: string }) {
   const input = { team: p.team, closed: p.view === "closed", limit: 100 };
   const { first, pages, busy, more } = useBack("tickets.list", input, (page) => (page.next ? { ...input, after: page.next } : undefined));
-  const items = pages.flatMap((page) => page.items);
+  // What nobody has accepted yet has a page of its own.
+  const items = pages.flatMap((page) => page.items).filter((x) => x.category !== "triage");
   return (
     <Loaded read={first}>
       {() => (
@@ -154,7 +155,7 @@ function Listed(p: { team: string; view: string }) {
           ) : (
             shown(items, p.view)
           )}
-          {more && <More next={String(items.length)} busy={busy} onMore={more} />}
+          {more && <More next={String(pages.length)} busy={busy} onMore={more} />}
         </>
       )}
     </Loaded>
@@ -186,6 +187,20 @@ function Yours() {
         ));
       }}
     </Loaded>
+  );
+}
+
+/** The same list with everything it can be narrowed by. */
+function Filter(p: { team: string }) {
+  const go = useNavigate();
+  const to = `/tickets/${p.team}/views?group=status`;
+  const state = { filter: true };
+  useCommand({ id: "filter:tickets", name: t("Filter tickets"), keys: "f", run: () => void go(to, { state }) });
+  return (
+    <Link className="button quiet" to={to} state={state} aria-keyshortcuts="f">
+      <SlidersHorizontal aria-hidden="true" />
+      {t("Filter")}
+    </Link>
   );
 }
 
@@ -224,6 +239,13 @@ function Team(p: { teams: Place[]; team?: string; view?: string }) {
     case "ready":
       return page(<Ready team={team} />);
     case "open":
+      return page(
+        <Listed team={team} view={view} />,
+        <>
+          <Filter team={team} />
+          <NewTicket team={team} primary />
+        </>,
+      );
     case "closed":
       return page(<Listed team={team} view={view} />);
     default:

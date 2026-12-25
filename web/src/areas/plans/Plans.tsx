@@ -4,7 +4,7 @@ import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { Movement, Ops } from "../../api/ops.gen";
 import { dayAt, plural, rich, t } from "../../text";
-import { By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Rows, Said, Section, SelectField, Share, SteerButton, Steered, Tabs, TextField, Timeline, Who, usePrefs } from "../../ui";
+import { By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Rows, Said, Section, SelectField, Share, SteerButton, Steered, Tabs, TextField, Timeline, Who, prefs, usePrefs, yoursFirst } from "../../ui";
 import { dayName } from "../tickets/state";
 import { Customers, NewCustomer, OneCustomer } from "./Customers";
 import { Cycles, OneCycle, SetUpCycles } from "./Cycles";
@@ -290,8 +290,8 @@ function CyclesPage() {
   return (
     <Loaded read={teams}>
       {(r) => {
-        const all = r.items.map((x) => ({ id: x.scope.slice("team:".length), name: x.name }));
-        const here = all.find((x) => x.id === team) ?? all[0];
+        const all = yoursFirst(r.items).map((x) => ({ id: x.scope.slice("team:".length), name: x.name }));
+        const here = all.find((x) => x.id === (team || prefs().team)) ?? all[0];
         return (
           <Frame
             at="/plans/cycles"
@@ -325,8 +325,8 @@ function InsightsPage() {
   return (
     <Loaded read={teams}>
       {(page) => {
-        const all = page.items.map((x) => ({ id: x.scope.slice("team:".length), name: x.name }));
-        const here = all.find((x) => x.id === team) ?? all[0];
+        const all = yoursFirst(page.items).map((x) => ({ id: x.scope.slice("team:".length), name: x.name }));
+        const here = all.find((x) => x.id === (team || prefs().team)) ?? all[0];
         return (
           <Frame
             at="/plans/insights"

@@ -2,12 +2,13 @@
 // someone saved (PLAN-2). What is shown is in the address, so it can be sent to someone.
 import { ArrowDownUp, Group, ListChecks, Pin, PinOff, Save, SlidersHorizontal, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { type Refused, call, useAll, useRead, useStart } from "../../api/client";
 import type { Brief, GroupBy, Layout, Look, Ops, SortBy } from "../../api/ops.gen";
-import { number, plural, t } from "../../text";
+import { inOrder, number, plural, t } from "../../text";
 import { Act, CheckField, FormButton, Loaded, Menu, Notice, Reference, Section, SelectField, StatusMark, TextField, Timeline, Who, toast, useMembers, useNames } from "../../ui";
 import { Graph } from "./Graph";
+import { Selecting } from "./Select";
 import { Meta, State, TicketRows, categories, cycleName, hasMeta, priorities, useFlow, useMe, usualFields } from "./state";
 import type { Flow } from "./types";
 
@@ -293,7 +294,7 @@ function Tickets(p: { look: Look; flow: Flow | undefined }) {
           );
         }
         return (
-          <>
+          <Selecting team={look.teams?.[0] ?? ""} tickets={[...new Map(groups.flatMap((g) => g.tickets.map((x) => [x.id, x] as const))).values()]}>
             {groups.map((g) =>
               look.group ? (
                 <section key={g.key ?? ""} className="grouped">
@@ -310,7 +311,7 @@ function Tickets(p: { look: Look; flow: Flow | undefined }) {
               ),
             )}
             {cut}
-          </>
+          </Selecting>
         );
       }}
     </Loaded>
@@ -384,11 +385,14 @@ function Narrow(p: { label: string; value: string; options: [string, string][]; 
   );
 }
 
-function Filters(p: { team: string; q: URLSearchParams; set: (name: string, value: string) => void; flow: Flow | undefined }) {
+function Filters(p: { team: string; /** Someone just asked for them, and goes on typing. */ asked: boolean; q: URLSearchParams; set: (name: string, value: string) => void; flow: Flow | undefined }) {
   const members = useMembers();
   const name = useNames();
   const projects = useAll("projects.list", { team: p.team }).data?.items ?? [];
+  const used = useRead("views.show", { look: { teams: [p.team], group: "label" }, limit: 1 }).data?.groups.flatMap((g) => g.key ?? []) ?? [];
   const get = (name: string): string => p.q.get(name) ?? "";
+  // One that only closed tickets have can still be in the address.
+  const labels = [...new Set([...used, ...(get("label") ? [get("label")] : [])])].sort(inOrder);
   const field = (name: string, label: string, options: [string, string][]) => <Narrow label={label} value={get(name)} options={options} onChange={(v) => p.set(name, v)} />;
   return (
     <div className="narrow-by">
@@ -397,6 +401,7 @@ function Filters(p: { team: string; q: URLSearchParams; set: (name: string, valu
         <input
           type="search"
           dir="auto"
+          autoFocus={p.asked}
           defaultValue={get("text")}
           onKeyDown={(e) => e.key === "Enter" && p.set("text", e.currentTarget.value)}
           onBlur={(e) => e.currentTarget.value !== get("text") && p.set("text", e.currentTarget.value)}
@@ -405,6 +410,7 @@ function Filters(p: { team: string; q: URLSearchParams; set: (name: string, valu
       {field("assignee", t("Assignee"), [["", t("Anyone")], ["me", t("Me")], ["nobody", t("Nobody")], ...[...members.values()].filter((m) => m.active).map((m): [string, string] => [m.id, name(m.id)])])}
       {field("type", t("Type"), [["", t("Any")], ...(p.flow?.types ?? []).map((x): [string, string] => [x.id, t(x.name)])])}
       {field("priority", t("Priority"), [["", t("Any")], ["0", t("Urgent")], ["1", t("High or more")], ["2", t("Normal or more")], ["3", t("Low or more")]])}
+      {labels.length > 0 && field("label", t("Label"), [["", t("Any")], ...labels.map((x): [string, string] => [x, x])])}
       {projects.length > 0 && field("project", t("Project"), [["", t("Any")], ...projects.map((x): [string, string] => [x.project.id, x.project.name])])}
       {p.flow?.cycles && field("cycle", t("Cycle"), [["", t("Any")], ["current", t("The current one")]])}
       {field("only", t("Where they stand"), [["", t("Any")], ["ready", t("Ready")], ["waiting", t("Waiting")]])}
@@ -419,7 +425,8 @@ const narrowing = ["text", "assignee", "type", "label", "priority", "project", "
 export function Looking(p: { team: string }) {
   const { team } = p;
   const [q, setQ] = useSearchParams();
-  const [open, setOpen] = useState(false);
+  const asked = (useLocation().state as { filter?: boolean } | null)?.filter ?? false;
+  const [open, setOpen] = useState(asked);
   const flow = useFlow(team);
   const views = useRead("views.list", { team }).data ?? [];
   const look = lookOf(q, team);
@@ -507,7 +514,7 @@ export function Looking(p: { team: string }) {
           {(!here || changed) && save(null)}
         </span>
       </div>
-      {(open || narrowed > 0) && <Filters key={q.get("view")} team={team} q={q} set={set} flow={flow} />}
+      {(open || narrowed > 0) && <Filters key={q.get("view")} team={team} asked={open} q={q} set={set} flow={flow} />}
       {look.layout === "graph" ? <Waits look={look} /> : <Tickets look={look} flow={flow} />}
     </>
   );
