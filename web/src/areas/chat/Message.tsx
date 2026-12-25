@@ -5,11 +5,12 @@ import { Link, useNavigate } from "react-router";
 import { Refused, fileUrl, useAll, useStart } from "../../api/client";
 import type { Card, OpName, Ops, MessageShown } from "../../api/ops.gen";
 import { clock, number, plural, rich, t } from "../../text";
-import { EVERYONE, Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SaveDialog, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
+import { EVERYONE, Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SaveDialog, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, prefs, toast, useEmoji, useKinds, useNames, yoursFirst } from "../../ui";
 import { Correct } from "../agents/Corrections";
 import { AskDecision, DecisionCard } from "./Decision";
 import { HiddenNote, useModeration } from "../moderation/parts";
 import { EMOJI, QUICK } from "./emoji";
+import { excerpt } from "./parts";
 import { useMe, useReact } from "./talk";
 
 /** Carries out something from a menu or a small button, and says so if it was refused. */
@@ -267,7 +268,10 @@ export function Byline(p: { m: MessageShown }) {
 function Make(p: { m: MessageShown; what: "ticket" | "document"; onClose: () => void }) {
   const teams = useAll("access.teams", {});
   const go = useNavigate();
-  const options = teams.data?.items.map((x) => ({ value: x.scope.slice("team:".length), name: x.name })) ?? [];
+  const name = useNames();
+  const options = yoursFirst(teams.data?.items ?? []).map((x) => ({ value: x.scope.slice("team:".length), name: x.name }));
+  const last = prefs().team;
+  const title = excerpt(p.m.text.replace(/@member:([\w-]+)/g, (_, m: string) => name(m)), 120);
   const replies = p.m.thread?.replies ?? 0;
   const ticket = p.what === "ticket";
   return (
@@ -283,8 +287,8 @@ function Make(p: { m: MessageShown; what: "ticket" | "document"; onClose: () => 
         else void go(`/chat/m/${m.id}`);
       }}
     >
-      <TextField name="title" label={t("Title")} hint={t("The beginning of the message, if you leave this empty.")} maxLength={ticket ? 500 : 200} autoFocus />
-      <SelectField name="team" label={t("Team")} options={options} />
+      <TextField name="title" label={t("Title")} defaultValue={title} maxLength={ticket ? 500 : 200} autoFocus />
+      <SelectField key={options.length} name="team" label={t("Team")} options={options} {...(options.some((o) => o.value === last) ? { defaultValue: last } : {})} />
       {replies > 0 && (
         <div className="check">
           <input type="checkbox" id="with-thread" name="thread" defaultChecked />
@@ -489,19 +493,21 @@ export const Message = memo(function Message(p: { m: MessageShown; place: Place;
 });
 
 /** A message away from its conversation: in search, mentions and links. */
-export function Excerpt(p: { m: MessageShown; place?: string; note?: ReactNode; actions?: ReactNode }) {
+export function Excerpt(p: { m: MessageShown; place?: string; note?: ReactNode; actions?: ReactNode; /** It goes on from the one above, by the same author. */ on?: boolean }) {
   const { m } = p;
   return (
-    <li className="excerpt">
-      <Avatar member={m.author} large />
+    <li className="excerpt" data-on={p.on}>
+      {p.on ? <span /> : <Avatar member={m.author} large />}
       <div className="message-main">
-        <p className="byline">
-          <Byline m={m} />
-          <Link className="when" to={`/chat/m/${m.id}`}>
-            {p.place ? rich("in {place}, {time}", { place: <bdi key="p">{p.place}</bdi>, time: <Time key="t" at={m.at} /> }) : <Time at={m.at} />}
-          </Link>
-          {p.note}
-        </p>
+        {!p.on && (
+          <p className="byline">
+            <Byline m={m} />
+            <Link className="when" to={`/chat/m/${m.id}`}>
+              {p.place ? rich("in {place}, {time}", { place: <bdi key="p">{p.place}</bdi>, time: <Time key="t" at={m.at} /> }) : <Time at={m.at} />}
+            </Link>
+            {p.note}
+          </p>
+        )}
         <Content m={m} />
       </div>
       {p.actions}

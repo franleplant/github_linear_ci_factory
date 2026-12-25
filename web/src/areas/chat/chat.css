@@ -185,6 +185,15 @@ div.choice { border-color: transparent; padding-inline: 0; min-block-size: 0; pa
 .excerpts { display: grid; padding: 0; list-style: none; }
 .excerpts > li { padding-block: var(--s3); border-block-end: 1px solid var(--line); }
 .excerpts > li:last-child { border: 0; }
+/* Of one conversation, so they are as close as in it. */
+.excerpts[data-close="true"] { padding-block: var(--s2); }
+.excerpts[data-close="true"] > li { padding-block: var(--s2) 2px; border: 0; }
+.excerpts[data-close="true"] > li[data-on="true"] { padding-block-start: 2px; }
+.excerpts[data-close="true"] > li:hover { background: color-mix(in oklab, var(--sunk) 55%, transparent); }
+@media (hover: hover) {
+  .excerpts[data-close="true"] > li > .icon-button { opacity: 0; block-size: 24px; min-block-size: 24px; }
+  .excerpts[data-close="true"] > li:hover > .icon-button, .excerpts[data-close="true"] > li > .icon-button:focus-visible { opacity: 1; }
+}
 .excerpt { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 0 var(--s3); }
 .later { display: grid; gap: var(--s1); justify-items: start; }
 .decision-row { display: grid; gap: var(--s2); }

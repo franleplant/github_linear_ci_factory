@@ -4,7 +4,7 @@ import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { useAll, useBack, useRead } from "../../api/client";
 import type { Brief, Place } from "../../api/ops.gen";
 import { number, t } from "../../text";
-import { Act, Loaded, Menu, More, Notice, Nowhere, Page, Tabs, prefs, setPrefs } from "../../ui";
+import { Act, Loaded, Menu, More, Notice, Nowhere, Page, Tabs, prefs, setPrefs, yoursFirst } from "../../ui";
 import { Conflicts } from "./Conflicts";
 import { StartingContext } from "./Context";
 import { GroupName, Looking, SavedLook } from "./Look";
@@ -18,7 +18,7 @@ import { Triage, useTriage } from "./Triage";
 import { NewTemplate, OneTemplate, Templates } from "./Templates";
 import { One } from "./Ticket";
 import { NewTicket } from "./NewTicket";
-import { StateName, TicketRows, useFlow, useMe, yoursFirst } from "./state";
+import { StateName, TicketRows, useFlow, useMe } from "./state";
 import "./tickets.css";
 
 const idOf = (p: Place): string => p.scope.slice("team:".length);

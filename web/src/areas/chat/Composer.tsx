@@ -70,6 +70,12 @@ export function Composer(p: { conversation: string; label: string; inThread?: bo
     if (text !== null && text === draft.saved && document.activeElement !== box.current) setText(null);
   }, [text, draft.saved]);
 
+  // It cannot be written in before the draft is there. By then someone may be typing elsewhere.
+  const { autoFocus } = p;
+  useEffect(() => {
+    if (autoFocus && draft.ready && !document.activeElement?.matches("input, textarea, select, [contenteditable=true]")) box.current?.focus({ preventScroll: true });
+  }, [autoFocus, draft.ready]);
+
   const write = (next: string) => {
     setText(next);
     draft.save(next);
@@ -105,6 +111,8 @@ export function Composer(p: { conversation: string; label: string; inThread?: bo
   };
   const add = async (list: Iterable<File>) => {
     setError(null);
+    // What someone types next is the message that goes with it.
+    box.current?.focus();
     for (const f of list) {
       const key = crypto.randomUUID();
       setFiles((all) => [...all, { key, name: f.name }]);
@@ -185,7 +193,6 @@ export function Composer(p: { conversation: string; label: string; inThread?: bo
         ref={box}
         rows={1}
         dir="auto"
-        autoFocus={p.autoFocus}
         aria-label={p.label}
         placeholder={p.label}
         value={value}

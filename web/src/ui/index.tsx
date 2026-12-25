@@ -33,6 +33,7 @@ export { OutcomeOf, PartlyMark, RunMark, outcomeIn, runStates, useRunFlags } fro
 export { EVERYONE, Avatar, By, Who, WhoByName, useMembers, useNames } from "./who";
 export { Questions } from "./questions";
 export { WishMark } from "./wish";
+export { yoursFirst } from "./teams";
 export { type Prefs, prefs, setPrefs, usePrefs } from "./prefs";
 
 // What conversations need besides.

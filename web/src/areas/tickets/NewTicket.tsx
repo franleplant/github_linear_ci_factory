@@ -4,9 +4,9 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { t } from "../../text";
 import { useAll } from "../../api/client";
-import { FormButton, SelectField } from "../../ui";
+import { FormButton, SelectField, yoursFirst } from "../../ui";
 import { TicketFields, fieldsOf } from "./fields";
-import { useFlow, yoursFirst } from "./state";
+import { useFlow } from "./state";
 
 export type InTeam = { value: string; name: string };
 export function NewTicket(p: { team: string; /** To choose from, if not all of them. */ teams?: InTeam[]; project?: string; primary?: boolean }) {

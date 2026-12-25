@@ -12,7 +12,7 @@ import { AnsweredFor, NewDirect, Over } from "./Direct";
 import { ChatSettings, MyStatus } from "./Settings";
 import { Browse, Group, LineMenu } from "./Order";
 import { CatchUp, DecisionPage, Decisions, Mentions, Pinned, Scheduled, SearchMessages, Threads, Unread } from "./Views";
-import { useNarrow, useSnug } from "./parts";
+import { useMedia, useNarrow, useSnug } from "./parts";
 import { useOutboxAtStart } from "./talk";
 import "./chat.css";
 
@@ -25,18 +25,14 @@ function Line(p: { line: ChannelLine; sections: ChannelSection[] }) {
       {l.channel.kind === "direct" ? two ? <Users aria-hidden="true" /> : <Avatar member={one} /> : l.channel.kind === "private" ? <Lock aria-hidden="true" /> : <Hash aria-hidden="true" />}
       <bdi>{l.name}</bdi>
       {l.channel.over && <span className="muted small">{t("Ended")}</span>}
-      {l.mentions > 0 ? (
+      {/* A number is always for the reader. That something else is new shows in the weight of the name. */}
+      {l.mentions > 0 && (
         <span className="chat-badge tabular" aria-hidden="true">
           {l.mentions}
         </span>
-      ) : (
-        l.unread > 0 && (
-          <span className="count" aria-hidden="true">
-            {l.unread}
-          </span>
-        )
       )}
       {l.unread > 0 && <span className="unseen">{plural(l.unread, { one: "{n} new message", other: "{n} new messages" })}</span>}
+      {l.mentions > 0 && <span className="unseen">{plural(l.mentions, { one: "{n} for you", other: "{n} for you" })}</span>}
     </NavLink>
     <LineMenu line={l} sections={p.sections} />
     </div>
@@ -167,6 +163,8 @@ function Channel() {
   const { id = "", message } = useParams();
   const narrow = useNarrow();
   const snug = useSnug();
+  // Where a keyboard would cover half of the conversation, it waits until someone wants to write.
+  const pointed = useMedia("(pointer: fine)");
   const go = useNavigate();
   const { search, pathname } = useLocation();
   const n = Number(new URLSearchParams(search).get("n")) || null;
@@ -215,6 +213,7 @@ function Channel() {
             key={id}
             conversation={`channel:${id}`}
             at={message ? null : n}
+            autoFocus={!beside && !n && pointed}
             {...(c.channel.over ? { join: <Over channel={c.channel} /> } : {})}
             {...(!c.joined && c.channel.kind === "public" && !c.channel.archived
               ? {

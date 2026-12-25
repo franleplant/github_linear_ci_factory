@@ -1,4 +1,4 @@
-import { CheckCheck, Search } from "lucide-react";
+import { CheckCheck, MessageSquare, Search } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { call, useAll, useGathered, useRead } from "../../api/client";
@@ -7,7 +7,8 @@ import { fullTime, list, plural, rich, t } from "../../text";
 import { EVERYONE, Act, Loaded, Notice, Page, Section, Tabs, Tag, Time, useGlance, useNames, usePrefs, Reference, Waiting } from "../../ui";
 import { DecisionRow } from "./Decision";
 import { StandingAnswers } from "./Standing";
-import { Cards, Excerpt, useDo } from "./Message";
+import { Cards, Excerpt, threadPath, useDo } from "./Message";
+import { sameVoice } from "./parts";
 import { visits } from "./talk";
 
 /** Gives messages away from their conversation the previews of what they link to. */
@@ -60,10 +61,22 @@ export const MoreButton = (p: { next: string | null; onMore: () => void }) =>
     </button>
   ) : null;
 
-const Excerpts = (p: { of: MessageShown[] }) => (
-  <ul className="excerpts">
-    {p.of.map((m) => (
-      <Excerpt key={m.id} m={m} />
+/** Where someone answers a message: under it in a channel, and else in its own conversation. */
+const answerAt = (a: About, m: MessageShown): string => (a.id.startsWith("channel:") && a.channel?.kind !== "direct" ? threadPath(m) : conversationPath(a));
+const Excerpts = (p: { about: About; of: MessageShown[]; mine?: ReadonlySet<string> }) => (
+  <ul className="excerpts" data-close="true">
+    {p.of.map((m, i) => (
+      <Excerpt
+        key={m.id}
+        m={m}
+        on={!p.mine?.has(m.id) && sameVoice(p.of[i - 1], m)}
+        note={p.mine?.has(m.id) && <Tag tone="active">{t("For you")}</Tag>}
+        actions={
+          <Link className="icon-button" to={answerAt(p.about, m)} aria-label={t("Reply")} title={t("Reply")}>
+            <MessageSquare aria-hidden="true" />
+          </Link>
+        }
+      />
     ))}
   </ul>
 );
@@ -81,6 +94,9 @@ function Piles(p: { piles: Pile[] }) {
     const talk = x.about.id.startsWith("channel:") && x.about.channel?.kind !== "direct";
     return { x, first: x.messages.filter((m) => !talk || forMe(m)), others: x.messages.filter((m) => talk && !forMe(m)) };
   });
+  // What was written to the reader comes first, then where they are named and threads they are in, then the rest.
+  const rank = (s: (typeof sorted)[number]) => (s.x.about.channel?.kind === "direct" ? 0 : s.x.about.id.startsWith("thread:") || s.first.some((m) => mine.has(m.id)) ? 1 : 2);
+  const people = sorted.filter((s) => s.first.length > 0).sort((a, b) => rank(a) - rank(b));
   const between = sorted.filter((s) => s.first.length === 0);
   const read = (x: Pile) => <Act op="chat.mark_read" input={{ conversation: x.about.id, upto: x.about.last }} />;
   const left = (x: Pile) =>
@@ -96,9 +112,7 @@ function Piles(p: { piles: Pile[] }) {
   );
   return (
     <WithCards messages={p.piles.flatMap((x) => x.messages)}>
-      {sorted
-        .filter((s) => s.first.length > 0)
-        .map(({ x, first, others }) => (
+      {people.map(({ x, first, others }) => (
           <section key={x.about.id} className="pile">
             <header>
               <h2>
@@ -106,11 +120,11 @@ function Piles(p: { piles: Pile[] }) {
               </h2>
               {read(x)}
             </header>
-            <Excerpts of={first} />
+            <Excerpts about={x.about} of={first} {...(x.about.channel?.kind === "direct" ? {} : { mine })} />
             {others.length > 0 && (
               <details open={full}>
                 <summary>{fromAgents(others.length)}</summary>
-                <Excerpts of={others} />
+                <Excerpts about={x.about} of={others} />
               </details>
             )}
             {left(x)}
@@ -127,7 +141,7 @@ function Piles(p: { piles: Pile[] }) {
                 </header>
                 <details open={full}>
                   <summary>{fromAgents(x.count)}</summary>
-                  <Excerpts of={others} />
+                  <Excerpts about={x.about} of={others} />
                   {left(x)}
                 </details>
               </li>
