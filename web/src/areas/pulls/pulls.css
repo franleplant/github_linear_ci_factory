@@ -21,6 +21,7 @@
 .needs .status, .conditions .status, .let-through .status { white-space: normal; align-items: baseline; }
 .needs .status > span, .conditions .status > span { color: var(--text); }
 .needs .status > svg, .conditions .status > svg, .let-through .status > svg { position: relative; inset-block-start: 2px; }
+.check-says { margin-block: var(--s1) var(--s2); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
 .reviewers { gap: var(--s2); }
 .reviewers > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
 .reviewers > li > .act { margin-inline-start: auto; }

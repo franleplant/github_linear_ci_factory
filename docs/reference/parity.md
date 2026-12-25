@@ -915,7 +915,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Cancel run | agents, workflows | `runs_cancel` | `plumbline runs cancel` |
-| Why it failed | workflows | `runs_explain` | `plumbline runs explain` |
+| Why it failed | pulls, workflows | `runs_explain` | `plumbline runs explain` |
 | Files of a run | workflows | `runs_files` | `plumbline runs files` |
 | Run | agents, workflows | `runs_get` | `plumbline runs get` |
 | Who can fix it | workflows | `runs_helpers` | `plumbline runs helpers` |

@@ -1129,9 +1129,12 @@ fn left_alone(v: &View, p: &Pull) -> Result<bool, Fault> {
 }
 
 fn own(v: &View, me: &str, p: Pull) -> Result<Need, Fault> {
-    let what = match p.left_queue {
-        Some(_) => "This pull request left the merge queue without merging.",
-        None => "This pull request cannot merge until you do something.",
+    let next = p.waits_for.as_ref().filter(|w| w.waits == Waits::Author);
+    let what = match (&p.left_queue, next) {
+        (Some(_), _) => "This pull request left the merge queue without merging.",
+        // What it is, and not only that there is something.
+        (None, Some(w)) => &w.text,
+        (None, None) => "This pull request cannot merge until you do something.",
     };
     // With the commits that left. New ones have to be looked at first.
     let again = p.left_queue.as_ref().filter(|l| l.head == p.head);

@@ -24,6 +24,8 @@
 .workflows-plain, .workflows-steps, .workflows-files, .tests, .workflows-causes, .workflows-pauses, .signs, .earlier, .approvals, .secrets, .budgets, .considered-list, .test-history { list-style: none; padding: 0; }
 .workflows-causes, .workflows-pauses, .signs, .workflows-files, .earlier, .approvals, .test-history { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
 .workflows-fact-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+/* A step can say several lines, such as what a test wrote. */
+.as-written { white-space: pre-line; }
 .run-note { color: var(--muted); overflow-wrap: anywhere; }
 .run-note[data-state="failed"] { color: var(--bad); }
 .output, .workflows-quoted, .test-message { font: 400 var(--small)/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sunk); border-radius: var(--radius); padding: var(--s3); max-block-size: 320px; overflow: auto; }

@@ -60,11 +60,13 @@ function May(p: { d: AgentDefinition }) {
   );
 }
 
+const placesOf = (d: AgentDefinition): Scope[] => [...new Set([...(d.may?.manage ?? []), ...(d.may?.write ?? []), ...(d.may?.read ?? [])])];
+
 /** Work for it alone, without a workflow around it. */
 function Assign(p: { agent: string; d: AgentDefinition }) {
   const go = useNavigate();
   const placeName = usePlaceName();
-  const places = [...new Set([...(p.d.may?.manage ?? []), ...(p.d.may?.write ?? []), ...(p.d.may?.read ?? [])])];
+  const places = placesOf(p.d);
   if (places.length === 0) return null;
   const options = places.map((s) => ({ value: s, name: placeName(s) }));
   return (
@@ -80,6 +82,21 @@ function Assign(p: { agent: string; d: AgentDefinition }) {
       <SelectField name="place" label={t("For")} options={options} />
       <TextField name="dollars" type="number" label={t("The most it may cost, in dollars")} hint={t("What the agent allows, if left empty.")} />
     </FormButton>
+  );
+}
+
+/** What a new agent still lacks before anyone can give it work, and where to change that. */
+function NoPlace(p: { page: AgentPage; d: AgentDefinition }) {
+  if (placesOf(p.d).length > 0) return null;
+  return (
+    <Notice title={t("It has access to no place yet, so nobody can give it work")}>
+      <p>{t("Once it can write in a team, you can assign it that team's tickets, or give it a task here.")}</p>
+      {p.page.can_change && (
+        <Link className="button" to={`/agents/a/${p.page.member.id}/edit#where`}>
+          {t("Choose where it works")}
+        </Link>
+      )}
+    </Notice>
   );
 }
 
@@ -269,6 +286,7 @@ export function OneAgent() {
             {version !== undefined && <Notice title={t("This is an earlier version")}>{t("The agent works by the latest one. To go back to this one, edit the agent and save this text again.")}</Notice>}
             {version === undefined && <Holds page={x} />}
             {version === undefined && <UsedUp page={x} />}
+            {version === undefined && x.member.active && d && <NoPlace page={x} d={d} />}
             {x.member.active && <Steered of={`agent:${id}`} />}
             {version === undefined && <FlagsOf agent={id} />}
             {d?.about && <p dir="auto">{d.about}</p>}

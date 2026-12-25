@@ -185,7 +185,9 @@ function Stretch(p: { asked: Asked; before?: number; deep: number; onMore: () =>
 
 function Changes(p: { whose?: "agents" | "people" }) {
   const [deep, setDeep] = useState(0);
-  const asked: Asked = { kinds, limit: 200, ...(p.whose && { whose: p.whose }) };
+  const { full } = usePrefs();
+  // About a screen of things, and the rest once someone asks.
+  const asked: Asked = { kinds, limit: full ? 200 : 40, ...(p.whose && { whose: p.whose }) };
   const first = useRead("activity.list", asked);
   return (
     <Loaded
