@@ -2,10 +2,10 @@
 import { ArrowRightLeft, BookOpen, CopyPlus, GitBranch, Link2, Pencil, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { type Refused, useAct, useActNow, useAll, useRead, useStart } from "../../api/client";
+import { type Refused, nowIn, useAct, useActNow, useAll, useRead, useStart } from "../../api/client";
 import { type LinkKind, type Ops, type Project, type RelationKind } from "../../api/ops.gen";
-import { fromServer, plural, rich, t } from "../../text";
-import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, useTeams } from "../../ui";
+import { fromServer, number, plural, rich, t } from "../../text";
+import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, usePrefs, useTeams } from "../../ui";
 import { SpotCheck } from "../agents/SpotChecks";
 import { Moderate, Order } from "../moderation/parts";
 import { ConflictsOf } from "./Conflicts";
@@ -188,7 +188,7 @@ function LatestNote(p: { detail: Detail; mine: number | undefined }) {
 function History(p: { ticket: string }) {
   const [before, setBefore] = useState<number[]>([]);
   return (
-    <Section title={t("History")}>
+    <Section title={t("History")} folded>
       <ol className="history">
         {[undefined, ...before].map((b, i) => (
           <Moments key={b ?? "now"} ticket={p.ticket} before={b} {...(i === before.length ? { onMore: (next: number) => setBefore([...before, next]) } : {})} />
@@ -325,17 +325,34 @@ function planFacts(x: Ticket, projects: Project[], cycles: { id: string; is_curr
   ];
 }
 
+/** What changing some of its fields makes of a ticket. */
+function changed(d: Detail, input: Ops["tickets.update"]["input"]): Detail {
+  if (d.ticket.id !== input.ticket) return d;
+  const { ticket: _, clear = [], criteria, fields, ...set } = input;
+  const now = d.ticket;
+  return {
+    ...d,
+    ticket: {
+      ...now,
+      ...set,
+      // Those whose words do not change keep their evidence.
+      ...(criteria ? { criteria: criteria.map((text, n) => now.criteria.find((c) => c.text === text) ?? { id: `new-${n}`, text }) } : {}),
+      ...(fields ? { fields: { ...now.fields, ...fields } } : {}),
+      ...Object.fromEntries(clear.map((name) => [name, null])),
+    } as Ticket,
+  };
+}
+
+/** The hold of someone whose claim the server has not answered. Only the answer says which epoch it has. */
+const COMING = 0;
+
 /** What can be set at once, without opening a form. */
 function Details(p: { detail: Detail; mine: number | undefined }) {
   const x = p.detail.ticket;
   const flow = useFlow(x.team);
   const members = useMembers();
   // Both show at once. If one is refused, it is taken back and the reason is given.
-  const update = useActNow("tickets.update", "tickets.get", (d, input) => {
-    if (d.ticket.id !== input.ticket) return d;
-    const { ticket: _, clear = [], ...set } = input;
-    return { ...d, ticket: { ...d.ticket, ...set, ...Object.fromEntries(clear.map((name) => [name, null])) } as Ticket };
-  });
+  const update = useActNow("tickets.update", "tickets.get", changed);
   const move = useActNow("tickets.set_status", "tickets.get", (d, input) => {
     const to = flow?.statuses.find((s) => s.id === input.status);
     return to && d.ticket.id === input.ticket ? { ...d, ticket: { ...d.ticket, status: to.id, category: to.category } } : d;
@@ -430,14 +447,39 @@ function CopyBranch(p: { ticket: Ticket }) {
   );
 }
 
+/** Shows a ticket in another category before the server has answered. */
+function useMoved(x: Ticket) {
+  const flow = useFlow(x.team);
+  return (category: Ticket["category"], hold: Ticket["hold"] = null) =>
+    nowIn<"tickets.claim" | "tickets.finish" | "tickets.release", "tickets.get">("tickets.get", (d, input) =>
+      d.ticket.id === input.ticket ? { ...d, ready: false, ticket: { ...d.ticket, category, status: flow?.statuses.find((s) => s.category === category)?.id ?? category, hold } } : d,
+    );
+}
+
+/** The next step for whoever opens it. */
 function Actions(p: { detail: Detail; mine: number | undefined }) {
+  const { mine, detail: d } = p;
+  const x = d.ticket;
+  const moved = useMoved(x);
+  const me = useRead("access.me", {}).data?.id;
+  // These show at once where nothing is known that stands against them.
+  const canClaim = me !== undefined && d.ready && (!x.assignee || x.assignee === me);
+  const canFinish = d.blocked_by.length + d.waits_on.length + d.pulls.length + x.criteria.length === 0;
+  if (isClosed(x.category)) return <Act op="tickets.reopen" input={{ ticket: x.id }} />;
+  if (mine !== undefined && x.category === "in_review") return <Act op="tickets.hand_back" input={{ ticket: x.id, epoch: mine }} primary />;
+  if (mine !== undefined && x.category === "in_progress") return <Act op="tickets.finish" input={{ ticket: x.id, epoch: mine }} primary now={canFinish ? moved("done") : undefined} />;
+  if (x.category === "not_started") return <Act op="tickets.claim" input={{ ticket: x.id }} primary now={canClaim ? moved("in_progress", { holder: me, epoch: COMING }) : undefined} />;
+  return null;
+}
+function MoreActions(p: { detail: Detail; mine: number | undefined }) {
   const { ticket: x } = p.detail;
   const flow = useFlow(x.team);
+  const moved = useMoved(x);
   const start = useStart();
   const { mine } = p;
   const closed = isClosed(x.category);
   const epoch = mine ?? null;
-  if (closed) return <Act op="tickets.reopen" input={{ ticket: x.id }} />;
+  if (closed) return null;
   return (
     <>
       <FormButton
@@ -446,6 +488,7 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
         submit={t("Save")}
         icon={<Pencil aria-hidden="true" />}
         editing={`ticket:${x.id}`}
+        now={nowIn<"tickets.update", "tickets.get">("tickets.get", changed)}
         input={(form) => ({ ticket: x.id, ...fieldsOf(form, flow, x.fields), clear: cleared(form) })}
       >
         <TicketFields flow={flow} ticket={x} />
@@ -472,15 +515,12 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
       >
         <TextField name="reason" label={t("Why it is not needed")} required autoFocus rows={2} />
       </FormButton>
-      {x.hold && mine === undefined && (
+      {x.hold && x.hold.epoch !== COMING && mine === undefined && (
         <FormButton op="tickets.take_over" input={(form) => ({ ticket: x.id, reason: String(form.get("reason")) })}>
           <TextField name="reason" label={t("Why you are taking it")} hint={t("Whoever holds it now is told, and can no longer change its status.")} required autoFocus rows={2} />
         </FormButton>
       )}
-      {mine !== undefined && <Act op="tickets.release" input={{ ticket: x.id, epoch: mine }} />}
-      {mine !== undefined && x.category === "in_review" && <Act op="tickets.hand_back" input={{ ticket: x.id, epoch: mine }} primary />}
-      {mine !== undefined && x.category === "in_progress" && <Act op="tickets.finish" input={{ ticket: x.id, epoch: mine }} primary />}
-      {x.category === "not_started" && <Act op="tickets.claim" input={{ ticket: x.id }} primary />}
+      {mine !== undefined && <Act op="tickets.release" input={{ ticket: x.id, epoch: mine }} now={moved("not_started")} />}
     </>
   );
 }
@@ -540,11 +580,12 @@ export function One() {
   const read = useRead("tickets.get", { ticket: id, full });
   const me = useRead("access.me", {});
   const teams = useTeams();
+  const { full: everything } = usePrefs();
   return (
     <Loaded read={read}>
       {(d) => {
         const x = d.ticket;
-        const mine = x.hold && x.hold.holder === me.data?.id ? x.hold.epoch : undefined;
+        const mine = x.hold && x.hold.epoch !== COMING && x.hold.holder === me.data?.id ? x.hold.epoch : undefined;
         const lists: [string, Detail["blocks"]][] = [
           [t("Waits on"), d.blocked_by],
           [t("Holds up"), d.blocks],
@@ -559,43 +600,41 @@ export function One() {
             status={<State ticket={{ ...x, waiting: x.waiting }} />}
             facts={
               <>
+                {everything && d.ready && <Tag tone="active">{t("Ready to start")}</Tag>}
                 {x.temporary_until && (
                   <Tag>
                     <span>{rich("Temporary, gone {when}", { when: <Time at={x.temporary_until} /> })}</span>
                   </Tag>
                 )}
-                {d.ready && <Tag tone="active">{t("Ready to start")}</Tag>}
                 {d.done_without_support && <Tag tone="wait">{t("Done, but not all of it is supported by evidence")}</Tag>}
               </>
             }
             actions={<Actions detail={d} mine={mine} />}
-            side={
+            more={
               <>
-                <Details detail={d} mine={mine} />
-                <Order on={`ticket:${d.ticket.id}`} by={d.ticket.created_by.member} mine={d.ticket.created_by.member === me.data?.id} hidden={d.ticket.hidden} />
-                <Side title={t("More")}>
-                  <div className="stacked more-of">
-                    {!isClosed(x.category) && <Link className="button" to={`/tickets/t/${x.id}/context`}><BookOpen aria-hidden="true" />{t("What an agent starts with")}</Link>}
-                    {!isClosed(x.category) && <AddLink ticket={x} />}
-                    {!isClosed(x.category) && <CopyBranch ticket={x} />}
-                    <MoveAway ticket={x} epoch={mine} />
-                    {!isClosed(x.category) && <AskForTickets team={x.team} ticket={x} />}
-                    <FormButton
-                      op="templates.save_ticket"
-                      icon={<CopyPlus aria-hidden="true" />}
-                      submit={t("Save")}
-                      input={(form) => ({ ticket: x.id, name: String(form.get("name")) })}
-                      onDone={(made) => void go(`/tickets/template/${made.id}`)}
-                    >
-                      <p className="muted">{t("It keeps this ticket, its parts and the links among them, to create again later.")}</p>
-                      <TextField name="name" label={t("Name")} required autoFocus maxLength={200} defaultValue={x.title} />
-                    </FormButton>
-                    <Moderate on={`ticket:${d.ticket.id}`} by={d.ticket.created_by.member} mine={d.ticket.created_by.member === me.data?.id} hidden={d.ticket.hidden} />
-                  </div>
-                </Side>
+                <MoreActions detail={d} mine={mine} />
+                {!isClosed(x.category) && <Link className="button" to={`/tickets/t/${x.id}/context`}><BookOpen aria-hidden="true" />{t("What an agent starts with")}</Link>}
+                {!isClosed(x.category) && <AddLink ticket={x} />}
+                {!isClosed(x.category) && <CopyBranch ticket={x} />}
+                <MoveAway ticket={x} epoch={mine} />
+                {!isClosed(x.category) && <AskForTickets team={x.team} ticket={x} />}
+                <FormButton
+                  op="templates.save_ticket"
+                  icon={<CopyPlus aria-hidden="true" />}
+                  submit={t("Save")}
+                  input={(form) => ({ ticket: x.id, name: String(form.get("name")) })}
+                  onDone={(made) => void go(`/tickets/template/${made.id}`)}
+                >
+                  <p className="muted">{t("It keeps this ticket, its parts and the links among them, to create again later.")}</p>
+                  <TextField name="name" label={t("Name")} required autoFocus maxLength={200} defaultValue={x.title} />
+                </FormButton>
+                <Moderate on={`ticket:${d.ticket.id}`} by={d.ticket.created_by.member} mine={d.ticket.created_by.member === me.data?.id} hidden={d.ticket.hidden} />
               </>
             }
+            needs={x.category === "not_started" && !d.ready && <WhyNot ticket={x} />}
+            side={<Details detail={d} mine={mine} />}
           >
+            <Order on={`ticket:${d.ticket.id}`} by={d.ticket.created_by.member} mine={d.ticket.created_by.member === me.data?.id} hidden={d.ticket.hidden} />
             <ConflictsOf ticket={x.id} />
             {isClosed(x.category) && <SpotCheck subject={`ticket:${x.id}`} />}
             {d.untrusted && (
@@ -628,7 +667,6 @@ export function One() {
               </Notice>
             )}
             {x.description ? <Said text={x.description} /> : !d.compact && <p className="muted">{t("No description.")}</p>}
-            {x.category === "not_started" && !d.ready && <WhyNot ticket={x} />}
             <Overlapping about={`ticket:${x.id}`} />
             <Criteria ticket={x} pulls={d.pulls} />
             <WantedBy about={`ticket:${x.id}`} />
@@ -650,13 +688,13 @@ export function One() {
             {lists.map(
               ([title, tickets]) =>
                 tickets.length > 0 && (
-                  <Section key={title} title={title}>
+                  <Section key={title} title={title} folded note={number(tickets.length)}>
                     <TicketRows label={title} tickets={tickets} />
                   </Section>
                 ),
             )}
             {d.steps.length > 0 && (
-              <Section title={t("What small steps left")}>
+              <Section title={t("What small steps left")} folded note={number(d.steps.length)}>
                 <p className="muted small">{t("Agents made temporary tickets for these. Only this is kept of them.")}</p>
                 <ul className="plain">
                   {d.steps.map((s) => (

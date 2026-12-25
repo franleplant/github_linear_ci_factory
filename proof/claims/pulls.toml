@@ -526,9 +526,18 @@ limits = "Two branches in one repository, and one of its members. A protected br
 
 [[claim]]
 supports = ["CODE-3", "PR-3"]
-claim = "The branches of a repository are listed by what became of them, and a person deletes all that are done with one click and can take that back."
+claim = "The branches of a repository are listed by what became of them, and a person deletes all that are done with one click can take that back, and can have later ones go by themselves."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/work-branches.spec.ts"
 check = "a person sees which branches are done, and deletes all of them at once"
 limits = "Four branches. At most 1,000 are deleted at a time."
+
+[[claim]]
+supports = ["PR-3", "CODE-3"]
+claim = "If the repository says so, a branch is deleted by itself once its pull request merged, unless it is protected, moved on, or something open still goes into it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_branch_goes_by_itself_once_it_merged_if_the_repository_says_so"
+limits = "One repository. While something open goes into a branch, it is tried again every hour, without an end."

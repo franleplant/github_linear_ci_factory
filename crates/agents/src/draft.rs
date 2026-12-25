@@ -198,7 +198,9 @@ pub(crate) fn begin(tx: &mut Tx, i: BeginIn, improves: Option<Improves>) -> Resu
     let id = tx.new_id();
     tx.as_system(WHY, |tx| {
         if engine::stopped(tx, &place)? {
-            return Err(Fault::conflict("All agent activity here is stopped."));
+            return Err(Fault::conflict(
+                "All agent activity here is stopped. Someone who manages this place can lift the stop.",
+            ));
         }
         for old in tx.list::<Draft>(&(by.clone(),), None, usize::MAX)?.items {
             if old.state == State::Writing {

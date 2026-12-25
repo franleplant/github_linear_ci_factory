@@ -8,7 +8,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "every view meets WCAG 2.2 AA as far as a program can tell, light and dark"
-limits = "A program finds only part of what WCAG asks. Not tried with a real screen reader. Dialogs are checked only where a script opens them. Up to four pages of one kind."
+limits = "A program finds only part of what WCAG asks. What a screen reader makes of it is another claim. Dialogs are checked only where a script opens them. Up to four pages of one kind."
 
 [[claim]]
 supports = ["QUAL-6"]
@@ -26,7 +26,16 @@ level = "tested"
 covers = "code"
 file = "web/e2e/ui.spec.ts"
 check = "whoever opens another page with the keyboard is told its title"
-limits = "Shows where the focus is, in Chrome. Not tried with a real screen reader."
+limits = "Shows where the focus is, in Chrome. What a screen reader says there is another claim."
+
+[[claim]]
+supports = ["QUAL-6"]
+claim = "With the keyboard alone and by what a screen reader says, someone answers an agent's question, writes a ticket and hears what was left out, follows a channel, and finds out what speaks for a change."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/reader/by-ear.spec.ts"
+check = "someone who cannot see the screen works by ear, with the keyboard alone"
+limits = "One course, with Orca and Chromium on Linux, and by a script that knows what to listen for. Not tried with NVDA, JAWS or VoiceOver, nor by anyone who works with a screen reader every day. It runs only when named."
 
 [[claim]]
 supports = ["QUAL-6"]
@@ -377,6 +386,33 @@ covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "a closed part says what it holds, and hides nothing that warns"
 limits = "Goes by what is marked as bad or as an alert, and by a short list of words that say nothing, such as More. What stands in menus is not looked at. Up to four pages of one kind."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "A ticket opens with its state, its text and one next step. Its other actions, facts and connections are behind one button, whose key works on every object, and which stays as someone left it. A list of tickets says only what each is, whose it is, and what is urgent."
+level = "tested"
+covers = "code"
+file = "web/e2e/one-click.spec.ts"
+check = "a page shows what someone came for, and keeps the rest one click away"
+limits = "One ticket and one list, on a wide screen in one browser. Whether people find this easier was not measured. Other kinds of object use the same parts, and are only checked for their layout."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "While details are closed, what a ticket waits for is in plain view, so nobody has to open them to see it."
+level = "tested"
+covers = "code"
+file = "web/e2e/one-click.spec.ts"
+check = "what holds work up is never behind a click"
+limits = "One ticket that waits for another. Refusals of actions behind a closed part are shown as a short message, which this does not try."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "Whoever wants it can have everything open from the start, with one setting that this browser keeps."
+level = "tested"
+covers = "code"
+file = "web/e2e/one-click.spec.ts"
+check = "whoever wants it has all of it open from the start"
+limits = "One ticket and one list. Older browser scripts, which are about what is inside pages, run with this setting on, so they do not show that people find those things while they are closed."
 
 [[claim]]
 supports = ["NAV-12"]

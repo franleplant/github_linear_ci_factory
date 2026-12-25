@@ -110,7 +110,7 @@ KEY=$(plumbline code add-key "My laptop" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII
 
 ## Allow credential
 
-Lets one credential be in the repository, with a reason that stays on record. For one that was replaced, or that opens nothing. Needs manage access.
+Lets a credential be in the repository, or all of those that one push brought, with a reason that stays on record. For what was replaced, or opens nothing. Needs manage access.
 
 | Through | Call |
 |---|---|
@@ -123,7 +123,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `repo` | text |  |
-| `secret` | text | The code of the credential, from the refusal or from `code.secrets`. |
+| `secret` | text | The code of the credential, from the refusal or from `code.secrets`. A refusal of several also has one code that stands for exactly those. |
 | `reason` | text | Why it does no harm, such as that it was replaced or is only for a test. |
 
 It answers:
@@ -167,6 +167,7 @@ It answers:
 | `state` | active\|archived\|deleted\|moved |  |
 | `created_by` | {member, client, run} |  |
 | `created_at` | number | Milliseconds since 1970. |
+| `delete_merged` | yes or no | Optional. A branch is deleted by itself once all that is on it has merged. |
 | `visibility` | public\|organization\|private\|sealed |  |
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
@@ -490,6 +491,7 @@ It answers:
 | `state` | active\|archived\|deleted\|moved |  |
 | `created_by` | {member, client, run} |  |
 | `created_at` | number | Milliseconds since 1970. |
+| `delete_merged` | yes or no | Optional. A branch is deleted by itself once all that is on it has merged. |
 | `visibility` | public\|organization\|private\|sealed |  |
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
@@ -924,7 +926,7 @@ plumbline code edit-release shop v1.0 v1.0 --title "The first menu" --notes "Tea
 
 ## Edit repository
 
-Renames a repository, or changes its description or default branch. Links and Git addresses with the old name keep working.
+Renames a repository, changes its description or default branch, or has branches deleted once they merged. Links and Git addresses with the old name keep working.
 
 | Through | Call |
 |---|---|
@@ -940,6 +942,7 @@ It takes:
 | `name` | text | Optional. The old name goes on leading here. |
 | `description` | text | Optional. |
 | `default_branch` | text | Optional. Another branch that people see first, and that new work starts from. Owners, critical code and workflows are then read from it. |
+| `delete_merged` | yes or no | Optional. Whether a branch is deleted by itself once all that is on it has merged and nothing open builds on it. Protected branches stay. This holds for what merges from now on. |
 
 It answers:
 
@@ -952,6 +955,7 @@ It answers:
 | `state` | active\|archived\|deleted\|moved |  |
 | `created_by` | {member, client, run} |  |
 | `created_at` | number | Milliseconds since 1970. |
+| `delete_merged` | yes or no | Optional. A branch is deleted by itself once all that is on it has merged. |
 | `visibility` | public\|organization\|private\|sealed |  |
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
@@ -961,6 +965,7 @@ It answers:
 | `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
 ```sh
+plumbline code edit-repository shop --delete-merged
 plumbline code edit-repository web --name website --description "What visitors see"
 ```
 
@@ -1147,6 +1152,7 @@ It answers:
 | `state` | active\|archived\|deleted\|moved |  |
 | `created_by` | {member, client, run} |  |
 | `created_at` | number | Milliseconds since 1970. |
+| `delete_merged` | yes or no | Optional. A branch is deleted by itself once all that is on it has merged. |
 | `visibility` | public\|organization\|private\|sealed |  |
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
@@ -1744,7 +1750,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, name, description, default_branch, state, created_by, created_at, visibility, access, empty, forked_from, fix_of, moved_to, doing} |  |
+| `items` | list of {id, name, description, default_branch, state, created_by, created_at, delete_merged, visibility, access, empty, forked_from, fix_of, moved_to, doing} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -1781,6 +1787,7 @@ It answers:
 | `state` | active\|archived\|deleted\|moved |  |
 | `created_by` | {member, client, run} |  |
 | `created_at` | number | Milliseconds since 1970. |
+| `delete_merged` | yes or no | Optional. A branch is deleted by itself once all that is on it has merged. |
 | `visibility` | public\|organization\|private\|sealed |  |
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
@@ -1822,6 +1829,7 @@ It answers:
 | `state` | active\|archived\|deleted\|moved |  |
 | `created_by` | {member, client, run} |  |
 | `created_at` | number | Milliseconds since 1970. |
+| `delete_merged` | yes or no | Optional. A branch is deleted by itself once all that is on it has merged. |
 | `visibility` | public\|organization\|private\|sealed |  |
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
@@ -1911,7 +1919,7 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `query` | text | Words that all have to be in a file, `"text with spaces"` or `/a regular expression/`. `symbol:name` finds definitions and `path:name` files. Narrow it down with `repo:`, `path:`, `-path:` and `lang:`. Large and small letters are the same unless you add `case:yes`. |
+| `query` | text | Words that all have to be in a file, and files that have them side by side come first, `"text with spaces"` or `/a regular expression/`. `symbol:name` finds definitions and `path:name` files. Narrow it down with `repo:`, `path:`, `-path:` and `lang:`. Large and small letters are the same unless you add `case:yes`. |
 | `after` | text | Optional. `next` of the page before. |
 
 It answers:
@@ -2283,6 +2291,7 @@ It answers:
 | `state` | active\|archived\|deleted\|moved |  |
 | `created_by` | {member, client, run} |  |
 | `created_at` | number | Milliseconds since 1970. |
+| `delete_merged` | yes or no | Optional. A branch is deleted by itself once all that is on it has merged. |
 | `visibility` | public\|organization\|private\|sealed |  |
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |

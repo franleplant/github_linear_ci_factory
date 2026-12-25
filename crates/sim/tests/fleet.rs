@@ -113,6 +113,39 @@ fn a_question_that_nobody_answers_is_shown_and_counts_against_whoever_should_kee
     assert_eq!(behind["waiting"].as_array().unwrap().len(), 3);
 }
 
+/// Holding a ticket is not the same as going on with it.
+#[test]
+fn an_agent_that_asked_or_fell_silent_does_not_count_as_at_work() {
+    let o = Org::new();
+    let scout = o.outside("Scout");
+    let add = |title: &str| {
+        let t = o.ok(&o.boss, "tickets.create", json!({ "team": "core", "title": title }));
+        (t["id"].clone(), format!("ticket:{}", t["id"].as_str().unwrap()))
+    };
+    let (t, about) = add("Fix it");
+    o.ok(&scout, "tickets.claim", json!({ "ticket": t, "minutes": 1440 }));
+    let options = json!([{ "label": "Yes", "consequence": "" }, { "label": "No", "consequence": "" }]);
+    let ask = json!({ "conversation": about, "question": "Go on?", "options": options, "ask": [o.boss.member], "about": [about] });
+    let asked = o.ok(&scout, "decisions.ask", ask);
+    o.later(11 * MINUTE);
+    assert_eq!(o.one(&o.boss, "Scout")["state"], "waiting", "it holds a ticket that it asked about");
+    o.ok(&o.boss, "decisions.answer", json!({ "decision": asked["id"], "option": 0 }));
+    assert_eq!(o.one(&o.boss, "Scout")["state"], "working");
+
+    let doing = || o.ok(&o.boss, "home.agents", json!({}))["agents"][0]["work"][0].clone();
+    o.later(3 * 60 * MINUTE);
+    assert_eq!(o.one(&o.boss, "Scout")["state"], "silent");
+    assert!(doing()["quiet_since"].is_u64(), "both pages say so");
+    // A message about something else is a sign of life too, for as long as it is recent.
+    let (_, other) = add("Something else");
+    o.ok(&scout, "chat.post", json!({ "conversation": other, "text": "I saw this elsewhere" }));
+    let heard = o.now.get();
+    o.later(11 * MINUTE);
+    assert_eq!((&o.one(&o.boss, "Scout")["state"], &doing()["quiet_since"]), (&json!("working"), &Value::Null));
+    o.later(3 * 60 * MINUTE);
+    assert_eq!((&o.one(&o.boss, "Scout")["state"], &doing()["quiet_since"]), (&json!("silent"), &json!(heard)));
+}
+
 #[test]
 fn nobody_learns_from_the_list_what_they_cannot_read() {
     let o = Org::new();

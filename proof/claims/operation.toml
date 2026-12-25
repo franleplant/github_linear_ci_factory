@@ -146,6 +146,24 @@ check = "what a person does shows at once, and the page asks only for what that 
 limits = "Claims and finishes one ticket, and reacts to one message, in Chrome. How long actions take was measured by hand, in docs/MEASUREMENTS.md: those that wait for the server take longer than 0.1 s under load."
 
 [[claim]]
+supports = ["QUAL-1", "QUAL-10"]
+claim = "Claiming a ticket, finishing it, and saving its form show before the server has answered. If it refuses, what was there comes back with the reason, and the form with what was typed. If someone else changed the same field meanwhile, the person chooses."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/watching.spec.ts"
+check = "claiming, finishing and saving show before the server has answered, and are taken back with the reason if it refuses"
+limits = "One ticket without criteria, in Chrome, with the answer held back. Whoever leaves the page before a save is refused is told why, but what they typed is gone, and that is not checked. Making a ticket and most other forms still wait for the server. How long it takes was measured by hand, in docs/MEASUREMENTS.md."
+
+[[claim]]
+supports = ["QUAL-1", "QUAL-2"]
+claim = "Postgres is told to look after the large tables gently, so that changes do not wait for the disk meanwhile, and a server that starts does not interrupt it."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/postgres.rs"
+check = "postgres_looks_after_the_large_tables_gently"
+limits = "Checks the settings, on an almost empty database. What they do for a table of 10 GB was measured by hand, in docs/MEASUREMENTS.md. Whoever runs the database can set them otherwise, and a server that starts can set them back."
+
+[[claim]]
 supports = ["QUAL-3", "TKT-25"]
 claim = "A ticket that is begun is compared only with tickets in progress, so however many like it were closed, those in progress are found."
 level = "tested"

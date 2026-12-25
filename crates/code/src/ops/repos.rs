@@ -194,6 +194,7 @@ pub(crate) fn start_as(
             state: RepoState::Active,
             created_by: tx.actor().author(),
             created_at: tx.now(),
+            delete_merged: false,
         };
         tx.put(&r)?;
         Ok(r)

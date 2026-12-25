@@ -248,7 +248,8 @@ function OneDocument() {
                 </Link>
               </>
             }
-            actions={
+            begin={d.comments.some((c) => !c.resolved)}
+            more={
               d.can_write ? (
                 <>
                   <FormButton op="documents.edit" editing={`document:${id}`} label={t("Edit title")} icon={<Pencil aria-hidden="true" />} submit={t("Save")} input={(form) => ({ document: id, title: String(form.get("title")) })}>

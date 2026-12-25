@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use symbols::Language;
 
 /// Goes up when more is read, so that everything is read again.
-const VERSION: u64 = 1;
+const VERSION: u64 = 2;
 const DAY: u64 = 24 * 60 * 60 * 1000;
 /// How long changes are kept for the map, and how many are looked at the first time.
 pub const KEPT: u64 = 90 * DAY;

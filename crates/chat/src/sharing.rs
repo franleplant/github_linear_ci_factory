@@ -181,7 +181,7 @@ fn is_hash(h: &str) -> bool {
     h.len() == 64 && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 fn check(hash: &str) -> Result<(), Fault> {
-    if is_hash(hash) { Ok(()) } else { Err(Fault::invalid("The hash is not a SHA-256 in lower-case hexadecimal.")) }
+    if is_hash(hash) { Ok(()) } else { Err(Fault::invalid("Give the hash as a SHA-256 in lower-case hexadecimal.")) }
 }
 /// Asks for the two sides to be compared, in the same commit as what changed.
 fn carry_soon(tx: &mut Tx, host: &str, partner: &str, share: &str) -> Result<(), Fault> {
@@ -378,13 +378,13 @@ fn may_join(tx: &Tx, all: &BTreeSet<String>) -> Result<(), Fault> {
         }
         if m.role == Role::Guest {
             return Err(Fault::conflict(format!(
-                "{} is a guest here, and does not speak for this organization.",
+                "{} is a guest here, and does not speak for this organization. Choose a member.",
                 m.name
             )));
         }
         if m.account.is_none() {
             return Err(Fault::conflict(format!(
-                "{} has not signed in with an account yet, so another organization cannot recognise them.",
+                "{} has not signed in with an account yet, so another organization cannot recognise them. Ask them to sign in first.",
                 m.name
             )));
         }

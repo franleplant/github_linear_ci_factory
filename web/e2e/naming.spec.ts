@@ -72,6 +72,8 @@ test("a document and a message offer tickets by their words and people by their 
   await expect(page.getByRole("option", { name: /Reline the cupola furnace/ })).toBeVisible();
   // Until the answer to the last letter is there the list is dimmed, and Enter begins a new line.
   await expect(page.locator(".cm-tooltip-autocomplete:not(.cm-tooltip-autocomplete-disabled)")).toBeVisible();
+  // A list that opened less than 75 ms ago does not take Enter, so that nobody chooses what they have not seen.
+  await page.waitForTimeout(150);
   await page.screenshot({ path: "../evidence-out/naming-document.png" });
   await page.keyboard.press("Enter");
   await page.keyboard.type("is for @tapp", { delay: 30 });
@@ -82,6 +84,8 @@ test("a document and a message offer tickets by their words and people by their 
   const channel = await owner.use("chat_create_channel", { name: "foundry-talk", members: [] });
   await open(page, `chat/c/${channel.id}`);
   const box = page.getByRole("textbox", { name: "Write to foundry-talk" });
+  // Before that it is there, but hidden, and cannot take the focus.
+  await expect(box).toBeVisible();
   await box.pressSequentially("Who takes #cupola");
   await page.getByRole("option", { name: /Reline the cupola furnace/ }).waitFor();
   await page.screenshot({ path: "../evidence-out/naming-message.png" });

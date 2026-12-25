@@ -19,7 +19,7 @@ test("a person sees which branches are done, and deletes all of them at once", {
     const p = await propose(branch, title);
     await owner.use("pulls_merge", { pull: p.id, head: p.head });
   }
-  await propose("figs", "Plant figs");
+  const figs = await propose("figs", "Plant figs");
   await change("quinces");
 
   await signIn(page);
@@ -36,4 +36,17 @@ test("a person sees which branches are done, and deletes all of them at once", {
   await say(page, "One click clears them away. What is open stays.");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(group("Done (2)")).toBeVisible();
+
+  // The buttons beside each other fit on the narrowest screen too.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  if (size) await page.setViewportSize(size);
+
+  await page.getByRole("button", { name: "Delete them by themselves" }).click();
+  await expect(page.getByRole("button", { name: "Delete them by themselves" })).toHaveCount(0);
+  await owner.use("pulls_merge", { pull: figs.id, head: figs.head });
+  await expect.poll(async () => (await tips()).map((x) => x.name)).not.toContain("figs");
+  await expect(group("Done (2)")).toBeVisible();
+  await say(page, "From now on, a branch goes by itself once it has merged. Those from before stay until someone deletes them.");
 });

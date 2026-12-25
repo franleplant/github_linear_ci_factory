@@ -142,6 +142,19 @@ export function CodeResults(p: { query: string }) {
   );
 }
 
+/** The way to search one repository, with the key that is for searching. */
+export function SearchHere(p: { repo: string }) {
+  const go = useNavigate();
+  const to = links.search(`repo:${p.repo} `);
+  useCommand({ id: "search-code", name: t("Search this repository"), keys: "/", icon: <SearchIcon aria-hidden="true" />, run: () => void go(to) });
+  return (
+    <Link className="button" to={to}>
+      <SearchIcon aria-hidden="true" />
+      {t("Search this repository")}
+    </Link>
+  );
+}
+
 export function SearchBox(p: { query?: string; repo?: string; autoFocus?: boolean }) {
   const go = useNavigate();
   const label = p.repo ? t("Search this repository") : t("Search code");

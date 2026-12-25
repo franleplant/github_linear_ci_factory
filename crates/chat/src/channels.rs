@@ -183,7 +183,7 @@ fn fits(what: &str, text: &str, least: usize, most: usize) -> Result<String, Fau
 fn unused(tx: &Tx, name: &str, but: Option<&str>) -> Result<(), Fault> {
     let same = tx.by::<Channel>("name", &(false, name.to_lowercase()), None, 10)?;
     if same.items.iter().any(|c| Some(c.id.as_str()) != but) {
-        return Err(Fault::conflict(format!("There is already a channel called {name}.")));
+        return Err(Fault::conflict(format!("There is already a channel called {name}. Choose another name.")));
     }
     Ok(())
 }

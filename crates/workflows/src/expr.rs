@@ -178,7 +178,11 @@ impl Parser {
         }
         if self.sign("(") {
             let e = self.either(depth + 1)?;
-            return if self.sign(")") { Ok(e) } else { Err("A bracket is not closed.".into()) };
+            return if self.sign(")") {
+                Ok(e)
+            } else {
+                Err("A bracket is not closed. Add the one that is missing.".into())
+            };
         }
         if self.sign("[") {
             let mut list = Vec::new();
@@ -230,7 +234,7 @@ pub fn parse(text: &str) -> Result<Expr, String> {
     }
     let mut p = Parser { tokens: tokens(text)?, at: 0 };
     if p.tokens.is_empty() {
-        return Err("The condition is empty.".into());
+        return Err("The condition is empty. Write one, or leave it out.".into());
     }
     let e = p.either(0)?;
     if p.at < p.tokens.len() {

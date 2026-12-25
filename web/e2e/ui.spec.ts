@@ -188,7 +188,7 @@ test("two edit one ticket at once, and nobody's change disappears", { tag: "@fil
   await expect(description).toHaveValue("The index is missing. I am adding it.");
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Speed up the search page" })).toBeVisible();
-  expect(await now()).toMatchObject({ title: "Speed up the search page", description: "The index is missing. I am adding it." });
+  await expect.poll(now).toMatchObject({ title: "Speed up the search page", description: "The index is missing. I am adding it." });
 
   await say(page, "Sam's title and Ada's description are both saved.");
 });
@@ -209,8 +209,9 @@ test("a change the page had not heard of is not overwritten by saving", async ({
   await page.getByRole("textbox", { name: "Title" }).fill("Speed up every search");
   await ada.use("tickets_update", { ticket, description: "Added the index." });
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  // The form is gone before the server has answered.
+  await expect.poll(now).toMatchObject({ title: "Speed up every search", description: "Added the index." });
   await expect(page.getByRole("dialog")).toBeHidden();
-  expect(await now()).toMatchObject({ title: "Speed up every search", description: "Added the index." });
 
   // To the same field: asked about.
   await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -229,8 +230,8 @@ test("a change the page had not heard of is not overwritten by saving", async ({
   await page.waitForTimeout(1_500);
   expect((await now()).description).toBe("Theirs");
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(async () => (await now()).description).toBe("Mine");
   await expect(page.getByRole("dialog")).toBeHidden();
-  expect((await now()).description).toBe("Mine");
 });
 
 test("a change that arrives while a part of the page is still being read is shown in it too", async ({ page, request }) => {
@@ -340,25 +341,28 @@ test("forms in every area keep what others change, also where only the server ca
   expect((await now()).changes).toHaveLength(1);
 });
 
-test("pages that are opened now and then wait behind More, for the mouse and the keyboard", async ({ page, request }) => {
-  await team(request);
-  await signIn(page);
-  await open(page, "tickets/core/open");
-  const tabs = page.getByRole("navigation", { name: "Which tickets" });
-  const more = tabs.getByRole("button", { name: "More" });
-  await expect(tabs.getByRole("link", { name: "Triage" })).toBeVisible();
-  await expect(tabs.getByRole("link", { name: "Templates" })).toBeHidden();
-  await more.click();
-  await tabs.getByRole("link", { name: "Templates" }).click();
-  // The one that is open is a tab like the others.
-  await expect(tabs.getByRole("link", { name: "Templates" })).toHaveAttribute("aria-current", "page");
-  await expect(tabs.getByRole("link", { name: "Repeating" })).toBeHidden();
-  await more.focus();
-  await page.keyboard.press("Enter");
-  await expect(tabs.getByRole("link", { name: "Repeating" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(more).toBeFocused();
-  await expect(tabs.getByRole("link", { name: "Repeating" })).toBeHidden();
+test.describe("as people find it", () => {
+  test.use({ full: false });
+  test("pages that are opened now and then wait behind More, for the mouse and the keyboard", async ({ page, request }) => {
+    await team(request);
+    await signIn(page);
+    await open(page, "tickets/core/open");
+    const tabs = page.getByRole("navigation", { name: "Which tickets" });
+    const more = tabs.getByRole("button", { name: "More" });
+    await expect(tabs.getByRole("link", { name: "Open" })).toBeVisible();
+    await expect(tabs.getByRole("link", { name: "Templates" })).toBeHidden();
+    await more.click();
+    await tabs.getByRole("link", { name: "Templates" }).click();
+    // The one that is open is a tab like the others.
+    await expect(tabs.getByRole("link", { name: "Templates" })).toHaveAttribute("aria-current", "page");
+    await expect(tabs.getByRole("link", { name: "Repeating" })).toBeHidden();
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await expect(tabs.getByRole("link", { name: "Repeating" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(more).toBeFocused();
+    await expect(tabs.getByRole("link", { name: "Repeating" })).toBeHidden();
+  });
 });
 
 test("times and days are those of whoever looks, in their own time zone", async ({ browser, request }) => {

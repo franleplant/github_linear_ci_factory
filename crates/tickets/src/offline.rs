@@ -214,7 +214,9 @@ fn one(
                 ));
             }
             if tx.is_taken::<Ticket>(&ticket)? {
-                return Err(Fault::conflict("There is already a ticket with this identifier."));
+                return Err(Fault::conflict(
+                    "There is already a ticket with this identifier. Create it with another one, or change the one that is there.",
+                ));
             }
             // Links can close a circle with what others linked meanwhile, so they come after.
             let mut new = *new;

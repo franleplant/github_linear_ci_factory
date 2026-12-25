@@ -1271,6 +1271,15 @@ check = "an_agent_that_works_elsewhere_is_never_shown_as_doing_nothing_while_it_
 limits = "One agent. What an agent does without telling Plumbline cannot be known, so ten minutes after the last thing it did here it counts as having nothing to do."
 
 [[claim]]
+supports = ["FAC-36", "FAC-21"]
+claim = "An agent that holds a ticket does not count as at work once it asked about that ticket, or once nothing it did is on record for two hours. The list of all agents and the overview then say the same, and anything it does elsewhere counts as a sign of life."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/fleet.rs"
+check = "an_agent_that_asked_or_fell_silent_does_not_count_as_at_work"
+limits = "One agent with one ticket that runs out by itself. Of what it does elsewhere, only messages and its latest pull requests are looked at."
+
+[[claim]]
 supports = ["FAC-36"]
 claim = "Someone who leaves three or more questions of their agents waiting for more than a day is named, with what waits."
 level = "tested"

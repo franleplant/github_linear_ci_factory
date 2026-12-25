@@ -1,13 +1,14 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, TriangleAlert } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ComboBox, Input, Button as Press, ListBox, ListBoxItem, Popover } from "react-aria-components";
-import { type Asking, Refused, type Shown, titleOf, unchanged, useAct, useCurrent } from "../api/client";
+import { type Asking, type Now, Refused, type Shown, titleOf, unchanged, useAct, useCurrent } from "../api/client";
 import { type OpName, type Ops, ops } from "../api/ops.gen";
 import { t } from "../text";
-import { useCommand } from "./commands";
+import { Keys, useCommand } from "./commands";
 import { Dialog } from "./dialog";
 import { NamingArea } from "./naming";
 import { RefusalText } from "./states";
+import { toast } from "./toast";
 import { verbOf, verbs } from "./verbs";
 
 type FieldProps = {
@@ -182,8 +183,13 @@ type FormProps<O extends OpName> = {
   lasting?: string;
   /** What the button for `onCancel` says, where leaving is an answer of its own. */
   cancel?: string;
+  /** Shows what it does before the server has answered, where the form is one that can be put back. */
+  now?: Now<O> | undefined;
   children: ReactNode;
 };
+/** What was typed in a form that was put away while it is saved, and why it is back. */
+type Typed = { fields: { name: string; value: string; base: string }[]; error: Refused };
+type Away = { onAway?: () => void; onBack?: (typed: Typed) => void; typed?: Typed | undefined };
 
 type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 const isCheck = (c: Control): c is HTMLInputElement => c.type === "checkbox";
@@ -192,6 +198,7 @@ const setValue = (c: Control, value: string): void => {
   if (isCheck(c)) c.checked = value === "true";
   else c.value = value;
 };
+const nameOf = (c: Control): string => c.labels?.[0]?.firstChild?.textContent?.trim() || (c.getAttribute("aria-label") ?? c.name);
 type Clash = { control: Control; label: string; theirs: string };
 
 /**
@@ -208,7 +215,7 @@ function bringIn(form: HTMLFormElement): Clash[] {
     if (mine === base) setValue(control, theirs);
     else if (theirs !== base && theirs !== mine) {
       const shown = control instanceof HTMLSelectElement ? ([...control.options].find((o) => o.value === theirs)?.text ?? theirs) : theirs;
-      clashes.push({ control, label: control.labels?.[0]?.firstChild?.textContent?.trim() ?? control.name, theirs: shown });
+      clashes.push({ control, label: nameOf(control), theirs: shown });
       continue;
     }
     control.dataset.base = theirs;
@@ -227,9 +234,11 @@ const whole = (form: HTMLFormElement): boolean => !form.querySelector("[data-own
  * object meanwhile, their changes to other fields appear here, and where both changed the same
  * field the person chooses, so nobody's change disappears silently (QUAL-10).
  */
-export function Form<O extends OpName>(p: FormProps<O>) {
+export function Form<O extends OpName>(p: FormProps<O> & Away) {
   const [clashes, setClashes] = useState<Clash[]>([]);
   const [overtaken, setOvertaken] = useState(false);
+  // Each try is a message of its own, so that a screen reader says it again.
+  const [missing, setMissing] = useState({ text: "", tries: 0 });
   const form = useRef<HTMLFormElement>(null);
   const saving = useRef(false);
   // Counts the times it was asked to save. One that led to a question ends there.
@@ -239,7 +248,8 @@ export function Form<O extends OpName>(p: FormProps<O>) {
   const opened = useRef<number | undefined>(undefined);
   const shown = useRef<Shown>(new Map());
   const expect = useRef<Asking["expect"]>(undefined);
-  const act = useAct(p.op, () => (expect.current ? { expect: expect.current } : {}));
+  const act = useAct(p.op, () => (expect.current ? { expect: expect.current } : {}), p.now);
+  const [refused, setRefused] = useState(p.typed?.error ?? null);
   const subject = typeof p.editing === "string" ? p.editing : p.editing?.subject;
 
   const look = (): Clash[] => {
@@ -255,6 +265,20 @@ export function Form<O extends OpName>(p: FormProps<O>) {
   useEffect(() => {
     opened.current = current.at();
     shown.current = current.shown();
+    if (!p.typed || !form.current) return;
+    const left = [...form.current.querySelectorAll<Control>("[data-now]")];
+    for (const { name, value, base } of p.typed.fields) {
+      const at = left.findIndex((c) => c.name === name);
+      const [control] = at < 0 ? [] : left.splice(at, 1);
+      if (!control) continue;
+      setValue(control, value);
+      control.dataset.base = base;
+    }
+    // It changed a moment ago. That is taken in, and saved again unless it clashes with what is typed here.
+    if (p.typed.error.refusal.code === "stale") {
+      setRefused(null);
+      void current.refresh().then(() => form.current?.requestSubmit());
+    }
   }, []);
   // The fields have their new saved values after any drawing.
   useEffect(() => void look());
@@ -272,8 +296,22 @@ export function Form<O extends OpName>(p: FormProps<O>) {
       await drawn();
       if (!form.current || turn.current !== mine || look().length > 0) return;
       expect.current = subject && version !== undefined ? { subject, version } : undefined;
+      const input = p.input(new FormData(form.current));
+      // Put away while it is saved, except when it is back already.
+      const away = p.now && p.onAway && !p.typed && whole(form.current);
+      if (away) {
+        const fields = [...form.current.querySelectorAll<Control>("[data-now]")].map((c) => ({ name: c.name, value: valueOf(c), base: c.dataset.base ?? c.dataset.now ?? "" }));
+        const saved = act.mutateAsync(input);
+        p.onAway?.();
+        await saved.then(p.onDone, async (error: Refused) => {
+          // What was shown ahead has to be gone from the page first. Otherwise what was typed looks saved, and goes with it.
+          await drawn();
+          p.onBack?.({ fields, error });
+        });
+        return;
+      }
       try {
-        const output = await act.mutateAsync(p.input(new FormData(form.current)));
+        const output = await act.mutateAsync(input);
         p.onDone?.(output);
         return;
       } catch (e) {
@@ -300,18 +338,32 @@ export function Form<O extends OpName>(p: FormProps<O>) {
   };
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setMissing({ text: "", tries: 0 });
     if (saving.current || clashes.length > 0) return;
     saving.current = true;
+    setRefused(null);
     setOvertaken(false);
     const mine = ++turn.current;
     await save(mine).finally(() => {
       if (turn.current === mine) saving.current = false;
     });
   };
+  // What the browser would say in a bubble of its own, which screen readers miss, and which is in the browser's language.
+  const refuse = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const c = e.target as Control;
+    if (c !== form.current?.querySelector(":is(input, textarea, select):invalid")) return;
+    c.setAttribute("aria-invalid", "true");
+    c.addEventListener("input", () => c.removeAttribute("aria-invalid"), { once: true });
+    c.focus();
+    const text = c.validity.valueMissing ? t("Fill in “{field}” first.", { field: nameOf(c) }) : `${nameOf(c)}: ${c.validationMessage}`;
+    setMissing((before) => ({ text, tries: before.tries + 1 }));
+  };
   return (
     <form
       ref={form}
       className="form"
+      onInvalidCapture={refuse}
       onSubmit={(e) => void submit(e)}
       onKeyDown={(e) => {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) form.current?.requestSubmit();
@@ -348,7 +400,13 @@ export function Form<O extends OpName>(p: FormProps<O>) {
           <p>{t("What you typed is still here, and is not saved. To see their change, open this again in another tab. If you save now, yours replaces it.")}</p>
         </div>
       )}
-      <RefusalText error={act.error} />
+      <RefusalText error={act.error ?? refused} />
+      {missing.text && (
+        <p key={missing.tries} className="refusal" role="alert">
+          <TriangleAlert aria-hidden="true" />
+          <span>{missing.text}</span>
+        </p>
+      )}
       {ops[p.op].destructive && <p className="muted">{p.lasting ?? t("This takes effect at once, and there is no undo.")}</p>}
       <div className="end">
         {p.onCancel && (
@@ -371,21 +429,35 @@ const blank = (op: OpName) => Object.fromEntries(ops[op].needs.map((f) => [f, f.
 /** `short`: what stands on the button where the page around it says the rest. It has to be a part of `label`. */
 export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> & { label?: string; short?: string; primary?: boolean; icon?: ReactNode; /** Only the icon, on a row that has more of these. */ compact?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState<Typed>();
+  const button = useRef<HTMLButtonElement>(null);
+  const start = () => {
+    setTyped(undefined);
+    setOpen(true);
+  };
   const { label, short, primary, icon, compact, onDone, ...form } = p;
   const name = label ?? titleOf(p.op);
   const verb = verbOf(p.op);
   const keys = verb && verbs[verb].key;
-  useCommand({ id: `form:${p.op}:${name}`, name, keys, icon, request: { op: p.op, input: blank(p.op) }, run: () => setOpen(true) });
+  useCommand({ id: `form:${p.op}:${name}`, name, keys, icon, request: { op: p.op, input: blank(p.op) }, run: start });
   return (
     <>
-      <button type="button" className={compact ? "icon-button" : primary ? "button primary" : "button"} aria-keyshortcuts={keys} aria-haspopup="dialog" {...(short || compact ? { "aria-label": name } : {})} {...(compact ? { title: name } : {})} onClick={() => setOpen(true)}>
+      <button ref={button} type="button" className={compact ? "icon-button" : primary ? "button primary" : "button"} aria-keyshortcuts={keys} aria-haspopup="dialog" {...(short || compact ? { "aria-label": name } : {})} {...(compact ? { title: name } : {})} onClick={start}>
         {icon}
         {!compact && (short ?? name)}
-        {primary && keys && <kbd className="keys">{keys.toUpperCase()}</kbd>}
+        {primary && keys && <Keys keys={keys} seen />}
       </button>
       <Dialog open={open} label={name} onClose={() => setOpen(false)}>
         <Form
           {...(form as FormProps<O>)}
+          typed={typed}
+          onAway={() => setOpen(false)}
+          onBack={(back) => {
+            // Whoever left the page has no form to come back to.
+            if (!button.current) return toast({ text: back.error.message, problem: true });
+            setTyped(back);
+            setOpen(true);
+          }}
           onCancel={() => setOpen(false)}
           onDone={(output) => {
             setOpen(false);

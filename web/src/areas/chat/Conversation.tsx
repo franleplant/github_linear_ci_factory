@@ -197,6 +197,19 @@ function useReading(talk: Talk | undefined, seeing: () => boolean, me: string | 
   return from;
 }
 
+/**
+ * Whether what is added to a conversation is read out. A moment after it opened, because a screen reader
+ * would otherwise read all that is there already.
+ */
+function useReadOut(conversation: string): "off" | "polite" {
+  const [on, setOn] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setOn(conversation), 1000);
+    return () => clearTimeout(timer);
+  }, [conversation]);
+  return on === conversation ? "polite" : "off";
+}
+
 function Typed(p: { talk: Talk; at?: number | null; inline: boolean; inThread: boolean; earlier: (n?: number) => Promise<void>; busy: boolean; autoFocus?: boolean; empty: ReactNode; join?: ReactNode }) {
   const { talk } = p;
   const { about, messages } = talk;
@@ -205,6 +218,7 @@ function Typed(p: { talk: Talk; at?: number | null; inline: boolean; inThread: b
   const looking = useLooking();
   const wanted = p.at ?? null;
   const scroll = useScroll(talk, p.inline);
+  const readOut = useReadOut(about.id);
   const newFrom = useReading(talk, () => looking && scroll.atEnd.current, me, looking, scroll.away);
   const out = useOutbox(about.id, messages, me);
   const [draftFor, setDraftFor] = useState<{ key: string; text: string } | null>(null);
@@ -245,7 +259,7 @@ function Typed(p: { talk: Talk; at?: number | null; inline: boolean; inThread: b
   return (
     <Cards.Provider value={cards}>
       <div className="stream" ref={scroll.box} data-inline={p.inline} data-thread={p.inThread} {...(p.inline ? {} : { tabIndex: 0, role: "region", "aria-label": p.inThread ? t("Replies") : t("Messages") })}>
-        <div ref={scroll.inside} onKeyDown={walk} role="log" aria-label={t("Messages in {place}", { place: about.name })}>
+        <div ref={scroll.inside} onKeyDown={walk} role="log" aria-live={readOut} aria-label={p.inline ? t("Messages") : t("Messages in {place}", { place: about.name })}>
           {talk.root && p.inThread && (
             <div className="root">
               <Message m={talk.root} place={place} head tab={messages.length === 0} />

@@ -328,7 +328,11 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
 fn unhex(s: &str) -> Result<Vec<u8>, Fault> {
-    let bad = || Fault::invalid("`after` is not a value that a previous page returned.");
+    let bad = || {
+        Fault::invalid(
+            "`after` is not a value that a previous page returned. Pass `next` from that page exactly as it was, or leave it out to begin again.",
+        )
+    };
     if !s.is_ascii() || !s.len().is_multiple_of(2) {
         return Err(bad());
     }
@@ -1070,6 +1074,12 @@ impl<'a> Tx<'a> {
         self.state.put_raw(key, Some(value));
         self.forget_levels::<R>();
         Ok(())
+    }
+    /// Saves many records, and reads what was there before in one trip.
+    pub fn put_all<'r, R: Record + 'r>(&mut self, all: impl Iterator<Item = &'r R> + Clone) -> Result<(), Fault> {
+        let keys: Vec<Vec<u8>> = all.clone().map(|r| primary::<R>(&r.key())).collect();
+        self.state.read_ahead(&mut keys.iter())?;
+        all.into_iter().try_for_each(|r| self.put(r))
     }
     /// Saves a place that did not exist before. A run can use what it made, although its workflow
     /// could not name it beforehand. Its other limits stay: the members behind it, the operations it

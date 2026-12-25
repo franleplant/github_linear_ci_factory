@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 import type { Author, ClaimSource, ClaimSupport, JudgedClaim, OtherEvidence } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, Anchored, By, CheckField, Dialog, Form, Menu, Picker, Reference, SelectField, StatusMark, Tag, TextField, Time, type Choice, useMembers, Who } from "../../ui";
+import { Act, Anchored, By, CheckField, Dialog, Form, Menu, Picker, Reference, SelectField, StatusMark, Tag, TextField, Time, type Choice, useMembers, usePrefs, Who } from "../../ui";
 import { Bounds, Carried, Failure, ResultLine, Statement, checkNames } from "./Result";
 import { Headline } from "./strength";
 import { levels, named, strengths, whyNot } from "./words";
@@ -213,12 +213,13 @@ export function Claim(p: About & { here: string; /** On a page of its own, which
         ]
       : []),
   ];
-  // What is settled is one line. What someone may have to look at is open: a claim that does not hold
+  // Its strength is on its line, and that is all most people need of it. What is settled is one line in any case. What someone may have to look at is open: a claim that does not hold
   // or is only said, one that something speaks against, and one whose match with its check nobody has accepted yet (EV-26).
   const against = standing.failing || p.of.support.some((s) => s.result?.ended === "failed" && s.result.current);
   const settled = standing.supported && standing.matched && !against && !state.disputed && !state.wanted;
   const asked = decodeURIComponent(useLocation().hash.slice(1)) === `claim:${claim.id}`;
-  const [open, setOpen] = useState(!settled || Boolean(p.alone));
+  const { full } = usePrefs();
+  const [open, setOpen] = useState(Boolean(p.alone) || (full ? !settled : against || Boolean(state.disputed)));
   useEffect(() => {
     if (asked || against) setOpen(true);
   }, [asked, against]);

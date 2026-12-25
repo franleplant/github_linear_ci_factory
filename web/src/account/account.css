@@ -5,8 +5,6 @@
 .step p .link { padding-block: 4px; }
 .step .small { display: flex; flex-wrap: wrap; gap: 0 var(--s4); }
 .others { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s2); }
-.link { padding: 0; border: 0; background: none; color: inherit; text-decoration: underline var(--edge); text-underline-offset: 3px; cursor: pointer; }
-.link:hover { text-decoration-color: currentColor; }
 /* Cameras need dark on light, also in the dark theme. */
 .square-code { inline-size: 168px; block-size: 168px; color-scheme: light; border-radius: var(--radius); background: var(--surface); fill: var(--text); }
 

@@ -168,33 +168,36 @@ type Item<O extends Paged> = Ops[O]["output"]["items"][number];
 
 /** A list that is read a page at a time. */
 function Pages<O extends Paged>(p: { op: O; of: Import; label: string; none: string; children: (item: Item<O>) => ReactNode }) {
-  const [after, setAfter] = useState<string[]>([]);
-  const input = (a?: string) => ({ import: p.of.id, ...(a ? { after: a } : {}) }) as Ops[O]["input"];
-  const first = useRead(p.op as OpName, input() as never) as ReturnType<typeof useRead<O>>;
+  const [pages, setPages] = useState(1);
+  const first = useRead(p.op as OpName, { import: p.of.id } as never) as ReturnType<typeof useRead<O>>;
   return (
     <Loaded read={first} empty={(r) => r.items.length === 0 && <p className="muted">{p.none}</p>}>
       {() => (
         <Rows label={p.label}>
-          {[undefined, ...after].map((a, i) => (
-            <Stretch key={a ?? "first"} op={p.op} input={input(a)} {...(i === after.length ? { onMore: (n: string) => setAfter([...after, n]) } : {})}>
-              {p.children}
-            </Stretch>
-          ))}
+          <Stretch op={p.op} of={p.of.id} left={pages - 1} onMore={() => setPages(pages + 1)}>
+            {p.children}
+          </Stretch>
         </Rows>
       )}
     </Loaded>
   );
 }
-function Stretch<O extends Paged>(p: { op: O; input: Ops[O]["input"]; onMore?: (next: string) => void; children: (item: Item<O>) => ReactNode }) {
-  const read = useRead(p.op, p.input);
+/** One page, and those after it. Each begins where the one before ends now, because an import puts what it found in order once it has read all. */
+function Stretch<O extends Paged>(p: { op: O; of: string; after?: string; left: number; onMore: () => void; children: (item: Item<O>) => ReactNode }) {
+  const read = useRead(p.op, { import: p.of, ...(p.after ? { after: p.after } : {}) } as Ops[O]["input"]);
   const items = (read.data?.items ?? []) as Item<O>[];
   const next = read.data?.next;
   return (
     <>
       {items.map(p.children)}
-      {p.onMore && next && (
+      {next && p.left > 0 && (
+        <Stretch key={next} op={p.op} of={p.of} after={next} left={p.left - 1} onMore={p.onMore}>
+          {p.children}
+        </Stretch>
+      )}
+      {next && p.left === 0 && (
         <li>
-          <More next={next} busy={read.isFetching} onMore={() => p.onMore?.(next)} />
+          <More next={next} busy={read.isFetching} onMore={p.onMore} />
         </li>
       )}
     </>

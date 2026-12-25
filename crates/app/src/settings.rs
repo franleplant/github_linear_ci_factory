@@ -126,6 +126,20 @@ pub fn settings() -> Settings {
         ),
         s(
             Of::Organization,
+            "members",
+            "Members",
+            "Who is in the organization and in which role, and who was invited.",
+            "invite people person add remove guest administrator owner leave invitation",
+            &["access.invite", "access.set_role"],
+            |v, _| {
+                let all = v.list::<Member>(&(), None, usize::MAX)?.items;
+                let n = all.iter().filter(|m| m.is_active_person()).count();
+                Ok(Some(Now::own(true, count(n, "person", "people", "Nobody"))))
+            },
+            |_| "/members".into(),
+        ),
+        s(
+            Of::Organization,
             "trust",
             "Whose content agents act on",
             "Whether agents rely on what any member writes, or only on those who can write where it is.",
@@ -556,6 +570,19 @@ pub fn settings() -> Settings {
         ),
         s(
             Of::Repository,
+            "delete-merged",
+            "Branches that merged",
+            "Whether a branch is deleted by itself once all that is on it has merged.",
+            "delete clean stale old branch automatic",
+            &["code.edit_repository"],
+            |v, at| {
+                let gone = v.get::<code::Repo>(&repo_id(at))?.is_some_and(|r| r.delete_merged);
+                Ok(Some(Now::own(gone, if gone { "Deleted by itself" } else { "Kept" })))
+            },
+            |at| repo(at, "settings"),
+        ),
+        s(
+            Of::Repository,
             "rules",
             "Rules for branches",
             "What has to be true before a branch changes: who can push, checks, approvals, evidence.",
@@ -724,7 +751,7 @@ pub fn settings() -> Settings {
             "notifications",
             "What reaches you",
             "What comes to your inbox, your email and your devices, and when you get a summary.",
-            "notification mail push mute quiet summary",
+            "notification alert mail push mute quiet summary",
             &["inbox.choose"],
             |v, _| {
                 let c = v.get::<::inbox::routes::Chosen>(&v.actor().member)?;
@@ -741,7 +768,7 @@ pub fn settings() -> Settings {
             "programs",
             "Connected programs",
             "Programs that act for you, and what they may do.",
-            "oauth app mcp client token cli",
+            "oauth app mcp client access token api key cli",
             &["programs.remove", "access.add_token", "access.revoke_token"],
             |v, _| {
                 let n = v.by::<connect::Connection>("member", &(&v.actor().member,), None, usize::MAX)?.items.len();
@@ -760,7 +787,6 @@ mod tests {
     /// Operations that change how one thing is, such as a ticket or someone's role, and are found on
     /// its own page. Everything else that sets something is a setting.
     const OF_ONE_THING: &[&str] = &[
-        "access.set_role",
         "access.set_sponsor",
         "account.set_recovery_code",
         "agents.set_limit",

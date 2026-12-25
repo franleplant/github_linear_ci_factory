@@ -90,7 +90,7 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
 
   const porter = page.locator(".home-agent").filter({ hasText: "Porter" });
   // Those of whom nothing is recorded are only counted.
-  await expect(page.getByText(/no work on record/)).toBeVisible();
+  await expect(page.getByText(/no open work on record/)).toBeVisible();
   await expect(porter).toHaveCount(0);
   await agent.use("tickets_claim", { ticket: fit });
   await expect(porter).toContainText("Fit the winch");
@@ -124,11 +124,11 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   // scripts began can still add something, so both are asked again until they agree.
   await expect(async () => {
     needs = (await asSam(request, "home_count", {})).output.needs;
-    await expect(side.getByRole("link", { name: /^What needs you/ }).locator(".badge")).toHaveText(String(needs), { timeout: 500 });
+    await expect(side.getByRole("link", { name: /^Now/ }).locator(".badge")).toHaveText(String(needs), { timeout: 500 });
   }).toPass({ timeout: 10_000 });
   await boss.use("tickets_cancel", { ticket: flag, reason: "The storm is over." });
   await expect(page.getByText("Hoist the storm flag")).toHaveCount(0);
-  await expect(side.getByRole("link", { name: /^What needs you/ }).locator(".badge")).toHaveText(String(needs - 1));
+  await expect(side.getByRole("link", { name: /^Now/ }).locator(".badge")).toHaveText(String(needs - 1));
   await side.getByRole("link", { name: "Work" }).click();
   await expect(side.getByRole("link", { name: /^Now/ }).locator(".badge")).toHaveText(String(needs - 1));
 });

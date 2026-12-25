@@ -96,7 +96,7 @@ fn signed(tx: &mut Tx, b: &Browser, id: &str) -> Result<Signed, Fault> {
 pub fn send_code(tx: &mut Tx, hash: &str, email: &str, code: &str, code_hash: &str) -> Result<(), Fault> {
     let email = email.trim().to_lowercase();
     if !crate::invitations::is_email(&email) {
-        return Err(Fault::invalid("This is not an email address."));
+        return Err(Fault::invalid("This is not an email address. Write one such as name@example.com."));
     }
     count(tx, &format!("mail:{email}"), 5, HOUR)?;
     let mut f = begin(tx, hash)?;
@@ -263,7 +263,10 @@ fn asked(f: &Flow) -> Result<Vec<u8>, Fault> {
     identity::from_base64url(f.challenge.as_ref().ok_or_else(again)?).map_err(|_| again())
 }
 fn rejected(e: identity::Rejected) -> Fault {
-    Fault::refuse(RefusalCode::SignIn, format!("This passkey was not accepted: {}.", e.0))
+    Fault::refuse(
+        RefusalCode::SignIn,
+        format!("This passkey was not accepted: {}. Try again, or sign in another way.", e.0),
+    )
 }
 
 /// What `navigator.credentials.create` gave.
@@ -286,7 +289,7 @@ pub fn add_passkey(
     let e = Expected { challenge: &challenge, origin: &site.origin, site: &site.host };
     let m = webauthn::register(&made.client, &made.attestation, e).map_err(rejected)?;
     if tx.is_taken::<Passkey>(&m.id)? {
-        return Err(Fault::conflict("This passkey is already in use."));
+        return Err(Fault::conflict("This passkey is already in use. Choose another one."));
     }
     let name = named(if made.name.trim().is_empty() { "Passkey" } else { &made.name })?;
     add_way(tx, &mut f, b, new, ("passkey", Change::PasskeyAdded), |tx, a| {
@@ -396,7 +399,7 @@ pub fn add_email(tx: &mut Tx, hash: &str, b: &Browser) -> Result<(), Fault> {
     may_change(tx, &s, &a)?;
     let email = f.email.take().ok_or_else(again)?;
     if tx.is_taken::<Address>(&email)? {
-        return Err(Fault::conflict("This address is already in use."));
+        return Err(Fault::conflict("This address is already in use. Give another one."));
     }
     if a.emails.len() >= 10 {
         return Err(Fault::invalid("An account has up to 10 addresses."));

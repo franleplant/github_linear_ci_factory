@@ -70,6 +70,11 @@ export function Appearance(p: Open) {
             ))}
           </select>
         </div>
+        <label className="check">
+          <input type="checkbox" checked={now.full} onChange={(e) => setPrefs({ full: e.target.checked, details: e.target.checked })} />
+          <span>{t("Show everything right away")}</span>
+          <span className="hint">{t("Pages show what they are about, and keep the rest one click away. With this, all of it is open from the start.")}</span>
+        </label>
         <p className="hint">{t("These are kept in this browser.")}</p>
       </div>
     </Dialog>

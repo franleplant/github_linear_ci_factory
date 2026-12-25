@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-786 views and actions. 734 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+786 views and actions. 735 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -996,7 +996,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Status | Not on screen | `status_get` | `plumbline status get` |
+| Status | status | `status_get` | `plumbline status get` |
 
 ## targets
 
@@ -1114,7 +1114,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Work without a wish | everywhere | `wish_astray` | `plumbline wish astray` |
+| Work without a wish | agents, everywhere | `wish_astray` | `plumbline wish astray` |
 | Whose wish this is | everywhere | `wish_show` | `plumbline wish show` |
 | I want this | everywhere | `wish_want` | `plumbline wish want` |
 

@@ -613,7 +613,9 @@ impl Command for Add {
             && let Some(p) = ready::below(tx, &chain[0])?
         {
             if chain.iter().any(|c| c.id == p.id) || chain.len() >= 50 {
-                return Err(Fault::conflict("These pull requests go into each other's branches in a circle."));
+                return Err(Fault::conflict(
+                    "These pull requests go into each other's branches in a circle. Have one of them go into another branch.",
+                ));
             }
             chain.insert(0, p);
         }
@@ -1159,7 +1161,9 @@ impl SetIn {
             s.failures = Some(n).filter(|n| *n > 0);
         }
         if s.least > s.most {
-            return Err(Fault::invalid("The smallest group cannot be larger than the largest."));
+            return Err(Fault::invalid(
+                "The smallest group cannot be larger than the largest. Lower one or raise the other.",
+            ));
         }
         Ok(s)
     }

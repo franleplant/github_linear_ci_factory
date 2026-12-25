@@ -1,7 +1,7 @@
 // Whether each part of the service works, and what waits while one does not (ADM-12).
 import { useStatus } from "../../api/client";
-import type { PartState } from "../../api/ops.gen";
-import { fromServer, t } from "../../text";
+import type { Ops, PartState } from "../../api/ops.gen";
+import { fromServer, plural, t } from "../../text";
 import { Loaded, Notice, Page, Section, StatusMark, Time } from "../../ui";
 
 const states: Record<PartState, { mark: "done" | "failed" | "warn"; tone: "good" | "bad" | "wait"; name: string }> = {
@@ -10,6 +10,28 @@ const states: Record<PartState, { mark: "done" | "failed" | "warn"; tone: "good"
   stuck: { mark: "warn", tone: "wait", name: t("Has not answered for a long time") },
 };
 
+type Part = Ops["status.get"]["output"]["parts"][number];
+function Parts(p: { parts: Part[]; label: string }) {
+  if (p.parts.length === 0) return null;
+  return (
+    <ul className="service-parts" aria-label={p.label}>
+      {p.parts.map((x) => (
+        <li key={x.name}>
+          <StatusMark mark={states[x.state].mark} tone={states[x.state].tone}>
+            {fromServer(x.name)}
+          </StatusMark>
+          {x.state !== "working" && (
+            <span className="muted small">
+              {states[x.state].name}. {fromServer(x.holds_up)} {x.last_worked ? <>{t("It last worked")} <Time at={x.last_worked} />.</> : t("It has not worked since the service started.")}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** What does not work is what someone comes for, so what works is counted and waits behind that. */
 export function Status() {
   const read = useStatus();
   return (
@@ -23,24 +45,11 @@ export function Status() {
       <Loaded read={read}>
         {(s) => (
           <Section title={s.all_working ? t("Everything works") : t("Some parts do not work")}>
-            <ul className="service-parts" aria-label={t("Parts of the service")}>
-              {s.parts.map((p) => (
-                <li key={p.name}>
-                  <StatusMark mark={states[p.state].mark} tone={states[p.state].tone}>
-                    {fromServer(p.name)}
-                  </StatusMark>
-                  <span className="muted small">
-                    {p.state === "working" ? (
-                      states.working.name
-                    ) : (
-                      <>
-                        {states[p.state].name}. {fromServer(p.holds_up)} {p.last_worked ? <>{t("It last worked")} <Time at={p.last_worked} />.</> : t("It has not worked since the service started.")}
-                      </>
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <Parts parts={s.parts.filter((p) => p.state !== "working")} label={t("Parts that do not work")} />
+            <details>
+              <summary>{plural(s.parts.filter((p) => p.state === "working").length, { one: "{n} part works", other: "{n} parts work" })}</summary>
+              <Parts parts={s.parts.filter((p) => p.state === "working")} label={t("Parts that work")} />
+            </details>
             <p className="muted small">{t("This page looks again by itself. Nothing is lost while a part does not work: what waits goes on later.")}</p>
           </Section>
         )}

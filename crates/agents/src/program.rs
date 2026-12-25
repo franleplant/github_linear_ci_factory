@@ -329,7 +329,7 @@ impl Command for Think {
             let mut body = clean(kind, i.body).map_err(Fault::invalid)?;
             let text = body.to_string();
             if text.len() > LARGEST {
-                return Err(Fault::invalid("This request is too large for any model."));
+                return Err(Fault::invalid("This request is too large for any model. Send less at once."));
             }
             // A token is at least a byte, and no more than this fits.
             let input = (text.len() as u64).min(s.model.context);
@@ -628,7 +628,11 @@ fn results(kind: Kind, body: &Value) -> Vec<Done> {
 /// The way for requests that were not made here.
 pub(crate) type Passed = Result<(Answer, Value), Failure>;
 pub(crate) fn no_way(_: &Connection) -> Passed {
-    Err(Failure { trouble: Trouble::Invalid, why: "This model cannot be asked by a program.".into(), may_cost: false })
+    Err(Failure {
+        trouble: Trouble::Invalid,
+        why: "This model cannot be asked by a program. Choose another model for the agent.".into(),
+        may_cost: false,
+    })
 }
 
 #[cfg(test)]

@@ -83,7 +83,9 @@ impl Command for Try {
         let aside = rule::most(&model.price(INPUT), INPUT, most(&model));
         let paid = tx.as_system(WHY, |tx| engine::set_aside(tx, &draws(), aside))?;
         if paid.is_err() {
-            return Err(Fault::conflict("The organization's budget cannot cover it."));
+            return Err(Fault::conflict(
+                "The organization's budget cannot cover it. Someone who manages the organization can raise it.",
+            ));
         }
         let tried = Tried {
             state: State::Asked,

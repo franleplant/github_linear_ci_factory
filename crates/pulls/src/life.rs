@@ -477,6 +477,7 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "pull.merged" => {
             if let Some(p) = tx.get::<Pull>(&e.data["pull"].as_u64().unwrap_or_default())? {
                 crate::stack::merged(tx, &p)?;
+                crate::branches::merged(tx, &p)?;
             }
             for p in tx.by::<Pull>("after", &(e.data["pull"].as_u64().unwrap_or_default(),), None, usize::MAX)?.items {
                 touched(tx, p.id)?;

@@ -131,7 +131,7 @@ pub fn cycle(v: &View, id: &str) -> Result<Option<ArrivingCycle>, Fault> {
 pub fn save_cycle(tx: &mut Tx, id: Option<&str>, team: &str, a: &ArrivingCycle) -> Result<String, Fault> {
     let (first, last) = (dates::parse(&a.first_day)?, dates::parse(&a.last_day)?);
     if first > last {
-        return Err(Fault::invalid("It ends before it begins."));
+        return Err(Fault::invalid("It ends before it begins. Correct one of the dates."));
     }
     let known = cycles::all(tx, team, usize::MAX)?;
     let same = known.iter().find(|c| Some(&*c.id) == id || c.start == a.first_day).cloned();

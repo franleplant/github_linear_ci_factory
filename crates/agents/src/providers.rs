@@ -205,7 +205,10 @@ impl Command for Connect {
     fn run(tx: &mut Tx, i: ConnectIn) -> Result<Provider, Fault> {
         tx.require(&Scope::org(), Level::Manage)?;
         if tx.actor().run.is_some() {
-            return Err(Fault::refuse(op::RefusalCode::Forbidden, "A run cannot change where models come from."));
+            return Err(Fault::refuse(
+                op::RefusalCode::Forbidden,
+                "A run cannot change where models come from. Ask a person to do it.",
+            ));
         }
         let old = match &i.provider {
             Some(id) => Some(tx.get::<Provider>(id)?.ok_or_else(|| Fault::not_found("such provider"))?),

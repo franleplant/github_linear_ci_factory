@@ -269,12 +269,14 @@ function Page(p: { of: DashboardSeen }) {
         </span>
       }
       actions={
-        <>
-          {d.can_change && (
+          d.can_change && (
             <FormButton op="dashboards.save" primary label={t("Add a tile")} icon={<Plus aria-hidden="true" />} submit={t("Add")} editing={editing} input={(form) => ({ ...keep(d), tiles: [...sent(d), { title: text(form, "title"), wide: form.get("wide") !== null, show: showOf(form) }] })}>
               <TileFields />
             </FormButton>
-          )}
+          )
+      }
+      more={
+        <>
           <Link className="button" to={`/plans/dashboards/${d.id}/wall`}>
             <Expand aria-hidden="true" />
             {t("Wall screen")}

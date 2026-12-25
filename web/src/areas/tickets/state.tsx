@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import type { Brief, Category, FieldType, ProposalState, Ticket } from "../../api/ops.gen";
 import { useAll, useRead } from "../../api/client";
 import { dayAt, plural, rich, shortDate, t } from "../../text";
-import { type Mark, Reference, Rows, StatusMark, Tag, Time, type Tone, Who, WishMark, useNames } from "../../ui";
+import { type Mark, Reference, Rows, StatusMark, Tag, Time, type Tone, Who, WishMark, useNames, usePrefs } from "../../ui";
 import { Choose } from "./Choose";
 import type { Flow } from "./types";
 
@@ -138,7 +138,7 @@ export function Meta(p: { ticket: Brief; fields?: string[] }) {
 /** Three bars, as many of them filled as it matters. Urgent stands out. */
 function Priority(p: { of: number }) {
   return (
-    <svg className="priority" viewBox="0 0 14 14" role="img" aria-label={priorities[p.of]} data-urgent={p.of === 0}>
+    <svg className="priority" viewBox="0 0 14 14" role="img" aria-label={t("Priority: {name}", { name: priorities[p.of] ?? "" })} data-urgent={p.of === 0}>
       <title>{priorities[p.of]}</title>
       {p.of === 0 ? (
         <>
@@ -154,21 +154,25 @@ function Priority(p: { of: number }) {
 
 /** What has a column of its own, and so is not repeated beside the title. */
 const columns = ["priority", "criteria", "assignee"];
+/** Without a choice of fields a list says of each ticket only what makes someone act now. All else is one click away, on its page. */
+const pressing = (x: Brief): string[] => (x.due && x.due < dayAt() ? ["due"] : []);
 
 /** Tickets in columns that line up. `plain` where all of them are in the same state, which is said above them. */
 export function TicketRows(p: { label: string; tickets: Brief[]; fields?: string[]; plain?: boolean }) {
   // Someone who looks over a list sees which work goes no further without an answer.
   const asked = new Set(useAll("decisions.list", {}).data?.items.flatMap((x) => x.decision.about) ?? []);
+  const { full } = usePrefs();
+  const few = !p.fields && !full;
   const fields = p.fields ?? usualFields;
-  const beside = fields.filter((f) => !columns.includes(f));
   return (
-    <Rows label={p.label} className={p.plain ? "ticket-rows plain-state" : "ticket-rows"}>
+    <Rows label={p.label} className={`ticket-rows${p.plain ? " plain-state" : ""}${few ? " few" : ""}`}>
       {p.tickets.map((x) => {
         const who = x.holder ?? x.assignee;
+        const beside = few ? pressing(x) : fields.filter((f) => !columns.includes(f));
         return (
           <li className="row" key={x.id}>
             <Choose ticket={x} />
-            {fields.includes("priority") && <Priority of={x.priority} />}
+            {fields.includes("priority") && (few && x.priority > 0 ? <span className="priority" /> : <Priority of={x.priority} />)}
             <span className="mono muted">{x.id}</span>
             <span className="ticket-title">
               <Link className="row-main" to={`/tickets/t/${x.id}`}>
@@ -178,7 +182,7 @@ export function TicketRows(p: { label: string; tickets: Brief[]; fields?: string
               </Link>
               {hasMeta(x, beside) && <Meta ticket={x} fields={beside} />}
               {asked.has(`ticket:${x.id}`) && <Tag tone="wait">{t("Waits for an answer")}</Tag>}
-              {x.holder && <WishMark subject={`ticket:${x.id}`} />}
+              {x.holder && !few && <WishMark subject={`ticket:${x.id}`} />}
               {p.plain && x.waiting && <Tag tone="wait">{t("Waiting")}</Tag>}
             </span>
             {!p.plain && (
@@ -186,18 +190,22 @@ export function TicketRows(p: { label: string; tickets: Brief[]; fields?: string
                 <State ticket={{ ...x, holder: null }} />
               </span>
             )}
-            <span className="ticket-criteria muted">
-              {fields.includes("criteria") && x.criteria > 0 && (
-                <>
-                  <span aria-hidden="true">{`${x.supported}/${x.criteria}`}</span>
-                  <span className="unseen">{t("{supported} of {n} supported", { supported: x.supported, n: x.criteria })}</span>
-                </>
-              )}
-            </span>
+            {!few && (
+              <span className="ticket-criteria muted">
+                {fields.includes("criteria") && x.criteria > 0 && (
+                  <>
+                    <span aria-hidden="true">{`${x.supported}/${x.criteria}`}</span>
+                    <span className="unseen">{t("{supported} of {n} supported", { supported: x.supported, n: x.criteria })}</span>
+                  </>
+                )}
+              </span>
+            )}
             <span className="ticket-who">{who && <Who id={who} />}</span>
-            <span className="ticket-age muted">
-              <Time at={x.updated_at} style="age" />
-            </span>
+            {!few && (
+              <span className="ticket-age muted">
+                <Time at={x.updated_at} style="age" />
+              </span>
+            )}
           </li>
         );
       })}

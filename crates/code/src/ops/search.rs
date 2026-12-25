@@ -14,7 +14,7 @@ use symbols::Language;
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct SearchIn {
-    /// Words that all have to be in a file, `"text with spaces"` or `/a regular expression/`.
+    /// Words that all have to be in a file, and files that have them side by side come first, `"text with spaces"` or `/a regular expression/`.
     /// `symbol:name` finds definitions and `path:name` files. Narrow it down with `repo:`, `path:`,
     /// `-path:` and `lang:`. Large and small letters are the same unless you add `case:yes`.
     pub query: String,
@@ -117,38 +117,56 @@ impl Query for SearchCode {
     fn run(v: &View, i: SearchIn) -> Result<SearchOut, Fault> {
         let q = Search::read(&i.query).map_err(Fault::invalid)?;
         let mut out = SearchOut { items: vec![], next: None, waiting: vec![] };
-        // Where the page before stopped: a repository, one part of its index, and a file in that.
+        // What fits best comes first, wherever it is, so everything is gone through more than once: for
+        // the words side by side and then for the rest, and for a name as written, in other sizes of
+        // letters, and as a part of others.
+        let rounds: u8 = match (&q.symbol, q.together()) {
+            (Some(_), _) => 3,
+            (None, Some(_)) => 2,
+            _ => 1,
+        };
+        // Where the page before stopped: a round, a repository, one part of its index, and a file in that.
         let mut start = i.after.as_deref().map(|a| {
-            let mut parts = a.rsplitn(3, '/');
+            let mut parts = a.rsplitn(4, '/');
             let mut number = || parts.next().and_then(|n| n.parse::<usize>().ok()).unwrap_or_default();
             let (file, part) = (number(), number());
-            (parts.next().unwrap_or_default().to_owned(), part, file as u32)
+            let repo = parts.next().unwrap_or_default().to_owned();
+            (parts.next().and_then(|n| n.parse::<u8>().ok()).unwrap_or_default(), repo, part, file as u32)
         });
         let (mut bytes, mut files) = (0, 0);
-        for repo in visible(v, &q.repos)? {
-            if start.as_ref().is_some_and(|s| s.0 != repo.id) {
+        let repos = visible(v, &q.repos)?;
+        for (round, repo) in (0..rounds).flat_map(|r| repos.iter().map(move |repo| (r, repo))) {
+            if start.as_ref().is_some_and(|s| s.0 != round || s.1 != repo.id) {
                 continue;
             }
             let from = start.take();
-            let name = repo.name.clone();
-            let Some(mut p) = Place::open(v, repo)? else {
-                out.waiting.push(name);
+            let Some(mut p) = Place::open(v, repo.clone())? else {
+                if round == 0 {
+                    out.waiting.push(repo.name.clone());
+                }
                 continue;
             };
+            let side_by_side = q.together().filter(|_| round == 0);
             let mut todo = Vec::new();
             for (n, part, gone) in p.parts() {
-                if from.as_ref().is_some_and(|f| n < f.1) {
+                if from.as_ref().is_some_and(|f| n < f.2) {
                     continue;
                 }
-                let begin = from.as_ref().filter(|f| f.1 == n).map_or(0, |f| f.2);
-                let all = part.matching(q.plan()).map_err(fault)?;
-                let some: Vec<u32> = all.into_iter().filter(|d| *d >= begin && !gone.contains(d)).collect();
+                let begin = from.as_ref().filter(|f| f.2 == n).map_or(0, |f| f.3);
+                let all = match &q.symbol {
+                    Some(s) if round < 2 => part.defining(s.rsplit('.').next().unwrap_or_default()),
+                    _ => part.matching(side_by_side.unwrap_or(&q).plan()),
+                };
+                let mut some: Vec<u32> =
+                    all.map_err(fault)?.into_iter().filter(|d| *d >= begin && !gone.contains(d)).collect();
+                some.sort_unstable();
+                some.dedup();
                 todo.extend(some.chunks(TOGETHER).map(|c| (n, c.to_vec())));
             }
             for (n, some) in todo {
                 for (d, doc) in some.iter().zip(p.some(n, &some)?) {
                     if out.items.len() >= PAGE || bytes > ENOUGH || files > FILES && q.wanted() == Wanted::Text {
-                        out.next = Some(format!("{}/{n}/{d}", p.repo.id));
+                        out.next = Some(format!("{round}/{}/{n}/{d}", p.repo.id));
                         return Ok(out);
                     }
                     if !q.covers(&doc.path) {
@@ -158,7 +176,7 @@ impl Query for SearchCode {
                         (Wanted::Symbols, Some(s)) => {
                             for x in &doc.names {
                                 if let Some(a) = about(x)
-                                    && fits(&x.name, &a, s).is_some()
+                                    && fits(&x.name, &a, s) == Some(round)
                                 {
                                     out.items.push(Match { symbol: Some(defined(&x.name, a)), ..shown(&p, &doc.path) });
                                 }
@@ -168,9 +186,14 @@ impl Query for SearchCode {
                             let data = p.text(v, &doc)?;
                             files += 1;
                             bytes += data.len();
-                            if let Some(found) = q.lines(&data) {
-                                let lines = found.iter().take(LINES).map(|(l, at)| show(&data, *l, at)).collect();
-                                let more = found.len().saturating_sub(LINES);
+                            let best = q.together().and_then(|t| t.lines(&data));
+                            if q.together().is_some() && best.is_some() != (round == 0) {
+                                continue;
+                            }
+                            if let Some(all) = q.lines(&data) {
+                                let first = best.as_ref().unwrap_or(&all).iter().take(LINES);
+                                let lines: Vec<_> = first.map(|(l, at)| show(&data, *l, at)).collect();
+                                let more = all.len().saturating_sub(lines.len());
                                 out.items.push(Match { lines, more, ..shown(&p, &doc.path) });
                             }
                         }
@@ -179,17 +202,6 @@ impl Query for SearchCode {
                     }
                 }
             }
-        }
-        if let Some(s) = &q.symbol {
-            // The best of a page first.
-            let rank = |m: &Match| {
-                let a = m.symbol.as_ref();
-                a.and_then(|d| {
-                    let a = About { kind: d.kind, line: d.line, inside: d.inside.clone() };
-                    fits(&d.name, &a, s)
-                })
-            };
-            out.items.sort_by_cached_key(rank);
         }
         Ok(out)
     }

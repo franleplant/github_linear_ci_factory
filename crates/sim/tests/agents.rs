@@ -1366,6 +1366,28 @@ impl Org {
     }
 }
 
+/// Who answers for an agent and also manages the place it works in is told once of what it did.
+#[test]
+fn a_flag_reaches_someone_once_who_is_told_for_two_reasons() {
+    let o = Org::new().with_a_model();
+    o.agent(&o.owner, TOOLS).unwrap();
+    o.workflow("", "");
+    let refused = ("use", json!({ "operation": "access.create_team", "input": { "name": "Mine" } }));
+    let done = vec![("finish", json!({ "outcome": "done", "summary": "Looked." }))];
+    o.says(vec![vec![refused.clone(), refused.clone(), refused.clone(), refused], done]);
+    o.run();
+    while world::follow(&o.engine, "r", 10).unwrap() {}
+    let flag = format!("flag:{}", o.flags(&o.owner, json!({}))[0]["id"].as_str().unwrap());
+    let all = o.ok(&o.owner, "inbox.list", json!({}))["items"].clone();
+    let of = all.as_array().unwrap().iter().find(|i| i["about"] == json!(flag)).unwrap();
+    assert_eq!(of["notifications"].as_array().unwrap().len(), 1, "{of}");
+    assert_eq!(
+        (&of["notifications"][0]["times"], &of["notifications"][0]["why"]),
+        (&json!(1), &json!("yours")),
+        "{of}"
+    );
+}
+
 /// FAC-30: refusals count for the whole work, however it is split over runs, and only a person who
 /// answers for it decides.
 #[test]

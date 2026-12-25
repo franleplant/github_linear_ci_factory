@@ -114,7 +114,9 @@ fn one(program: &Path, form: &str, at: u64, folder: &Path, to: &Path) -> Result<
             _ => {
                 let _ = running.kill();
                 let _ = running.wait();
-                return Err("Taking pictures from this recording took too long.".into());
+                return Err(
+                    "Taking pictures from this recording took too long. A shorter recording works better.".into()
+                );
             }
         }
     }

@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Category, DelayCause, Forecast, Health, Ops, ProjectState } from "../../api/ops.gen";
-import { plural, t } from "../../text";
-import { By, Day, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Reference, RefusalText, Said, Section, SelectField, Share, Side, StatusMark, SteerButton, Steered, TextField, Time, Who } from "../../ui";
+import { number, plural, t } from "../../text";
+import { By, Day, Facts, FormButton, Loaded, Menu, ObjectPage, Reference, RefusalText, Said, Section, SelectField, Share, Side, StatusMark, SteerButton, Steered, TextField, Time, Who } from "../../ui";
 import { TicketRows, dayName, isClosed } from "../tickets/state";
 import { DocumentRows, NewDocument } from "../documents/Documents";
 import { WantedBy } from "./Customers";
@@ -35,10 +35,10 @@ function Progress(p: { detail: Detail }) {
         {x.hidden > 0 && <li>{plural(x.hidden, { one: "1 ticket is somewhere you cannot see, and not counted", other: "{n} tickets are somewhere you cannot see, and not counted" })}</li>}
       </ul>
       {x.done_without_support.length > 0 && (
-        <Notice title={t("Marked done without the evidence")}>
+        <Section title={t("Marked done without the evidence")} folded note={number(x.done_without_support.length)}>
           <p>{t("These are done by their status, but not all of their acceptance criteria are supported. They count only for the part that is.")}</p>
           <TicketRows label={t("Done without evidence")} tickets={x.done_without_support} />
-        </Notice>
+        </Section>
       )}
       {!isOver(project) && x.percent === 100 && x.hidden === 0 && <p>{t("Everything in it is done. Change its state to done if nothing is missing.")}</p>}
     </div>
@@ -68,7 +68,7 @@ function Outlook(p: { detail: Detail }) {
   // With nothing to do, any day would be a guess.
   if (progress.tickets === 0 && delays.length === 0) return null;
   return (
-    <Section title={t("When it is likely to be done")}>
+    <Section title={t("When it is likely to be done")} folded {...(forecast ? { note: likely(forecast) } : {})}>
       {forecast ? (
         <div className="stacked">
           <p className="forecast">
@@ -99,7 +99,7 @@ function Outlook(p: { detail: Detail }) {
 function Milestones(p: { detail: Detail }) {
   if (p.detail.milestones.length === 0) return null;
   return (
-    <Section title={t("Milestones")}>
+    <Section title={t("Milestones")} folded note={number(p.detail.milestones.length)}>
       <ul className="milestones">
         {p.detail.milestones.map((m) => (
           <li key={m.id}>
@@ -118,6 +118,8 @@ function Updates(p: { detail: Detail }) {
   return (
     <Section
       title={t("Updates")}
+      folded
+      note={number(updates.length)}
       actions={
         <FormButton op="projects.post_update" icon={<Megaphone aria-hidden="true" />} submit={t("Post")} input={(form) => ({ project: project.id, health: form.get("health") as Health, text: String(form.get("text")) })}>
           <SelectField name="health" label={t("How is it going")} defaultValue={project.health ?? "on_track"} options={Object.entries(healths).map(([value, h]) => ({ value, name: h.name }))} />
@@ -150,7 +152,7 @@ function Updates(p: { detail: Detail }) {
 function Papers(p: { project: string }) {
   const all = useAll("documents.list", { project: p.project }).data?.items ?? [];
   return (
-    <Section title={t("Documents")} actions={<NewDocument at={`project:${p.project}`} />}>
+    <Section title={t("Documents")} folded note={number(all.length)} actions={<NewDocument at={`project:${p.project}`} />}>
       {all.length > 0 ? <DocumentRows label={t("Documents")} documents={all} /> : <p className="muted">{t("Nothing is written down yet. A specification says what the tickets together should achieve.")}</p>}
     </Section>
   );
@@ -207,8 +209,10 @@ export function OneProject() {
               </>
             }
             actions={
+              <ChangeDirection key={x.state} project={x} />
+            }
+            more={
               <>
-                <ChangeDirection key={x.state} project={x} />
                 <SteerButton of={`project:${id}`} />
                 <FormButton op="projects.edit" icon={<Pencil aria-hidden="true" />} editing={`project:${id}`} submit={t("Save")} input={(form) => ({ project: id, clear: cleared(form), ...fieldsOf(form) })}>
                   <ProjectFields project={x} />
@@ -243,7 +247,7 @@ export function OneProject() {
               </Section>
             )}
             {closed.length > 0 && (
-              <Section title={t("Closed tickets")}>
+              <Section title={t("Closed tickets")} folded note={number(closed.length)}>
                 <TicketRows label={t("Closed tickets")} tickets={closed} />
               </Section>
             )}

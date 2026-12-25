@@ -761,7 +761,7 @@ fn owners_and_critical_code_come_from_files_in_the_repository() {
     let o = s.ask("code.owners", json!({ "repo": "app" })).unwrap();
     assert_eq!((&o["file"], &o["unowned"]), (&json!(".forge/owners"), &json!(4)), "{o}");
     let said: Vec<_> = o["problems"].as_array().unwrap().iter().map(|p| p["text"].as_str().unwrap()).collect();
-    assert_eq!(said, ["Nobody here is called @nobody.", "Nothing here is covered by lib/."]);
+    assert_eq!(said, ["Nobody here is called @nobody. Name a member or a team.", "Nothing here is covered by lib/."]);
     let c = s.ask("code.critical", json!({ "repo": "app" })).unwrap();
     assert_eq!(c["marks"].as_array().unwrap().len(), 3);
     assert_eq!(c["problems"].as_array().unwrap().iter().map(|p| p["line"].as_u64().unwrap()).collect::<Vec<_>>(), [3]);
@@ -1222,6 +1222,44 @@ fn code_is_found_in_every_repository_the_searcher_can_read() {
     index();
     assert_eq!(find(&ada, "pay repo:app"), ["app/src/purse.rs:3"]);
     assert_eq!(find(&ada, "path:src repo:app"), ["app/src/main.rs:", "app/src/purse.rs:"]);
+}
+
+/// What people mean comes first, even if a full page of files that fit less well is before it, and
+/// going on from page to page still shows each file once.
+#[test]
+fn a_search_shows_what_fits_best_first() {
+    let s = Site::new();
+    s.create("app", "organization");
+    let a = s.local("a");
+    for n in 0..70 {
+        let text = format!("// main {n}\npub fn serialize{n}() {{}}\npub fn serialize() {{}}\n");
+        std::fs::write(a.at.join(format!("a{n:02}.rs")), text).unwrap();
+    }
+    a.commit("z.rs", "// a main fn\nstruct Serialize;\nfn  main() {}\n");
+    a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
+    a.git(&["push", "-q", "origin", "main"]);
+    while code::search::index(&s.engine, "acme", server::now()).unwrap() {}
+    let all = |query: &str| {
+        let (mut found, mut after) = (Vec::new(), Value::Null);
+        loop {
+            let r = s.ask("code.search", json!({ "query": query, "after": after })).unwrap();
+            found.extend(r["items"].as_array().unwrap().clone());
+            after = r["next"].clone();
+            if after.is_null() {
+                return found;
+            }
+        }
+    };
+    let found = all("fn main");
+    let first = (&found[0]["path"], &found[0]["lines"][0]["line"], &found[0]["more"]);
+    assert_eq!(first, (&json!("z.rs"), &json!(3), &json!(1)), "{}", found[0]);
+    let paths: std::collections::BTreeSet<&str> = found.iter().map(|m| m["path"].as_str().unwrap()).collect();
+    assert_eq!((found.len(), paths.len()), (71, 71));
+
+    let names: Vec<String> =
+        all("symbol:Serialize").iter().map(|m| m["symbol"]["name"].as_str().unwrap().to_owned()).collect();
+    assert_eq!((names.len(), names[0].as_str()), (141, "Serialize"));
+    assert!(names[1..71].iter().all(|n| n == "serialize"), "{names:?}");
 }
 
 /// Reading very long files as code takes long, and there can be many. They are used only as far as

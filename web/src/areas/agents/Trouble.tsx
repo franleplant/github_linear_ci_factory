@@ -3,8 +3,8 @@
 import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { SignShown, TroubleKind, TroubleOut } from "../../api/ops.gen";
-import { fromServer, plural, t } from "../../text";
-import { By, Facts, FormButton, Loaded, Page, Reference, Row, Rows, Section, StatusMark, TextField, Time, Who, useKind, useMembers } from "../../ui";
+import { fromServer, number, plural, t } from "../../text";
+import { By, Facts, FormButton, Loaded, Page, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time, Who, useKind, useMembers } from "../../ui";
 import { PauseAgent } from "./List";
 import { dollars } from "./parts";
 
@@ -123,14 +123,14 @@ function Said(p: { at: string; says: string }) {
   const words = <q dir="auto">{p.says}</q>;
   return kind ? <Link to={kind.to(id)}>{words}</Link> : words;
 }
-function Showed(p: { of: SignShown; kind: TroubleKind }) {
+function Showed(p: { of: SignShown; kind: TroubleKind; stands?: boolean }) {
   const s = p.of;
   const at = where(p.kind, s);
   return (
     <li>
       <Time at={s.at} />
       <div>
-        <Who id={s.agent} /> {s.says ? <Said at={at} says={s.says} /> : <>{p.kind === "undone" && s.what && <bdi className="mono small">{s.what}</bdi>} {at && <Reference subject={at} />}</>}
+        <Who id={s.agent} /> {s.says ? <Said at={at} says={s.says} /> : <>{p.kind === "undone" && s.what && <bdi className="mono small">{s.what}</bdi>} {at && <Reference subject={at} />} {p.stands && <Tag>{t("Stands now")}</Tag>}</>}
       </div>
     </li>
   );
@@ -138,11 +138,13 @@ function Showed(p: { of: SignShown; kind: TroubleKind }) {
 
 function Shown(p: { of: TroubleOut }) {
   const x = p.of;
+  // Each undoes the one before it, so of each file the last one is what there is now.
+  const last = new Map(x.kind === "undone" && x.open ? x.signs.map((s) => [s.what, s] as const) : []);
   return (
     <>
       <ol className="record">
         {x.signs.map((s) => (
-          <Showed key={`${s.on} ${s.what ?? ""}`} of={s} kind={x.kind} />
+          <Showed key={`${s.on} ${s.what ?? ""}`} of={s} kind={x.kind} stands={last.get(s.what) === s} />
         ))}
       </ol>
       {x.kind === "fruitless" && <Link to={`/agents/between/${encodeURIComponent(x.about)}`}>{t("Read what they wrote")}</Link>}
@@ -166,8 +168,10 @@ export function TroubleInShort(p: { id: string }) {
   return (
     <div className="flag-short">
       <p className="muted">{kinds[x.kind].why}</p>
-      <Shown of={x} />
       {x.open && <Tell of={x} />}
+      <Section title={t("What happened")} folded note={number(x.signs.length)}>
+        <Shown of={x} />
+      </Section>
     </div>
   );
 }

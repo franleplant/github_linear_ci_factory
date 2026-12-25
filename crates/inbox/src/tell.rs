@@ -119,6 +119,11 @@ fn add(tx: &mut Tx, at: u64, to: &str, about: &str, new: Line) -> Result<(), Fau
         by_hand: false,
     });
     let same = |l: &Line| l.open && l.what == new.what && l.kind == new.kind && l.waits_for == new.waits_for;
+    // Someone can be told of one thing for two reasons, such as that it is theirs and that they manage
+    // it. It still happened once, and the first reason is the nearer one.
+    if item.lines.iter().any(|l| same(l) && l.seq == new.seq) {
+        return Ok(());
+    }
     let before = item.lines.iter().position(same).map(|i| item.lines.remove(i));
     let times = before.map_or(0, |l| l.times).saturating_add(1);
     item.until = rule::put_off_after(item.until, new.kind.into());

@@ -6,7 +6,7 @@ import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { Rostered, RosterNote, RosterState, Subject } from "../../api/ops.gen";
 import { fromServer, inOrder, list, number, plural, t } from "../../text";
-import { Avatar, Loaded, type Mark, Notice, Reference, Rows, SelectField, StatusMark, Steered, Tag, TextField, Time, type Tone, Who, useKind, useNames, useTeams } from "../../ui";
+import { Avatar, Loaded, type Mark, Notice, Reference, Rows, SelectField, StatusMark, Steered, Tag, TextField, Time, type Tone, Who, useKind, useNames, usePrefs, useTeams } from "../../ui";
 import { AreaPage } from "./AreaPage";
 import { dollars } from "./parts";
 
@@ -14,6 +14,7 @@ import { dollars } from "./parts";
 const states: Record<RosterState, [string, Mark, Tone | undefined]> = {
   working: [t("At work"), "half", "active"],
   waiting: [t("Waiting"), "paused", "wait"],
+  silent: [t("Not heard from for hours"), "dashed", "wait"],
   unknown: [t("Nothing on record"), "dashed", undefined],
   idle: [t("Nothing to do"), "empty", undefined],
   paused: [t("Paused"), "paused", undefined],
@@ -62,6 +63,7 @@ function AgentRow(p: { agent: Rostered; grouping: Grouping }) {
   const more = a.work.length - 1 + a.more;
   const s = a.member.sponsor;
   const teams = useTeams();
+  const { full } = usePrefs();
   return (
     <li className="row">
       <Avatar member={a.member} />
@@ -71,7 +73,7 @@ function AgentRow(p: { agent: Rostered; grouping: Grouping }) {
             {a.member.name}
           </span>
         </Link>
-        {a.purpose && (
+        {full && a.purpose && (
           <span className="muted small roster-purpose" dir="auto">
             {a.purpose}
           </span>
@@ -100,8 +102,8 @@ function AgentRow(p: { agent: Rostered; grouping: Grouping }) {
         )}
       </span>
       <span className="roster-sponsor small">{!s ? t("Nobody") : "member" in s ? <Who id={s.member} /> : <bdi>{teams.get(s.team) ?? s.team}</bdi>}</span>
-      <span className="roster-results small">{results(a)}</span>
-      <span className="roster-cost small tabular">{a.cost == null ? <span className="muted">{t("Not known")}</span> : dollars(a.cost)}</span>
+      {full && <span className="roster-results small">{results(a)}</span>}
+      {full && <span className="roster-cost small tabular">{a.cost == null ? <span className="muted">{t("Not known")}</span> : dollars(a.cost)}</span>}
       <span className="roster-age small muted">{a.last ? <Time at={a.last.at} style="age" /> : <span title={t("When it last did something is not known")}>{t("never seen")}</span>}</span>
     </li>
   );
@@ -125,6 +127,7 @@ function groupsOf(agents: Rostered[], by: Grouping, sponsorName: (s: Subject | n
 }
 
 export function AgentList() {
+  const { full } = usePrefs();
   const read = useRead("fleet.roster", {});
   const models = useRead("agents.list", {}).data;
   const sponsorName = useSubjectName();
@@ -198,7 +201,7 @@ export function AgentList() {
                   options={[
                     { value: "", name: t("All {n}", { n: number(x.agents.length) }) },
                     ...order.map((s) => ({ value: s, name: `${states[s][0]} (${number(x.agents.filter((a) => a.state === s).length)})` })),
-                    { value: "look", name: `${t("Worth a look")} (${number(look)})` },
+                    { value: "look", name: `${t("Idle, costly, or like another")} (${number(look)})` },
                   ]}
                 />
                 <SelectField name="grouping" label={t("Group by")} options={groupings} onChange={(g) => setGrouping(g as Grouping)} />
@@ -215,7 +218,7 @@ export function AgentList() {
                       <bdi>{g.name}</bdi> <span className="muted tabular">{number(g.agents.length)}</span>
                     </h2>
                   )}
-                  <Rows label={g.name} className="roster">
+                  <Rows label={g.name} className={full ? "roster" : "roster few"}>
                     {g.agents.map((a) => (
                       <AgentRow key={a.member.id} agent={a} grouping={grouping} />
                     ))}

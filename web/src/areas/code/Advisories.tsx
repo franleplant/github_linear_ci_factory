@@ -181,7 +181,7 @@ function One(p: { advisory: RepositoryAdvisoryView }) {
       ]}
       status={<State advisory={a} />}
       facts={rich("Published by {who} {when}", { who: <By key="w" of={a.by} />, when: <Time key="t" at={a.at} /> })}
-      actions={
+      more={
         manages &&
         !a.withdrawn && (
           <FormButton op="security.withdraw_advisory" label={t("Withdraw")} submit={t("Withdraw advisory")} lasting={t("It stays readable, with your reason. Nobody is told to change anything because of it any more.")} input={(form) => ({ advisory: a.id, reason: String(form.get("reason")) })}>

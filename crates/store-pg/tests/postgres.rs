@@ -181,6 +181,30 @@ fn everything_is_found_along_an_index() {
     assert_eq!(passes(), before, "a whole table was looked through");
 }
 
+/// What Postgres does by itself reads scattered pages, and each commit waits for the same disk.
+#[test]
+fn postgres_looks_after_the_large_tables_gently() {
+    let look = || {
+        PgStore::open(&url()).unwrap();
+        let mut c = postgres::Client::connect(&url(), postgres::NoTls).unwrap();
+        let sql = "select relname::text, coalesce(reloptions, '{}'), c.xmin::text,
+                   (select max(coalesce(attstattarget, -1))::int from pg_attribute where attrelid = c.oid and attnum > 0)
+                   from pg_class c where oid in ('pair'::regclass, 'log'::regclass, 'found'::regclass) order by relname";
+        let rows = c.query(sql, &[]).unwrap();
+        let of = |r: &postgres::Row| (r.get(0), r.get(1), r.get(2), r.get(3));
+        rows.iter().map(of).collect::<Vec<(String, Vec<String>, String, i32)>>()
+    };
+    let first = look();
+    for (table, settings, _, sample) in &first {
+        assert_eq!(settings, &["autovacuum_vacuum_cost_delay=10", "autovacuum_vacuum_cost_limit=20"], "{table}");
+        // How search is asked does depend on it.
+        assert_eq!(*sample, if table == "found" { -1 } else { 10 }, "{table}");
+    }
+    assert_eq!(first.len(), 3);
+    // Setting it again would stop Postgres if it is at work there, each time a server starts.
+    assert_eq!(look(), first);
+}
+
 /// G3 with real threads: four servers, 1,000 agents asking at once, one ticket each. The time is
 /// printed but not judged here, because whatever else the machine does could then stop a merge.
 #[test]

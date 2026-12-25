@@ -123,7 +123,7 @@ fn who(v: &View, word: &str) -> Result<Result<Subject, String>, Fault> {
         Ok(match (team, members.as_slice()) {
             (Some(t), []) => Ok(t),
             (None, [m]) => Ok(Subject::Member(m.id.clone())),
-            (None, []) => Err(format!("Nobody here is called @{name}.")),
+            (None, []) => Err(format!("Nobody here is called @{name}. Name a member or a team.")),
             (Some(_), _) => Err(format!("@{name} is both a team and a member. Write @team/{name} for the team.")),
             (None, _) => {
                 Err(format!("Several members are called @{name}. Name a team instead, or give them different names."))

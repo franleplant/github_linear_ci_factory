@@ -39,8 +39,12 @@ pub struct EditRepoIn {
     /// and workflows are then read from it.
     #[serde(default)]
     pub default_branch: Option<String>,
+    /// Whether a branch is deleted by itself once all that is on it has merged and nothing open
+    /// builds on it. Protected branches stay. This holds for what merges from now on.
+    #[serde(default)]
+    pub delete_merged: Option<bool>,
 }
-operation!(EditRepo: EditRepoIn => RepoView, "code.edit_repository", "Edit repository", "Renames a repository, or changes its description or default branch. Links and Git addresses with the old name keep working.");
+operation!(EditRepo: EditRepoIn => RepoView, "code.edit_repository", "Edit repository", "Renames a repository, changes its description or default branch, or has branches deleted once they merged. Links and Git addresses with the old name keep working.");
 impl Command for EditRepo {
     fn run(tx: &mut Tx, i: EditRepoIn) -> Result<RepoView, Fault> {
         let mut r = to_change(tx, &i.repo, Level::Manage)?;
@@ -61,6 +65,7 @@ impl Command for EditRepo {
             r.default_branch = b;
             crate::search::soon(tx, &r)?;
         }
+        r.delete_merged = i.delete_merged.unwrap_or(r.delete_merged);
         tx.put(&r)?;
         changed(tx, &r)?;
         show(tx, r)
