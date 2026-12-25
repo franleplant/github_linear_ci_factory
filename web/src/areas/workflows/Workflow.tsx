@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import { type ConsideredEvent, type NotStartedReason, type Ops, type Scope, type WorkflowDefinition, type WorkflowProblem, events } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
-import { Questions, Act, By, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, WithNames, toast } from "../../ui";
+import { Questions, Act, By, Facts, FormButton, HereAgain, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, WithNames, toast, useKept } from "../../ui";
 import "../agents/agents.css";
 import { Canvas } from "../agents/Canvas";
 import { Describe } from "../agents/Describe";
@@ -236,11 +236,14 @@ export function NewWorkflow() {
   const teams = useAll("access.teams", {}).data?.items ?? [];
   const team = place.startsWith("team:") ? place : teams.find((x) => x.access !== "read")?.scope;
   const all = startersFor(team?.slice("team:".length) ?? "core");
-  const [text, setText] = useState(given ?? starters[0]?.text ?? "");
+  // What was given to begin with is a beginning of its own.
+  const kept = useKept(`workflow new ${given ?? ""}`, given ?? starters[0]?.text ?? "");
+  const { value: text, setValue: setText } = kept;
   const save = useAct("workflows.save");
-  const send = () => !save.isPending && save.mutate({ place, text }, { onSuccess: (w) => void go(`/workflows/w/${w.id}/text`) });
+  const send = () => !save.isPending && save.mutate({ place, text }, { onSuccess: (w) => (kept.sent(), void go(`/workflows/w/${w.id}/text`)) });
   return (
     <Page title={t("New workflow")} crumbs={[{ name: t("Workflows"), to: "/workflows/all" }]} actions={<ChoosePlace every={false} name={(place) => t("Belongs to {place}", { place })} />} wide>
+      {kept.back && <HereAgain onStartOver={kept.startOver} />}
       <Describe what="workflow" place={place as Scope} isNew={all.some((s) => s.text === text)} text={text} onText={setText} />
       <div className="starters" role="group" aria-label={t("Start from")}>
         <span className="muted" aria-hidden="true">
@@ -276,9 +279,11 @@ export function NewWorkflow() {
 
 function Text(p: { detail: Detail }) {
   const { workflow: w, version, at } = p.detail;
-  const [base, setBase] = useState({ text: version.text, at });
+  const kept = useKept(`workflow ${w.id}`, { text: version.text, base: { text: version.text, at } }, (now) => now.text !== now.base.text);
+  const { text, base } = kept.value;
+  const setText = (text: string) => kept.setValue((now) => ({ ...now, text }));
+  const setBase = (base: { text: string; at: number }) => kept.setValue((now) => ({ ...now, base }));
   const [by, setBy] = useShownAs();
-  const [text, setText] = useState(version.text);
   const save = useAct("workflows.save", () => ({ expect: { subject: `workflow:${w.id}`, version: base.at } }));
   const changed = text !== base.text;
   // Someone else saved, or one's own save is known here before its answer. Without a difference there is
@@ -315,6 +320,8 @@ function Text(p: { detail: Detail }) {
     );
   };
   return (
+    <>
+    {kept.back && changed && <HereAgain onStartOver={kept.startOver} />}
     <Write
       place={w.place}
       text={text}
@@ -363,6 +370,7 @@ function Text(p: { detail: Detail }) {
         </>
       )}
     />
+    </>
   );
 }
 

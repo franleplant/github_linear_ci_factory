@@ -2,6 +2,7 @@ import { type Refusal, call, org, signOut } from "../api/client";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "../text";
 import { Notice } from "../ui";
+import { isAnyKept } from "../ui/kept";
 import { Enter, providerIn } from "./Enter";
 import "./account.css";
 
@@ -25,5 +26,5 @@ export function NoWayIn(p: { refusal: Refusal }) {
         </Notice>
       </main>
     );
-  return <Enter provider={provider} onDone={() => location.reload()} />;
+  return <Enter {...(isAnyKept() ? { about: t("Your session ended. What you were writing is kept, and is there when you open it again.") } : {})} provider={provider} onDone={() => location.reload()} />;
 }

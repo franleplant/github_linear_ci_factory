@@ -20,6 +20,7 @@ export function NewTicket(p: { team: string; /** To choose from, if not all of t
       op="tickets.create"
       primary={p.primary ?? false}
       icon={<Plus aria-hidden="true" />}
+      about={p.project ?? "new"}
       submit={t("Create ticket")}
       input={(form) => ({ team: chosen, ...(p.project ? { project: p.project } : {}), ...fieldsOf(form, flow) })}
       onDone={(x) => void go(`/tickets/t/${x.id}`)}

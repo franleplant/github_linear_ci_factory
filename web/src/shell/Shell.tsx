@@ -245,7 +245,8 @@ export function Shell() {
 
 function Organization() {
   const me = useRead("access.me", {});
-  const inside = me.data !== undefined;
+  // What was read before the session ended is still there, beside the refusal.
+  const inside = me.data !== undefined && me.error?.refusal.code !== "sign_in";
   useEffect(() => {
     if (inside) rememberOrg();
   }, [inside]);
@@ -253,7 +254,7 @@ function Organization() {
   // meantime there is neither an answer nor a refusal, so the last refusal stands until an answer.
   const [refusal, setRefusal] = useState<Refusal>();
   if (me.error && me.error.refusal !== refusal) setRefusal(me.error.refusal);
-  if (inside && refusal) setRefusal(undefined);
+  if (inside && !me.error && refusal) setRefusal(undefined);
   if (refusal?.code === "sign_in") return <Visitor refusal={refusal} />;
   if (me.data?.role === "outsider") return <Visitor me={me.data} />;
   if (me.data)
