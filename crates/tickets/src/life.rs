@@ -58,11 +58,16 @@ fn watch(tx: &mut Tx, t: &Ticket) -> Result<(), Fault> {
     Ok(())
 }
 
+/// Who holds it, in words for whoever is refused.
+pub fn holder_name(v: &View, holder: &str) -> String {
+    v.get::<Member>(&holder.to_owned()).ok().flatten().map_or_else(|| "Someone".into(), |m| m.name)
+}
+
 pub fn lease_fault(v: &View, _: LeaseError, t: &Ticket) -> Fault {
     let hold = json!({ "hold": t.hold });
     match &t.hold {
         Some(h) => {
-            let name = v.get::<Member>(&h.holder).ok().flatten().map_or_else(|| "Someone".into(), |m| m.name);
+            let name = holder_name(v, &h.holder);
             Fault::conflict(format!("{name} holds this ticket now. Pick another, or wait until they release it."))
         }
         None => Fault::conflict("Your hold on this ticket has ended. Claim it again to go on."),

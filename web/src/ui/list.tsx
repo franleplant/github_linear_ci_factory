@@ -24,7 +24,7 @@ export function Rows(p: { label: string; className?: string; children: ReactNode
     const down = (e: globalThis.KeyboardEvent) => {
       const at = document.activeElement;
       // Whoever just came to the page, by the menu or a tab, means the list.
-      const free = isFree(at) || ref.current?.contains(at) || at?.closest(".side nav, .tabs");
+      const free = isFree(at) || ref.current?.contains(at) || at?.closest(".side nav, .tabs, .bulk");
       // One of them answers: the one someone is in, or else the first.
       const mine = document.activeElement?.closest("ul.rows") ?? document.querySelector("main ul.rows");
       // The list before this one may have just moved here because of the same key.

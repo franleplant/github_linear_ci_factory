@@ -566,7 +566,7 @@ const blank = (op: OpName) => Object.fromEntries(ops[op].needs.map((f) => [f, f.
 
 /** A button that opens a form in a dialog. It has the operation's name and key, like `Act`. */
 /** `short`: what stands on the button where the page around it says the rest. It has to be a part of `label`. */
-export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> & { label?: string; short?: string; primary?: boolean; icon?: ReactNode; /** Only the icon, on a row that has more of these. */ compact?: boolean }) {
+export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> & { label?: string; short?: string; primary?: boolean; icon?: ReactNode; /** Only the icon, on a row that has more of these. */ compact?: boolean; /** A letter of its own, as for `Act`. */ letter?: string }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState<Typed>();
   const button = useRef<HTMLButtonElement>(null);
@@ -574,17 +574,17 @@ export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> &
     setTyped(undefined);
     setOpen(true);
   };
-  const { label, short, primary, icon, compact, onDone, ...form } = p;
+  const { label, short, primary, icon, compact, letter, onDone, ...form } = p;
   const name = label ?? titleOf(p.op);
   const verb = verbOf(p.op);
-  const keys = verb && verbs[verb].key;
+  const keys = letter ?? (verb && verbs[verb].key);
   useCommand({ id: `form:${p.op}:${name}`, name, keys, icon, request: { op: p.op, input: blank(p.op) }, run: start });
   return (
     <>
       <button ref={button} type="button" className={compact ? "icon-button" : primary ? "button primary" : "button"} aria-keyshortcuts={keys} aria-haspopup="dialog" {...(short || compact ? { "aria-label": name } : {})} {...(compact ? { title: name } : {})} onClick={start}>
         {icon}
         {!compact && (short ?? name)}
-        {primary && keys && <Keys keys={keys} seen />}
+        {(primary || letter) && keys && <Keys keys={keys} seen />}
       </button>
       <Dialog open={open} label={name} onClose={() => setOpen(false)}>
         <Form

@@ -132,7 +132,7 @@ fn apply(tx: &mut Tx, t: &mut Ticket, title: Option<String>, f: Fields) -> Resul
         if let Some(h) = t.hold.as_ref().filter(|h| h.holder != a) {
             return Err(Fault::conflict(format!(
                 "{} holds this ticket. Wait until they release it, or take it over if you manage the team.",
-                h.holder
+                crate::life::holder_name(tx, &h.holder)
             )));
         }
         t.assignee = Some(a);

@@ -78,6 +78,8 @@ test("a person connects a model, describes an agent, and watches it work on a ne
     await panel.getByRole("button", { name: "Add a start" }).click();
     await panel.getByRole("combobox", { name: "Which event" }).fill("ticket.created");
     await page.getByRole("option", { name: /ticket\.created/ }).click();
+    // Nobody types the next thing before the first one shows, but a script on a busy machine does.
+    await expect(panel.getByRole("combobox", { name: "Choose another event" })).toBeVisible();
     await panel.getByLabel("Only if").fill("event.by == 'person'");
     await say(page, "Then steps hang below it: agents, commands, questions, actions.");
     await page.getByRole("button", { name: "Add a step at the start" }).click();

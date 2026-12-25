@@ -71,6 +71,8 @@ input[type="range"]::-moz-range-thumb { inline-size: 12px; block-size: 12px; bor
 .naming { position: relative; }
 .naming textarea { display: block; inline-size: 100%; }
 .options { padding: var(--s1); outline: none; }
+.options-find { position: sticky; inset-block-start: 0; z-index: 1; padding: var(--s1); border-block-end: 1px solid var(--line); background: var(--raised); }
+.options-find input { inline-size: 100%; }
 .option { display: flex; align-items: center; gap: var(--s2); min-block-size: var(--control); padding: 4px var(--s2); border-radius: var(--radius); cursor: pointer; outline: none; text-decoration: none; }
 .option[data-focused], .option[aria-selected="true"] { background: var(--chosen); }
 .option > .small { margin-inline-start: auto; }

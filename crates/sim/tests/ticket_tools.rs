@@ -87,7 +87,7 @@ fn many_changes_happen_together_or_not_at_all() {
             { "link": { "ticket": "$a", "kind": "blocked_by", "other": old } },
         ] }),
     );
-    assert!(why.starts_with("Change 4:") && why.contains("Nothing was changed"), "{why}");
+    assert!(why.starts_with("Change 4, to ") && why.contains("Nothing was changed"), "{why}");
     let now = o.at(10, &o.me(), "tickets.get", json!({ "ticket": old })).unwrap();
     assert_eq!((now.seq, &now.output["ticket"]["title"]), (head, &json!("Was here before")));
     assert_eq!(o.open(), 1);

@@ -49,7 +49,7 @@ test("someone outside sends a ticket, and the team answers them", { tag: "@film"
   await page.getByRole("button", { name: "Set priority" }).click();
   await page.getByRole("button", { name: "Add label" }).click();
   await expect(page.getByRole("button", { name: "Add label" })).toHaveCount(0);
-  await page.getByRole("link", { name: "Printing invoices fails on small paper" }).click();
+  await page.getByRole("article").getByRole("link", { name: "Printing invoices fails on small paper" }).click();
   await say(page, "The team can ask back, without showing anything else of the ticket.");
   await page.getByRole("textbox", { name: "Message to them" }).fill("Which printer do you use?");
   await page.getByRole("button", { name: "Tell them" }).click();
@@ -131,8 +131,13 @@ test("many tickets are changed at once, from the keyboard", { tag: "@film" }, as
   await bar.getByRole("button", { name: "Priority" }).click();
   await page.getByRole("menuitem", { name: "High" }).click();
   await expect(page.getByText("3 tickets changed")).toBeVisible();
-  await expect(bar).toHaveCount(0);
   await expect(page.getByRole("img", { name: "Priority: High", exact: true })).toHaveCount(3);
+  await say(page, "The choice stays for the next change. Escape lets go of it.");
+  await expect(bar).toContainText("3 chosen");
+  // While the menu still closes, Escape is for the menu.
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(bar).toHaveCount(0);
 
   // One that cannot change keeps all of them as they are, and the choice is still there.
   const x = (await boss.use("tickets_list", { team: "garden" })).items;
