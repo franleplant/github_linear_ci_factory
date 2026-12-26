@@ -80,6 +80,32 @@ test("a list that someone chooses from stays at its field, whatever else arrives
   await expect(form.getByRole("link", { name: /Split the blue slate for the roof/ })).toBeVisible();
 });
 
+test("the page behind a dialog stays, also when something near its edge is brought into view", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Pebble beach", handle: "pebble-beach" });
+  for (let i = 0; i < 30; i++) await boss.use("tickets_create", { team: "pebble-beach", title: `Pebble ${i}`, unrelated: true });
+  await Agent.join(request, "Beachcomber", "pebble-beach");
+  await signIn(page);
+  await open(page, "tickets/pebble-beach");
+  await expect(page.getByRole("link", { name: "Pebble 1", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New ticket" }).first().click();
+  const form = page.getByRole("dialog", { name: "New ticket" });
+  await form.getByRole("combobox", { name: "Assign to" }).fill("Beachcomber");
+  const one = page.getByRole("option", { name: /^Beachcomber/ });
+  await expect(one).toBeInViewport({ ratio: 1 });
+  // It is so near the edge that a page with room for its bars would move.
+  expect(await one.evaluate((o) => innerHeight - o.getBoundingClientRect().bottom)).toBeLessThan(80);
+  const before = (await one.boundingBox())?.y;
+  // As a screen reader does with what it reads.
+  await one.evaluate((o) => o.scrollIntoView({ block: "nearest" }));
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  expect((await one.boundingBox())?.y).toBe(before);
+  await one.click();
+  await expect(form.getByRole("combobox", { name: "Assign to" })).toHaveValue("Beachcomber");
+});
+
 test("what is said beside each name is in a column", async ({ page, request }) => {
   const boss = Agent.owner(request);
   await boss.use("access_create_team", { name: "Glassworks", handle: "glassworks" });

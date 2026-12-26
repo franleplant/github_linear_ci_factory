@@ -61,6 +61,9 @@ test("whoever leads agents answers, begins work, writes and stops one with a fin
   await form.getByRole("combobox", { name: "Team" }).selectOption({ label: "Beehive" });
   await expect(form.getByRole("textbox", { name: "Title" })).toHaveValue("Count the honey of the third hive");
   await form.getByRole("combobox", { name: "Assign to" }).fill("Forager");
+  // The list waits for the keyboard of the phone, which a browser under test does not have. A tap before
+  // that is tried again by scrolling the page behind, which nobody can do by hand, and the list goes with it.
+  await expect(page.locator(".popover")).toHaveCSS("opacity", "1");
   await page.getByRole("option", { name: /^Forager/ }).tap();
   await form.getByRole("button", { name: "Create ticket" }).tap();
   await page.getByRole("status", { name: "Messages" }).getByRole("link", { name: "Open" }).tap();
