@@ -226,6 +226,18 @@ impl Query for Start {
             let text = crate::overlap::in_words(o);
             bag.add("Others work on the same".into(), text, o.other.subject.clone(), "overlaps.list", input);
         }
+        // Someone who begins may be about to do again what is there. One with just the same title is
+        // more likely to be the last of a kind that comes back.
+        for a in crate::triage::alike(v, &t.team, &t.title, &t.id, 5)? {
+            let x = &a.ticket;
+            let known = others.items.iter().any(|o| o.other.subject == subject(&x.id));
+            if a.percent >= 60 && x.category == Category::Done && !known && x.title != t.title {
+                let text = format!("{}\nThat is a guess from the titles. Look at it before you begin.", x.title);
+                let title = "Something like this was done before".into();
+                bag.add(title, text, subject(&x.id), "tickets.get", json!({ "ticket": x.id }));
+                break;
+            }
+        }
         if others.hidden > 0 {
             let text = "Other work in progress overlaps with this, in a place that you cannot see.".to_owned();
             bag.add(

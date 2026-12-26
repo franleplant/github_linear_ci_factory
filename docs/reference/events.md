@@ -1785,12 +1785,13 @@ Two pieces of work in progress change the same code or seem to ask for the same 
 
 ## overlap.settled
 
-Someone involved looked at an overlap and said how both go on.
+Someone involved looked at an overlap and said how both go on. `waited` is the side that had to wait before that.
 
 | Field | Value | |
 |---|---|---|
 | `overlap` | text |  |
-| `how` | go_on\|link\|put_off |  |
+| `how` | go_on\|link\|put_off\|one_first |  |
+| `waited` | text | Optional. |
 
 
 ## policy.changed

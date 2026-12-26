@@ -128,6 +128,7 @@ pub fn register(r: Registry) -> Registry {
         .query::<views::Show>()
         .put_again::<model::Ticket>(model::BY_CATEGORY, Some("listed"))
         .put_again::<proposals::Proposal>("proposals by who asked", None)
+        .put_again::<overlap::Overlap>(overlap::MEET, None)
         .put_again::<model::Ticket>(model::BY_WORD, Some("listed"))
         .query::<views::ShowGraph>()
         .command::<views::Save>()

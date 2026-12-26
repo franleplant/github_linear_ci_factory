@@ -23,6 +23,7 @@ use tickets::dates;
 use tickets::direction::{DirectionKind, DirectionOut, DirectionState};
 use tickets::given::Given;
 use tickets::model::{Block, Category, Note, Ticket};
+use tickets::overlap;
 use tickets::projects::{self, Project, ProjectState};
 use tickets::proposals::{Proposal as Goal, ProposalState};
 use tickets::standing::GoalStand;
@@ -87,6 +88,9 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(broken_down(v, &me)?);
     all.extend(failures(v, &me)?);
     all.extend(failing_main(v)?);
+    all.extend(meeting(v, &me)?);
+    all.extend(twice(v, &me)?);
+    all.extend(done_already(v, &me)?);
     all.extend(unfinished(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
@@ -954,6 +958,170 @@ fn failing_main(v: &View) -> Result<Vec<Need>, Fault> {
     Ok(all)
 }
 
+/// Proposed changes to the same lines, theirs or of agents they answer for, before the first of them
+/// merges. All that touch each other are one line.
+fn meeting(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let everyone = v.level(&Scope::org())? >= Level::Manage;
+    let mut groups: Vec<Vec<overlap::Meeting>> = Vec::new();
+    for m in overlap::meeting(v, MOST)? {
+        let mut mine = everyone;
+        for s in &m.sides {
+            mine = mine || ::access::tokens::answers_for(v, s.holder.as_deref().unwrap_or_default())?;
+        }
+        if !mine {
+            continue;
+        }
+        let touch = |g: &Vec<overlap::Meeting>| {
+            g.iter().any(|o| o.sides.iter().any(|s| m.sides.iter().any(|t| t.pull == s.pull)))
+        };
+        let (with, mut rest): (Vec<_>, Vec<_>) = groups.into_iter().partition(touch);
+        rest.push(with.into_iter().flatten().chain([m]).collect());
+        groups = rest;
+    }
+    let mut all = Vec::new();
+    for g in groups {
+        let pulls: BTreeMap<u64, &overlap::Meets> = g.iter().flat_map(|m| &m.sides).map(|s| (s.pull, s)).collect();
+        let (Some(m), Some(first)) = (g.first(), pulls.values().next()) else { continue };
+        let n = pulls.len();
+        let title = if n == 2 {
+            format!("Two changes touch the same lines of {}", m.path)
+        } else {
+            format!("{n} changes touch the same lines, such as in {}", m.path)
+        };
+        let mut actions = Vec::new();
+        if n == 2 {
+            let [a, b] = &m.sides;
+            for (goes, waits) in [(a, b), (b, a)] {
+                let input = json!({ "overlap": m.id, "how": "one_first", "waits": waits.side });
+                if waits.holder.as_deref() == Some(me)
+                    || v.level(&v.place_of(&waits.side)?.unwrap_or(Scope::org()))? >= Level::Write
+                {
+                    let label = Some(format!("First: {}", excerpt(&goes.title, 60)));
+                    actions.push(Action { label, ..action("overlaps.settle", input) });
+                }
+            }
+            let input = json!({ "overlap": m.id, "how": "go_on" });
+            actions.push(Action { label: Some("Let both go on".into()), ..action("overlaps.settle", input) });
+        } else {
+            // Any other order is said on the page of each.
+            let rest = &g[1..];
+            let waits = |m: &overlap::Meeting| m.sides[1].side.clone();
+            let also: Vec<Value> = rest.iter().map(|m| json!({ "overlap": m.id, "waits": waits(m) })).collect();
+            let input = json!({ "overlap": m.id, "how": "one_first", "waits": waits(m), "also": also });
+            actions.push(Action {
+                label: Some("In the order they were proposed".into()),
+                ..action("overlaps.settle", input)
+            });
+            let also: Vec<Value> = rest.iter().map(|m| json!({ "overlap": m.id })).collect();
+            let input = json!({ "overlap": m.id, "how": "go_on", "also": also });
+            actions.push(Action { label: Some("Let all go on".into()), ..action("overlaps.settle", input) });
+        }
+        all.push(Need {
+            about: format!("pull:{}", first.pull),
+            title: Some(title),
+            place: first.place.clone(),
+            kind: NeedKind::Look,
+            what: if n == 2 {
+                "Whichever merges second will not fit any more. Say which goes first, and whoever works on the other is told to wait for it."
+            } else {
+                "Once one of them merges, the others will not fit any more. Say in which order they go, here or on the page of each. Whoever works on one that waits is told."
+            }
+            .into(),
+            part_of: vec![],
+            said: None,
+            work: 0,
+            serves: None,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since: g.iter().map(|m| m.at).max().unwrap_or(m.at),
+            actions,
+            same: vec![],
+            others: pulls.keys().skip(1).map(|p| format!("pull:{p}")).collect(),
+        });
+    }
+    Ok(all)
+}
+/// Tickets with nearly the same title that are both worked on, by them or by agents they answer for.
+fn twice(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let everyone = v.level(&Scope::org())? >= Level::Manage;
+    let mut all = Vec::new();
+    for (o, holder) in overlap::twice(v, MOST)? {
+        let mut mine = everyone;
+        for h in [&holder, &o.other.holder] {
+            mine = mine || ::access::tokens::answers_for(v, h.as_deref().unwrap_or_default())?;
+        }
+        let id = |s: &str| s.trim_start_matches("ticket:").to_owned();
+        let (this, other) = (v.get::<Ticket>(&id(&o.this))?, v.get::<Ticket>(&id(&o.other.subject))?);
+        let Some((this, other)) = this.zip(other).filter(|_| mine) else { continue };
+        let mut actions = Vec::new();
+        for (stays, goes) in [(&this, &other), (&other, &this)] {
+            if v.level(&goes.scope())? >= Level::Write {
+                let epoch = goes.hold.as_ref().filter(|h| h.holder == me).map(|h| h.epoch);
+                let input = json!({ "ticket": goes.id, "kind": "duplicate_of", "other": stays.id, "epoch": epoch });
+                let label = Some(format!("Only: {}", excerpt(&stays.title, 60)));
+                actions.push(Action { label, ..action("tickets.link", input) });
+            }
+        }
+        let both = json!({ "overlap": o.id, "how": "go_on" });
+        actions.push(Action { label: Some("Let both go on".into()), ..action("overlaps.settle", both) });
+        all.push(Need {
+            about: o.this,
+            title: Some("Two tickets that are worked on seem to ask for the same".into()),
+            place: this.scope(),
+            kind: NeedKind::Look,
+            what: "This is a guess from their titles. If it is the same, keep one, and the other is closed as its duplicate.".into(),
+            part_of: vec![],
+            said: None,
+            work: 0,
+            serves: None,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since: o.since,
+            actions,
+            same: vec![],
+            others: vec![o.other.subject],
+        });
+    }
+    Ok(all)
+}
+/// Tickets they work on that seem to ask for what someone else has finished meanwhile.
+fn done_already(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let mut all = Vec::new();
+    for t in v.by::<Ticket>("assignee", &(me, false), None, MOST)?.items {
+        if !t.category.is_held() {
+            continue;
+        }
+        let Some(o) = overlap::done_twin(v, &t.id)? else { continue };
+        let duplicate = json!({ "ticket": t.id, "kind": "duplicate_of", "other": o.other.subject.trim_start_matches("ticket:"), "epoch": t.hold.as_ref().map(|h| h.epoch) });
+        let go_on = json!({ "overlap": o.id, "how": "go_on" });
+        all.push(Need {
+            about: format!("ticket:{}", t.id),
+            place: t.scope(),
+            title: Some(t.title),
+            kind: NeedKind::Look,
+            what: "Something that seems to be the same has been finished meanwhile. Look at it before you go on."
+                .into(),
+            part_of: vec![],
+            said: None,
+            work: 0,
+            serves: None,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since: t.updated_at,
+            actions: vec![
+                Action { label: Some("It is the same, so close this".into()), ..action("tickets.link", duplicate) },
+                Action { label: Some("It is not the same".into()), ..action("overlaps.settle", go_on) },
+            ],
+            same: vec![],
+            others: vec![o.other.subject],
+        });
+    }
+    Ok(all)
+}
+
 /// Work of agents they answer for that nobody asked for, or that is for something that is over or was
 /// changed. It goes on until someone says what is to become of it.
 fn astray(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
@@ -1212,20 +1380,22 @@ fn approved(v: &View, p: &Pull) -> Result<Option<&'static str>, Fault> {
 
 fn own(v: &View, me: &str, p: Pull) -> Result<Need, Fault> {
     let next = p.waits_for.as_ref().filter(|w| w.waits == Waits::Author);
+    // What it is, and not only that there is something.
     let what = match (&p.left_queue, next) {
-        (Some(_), _) => "This pull request left the merge queue without merging.",
-        // What it is, and not only that there is something.
-        (None, Some(w)) => &w.text,
-        (None, None) => "This pull request cannot merge until you do something.",
+        (Some(l), _) => format!("The merge queue took it out. {}", l.reason),
+        (None, Some(w)) => w.text.clone(),
+        (None, None) => "This pull request cannot merge until you do something.".into(),
     };
     // With the commits that left. New ones have to be looked at first.
-    let again = p.left_queue.as_ref().filter(|l| l.head == p.head);
+    // Something else that it needs would take it out again.
+    let only = next.is_some_and(|w| w.more == 0);
+    let again = p.left_queue.as_ref().filter(|l| l.head == p.head && only);
     let again = again.map(|l| action("queue.add", json!({ "pull": p.id, "head": l.head })));
     Ok(Need {
         about: p.subject(),
         place: p.scope(),
         kind: NeedKind::Change,
-        what: what.into(),
+        what,
         part_of: part_of(v, &p.closes)?,
         said: None,
         work: open(v, p.closes)?.len() as u64,

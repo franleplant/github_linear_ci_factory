@@ -2065,6 +2065,126 @@ fn work_on_the_same_code_is_noticed_before_it_meets_and_settled_once() {
     assert_eq!(of(&ada, &first), json!({ "items": [], "hidden": 0 }));
 }
 
+/// TKT-25: before the first of two changes to the same lines merges, someone can say which that is. The
+/// other waits for it until they say something else, and both are told.
+#[test]
+fn of_two_changes_to_the_same_lines_one_can_be_told_to_wait() {
+    let mut o = Org::new();
+    o.main = o.push(&o.boss, "main", Some(o.main), &[o.main], &[("a", &text(&[]))]);
+    let (ada, ben) = (o.add("Ada", "agent", Some("write")), o.add("Ben", "agent", Some("write")));
+    let tickets = [o.ticket("Round prices up"), o.ticket("Faster totals")];
+    let mut pulls = Vec::new();
+    for (who, t, to) in [(&ada, &tickets[0], "up"), (&ben, &tickets[1], "fast")] {
+        o.ok(&o.boss, "access.add_to_team", json!({ "team": "core", "member": who.member }));
+        o.ok(who, "tickets.claim", json!({ "ticket": t }));
+        let branch = format!("{t}-{to}");
+        o.push(who, &branch, None, &[o.main], &[("a", &text(&[(3, to)]))]);
+        let new =
+            json!({ "repo": o.repo, "branch": branch, "title": to, "description": "D", "closes": [t], "unsure": {} });
+        pulls.push(o.ok(who, "pulls.create", new)["pull"]["id"].as_u64().unwrap());
+    }
+    let settle = || {
+        while o.engine.ring("r", "overlap.compare", 10).unwrap() {}
+        while world::follow(&o.engine, "r", 10).unwrap() {}
+    };
+    settle();
+    let need = |who: &Actor| {
+        let all = o.ok(who, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        all.into_iter()
+            .find(|n| n["title"].as_str().unwrap_or_default().starts_with("Two changes touch the same lines"))
+    };
+    let waits = |p: u64| o.get(p)["pull"]["after"].clone();
+    let told = |who: &Actor, what: &str| o.ok(who, "inbox.list", json!({})).to_string().contains(what);
+    // Whoever answers for them sees it, and so do both of them. Someone else does not.
+    let seen = need(&o.boss).expect("whoever manages all of it");
+    assert_eq!(
+        (&seen["about"], &seen["others"]),
+        (&json!(format!("pull:{}", pulls[0])), &json!([format!("pull:{}", pulls[1])]))
+    );
+    assert!(need(&ada).is_some() && need(&ben).is_some());
+    let eve = o.add("Eve", "person", Some("write"));
+    assert!(need(&eve).is_none());
+
+    // An agent lets its own work wait, and not that of another.
+    let actions = seen["actions"].as_array().unwrap();
+    let input = |n: usize| actions[n]["input"].clone();
+    let labels: Vec<&str> = actions.iter().map(|a| a["label"].as_str().unwrap()).collect();
+    assert_eq!(labels, ["First: up", "First: fast", "Let both go on"]);
+    o.no(&o.boss, "overlaps.settle", json!({ "overlap": input(0)["overlap"], "how": "one_first" }));
+    o.ok(&o.boss, "overlaps.settle", input(0));
+    settle();
+    assert_eq!((waits(pulls[1]), waits(pulls[0])), (json!([pulls[0]]), json!([])));
+    assert!(need(&o.boss).is_none() && need(&ben).is_none());
+    assert!(told(&ben, "it goes in first. This cannot merge before that") && told(&ada, "this goes in first"));
+    let context = o.ok(&ben, "tickets.context", json!({ "ticket": tickets[1] })).to_string();
+    assert!(context.contains("This waits for it."), "{context}");
+
+    // Something else holds from when it is said, also the other way round.
+    o.ok(&o.boss, "overlaps.settle", input(1));
+    assert_eq!((waits(pulls[1]), waits(pulls[0])), (json!([]), json!([pulls[1]])));
+    o.ok(&o.boss, "overlaps.settle", input(2));
+    assert_eq!((waits(pulls[1]), waits(pulls[0])), (json!([]), json!([])));
+
+    // Of three, all are put in order at once.
+    let cat = o.add("Cat", "agent", Some("write"));
+    let third = o.push(&cat, "third", None, &[o.main], &[("a", &text(&[(3, "third")]))]);
+    let new = json!({ "repo": o.repo, "branch": "third", "title": "third", "description": "D", "unsure": {} });
+    pulls.push(o.ok(&cat, "pulls.create", new)["pull"]["id"].as_u64().unwrap());
+    settle();
+    let _ = third;
+    let all = o.ok(&o.boss, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+    let of = all.iter().find(|n| n["title"] == "3 changes touch the same lines, such as in a").unwrap();
+    assert_eq!(of["actions"][0]["label"], "In the order they were proposed");
+    o.ok(&o.boss, "overlaps.settle", of["actions"][0]["input"].clone());
+    let mut after: Vec<u64> = serde_json::from_value(waits(pulls[2])).unwrap();
+    after.sort_unstable();
+    assert_eq!(after, pulls[..2]);
+
+    // What someone else had wait the other way is no circle, but a refusal.
+    o.ok(&ada, "pulls.edit", json!({ "pull": pulls[0], "after": [pulls[1]] }));
+    o.no(&o.boss, "overlaps.settle", input(0));
+}
+
+/// TKT-25: whoever goes on with what another has just finished hears of it.
+#[test]
+fn whoever_goes_on_with_what_is_done_already_is_told() {
+    let o = Org::new();
+    let (ada, ben) = (o.add("Ada", "agent", Some("write")), o.add("Ben", "agent", Some("write")));
+    let make = || {
+        let new = json!({ "team": "core", "title": "Export invoices as a table", "unrelated": true });
+        o.ok(&o.boss, "tickets.create", new)["id"].as_str().unwrap().to_owned()
+    };
+    let (a, b) = (make(), make());
+    for (who, t) in [(&ada, &a), (&ben, &b)] {
+        o.ok(&o.boss, "access.add_to_team", json!({ "team": "core", "member": who.member }));
+        o.ok(who, "tickets.claim", json!({ "ticket": t }));
+    }
+    let of = |t: &str| o.ok(&ben, "overlaps.list", json!({ "about": format!("ticket:{t}") }))["items"].clone();
+    assert_eq!((&of(&b)[0]["other"]["done"], &of(&b)[0]["open"]), (&json!(false), &json!(true)));
+    // While both go on, whoever answers for them can keep one.
+    let needs = o.ok(&o.boss, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+    let twice = needs.iter().find(|n| n["title"] == "Two tickets that are worked on seem to ask for the same").unwrap();
+    assert_eq!((twice["actions"].as_array().unwrap().len(), &twice["actions"][0]["op"]), (3, &json!("tickets.link")));
+    o.ok(&o.boss, "tickets.finish", json!({ "ticket": a, "anyway": "It is there." }));
+    while world::follow(&o.engine, "r", 10).unwrap() {}
+    assert_eq!((&of(&b)[0]["other"]["done"], of(&a)), (&json!(true), json!([])));
+    assert!(o.ok(&ben, "inbox.list", json!({})).to_string().contains("has just been finished"));
+    let need = || {
+        let all = o.ok(&ben, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        all.into_iter().find(|n| n["others"] == json!([format!("ticket:{a}")]))
+    };
+    let actions = need().unwrap()["actions"].clone();
+    // Whoever begins later reads that something like it was done.
+    let new = json!({ "team": "core", "title": "Export the invoices as tables", "unrelated": true });
+    let c = o.ok(&o.boss, "tickets.create", new)["id"].clone();
+    let context = o.ok(&ada, "tickets.context", json!({ "ticket": c })).to_string();
+    assert!(context.contains("Something like this was done before"), "{context}");
+
+    // It says so once. What is not the same goes on, and what is the same is closed.
+    o.ok(&ben, "tickets.link", actions[0]["input"].clone());
+    assert_eq!((o.status(&b), need().is_none()), (json!("duplicate"), true));
+}
+
 /// TKT-25: two tickets that seem to ask for the same thing are a suggestion, and private work is not
 /// hinted at.
 #[test]
