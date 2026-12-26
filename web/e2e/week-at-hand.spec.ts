@@ -23,10 +23,8 @@ test("the owner sees what came of a week, hands over the agents of someone who l
   const ticket = await boss.use("tickets_create", { team: "harbour-watch", title: "Trim the great lamp", unrelated: true });
   await keeper.use("tickets_claim", { ticket: ticket.id });
   await boss.use("tickets_finish", { ticket: ticket.id, anyway: "The lamp burns evenly" });
-  const { items } = await boss.use("access_members", {});
-  const agent = items.find((x: { name: string }) => x.name === "Lamp keeper");
-  await boss.use("access_set_sponsor", { agent: agent.id, sponsor: { member: gone.id } });
-  await boss.use("access_add_to_team", { team: "harbour-watch", member: agent.id });
+  await boss.use("access_set_sponsor", { agent: keeper.id, sponsor: { member: gone.id } });
+  await boss.use("access_add_to_team", { team: "harbour-watch", member: keeper.id });
 
   await signIn(page);
   const find = async (words: string) => {
@@ -70,7 +68,7 @@ test("the owner sees what came of a week, hands over the agents of someone who l
   await expect(stopped).toHaveCount(0);
   const flow = (await boss.use("workflows_list", { place: "team:harbour-watch" })).items[0];
   expect([flow.name, flow.status, flow.owner === gone.id]).toEqual(["Count the ships", "on", false]);
-  const now = await boss.use("access_member", { member: agent.id });
+  const now = await boss.use("access_member", { member: keeper.id });
   expect(now.member.sponsor).toEqual({ member: stays.id });
   expect(now.paused).toBe(false);
 
@@ -82,7 +80,7 @@ test("the owner sees what came of a week, hands over the agents of someone who l
   await page.getByRole("option", { name: /^Harbour watch/ }).click();
   await over.getByRole("button", { name: "Hand over" }).click();
   await expect(over).toHaveCount(0);
-  expect((await boss.use("access_member", { member: agent.id })).member.sponsor).toEqual({ team: "harbour-watch" });
+  expect((await boss.use("access_member", { member: keeper.id })).member.sponsor).toEqual({ team: "harbour-watch" });
 
   // A rule begins from the page of all rules.
   await open(page, "agents/rules");

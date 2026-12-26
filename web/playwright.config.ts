@@ -25,7 +25,9 @@ export default defineConfig({
     { name: "crawl", testMatch: "crawl.spec.ts", dependencies: ["scripts"] },
     { name: "every view", testMatch: "every-view.spec.ts", dependencies: ["crawl"] },
     // The engines behind the main browsers (QUAL-7). Chrome and Edge share the one used above.
-    { name: "Firefox", testMatch: "browsers.spec.ts", dependencies: ["crawl"], use: { browserName: "firefox", channel: "", permissions: [] } },
+    // After hundreds of pages in one tab, Firefox now and then does work of its own for up to 7 seconds, in which not
+    // even a timer runs. It was seen before anything of ours was drawn, and never in 1,000 pages in each of the others.
+    { name: "Firefox", testMatch: "browsers.spec.ts", dependencies: ["crawl"], expect: { timeout: 15_000 }, use: { browserName: "firefox", channel: "", permissions: [] } },
     { name: "Safari", testMatch: "browsers.spec.ts", dependencies: ["crawl"], use: { browserName: "webkit", channel: "", permissions: [] } },
     { name: "iPhone", testMatch: "browsers.spec.ts", dependencies: ["crawl"], use: { ...devices["iPhone 15"], channel: "", permissions: [], video: "off" } },
   ],
