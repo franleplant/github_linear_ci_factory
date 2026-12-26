@@ -305,7 +305,7 @@ function NeedOpen(p: { need: Need; at: number; all: Need[] }) {
           {/* The server says which operation it is, and has checked that it takes this. */}
           {!review &&
             need.actions.map((a: NeedAction, i) => (
-              <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} primary={i === 0} {...(a.label ? { label: fromServer(a.label) } : {})} {...(a.then ? { asks: fromServer(a.then) } : {})} done={t("Done: {what}", { what: need.title ?? id })} />
+              <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} primary={i === 0} {...(a.label ? { label: fromServer(a.label) } : {})} {...(a.then ? { asks: fromServer(a.then) } : {})} done={need.kind === "look" ? t("Settled. Whoever works on it is told.") : t("Done: {what}", { what: need.title ?? id })} />
             ))}
           {/* What has all it takes on this page needs no other. */}
           {(kind?.preview && !full) || several ? null : <Open about={need.about} {...(review ? { label: t("Review") } : kind?.preview ? { label: t("See each step") } : {})} primary={review || need.actions.length === 0} />}

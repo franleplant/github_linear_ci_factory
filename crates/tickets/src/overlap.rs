@@ -70,6 +70,8 @@ pub enum SettledHow {
     Link,
     /// One of them waits until a later time.
     PutOff,
+    /// One of them goes in first. The pull requests of the other cannot merge before that.
+    OneFirst,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct OverlapSettled {
@@ -80,7 +82,7 @@ pub struct OverlapSettled {
 /// Two pieces of work that have something in common. Shown only through [`shown`], because each
 /// side may be somewhere that others cannot see.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-struct Overlap {
+pub(crate) struct Overlap {
     id: String,
     a: String,
     b: String,
@@ -92,6 +94,12 @@ struct Overlap {
     /// What was there when it was settled, and when those involved were last told.
     settled_for: Option<Looked>,
     told_of: Option<Looked>,
+    /// The side that lets the other go in first, if someone said so.
+    #[serde(default)]
+    waits: Option<String>,
+    /// The side that was finished while the other, which seems to ask for the same, goes on.
+    #[serde(default)]
+    done: Option<String>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Looked {
@@ -108,15 +116,29 @@ impl Record for Overlap {
         sealed()
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        vec![index("side", (&self.a, u64::MAX - self.at)), index("side", (&self.b, u64::MAX - self.at))]
+        let mut all = vec![index("side", (&self.a, u64::MAX - self.at)), index("side", (&self.b, u64::MAX - self.at))];
+        for (is_so, what) in [(self.meets(), CODE), (self.is_twice(), ASKS)] {
+            if is_so {
+                all.push(index(MEET, (what, u64::MAX - self.at)));
+            }
+        }
+        all
     }
 }
+/// The index of overlaps that nobody has looked at and that a person hears of: two pull requests that
+/// change the same lines, and two tickets with nearly the same title.
+pub(crate) const MEET: &str = "overlaps for a person";
+const CODE: &str = "code";
+const ASKS: &str = "asks";
+/// From here on two titles say the same in other words. Below it they often name two of a kind, such as
+/// one page and the next, which those at work can tell apart by themselves.
+const TWICE: u32 = 90;
 fn sealed() -> Scope {
     Scope("overlap".into())
 }
 crate::events! {
     Found "overlap.found" "Two pieces of work in progress change the same code or seem to ask for the same thing. Those involved are told what they may know." { overlap: String, side: String }
-    Settled "overlap.settled" "Someone involved looked at an overlap and said how both go on." { overlap: String, how: SettledHow }
+    Settled "overlap.settled" "Someone involved looked at an overlap and said how both go on. `waited` is the side that had to wait before that." { overlap: String, how: SettledHow, waited: Option<String> }
 }
 impl Looked {
     fn all(&self) -> usize {
@@ -147,9 +169,24 @@ impl Overlap {
         };
         rule::stand(bits(&now), before.map(bits))
     }
+    fn is_open(&self) -> bool {
+        self.against(self.settled_for.as_ref()) == Stand::Open
+    }
+    /// Both are proposed, change the same lines, and nobody has said how they go on.
+    fn meets(&self) -> bool {
+        self.is_open() && self.code.iter().any(|f| pull_of(&f.changes.0).is_some() && pull_of(&f.changes.1).is_some())
+    }
+    fn is_twice(&self) -> bool {
+        self.is_open() && self.done.is_none() && self.asks.is_some_and(|p| p >= TWICE)
+    }
     fn other(&self, side: &str) -> &String {
         if self.a == side { &self.b } else { &self.a }
     }
+}
+
+/// The number of a pull request that stands for a change.
+fn pull_of(change: &str) -> Option<u64> {
+    change.strip_prefix("pull:")?.parse().ok()
 }
 
 const WHY: &str = "overlaps are worked out over everything, and each reader is shown what they may see";
@@ -204,6 +241,8 @@ fn pair(tx: &Tx, a: &str, b: &str) -> Result<Overlap, Fault> {
         settled: None,
         settled_for: None,
         told_of: None,
+        waits: None,
+        done: None,
     }))
 }
 /// Keeps it, and tells those involved if there is more than they know of.
@@ -321,12 +360,27 @@ pub(crate) fn asks(tx: &mut Tx, t: &Ticket) -> Result<(), Fault> {
             }
         }
         for mut o in of_side(tx, &me)? {
+            let there = o.other(&me).clone();
             if t.category.is_closed() {
-                tx.remove(&o)?;
+                // Whoever goes on with the same has to know now more than before.
+                if t.category == Category::Done && o.asks.is_some() && o.done.is_none() && o.is_open() {
+                    o.done = Some(me.clone());
+                    o.code.clear();
+                    tx.put(&o)?;
+                    tx.emit(&sealed(), &o.subject(), &Found { overlap: o.id.clone(), side: there })?;
+                } else {
+                    tx.remove(&o)?;
+                }
                 continue;
             }
-            let now = alike.remove(o.other(&me));
-            if o.asks != now {
+            match &o.done {
+                // The other one was, and that stays so whatever is done here.
+                Some(d) if *d == there && t.category.is_held() => continue,
+                Some(_) => o.done = None,
+                None => {}
+            }
+            let now = alike.remove(&there);
+            if o.asks != now || tx.get::<Overlap>(&o.id)?.is_some_and(|old| old.done != o.done) {
                 o.asks = now;
                 keep(tx, o)?;
             }
@@ -366,6 +420,8 @@ pub struct OtherWork {
     pub pulls: Vec<String>,
     /// How many files it has changed so far.
     pub files: u32,
+    /// It is done already, so this may be the same work a second time.
+    pub done: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct OverlapOut {
@@ -381,6 +437,8 @@ pub struct OverlapOut {
     /// Nobody has looked at it, or there is more than when someone did.
     pub open: bool,
     pub settled: Option<OverlapSettled>,
+    /// The piece of work that lets the other go in first, if someone said so.
+    pub waits: Option<String>,
     /// The reader can say how both go on.
     pub can_settle: bool,
 }
@@ -391,6 +449,14 @@ fn done_so_far(v: &View, subject: &str, s: Side) -> Result<OtherWork, Fault> {
     };
     let mut changes = v.by::<Underway>("side", &(subject,), None, 50)?.items;
     changes.retain(|c| !c.files.is_empty());
+    let mut pulls: Vec<String> = changes.iter().filter(|c| c.id.starts_with("pull:")).map(|c| c.id.clone()).collect();
+    if !s.open
+        && let Some(t) = subject.strip_prefix("ticket:")
+    {
+        let merged =
+            v.by::<Pull>("closes", &(t,), None, 20)?.items.into_iter().filter(|p| p.state == PullState::Merged);
+        pulls = merged.map(|p| format!("pull:{}", p.id)).collect();
+    }
     let files: BTreeSet<(&String, &String)> =
         changes.iter().flat_map(|c| c.files.iter().map(move |f| (&c.repo, f))).collect();
     Ok(OtherWork {
@@ -400,13 +466,15 @@ fn done_so_far(v: &View, subject: &str, s: Side) -> Result<OtherWork, Fault> {
         noted_at: note.as_ref().map(|n| n.at),
         progress: note.map(|n| n.progress).filter(|p| !p.is_empty()),
         files: u32::try_from(files.len()).unwrap_or(u32::MAX),
-        pulls: changes.iter().filter(|c| c.id.starts_with("pull:")).map(|c| c.id.clone()).collect(),
+        pulls,
+        done: !s.open,
     })
 }
 /// An overlap from one side, for whoever reads it: all of it, only that it is there, or nothing.
 fn shown(v: &View, o: &Overlap, this: &str) -> Result<(Hears, Option<OverlapOut>), Fault> {
     let other = o.other(this).clone();
-    let Some(there) = v.as_system(WHY, |v| side(v, &other))?.filter(|s| s.open) else {
+    let is_done = o.done.as_ref() == Some(&other);
+    let Some(there) = v.as_system(WHY, |v| side(v, &other))?.filter(|s| s.open != is_done) else {
         return Ok((Hears::Nothing, None));
     };
     let seen = side(v, &other)?;
@@ -428,8 +496,9 @@ fn shown(v: &View, o: &Overlap, this: &str) -> Result<(Hears, Option<OverlapOut>
         code,
         alike: o.asks,
         since: o.at,
-        open: o.against(o.settled_for.as_ref()) == Stand::Open,
+        open: o.is_open(),
         settled: o.settled.clone(),
+        waits: o.waits.clone(),
         can_settle,
     };
     Ok((h, Some(out)))
@@ -451,7 +520,7 @@ pub fn overlaps(v: &View, about: &str) -> Result<Overlaps, Fault> {
     let of = v.get::<Underway>(&about.to_owned())?.map(|u| u.sides);
     for this in of.unwrap_or_else(|| vec![about.to_owned()]) {
         for o in v.as_system(WHY, |v| of_side(v, &this))? {
-            if o.now().all() == 0 {
+            if o.now().all() == 0 || o.done.as_ref() == Some(&this) {
                 continue;
             }
             match shown(v, &o, &this)? {
@@ -490,10 +559,38 @@ pub struct SettleIn {
     /// Until when it waits, in milliseconds since 1970, for `put_off`.
     #[serde(default)]
     pub until: Option<u64>,
+    /// Which of the two lets the other go in first, such as `ticket:k3f9`, for `one_first`.
+    #[serde(default)]
+    pub waits: Option<String>,
+    /// More overlaps to settle in the same way, such as when several changes go in one after the other.
+    #[serde(default)]
+    pub also: Vec<AlsoSettle>,
 }
-operation!(Settle: SettleIn => OverlapOut, "overlaps.settle", "Settle an overlap", "Says how two pieces of work that overlap go on: both as they are, linked to each other, or one of them later. It is not raised again unless more overlaps.");
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+pub struct AlsoSettle {
+    pub overlap: String,
+    /// Which of these two waits, for `one_first`.
+    #[serde(default)]
+    pub waits: Option<String>,
+}
+operation!(Settle: SettleIn => OverlapOut, "overlaps.settle", "Settle an overlap", "Says how two pieces of work that overlap go on: both as they are, one of them in first, linked to each other, or one of them later. Whoever works on them is told. It is not raised again unless more overlaps.");
 impl Command for Settle {
-    fn run(tx: &mut Tx, i: SettleIn) -> Result<OverlapOut, Fault> {
+    fn run(tx: &mut Tx, mut i: SettleIn) -> Result<OverlapOut, Fault> {
+        const MANY: usize = 500;
+        if i.also.len() > MANY || (i.how == SettledHow::PutOff && !i.also.is_empty()) {
+            return Err(Fault::invalid(format!("Settle at most {MANY} at once, and put tickets off one at a time.")));
+        }
+        for a in std::mem::take(&mut i.also) {
+            Settle::one(
+                tx,
+                SettleIn { overlap: a.overlap, how: i.how, ticket: None, until: None, waits: a.waits, also: vec![] },
+            )?;
+        }
+        Settle::one(tx, i)
+    }
+}
+impl Settle {
+    fn one(tx: &mut Tx, i: SettleIn) -> Result<OverlapOut, Fault> {
         let missing = || Fault::not_found("such overlap");
         let mut o = tx.as_system(WHY, |tx| tx.get::<Overlap>(&i.overlap))?.ok_or_else(missing)?;
         let this = if side(tx, &o.a)?.is_some() { o.a.clone() } else { o.b.clone() };
@@ -528,14 +625,28 @@ impl Command for Settle {
                 rest(tx, t)?;
                 ops::put_off(tx, PutOffIn { ticket: t.clone(), until: Some(until) })?;
             }
+            SettledHow::OneFirst => {
+                let waits = i.waits.as_ref().filter(|w| **w == o.a || **w == o.b);
+                let waits = waits.ok_or_else(|| {
+                    Fault::invalid(format!("Say in `waits` which of the two waits: {} or {}.", o.a, o.b))
+                })?;
+                let place = side(tx, waits)?.filter(|s| s.open).ok_or_else(missing)?.place;
+                if tx.level(&place)? < Level::Write {
+                    return Err(Fault::refuse(
+                        op::RefusalCode::Forbidden,
+                        "Only someone who can change a piece of work can let it wait. You can let yours wait.",
+                    ));
+                }
+            }
         }
         // What the change above led to is part of it.
         o = tx.as_system(WHY, |tx| tx.get::<Overlap>(&i.overlap))?.unwrap_or(o);
         o.settled = Some(OverlapSettled { how: i.how, by: tx.actor().author(), at: tx.now() });
         o.settled_for = Some(o.now());
+        let waited = std::mem::replace(&mut o.waits, i.waits.filter(|_| i.how == SettledHow::OneFirst));
         tx.as_system("they may change one of the two", |tx| {
             tx.put(&o)?;
-            tx.emit(&sealed(), &o.subject(), &Settled { overlap: o.id.clone(), how: i.how })
+            tx.emit(&sealed(), &o.subject(), &Settled { overlap: o.id.clone(), how: i.how, waited })
         })?;
         shown(tx, &o, &this)?.1.ok_or_else(missing)
     }
@@ -558,15 +669,19 @@ pub struct ToTell {
     pub holder: String,
     pub everything: bool,
     pub code: bool,
+    /// The other work is done already.
+    pub done: bool,
 }
 /// Whoever works on one side of an overlap, unless they do the other work too. Called as the system.
 pub fn to_tell(v: &View, overlap: &str, this: &str) -> Result<Option<ToTell>, Fault> {
     let Some(o) = v.get::<Overlap>(&overlap.to_owned())? else { return Ok(None) };
-    if o.against(o.settled_for.as_ref()) != Stand::Open {
+    if !o.is_open() {
         return Ok(None);
     }
     let (Some(here), Some(there)) = (side(v, this)?, side(v, o.other(this))?) else { return Ok(None) };
-    let Some(holder) = here.holder.filter(|h| here.open && there.open && there.holder.as_ref() != Some(h)) else {
+    let done = o.done.as_ref() == Some(o.other(this));
+    let goes_on = here.open && there.open != done;
+    let Some(holder) = here.holder.filter(|h| goes_on && there.holder.as_ref() != Some(h)) else {
         return Ok(None);
     };
     let may_read = v.level_for(&Actor::member(&holder, "system"), &there.place)? >= Level::Read;
@@ -578,7 +693,109 @@ pub fn to_tell(v: &View, overlap: &str, this: &str) -> Result<Option<ToTell>, Fa
         holder,
         everything,
         code: !o.code.is_empty(),
+        done,
     }))
+}
+
+/// How an overlap was settled, for one side of it.
+pub struct Said {
+    pub place: Scope,
+    pub holder: Option<String>,
+    pub how: SettledHow,
+    /// This is the side that waits.
+    pub waits: bool,
+}
+/// The two sides of an overlap that somebody settled. Called as the system.
+pub fn said_of(v: &View, overlap: &str) -> Result<Vec<(String, Said)>, Fault> {
+    let Some(o) = v.get::<Overlap>(&overlap.to_owned())? else { return Ok(vec![]) };
+    let Some(how) = o.settled.as_ref().map(|s| s.how) else { return Ok(vec![]) };
+    let mut all = Vec::new();
+    for s in [&o.a, &o.b] {
+        if let Some(it) = side(v, s)?.filter(|it| it.open) {
+            let waits = o.waits.as_ref() == Some(s);
+            all.push((s.clone(), Said { place: it.place, holder: it.holder, how, waits }));
+        }
+    }
+    Ok(all)
+}
+/// The open pull requests of either side of an overlap: those that wait, and those that go first.
+/// `waited` is asked about instead of who waits now, to end that. Called as the system.
+pub fn in_order(v: &View, overlap: &str, waited: Option<&str>) -> Result<(Vec<u64>, Vec<u64>), Fault> {
+    let Some(o) = v.get::<Overlap>(&overlap.to_owned())? else { return Ok(Default::default()) };
+    let Some(waits) = waited.or(o.waits.as_deref()) else { return Ok(Default::default()) };
+    let pulls = |side: &str| -> Result<Vec<u64>, Fault> {
+        let all = v.by::<Underway>("side", &(side,), None, 50)?.items;
+        Ok(all.iter().filter_map(|u| pull_of(&u.id)).collect())
+    };
+    Ok((pulls(waits)?, pulls(o.other(waits))?))
+}
+/// Overlaps of this change in which one side goes first. Called as the system.
+pub fn ordered(v: &View, u: &Underway) -> Result<Vec<String>, Fault> {
+    let mut all = Vec::new();
+    for s in &u.sides {
+        all.extend(of_side(v, s)?.into_iter().filter(|o| o.waits.is_some()).map(|o| o.id));
+    }
+    Ok(all)
+}
+
+/// Two proposed changes to the same lines about which nobody has said anything yet. Whichever
+/// merges second will not go together with the branch any more.
+pub struct Meeting {
+    pub id: String,
+    pub at: u64,
+    pub path: String,
+    /// The one that was proposed first comes first.
+    pub sides: [Meets; 2],
+}
+pub struct Meets {
+    pub side: String,
+    pub pull: u64,
+    pub title: String,
+    pub place: Scope,
+    pub holder: Option<String>,
+}
+/// Those that the reader can see and settle, the latest first. What already waits for the other, or
+/// is about to merge, needs nobody.
+pub fn meeting(v: &View, most: usize) -> Result<Vec<Meeting>, Fault> {
+    let mut all = Vec::new();
+    for o in v.as_system(WHY, |v| v.by::<Overlap>(MEET, &(CODE,), None, most))?.items {
+        let both = |f: &FoundIn| Some((pull_of(&f.changes.0)?, pull_of(&f.changes.1)?));
+        let Some(((x, y), path)) = o.code.iter().find_map(|f| Some((both(f)?, f.code.path.clone()))) else {
+            continue;
+        };
+        let Some(out) = shown(v, &o, &o.a)?.1.filter(|out| out.can_settle) else { continue };
+        let mut sides = Vec::new();
+        for pull in [x, y] {
+            let id = format!("pull:{pull}");
+            let (p, u) = (v.get::<Pull>(&pull.to_string())?, v.as_system(WHY, |v| v.get::<Underway>(&id))?);
+            let Some((p, u)) = p.filter(|p| p.state == PullState::Open).zip(u) else { break };
+            let side = if u.sides.contains(&o.a) { out.this.clone() } else { out.other.subject.clone() };
+            sides.push((p.after, Meets { side, pull, title: p.title, place: p.scope, holder: Some(u.by) }));
+        }
+        sides.sort_by_key(|(_, m)| m.pull);
+        let Ok([(a, first), (b, second)]) = <[_; 2]>::try_from(sides) else { continue };
+        if !a.contains(&second.pull.to_string()) && !b.contains(&first.pull.to_string()) {
+            all.push(Meeting { id: o.id, at: o.at, path, sides: [first, second] });
+        }
+    }
+    Ok(all)
+}
+/// Pairs of tickets that different members work on and that have nearly the same title, as far as the
+/// reader can see and settle them, the latest first.
+pub fn twice(v: &View, most: usize) -> Result<Vec<(OverlapOut, Option<String>)>, Fault> {
+    let mut all = Vec::new();
+    for o in v.as_system(WHY, |v| v.by::<Overlap>(MEET, &(ASKS,), None, most))?.items {
+        let mine = side(v, &o.a)?.and_then(|s| s.holder);
+        let Some(out) = shown(v, &o, &o.a)?.1 else { continue };
+        if out.can_settle && out.other.holder != mine {
+            all.push((out, mine));
+        }
+    }
+    Ok(all)
+}
+/// What is done already and seems to be the same as this ticket, which goes on.
+pub fn done_twin(v: &View, ticket: &str) -> Result<Option<OverlapOut>, Fault> {
+    Ok(overlaps(v, &subject(ticket))?.items.into_iter().find(|o| o.other.done && o.open))
 }
 /// An overlap in a few lines, for whoever begins or is at work.
 pub fn in_words(o: &OverlapOut) -> String {
@@ -596,15 +813,25 @@ pub fn in_words(o: &OverlapOut) -> String {
     if !files.is_empty() {
         text += &format!("\nBoth change: {}", files.join(", "));
     }
-    if o.alike.is_some() {
+    if o.other.done {
+        text += "\nIt is done, and seems to be what this asks for. That is a guess from the titles. Look at it before you go on, and close this as a duplicate if it is.";
+    } else if o.alike.is_some() {
         text += "\nIt seems to ask for the same thing. That is a guess from the titles.";
     }
     if let Some(p) = &o.other.progress {
         text += &format!("\nDone there so far: {p}");
     }
     match &o.settled {
-        Some(_) if !o.open => text += "\nSomeone looked at this, and both go on.",
-        _ => text += "\nSettle it with overlaps.settle: link the two, put one off, or say that both go on.",
+        Some(_) if !o.open => {
+            text += match &o.waits {
+                Some(w) if *w == o.this => "\nIt was decided that the other goes in first. This waits for it.",
+                Some(_) => "\nIt was decided that this goes in first. The other waits for it.",
+                None => "\nSomeone looked at this, and both go on.",
+            }
+        }
+        _ => {
+            text += "\nSettle it with overlaps.settle: say which goes in first, link the two, put one off, or say that both go on."
+        }
     }
     text
 }

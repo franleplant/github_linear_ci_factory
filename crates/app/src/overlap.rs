@@ -37,6 +37,7 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             tx.at(COMPARE, &e.scope, json!({ "pull": e.data["pull"] }), tx.now()).map(|_| ())
         }
         "overlap.found" => tell(tx, &word("overlap"), &word("side")),
+        "overlap.settled" => settled(tx, &word("overlap"), e.data["waited"].as_str()),
         _ => Ok(()),
     }
 }
@@ -99,20 +100,60 @@ fn pull(tx: &mut Tx, p: &Pull) -> Result<(), Fault> {
         sides.push(p.subject());
     }
     let r = repo(tx, &p.repo)?;
-    look(
-        tx,
-        &r,
-        &p.into,
-        Underway {
-            id: p.subject(),
-            repo: r.id.clone(),
-            head: p.head.to_string(),
-            sides,
-            by: p.author.member.clone(),
-            files: vec![],
-            at: tx.now(),
-        },
-    )
+    let u = Underway {
+        id: p.subject(),
+        repo: r.id.clone(),
+        head: p.head.to_string(),
+        sides,
+        by: p.author.member.clone(),
+        files: vec![],
+        at: tx.now(),
+    };
+    look(tx, &r, &p.into, u.clone())?;
+    // Someone may have said which goes first before this was proposed.
+    for o in overlap::ordered(tx, &u)? {
+        let (wait, first) = overlap::in_order(tx, &o, None)?;
+        each(&wait, &first, |a, b| ::pulls::ops::wait_for(tx, a, b, true).map(|_| ()))?;
+    }
+    Ok(())
+}
+fn each(a: &[u64], b: &[u64], mut f: impl FnMut(u64, u64) -> Result<(), Fault>) -> Result<(), Fault> {
+    a.iter().try_for_each(|a| b.iter().filter(|b| *b != a).try_for_each(|b| f(*a, *b)))
+}
+/// Someone said how two pieces of work go on. The pull requests of the one that waits wait for those of
+/// the other, and whoever is at work on either is told.
+fn settled(tx: &mut Tx, id: &str, waited: Option<&str>) -> Result<(), Fault> {
+    tx.as_system("who settled it may let this one wait, which was checked", |tx| {
+        if let Some(w) = waited {
+            let (wait, first) = overlap::in_order(tx, id, Some(w))?;
+            each(&wait, &first, |a, b| ::pulls::ops::wait_for(tx, a, b, false).map(|_| ()))?;
+        }
+        let (wait, first) = overlap::in_order(tx, id, None)?;
+        each(&wait, &first, |a, b| {
+            if ::pulls::ops::wait_for(tx, a, b, true)? {
+                return Ok(());
+            }
+            Err(Fault::conflict(format!(
+                "Pull request {b} already waits for pull request {a}, so these two cannot go in this order."
+            )))
+        })?;
+        for (side, said) in overlap::said_of(tx, id)? {
+            at_work(tx, &side, how(&said))?;
+        }
+        Ok(())
+    })
+}
+/// The same sentence for an agent at work and in the inbox.
+pub fn how(s: &overlap::Said) -> &'static str {
+    use tickets::overlap::SettledHow::*;
+    match s.how {
+        OneFirst if s.waits => {
+            "Other work changes the same as this, and it was decided that it goes in first. This cannot merge before that. Then bring in what merged, and go on."
+        }
+        OneFirst => "Other work changes the same as this, and it was decided that this goes in first.",
+        PutOff => "Other work overlaps with this, and it was decided that one of the two is put off.",
+        GoOn | Link => "Other work overlaps with this. Someone looked at both, and both go on.",
+    }
 }
 
 /// Where a change parted from the branch it goes into.
@@ -208,18 +249,24 @@ fn moved(r: Range<u32>, between: &[Hunk]) -> Range<u32> {
 fn tell(tx: &mut Tx, overlap: &str, side: &str) -> Result<(), Fault> {
     tx.as_system("each is told only what the rule lets them know", |tx| {
         let Some(t) = overlap::to_tell(tx, overlap, side)? else { return Ok(()) };
-        let do_it = tx.service::<Workers>().copied().unwrap_or_default();
-        let runs = match side.split_once(':') {
-            Some(("ticket", id)) => (do_it.runs)(tx, id)?.into_iter().filter(|r| !r.is_over).map(|r| r.id).collect(),
-            Some(("run", id)) => vec![id.to_owned()],
-            _ => vec![],
-        };
-        runs.iter().try_for_each(|r| (do_it.tell)(tx, r, &words(&t), false))
+        at_work(tx, side, &words(&t))
     })
+}
+/// Tells the runs that are for one side.
+fn at_work(tx: &mut Tx, side: &str, words: &str) -> Result<(), Fault> {
+    let do_it = tx.service::<Workers>().copied().unwrap_or_default();
+    let runs = match side.split_once(':') {
+        Some(("ticket", id)) => (do_it.runs)(tx, id)?.into_iter().filter(|r| !r.is_over).map(|r| r.id).collect(),
+        Some(("run", id)) => vec![id.to_owned()],
+        _ => vec![],
+    };
+    runs.iter().try_for_each(|r| (do_it.tell)(tx, r, words, false))
 }
 fn words(t: &overlap::ToTell) -> String {
     let what = said(t);
-    if t.everything {
+    if t.everything && t.done {
+        format!("{what} Read overlaps.list about {} to see what was done, before you go on.", t.side)
+    } else if t.everything {
         format!(
             "{what} Read overlaps.list about {} to see what overlaps and what was done there. It stops nobody: settle it with overlaps.settle, and go on.",
             t.side
@@ -231,6 +278,7 @@ fn words(t: &overlap::ToTell) -> String {
 /// The same sentence in the inbox.
 pub fn said(t: &overlap::ToTell) -> &'static str {
     match (t.everything, t.code) {
+        (true, _) if t.done => "Something that seems to be the same as this has just been finished.",
         (true, true) => "Other work in progress changes the same code as this.",
         (true, false) => "Other work in progress seems to ask for the same thing as this.",
         (false, _) => "Other work in progress overlaps with this, in a place that you cannot see.",

@@ -1279,3 +1279,30 @@ covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "whoever_asked_for_changes_is_asked_again_once_there_is_something_new"
 limits = "One ticket in one repository. The goal it serves is in the context too, and is only checked by hand."
+
+[[claim]]
+supports = ["TKT-25", "NAV-2"]
+claim = "Of proposed changes to the same lines, whoever answers for one of the agents says on Now which goes in first, for several at once. The pull requests of the others wait for it until something else is said, and both sides are told. An order that contradicts one that is there is refused."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "of_two_changes_to_the_same_lines_one_can_be_told_to_wait"
+limits = "Three changes of one file in one repository. The order holds between pull requests. While the one that goes first has none yet, the other can still merge. A pull request for several tickets is asked about once for each of them."
+
+[[claim]]
+supports = ["TKT-25", "TKT-15"]
+claim = "When one of two tickets that seem to ask for the same thing is finished, whoever goes on with the other is told, and can close it as a duplicate or say that it is something else. Someone who begins one later reads that something like it was done."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "whoever_goes_on_with_what_is_done_already_is_told"
+limits = "Likeness is that of the words in the titles. Whoever begins later is told only in the starting context, only of tickets of the same team, and not if the title is exactly the same, because repeating tickets are."
+
+[[claim]]
+supports = ["TKT-25", "NAV-2", "PR-13"]
+claim = "Someone who leads agents sees on Now that two changes will collide and that two tickets are worked on twice, before anything merges. The page of either change says so too. One click settles each, the agent that waits hears of it over MCP, and after the first merged it is told what does not go together."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/apart-at-hand.spec.ts"
+check = "whoever leads agents says which of two changes goes first, and keeps one of two that do the same"
+limits = "Four agents played by a script, in Chromium. An agent that works elsewhere hears of it when it asks for its inbox or for what needs it. Only titles that are nearly the same are brought to a person."
