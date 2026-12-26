@@ -104,6 +104,9 @@ fn anyone_in_the_organization_can_read_a_public_channel_and_joins_to_write() {
     o.post(&ada, &c, "Hello");
     assert_eq!(o.texts(&ben, &c), ["Hello"]);
     assert!(o.refused(&ben, "chat.post", json!({ "conversation": c, "text": "Hi" })).contains("joining"));
+    // Without its kind it names nothing, and the refusal says how to name one.
+    let said = o.refused(&ben, "chat.post", json!({ "conversation": bare(&c), "text": "Hi" }));
+    assert!(said.contains("channel:ID") && said.contains("chat.channels"), "{said}");
     o.ask(&ben, "chat.join_channel", json!({ "channel": bare(&c) }));
     o.post(&ben, &c, "Hi");
     assert_eq!(o.texts(&ada, &c), ["Hello", "Hi"]);

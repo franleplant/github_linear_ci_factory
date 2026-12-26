@@ -3985,6 +3985,11 @@ export type LeftQueue = {
   /** Milliseconds since 1970. */
   at: number;
 };
+export type LeftWithThem = {
+  workflow: string;
+  name: string;
+  why: string;
+};
 export type LeftWork = {
   /** The object, such as `ticket:k3f9`. */
   about: string;
@@ -23057,6 +23062,7 @@ export interface Ops {
 } };
   /** Takes the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you. */
   "tickets.claim_next": { input: {
+  /** Its handle, such as `core`. `access.teams` lists those you can see. */
   team: string;
   /** Only work in this repository. */
   repository?: string | null;
@@ -23713,6 +23719,7 @@ export interface Ops {
 } };
   /** Tickets that you can start now: not started, not held, not put off, and waiting on nothing. Most urgent first, then oldest. */
   "tickets.ready": { input: {
+  /** Its handle, such as `core`. `access.teams` lists those you can see. */
   team: string;
   /** Only work in this repository. */
   repository?: string | null;
@@ -24936,6 +24943,8 @@ export interface Ops {
   /** The workflows of a team, a repository or the organization, by name. All that you can see, if you name no place. */
   "workflows.list": { input: {
   place?: Scope | null;
+  /** Only those that this member is accountable for, wherever they are. */
+  owner?: string | null;
   after?: string | null;
 }; output: {
   items: (Workflow)[];
@@ -25356,6 +25365,14 @@ export interface Ops {
   missed: number;
   created_at: number;
   created_by: Author;
+} };
+  /** Makes you accountable for every workflow of someone, such as after they left. Those that you may not take over stay as they are, each with the reason. */
+  "workflows.take_over_all": { input: {
+  /** The member who is accountable for them now, or was when they left. */
+  owner: string;
+}; output: {
+  taken: (Workflow)[];
+  left: (LeftWithThem)[];
 } };
   /** The tests of a workflow, newest first. They are not among its runs. */
   "workflows.tests": { input: {
@@ -26283,7 +26300,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "workflows.history": { title: "What it considered", about: "The events a workflow looked at, newest first, with the run each started or the reason it did not.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text","missed":"flag","after":"text"} },
   "workflows.in_code": { title: "Workflows in code", about: "The workflows that a repository keeps in its code: which wait to be accepted, which cannot be used and why, and what a branch says differently.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "workflows.language": { title: "How workflows are written", about: "Everything that the text of a workflow can have, with what each part is for, as a JSON schema. The text is TOML.", query: true, destructive: false, needs: [], fields: {} },
-  "workflows.list": { title: "Workflows", about: "The workflows of a team, a repository or the organization, by name. All that you can see, if you name no place.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
+  "workflows.list": { title: "Workflows", about: "The workflows of a team, a repository or the organization, by name. All that you can see, if you name no place.", query: true, destructive: false, needs: [], fields: {"place":"text","owner":"text","after":"text"} },
   "workflows.past": { title: "Past events for a test", about: "What happened lately that a workflow listens for, newest first, to test it with.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text","text":"text"} },
   "workflows.pause": { title: "Pause workflow", about: "Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text"} },
   "workflows.problems": { title: "What fails now", about: "Steps of workflows that failed when they last ran, each with since when and in how many runs. Whoever is accountable for a workflow is told once when a problem begins, and not again for each run.", query: true, destructive: false, needs: [], fields: {"workflow":"text","place":"text","after":"text"} },
@@ -26298,6 +26315,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "workflows.save": { title: "Save workflow", about: "Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on.", query: false, destructive: false, needs: ["text"], fields: {"workflow":"text","place":"text","text":"text","on":"flag"} },
   "workflows.start": { title: "Start", about: "Starts a workflow by hand with values for its inputs, if the workflow allows that.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text","inputs":"json","contents":"json"} },
   "workflows.take_over": { title: "Take over", about: "Makes you accountable for a workflow. From then on it can do no more than you can, and runs go on that waited because its owner had left.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text"} },
+  "workflows.take_over_all": { title: "Take over all", about: "Makes you accountable for every workflow of someone, such as after they left. Those that you may not take over stay as they are, each with the reason.", query: false, destructive: false, needs: ["owner"], fields: {"owner":"text"} },
   "workflows.tests": { title: "Tests of a workflow", about: "The tests of a workflow, newest first. They are not among its runs.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text","after":"text"} },
   "workflows.try": { title: "Test workflow", about: "Shows what a workflow would do for a past or a made-up event, without doing it. Each step only says what it would do and cost, unless you let it act or give it a result.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text","text":"text","event":"json","inputs":"json","contents":"json","steps":"json"} },
   "workflows.turn_on": { title: "Turn on", about: "Lets a workflow start runs. Whoever first turns it on becomes accountable for it.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text"} },

@@ -239,6 +239,19 @@ fn a_repository_is_cloned_with_its_tickets() {
     assert_eq!(git(&["status", "--porcelain"]), "");
     let config = std::fs::read_to_string(work.0.join(".git/config")).unwrap();
     assert!(!config.contains("Authorization") && !config.contains(common::OWNER));
+    // A push from there asks this program how to sign in, and it answers for that server alone.
+    assert!(config.contains(&format!("[credential \"{}\"]", s.url)) && config.contains("git-credential"), "{config}");
+    let host = s.url.trim_start_matches("http://");
+    let asks = |what: &str, protocol: &str, host: &str| {
+        let asked = format!("protocol={protocol}\nhost={host}\n\n");
+        run(&["git-credential".to_owned(), what.to_owned()], &asked, &s.env()).out
+    };
+    assert_eq!(asks("get", "http", host), format!("username=token\npassword={}\n", common::OWNER));
+    for (what, protocol, host) in
+        [("get", "https", host), ("get", "http", "elsewhere.example"), ("store", "http", host)]
+    {
+        assert_eq!(asks(what, protocol, host), "");
+    }
     // A second team with tickets for it has to be told apart.
     s.ask("access.create_team", json!({ "name": "Design", "handle": "design" }), false).unwrap();
     assert!(at.ok(&s, &["clone", "web", "again"])["tickets"] == 1, "only one of them has any");

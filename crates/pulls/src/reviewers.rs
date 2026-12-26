@@ -108,6 +108,27 @@ pub(crate) fn ask(tx: &mut Tx, p: &mut Pull, who: Subject) -> Result<(), Fault> 
     }
     Ok(())
 }
+/// Whoever asked for changes is asked to look again once there is something new, because the merge
+/// waits for them and nobody else would tell them. Called as the system.
+pub(crate) fn ask_again(tx: &mut Tx, p: &mut Pull, pushed: &str) -> Result<(), Fault> {
+    if p.state != State::Open {
+        return Ok(());
+    }
+    let all = crate::count::reviews(tx, p.id)?;
+    let before = p.reviewers.len();
+    for r in crate::count::latest(&all) {
+        let who = Subject::Member(r.by.member.clone());
+        let open = r.verdict == Verdict::RequestChanges && !r.answered && r.by.member != pushed;
+        if !open || p.reviewers.iter().any(|a| a.who == who) {
+            continue;
+        }
+        let here = tx.get::<Member>(&r.by.member)?.is_some_and(|m| m.active);
+        if here && tx.level_for(&Actor::member(&r.by.member, "system"), &p.scope())? >= Level::Read {
+            ask(tx, p, who)?;
+        }
+    }
+    if p.reviewers.len() > before { crate::life::save(tx, p) } else { Ok(()) }
+}
 /// Asks the owners of the files that an open pull request changes (CODE-9), each once. Called as
 /// the system. Those who worked on it, or cannot see it, are left out, and a team of only such
 /// members too.

@@ -246,9 +246,13 @@ pub struct Registry {
     pub duplicates: Vec<&'static str>,
 }
 
-fn input<T: DeserializeOwned>(v: Value) -> Result<T, Fault> {
+fn input<T: DeserializeOwned + JsonSchema>(v: Value) -> Result<T, Fault> {
     let v = if v.is_null() { Value::Object(Default::default()) } else { v };
-    serde_json::from_value(v).map_err(|e| Fault::invalid(format!("The input is not right: {e}.")))
+    T::deserialize(&v).map_err(|e| {
+        // What Rust says about it names types that nobody outside can look up.
+        let said = crate::fields::wrong(schema_for!(T).as_value(), &v);
+        Fault::invalid(said.unwrap_or_else(|| format!("The input is not right: {e}.")))
+    })
 }
 
 impl Registry {

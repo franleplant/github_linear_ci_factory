@@ -262,14 +262,18 @@ impl Side {
         (status, serde_json::from_slice(&bytes).unwrap_or_else(|_| String::from_utf8_lossy(&bytes).into()))
     }
 
-    pub async fn mcp(&self, who: &str, version: &str, method: &str, mut params: Value) -> Value {
+    pub async fn mcp(&self, who: &str, version: &str, method: &str, params: Value) -> Value {
+        self.mcp_at("/mcp/r", who, version, method, params).await
+    }
+    /// The same at an address that names areas.
+    pub async fn mcp_at(&self, at: &str, who: &str, version: &str, method: &str, mut params: Value) -> Value {
         if version == NEW {
             params["_meta"] = json!({
                 "io.modelcontextprotocol/protocolVersion": version,
                 "io.modelcontextprotocol/clientCapabilities": {},
             });
         }
-        let mut r = Request::post("/mcp/r")
+        let mut r = Request::post(at)
             .header("content-type", "application/json")
             .header("accept", "application/json, text/event-stream")
             .header("mcp-protocol-version", version)

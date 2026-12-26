@@ -1,6 +1,6 @@
 # Connect an agent
 
-Any client that speaks the Model Context Protocol can use Plumbline. It gets a tool for everything the screen can do.
+Any client that speaks the Model Context Protocol can use Plumbline. It can use a tool for everything the screen can do.
 
 ## The address
 
@@ -60,9 +60,14 @@ Programs that read `mcpServers` from a file, such as Cursor, take the address as
 
 A program of your own can use the official libraries for MCP. They find the sign-in by themselves.
 
-## Take only what you need
+## Which tools a client gets
 
-A client can load the tools of some areas and leave the rest. Name them in the address:
+There is a tool for everything here, and all of them at once are more than a model can hold beside its work. So a client begins with about 40 for everyday work: finding and taking tickets, reading and changing code, pull requests, evidence, questions, and messages. Two more lead to the rest:
+
+- `find_tools` finds a tool by what it does, such as "revert a merged change", and says what it takes.
+- `use_tool` calls what was found. The same rules hold as for any other.
+
+A client can also load whole areas. Name them in the address, or `all` for every tool there is:
 
 ```text
 https://YOUR-SERVER/mcp/ORGANIZATION?areas=tickets,docs

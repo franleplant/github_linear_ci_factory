@@ -42,11 +42,15 @@ async function allow(page: Page, kept: Kept): Promise<URLSearchParams> {
 type Tried = { listTools: () => Promise<{ tools: { name: string }[] }>; callTool: (c: { name: string; arguments: Record<string, unknown> }) => Promise<any>; close: () => Promise<void> };
 async function works(client: Tried): Promise<void> {
   const { tools } = await client.listTools();
-  expect(tools.map((x) => x.name)).toContain("tickets_history");
+  // The tools of everyday work, and the way to all others.
+  const names = tools.map((x) => x.name);
+  expect(names).toEqual(expect.arrayContaining(["tickets_create", "find_tools", "use_tool"]));
+  expect(names).not.toContain("tickets_history");
   const made = await client.callTool({ name: "tickets_create", arguments: { team: "core", title: "From a common client" } });
   expect(made.isError ?? false).toBe(false);
   // One that answers with a list, which the older version can only give as text.
-  const past = await client.callTool({ name: "tickets_history", arguments: { ticket: made.structuredContent.id } });
+  const asked = { name: "tickets_history", arguments: { ticket: made.structuredContent.id } };
+  const past = await client.callTool({ name: "use_tool", arguments: asked });
   expect(past.content[0].text).toContain("ticket.created");
   await client.close();
 }

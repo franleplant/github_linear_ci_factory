@@ -33,6 +33,137 @@ pub fn check(op: &OpInfo, input: &Value) -> Result<(), Fault> {
     Err(Fault::invalid(format!("{} takes no field called {}, so nothing was done. {takes}", op.name, u.at)))
 }
 
+/// Why an input cannot be read, in words that lead to one that can. `None` if the schema does not say
+/// it, such as for a commit that is not one.
+pub fn wrong(root: &Value, input: &Value) -> Option<String> {
+    amiss(root, root, input, "")
+}
+
+fn amiss(root: &Value, schema: &Value, value: &Value, at: &str) -> Option<String> {
+    let choices = plain(root, schema);
+    if !choices.is_empty() && !choices.iter().any(|s| admits(s, value)) {
+        let place = if at.is_empty() { "The input" } else { at };
+        return Some(format!("{place} is {}. It has to be {}.", given(value), wanted(root, schema)));
+    }
+    match value {
+        Value::Object(o) => {
+            let forms = forms(root, schema);
+            let lacks = |f: &Form| f.required.iter().any(|r| !o.contains_key(*r));
+            let one = match forms.as_slice() {
+                [one] => one,
+                many => match many.iter().filter(|f| f.fits(root, o)).collect::<Vec<_>>().as_slice() {
+                    [one] => one,
+                    [] if many.iter().all(lacks) => {
+                        let place = if at.is_empty() { "The input" } else { at };
+                        return Some(format!("{place} has to be {}.", wanted(root, schema)));
+                    }
+                    _ => return None,
+                },
+            };
+            let missing: Vec<&str> = one.required.iter().copied().filter(|r| !o.contains_key(*r)).collect();
+            if !missing.is_empty() {
+                return Some(lacking(root, one, &missing, at));
+            }
+            o.iter().find_map(|(name, v)| {
+                let here = if at.is_empty() { name.clone() } else { format!("{at}.{name}") };
+                amiss(root, one.fields.get(name.as_str()).copied().or(one.rest)?, v, &here)
+            })
+        }
+        Value::Array(items) => {
+            let of = choices.iter().find_map(|s| s.get("items"))?;
+            items.iter().enumerate().find_map(|(i, v)| amiss(root, of, v, &format!("{at}[{i}]")))
+        }
+        _ => None,
+    }
+}
+/// All that is missing at once, with what each is, so that nobody asks once for each.
+fn lacking(root: &Value, form: &Form, missing: &[&str], at: &str) -> String {
+    let named = |name: &str| if at.is_empty() { name.to_owned() } else { format!("{at}.{name}") };
+    let names: Vec<String> = missing.iter().map(|m| named(m)).collect();
+    let mut said = format!("{} {} missing.", listed_as(&names, "and"), if names.len() == 1 { "is" } else { "are" });
+    for name in missing {
+        let Some(schema) = form.fields.get(name) else { continue };
+        let about = schema.get("description").or_else(|| follow(root, schema)?.get("description"));
+        let about = about.and_then(Value::as_str).unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ");
+        let end = about.find(". ").map_or(about.len(), |i| i + 1);
+        if end > 0 {
+            said += &format!(" {name}: {}", &about[..end]);
+        } else if missing.len() == 1 {
+            said += &format!(" It has to be {}.", wanted(root, schema));
+        }
+    }
+    said
+}
+fn listed_as(words: &[String], last: &str) -> String {
+    match words {
+        [] => String::new(),
+        [one] => one.clone(),
+        [first @ .., end] => format!("{} {last} {end}", first.join(", ")),
+    }
+}
+fn given(v: &Value) -> String {
+    match v {
+        Value::Null => "null".into(),
+        Value::Bool(_) => "true or false".into(),
+        Value::Number(n) => format!("the number {n}"),
+        // Short words are repeated, because they are likely a misspelled choice.
+        Value::String(s) if s.chars().count() <= 40 => format!("the text {s:?}"),
+        Value::String(_) => "text".into(),
+        Value::Array(_) => "a list".into(),
+        Value::Object(_) => "an object".into(),
+    }
+}
+/// What fits a schema, in words.
+fn wanted(root: &Value, schema: &Value) -> String {
+    let (mut exact, mut kinds) = (Vec::new(), Vec::new());
+    for s in plain(root, schema) {
+        exact.extend(listed(s, "enum").chain(s.get("const")).filter(|v| !v.is_null()).map(|v| match v.as_str() {
+            Some(text) => text.to_owned(),
+            None => v.to_string(),
+        }));
+        if s.get("enum").is_some() || s.get("const").is_some() {
+            continue;
+        }
+        let types: Vec<&str> = match s.get("type") {
+            Some(Value::Array(several)) => several.iter().filter_map(Value::as_str).collect(),
+            Some(one) => one.as_str().into_iter().collect(),
+            None => vec![],
+        };
+        for t in types {
+            let said = match t {
+                "string" => "text".to_owned(),
+                "integer" => "a whole number".to_owned(),
+                "number" => "a number".to_owned(),
+                "boolean" => "true or false".to_owned(),
+                "array" => match s.get("items").map(|i| wanted(root, i)) {
+                    Some(of) if of != "anything else" => format!("a list, with each entry {of}"),
+                    _ => "a list".to_owned(),
+                },
+                "object" => object(root, s),
+                _ => continue,
+            };
+            if !kinds.contains(&said) {
+                kinds.push(said);
+            }
+        }
+    }
+    if !exact.is_empty() {
+        let one = if exact.len() == 1 { exact.remove(0) } else { format!("one of {}", exact.join(", ")) };
+        kinds.insert(0, one);
+    }
+    if kinds.is_empty() { "anything else".to_owned() } else { listed_as(&kinds, "or") }
+}
+fn object(root: &Value, schema: &Value) -> String {
+    let forms = forms(root, schema);
+    let Some(f) = forms.first() else { return "an object".into() };
+    let names: Vec<String> = if f.required.is_empty() {
+        f.fields.keys().map(|k| (*k).to_owned()).collect()
+    } else {
+        f.required.iter().map(|r| (*r).to_owned()).collect()
+    };
+    if names.is_empty() { "an object".into() } else { format!("an object with {}", listed_as(&names, "and")) }
+}
+
 fn unknown(root: &Value, schema: &Value, value: &Value, at: &str) -> Option<Unknown> {
     match value {
         Value::Object(o) => {
@@ -250,6 +381,65 @@ mod tests {
     fn found(v: &Value) -> Option<String> {
         let s = schema_for!(Whole);
         unknown(s.as_value(), s.as_value(), v, "").map(|u| u.at)
+    }
+
+    #[derive(Serialize, Deserialize, JsonSchema)]
+    struct Needs {
+        /// The team, such as core. It has a handle.
+        team: String,
+        title: String,
+        #[serde(default)]
+        who: Vec<Outside>,
+        #[serde(default)]
+        level: Option<Level>,
+        #[serde(default)]
+        parts: Vec<Round>,
+        #[serde(default)]
+        count: Option<u32>,
+    }
+    #[derive(Serialize, Deserialize, JsonSchema)]
+    struct Round {
+        label: String,
+        radius: u32,
+    }
+    #[derive(Serialize, Deserialize, JsonSchema)]
+    #[serde(rename_all = "snake_case")]
+    enum Level {
+        Read,
+        Write,
+    }
+
+    #[test]
+    fn what_cannot_be_read_says_what_can() {
+        let s = schema_for!(Needs);
+        let with = |name: &str, v: Value| {
+            let mut all = json!({ "team": "core", "title": "a" });
+            all[name] = v;
+            all
+        };
+        for (v, said) in [
+            (json!({ "title": "a" }), "team is missing. team: The team, such as core."),
+            (json!({ "team": "a" }), "title is missing. It has to be text."),
+            (json!({}), "team and title are missing. team: The team, such as core."),
+            (with("team", json!(1)), "team is the number 1. It has to be text."),
+            (
+                with("who", json!(["Ada"])),
+                "who[0] is the text \"Ada\". It has to be an object with team or an object with within.",
+            ),
+            (with("who", json!([{}])), "who[0] has to be an object with team or an object with within."),
+            (with("level", json!("all")), "level is the text \"all\". It has to be one of read, write."),
+            (with("parts", json!(["a"])), "parts[0] is the text \"a\". It has to be an object with label and radius."),
+            (with("parts", json!([{ "label": "a" }])), "parts[0].radius is missing. It has to be a whole number."),
+            (
+                with("parts", json!("a")),
+                "parts is the text \"a\". It has to be a list, with each entry an object with label and radius.",
+            ),
+        ] {
+            assert!(serde_json::from_value::<Needs>(v.clone()).is_err(), "{v}");
+            assert_eq!(wrong(s.as_value(), &v).as_deref(), Some(said), "{v}");
+        }
+        // The schema admits it, so what Rust says about it is all there is.
+        assert_eq!(wrong(s.as_value(), &with("count", json!(-1))), None);
     }
 
     #[test]

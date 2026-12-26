@@ -502,6 +502,9 @@ fn someone_who_took_part_does_not_approve_it() {
     o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "We agreed on it." }));
     let making = Actor { run: Some("r1".into()), ..maker };
     let (p, head) = o.propose(&making, "one", json!({}));
+    // Nobody was asked yet, so whoever made it is led to asking, and everyone else to answering.
+    let next = |who: &Actor| o.ok(who, "pulls.get", json!({ "pull": p }))["needed"][0]["resolve"]["op"].clone();
+    assert_eq!([next(&making), next(&other)], ["pulls.ask_review", "pulls.approve"]);
     let not = |who: &Actor| {
         let input = json!({ "pull": p, "head": head });
         o.ok(who, "pulls.approve", input)["approvals"].as_array().unwrap().last().unwrap()["not"].clone()
@@ -1735,6 +1738,47 @@ fn a_policy_can_be_tried_on_past_pull_requests() {
 }
 
 /// FAC-28: an agent's request for changes holds up a merge, and does not need a manager to go.
+/// PR-8 and TKT-15: whoever asked for changes hears of the next version, once, and whoever comes back to
+/// the ticket reads what was asked for with where the work stands.
+#[test]
+fn whoever_asked_for_changes_is_asked_again_once_there_is_something_new() {
+    let o = Org::new();
+    let [ada, bo] = ["Ada", "Bo"].map(|n| o.add(n, "person", Some("write")));
+    let input = json!({ "team": "core", "title": "Pay once", "repositories": [o.repo] });
+    let ticket = o.ok(&o.boss, "tickets.create", input)["id"].as_str().unwrap().to_owned();
+    let (p, head) = o.propose(&ada, "one", json!({ "closes": [ticket] }));
+    let context = || o.ok(&ada, "tickets.context", json!({ "ticket": ticket })).to_string();
+    let needs = |who: &Actor| {
+        let all = o.ok(who, "home.show", json!({}))["needs"].clone();
+        let about = |n: &Value| n["about"] == format!("pull:{p}").as_str();
+        all.as_array().unwrap().iter().find(|n| about(n)).map(|n| n["what"].as_str().unwrap().to_owned())
+    };
+    let asked_for = json!({ "pull": p, "head": head, "text": "It charges twice when the bank is slow." });
+    assert!(!context().contains("asked for changes"));
+    o.ok(&bo, "pulls.request_changes", asked_for);
+    assert_eq!(needs(&bo), None, "it is not their turn");
+    let now = context();
+    assert!(now.contains("Bo asked for changes on pull request") && now.contains("charges twice"), "{now}");
+    assert!(now.contains("Propose the change with a pull request"), "{now}");
+    assert!(!now.contains("but not change it"), "{now}");
+    let reader = o.add("Reader", "person", Some("read"));
+    let theirs = o.ok(&reader, "tickets.context", json!({ "ticket": ticket })).to_string();
+    assert!(theirs.contains("but not change it. This needs write access"), "{theirs}");
+
+    let next = o.push(&ada, "one", Some(head), &[head], &[("a", "1"), ("one", "two")]);
+    assert_eq!(needs(&bo).as_deref(), Some("It has changed since you asked for changes."));
+    assert!(!context().contains("asked for changes"), "that was about the version before");
+    // Once, however often it is pushed.
+    let last = o.push(&ada, "one", Some(next), &[next], &[("a", "1"), ("one", "three")]);
+    assert_eq!(o.get(p)["pull"]["reviewers"].as_array().unwrap().len(), 1);
+    assert_eq!(needs(&ada), None, "it waits for him");
+    o.ok(&bo, "pulls.approve", json!({ "pull": p, "head": last }));
+    assert_eq!(needs(&bo), None);
+    assert_eq!(needs(&ada).as_deref(), Some("It was approved, and nothing is missing any more. Merge it."));
+    o.ok(&ada, "pulls.merge", json!({ "pull": p, "head": last }));
+    assert_eq!(needs(&ada), None);
+}
+
 #[test]
 fn what_an_agent_holds_up_is_let_go_by_whoever_could_approve_it() {
     let o = Org::new();

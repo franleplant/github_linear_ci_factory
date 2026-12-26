@@ -566,3 +566,30 @@ covers = "code"
 file = "crates/sim/tests/every_order.rs"
 check = "a_web_request_is_sent_and_counted_in_every_order_of_events"
 limits = "One request, two servers, and each kind of trouble at most once. The network, the clock and the server's sending loop are made up, and the store is the one in memory."
+
+[[claim]]
+supports = ["MCP-7", "MCP-8", "FAC-4"]
+claim = "A client that names no areas gets the tools of everyday work in under 100,000 characters, one that finds any other by what it does with all it takes, and one that calls it under the same rules. A name that no tool has is answered with those it may have meant."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/mcp.rs"
+check = "a_client_begins_with_the_tools_of_everyday_work_and_finds_the_rest"
+limits = "Which tools are everyday work was chosen by hand after one day of work by one agent. Five searches are tried, with words that people would use. No real model chose the tools."
+
+[[claim]]
+supports = ["MCP-8"]
+claim = "What cannot be read is refused by the name of the field that is wrong, with what was given and what it has to be, and all that is missing is said at once."
+level = "tested"
+covers = "code"
+file = "crates/kernel/src/fields.rs"
+check = "what_cannot_be_read_says_what_can"
+limits = "Shapes made for the test. How well a field is explained depends on what its operation says about it."
+
+[[claim]]
+supports = ["MCP-17"]
+claim = "A repository that the command line program cloned can be pushed from without further setup. Git asks the program, which answers for that server alone, and no token is written into the clone."
+level = "tested"
+covers = "code"
+file = "crates/cli/tests/offline.rs"
+check = "a_repository_is_cloned_with_its_tickets"
+limits = "What the program answers to Git is tried, with an access token from the environment. A push through it was done by hand on Linux only."

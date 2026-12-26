@@ -2,6 +2,7 @@
 //! registry is a tool, and every view is also a resource. Nothing is remembered between
 //! requests, so any server can answer any of them.
 
+pub mod begin;
 pub mod compact;
 pub mod resources;
 
@@ -177,7 +178,8 @@ pub struct Caller<'a> {
     pub engine: &'a Engine,
     pub realm: &'a str,
     pub actor: Actor,
-    /// Only these areas' tools and resources (MCP-7). All of them, if empty.
+    /// Only these areas' tools and resources (MCP-7). If empty, the tools for everyday work and one
+    /// that finds the rest.
     pub areas: Vec<String>,
     /// Where people reach this server, such as `https://plumbline.example.com`.
     pub address: &'a str,
@@ -190,7 +192,7 @@ impl Caller<'_> {
         self.engine.run(&realm, Request { actor, ..request }, self.now)
     }
     fn chosen(&self, op: &str) -> bool {
-        self.areas.is_empty() || self.areas.iter().any(|a| a == area(op))
+        self.areas.is_empty() || self.areas.iter().any(|a| a == area(op) || a == begin::ALL)
     }
     fn all_areas(&self) -> Vec<&'static str> {
         let mut all: Vec<&str> = self.engine.registry().ops.keys().map(|o| area(o)).collect();
@@ -198,22 +200,31 @@ impl Caller<'_> {
         all
     }
     fn instructions(&self) -> String {
+        let which = if self.areas.is_empty() {
+            format!(
+                "You see those for everyday work. {} finds any other by what it does, and {} calls it. \
+                 To find work, look at what waits for you with home_show, then take a ticket with tickets_claim_next. tickets_context says what it needs and how it gets done. \
+                 Note where you stand with tickets_note, so that you or someone else can go on after a break.",
+                begin::FIND,
+                begin::USE
+            )
+        } else {
+            format!(
+                "You see those of the areas that you asked for. Connect to {}/mcp/{} for the everyday ones.",
+                self.address, self.realm
+            )
+        };
         format!(
             "Plumbline is where people and agents share code, tickets, checks, and chat. Everything on its screen is a tool here, with the same rules. \
-             Tools are named by area: {}. To load only some areas, connect to {}/mcp/{}?areas=AREA,AREA. \
-             Read docs_read with a page such as guide/tickets before working in an area for the first time. \
+             {which} \
+             docs_read with a page such as guide/tickets explains an area. \
              Give each change a new _request.key, and repeat a call with the same key if its answer was lost. \
              Use _request.preview before a change that is hard to undo. \
              When a call is refused, message says what to do and try_again says whether the same call can work later. \
              Some things only a person can do. Give them the link in the refusal, and repeat the call with the same key once they confirmed. \
              To sign in, or to add or change a passkey, password or code, send them to {}/account/signing-in. \
              To see the value of an access token they create, send them to {}/{}/members.",
-            self.all_areas().join(", "),
-            self.address,
-            self.realm,
-            self.address,
-            self.address,
-            self.realm
+            self.address, self.address, self.realm
         )
     }
 }
@@ -226,10 +237,12 @@ pub fn is_newer(message: &Value) -> bool {
 /// Answers one message. `None` for notifications, which have no answer.
 pub fn answer(c: &Caller, message: &Value) -> Option<Value> {
     let id = message.get("id").filter(|i| !i.is_null())?;
+    let inner = begin::meant(message);
+    let message = inner.as_ref().unwrap_or(message);
     let params = &message["params"];
     let newer = is_newer(message);
     let bad = |message: &str| Some(error(id, -32602, message, Value::Null));
-    if let Some(unknown) = c.areas.iter().find(|a| !c.all_areas().contains(&a.as_str())) {
+    if let Some(unknown) = c.areas.iter().find(|a| *a != begin::ALL && !c.all_areas().contains(&a.as_str())) {
         return bad(&format!("There is no area called {unknown}. There are {}.", c.all_areas().join(", ")));
     }
     let r = c.engine.registry();
@@ -242,12 +255,21 @@ pub fn answer(c: &Caller, message: &Value) -> Option<Value> {
         }
         v
     };
-    let mut result = match message["method"].as_str().unwrap_or_default() {
+    let done = |mut result: Value| {
+        if newer {
+            if result["resultType"].is_null() {
+                result["resultType"] = json!("complete");
+            }
+            result["_meta"]["io.modelcontextprotocol/serverInfo"] = server.clone();
+        }
+        Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+    };
+    let result = match message["method"].as_str().unwrap_or_default() {
         // The older version opens with this.
         "initialize" if !newer => {
             // Following needs a stream that the older version keeps per session, and there are none.
             let abilities = json!({ "tools": {}, "resources": {} });
-            json!({ "protocolVersion": OLDER, "capabilities": abilities, "serverInfo": server, "instructions": c.instructions() })
+            json!({ "protocolVersion": OLDER, "capabilities": abilities, "serverInfo": server.clone(), "instructions": c.instructions() })
         }
         "ping" if !newer => json!({}),
         "server/discover" => {
@@ -257,7 +279,8 @@ pub fn answer(c: &Caller, message: &Value) -> Option<Value> {
             cached(v, "public", HOUR)
         }
         "tools/list" => {
-            let tools: Vec<Value> = r.ops.values().filter(|o| chosen(o.name)).map(|o| tool(o, newer)).collect();
+            let some = || r.ops.values().filter(|o| chosen(o.name)).map(|o| tool(o, newer)).collect();
+            let tools: Vec<Value> = if c.areas.is_empty() { begin::tools(r) } else { some() };
             cached(json!({ "tools": tools }), "public", HOUR)
         }
         "resources/list" => cached(json!({ "resources": resources::list(r, &chosen) }), "public", HOUR),
@@ -280,7 +303,12 @@ pub fn answer(c: &Caller, message: &Value) -> Option<Value> {
         }
         "tools/call" => {
             let name = params["name"].as_str().unwrap_or_default();
-            let Some(op) = op_name(r, name) else { return bad(&format!("There is no tool called {name}.")) };
+            if name == begin::FIND {
+                let said = begin::find(r, params["arguments"]["words"].as_str().unwrap_or_default());
+                let text = json!([{ "type": "text", "text": said.to_string() }]);
+                return done(json!({ "content": text, "structuredContent": said, "isError": false }));
+            }
+            let Some(op) = op_name(r, name) else { return bad(&begin::meant_perhaps(r, name)) };
             match call(c, op, params, newer) {
                 Ok(v) => v,
                 Err(f) => return Some(broken(id, &f)),
@@ -288,13 +316,7 @@ pub fn answer(c: &Caller, message: &Value) -> Option<Value> {
         }
         other => return Some(error(id, -32601, &format!("There is no method called {other}."), Value::Null)),
     };
-    if newer {
-        if result["resultType"].is_null() {
-            result["resultType"] = json!("complete");
-        }
-        result["_meta"]["io.modelcontextprotocol/serverInfo"] = server;
-    }
-    Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+    done(result)
 }
 
 fn broken(id: &Value, f: &Fault) -> Value {
@@ -339,6 +361,8 @@ fn lift(v: &mut Value, keep: bool, found: &mut Vec<Value>) {
 
 /// Whether a message calls a tool that changes something.
 pub fn changes(r: &Registry, message: &Value) -> bool {
+    let inner = begin::meant(message);
+    let message = inner.as_ref().unwrap_or(message);
     let tool = message["params"]["name"].as_str().filter(|_| message["method"] == "tools/call");
     tool.and_then(|name| op_name(r, name)).is_some_and(|op| !r.ops[op].is_query())
 }

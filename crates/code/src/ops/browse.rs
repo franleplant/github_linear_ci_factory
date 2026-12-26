@@ -48,7 +48,13 @@ pub fn resolve(v: &View, repo: &Repo, s: &Reader, at: Option<&str>) -> Result<Oi
     if at == repo.default_branch {
         return Err(Fault::not_found("code in this repository yet"));
     }
-    Err(Fault::not_found("such branch, tag or commit"))
+    let shown: String = at.chars().take(200).collect();
+    Err(Fault::refuse(
+        kernel::op::RefusalCode::NotFound,
+        format!(
+            "There is no branch, tag or commit called {shown} here. If it is new, push it first, then do this again."
+        ),
+    ))
 }
 pub(crate) fn peel(s: &Reader, mut id: Oid) -> Result<Oid, Fault> {
     // Tags of tags are rare, and never this deep.

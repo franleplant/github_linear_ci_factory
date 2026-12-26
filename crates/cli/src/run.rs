@@ -123,6 +123,16 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
             say(&offline::shown(&answer, &how)?);
             Ok(())
         }
+        // Git asks for this by itself in what `clone` made. It is no command for people.
+        ["git-credential", what] => {
+            if *what == "get"
+                && let Ok(asked) = read_all(io.input).map(|b| String::from_utf8_lossy(&b).into_owned())
+                && let Some(answer) = offline::credential(&sign_in::current(io.env)?.to, &asked)
+            {
+                say(&answer);
+            }
+            Ok(())
+        }
         [] | ["help"] => {
             say(HELP);
             // Without a connection there is nothing more to list yet.
@@ -207,8 +217,15 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
             let name = format!("{area}.{}", action.replace('-', "_"));
             let ops = catalog["ops"].as_array().cloned().unwrap_or_default();
             let Some(op) = ops.iter().find(|o| o["name"] == name.as_str()) else {
-                let known = area_help(&catalog, area)?;
-                return Err(misused(format!("There is no action {action} here.\n\n{known}")));
+                // Such as the name that the screen has for it: "Take ticket" for `claim`.
+                let near = json!({ "ops": ops.iter().filter(|o| is_near(o, action)).collect::<Vec<_>>() });
+                return Err(misused(match area_help(&near, area) {
+                    Ok(few) => format!(
+                        "There is no action {action} here. Perhaps you mean:\n\n{few}\n`{PROGRAM} {}` lists all of them.",
+                        area.replace('_', "-")
+                    ),
+                    Err(_) => format!("There is no action {action} here.\n\n{}", area_help(&catalog, area)?),
+                }));
             };
             let schema = &op["input"];
             let (mut input, _) =
@@ -342,6 +359,14 @@ fn wrapped(text: &str, indent: &str) -> String {
 /// As wide as the narrowest terminal in common use.
 const PAGE: usize = 80;
 
+fn is_near(op: &Value, word: &str) -> bool {
+    let word = word.to_lowercase();
+    let all = format!("{} {}", op["name"].as_str().unwrap_or_default(), op["title"].as_str().unwrap_or_default());
+    all.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .skip(1)
+        .any(|w| w == word || (word.len() > 3 && w.starts_with(&word)))
+}
 fn area_help(catalog: &Value, area: &str) -> Result<String> {
     let mut out = String::new();
     for op in catalog["ops"].as_array().into_iter().flatten() {
@@ -355,9 +380,12 @@ fn area_help(catalog: &Value, area: &str) -> Result<String> {
         }
     }
     if out.is_empty() {
+        let all = areas(catalog);
+        let near = all.iter().find(|a| area.len() > 2 && (a.starts_with(area) || area.starts_with(a.as_str())));
+        let perhaps = near.map(|a| format!(" Perhaps you mean {}.", a.replace('_', "-"))).unwrap_or_default();
         return Err(misused(format!(
-            "There is no area called {area}. There are {}.",
-            areas(catalog).join(", ").replace('_', "-")
+            "There is no area called {area}.{perhaps} There are {}.",
+            all.join(", ").replace('_', "-")
         )));
     }
     Ok(out)

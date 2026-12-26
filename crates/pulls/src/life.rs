@@ -403,6 +403,7 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
                 take_up(tx, &mut p, to, why)?;
                 save(tx, &mut p)?;
                 let by = tx.actor().member.clone();
+                crate::reviewers::ask_again(tx, &mut p, &by)?;
                 crate::hand::follow(tx, &p, &by)?;
                 let e = Updated { pull: p.id, repo: p.repo.clone(), version: p.versions, head: to };
                 change::tell(tx, &p, &e)?;

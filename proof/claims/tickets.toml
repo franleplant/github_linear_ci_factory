@@ -1270,3 +1270,12 @@ covers = "code"
 file = "web/e2e/working-given.spec.ts"
 check = "someone says a goal, an agent proposes the tickets, and another does them"
 limits = "A script stands in for the models, and the change itself was pushed by the script."
+
+[[claim]]
+supports = ["TKT-15"]
+claim = "Starting context names the repository, how the ticket gets done there, whether the reader may change that code, and what a reviewer asked for on its open pull request."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "whoever_asked_for_changes_is_asked_again_once_there_is_something_new"
+limits = "One ticket in one repository. The goal it serves is in the context too, and is only checked by hand."

@@ -39,11 +39,20 @@ pub fn message_by_id(v: &View, id: &str) -> Result<Option<Message>, Fault> {
 fn missing() -> Fault {
     Fault::not_found("such conversation")
 }
+/// The same for one that is not there and one that is not shown. A name of another form was never one.
+fn no_such(id: &str) -> Fault {
+    if id.contains(':') {
+        return missing();
+    }
+    Fault::invalid(
+        "This does not name a conversation. Write what it is and its id, such as channel:ID, thread:MESSAGE, ticket:ID or pull:ID. chat.channels lists the channels, and chat.open_direct answers with the one to someone.",
+    )
+}
 
 /// The conversation called `id`, if `who` can read it.
 pub fn spot<O: Objects>(v: &View, who: &Actor, id: &str) -> Result<Spot, Fault> {
     let found = v.as_system("access is checked just below, for whoever is acting", |v| find::<O>(v, id))?;
-    let s = found.ok_or_else(missing)?;
+    let s = found.ok_or_else(|| no_such(id))?;
     if v.level_for(who, &s.place)? < Level::Read {
         return Err(missing());
     }
