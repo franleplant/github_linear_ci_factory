@@ -494,6 +494,11 @@ export type Alike = {
   /** The words that both have, as this ticket writes them. */
   shared: (string)[];
 };
+export type AlsoSettle = {
+  overlap: string;
+  /** Which of these two waits, for `one_first`. */
+  waits?: string | null;
+};
 /** One thing an answer says, and what it rests on. */
 export type AnswerPart = {
   text: string;
@@ -5112,6 +5117,8 @@ export type OtherWork = {
   pulls: (string)[];
   /** How many files it has changed so far. */
   files: number;
+  /** It is done already, so this may be the same work a second time. */
+  done: boolean;
 };
 export type Outcome = "open" | "answered" | "withdrawn" | "expired";
 /** A check that counts only as one member reports it (CI-19). */
@@ -5152,6 +5159,8 @@ export type OverlapOut = {
   /** Nobody has looked at it, or there is more than when someone did. */
   open: boolean;
   settled?: OverlapSettled | null;
+  /** The piece of work that lets the other go in first, if someone said so. */
+  waits?: string | null;
   /** The reader can say how both go on. */
   can_settle: boolean;
 };
@@ -7216,7 +7225,7 @@ export type SettledFile = {
   path: string;
   choice: Choice;
 };
-export type SettledHow = "go_on" | "link" | "put_off";
+export type SettledHow = "go_on" | "link" | "put_off" | "one_first";
 /** How bad it is, as its publisher says or as its CVSS score comes out. */
 export type Severity = "unknown" | "low" | "medium" | "high" | "notice" | "critical";
 /** A channel's sharing, as anyone in the channel may see it. */
@@ -18137,7 +18146,7 @@ export interface Ops {
   /** Other work that overlaps, in places the reader cannot see and that are not private. */
   hidden: number;
 } };
-  /** Says how two pieces of work that overlap go on: both as they are, linked to each other, or one of them later. It is not raised again unless more overlaps. */
+  /** Says how two pieces of work that overlap go on: both as they are, one of them in first, linked to each other, or one of them later. Whoever works on them is told. It is not raised again unless more overlaps. */
   "overlaps.settle": { input: {
   overlap: string;
   how: SettledHow;
@@ -18145,6 +18154,10 @@ export interface Ops {
   ticket?: string | null;
   /** Until when it waits, in milliseconds since 1970, for `put_off`. */
   until?: number | null;
+  /** Which of the two lets the other go in first, such as `ticket:k3f9`, for `one_first`. */
+  waits?: string | null;
+  /** More overlaps to settle in the same way, such as when several changes go in one after the other. */
+  also?: (AlsoSettle)[];
 }; output: {
   id: string;
   /** The piece of work that was asked about. */
@@ -18158,6 +18171,8 @@ export interface Ops {
   /** Nobody has looked at it, or there is more than when someone did. */
   open: boolean;
   settled?: OverlapSettled | null;
+  /** The piece of work that lets the other go in first, if someone said so. */
+  waits?: string | null;
   /** The reader can say how both go on. */
   can_settle: boolean;
 } };
@@ -26079,7 +26094,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "outgoing.repeat_failed": { title: "Send all that failed again", about: "Sends every request to an address again whose attempts all failed, a few at a time. Answers at once with the work, to follow or cancel.", query: false, destructive: false, needs: ["address"], fields: {"address":"text"} },
   "outgoing.try": { title: "Send a test", about: "Sends a request of the kind outgoing.test to an address now, to see whether it arrives.", query: false, destructive: false, needs: ["address"], fields: {"address":"text"} },
   "overlaps.list": { title: "Overlapping work", about: "Other work in progress that changes the same code as this, or seems to ask for the same thing, with who does it and what they have done so far.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
-  "overlaps.settle": { title: "Settle an overlap", about: "Says how two pieces of work that overlap go on: both as they are, linked to each other, or one of them later. It is not raised again unless more overlaps.", query: false, destructive: false, needs: ["overlap","how"], fields: {"overlap":"text","how":"text","ticket":"text","until":"json"} },
+  "overlaps.settle": { title: "Settle an overlap", about: "Says how two pieces of work that overlap go on: both as they are, one of them in first, linked to each other, or one of them later. Whoever works on them is told. It is not raised again unless more overlaps.", query: false, destructive: false, needs: ["overlap","how"], fields: {"overlap":"text","how":"text","ticket":"text","until":"json","waits":"text","also":"json"} },
   "policy.get": { title: "Policy", about: "What is allowed at most in the organization, a repository or a team: who can see it, what agents may do, what can be reached from it, what merges without a person, and what is asked of evidence. Each limit says where it was set.", query: true, destructive: false, needs: [], fields: {"place":"text"} },
   "policy.set": { title: "Set policy", about: "Says what is allowed at most, in the whole organization or in one repository or team. It holds at once, for what is there already too. A place cannot allow more than the organization does. Rules for branches everywhere are set with `code.set_rule`. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: true, needs: ["allows","reason"], fields: {"place":"text","allows":"json","reason":"text"} },
   "previews.close": { title: "Close preview", about: "Ends a preview, terminal or workbench now, and gives its machine back. What was not pushed from a workbench is kept.", query: false, destructive: false, needs: ["preview"], fields: {"preview":"text"} },
@@ -26546,7 +26561,7 @@ export const events: Record<string, string> = {
   "outgoing.changed": "An address that is told what happens was added, changed or removed.",
   "outgoing.stopped": "Plumbline stopped sending to an address, because nothing had reached it for days or it asked to be left alone.",
   "overlap.found": "Two pieces of work in progress change the same code or seem to ask for the same thing. Those involved are told what they may know.",
-  "overlap.settled": "Someone involved looked at an overlap and said how both go on.",
+  "overlap.settled": "Someone involved looked at an overlap and said how both go on. `waited` is the side that had to wait before that.",
   "policy.changed": "What an organization or one of its places allows at most was changed.",
   "preview.changed": "A preview of a change, a terminal in a step, or a workbench was started, opened or closed.",
   "preview.entered": "Someone went into a preview, a terminal or a workbench.",

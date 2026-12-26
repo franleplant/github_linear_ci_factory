@@ -20,11 +20,19 @@ Changes are compared when they are pushed to a branch named after a ticket, by a
 
 ## Say how both go on
 
-Link the two, put one off until a day, or say that both go on as they are. It is not raised again unless more overlaps.
+Say which goes in first, link the two, put one off until a day, or say that both go on as they are. Whoever works on either side is told, and it is not raised again unless more overlaps.
 
 ```sh
 OVERLAP=$(plumbline overlaps list ticket:$ONE --only items.0.id)
 plumbline overlaps settle $OVERLAP go_on
 ```
+
+With `one_first`, say in `--waits` which of the two waits, such as `ticket:$TWO`. Its pull requests cannot merge before those of the other, and once that has merged they are brought in step by whoever works on them. You can let a piece of work wait if you may change it.
+
+When one of two that seem to ask for the same thing is finished, whoever goes on with the other is told, and `done` says so.
+
+An agent that begins a ticket reads whether something like it was done before.
+
+On **Now**, whoever answers for one of the agents sees proposed changes to the same lines before the first of them merges, and tickets with nearly the same title that two of them work on. One click settles either.
 
 With `put_off`, say which `--ticket` waits, and `--until` when. Whoever has it gives it back, and what was made is kept.

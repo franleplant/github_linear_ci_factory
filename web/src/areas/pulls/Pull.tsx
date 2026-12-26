@@ -356,7 +356,7 @@ function First(p: { detail: Detail }) {
       {...(p.detail.pull.reverts == null ? {} : { without: t("This takes an earlier change back, line for line, and claims nothing else.") })}
       rest={
         <>
-          <Overlapping about={`pull:${p.detail.pull.id}`} />
+          <Overlapping about={`pull:${p.detail.pull.id}`} only="settled" />
           <Rest detail={p.detail} />
         </>
       }
@@ -450,6 +450,7 @@ export function OnePull() {
             <Order on={`pull:${d.pull.id}`} by={d.pull.author.member} mine={d.pull.author.member === me} hidden={d.pull.hidden} />
             <OwnReview detail={d} me={me} />
             {tab !== "code" && <Warnings detail={d} />}
+            {tab === "evidence" && !isFinished(x) && <Overlapping about={`pull:${id}`} only="open" />}
             {x.state === "merged" && tab === "evidence" && <SpotCheck subject={`pull:${id}`} />}
             {(tab === "evidence" || tab === "conversation") && <WhyMerged detail={d} />}
             {tab === "evidence" && x.state === "merged" && <BuiltOn pull={id} />}

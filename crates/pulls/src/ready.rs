@@ -511,10 +511,11 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
     }
 
     if let Some(l) = p.left_queue.as_ref().filter(|l| l.head == p.head && !asking.queue) {
-        items.push(
-            item(What::LeftQueue, Waits::Author, format!("The merge queue took it out. {}", l.reason))
-                .by("queue.add", json!({ "pull": p.id, "head": p.head })),
-        );
+        // Something else that its author has to do would take it out again.
+        let ready = items.iter().all(|i| i.waits != Waits::Author);
+        let left = item(What::LeftQueue, Waits::Author, format!("The merge queue took it out. {}", l.reason));
+        let again = json!({ "pull": p.id, "head": p.head });
+        items.push(if ready { left.by("queue.add", again) } else { left });
     }
 
     // Whatever has to finish first.

@@ -359,9 +359,13 @@ impl Model {
                 }
                 self.news(h, by, what);
             }
-            ("ticket.closed", _) => {
+            ("ticket.closed", t) => {
                 self.settle(&subject, None, |_| true);
                 let cancelled = data["category"] == "cancelled";
+                // Whoever was at work on it would go on for nothing.
+                if let Some(to) = t.and_then(|t| t.assignee).filter(|_| cancelled) {
+                    self.tell(h, by, to, "This ticket was cancelled.", Sort::Theirs, None);
+                }
                 self.news(h, by, if cancelled { "This ticket was cancelled." } else { "This ticket was finished." });
             }
             ("ticket.reopened", _) => self.news(h, by, "This ticket was opened again."),
@@ -685,9 +689,10 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                         t.holder = find(&data["holder"]);
                         t.assignee = t.holder;
                     }
-                    "ticket.hold_expired" | "ticket.released" => t.holder = None,
+                    "ticket.hold_expired" | "ticket.released" => (t.holder, t.assignee) = (None, None),
                     "ticket.closed" => (t.closed, t.holder) = (true, None),
-                    "ticket.reopened" => t.closed = false,
+                    "ticket.assigned" => t.assignee = find(&data["member"]),
+                    "ticket.reopened" => (t.closed, t.assignee) = (false, None),
                     _ => {}
                 }
             }

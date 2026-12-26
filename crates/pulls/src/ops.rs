@@ -360,6 +360,29 @@ fn waits(tx: &mut Tx, p: &Pull, after: Vec<u64>) -> Result<Vec<u64>, Fault> {
     Ok(after)
 }
 
+/// Whoever may change the work that a pull request is for said that it lets another go in first, or
+/// that it does not any more. Answers `false` if the other waits for this one already.
+pub fn wait_for(tx: &mut Tx, pull: u64, first: u64, on: bool) -> Result<bool, Fault> {
+    let (Some(mut p), Some(f)) = (tx.get::<Pull>(&pull)?, tx.get::<Pull>(&first)?) else { return Ok(true) };
+    if p.state.is_finished() || p.after.contains(&first) == on || (on && f.state.is_finished()) {
+        return Ok(true);
+    }
+    let mut after = p.after.clone();
+    if on {
+        after.push(first);
+        match waits(tx, &p, after) {
+            Ok(all) => p.after = all,
+            Err(Fault::Refused(_)) => return Ok(false),
+            Err(e) => return Err(e),
+        }
+    } else {
+        p.after.retain(|a| *a != first);
+    }
+    save(tx, &mut p)?;
+    tx.emit(&p.scope(), &p.subject(), &Edited { pull: p.id, repo: p.repo.clone() })?;
+    Ok(true)
+}
+
 operation!(Get: Which => Detail, "pulls.get", "Pull request", "One pull request: what it is for, its reviews, and everything it still needs before it can merge.");
 impl Query for Get {
     fn run(v: &View, i: Which) -> Result<Detail, Fault> {

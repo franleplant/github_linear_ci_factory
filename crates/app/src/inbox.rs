@@ -371,6 +371,15 @@ fn steering(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
 
 /// Whoever works on something that overlaps with other work (TKT-25).
 fn overlapping(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    if h.event.kind == "overlap.settled" {
+        for (side, said) in tickets::overlap::said_of(tx, &text(h, "overlap"))? {
+            let n = notice(h, Kind::Outcome, crate::overlap::how(&said));
+            if let Some(holder) = &said.holder {
+                tell(tx, h, holder, Why::Yours, &Notice { about: side, place: said.place.clone(), ..n })?;
+            }
+        }
+        return Ok(());
+    }
     if h.event.kind != "overlap.found" {
         return Ok(());
     }
@@ -538,10 +547,16 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         }
         "ticket.closed" => {
             over(tx, &e.subject)?;
-            match text(h, "category").as_str() {
+            let what = match text(h, "category").as_str() {
                 "cancelled" => "This ticket was cancelled.",
-                _ => "This ticket was finished.",
+                "duplicate" => "This ticket was closed as a duplicate of another.",
+                _ => return news(tx, h, &e.subject, &e.scope, "This ticket was finished."),
+            };
+            // Whoever was at work on it would go on for nothing.
+            if let Some(to) = tx.get::<Ticket>(&text(h, "ticket"))?.and_then(|t| t.assignee) {
+                tell(tx, h, &to, Why::Yours, &notice(h, Kind::Outcome, what))?;
             }
+            what
         }
         "ticket.reopened" => "This ticket was opened again.",
         // The other causes have an event of their own.

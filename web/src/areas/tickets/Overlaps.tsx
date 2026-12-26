@@ -1,17 +1,18 @@
 // Other work in progress that overlaps with a ticket, a pull request or a run (TKT-25). It stops
 // nobody: those involved say once how both go on.
-import { ArrowRightLeft, Clock, Link2 } from "lucide-react";
+import { ArrowDown, ArrowRightLeft, ArrowUp, Clock, Link2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useAct, useRead } from "../../api/client";
-import type { OverlapOut, SameCode, SettledHow } from "../../api/ops.gen";
+import type { Author, OverlapOut, SameCode, SettledHow } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { By, Dialog, Form, Reference, RefusalText, Section, SelectField, StatusMark, Tag, TextField, Time, Who, usePrefs } from "../../ui";
+import { Act, By, Dialog, Form, Reference, RefusalText, Section, SelectField, StatusMark, Tag, TextField, Time, Who, usePrefs } from "../../ui";
 import "./tickets.css";
 
 const how: Record<SettledHow, string> = {
   go_on: t("Both go on"),
   link: t("The tickets are linked, and both go on"),
-  put_off: t("One of them waits"),
+  put_off: t("One of them was put off"),
+  one_first: t("One of them goes in first"),
 };
 const ticketOf = (subject: string): string | null => (subject.startsWith("ticket:") ? subject.slice("ticket:".length) : null);
 
@@ -39,14 +40,29 @@ function PutOff(p: { of: OverlapOut; onClose: () => void }) {
   );
 }
 
+/** How it was settled, said from the side that is open. */
+function Outcome(p: { of: OverlapOut; how: SettledHow; by: Author; at: number }) {
+  const { of: o } = p;
+  const said = p.how === "one_first" ? (o.waits === o.this ? t("Goes in first, and this waits for it") : t("Waits until this went in")) : how[p.how];
+  return (
+    <span className="overlap-facts small">
+      <StatusMark mark="done" tone="good">
+        {said}
+      </StatusMark>
+      <By of={p.by} /> <Time at={p.at} />
+    </span>
+  );
+}
+
 function One(p: { of: OverlapOut }) {
   const { of: o } = p;
   const settle = useAct("overlaps.settle");
   const { full } = usePrefs();
   const [waiting, setWaiting] = useState(false);
   const x = o.other;
-  const tickets = [o.this, x.subject].every((s) => ticketOf(s));
-  const answer = (how: SettledHow) => () => settle.mutate({ overlap: o.id, how });
+  const mine = ticketOf(o.this);
+  const theirs = ticketOf(x.subject);
+  const answer = (how: SettledHow, waits?: string) => () => settle.mutate({ overlap: o.id, how, ...(waits ? { waits } : {}) });
   const button = (name: string, icon: ReactNode, run: () => void) => (
     <button type="button" className="button" disabled={settle.isPending} onClick={run}>
       {icon}
@@ -54,25 +70,30 @@ function One(p: { of: OverlapOut }) {
     </button>
   );
   const paths = [...new Set(o.code.map((c) => c.path))];
+  const about = x.done
+    ? t("Done already, and seems to ask for the same, by its title")
+    : paths.length > 0
+      ? plural(paths.length, { one: "Both change {path}", other: "Both change {path} and more" }, { path: paths[0] ?? "" })
+      : t("Seems to ask for the same, by its title");
+  // What is done cannot wait, and what only sounds alike has nothing to merge in an order.
+  const main = o.can_settle && (
+    <div className="overlap-facts">
+      {!x.done && paths.length > 0 && button(t("This goes in first"), <ArrowUp aria-hidden="true" />, answer("one_first", x.subject))}
+      {!x.done && paths.length > 0 && button(t("The other goes in first"), <ArrowDown aria-hidden="true" />, answer("one_first", o.this))}
+      {o.alike != null && mine && theirs && <Act op="tickets.link" input={{ ticket: mine, kind: "duplicate_of", other: theirs }} label={t("It is the same, so close this")} />}
+      {button(x.done ? t("It is not the same") : t("Both go on"), <ArrowRightLeft aria-hidden="true" />, answer("go_on"))}
+    </div>
+  );
   return (
     <li>
       <p className="overlap-facts">
         <Reference subject={x.subject} />
-        {o.settled && !o.open ? (
-          <span className="overlap-facts small">
-            <StatusMark mark="done" tone="good">
-              {how[o.settled.how]}
-            </StatusMark>
-            <By of={o.settled.by} /> <Time at={o.settled.at} />
-          </span>
-        ) : (
-          <span className="muted small">
-            {paths.length > 0 ? plural(paths.length, { one: "Both change {path}", other: "Both change {path} and more" }, { path: paths[0] ?? "" }) : o.alike != null && t("Seems to ask for the same, by its title")}
-          </span>
-        )}
+        {o.settled && !o.open ? <Outcome of={o} how={o.settled.how} by={o.settled.by} at={o.settled.at} /> : <span className="muted small">{about}</span>}
       </p>
+      {o.open && main}
+      <RefusalText error={settle.error} />
       <details open={full}>
-        <summary>{o.open && o.can_settle ? t("Compare, and say how both go on") : t("Compare")}</summary>
+        <summary>{t("Compare")}</summary>
         <div className="overlap-more">
           <p className="overlap-facts muted small">
             {x.holder && <Who id={x.holder} />}
@@ -106,14 +127,13 @@ function One(p: { of: OverlapOut }) {
               <Tag>{t("Suggestion")}</Tag> {t("It seems to ask for the same thing. This is a guess from the titles.")}
             </p>
           )}
-          {!(o.settled && !o.open) && o.can_settle && (
+          {!o.open && main}
+          {o.open && o.can_settle && !x.done && (
             <div className="overlap-facts">
-              {button(t("Both go on"), <ArrowRightLeft aria-hidden="true" />, answer("go_on"))}
-              {tickets && button(t("Link them"), <Link2 aria-hidden="true" />, answer("link"))}
-              {(ticketOf(o.this) || ticketOf(x.subject)) && button(t("Put one off"), <Clock aria-hidden="true" />, () => setWaiting(true))}
+              {mine && theirs && button(t("Link them"), <Link2 aria-hidden="true" />, answer("link"))}
+              {(mine || theirs) && button(t("Put one off"), <Clock aria-hidden="true" />, () => setWaiting(true))}
             </div>
           )}
-          <RefusalText error={settle.error} />
         </div>
       </details>
       {waiting && <PutOff of={o} onClose={() => setWaiting(false)} />}
@@ -121,18 +141,25 @@ function One(p: { of: OverlapOut }) {
   );
 }
 
-/** Nothing at all where nothing overlaps. */
-export function Overlapping(p: { about: string }) {
+/**
+ * Nothing at all where nothing overlaps. `only` leaves out those that somebody settled, or the
+ * others, for a page that has each in a place of its own.
+ */
+export function Overlapping(p: { about: string; only?: "open" | "settled" }) {
   const all = useRead("overlaps.list", { about: p.about }).data;
-  if (!all || (all.items.length === 0 && all.hidden === 0)) return null;
+  const items = (all?.items ?? []).filter((o) => !p.only || o.open === (p.only === "open"));
+  const hidden = p.only === "open" ? 0 : (all?.hidden ?? 0);
+  if (items.length === 0 && hidden === 0) return null;
   return (
     <Section title={t("Others work on the same")}>
-      <ul className="overlaps">
-        {all.items.map((o) => (
-          <One key={`${o.id} ${o.this}`} of={o} />
-        ))}
-      </ul>
-      {all.hidden > 0 && <p className="muted">{plural(all.hidden, { one: "Other work overlaps with this, in a place that you cannot see.", other: "{n} other pieces of work overlap with this, in places that you cannot see." })}</p>}
+      {items.length > 0 && (
+        <ul className="overlaps">
+          {items.map((o) => (
+            <One key={`${o.id} ${o.this}`} of={o} />
+          ))}
+        </ul>
+      )}
+      {hidden > 0 && <p className="muted">{plural(hidden, { one: "Other work overlaps with this, in a place that you cannot see.", other: "{n} other pieces of work overlap with this, in places that you cannot see." })}</p>}
     </Section>
   );
 }
