@@ -141,7 +141,7 @@ pub fn may_write(v: &View, who: &Actor, s: &Spot) -> Result<(), Fault> {
     may_go_on(v, who, s)?;
     if s.channel.as_ref().is_some_and(|c| c.over) {
         return Err(Fault::conflict(
-            "An agent in this conversation has a new sponsor, who may not read what was said here. Open a direct message with the same members to go on.",
+            "Someone else answers for an agent in this conversation now, and may not read what was said here. Open a direct message with the same members to go on.",
         ));
     }
     if s.channel.as_ref().is_some_and(|c| c.archived) {

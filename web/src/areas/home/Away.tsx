@@ -66,11 +66,11 @@ function written(all: Happened): string {
     ...(g.done > 5 ? [`  - ${plural(g.done - Math.min(5, g.finished.length), { one: "{n} more", other: "{n} more" })}`] : []),
   ]);
   return [
-    `${plural(all.done, { one: "{n} ticket finished", other: "{n} tickets finished" })}, ${plural(count(all.alone), { one: "{n} change went out with no person involved", other: "{n} changes went out with no person involved" })}. ${t("Work that Plumbline ran cost {amount}. What agents elsewhere cost is not in it.", { amount: dollars(all.spent.cost) })}`,
+    `${plural(all.done, { one: "{n} ticket finished", other: "{n} tickets finished" })}, ${plural(count(all.alone), { one: "{n} change merged or deployed without a person", other: "{n} changes merged or deployed without a person" })}. ${t("Work that Plumbline ran cost {amount}. What agents elsewhere cost is not in it.", { amount: dollars(all.spent.cost) })}`,
     "",
     ...(goals.length ? [`## ${t("How the goals moved")}`, "", ...goals, ""] : []),
     ...some(t("Decided without us"), all.decided),
-    ...some(t("Went out with no person involved"), all.alone),
+    ...some(t("Merged or deployed without a person"), all.alone),
     ...some(t("Flags on the work of agents"), all.flags),
   ].join("\n");
 }
@@ -108,7 +108,7 @@ function Happenings(p: { since: number }) {
     all.stuck > 0 && plural(all.stuck, { one: "{n} goal is stuck", other: "{n} goals are stuck" }),
     count(all.decided) > 0 && plural(count(all.decided), { one: "{n} thing was decided without you", other: "{n} things were decided without you" }),
     all.done > 0 && plural(all.done, { one: "{n} ticket finished", other: "{n} tickets finished" }),
-    count(all.alone) > 0 && plural(count(all.alone), { one: "{n} change went out with no person involved", other: "{n} changes went out with no person involved" }),
+    count(all.alone) > 0 && plural(count(all.alone), { one: "{n} change merged or deployed without a person", other: "{n} changes merged or deployed without a person" }),
   ].filter((x) => x !== false);
   // It has its place from the start. If it came later, everything below would move under whoever is about to press it.
   const what = !all ? "" : said.length === 0 ? t("Nothing that needs a word.") : `${list(said)}.`;
@@ -221,7 +221,7 @@ function Parts(p: { all: Happened; allOf: (part: AwayWhole) => string }) {
             />
           ))}
         </Part>
-        <Lines title={t("Went out with no person involved")} none={t("Nothing of yours merged or was deployed without a person.")} part={all.alone} to={allOf("alone")} />
+        <Lines title={t("Merged or deployed without a person")} none={t("Nothing of yours merged or was deployed without a person.")} part={all.alone} to={allOf("alone")} />
         <Lines title={t("Flags on the work of agents")} none={t("Nothing was flagged.")} part={all.flags} to={allOf("flags")} />
         <Section title={t("Spent")}>
           <p className="home-spent">

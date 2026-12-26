@@ -876,7 +876,7 @@ plumbline agents ready-made
 
 ## Let agent go on
 
-Ends every pause of this agent that someone set by hand. If something else holds it, such as a sponsor who left or an agent that added it, it stays paused, and the answer says so.
+Ends every pause of this agent that someone set by hand. If something else holds it, such as nobody answering for it or an agent that added it, it stays paused, and the answer says so.
 
 A person has to confirm it with their own sign-in.
 

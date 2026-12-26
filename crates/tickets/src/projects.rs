@@ -922,7 +922,7 @@ impl Query for List {
     }
 }
 
-operation!(CreateInitiative: InitiativeIn => Initiative, "initiatives.create", "New initiative", "Creates a larger goal that several projects serve.");
+operation!(CreateInitiative: InitiativeIn => Initiative, "initiatives.create", "New goal", "Creates a larger goal that several projects serve.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct InitiativeIn {
     pub name: String,
@@ -974,7 +974,7 @@ pub struct InitiativeNow {
     pub lane: Lane,
     pub version: u64,
 }
-operation!(GetInitiative: WhichInitiative => InitiativeNow, "initiatives.get", "Initiative", "A larger goal, whether it moves, waits for a person or is stuck, who works on it, every project that serves it, and how far they have come.");
+operation!(GetInitiative: WhichInitiative => InitiativeNow, "initiatives.get", "Goal", "A larger goal, whether it moves, waits for a person or is stuck, who works on it, every project that serves it, and how far they have come.");
 impl Query for GetInitiative {
     fn run(v: &View, i: WhichInitiative) -> Result<InitiativeNow, Fault> {
         let x = v.get::<Initiative>(&i.initiative)?.ok_or_else(|| Fault::not_found("such initiative"))?;
@@ -986,7 +986,7 @@ impl Query for GetInitiative {
         Ok(InitiativeNow { lane: open.close(v.now()), version })
     }
 }
-operation!(EditInitiative: EditInitiativeIn => Initiative, "initiatives.edit", "Edit initiative", "Changes what you give and leaves the rest.");
+operation!(EditInitiative: EditInitiativeIn => Initiative, "initiatives.edit", "Edit goal", "Changes what you give and leaves the rest.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct EditInitiativeIn {
     pub initiative: String,

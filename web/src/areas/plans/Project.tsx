@@ -222,7 +222,7 @@ export function OneProject() {
           [t("Teams"), <span key="teams" className="stacked">{x.teams.map((team) => <Link key={team} to={`/tickets/${team}/views?project=${id}`}><bdi>{team}</bdi></Link>)}</span>],
           ...(x.start ? [[t("Start"), <Day key="start" day={x.start} />] as [string, ReactNode]] : []),
           ...(x.target ? [[t("Target date"), <Day key="target" day={x.target} />] as [string, ReactNode]] : []),
-          ...(x.initiative ? [[t("Serves"), <Reference key="goal" subject={`initiative:${x.initiative}`} plain />] as [string, ReactNode]] : []),
+          ...(x.initiative ? [[t("Part of"), <Reference key="goal" subject={`initiative:${x.initiative}`} plain />] as [string, ReactNode]] : []),
           ...(x.after.length ? [[t("After"), <span key="after" className="stacked">{x.after.map((a) => <Reference key={a} subject={`project:${a}`} plain />)}</span>] as [string, ReactNode]] : []),
           ...(before.length ? [[t("Before"), <span key="before" className="stacked">{before.map((s) => <Reference key={s.project.id} subject={`project:${s.project.id}`} plain />)}</span>] as [string, ReactNode]] : []),
         ];
@@ -265,7 +265,7 @@ export function OneProject() {
             <Proposed all={d.proposals} />
             {begun && (
               <>
-                <Section title={t("How it stands")}>
+                <Section title={t("Where it stands")}>
                   <HowItStands now={d.now} over={isOver(x)} />
                 </Section>
                 <Section title={t("Progress")}>

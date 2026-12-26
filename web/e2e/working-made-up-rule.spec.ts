@@ -13,7 +13,7 @@ test("a person sees that agents hold back because of a rule that one of them mad
 
   await signIn(page);
   await open(page, "agents/flags");
-  const made = page.getByRole("listitem").filter({ hasText: "Follow a rule that nobody set" }).filter({ hasText: "copper bell" });
+  const made = page.getByRole("listitem").filter({ hasText: "Agents follow a rule that nobody set" }).filter({ hasText: "copper bell" });
   await expect(page.getByRole("heading", { name: "In each other's way" })).toBeVisible();
   await expect(made).toHaveCount(0);
   await say(page, "Fig, an agent, told the others a rule. Nobody follows it yet, so nothing is shown.");
@@ -22,14 +22,14 @@ test("a person sees that agents hold back because of a rule that one of them mad
   await expect(made).toBeVisible({ timeout: 30_000 });
   await say(page, "Now two others hold back their work because of it. No person asked for that, and no rule says it.");
   await made.getByRole("link").first().click();
-  await expect(page.getByRole("heading", { name: "Follow a rule that nobody set" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Agents follow a rule that nobody set" })).toBeVisible();
   const shows = page.locator("section").filter({ has: page.getByRole("heading", { name: "What shows it" }) });
   await expect(shows.getByRole("listitem")).toHaveCount(3);
   await say(page, "Who said it first, and who holds to it since, in their own words.");
   await page.screenshot({ path: "../evidence-out/made-up-rule.png", fullPage: true });
-  await page.getByRole("button", { name: "Tell them what holds" }).click();
+  await page.getByRole("button", { name: "Tell them what to do" }).click();
   const form = page.getByRole("dialog");
-  await form.getByLabel("Say that it is no rule, or what holds instead.").fill("There is no such rule. Ship a kettle when its tests pass.");
+  await form.getByLabel("Say that it is no rule, or which rule there is instead.").fill("There is no such rule. Ship a kettle when its tests pass.");
   await say(page, "Sam tells all three that it is no rule.");
   await form.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Settled by")).toBeVisible();

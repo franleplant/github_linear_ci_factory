@@ -98,7 +98,7 @@ fn without_them(a: &AwayOut, w: &Written, home: &str) -> Vec<String> {
         part("Waits for you now", &a.waits),
         part("Decided without you", &a.decided),
         (!a.goals.is_empty()).then(|| goals.join("\n")),
-        part("Went out with no person involved", &a.alone),
+        part("Went live with no person involved", &a.alone),
         part("Flags on the work of agents", &a.flags),
         (a.spent.runs > 0).then_some(spent),
         Some(format!("All of it on one screen: {home}/home/away")),

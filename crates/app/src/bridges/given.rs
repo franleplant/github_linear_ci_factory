@@ -68,7 +68,7 @@ pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
         agent: g.agent.clone(),
         place: t.scope(),
         text: format!(
-            "{} was assigned to you. Read it with tickets.context, claim it with tickets.claim, and do what it asks. \
+            "{} was assigned to you. Read it with tickets.context, take it with tickets.claim, and do what it asks. \
              If it does not say enough to know when it is done, write what is unclear in a note, release it, and stop. \
              When you are done, leave a note that says what was done, what was not, and what a person should look at \
              first. If a pull request completes the ticket, that closes it once it merges. Otherwise close it yourself \

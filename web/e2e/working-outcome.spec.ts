@@ -35,7 +35,7 @@ test("a run says when only a part of the work was done, and when what its agent 
     await say(page, "The page of the first opens with what the agent reported: what it did, what it did not, and what to look at.");
 
     await open(page, `workflows/run/${second}`);
-    const odd = page.locator("section").filter({ has: page.getByRole("heading", { name: "Worth a look" }) });
+    const odd = page.locator("section").filter({ has: page.getByRole("heading", { name: "Odd behavior" }) });
     await expect(odd.getByText("Says that tests passed, but no command ran in this work.")).toBeVisible();
     await expect(page.getByText("It says: Done")).toBeVisible();
     await say(page, "In the second the agent says that all tests pass. It never ran any, and the page says so first.");

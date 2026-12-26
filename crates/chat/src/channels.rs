@@ -134,7 +134,7 @@ pub(crate) fn admit(tx: &mut Tx, c: &Channel, m: &Member, level: Level) -> Resul
                 ChannelKind::Public => grant(tx, c, s, Level::Write)?,
                 _ => {
                     return Err(Fault::conflict(format!(
-                        "{} is an agent and never sees more than its sponsor, who is not in this private channel. Add the sponsor first.",
+                        "{} is an agent and never sees more than whoever answers for it, who is not in this private channel. Add them first.",
                         m.name
                     )));
                 }
@@ -442,7 +442,7 @@ impl Command for RemoveMember {
     }
 }
 
-operation!(OpenDirect: OpenDirectIn => Channel, "chat.open_direct", "New direct message", "Opens the direct conversation between you and up to 8 others, and creates it the first time. An agent's sponsor is always part of it.");
+operation!(OpenDirect: OpenDirectIn => Channel, "chat.open_direct", "New direct message", "Opens the direct conversation between you and up to 8 others, and creates it the first time. Whoever answers for an agent is always part of it.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct OpenDirectIn {
     /// The others. Nobody, for notes to yourself.
@@ -484,7 +484,7 @@ fn between(
     }
     if all.len() > 9 {
         return Err(Fault::invalid(
-            "A direct conversation has at most 9 members, with the sponsors of agents. Create a private channel for more.",
+            "A direct conversation has at most 9 members, counting those who answer for its agents. Create a private channel for more.",
         ));
     }
     let key = direct_key(&between, &sponsors);

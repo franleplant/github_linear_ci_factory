@@ -103,7 +103,7 @@ plumbline evidence unlink shop $CLAIM "$CHECK"
 
 ## See whether a test would notice
 
-A test can pass and still show nothing, because it passes without the change as well. Try the tests that the claims rest on once more, on the code from before the change. Only the step that ran them runs again, as a test that sets nothing else off, and it runs with the test files of the change and all other files as they were.
+A test can pass and still show nothing, because it passes without the change as well. For the changes of agents this is found out by itself, two quiet minutes after a new version or a new link. For any other, try the tests that the claims rest on once more, on the code from before the change. Only the step that ran them runs again, as a test that sets nothing else off, and it runs with the test files of the change and all other files as they were.
 
 ```sh
 PLUMBLINE_TOKEN=$SECRET plumbline evidence try-without pull:$PULL   # refused

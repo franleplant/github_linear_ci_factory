@@ -142,7 +142,7 @@ fn worth_a_look(v: &View, p: &Pull, measure: bool) -> Result<(u8, &'static str),
         return Ok((0, "Nobody asked for this."));
     }
     if ::evidence::position::of(v, &p.subject())?.is_some_and(|e| e.claims + e.claims_not_shown == 0) {
-        return Ok((1, "It claims nothing about what it does."));
+        return Ok((1, "It makes no claims about what it does."));
     }
     if let (true, Some(l)) = (measure, &p.landed) {
         let s = ::pulls::change::repo(v, &p.repo)?.reader(v)?;

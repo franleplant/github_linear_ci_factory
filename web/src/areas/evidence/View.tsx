@@ -371,7 +371,7 @@ export function BeforeApproving(p: { subject: string }) {
   return (
     <div className="aside">
       <p>
-        {sentences(v.claims, v.claims_not_shown).join(" ")} {weaker > 0 && plural(weaker, { one: "{n} check became weaker, and nobody said why that is right.", other: "{n} checks became weaker, and nobody said why that is right." })}
+        {sentences(v.claims, v.claims_not_shown).join(" ")} {weaker > 0 && plural(weaker, { one: "{n} check was weakened, and nobody said why that is right.", other: "{n} checks were weakened, and nobody said why that is right." })}
       </p>
     </div>
   );
@@ -398,7 +398,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
         if (v.files >= 20) others.push(t("It changes {n} files.", { n: number(v.files) }));
         // What there is to look at, and how much of it. The page is long, and few read all of it.
         const places: [string, string][] = [
-          ...many("weaker", v.warnings.length, (n) => plural(n, { one: "{n} weaker check", other: "{n} weaker checks" })),
+          ...many("weaker", v.warnings.length, (n) => plural(n, { one: "{n} check weakened", other: "{n} checks weakened" })),
           ...many("claims", v.claims.length, (n) => plural(n, { one: "{n} claim", other: "{n} claims" })),
           ...many("before-and-after", previews.length + v.scenes.length + v.measurements.length, () => t("Before and after")),
           ...many("critical-code", v.critical.shown.length, (n) => plural(n, { one: "{n} critical piece of code", other: "{n} critical pieces of code" })),
@@ -422,7 +422,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
               )}
             </div>
             {v.warnings.length > 0 && (
-              <Section id="weaker" title={plural(v.warnings.length, { one: "{n} check became weaker", other: "{n} checks became weaker" })}>
+              <Section id="weaker" title={plural(v.warnings.length, { one: "{n} check weakened", other: "{n} checks weakened" })}>
                 <ul className="warnings">
                   {v.warnings.map((w) => (
                     <Warning key={w.id} of={w} on={p.subject} here={p.subject} open={open.length < 3} />
@@ -430,14 +430,14 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
                 </ul>
               </Section>
             )}
-            {p.intent && <Section title={t("Intent")}>{p.intent}</Section>}
+            {p.intent && <Section title={t("What it is for")}>{p.intent}</Section>}
             <Section
               id="claims"
               title={t("Claims")}
               actions={
                 <More>
                   <FormButton op="evidence.add_claim" icon={<Plus aria-hidden="true" />} input={(f) => ({ on: p.subject, text: String(f.get("text")) })}>
-                    <TextField name="text" label={t("What should hold")} hint={t("One thing that can be true or not, in plain words.")} rows={3} required autoFocus />
+                    <TextField name="text" label={t("What should be true")} hint={t("One thing that can be true or not, in plain words.")} rows={3} required autoFocus />
                   </FormButton>
                 </More>
               }

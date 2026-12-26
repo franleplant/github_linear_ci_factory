@@ -526,7 +526,7 @@ fn a_branch_can_demand_evidence() {
     let ran = l.ran(&Ran::new(head, Format::Kani, PASS));
     assert!(lacks(&mut l, false).is_empty());
     // Without anyone watching, an unreviewed match is not enough.
-    assert!(lacks(&mut l, true)[0].1.contains("no independent reviewer"));
+    assert!(lacks(&mut l, true)[0].1.contains("nobody except its authors"));
     accept(&mut l, &ben, &c, CHECK).unwrap();
     assert!(lacks(&mut l, true).is_empty());
 

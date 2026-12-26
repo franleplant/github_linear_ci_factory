@@ -132,6 +132,9 @@ fn reads(repo: &str, s: &Settings) -> rulebook::Reads {
     if s.warnings_accepted {
         says.push("Someone who did not make the change has to accept each weakened check.".into());
     }
+    if !s.tries_without {
+        says.push("The tests of agents are tried without their change only when someone asks for it.".into());
+    }
     says.push(match s.keep_days {
         Some(1) => "Evidence that no merge was based on is kept for a day.".into(),
         Some(n) => format!("Evidence that no merge was based on is kept for {n} days."),
@@ -188,7 +191,7 @@ pub fn asked(
         if !claims.iter().any(|c| enough(c, matched)) {
             only_match = claims.iter().any(|c| enough(c, false));
             missing = Some(if only_match {
-                "A claim has the evidence it needs, but no independent reviewer has accepted that the two match. \
+                "A claim has the evidence it needs, but nobody except its authors has said that it fits. \
                  Compare them and use evidence.accept_match."
                     .to_owned()
             } else {
@@ -291,7 +294,7 @@ pub fn lacks(v: &View, c: &Change, unattended: bool, more: Vec<Demand>) -> Resul
             for w in page::warnings(v, &pool)?.into_iter().filter(|w| w.accepted.is_none()) {
                 missing.push(Lack {
                     rule: None,
-                    text: "This change weakens a check. Someone who did not make it has to accept that.".into(),
+                    text: "Someone else has to accept the weakened check.".into(),
                     resolve: Some((
                         "evidence.accept_warning".into(),
                         serde_json::json!({ "on": c.subject, "warning": w.id }),

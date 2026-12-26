@@ -198,7 +198,7 @@ fn an_agent_in_a_direct_conversation_brings_its_sponsor() {
     // The same in a private channel, where the sponsor has to be first.
     let p = o.private(&ada, "secret", &[]);
     let why = o.refused(&ada, "chat.add_members", json!({ "channel": bare(&p), "members": [bot] }));
-    assert!(why.contains("sponsor"), "{why}");
+    assert!(why.contains("whoever answers for it"), "{why}");
     o.ask(&ada, "chat.add_members", json!({ "channel": bare(&p), "members": [bot, ben] }));
     o.post(&bot, &p, "Here");
     // Once the sponsor has left it, the agent neither reads nor writes there.
@@ -249,7 +249,7 @@ fn a_new_sponsor_starts_a_new_conversation_and_reads_nothing_of_the_old_one() {
     assert_eq!(o.texts(&ada, &old), ["Between us"]);
     for place in [&old, &thread] {
         let why = o.refused(&ada, "chat.post", json!({ "conversation": place, "text": "More" }));
-        assert!(why.contains("new sponsor"), "{why}");
+        assert!(why.contains("Someone else answers"), "{why}");
         assert_eq!(o.ask(&ada, "chat.read", json!({ "conversation": place }))["about"]["can_write"], false);
     }
     let new = open(&ada);

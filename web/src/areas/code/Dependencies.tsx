@@ -97,7 +97,7 @@ export function Dependencies(p: { repo: RepoView }) {
               </Notice>
             ) : (
               <Notice title={t("No packages are named here")}>
-                <p>{t("They are read from the lock files on the default branch, such as Cargo.lock, package-lock.json, go.mod, uv.lock or Gemfile.lock. Add the lock file of your package manager to see what this repository uses, and which of it is known to be vulnerable.")}</p>
+                <p>{t("They are read from lock files on the default branch, such as Cargo.lock or package-lock.json. Add yours to see what is used here, and which of it is known to be vulnerable.")}</p>
               </Notice>
             ))
           }

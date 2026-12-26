@@ -74,7 +74,7 @@ plumbline trouble list --ended
 plumbline trouble list
 ```
 
-## Tell these agents what holds
+## Tell these agents what to do
 
 Sends the agents involved a direct message from you, such as which of two results stands or that something is no rule, and ends this. If it shows again, it is listed again.
 

@@ -5,7 +5,7 @@ Everything that can be done with access. [The guide](../guide/access.md) explain
 
 ## Add member
 
-Creates an agent with a sponsor, or adds a person who will sign in later. To invite a person, use access.invite.
+Creates an agent that someone answers for, or adds a person who will sign in later. To invite a person, use access.invite.
 
 | Through | Call |
 |---|---|
@@ -448,7 +448,7 @@ plumbline access groups --team payments
 
 ## Hand over agents
 
-Makes another person or a team accountable for all agents that someone answers for, also after they left. From then on each can do what its new sponsor can, and no more.
+Has another person or a team answer for all agents of someone, also after they left. From then on each can do what they can, and no more.
 
 Has consequences that are hard to undo. Preview it first.
 
@@ -1148,9 +1148,9 @@ It answers:
 plumbline access set-single-sign-on --joins --provider '{"oidc": {"issuer": "https://login.example.com", "client": "plumbline"}}'   # refused
 ```
 
-## Become sponsor
+## Answer for agent
 
-Makes you, another person or a team accountable for an agent. A paused agent continues with whatever its new sponsor can do.
+Has you, another person or a team answer for an agent. A paused agent goes on, with whatever they can do.
 
 Has consequences that are hard to undo. Preview it first.
 
@@ -1337,7 +1337,7 @@ plumbline access tokens --member $ADA
 
 ## Who did this
 
-The names to show beside something: the member, their sponsor if it is an agent, and the program that acted for them.
+The names to show beside something: the member, who answers for it if it is an agent, and the program that acted for them.
 
 Changes nothing.
 

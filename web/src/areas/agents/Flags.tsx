@@ -98,7 +98,7 @@ function ObstacleRow(p: { of: ReturnType<typeof useSharedObstacles>[number] }) {
   return (
     <Row
       to={kind?.to(id) ?? "/agents"}
-      title={t("Wrote the same and fell silent: “{quote}”", { quote: words })}
+      title={t("Agents wrote the same and fell silent: “{quote}”", { quote: words })}
       cells={[plural(agents, { one: "{n} agent", other: "{n} agents" }), t("Not heard from since"), <Time key="at" at={last.quiet_since ?? last.since} style="age" />]}
     />
   );
@@ -110,8 +110,8 @@ export function FlagsOf(p: { agent: string }) {
   const way = (useRead("trouble.list", {}).data?.items ?? []).filter((x) => x.agents.includes(p.agent));
   if (flags.length + way.length === 0) return null;
   return (
-    <Section title={t("Worth a look")}>
-      <Rows label={t("Worth a look")} cells={3}>
+    <Section title={t("Odd behavior")}>
+      <Rows label={t("Odd behavior")} cells={3}>
         {flags.map((f) => (
           <FlagRow key={f.id} flag={f} />
         ))}
@@ -130,7 +130,7 @@ export function OpenFlags() {
   const unasked = useUnasked();
   const shared = useSharedObstacles();
   if (!open) return null;
-  const all = <Link to="/agents/flags">{open.items.length + way.length + unasked.length > 0 ? t("All, and what is watched for") : t("What is watched for")}</Link>;
+  const all = <Link to="/agents/flags">{open.items.length + way.length + unasked.length > 0 ? t("See all") : t("What is watched for")}</Link>;
   if (open.items.length + way.length + unasked.length + shared.length === 0)
     return (
       <p className="muted">
@@ -138,8 +138,8 @@ export function OpenFlags() {
       </p>
     );
   return (
-    <Section title={t("Worth a look")} actions={all}>
-      <Rows label={t("Worth a look")} cells={3}>
+    <Section title={t("Odd behavior")} actions={all}>
+      <Rows label={t("Odd behavior")} cells={3}>
         {open.items.slice(0, 5).map((f) => (
           <FlagRow key={f.id} flag={f} />
         ))}
@@ -164,10 +164,10 @@ export function FlagList() {
   const unasked = useUnasked();
   return (
     <AreaPage at="/agents/flags" actions={<Link to={decided ? "/agents/flags" : "/agents/flags/decided"} className="button">{decided ? t("What waits for a person") : t("Decided earlier")}</Link>}>
-      <Section title={decided ? t("Decided earlier") : t("Worth a look")}>
+      <Section title={decided ? t("Decided earlier") : t("Waits for a person")}>
         <Loaded read={read} empty={(x) => x.items.length === 0 && <p className="muted">{decided ? t("Nobody has decided about a flag that you can see.") : t("Nothing is waiting. That does not mean that nothing is wrong: below is what is watched for, and what is not.")}</p>}>
           {(x) => (
-            <Rows label={decided ? t("Decided earlier") : t("Worth a look")} cells={3}>
+            <Rows label={decided ? t("Decided earlier") : t("Waits for a person")} cells={3}>
               {x.items.map((f) => (
                 <FlagRow key={f.id} flag={f} />
               ))}

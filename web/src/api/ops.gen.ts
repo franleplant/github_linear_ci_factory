@@ -930,7 +930,7 @@ export type CameFrom = {
 export type CancelIn = {
   ticket: string;
   reason: string;
-  /** Needed when you hold it. */
+  /** `hold.epoch` of the ticket. Needed when you hold it. */
   epoch?: number | null;
 };
 /** A limit on what a token or a run may do, whoever is behind it. */
@@ -1822,8 +1822,11 @@ export type CreateIn = {
   start?: string | null;
   /** `YYYY-MM-DD`. */
   due?: string | null;
+  /** Its identifier, as in `projects.list`. */
   project?: string | null;
+  /** Its identifier, as in `projects.get`. */
   milestone?: string | null;
+  /** Its identifier, as in `cycles.list`. */
   cycle?: string | null;
   /** Repositories the work is in. */
   repositories?: (string)[] | null;
@@ -2710,6 +2713,8 @@ export type EvidencePolicy = {
   matches_accepted?: boolean;
   /** Someone who did not make the change has to accept each weakened check before it merges. */
   warnings_accepted?: boolean;
+  /** The tests that an agent's claims rest on are tried without its change by themselves, once for each version on which nothing happens for two minutes. */
+  tries_without?: boolean;
   /** How long evidence that justified no merge is kept. For good, if left out. */
   keep_days?: number | null;
   set_by: Author;
@@ -2767,6 +2772,8 @@ export type EvidenceSettings = {
   matches_accepted?: boolean;
   /** Someone who did not make the change has to accept each weakened check before it merges. */
   warnings_accepted?: boolean;
+  /** The tests that an agent's claims rest on are tried without its change by themselves, once for each version on which nothing happens for two minutes. */
+  tries_without?: boolean;
   /** How long evidence that justified no merge is kept. For good, if left out. */
   keep_days?: number | null;
 };
@@ -2923,8 +2930,11 @@ export type Fields = {
   start?: string | null;
   /** `YYYY-MM-DD`. */
   due?: string | null;
+  /** Its identifier, as in `projects.list`. */
   project?: string | null;
+  /** Its identifier, as in `projects.get`. */
   milestone?: string | null;
+  /** Its identifier, as in `cycles.list`. */
   cycle?: string | null;
   /** Repositories the work is in. */
   repositories?: (string)[] | null;
@@ -3894,7 +3904,7 @@ export type Landed = {
   met: (MergeConditionMet)[];
   bypass?: Bypass | null;
 };
-/** Something that landed since you last looked. */
+/** Something that merged since you last looked. */
 export type LandedThing = {
   /** The object, such as `pull:12`. */
   about: string;
@@ -3905,7 +3915,7 @@ export type LandedThing = {
   /** Milliseconds since 1970. */
   at: number;
 };
-/** Why something that landed is shown to you. */
+/** Why something that merged is shown to you. */
 export type LandedWhy = "yours" | "followed" | "your_agent";
 /** One goal on the roadmap with the projects that serve it. */
 export type Lane = {
@@ -4060,7 +4070,7 @@ export type LinkIn = {
   ticket: string;
   kind: LinkKind;
   other: string;
-  /** Needed to close a ticket you hold as a duplicate. */
+  /** `hold.epoch` of the ticket. Needed to close one you hold as a duplicate. */
   epoch?: number | null;
 };
 export type LinkKind = "blocked_by" | "child_of" | "duplicate_of" | "found_while" | "related_to" | "replaces" | "pull_request" | "run" | "decision";
@@ -4953,8 +4963,11 @@ export type NewTicket = {
   start?: string | null;
   /** `YYYY-MM-DD`. */
   due?: string | null;
+  /** Its identifier, as in `projects.list`. */
   project?: string | null;
+  /** Its identifier, as in `projects.get`. */
   milestone?: string | null;
+  /** Its identifier, as in `cycles.list`. */
   cycle?: string | null;
   /** Repositories the work is in. */
   repositories?: (string)[] | null;
@@ -6538,7 +6551,7 @@ export type ReviewRules = {
   agents?: AgentApprovals;
   /** Agents with the same sponsor count as independent of each other, and of a team that sponsors them. Agents are never independent of a person who sponsors them, of an agent that added or changed them, or of others it did that to. */
   same_sponsor?: boolean;
-  /** Approvals by those who asked for the work or sponsor it do not count. */
+  /** Approvals by those who asked for the work or answer for it do not count. */
   not_by_askers?: boolean;
   /** An approval goes on counting after new commits. */
   keep?: boolean;
@@ -7188,7 +7201,7 @@ export type SetAside = {
 export type SetStatusIn = {
   ticket: string;
   status: string;
-  /** Needed when you hold it. */
+  /** `hold.epoch` of the ticket. Needed when you hold it. */
   epoch?: number | null;
   /** Needed to set it to done while something is missing. */
   reason?: string | null;
@@ -8618,8 +8631,11 @@ export type UpdateIn = {
   start?: string | null;
   /** `YYYY-MM-DD`. */
   due?: string | null;
+  /** Its identifier, as in `projects.list`. */
   project?: string | null;
+  /** Its identifier, as in `projects.get`. */
   milestone?: string | null;
+  /** Its identifier, as in `cycles.list`. */
   cycle?: string | null;
   /** Repositories the work is in. */
   repositories?: (string)[] | null;
@@ -9304,7 +9320,7 @@ export type Writer = {
 export type WrittenBy = "code" | "person" | "program";
 
 export interface Ops {
-  /** Creates an agent with a sponsor, or adds a person who will sign in later. To invite a person, use access.invite. */
+  /** Creates an agent that someone answers for, or adds a person who will sign in later. To invite a person, use access.invite. */
   "access.add_member": { input: {
   name: string;
   kind: MemberKind;
@@ -9518,7 +9534,7 @@ export interface Ops {
   /** The handle of the team that would follow one of them, such as `payments`. */
   team: string;
 }; output: (ProviderGroup)[] };
-  /** Makes another person or a team accountable for all agents that someone answers for, also after they left. From then on each can do what its new sponsor can, and no more. */
+  /** Has another person or a team answer for all agents of someone, also after they left. From then on each can do what they can, and no more. */
   "access.hand_over": { input: {
   /** Whoever answers for the agents now, or did when they left. */
   from: string;
@@ -9817,7 +9833,7 @@ export interface Ops {
   /** Whether the provider can add and remove members by itself. */
   provisioning: boolean;
 } };
-  /** Makes you, another person or a team accountable for an agent. A paused agent continues with whatever its new sponsor can do. */
+  /** Has you, another person or a team answer for an agent. A paused agent goes on, with whatever they can do. */
   "access.set_sponsor": { input: {
   agent: string;
   /** You, if left out. */
@@ -9908,7 +9924,7 @@ export interface Ops {
   /** You, if left out, or an agent you answer for. */
   member?: string | null;
 }; output: (TokenInfo)[] };
-  /** The names to show beside something: the member, their sponsor if it is an agent, and the program that acted for them. */
+  /** The names to show beside something: the member, who answers for it if it is an agent, and the program that acted for them. */
   "access.who": { input: {
   member: string;
   /** The program that did it for them. It is then shown as done by that program, and never as written by the person (ACC-11). */
@@ -10557,7 +10573,7 @@ export interface Ops {
   "agents.ready_made": { input: Record<string, never>; output: {
   items: (ReadyMadeWorkflow)[];
 } };
-  /** Ends every pause of this agent that someone set by hand. If something else holds it, such as a sponsor who left or an agent that added it, it stays paused, and the answer says so. */
+  /** Ends every pause of this agent that someone set by hand. If something else holds it, such as nobody answering for it or an agent that added it, it stays paused, and the answer says so. */
   "agents.resume": { input: {
   agent: string;
 }; output: {
@@ -11476,7 +11492,7 @@ export interface Ops {
   /** False to hear everything from them again. */
   muted: boolean;
 }; output: Record<string, never> };
-  /** Opens the direct conversation between you and up to 8 others, and creates it the first time. An agent's sponsor is always part of it. */
+  /** Opens the direct conversation between you and up to 8 others, and creates it the first time. Whoever answers for an agent is always part of it. */
   "chat.open_direct": { input: {
   /** The others. Nobody, for notes to yourself. */
   members: (string)[];
@@ -15427,7 +15443,7 @@ export interface Ops {
   claims: (ClaimShown)[];
   kept_for?: string | null;
 } };
-  /** Says that a check is evidence for a claim, with what it states in plain language. An independent reviewer then accepts that the two match. */
+  /** Says that a check is evidence for a claim, with what it states in plain language. Someone who did not work on the change then confirms that it fits. */
   "evidence.link": { input: {
   repo: string;
   claim: string;
@@ -15610,6 +15626,8 @@ export interface Ops {
   matches_accepted?: boolean;
   /** Someone who did not make the change has to accept each weakened check before it merges. */
   warnings_accepted?: boolean;
+  /** The tests that an agent's claims rest on are tried without its change by themselves, once for each version on which nothing happens for two minutes. */
+  tries_without?: boolean;
   /** How long evidence that justified no merge is kept. For good, if left out. */
   keep_days?: number | null;
   set_by: Author;
@@ -16430,12 +16448,12 @@ export interface Ops {
   /** How many things need you. */
   needs: number;
 } };
-  /** Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown. */
+  /** Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what merged since the last one is shown. */
   "home.look": { input: Record<string, never>; output: {
   /** When your last visit was, in milliseconds since 1970. */
   last_visit: number;
 } };
-  /** What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit. */
+  /** What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what merged since your last visit. */
   "home.show": { input: Record<string, never>; output: {
   /** What needs you: open flags and failures in production, then what people wait for, then what agents wait for, then the rest, each by how long. */
   needs: (Need)[];
@@ -16445,7 +16463,7 @@ export interface Ops {
   agents: (AgentNow)[];
   /** How many more agents you answer for. Those shown are the ones that do something, as far as there are any. */
   more_agents: number;
-  /** What landed since your last visit and concerns you, the latest first: your work, your agents' work, and what you follow. */
+  /** What merged since your last visit and concerns you, the latest first: your work, your agents' work, and what you follow. */
   landed: (LandedThing)[];
   /** There may be more than is shown. */
   more_landed: boolean;
@@ -23003,7 +23021,7 @@ export interface Ops {
   "tickets.cancel": { input: {
   ticket: string;
   reason: string;
-  /** Needed when you hold it. */
+  /** `hold.epoch` of the ticket. Needed when you hold it. */
   epoch?: number | null;
 }; output: {
   id: string;
@@ -23078,7 +23096,7 @@ export interface Ops {
   /** Someone who manages the place hid what it says (ADM-13). */
   hidden?: Hidden | null;
 } };
-  /** Takes a ticket that is ready and assigns it to you, so that nobody else works on it. The answer has the epoch to quote when changing its status. */
+  /** Takes a ticket that is ready and assigns it to you, so that nobody else works on it. Keep `hold.epoch` of the answer: writing a note, releasing and finishing ask for it. */
   "tickets.claim": { input: {
   ticket: string;
   /** How long to hold it without a sign of life. Left out, it is what the team set: at first 30 for agents, and no limit for people. */
@@ -23212,8 +23230,11 @@ export interface Ops {
   start?: string | null;
   /** `YYYY-MM-DD`. */
   due?: string | null;
+  /** Its identifier, as in `projects.list`. */
   project?: string | null;
+  /** Its identifier, as in `projects.get`. */
   milestone?: string | null;
+  /** Its identifier, as in `cycles.list`. */
   cycle?: string | null;
   /** Repositories the work is in. */
   repositories?: (string)[] | null;
@@ -23313,7 +23334,7 @@ export interface Ops {
   /** Marks a ticket you hold as done. Refused while something is missing, unless you manage the team and say why it is done anyway. */
   "tickets.finish": { input: {
   ticket: string;
-  /** From when you claimed it. Not needed to complete it anyway. */
+  /** `hold.epoch` of the ticket, from when you took it. Not needed with `anyway`. */
   epoch?: number | null;
   /** Why it is done although something is missing. Stays visible. Needs manage access. */
   anyway?: string | null;
@@ -23486,7 +23507,7 @@ export interface Ops {
   /** Says that the open pull request for a ticket you hold is ready to be looked at again. */
   "tickets.hand_back": { input: {
   ticket: string;
-  /** From when you claimed it. */
+  /** `hold.epoch` of the ticket, from when you took it. With it, nothing is done once your hold has ended. */
   epoch: number;
 }; output: {
   id: string;
@@ -23585,7 +23606,7 @@ export interface Ops {
   ticket: string;
   kind: LinkKind;
   other: string;
-  /** Needed to close a ticket you hold as a duplicate. */
+  /** `hold.epoch` of the ticket. Needed to close one you hold as a duplicate. */
   epoch?: number | null;
 }; output: Record<string, never> };
   /** Tickets without their texts: open ones most urgent first and then oldest first, or closed ones latest first. Name a team, a project, a cycle, a parent, or an assignee to look in. */
@@ -23609,7 +23630,7 @@ export interface Ops {
   "tickets.move": { input: {
   ticket: string;
   team: string;
-  /** Needed when you hold it. */
+  /** `hold.epoch` of the ticket. Needed when you hold it. */
   epoch?: number | null;
 }; output: {
   id: string;
@@ -23687,6 +23708,7 @@ export interface Ops {
   /** Records where the work on a ticket stands, for whoever continues it: progress, findings, and what to do next. Only the holder can, and it keeps the hold. */
   "tickets.note": { input: {
   ticket: string;
+  /** `hold.epoch` of the ticket, from when you took it. With it, nothing is done once your hold has ended. */
   epoch: number;
   /** What has been done. */
   progress?: string;
@@ -23835,7 +23857,7 @@ export interface Ops {
   /** Gives a ticket you hold back, so that someone else can take it. Leave a note first about where it stands. */
   "tickets.release": { input: {
   ticket: string;
-  /** From when you claimed it. */
+  /** `hold.epoch` of the ticket, from when you took it. With it, nothing is done once your hold has ended. */
   epoch: number;
 }; output: {
   id: string;
@@ -23913,6 +23935,7 @@ export interface Ops {
   /** Keeps your hold on a ticket for longer. Editing the ticket and writing notes do so too. */
   "tickets.renew": { input: {
   ticket: string;
+  /** `hold.epoch` of the ticket, from when you took it. With it, nothing is done once your hold has ended. */
   epoch: number;
   minutes?: number | null;
 }; output: {
@@ -24075,7 +24098,7 @@ export interface Ops {
   "tickets.set_status": { input: {
   ticket: string;
   status: string;
-  /** Needed when you hold it. */
+  /** `hold.epoch` of the ticket. Needed when you hold it. */
   epoch?: number | null;
   /** Needed to set it to done while something is missing. */
   reason?: string | null;
@@ -24355,7 +24378,7 @@ export interface Ops {
   ticket: string;
   kind: LinkKind;
   other: string;
-  /** Needed to close a ticket you hold as a duplicate. */
+  /** `hold.epoch` of the ticket. Needed to close one you hold as a duplicate. */
   epoch?: number | null;
 }; output: Record<string, never> };
   /** Changes what a ticket says. Only what you send changes, and anyone with write access can do it while someone else holds the ticket. */
@@ -24376,8 +24399,11 @@ export interface Ops {
   start?: string | null;
   /** `YYYY-MM-DD`. */
   due?: string | null;
+  /** Its identifier, as in `projects.list`. */
   project?: string | null;
+  /** Its identifier, as in `projects.get`. */
   milestone?: string | null;
+  /** Its identifier, as in `cycles.list`. */
   cycle?: string | null;
   /** Repositories the work is in. */
   repositories?: (string)[] | null;
@@ -25624,7 +25650,7 @@ export interface Ops {
 export type OpName = keyof Ops;
 
 export const ops: Record<OpName, { title: string; about: string; query: boolean; destructive: boolean; needs: string[]; fields: Record<string, Kind> }> = {
-  "access.add_member": { title: "Add member", about: "Creates an agent with a sponsor, or adds a person who will sign in later. To invite a person, use access.invite.", query: false, destructive: false, needs: ["name","kind"], fields: {"name":"text","kind":"text","role":"text","sponsor":"json","about":"text"} },
+  "access.add_member": { title: "Add member", about: "Creates an agent that someone answers for, or adds a person who will sign in later. To invite a person, use access.invite.", query: false, destructive: false, needs: ["name","kind"], fields: {"name":"text","kind":"text","role":"text","sponsor":"json","about":"text"} },
   "access.add_to_team": { title: "Add to team", about: "Puts a member in a team, with everything the team can reach.", query: false, destructive: true, needs: ["team","member"], fields: {"team":"text","member":"text"} },
   "access.add_token": { title: "Create access token", about: "Creates a token for signing in from a program, limited to what you choose. It never does more than the member can, and what it does is shown as done by it.", query: false, destructive: false, needs: ["name","hash"], fields: {"name":"text","hash":"text","member":"text","caps":"json","expires":"json"} },
   "access.answer_review": { title: "Answer access review", about: "Confirms that someone or something keeps its access, or ends it at once. Nobody confirms their own access, unless there is no one else.", query: false, destructive: true, needs: ["review","things","keep"], fields: {"review":"text","things":"texts","keep":"flag","why":"text"} },
@@ -25637,7 +25663,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.follow_group": { title: "Follow a group", about: "Makes the people in a team those in a group of the identity provider, now and whenever the group changes, or stops that. Agents in the team stay. The answer says who joins, who leaves, and who gains and loses access to what. Ask for a preview to see that first.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","group":"text","why":"text"} },
   "access.give": { title: "Give access", about: "Sets what a member or team can do in a team, repository or channel.", query: false, destructive: true, needs: ["place","to","level"], fields: {"place":"text","to":"json","level":"text","why":"text"} },
   "access.groups": { title: "Groups of the identity provider", about: "The groups that the organization's identity provider has told about, for choosing which one a team follows. For those who manage the team.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
-  "access.hand_over": { title: "Hand over agents", about: "Makes another person or a team accountable for all agents that someone answers for, also after they left. From then on each can do what its new sponsor can, and no more.", query: false, destructive: true, needs: ["from","to"], fields: {"from":"text","to":"json"} },
+  "access.hand_over": { title: "Hand over agents", about: "Has another person or a team answer for all agents of someone, also after they left. From then on each can do what they can, and no more.", query: false, destructive: true, needs: ["from","to"], fields: {"from":"text","to":"json"} },
   "access.held_up": { title: "What is held up", about: "What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints.", query: true, destructive: false, needs: [], fields: {} },
   "access.invitations": { title: "Invitations", about: "Open invitations you can withdraw.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "access.invite": { title: "Invite", about: "Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.", query: false, destructive: false, needs: [], fields: {"email":"text","hash":"text","role":"text","place":"text","level":"text","days":"json"} },
@@ -25660,13 +25686,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.set_review_rules": { title: "Set when access is reviewed", about: "Decides how often access is reviewed, what is reviewed, and whether what nobody confirms in time ends. The last owner never loses access that way.", query: false, destructive: true, needs: ["every_days","reason"], fields: {"every_days":"json","days":"json","kinds":"texts","ends":"flag","reason":"text"} },
   "access.set_role": { title: "Change role", about: "Changes a member's role in the organization. Only an owner can appoint or change owners and administrators.", query: false, destructive: true, needs: ["member","role"], fields: {"member":"text","role":"text","why":"text"} },
   "access.set_single_sign_on": { title: "Set up single sign-on", about: "Lets members sign in through an identity provider, with OpenID Connect or SAML, and can require it.", query: false, destructive: true, needs: [], fields: {"provider":"json","required":"flag","joins":"flag"} },
-  "access.set_sponsor": { title: "Become sponsor", about: "Makes you, another person or a team accountable for an agent. A paused agent continues with whatever its new sponsor can do.", query: false, destructive: true, needs: ["agent"], fields: {"agent":"text","sponsor":"json"} },
+  "access.set_sponsor": { title: "Answer for agent", about: "Has you, another person or a team answer for an agent. A paused agent goes on, with whatever they can do.", query: false, destructive: true, needs: ["agent"], fields: {"agent":"text","sponsor":"json"} },
   "access.single_sign_on": { title: "Single sign-on", about: "How members sign in through the organization's identity provider.", query: true, destructive: false, needs: [], fields: {} },
   "access.start_review": { title: "Review access now", about: "Puts everything that gives access to the people who manage it, to keep or to end. For administrators. What happens to what nobody confirms is said by the rules for reviews.", query: false, destructive: false, needs: [], fields: {"kinds":"texts","days":"json"} },
   "access.team": { title: "Team", about: "One team: who is in it and what it can reach.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "access.teams": { title: "Teams", about: "The teams you can see, and what you may do in each.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "access.tokens": { title: "Access tokens", about: "Access tokens of you or an agent you answer for: what each is limited to and when it was last used.", query: true, destructive: false, needs: [], fields: {"member":"text"} },
-  "access.who": { title: "Who did this", about: "The names to show beside something: the member, their sponsor if it is an agent, and the program that acted for them.", query: true, destructive: false, needs: ["member"], fields: {"member":"text","client":"text","run":"text"} },
+  "access.who": { title: "Who did this", about: "The names to show beside something: the member, who answers for it if it is an agent, and the program that acted for them.", query: true, destructive: false, needs: ["member"], fields: {"member":"text","client":"text","run":"text"} },
   "access.withdraw_invitation": { title: "Withdraw invitation", about: "Stops an invitation from being accepted.", query: false, destructive: true, needs: ["invitation"], fields: {"invitation":"text"} },
   "account.cancel_recovery": { title: "Stop recovery", about: "Stops someone who has only your email address from getting your account.", query: false, destructive: false, needs: [], fields: {} },
   "account.create_organization": { title: "New organization", about: "Creates an organization, with you as its owner. It is among your organizations a moment later.", query: false, destructive: false, needs: ["name","handle"], fields: {"name":"text","handle":"text"} },
@@ -25711,7 +25737,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.pause": { title: "Pause agent", about: "Stops one agent until a person lets it go on. It starts nothing new and can do nothing here, its runs wait, and so do the agents and workflows that it added. If it works in a program of its own, that program does not stop.", query: false, destructive: false, needs: ["agent","why"], fields: {"agent":"text","why":"text"} },
   "agents.quality": { title: "Quality of work", about: "What became of the changes that a workflow or an agent made: how many were merged, taken back, sent back by a reviewer or abandoned, about how much time people spent on them, and what a merged change cost. Only work in places you can read is counted.", query: true, destructive: false, needs: [], fields: {"workflow":"text","agent":"text","weeks":"json"} },
   "agents.ready_made": { title: "Ready-made workflows", about: "Workflows that you can add as they are, with the agents that work in them. Once added, they are yours to change.", query: true, destructive: false, needs: [], fields: {} },
-  "agents.resume": { title: "Let agent go on", about: "Ends every pause of this agent that someone set by hand. If something else holds it, such as a sponsor who left or an agent that added it, it stays paused, and the answer says so.", query: false, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
+  "agents.resume": { title: "Let agent go on", about: "Ends every pause of this agent that someone set by hand. If something else holds it, such as nobody answering for it or an agent that added it, it stays paused, and the answer says so.", query: false, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "agents.save": { title: "Save agent", about: "Creates an agent from its text or its form, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there.", query: false, destructive: false, needs: [], fields: {"agent":"text","text":"text","definition":"json","sponsor":"json"} },
   "agents.set_limit": { title: "Change an agent's limit", about: "Changes the most a working agent may cost in this step. The budgets of its run, workflow, team and organization still hold.", query: false, destructive: false, needs: ["run","at","dollars"], fields: {"run":"text","at":"json","item":"json","dollars":"json"} },
   "agents.stop_all": { title: "Stop all agents", about: "Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted.", query: false, destructive: true, needs: ["place"], fields: {"place":"text"} },
@@ -25771,7 +25797,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "chat.mentions": { title: "Mentions", about: "Messages that mention you or were sent to you directly, newest first. Those held back while you are off are left out.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "chat.mute_channel": { title: "Mute channel", about: "Chooses what you hear from a channel. Messages that mention you by name still reach you.", query: false, destructive: false, needs: ["channel","muted","bots_muted"], fields: {"channel":"text","muted":"flag","bots_muted":"flag"} },
   "chat.mute_channels": { title: "Mute channels", about: "Mutes several channels you are in at once, or none of them any more. Messages that mention you by name still reach you.", query: false, destructive: false, needs: ["channels","muted"], fields: {"channels":"texts","muted":"flag"} },
-  "chat.open_direct": { title: "New direct message", about: "Opens the direct conversation between you and up to 8 others, and creates it the first time. An agent's sponsor is always part of it.", query: false, destructive: false, needs: ["members"], fields: {"members":"texts"} },
+  "chat.open_direct": { title: "New direct message", about: "Opens the direct conversation between you and up to 8 others, and creates it the first time. Whoever answers for an agent is always part of it.", query: false, destructive: false, needs: ["members"], fields: {"members":"texts"} },
   "chat.overview": { title: "Chat", about: "Your channels, direct messages and threads, with what you have not read.", query: true, destructive: false, needs: [], fields: {} },
   "chat.pin": { title: "Pin", about: "Keeps a message at hand for everyone in the conversation, or stops that.", query: false, destructive: false, needs: ["message"], fields: {"message":"text","pinned":"flag"} },
   "chat.pinned": { title: "Pinned", about: "The messages pinned in a conversation, newest first.", query: true, destructive: false, needs: ["conversation"], fields: {"conversation":"text"} },
@@ -25960,7 +25986,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "documents.since": { title: "Edits since", about: "The edits of a document's text after a version, in order, to bring a copy up to date.", query: true, destructive: false, needs: ["document","version"], fields: {"document":"text","version":"json"} },
   "documents.type": { title: "Type in document", about: "Carries out an edit made to a certain version of the text, as an editor does while someone types. If the text has changed since, take in the edits from documents.since first. To change a passage you can quote, use documents.edit.", query: false, destructive: false, needs: ["document","version","puts"], fields: {"document":"text","version":"json","puts":"json"} },
   "evidence.about": { title: "Evidence behind something", about: "What a run produced as evidence, how the acceptance criteria of a ticket stand on the pull requests that address it, or what shows the claims of the pull requests in a deployment, preview or release.", query: true, destructive: false, needs: ["of"], fields: {"of":"text"} },
-  "evidence.accept_match": { title: "Accept match", about: "Says, after comparing the two, that what a check states is what the claim means. Not for whoever made the change or proposed the link. Changing either asks for it again.", query: false, destructive: false, needs: ["on","claim","check"], fields: {"on":"text","claim":"text","check":"text","statement":"text"} },
+  "evidence.accept_match": { title: "Confirm that it fits", about: "Says, after comparing the two, that what a check states is what the claim means. Not for whoever made the change or proposed the link. Changing either asks for it again.", query: false, destructive: false, needs: ["on","claim","check"], fields: {"on":"text","claim":"text","check":"text","statement":"text"} },
   "evidence.accept_report": { title: "Accept report against claim", about: "Takes a failing result that was sent in as true. The claim is then shown as failing, whatever else supports it.", query: false, destructive: false, needs: ["repo","claim","evidence"], fields: {"repo":"text","claim":"text","evidence":"text"} },
   "evidence.accept_warning": { title: "Accept weakened check", about: "Accepts that a change weakens one check, with a reason. A person who did not make the change has to do this. It covers exactly the old and new text shown.", query: false, destructive: false, needs: ["on","warning","why"], fields: {"on":"text","warning":"text","why":"text"} },
   "evidence.add_claim": { title: "Add claim", about: "Says something that should hold, for a pull request or always in a repository, so that evidence can be linked to it. If a ticket that the pull request finishes asks for the same in the same words, you get that claim, and there is still only one.", query: false, destructive: false, needs: ["text"], fields: {"on":"text","repo":"text","text":"text","paths":"texts"} },
@@ -25972,7 +25998,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.edit_claim": { title: "Edit claim", about: "Changes the words of a claim, or which paths it is about. Matches that were accepted for the old words have to be accepted again.", query: false, destructive: false, needs: ["repo","claim"], fields: {"repo":"text","claim":"text","text":"text","paths":"texts"} },
   "evidence.failing_tests": { title: "Tests that stop it", about: "The tests that failed on this version of a change. For each: what added it, who wrote it, the claim it supports, and which person accepted that. Question one with evidence.question_test.", query: true, destructive: false, needs: ["on"], fields: {"on":"text"} },
   "evidence.get": { title: "Piece of evidence", about: "Everything about one result: what was checked, how it ended, its limits and assumptions, and how to make it again.", query: true, destructive: false, needs: ["evidence"], fields: {"evidence":"text"} },
-  "evidence.link": { title: "Link check to claim", about: "Says that a check is evidence for a claim, with what it states in plain language. An independent reviewer then accepts that the two match.", query: false, destructive: false, needs: ["repo","claim","check","reading"], fields: {"repo":"text","claim":"text","check":"text","reading":"text","model":"flag","tied_by":"texts"} },
+  "evidence.link": { title: "Link check to claim", about: "Says that a check is evidence for a claim, with what it states in plain language. Someone who did not work on the change then confirms that it fits.", query: false, destructive: false, needs: ["repo","claim","check","reading"], fields: {"repo":"text","claim":"text","check":"text","reading":"text","model":"flag","tied_by":"texts"} },
   "evidence.list": { title: "Evidence of a repository", about: "What tools said about a repository's versions, newest first.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","commit":"text","after":"text"} },
   "evidence.not_shown": { title: "Say what is not shown", about: "Says that nothing shows a claim on a change you worked on, and why. Reviewers see it on the claim, which stays unsupported until there is evidence.", query: false, destructive: false, needs: ["on"], fields: {"on":"text","claim":"text","why":"text","undo":"flag"} },
   "evidence.open_ticket": { title: "Open ticket for failing case", about: "Opens a ticket with the steps that lead to the failure and how to repeat it.", query: false, destructive: false, needs: ["evidence","team"], fields: {"evidence":"text","team":"text"} },
@@ -25988,7 +26014,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.set_policy": { title: "Change evidence settings", about: "Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: false, needs: ["repo","settings","reason"], fields: {"repo":"text","settings":"json","reason":"text"} },
   "evidence.stop_asking": { title: "Stop asking for stronger evidence", about: "Takes back that stronger evidence is asked for. For whoever asked, or someone who manages the repository. An agent that works on it already goes on until its run is stopped.", query: false, destructive: false, needs: ["repo","claim"], fields: {"repo":"text","claim":"text"} },
   "evidence.submit": { title: "Send evidence", about: "Sends in what a tool printed about one version of the code. It is shown as reported, and only counts if the repository accepts reports from you.", query: false, destructive: false, needs: ["repo","commit","format","files"], fields: {"repo":"text","commit":"text","format":"text","files":"texts","from":"text","link":"text"} },
-  "evidence.take_back_match": { title: "Take back match", about: "Takes back that a check matches a claim, whoever accepted it. The check stays linked, and someone can compare the two again.", query: false, destructive: false, needs: ["repo","claim","check"], fields: {"repo":"text","claim":"text","check":"text"} },
+  "evidence.take_back_match": { title: "Take back that it fits", about: "Takes back that a check matches a claim, whoever accepted it. The check stays linked, and someone can compare the two again.", query: false, destructive: false, needs: ["repo","claim","check"], fields: {"repo":"text","claim":"text","check":"text"} },
   "evidence.try_without": { title: "Try the tests without the change", about: "Runs the tests that a pull request's claims rest on once more, on the code as it was before. A test that passes there too does not show that the change did anything. The answer comes with `evidence.view`, as `without` beside each check.", query: false, destructive: false, needs: ["on"], fields: {"on":"text"} },
   "evidence.unlink": { title: "Unlink check from claim", about: "Says that a check is not evidence for a claim after all. The check and its results stay.", query: false, destructive: false, needs: ["repo","claim","check"], fields: {"repo":"text","claim":"text","check":"text"} },
   "evidence.view": { title: "Evidence", about: "What a change claims and what shows that it holds: warnings, claims with their evidence, before and after, the code most worth reading, and what else it may affect.", query: true, destructive: false, needs: ["on"], fields: {"on":"text"} },
@@ -26030,8 +26056,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "home.agents": { title: "Who works on what", about: "What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
   "home.away": { title: "Since you were away", about: "What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out.", query: true, destructive: false, needs: [], fields: {"since":"json","whole":"text"} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
-  "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
-  "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
+  "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what merged since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
+  "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what merged since your last visit.", query: true, destructive: false, needs: [], fields: {} },
   "imports.accept": { title: "Accept import", about: "Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote, which leaves out code. All of it includes branches, tags and pull requests that merged, but not the commits of others, which are accepted by approving them. What others changed since is not included.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","only_members":"flag"} },
   "imports.begin": { title: "Import", about: "Writes what an import found, or goes on with one that was stopped. Work goes on meanwhile, and nobody is notified of what arrives.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","twice":"flag"} },
   "imports.conflicts": { title: "Import conflicts", about: "Fields that were changed both here and there since the last import. They stay as they are here until someone decides.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
@@ -26067,15 +26093,15 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "inbox.show_in_alerts": { title: "Choose what alerts show", about: "Chooses whether alerts in one of your browsers or phones show what they are about, which others can then read on a locked screen. If not, they say only what kind of thing it is and whose doing.", query: false, destructive: false, needs: ["device","whole"], fields: {"device":"text","whole":"flag"} },
   "inbox.test_alert": { title: "Send a test alert", about: "Sends an alert to one of your browsers or phones, to see whether it arrives.", query: false, destructive: false, needs: ["device"], fields: {"device":"text"} },
   "inbox.unsave": { title: "Do not keep", about: "Takes something off what you saved, with its note and its reminder.", query: false, destructive: false, needs: ["about"], fields: {"about":"text"} },
-  "initiatives.create": { title: "New initiative", about: "Creates a larger goal that several projects serve.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","goal":"text","teams":"texts","target":"text"} },
-  "initiatives.edit": { title: "Edit initiative", about: "Changes what you give and leaves the rest.", query: false, destructive: false, needs: ["initiative"], fields: {"initiative":"text","name":"text","goal":"text","target":"text","over":"flag"} },
-  "initiatives.get": { title: "Initiative", about: "A larger goal, whether it moves, waits for a person or is stuck, who works on it, every project that serves it, and how far they have come.", query: true, destructive: false, needs: ["initiative"], fields: {"initiative":"text"} },
+  "initiatives.create": { title: "New goal", about: "Creates a larger goal that several projects serve.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","goal":"text","teams":"texts","target":"text"} },
+  "initiatives.edit": { title: "Edit goal", about: "Changes what you give and leaves the rest.", query: false, destructive: false, needs: ["initiative"], fields: {"initiative":"text","name":"text","goal":"text","target":"text","over":"flag"} },
+  "initiatives.get": { title: "Goal", about: "A larger goal, whether it moves, waits for a person or is stuck, who works on it, every project that serves it, and how far they have come.", query: true, destructive: false, needs: ["initiative"], fields: {"initiative":"text"} },
   "initiatives.roadmap": { title: "Roadmap", about: "Every larger goal and its projects, whether each moves, waits for a person or is stuck, with their dates, what each has to wait for, and when each is likely to be done.", query: true, destructive: false, needs: [], fields: {"over":"flag"} },
   "insights.team": { title: "Insights", about: "How a team's work went: pace, time in each state, age of open work, work by people and by agents, reopened work, and how a plan changed. Every number comes with the tickets it counts.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","weeks":"json","project":"text","cycle":"text"} },
   "intake.add": { title: "Add to message", about: "Adds something to what you sent through a public form. Needs only the code from when you sent it.", query: false, destructive: false, needs: ["code","text"], fields: {"code":"text","text":"text"} },
   "intake.form": { title: "Public form", about: "What a team's public form says. Anyone can read it, without signing in.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "intake.receive_mail": { title: "Receive email", about: "Takes in one email for a team, for whoever runs the mail server. A new one becomes a ticket in triage. An answer to an update is added to its ticket.", query: false, destructive: false, needs: ["to","from","subject","text","team"], fields: {"to":"text","from":"text","subject":"text","text":"text","team":"text"} },
-  "intake.status": { title: "How it stands", about: "How something you sent through a public form stands, and what the team said about it. Needs only the code from when you sent it.", query: true, destructive: false, needs: ["code"], fields: {"code":"text"} },
+  "intake.status": { title: "Where it stands", about: "How something you sent through a public form stands, and what the team said about it. Needs only the code from when you sent it.", query: true, destructive: false, needs: ["code"], fields: {"code":"text"} },
   "intake.submit": { title: "Send to team", about: "Sends something to a team through its public form, without signing in. It lands in triage. Keep the code to see later how it stands.", query: false, destructive: false, needs: ["team","title","code_hash"], fields: {"team":"text","title":"text","text":"text","email":"text","code_hash":"text"} },
   "intake.tell": { title: "Tell submitter", about: "Writes to whoever sent a ticket from outside. They see it with their link, and get it by email if they left an address.", query: false, destructive: false, needs: ["ticket","text"], fields: {"ticket":"text","text":"text"} },
   "machines.add": { title: "Attach machine", about: "Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key.", query: false, destructive: false, needs: ["place","name","hash"], fields: {"place":"text","name":"text","group":"text","hash":"text"} },
@@ -26327,7 +26353,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.accept": { title: "Accept text", about: "Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.apply": { title: "Change many tickets", about: "Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["changes"], fields: {"team":"text","changes":"json"} },
   "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it. Whoever waits on it is told.", query: false, destructive: false, needs: ["ticket","reason"], fields: {"ticket":"text","reason":"text","epoch":"json"} },
-  "tickets.claim": { title: "Take ticket", about: "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. The answer has the epoch to quote when changing its status.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","minutes":"json"} },
+  "tickets.claim": { title: "Take ticket", about: "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. Keep `hold.epoch` of the answer: writing a note, releasing and finishing ask for it.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","minutes":"json"} },
   "tickets.claim_next": { title: "Take next ticket", about: "Takes the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you.", query: false, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","labels":"texts","abilities":"texts","minutes":"json"} },
   "tickets.conflicts": { title: "Conflicts", about: "Edits made offline that could not be combined with what others did, oldest first. Nothing of them is lost.", query: true, destructive: false, needs: [], fields: {"team":"text","ticket":"text","after":"text"} },
   "tickets.context": { title: "Starting context", about: "What you need to begin on a ticket: what it asks for, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","limit":"json"} },
@@ -26366,7 +26392,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "trace.show": { title: "Trace", about: "How one thing came to be and what came of it: who asked, the tickets, the runs, the pull requests, the evidence, the merge, and where it was released and deployed.", query: true, destructive: false, needs: ["of"], fields: {"of":"text"} },
   "trouble.get": { title: "Agents in each other's way, one case", about: "What shows it, in order, with where to read each part, and what the agents spent since it began.", query: true, destructive: false, needs: ["trouble"], fields: {"trouble":"text"} },
   "trouble.list": { title: "Agents in each other's way", about: "Where agents that you answer for waste effort: they undo each other, do the same work twice, wait for each other or for nothing, or follow a rule that nobody set. It implies no fault, holds nothing up, and goes away by itself when it ends.", query: true, destructive: false, needs: [], fields: {"ended":"flag"} },
-  "trouble.settle": { title: "Tell these agents what holds", about: "Sends the agents involved a direct message from you, such as which of two results stands or that something is no rule, and ends this. If it shows again, it is listed again.", query: false, destructive: false, needs: ["trouble","say"], fields: {"trouble":"text","say":"text"} },
+  "trouble.settle": { title: "Tell these agents what to do", about: "Sends the agents involved a direct message from you, such as which of two results stands or that something is no rule, and ends this. If it shows again, it is listed again.", query: false, destructive: false, needs: ["trouble","say"], fields: {"trouble":"text","say":"text"} },
   "usage.costs": { title: "Costs", about: "What was spent on models and machines, by team, repository, workflow, agent and person, how much is stored, and how far budgets are used up.", query: true, destructive: false, needs: [], fields: {"place":"text","days":"json"} },
   "usage.get": { title: "Usage", about: "Time, cost, waiting time and results of runs, by workflow, place and day, with suggestions for reducing them.", query: true, destructive: false, needs: [], fields: {"place":"text","workflow":"text","days":"json"} },
   "views.get": { title: "View", about: "A saved view: what it shows and how.", query: true, destructive: false, needs: ["view"], fields: {"view":"text"} },

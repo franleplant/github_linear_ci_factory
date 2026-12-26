@@ -3,7 +3,7 @@
 
 Everything that can be done with initiatives. [The guide](../guide/initiatives.md) explains how it fits together.
 
-## New initiative
+## New goal
 
 Creates a larger goal that several projects serve.
 
@@ -40,7 +40,7 @@ It answers:
 GOAL=$(plumbline initiatives create "Sell in Brazil" --teams core --goal "Shops there can pay and be paid" --target 2030-12-13 --only id)
 ```
 
-## Edit initiative
+## Edit goal
 
 Changes what you give and leaves the rest.
 
@@ -79,7 +79,7 @@ plumbline initiatives edit $GOAL --over
 plumbline initiatives edit $GOAL --target 2031-02-28
 ```
 
-## Initiative
+## Goal
 
 A larger goal, whether it moves, waits for a person or is stuck, who works on it, every project that serves it, and how far they have come.
 

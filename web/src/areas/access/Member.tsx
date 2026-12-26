@@ -79,9 +79,9 @@ function PictureField(p: { member: Member }) {
 function ChangeSponsor(p: { agent: string }) {
   const subjects = useSubjects({ agents: false });
   return (
-    <FormButton op="access.set_sponsor" editing={`member:${p.agent}`} label={t("Change sponsor")} input={(form) => ({ agent: p.agent, sponsor: form.get("sponsor") ? subjectFrom(String(form.get("sponsor"))) : null })}>
+    <FormButton op="access.set_sponsor" editing={`member:${p.agent}`} label={t("Change who answers for it")} input={(form) => ({ agent: p.agent, sponsor: form.get("sponsor") ? subjectFrom(String(form.get("sponsor"))) : null })}>
       <Picker name="sponsor" label={t("Sponsor")} options={subjects} placeholder={t("You. Or find someone else, or a team")} />
-      <p className="hint">{t("From now on the agent can do what the new sponsor can, and no more.")}</p>
+      <p className="hint">{t("From now on the agent can do what they can, and no more.")}</p>
     </FormButton>
   );
 }
@@ -233,7 +233,7 @@ export function OneMember() {
             {paused && (
               <div className="notice boxed">
                 <strong>{t("This agent is paused")}</strong>
-                <p>{t("Nobody answers for it, because its sponsor left or it never had one. It can do nothing until someone does.")}</p>
+                <p>{t("Nobody answers for it, because that person left or there never was one. It can do nothing until someone does.")}</p>
                 {can.sponsor && <Act op="access.set_sponsor" input={{ agent: m.id }} primary done={t("You now answer for {name}", { name: m.name })} />}
               </div>
             )}

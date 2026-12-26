@@ -46,7 +46,7 @@ export const plans: Area = {
     },
     {
       kind: "initiative",
-      name: t("Initiative"),
+      name: t("Goal"),
       icon: Target,
       to: (id) => `/plans/i/${id}`,
       look: async (id) => {

@@ -265,7 +265,7 @@ pub struct ReviewRules {
     /// them, or of others it did that to.
     #[serde(default)]
     pub same_sponsor: bool,
-    /// Approvals by those who asked for the work or sponsor it do not count.
+    /// Approvals by those who asked for the work or answer for it do not count.
     #[serde(default)]
     pub not_by_askers: bool,
     /// An approval goes on counting after new commits.

@@ -73,7 +73,7 @@ impl Query for Explain {
                     Reason::NotMember => "they are not in the organization".into(),
                     Reason::Nothing => "nobody gave them access".into(),
                     Reason::Sponsor => {
-                        format!("an agent has no more than its sponsor, and {through} has {level} access")
+                        format!("an agent has no more than whoever answers for it, and {through} has {level} access")
                     }
                     Reason::Paused => "the agent is paused".into(),
                     Reason::AddedBy => {

@@ -608,6 +608,7 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             ::evidence::without::over(tx, run)
         });
     }
+    try_soon(tx, e)?;
     if e.kind == "ticket.reopened" {
         let ticket = e.data["ticket"].as_str().unwrap_or_default().to_owned();
         return tx.as_system("what still counts for it is not the choice of whoever reopened it", |tx| {
@@ -649,6 +650,45 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         ::evidence::usual::main_moved(tx, &id)?;
         standing::main_moved(tx, &id)
     })
+}
+
+/// Rings when nothing happened to an agent's change for a while, to try its tests without it.
+pub const TRY: &str = "evidence.try_by_itself";
+/// Long enough for an agent to link the rest of its checks, or to push once more.
+const QUIET: u64 = 120_000;
+fn try_soon(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let text = |k: &str| e.data[k].as_str().unwrap_or_default().to_owned();
+    let who = tx.actor().member.clone();
+    let into = |v: &Tx| Ok::<_, Fault>(v.by::<Pull>("into", &(text("repo"),), None, usize::MAX)?.items);
+    tx.as_system("whether tests notice a change is found out for everyone who reads it", |tx| {
+        let about: Vec<Pull> = match e.kind.as_str() {
+            "pull.moved" => tx.get::<Pull>(&e.data["pull"].as_u64().unwrap_or_default())?.into_iter().collect(),
+            "claim.match_proposed" => into(tx)?.into_iter().filter(|p| p.author.member == who).collect(),
+            "evidence.arrived" => {
+                let on = |p: &Pull| {
+                    let tried = p.trial.as_ref().and_then(|t| t.commit);
+                    [Some(p.head), tried].into_iter().flatten().any(|c| e.data["commit"] == c.to_string().as_str())
+                };
+                into(tx)?.into_iter().filter(on).collect()
+            }
+            _ => return Ok(()),
+        };
+        for p in about {
+            if p.state == ::pulls::model::State::Open && crate::exchanges::is_agent(tx, &p.author.member)? {
+                let what = serde_json::json!({ "pull": p.id, "head": p.head });
+                tx.at(TRY, &p.scope(), what, tx.now() + QUIET)?;
+            }
+        }
+        Ok(())
+    })
+}
+pub fn try_now(tx: &mut Tx, payload: &serde_json::Value) -> Result<(), Fault> {
+    let p = tx.get::<Pull>(&payload["pull"].as_u64().unwrap_or_default())?;
+    let still = |p: &Pull| p.state == ::pulls::model::State::Open && payload["head"] == p.head.to_string().as_str();
+    match p.filter(still) {
+        Some(p) => ::evidence::without::by_itself(tx, &p.subject()).map(|_| ()),
+        None => Ok(()),
+    }
 }
 
 /// What is still to be shown on a change that an agent made (FAC-12), as far as the agent can see

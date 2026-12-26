@@ -233,7 +233,7 @@ fn an_explanation_names_the_rule_that_decides() {
             &ada,
             "edit",
             false,
-            "Ada cannot do this. It needs write access, and an agent has no more than its sponsor, and Ana has read access.",
+            "Ada cannot do this. It needs write access, and an agent has no more than whoever answers for it, and Ana has read access.",
         ),
     ];
     for (who, action, yes, said) in expect {

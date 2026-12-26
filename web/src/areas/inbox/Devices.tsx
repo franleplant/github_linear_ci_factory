@@ -10,7 +10,7 @@ export function Devices() {
   const read = useRead("inbox.devices", {});
   return (
     <Section title={t("While Plumbline is closed")}>
-      <p className="muted">{t("A phone or computer can alert you when no tab is open, about what is ticked under Browser. It says who wants something, and shows what it is about only if you choose that. A decision with two options can then be answered right from the alert, where the device shows buttons.")}</p>
+      <p className="muted">{t("A phone or computer can alert you when no tab is open, about what is ticked under Browser. What it is about shows only if you choose that. Then a decision with two options can be answered from the alert.")}</p>
       <Loaded read={read}>
         {({ items, public_key: key }) => (
           <>

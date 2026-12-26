@@ -26,7 +26,7 @@ test("a person sees that agents undo each other's changes and wait for each othe
   await expect(list.getByRole("listitem").filter({ hasText: "Ivy" })).toHaveCount(0);
   await say(page, "One agent raised the price of tea, and another took it back. That happens, so nothing is shown.");
   await set(ivy, 11, 3, "Tea costs what the supplier asks, again");
-  const undone = list.getByRole("listitem").filter({ hasText: "Undo each other's changes" }).filter({ hasText: "Ivy" });
+  const undone = list.getByRole("listitem").filter({ hasText: "Agents undo each other's changes" }).filter({ hasText: "Ivy" });
   await expect(undone).toContainText("prices.toml", { timeout: 30_000 });
   await expect(undone).toContainText("Oak");
   await say(page, "Then the first one raises it again. Each change looked fine alone. Together they go nowhere, and now it shows.");
@@ -34,7 +34,7 @@ test("a person sees that agents undo each other's changes and wait for each othe
   const room = `channel:${(await ivy.use("chat_open_direct", { members: [oak.id] })).id}`;
   await ivy.use("chat_post", { conversation: room, text: "I am waiting for your review of the sign." });
   await oak.use("chat_post", { conversation: room, text: "My review is blocked until you push again." });
-  const circle = list.getByRole("listitem").filter({ hasText: "Wait for each other" }).filter({ hasText: "Ivy" });
+  const circle = list.getByRole("listitem").filter({ hasText: "Agents wait for each other" }).filter({ hasText: "Ivy" });
   await expect(circle).toBeVisible({ timeout: 30_000 });
   await say(page, "Meanwhile they also wait for each other. Neither would ever go on.");
   await page.screenshot({ path: "../evidence-out/trouble-list.png", fullPage: true });
@@ -43,7 +43,7 @@ test("a person sees that agents undo each other's changes and wait for each othe
   await say(page, "One of them went on by itself. So this is gone, and nobody had to do anything.");
 
   await undone.getByRole("link").first().click();
-  await expect(page.getByRole("heading", { name: "Undo each other's changes" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Agents undo each other's changes" })).toBeVisible();
   const shows = page.locator("section").filter({ has: page.getByRole("heading", { name: "What shows it" }) });
   await expect(shows.getByRole("listitem")).toHaveCount(3);
   // Only one of them can be what there is now.
@@ -55,7 +55,7 @@ test("a person sees that agents undo each other's changes and wait for each othe
   await page.getByRole("link", { name: "Agents undo each other's changes in prices.toml" }).click();
   await expect(page.locator(".home-open").getByText("Tea costs what the sign says")).toBeVisible();
   await say(page, "It is also on Now, with what shows it.");
-  await page.getByRole("button", { name: "Tell them what holds" }).click();
+  await page.getByRole("button", { name: "Tell them what to do" }).click();
   const form = page.getByRole("dialog");
   await form.getByLabel("Say which of the two stands.").fill("Tea costs 11. The sign is old, so change the sign.");
   await say(page, "Sam decides which one stands. Both agents get this as a message.");
