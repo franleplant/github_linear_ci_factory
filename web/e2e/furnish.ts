@@ -6,12 +6,12 @@ import { Code } from "./machine";
 import { Mind } from "./mind";
 import { Agent } from "./product";
 
-const TEAM = "breakwater";
+const TEAM = "skerry";
 
 /** Gives back the pages that one gets to in another way than through a link, such as by pressing a button. */
 export async function furnish(request: APIRequestContext): Promise<string[]> {
   const boss = Agent.owner(request);
-  await boss.use("access_create_team", { name: "Breakwater", handle: TEAM, visibility: "organization" });
+  await boss.use("access_create_team", { name: "Skerry", handle: TEAM, visibility: "organization" });
   await boss.use("teams_set_workflow", { team: TEAM, cycles: { first_day: "2026-01-05", weeks: 2, capacity: 20 }, intake: { introduction: "Tell us what is dark.", form: true } });
   const project = await boss.use("projects_create", { name: "Light the coast", teams: [TEAM], goal: "Every ship sees the shore" });
   const ticket = await boss.use("tickets_create", { team: TEAM, title: "Polish the lens", project: project.id });
@@ -48,7 +48,7 @@ export async function furnish(request: APIRequestContext): Promise<string[]> {
 
   // A model that does half of what it is asked, so that there is something to improve.
   const mind = new Mind(() => ({ uses: [["finish", { outcome: "partly", summary: "The oil is gone.", not_done: ["The lamp"] }]] }));
-  const provider = await boss.use("providers_connect", { kind: "compatible", name: "Models for the breakwater", address: await mind.start(), uses: ["agents", "drafts", "suggestions"], models: [{ name: "lamp-large", context: 1_000_000, output: 4000, costs: { input: 3, output: 15 } }] });
+  const provider = await boss.use("providers_connect", { kind: "compatible", name: "Models for the skerry", address: await mind.start(), uses: ["agents", "drafts", "suggestions"], models: [{ name: "lamp-large", context: 1_000_000, output: 4000, costs: { input: 3, output: 15 } }] });
   try {
     const text = `name = "Lamplighter"\nabout = "Lights the lamp"\nmodel = "lamp-large"\ninstructions = "Light it."\nmay = { write = ["team:${TEAM}"] }\nlimits = { dollars = 1 }\n`;
     const { agent } = await boss.use("agents_save", { text });

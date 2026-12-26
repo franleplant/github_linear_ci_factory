@@ -188,7 +188,7 @@ function News(p: { of: CustomerNews; customer: Customer; canSend: boolean }) {
       {waits ? (
         <div className="field">
           <label htmlFor={`text-${n.id}`}>{t("Message to {name}", { name: p.customer.name })}</label>
-          <textarea id={`text-${n.id}`} rows={7} value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <textarea id={`text-${n.id}`} rows={7} dir="auto" value={draft} onChange={(e) => setDraft(e.target.value)} />
         </div>
       ) : (
         <Said text={n.text} />

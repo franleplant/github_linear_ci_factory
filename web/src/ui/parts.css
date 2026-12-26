@@ -395,6 +395,9 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
   .slim p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   html:has(.object[data-sticky="true"]) { scroll-padding-block: 100px 80px; }
 }
+/* The page behind a dialog covers nothing of it. Room kept for it would scroll it whenever something near the
+   edge is brought into view, and a list that belongs to a field in the dialog would go with it. */
+html:has(.overlay .dialog) { scroll-padding-block: 0; }
 @media (max-width: 720px) {
   .page { --pad: var(--s4); padding-block-end: var(--s6); }
   .page:not(.object) > header h1 { font-size: var(--title); letter-spacing: -0.017em; }
