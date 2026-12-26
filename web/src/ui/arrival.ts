@@ -16,6 +16,54 @@ export function arrive(main: HTMLElement | null): void {
   main?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
 }
 
+/** Where someone was on each page they left: how far down, and at which link. */
+const places = new Map<string, { top: number; link: string | undefined }>();
+/** Remembers it for as long as this page is shown. */
+export function useMyPlace(key: string): void {
+  useLayoutEffect(() => {
+    const place = { top: 0, link: undefined as string | undefined };
+    const scrolled = () => (place.top = scrollY);
+    const at = (e: Event) => {
+      const link = e.target instanceof Element && e.target.closest<HTMLElement>("main a[href]");
+      if (link) place.link = link.getAttribute("href") ?? undefined;
+      places.set(key, place);
+    };
+    addEventListener("scroll", scrolled, { passive: true });
+    addEventListener("focusin", at);
+    addEventListener("click", at, true);
+    return () => {
+      removeEventListener("scroll", scrolled);
+      removeEventListener("focusin", at);
+      removeEventListener("click", at, true);
+    };
+  }, [key]);
+}
+/**
+ * Someone went back. They go on where they were, once that is there again: what is on the page may be
+ * fetched first. Whoever does something meanwhile is left alone. Says whether there is a place to go back to.
+ */
+export function comeBack(main: HTMLElement | null, key: string): boolean {
+  const place = places.get(key);
+  if (!main || !place?.link) return false;
+  const { top, link } = place;
+  const until = Date.now() + 3000;
+  let theirs = false;
+  const acts = () => (theirs = true);
+  const kinds = ["wheel", "keydown", "pointerdown", "touchstart"] as const;
+  for (const k of kinds) addEventListener(k, acts, { once: true, passive: true });
+  const look = () => {
+    const it = theirs ? undefined : [...main.querySelectorAll<HTMLElement>("a[href]")].find((a) => a.getAttribute("href") === link);
+    if (!it && !theirs && Date.now() < until) return void setTimeout(look, 30);
+    for (const k of kinds) removeEventListener(k, acts);
+    if (theirs) return;
+    if (!it) return arrive(main);
+    scrollTo(0, top);
+    it.focus({ preventScroll: true });
+  };
+  look();
+  return true;
+}
+
 /** For the title of a page. It takes the focus if someone just came here and has not gone on to anything else. */
 export function useHeading(title: string): RefObject<HTMLHeadingElement | null> {
   const heading = useRef<HTMLHeadingElement>(null);

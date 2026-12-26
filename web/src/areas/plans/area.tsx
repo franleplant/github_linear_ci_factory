@@ -16,6 +16,7 @@ export const plans: Area = {
     { name: t("New project"), also: t("create add goal plan epic"), to: "/plans", command: "form:projects.create", needs: "write" },
   ],
   pages: [
+    { name: t("Goals"), also: t("change direction stop steer objectives"), to: "/plans" },
     { name: t("Projects"), to: "/plans/projects" },
     { name: t("Cycles"), also: t("sprints iterations"), to: "/plans/cycles" },
     { name: t("Roadmap"), also: t("timeline dates calendar gantt"), to: "/plans/dates" },

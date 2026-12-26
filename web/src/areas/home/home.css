@@ -74,6 +74,7 @@
 /* What happened while someone was away: two columns, read from row to row. */
 .home-away { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--s5) var(--s6); align-items: start; margin-block-start: var(--s3); }
 .home-since { display: grid; gap: 1px; justify-items: start; margin: 0; padding-block-end: var(--s3); border-block-end: 1px solid var(--line); font-size: var(--small); }
+.home-since > span { block-size: 2lh; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .home-since > a { font-size: var(--body); font-weight: 500; min-block-size: 24px; align-content: center; }
 .home-finished { position: relative; z-index: 1; flex-basis: 100%; }
 .home-finished > ul { list-style: none; padding: var(--s1) 0 0; margin: 0; display: grid; gap: var(--s1); }

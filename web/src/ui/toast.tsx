@@ -1,6 +1,7 @@
 // Short messages about something that just happened, and the chance to undo it (QUAL-11).
 import { X } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { Link } from "react-router";
 import { plural, t } from "../text";
 import { useCommand } from "./commands";
 
@@ -9,6 +10,8 @@ export type Toast = {
   problem?: boolean;
   /** Offered for `UNDO_SECONDS`, which the message states. */
   undo?: () => void;
+  /** The page of what was made, for whoever stays where they are. */
+  to?: string;
 };
 export const UNDO_SECONDS = 30;
 
@@ -25,8 +28,8 @@ export function toast(message: Toast): void {
 const drop = (id: number) => set(shown.filter((x) => x.id !== id));
 
 function One(p: { toast: Toast & { id: number }; newest: boolean }) {
-  const { id, text, undo, problem } = p.toast;
-  const [left, setLeft] = useState(undo ? UNDO_SECONDS : 6);
+  const { id, text, undo, problem, to } = p.toast;
+  const [left, setLeft] = useState(undo ? UNDO_SECONDS : to ? 12 : 6);
   const [held, setHeld] = useState(false);
   useEffect(() => {
     if (left <= 0) drop(id);
@@ -49,6 +52,11 @@ function One(p: { toast: Toast & { id: number }; newest: boolean }) {
       onBlur={() => setHeld(false)}
     >
       <span dir="auto">{text}</span>
+      {to && (
+        <Link className="button" to={to} onClick={() => drop(id)}>
+          {t("Open")}
+        </Link>
+      )}
       {undo && (
         <button type="button" className="button" onClick={go}>
           {t("Undo")}

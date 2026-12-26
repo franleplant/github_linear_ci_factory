@@ -264,9 +264,11 @@ export function OneMember() {
               </Section>
             )}
             {m.active && <Tokens member={m.id} />}
-            <Section title={t("Can they do this, and why?")}>
-              <Explain member={m.id} />
-            </Section>
+            {m.active && (
+              <Section title={t("Can they do this, and why?")} folded>
+                <Explain member={m.id} />
+              </Section>
+            )}
           </ObjectPage>
         );
       }}

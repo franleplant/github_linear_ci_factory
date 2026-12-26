@@ -67,6 +67,7 @@ test.describe("on the first day", () => {
     await expect(form.getByLabel("Team")).toHaveValue("patisserie");
     await form.getByLabel("Title").fill("Bake for Saturday");
     await form.getByRole("button", { name: "Create ticket" }).click();
+    await page.getByRole("status", { name: "Messages" }).getByRole("link", { name: "Open" }).click();
     await expect(page.getByRole("heading", { name: "Bake for Saturday", level: 1 })).toBeVisible();
     await expect(page.getByText("This came from outside")).toHaveCount(0);
 

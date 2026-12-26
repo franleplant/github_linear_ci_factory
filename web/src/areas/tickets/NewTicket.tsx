@@ -4,12 +4,12 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { t } from "../../text";
 import { useAll } from "../../api/client";
-import { FormButton, Picker, SelectField, useMembers, yoursFirst } from "../../ui";
+import { FormButton, Picker, SelectField, prefs, toast, useMembers, yoursFirst } from "../../ui";
 import { TicketFields, fieldsOf } from "./fields";
 import { useFlow } from "./state";
 
 export type InTeam = { value: string; name: string };
-export function NewTicket(p: { team: string; /** To choose from, if not all of them. */ teams?: InTeam[]; project?: string; primary?: boolean }) {
+export function NewTicket(p: { team: string; /** To choose from, if not all of them. */ teams?: InTeam[]; project?: string; primary?: boolean; /** From any other page, which someone goes on with afterwards. */ stay?: boolean }) {
   const go = useNavigate();
   const [chosen, setChosen] = useState(p.team);
   const flow = useFlow(chosen);
@@ -24,11 +24,18 @@ export function NewTicket(p: { team: string; /** To choose from, if not all of t
       about={p.project ?? "new"}
       submit={t("Create ticket")}
       input={(form) => ({ team: chosen, ...(p.project ? { project: p.project } : {}), ...(form.get("assignee") ? { assignee: String(form.get("assignee")) } : {}), ...fieldsOf(form, flow) })}
-      onDone={(x) => void go(`/tickets/t/${x.id}`)}
+      onDone={(x) => (p.stay ? toast({ text: t("Made: {title}", { title: x.title }), to: `/tickets/t/${x.id}` }) : void go(`/tickets/t/${x.id}`))}
     >
       {teams.length > 1 && <SelectField name="team" label={t("Team")} options={teams} defaultValue={chosen} onChange={setChosen} />}
       <TicketFields key={chosen} flow={flow} />
       <Picker name="assignee" label={t("Assign to")} placeholder={t("Nobody yet")} options={members.map((m) => ({ value: m.id, name: m.name, ...(m.kind === "agent" ? { note: t("Agent") } : {}) }))} />
     </FormButton>
   );
+}
+
+/** The team that Tickets opens on, unless someone chooses another. */
+export function NewTicketHere() {
+  const all = useAll("access.teams", {}).data?.items.map((x) => ({ ...x, id: x.scope.slice("team:".length) }));
+  const team = all?.find((x) => x.id === prefs().team) ?? yoursFirst(all ?? [])[0];
+  return team ? <NewTicket team={team.id} stay /> : null;
 }

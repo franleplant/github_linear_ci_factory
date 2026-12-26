@@ -97,15 +97,21 @@ const examples: [string, string][] = [
 /** The first files with these words, beside what else was found (NAV-5). Nothing if there are none. */
 export function InCode(p: { query: string }) {
   const { data } = useRead("code.search", { query: p.query });
-  if (!data || data.items.length === 0) return null;
+  // One word can also be what a file is called, and that is looked for apart.
+  const name = /^[\w@./-]{3,}$/.test(p.query);
+  const named = useRead("code.search", { query: `path:${p.query}` }, name).data?.items ?? [];
+  const within = data?.items ?? [];
+  const items = [...named, ...within.filter((m) => !named.some((n) => n.repo === m.repo && n.path === m.path))];
+  if (items.length === 0) return null;
+  const all = within.length > 0 ? p.query : `path:${p.query}`;
   return (
     <Section title={t("In code")}>
       <ul className="matches" aria-label={t("Found in code")}>
-        {data.items.slice(0, 3).map((m, i) => (
+        {items.slice(0, 5).map((m, i) => (
           <OneMatch key={i} match={m} />
         ))}
       </ul>
-      {(data.items.length > 3 || data.next) && <Link to={links.search(p.query)}>{t("Everything found in code")}</Link>}
+      {(items.length > 5 || data?.next) && <Link to={links.search(all)}>{t("Everything found in code")}</Link>}
     </Section>
   );
 }

@@ -1,6 +1,6 @@
 import { Bot, CircleHelp, CloudOff, Contrast, Keyboard, LogOut, Menu as MenuIcon, Search, UserRound } from "lucide-react";
 import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
-import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router";
 import { type Refusal, org, rememberOrg, signOut, useAll, useLive, useRead } from "../api/client";
 import type { Member } from "../api/ops.gen";
 import { ConfirmPerson } from "../account/ConfirmPerson";
@@ -13,7 +13,7 @@ import { t } from "../text";
 import { Avatar, Keys, Loaded, Menu, Notice, Page, useCommand } from "../ui";
 import { runWhenThere, useKeys } from "../ui/commands";
 import { Waiting } from "../ui/states";
-import { arrive } from "../ui/arrival";
+import { arrive, comeBack, useMyPlace } from "../ui/arrival";
 import { type Area, Areas, At, type Start } from "../ui/things";
 import { Toasts } from "../ui/toast";
 import { Everything } from "./Everything";
@@ -51,7 +51,8 @@ function PageKey(p: { page: NonNullable<Area["pages"]>[number]; icon: ReactNode 
 }
 /** A page that can do this itself comes later, so its own command goes before this one. */
 function StartKey(p: { start: Start; icon: ReactNode }) {
-  const { name, also, to, command, keys, needs, named } = p.start;
+  const { name, also, to, command, keys, needs, named, here: Here } = p.start;
+  const [wanted, setWanted] = useState(false);
   const go = useNavigate();
   const teams = useAll("access.teams", {}, needs === "write").data?.items ?? [];
   const role = useRead("access.me", {}).data?.role;
@@ -64,11 +65,19 @@ function StartKey(p: { start: Start; icon: ReactNode }) {
     icon: p.icon,
     named,
     run: (words) => {
-      void go(to);
+      if (Here) setWanted(true);
+      else void go(to);
       if (command) runWhenThere(command, words);
     },
   });
-  return null;
+  // Only its dialog is seen. The button that belongs to it is on its own page.
+  return Here && wanted ? (
+    <div hidden>
+      <Suspense>
+        <Here />
+      </Suspense>
+    </div>
+  ) : null;
 }
 
 function PlaceLink(p: { place: Place; here: boolean }) {
@@ -114,13 +123,16 @@ function MoreLink() {
 /** Starts each new page at its top, and tells screen readers that it changed. */
 function useArrival(): React.RefObject<HTMLElement | null> {
   const main = useRef<HTMLElement>(null);
-  const { pathname, hash } = useLocation();
+  const { pathname, hash, key } = useLocation();
+  const how = useNavigationType();
   const first = useRef(true);
+  useMyPlace(key);
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
+    if (how === "POP" && comeBack(main.current, key)) return;
     if (!hash) arrive(main.current);
   }, [pathname, hash]);
   return main;

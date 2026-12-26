@@ -1,6 +1,7 @@
 import { ChevronDown, TriangleAlert } from "lucide-react";
-import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
-import { ComboBox, Input, Button as Press, ListBox, ListBoxItem, Popover } from "react-aria-components";
+import { type FormEvent, type ReactNode, type RefObject, useContext, useEffect, useId, useRef, useState } from "react";
+import { ComboBox, ComboBoxStateContext, Input, Button as Press, ListBox, ListBoxItem, Popover } from "react-aria-components";
+import { flushSync } from "react-dom";
 import { useLocation } from "react-router";
 import { type Asking, type Now, Refused, type Shown, org, titleOf, unchanged, useAct, useCurrent, useRead } from "../api/client";
 import { type OpName, type Ops, ops } from "../api/ops.gen";
@@ -116,6 +117,35 @@ export function CheckField(p: { name: string; label: ReactNode; hint?: ReactNode
   );
 }
 
+/**
+ * The first that fits what was typed is marked, so that Enter or Tab takes it. Otherwise a whole name could
+ * stand there while nobody was chosen.
+ */
+function First() {
+  const state = useContext(ComboBoxStateContext);
+  const { inputValue = "", isOpen = false, selectedItem } = state ?? {};
+  const at = state?.selectionManager.focusedKey ?? null;
+  useEffect(() => {
+    if (!state || !isOpen || at !== null || inputValue === "" || inputValue === selectedItem?.textValue) return;
+    const mark = () => {
+      const all = [...state.collection].filter((o) => o.type === "item");
+      const typed = inputValue.trim().toLowerCase();
+      const best = all.find((o) => o.textValue.toLowerCase() === typed) ?? all[0];
+      if (best) state.selectionManager.setFocusedKey(best.key);
+    };
+    // After the list has let go of the one before, which it does whenever something is typed.
+    const timer = setTimeout(mark);
+    // Whoever types fast presses Enter before that. It is marked before the key arrives at the field.
+    const key = (e: KeyboardEvent) => (e.key === "Enter" || e.key === "Tab") && flushSync(mark);
+    addEventListener("keydown", key, true);
+    return () => {
+      clearTimeout(timer);
+      removeEventListener("keydown", key, true);
+    };
+  }, [inputValue, isOpen, at]);
+  return null;
+}
+
 /** Finds one of many by typing. Use `name` in a form, or only `onPick` to act at once. */
 export function Picker(p: { label: string; options: Option[]; name?: string; onPick?: (value: string) => void; placeholder?: string; busy?: boolean; waiting?: boolean; required?: boolean }) {
   // A new, empty one after each pick, with the focus still in it.
@@ -150,6 +180,7 @@ export function Picker(p: { label: string; options: Option[]; name?: string; onP
         if (!p.name) setRound(round + 1);
       }}
     >
+      <First />
       <span className="label" aria-hidden="true">
         {p.label} {p.name && !p.required && <span className="muted">{t("optional")}</span>}
       </span>

@@ -374,6 +374,14 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
   .page:not(.object) > header h1 { font-size: var(--title); letter-spacing: -0.017em; }
   /* A short title and what can be done share a line. */
   .page:not(.object) > header > div:first-child { flex-basis: auto; }
+  /* With more than one thing to do, the main one keeps its sign, so that all of it stays on one line. Its name is still read out. */
+  .page:not(.object) > header:not(:has(.crumbs)) > .actions:has(> :nth-child(2)) > .button.primary:has(> .lucide) { gap: 0; padding-inline: 0; inline-size: 40px; justify-content: center; font-size: 0; }
+  /* What the list is of can have a long name. That is cut, rather than moved to a line of its own. */
+  .page:not(.object) > header:has(> .actions .button bdi) { flex-wrap: nowrap; }
+  .page:not(.object) > header:has(> .actions .button bdi) > div:first-child { flex: none; }
+  .page:not(.object) > header > .actions:has(.button bdi) { flex-wrap: nowrap; min-inline-size: 0; }
+  .page:not(.object) > header > .actions > .button:has(bdi) { min-inline-size: 0; }
+  .page:not(.object) > header > .actions > .button bdi { overflow: hidden; text-overflow: ellipsis; }
   .object .columns { min-block-size: 0; }
   .object .columns > aside { padding-block-start: 0; padding-inline-start: 0; border-inline-start: 0; }
   .object .columns { grid-template-columns: minmax(0, 1fr); gap: var(--s5); }

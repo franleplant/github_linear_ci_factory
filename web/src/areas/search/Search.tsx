@@ -287,6 +287,9 @@ function Finding() {
   useCommand({ id: "search:focus", name: t("Change what you look for"), keys: "/", icon: <SearchIcon aria-hidden="true" />, run: focus });
   const asked: Asked = { text: get("q"), kind: get("kind"), open: get("open"), who: get("who"), days: get("days") };
   const words = asked.text.trim();
+  const code = asked.kind === "" && words !== "" && !asked.open && !asked.who && !asked.days && <InCode key={words} query={words} />;
+  // What looks like a file is most likely meant as one.
+  const file = /^\S*[./]\S*$/.test(words);
   const asks = asked.text.trim() !== "" || asked.kind !== "" || asked.who !== "";
   const down = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowDown") return;
@@ -351,10 +354,11 @@ function Finding() {
       </search>
       {asks ? (
         <>
+          {file && code}
           {asked.kind !== "code" && <Results key={JSON.stringify(asked)} asked={asked} />}
           {/* Code has nobody who wrote it, is not open or closed, and is searched as it is now. */}
           {asked.kind === "code" && words !== "" && <CodeResults key={words} query={words} />}
-          {asked.kind === "" && words !== "" && !asked.open && !asked.who && !asked.days && <InCode key={words} query={words} />}
+          {!file && code}
         </>
       ) : (
         <>
