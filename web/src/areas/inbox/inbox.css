@@ -3,12 +3,14 @@
 .inbox-pages > * + * .rows { border-block-start: 0; }
 .inbox-item { align-items: start; padding-block: 10px; }
 .inbox-kind { flex: none; inline-size: 16px; block-size: 16px; margin-block-start: 3px; color: var(--muted); }
-.inbox-main { flex: 1; min-inline-size: 0; display: grid; gap: 2px; justify-items: start; }
+.inbox-main { flex: 1; min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; justify-items: start; }
 .inbox-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s3); }
 .inbox-title .row-main { flex: 0 1 auto; min-inline-size: 0; }
-.inbox-lines { list-style: none; padding: 0; display: grid; gap: 1px; color: var(--muted); font-size: var(--small); }
+.inbox-lines { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); max-inline-size: 100%; gap: 1px; color: var(--muted); font-size: var(--small); }
 .inbox-lines > li:first-child { color: var(--text); }
 .inbox-said { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); }
+/* The long name of something is cut there, and does not widen the page. */
+.inbox-said > * { min-inline-size: 0; max-inline-size: 100%; }
 .inbox-more { position: relative; color: var(--muted); }
 .inbox-item .row-end { flex: none; align-items: start; }
 .inbox-why { display: grid; justify-items: end; text-align: end; max-inline-size: 26ch; }
