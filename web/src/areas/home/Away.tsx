@@ -103,19 +103,19 @@ export function CaughtUp(p: { since: number }) {
 }
 function Happenings(p: { since: number }) {
   const all = useRead("home.away", {}).data;
-  if (!all) return null;
   const count = (part: AwayPart) => part.lines.length + part.more;
-  const said = [
+  const said = !all ? [] : [
     all.stuck > 0 && plural(all.stuck, { one: "{n} goal is stuck", other: "{n} goals are stuck" }),
     count(all.decided) > 0 && plural(count(all.decided), { one: "{n} thing was decided without you", other: "{n} things were decided without you" }),
     all.done > 0 && plural(all.done, { one: "{n} ticket finished", other: "{n} tickets finished" }),
     count(all.alone) > 0 && plural(count(all.alone), { one: "{n} change went out with no person involved", other: "{n} changes went out with no person involved" }),
   ].filter((x) => x !== false);
-  if (said.length === 0) return null;
+  // It has its place from the start. If it came later, everything below would move under whoever is about to press it.
+  const what = !all ? "" : said.length === 0 ? t("Nothing that needs a word.") : `${list(said)}.`;
   return (
-    <p className="home-since">
+    <p className="home-since" title={t("From {day}, {time}", { day: shortDate(p.since), time: clock(p.since) })}>
       <Link to="/home/away">{t("Since you were away")}</Link>
-      <span className="muted">{t("From {day}, {time}: {what}.", { day: shortDate(p.since), time: clock(p.since), what: list(said) })}</span>
+      <span className="muted">{what}</span>
     </p>
   );
 }

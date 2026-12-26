@@ -16,7 +16,10 @@ export function Rows(p: { label: string; className?: string; children: ReactNode
     const lists = [...(ref.current?.closest("dialog, main")?.querySelectorAll("ul.rows") ?? [])];
     const rows = lists.flatMap((l) => [...l.children].map(target)).filter((r) => r !== null);
     const at = rows.findIndex((r) => r.closest("li")?.contains(document.activeElement));
-    const next = rows[at < 0 ? (by > 0 ? 0 : rows.length - 1) : at + by];
+    // Where one of them is open beside the list, the way goes on from there.
+    const open = rows.findIndex((r) => r.matches("[aria-current]"));
+    const from = at < 0 ? open : at;
+    const next = rows[from < 0 ? (by > 0 ? 0 : rows.length - 1) : from + by];
     next?.focus();
     return next !== undefined;
   };

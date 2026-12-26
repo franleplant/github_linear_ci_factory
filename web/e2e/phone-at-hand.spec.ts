@@ -63,6 +63,7 @@ test("whoever leads agents answers, begins work, writes and stops one with a fin
   await form.getByRole("combobox", { name: "Assign to" }).fill("Forager");
   await page.getByRole("option", { name: /^Forager/ }).tap();
   await form.getByRole("button", { name: "Create ticket" }).tap();
+  await page.getByRole("status", { name: "Messages" }).getByRole("link", { name: "Open" }).tap();
   await expect(page.getByRole("heading", { name: "Count the honey of the third hive" })).toBeVisible();
   await expect(page.locator(".object > header").getByText("Forager")).toBeVisible();
 

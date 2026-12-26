@@ -84,7 +84,7 @@ function List(p: { view: View }) {
               label={t("Choose a repository")}
               button={
                 <>
-                  {here?.name ?? t("All repositories")} <ChevronDown aria-hidden="true" />
+                  <bdi>{here?.name ?? t("All repositories")}</bdi> <ChevronDown aria-hidden="true" />
                 </>
               }
               choices={[

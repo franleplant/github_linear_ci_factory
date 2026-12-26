@@ -1,4 +1,4 @@
-import { BookMarked, GitCommitHorizontal, Megaphone, MessageCircleQuestion, PackageCheck, ShieldAlert } from "lucide-react";
+import { BookMarked, FileCode, GitCommitHorizontal, Megaphone, MessageCircleQuestion, PackageCheck, ShieldAlert } from "lucide-react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import { type Area, screen } from "../../ui";
@@ -26,6 +26,20 @@ export const code: Area = {
           .filter((r) => words.every((w) => r.name.toLowerCase().includes(w)))
           .slice(0, 8)
           .map((r) => ({ subject: `repo:${r.id}`, title: r.name }));
+      },
+    },
+    {
+      // As in `path:repository/folder/file`.
+      kind: "path",
+      name: t("File"),
+      icon: FileCode,
+      to: (id) => links.files(id.slice(0, id.indexOf("/")), id.slice(id.indexOf("/") + 1)),
+      look: async (id) => ({ title: id.slice(id.indexOf("/") + 1) }),
+      // Only for what looks like one. Every word is in the path of some file.
+      find: async (text) => {
+        if (!/^[\w@.-]*[./][\w@./-]*$/.test(text)) return [];
+        const found = await call("code.search", { query: `path:${text}` });
+        return found.items.slice(0, 6).map((m) => ({ subject: `path:${m.repo_name}/${m.path}`, title: m.path, status: m.repo_name }));
       },
     },
     {

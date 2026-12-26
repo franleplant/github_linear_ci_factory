@@ -298,7 +298,6 @@ function NeedOpen(p: { need: Need; at: number; all: Need[] }) {
       {need.for && <AskedFor of={need.same?.length ? { ...need.for, waits: [] } : need.for} />}
       {/* What is agreed to is read before it is agreed to. */}
       {chooses && <InShort subject={need.about} />}
-      {need.about.startsWith("decision:") && <Written question={need.about} />}
       {chooses ? (
         <Options need={need} />
       ) : (
@@ -312,6 +311,8 @@ function NeedOpen(p: { need: Need; at: number; all: Need[] }) {
           {(kind?.preview && !full) || several ? null : <Open about={need.about} {...(review ? { label: t("Review") } : kind?.preview ? { label: t("See each step") } : {})} primary={review || need.actions.length === 0} />}
         </div>
       )}
+      {/* It is found a moment later, so it comes below what is pressed and moves none of it. */}
+      {need.about.startsWith("decision:") && <Written question={need.about} />}
       <NeedMore need={need} brief={!chooses} />
     </article>
   );

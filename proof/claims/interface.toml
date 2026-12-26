@@ -557,3 +557,12 @@ covers = "code"
 file = "web/e2e/week-at-hand.spec.ts"
 check = "the owner sees what came of a week, hands over the agents of someone who leaves, and writes a report"
 limits = "One team, one agent that works elsewhere, one workflow and one ticket, in Chromium. The report holds what the page shows, at most 20 things of a kind, and is not sent to anyone."
+
+[[claim]]
+supports = ["NAV-2", "NAV-5", "NAV-7"]
+claim = "From any page one letter begins a ticket, a name that was typed is taken with Enter, and whoever made it is still where they were, with a way to it. A file is found by its name. Going back leads to the same place in a list, and J goes on from there. On a phone the name of a list and what can be done with it share a line."
+level = "tested"
+covers = "code"
+file = "web/e2e/speed-at-hand.spec.ts"
+check = "a ticket is made and given without leaving the page, and a file is opened by its name"
+limits = "Chromium only, one person, lists of up to 40 tickets. How long each took is not compared here. A list that was fetched in several pages starts with the first one again."

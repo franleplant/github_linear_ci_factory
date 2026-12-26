@@ -20,7 +20,7 @@ test("whoever plans answers what arrived, changes several and narrows a list wit
   // What it says and who sent it are beside the list, without opening it.
   await expect(here).toContainText("Two planks are loose.");
   await expect(here).toContainText("Wren");
-  await page.keyboard.press("j");
+  // The first is open already, so one key goes to the second.
   await page.keyboard.press("j");
   await expect(here.getByRole("heading", { name: "Paint the buoys" })).toBeVisible();
   await page.keyboard.press("k");
