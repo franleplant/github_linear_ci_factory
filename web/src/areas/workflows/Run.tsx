@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { fileUrl, useAll, useRead } from "../../api/client";
 import type { Artifact, LikelyCause, Ops, Run, RunPauseCause, StepRun } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, shortDate, t } from "../../text";
-import { About, Act, By, EvidenceOf, Facts, Loaded, More, ObjectPage, OutcomeOf, PartlyMark, Preview, Reference, RunMark, Section, Side, StatusMark, Tag, Time, Who, outcomeIn, useNow } from "../../ui";
+import { About, Act, By, EvidenceOf, Facts, Loaded, More, ObjectPage, OutcomeOf, PartlyMark, Preview, Reference, RunMark, Said, Section, Side, StatusMark, Tag, Time, Who, outcomeIn, useNow } from "../../ui";
 import { CorrectionsOfRun } from "../agents/Corrections";
 import { Cause, Commit, Lasted, PlaceName, PlainLink, Told, Took, Untrusted, dollars, eventOf, itemName, inPlace, size } from "./common";
 import { Log, lineAddress } from "./Log";
@@ -200,7 +200,7 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
     <div className="step-inside">
       {s.note && !s.reused_from && (
         <p>
-          <Told text={s.note} />
+          {s.kind === "act" ? <Said text={s.note} /> : <Told text={s.note} />}
         </p>
       )}
       {s.reused_from && (
@@ -244,7 +244,7 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
       )}
       {logs && <Log key={shown} run={s.run} at={s.at} item={s.item} attempt={shown} live={live && shown === s.attempt} failed={s.state === "failed"} label={t("Log of {step}", { step: s.name })} />}
       {p.files.length > 0 && <Files files={p.files} />}
-      {!s.items && (reported ? <OutcomeOf outcome={reported} heading="h3" /> : <Output value={s.output} />)}
+      {!s.items && (reported ? <OutcomeOf outcome={reported} heading="h3" /> : !(s.kind === "act" && s.state === "failed" && s.note) && <Output value={s.output} />)}
     </div>
   );
 }
@@ -335,11 +335,40 @@ function Steps(p: { detail: Detail; files: Artifact[] }) {
   );
 }
 
+/** An action that was refused is repaired in the workflow. What a command says is about the code. */
+const refusedIn = (d: Detail) => (d.run.state === "failed" ? d.steps.find((s) => s.kind === "act" && s.state === "failed" && s.note) : undefined);
+
+/** Whether the workflow was changed since, so that the same again can go by the repair. */
+function useChanged(run: Run): boolean {
+  const now = useRead("workflows.get", { workflow: run.workflow }, run.state === "failed" && !run.contents && !run.edited && !run.trial).data?.workflow.version;
+  return now !== undefined && now > run.version;
+}
+
+function Refused(p: { step: StepRun; run: Run }) {
+  const changed = useChanged(p.run);
+  return (
+    <div className="run-refused">
+      <p className="run-note" data-state="failed">
+        <strong>
+          <bdi>{p.step.name}</bdi>
+        </strong>{" "}
+        <Said text={p.step.note} />
+      </p>
+      {!p.run.trial && !changed && (
+        <Link className="button primary" to={`/workflows/w/${p.run.workflow}/text`}>
+          {t("Change the workflow")}
+        </Link>
+      )}
+    </div>
+  );
+}
+
 function Actions(p: { detail: Detail }) {
   const { run, at } = p.detail;
   const go = useNavigate();
   const expect = { subject: `run:${run.id}`, version: at };
   const open = (r: Run) => void go(`/workflows/run/${r.id}`);
+  const changed = useChanged(run);
   if (!over(run.state))
     return (
       <>
@@ -356,7 +385,7 @@ function Actions(p: { detail: Detail }) {
     );
   return (
     <>
-      {run.state !== "succeeded" && <Act op="runs.rerun" input={{ run: run.id, from_failed: true }} label={t("Run again from the failure")} primary onDone={open} />}
+      {run.state !== "succeeded" && <Act op="runs.rerun" input={{ run: run.id, from_failed: true, ...(changed ? { changed } : {}) }} label={changed ? t("Run again with the change") : t("Run again from the failure")} primary={changed || !refusedIn(p.detail)} onDone={open} />}
       <Act op="runs.rerun" input={{ run: run.id }} {...(run.state === "succeeded" ? {} : { label: t("Run all again") })} onDone={open} />
     </>
   );
@@ -412,6 +441,7 @@ export function OneRun() {
       {(d) => {
         const { run, money, definition } = d;
         const event = eventOf(run);
+        const refused = refusedIn(d);
         const inputs = Object.entries(run.inputs as Record<string, unknown>);
         const facts: [string, ReactNode][] = [
           [t("Workflow"), <Reference key="w" subject={`workflow:${run.workflow}`} plain />],
@@ -465,7 +495,8 @@ export function OneRun() {
             {run.pause && !over(run.state) && (
               <Paused pause={run.pause} />
             )}
-            {run.note && !run.pause && (
+            {refused && <Refused step={refused} run={run} />}
+            {run.note && !run.pause && !refused && (
               <p className="run-note" data-state={run.state}>
                 <Told text={run.note} /> {run.ahead && <PlainLink to={`/workflows/run/${run.ahead}`}>{t("Open that run")}</PlainLink>}
               </p>
@@ -491,11 +522,11 @@ export function OneRun() {
             {run.state === "failed" && !run.trial && (
               <>
                 <Why run={run} steps={d.steps} />
-                <AskAgent run={run} />
+                {!refused && <AskAgent run={run} />}
               </>
             )}
             <Steps detail={d} files={files.data?.items ?? []} />
-            <MadeByRun run={run.id} />
+            <MadeByRun run={run.id} workflow={run.workflow} />
             <TestResults run={run.id} workflow={run.workflow} parts={d.steps} />
             <EvidenceOf subject={`run:${run.id}`} />
             <AllFiles run={run.id} />
@@ -523,8 +554,9 @@ export function Money(p: { money: NonNullable<Detail["money"]> }) {
 }
 
 /** What there is now because of the run, apart from files (WF-14). */
-function MadeByRun(p: { run: string }) {
-  const all = useAll("runs.made", { run: p.run }).data?.items ?? [];
+function MadeByRun(p: { run: string; workflow: string }) {
+  // That its own workflow works or fails is said above.
+  const all = useAll("runs.made", { run: p.run }).data?.items.filter((m) => m.subject !== `workflow:${p.workflow}`) ?? [];
   const list = (title: string, some: typeof all) =>
     some.length > 0 && (
       <Section title={title}>

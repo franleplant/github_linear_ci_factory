@@ -513,6 +513,7 @@ It takes:
 |---|---|---|
 | `run` | text |  |
 | `from_failed` | yes or no | Optional. Keep the results of the steps that succeeded. |
+| `changed` | yes or no | Optional. Go by the workflow as it is now, once someone repaired it, and not as it was then. |
 
 It answers:
 
@@ -562,6 +563,7 @@ It answers:
 | `alarm` | number | Optional. When it next looks at its own time limits. |
 
 ```sh
+plumbline runs rerun $RUN --from-failed --changed
 AGAIN=$(plumbline runs rerun $RUN --from-failed --only id)
 plumbline runs rerun $RUN
 ```

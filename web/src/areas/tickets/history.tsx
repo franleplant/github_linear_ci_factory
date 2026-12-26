@@ -31,6 +31,8 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
     case "ticket.moved_team":
       return rich("{who} moved it from {one} to {other}", { who: by, one: <TeamName id={String(d.from)} />, other: <TeamName id={String(d.to)} /> });
     case "ticket.closed":
+    // The edit says that the labels changed.
+    case "ticket.labelled":
       return undefined;
     case "ticket.claimed":
       return rich("{who} took it", { who: h.actor.member === d.holder ? by : <Who id={String(d.holder)} /> });

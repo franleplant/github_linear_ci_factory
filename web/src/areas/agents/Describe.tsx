@@ -17,6 +17,8 @@ type Props = {
   /** What there is now. */
   text: string;
   onText: (text: string) => void;
+  /** What it should do, if someone said it already. */
+  wish?: string;
   /** Say nothing where no model can write it, because there are other ways to begin beside it. */
   quiet?: boolean;
 };
@@ -31,12 +33,21 @@ export function Describe(p: Props) {
   const allowed = useRead("providers.uses", {}).data?.items.find((x) => x.what === "drafts")?.on;
   const models = (providers ?? []).flatMap((x) => x.models);
   const { isNew, onText, text } = p;
+  // Whoever draws it by hand has no need of it above the drawing.
+  const [asked, setAsked] = useState(false);
   useEffect(() => {
     if (now?.state !== "ready" || taken?.draft === now.id) return;
     setTaken({ draft: now.id, before: isNew ? "" : text });
     onText(now.text);
   }, [now, taken, isNew, text, onText]);
   if (p.quiet && draft === undefined && (providers?.length === 0 || allowed === false)) return null;
+  if (p.quiet && draft === undefined && !isNew && !asked)
+    return (
+      <button type="button" className="button quiet describe-ask" onClick={() => setAsked(true)}>
+        <Sparkles aria-hidden />
+        {t("Say it in your own words")}
+      </button>
+    );
   // Without a model nobody writes it, so there is nothing to fill in yet.
   if (providers?.length === 0 && draft === undefined)
     return <p className="muted">{rich("A model can write this from a sentence of yours. {connect} first.", { connect: <Link key="to" to="/agents/models">{t("Connect a model")}</Link> })}</p>;
@@ -59,7 +70,7 @@ export function Describe(p: Props) {
           input={(f) => ({ what: p.what, ...(p.place ? { place: p.place } : {}), ...(isNew ? {} : { text }), wish: String(f.get("wish")), ...(f.get("model") ? { model: String(f.get("model")) } : {}) })}
           onDone={(d) => setDraft(d.id)}
         >
-          <TextField name="wish" rows={2} required maxLength={4000} label={isNew ? t("Say what it should do") : t("Say what should change")} hint={p.what === "workflow" ? t("In your own words: what starts it, what should happen, and who should hear about it.") : t("In your own words: what its work is, where, and what it should leave alone.")} />
+          <TextField name="wish" {...(p.wish ? { defaultValue: p.wish } : {})} rows={2} required maxLength={4000} label={isNew ? t("Say what it should do") : t("Say what should change")} hint={p.what === "workflow" ? t("In your own words: what starts it, what should happen, and who should hear about it.") : t("In your own words: what its work is, where, and what it should leave alone.")} />
           {models.length > 1 && <SelectField name="model" label={t("Model that writes it")} options={models.map((m) => ({ value: m.name, name: m.title || m.name }))} />}
         </Form>
       )}

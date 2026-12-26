@@ -1059,12 +1059,12 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New ticket | tickets, workflows | `tickets_create` | `plumbline tickets create` |
 | Finish | tickets | `tickets_finish` | `plumbline tickets finish` |
 | Needs someone now | tickets | `tickets_flagged` | `plumbline tickets flagged` |
-| Ticket | agents, tickets | `tickets_get` | `plumbline tickets get` |
+| Ticket | agents, tickets, workflows | `tickets_get` | `plumbline tickets get` |
 | Give to an agent | tickets | `tickets_give` | `plumbline tickets give` |
 | Repository guidance | Not on screen | `tickets_guidance` | `plumbline tickets guidance` |
 | Hand back for review | tickets | `tickets_hand_back` | `plumbline tickets hand-back` |
 | Ticket history | tickets | `tickets_history` | `plumbline tickets history` |
-| Labels | code, tickets, workflows | `tickets_labels` | `plumbline tickets labels` |
+| Labels | agents, code, tickets, workflows | `tickets_labels` | `plumbline tickets labels` |
 | Tickets like this | tickets | `tickets_like` | `plumbline tickets like` |
 | Link tickets | tickets | `tickets_link` | `plumbline tickets link` |
 | Tickets | tickets, workflows | `tickets_list` | `plumbline tickets list` |

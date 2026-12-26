@@ -2444,11 +2444,14 @@ pub fn keep_successes(tx: &mut Tx, old: &Run, new: &Run) -> Result<(), Fault> {
     let before = tx.list::<StepRun>(&(&old.id,), None, usize::MAX)?.items;
     let d = version(tx, &old.workflow, old.version)?.definition;
     let kept = |at: u64| before.iter().any(|s| s.at == at && s.item == 0 && s.state == StepState::Succeeded);
+    // After a change only what comes before it, and is written as it was, has the same result.
+    let now = version(tx, &new.workflow, new.version)?.definition;
+    let same = d.steps.iter().zip(&now.steps).take_while(|(a, b)| a == b).count();
     let position = |id: &String| d.steps.iter().position(|s| s.id == *id).and_then(|at| u64::try_from(at).ok());
     for s in &before {
         let at = usize::try_from(s.at).unwrap_or(usize::MAX);
         // Cleanup belongs to the run it cleans up after.
-        if d.steps.get(at).is_none_or(|s| s.cleanup) {
+        if at >= same || d.steps.get(at).is_none_or(|s| s.cleanup) {
             continue;
         }
         if !kept(s.at) {

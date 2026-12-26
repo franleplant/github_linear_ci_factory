@@ -22,6 +22,17 @@ export const workflows: Area = {
   icon: Workflow,
   key: "w",
   also: t("ci builds pipelines jobs checks tests failed runs"),
+  starts: [
+    {
+      name: t("New workflow"),
+      also: t("automate automation rule trigger schedule when every"),
+      to: "/workflows/new",
+      command: "form:workflows.save",
+      needs: "write",
+      // "When a ticket gets the label bug, …" is no ticket.
+      named: (text) => (t("when whenever every each if once after").split(" ").includes(text.toLowerCase().split(/[\s,]+/)[0] ?? "") ? t("New workflow “{text}”", { text }) : undefined),
+    },
+  ],
   pages: [
     { name: t("Deployments"), also: t("releases environments targets ship"), to: "/workflows/targets" },
     { name: t("Previews"), also: t("try environments"), to: "/workflows/previews" },

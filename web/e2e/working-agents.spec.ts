@@ -70,25 +70,24 @@ test("a person connects a model, describes an agent, and watches it work on a ne
     await page.getByRole("menuitem", { name: "Support" }).click();
     await expect(page.getByText("Belongs to Support")).toBeVisible();
     const panel = page.getByRole("complementary", { name: "Details" });
+    // What starts it is asked first. The name can wait, and is here before it.
+    await panel.getByRole("button", { name: "The whole workflow" }).click();
     await panel.getByLabel("Name").fill("Sort new reports");
     await panel.getByText("What it may do").click();
     await panel.getByLabel("Places it can change").fill("team:support");
     await say(page, "It starts when something happens. Any event in Plumbline can do that.");
     await page.getByRole("button", { name: /^Starts with/ }).click();
-    await panel.getByRole("button", { name: "Add a start" }).click();
-    await panel.getByRole("combobox", { name: "Which event" }).fill("ticket.created");
-    await page.getByRole("option", { name: /ticket\.created/ }).click();
-    // Nobody types the next thing before the first one shows, but a script on a busy machine does.
-    await expect(panel.getByRole("combobox", { name: "Choose another event" })).toBeVisible();
-    await panel.getByLabel("Only if").fill("event.by == 'person'");
+    await panel.getByLabel("When", { exact: true }).selectOption({ label: "A ticket is made" });
+    await panel.getByText("Where, and only if").click();
+    await panel.getByLabel("Only if a person did it").check();
+    await expect(page.getByRole("button", { name: /^Starts with/ })).toContainText("A ticket is made, by a person");
     await say(page, "Then steps hang below it: agents, commands, questions, actions.");
     await page.getByRole("button", { name: "Add a step at the start" }).click();
     await page.getByRole("menuitem", { name: /^Agent/ }).click();
     await panel.getByLabel("Name", { exact: true }).fill("Sort the report");
     await panel.getByRole("combobox", { name: "Agent" }).selectOption({ label: "Sorter: Sorts new reports" });
     await panel.getByLabel("Task").fill("Say what is missing, and open what has to be done first. The report is ");
-    await panel.getByText("Values you can use").click();
-    await panel.getByRole("button", { name: "event.subject" }).click();
+    await panel.getByRole("button", { name: "The ticket" }).click();
     await expect(panel.getByLabel("Task")).toHaveValue(/The report is \{\{ event\.subject \}\}$/);
     await expect(page.getByText("No mistakes")).toBeVisible();
     await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();

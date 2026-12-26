@@ -18,6 +18,7 @@ pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
         Some(Ok(request)) if request.preview => rehearse(engine, realm, a, request, now)?,
         Some(Ok(request)) => {
             let (before, after) = (a.clone(), a.clone());
+            let asked = (request.op.clone(), request.input.clone());
             let done = engine.run_within(
                 realm,
                 request,
@@ -30,7 +31,10 @@ pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
             );
             match done {
                 Ok(_) => {}
-                Err(Fault::Refused(r)) => fail(engine, realm, a, r.message, now)?,
+                Err(Fault::Refused(r)) => {
+                    let why = why(engine, realm, &a, &asked, now)?.unwrap_or(r.message);
+                    fail(engine, realm, a, why, now)?;
+                }
                 // Not known whether it was committed. The wish is taken again, and finds out.
                 Err(Fault::Store(e)) => return Err(Fault::Store(e)),
                 Err(Fault::Broken(e)) => {
@@ -47,9 +51,13 @@ pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
 
 /// In a test: finds out whether it would be allowed and what it would answer, and changes nothing.
 fn rehearse(engine: &Engine, realm: &str, a: Attempt, request: Request, now: u64) -> Result<(), Fault> {
+    let asked = (request.op.clone(), request.input.clone());
     let output = match engine.run(realm, request, now) {
         Ok(reply) => reply.output,
-        Err(Fault::Refused(r)) => return fail(engine, realm, a, format!("It would be refused: {}", r.message), now),
+        Err(Fault::Refused(r)) => {
+            let why = why(engine, realm, &a, &asked, now)?.unwrap_or(r.message);
+            return fail(engine, realm, a, format!("It would be refused: {why}"), now);
+        }
         Err(Fault::Store(e)) => return Err(Fault::Store(e)),
         Err(Fault::Broken(e)) => {
             fail(engine, realm, a, "Something is wrong inside Plumbline.".into(), now)?;
@@ -61,6 +69,18 @@ fn rehearse(engine: &Engine, realm: &str, a: Attempt, request: Request, now: u64
         Ok(finish_step(tx, &a, true, output, note)?.into())
     })?;
     Ok(())
+}
+
+/// What the workflow itself does not allow. The refusal alone would say that something is not there,
+/// as it does to anyone who may not see it, and nobody could repair the workflow by that.
+fn why(engine: &Engine, realm: &str, a: &Attempt, asked: &(String, Value), now: u64) -> Result<Option<String>, Fault> {
+    let look = |v: &View| {
+        v.as_system("what the workflow says about itself", |v| {
+            let doing = Doing::load(v, &a.run)?;
+            Ok(crate::ops::why_refused(v, &doing.run.place, &doing.d, &asked.0, &asked.1))
+        })
+    };
+    Ok(engine.look(realm, kernel::Actor::nobody("system"), now, look)?.0)
 }
 
 fn fail(engine: &Engine, realm: &str, a: Attempt, why: String, now: u64) -> Result<(), Fault> {

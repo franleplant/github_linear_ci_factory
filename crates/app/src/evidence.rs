@@ -109,7 +109,9 @@ pub fn links() -> Links {
         ticket,
         repeats_in_queue,
         without,
-        repeat: |tx, run, _| Ok(Repeat::run(tx, RepeatIn { run: run.to_owned(), from_failed: false })?.id),
+        repeat: |tx, run, _| {
+            Ok(Repeat::run(tx, RepeatIn { run: run.to_owned(), from_failed: false, changed: false })?.id)
+        },
     }
 }
 

@@ -115,7 +115,12 @@ function Inside(p: { onClose: () => void }) {
   if (question && saying.to) lines.push({ id: "say", group, name: t("Tell {name} “{text}”", { name: saying.to, text: question }), icon: <Bot aria-hidden="true" />, end: t("Your own agent"), run: () => undefined });
   // A sentence is enough to begin some things. Two words are more likely a name, unless nothing has it. It opens the form with these words in it.
   if (question && (words.length > 2 || found.size === 0))
-    for (const c of commands.filter((c) => c.named)) lines.push({ id: `with:${c.id}`, group: t("Begin"), name: c.named?.(question) ?? c.name, icon: c.icon, run: () => c.run(question) });
+    // What only some sentences begin comes before what any sentence can.
+    for (const { c, name } of commands
+      .map((c) => ({ c, name: c.named?.(question), any: c.named?.("") }))
+      .filter((x) => x.name)
+      .sort((a, b) => Number(Boolean(a.any)) - Number(Boolean(b.any))))
+      lines.push({ id: `with:${c.id}`, group: t("Begin"), name: name ?? c.name, icon: c.icon, run: () => c.run(question) });
   if (wanted)
     lines.push({
       id: "search",

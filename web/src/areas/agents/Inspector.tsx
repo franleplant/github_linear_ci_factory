@@ -1,15 +1,14 @@
 // Everything about the part of a workflow that is chosen in the drawing.
 import { ChevronLeft, Plus, Trash2 } from "lucide-react";
 import { type FocusEvent, type ReactNode, useRef, useState } from "react";
-import { type Shape, titleOf, useAll, useCatalog, useRead } from "../../api/client";
-import type { ActStep, OpName, Scope, StepAfter, WorkflowDefinition, WorkflowInput, WorkflowLimits, WorkflowPermissions, WorkflowProblem, WorkflowTrigger } from "../../api/ops.gen";
+import { useAll, useRead } from "../../api/client";
+import type { Scope, StepAfter, WorkflowDefinition, WorkflowInput, WorkflowLimits, WorkflowPermissions, WorkflowProblem } from "../../api/ops.gen";
 import { t } from "../../text";
-import { type Option, Picker, usePlaces } from "../../ui";
-import { type Selected, kinds, sayTrigger } from "./Canvas";
+import { Action, Tells, Usable, isMessage } from "./Acts";
+import { type Selected, kinds } from "./Canvas";
 import { Amount, Anything, Choose, Line, Pairs, Several, Tick } from "./fields";
-import { type Step, before, canWaitFor, freeId, kindOf, needsOf, rename, setNeeds } from "./graph";
-import { saySchedule } from "../workflows/schedule";
-import { areaName, areas } from "./tools";
+import { type Step, canWaitFor, freeId, kindOf, needsOf, rename, setNeeds } from "./graph";
+import { EventChoice, Starts, useEvents } from "./Starts";
 
 type Props = {
   place: Scope;
@@ -22,6 +21,7 @@ type Props = {
   onRemove: () => void;
   beside: ReactNode;
   whole?: ReactNode;
+  calm?: boolean | undefined;
 };
 
 /** An empty text or list is the same as none, and is not written down. */
@@ -31,13 +31,15 @@ export function Inspector(p: Props) {
   const { definition: d, selected } = p;
   // Where a value goes when one is picked from the list below.
   const last = useRef<HTMLInputElement | HTMLTextAreaElement>(undefined);
+  const panel = useRef<HTMLElement>(null);
   const remember = (e: FocusEvent) => {
     const at = e.target;
     if ((at instanceof HTMLInputElement && (at.type === "text" || at.type === "url")) || at instanceof HTMLTextAreaElement) last.current = at;
   };
   const put = (text: string) => {
-    const at = last.current;
-    if (!at?.isConnected) return;
+    // Before anyone typed anything it goes to where there is most to say.
+    const at = last.current?.isConnected ? last.current : panel.current?.querySelector("textarea");
+    if (!at) return;
     const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(at), "value")?.set;
     const [from, to] = [at.selectionStart ?? at.value.length, at.selectionEnd ?? at.value.length];
     set?.call(at, at.value.slice(0, from) + text + at.value.slice(to));
@@ -47,14 +49,14 @@ export function Inspector(p: Props) {
   };
   const step = selected?.part === "step" ? (d.steps ?? []).find((s) => s.id === selected.id) : undefined;
   return (
-    <aside className="inspector" aria-label={t("Details")} onFocus={remember}>
+    <aside ref={panel} className="inspector" aria-label={t("Details")} onFocus={remember}>
       {selected && (
         <button type="button" className="button quiet back" onClick={() => p.onSelect(undefined)}>
           <ChevronLeft aria-hidden="true" className="flip" />
           {t("The whole workflow")}
         </button>
       )}
-      {step ? <OfStep key={step.id} {...p} step={step} put={put} /> : selected?.part === "start" ? <OfStart {...p} /> : <OfWorkflow {...p} />}
+      {step ? <OfStep key={step.id} {...p} step={step} put={put} /> : selected?.part === "start" ? <Starts {...p} /> : <OfWorkflow {...p} />}
     </aside>
   );
 }
@@ -142,127 +144,13 @@ function Inputs(p: { inputs: WorkflowInput[]; onChange: (inputs: WorkflowInput[]
   );
 }
 
-type Source = "event" | "service" | "schedule" | "request" | "by_hand" | "called";
-/** What connected services say happened. */
-const ARRIVED = "connection.received";
-const sourceOf = (x: WorkflowTrigger): Source => (x.event === ARRIVED ? "service" : x.event != null ? "event" : x.schedule != null ? "schedule" : x.request != null ? "request" : x.called ? "called" : "by_hand");
-const newTrigger: Record<Source, WorkflowTrigger> = { event: { event: "" }, service: { event: ARRIVED }, schedule: { schedule: "0 9 * * 1-5" }, request: { request: "hook", signed_with: "" }, by_hand: { by_hand: true }, called: { called: true } };
-const sources: { value: Source; name: string }[] = [
-  { value: "event", name: t("Something happens in Plumbline") },
-  { value: "service", name: t("Something happens in a connected service") },
-  { value: "schedule", name: t("At certain times") },
-  { value: "request", name: t("Another service calls") },
-  { value: "by_hand", name: t("Someone starts it") },
-  { value: "called", name: t("Another workflow runs it") },
-];
-
-/** Every kind of event there is, with what each means. */
-function useEvents(): Option[] {
-  return (useCatalog().data?.events ?? []).map((e) => ({ value: e.kind, name: e.kind, note: e.about }));
-}
-function OfStart(p: Props) {
-  const { definition: d } = p;
-  const on = d.on ?? [];
-  const events = useEvents();
-  const places = usePlaces();
-  const set = (next: WorkflowTrigger[]) => p.onChange({ ...d, on: next });
-  return (
-    <>
-      <h2>{t("What starts it")}</h2>
-      {on.length === 0 && <p className="hint">{t("Nothing starts it yet. Any one of the things you add here does.")}</p>}
-      {on.map((x, i) => {
-        const source = sourceOf(x);
-        const one = (more: Partial<WorkflowTrigger>) => set(on.map((y, n) => (n === i ? { ...y, ...more } : y)));
-        const problem = (field: string) => p.problems.find((q) => q.step == null && (q.field === `on.${field}` || q.field === field) && on.length === 1)?.message;
-        return (
-          <fieldset key={i} className="one">
-            <legend dir="auto">{sayTrigger(x)}</legend>
-            <Choose label={t("When")} value={source} options={sources} onChange={(v) => set(on.map((y, n) => (n === i ? newTrigger[v] : y)))} />
-            {source === "event" && (
-              <>
-                <EventChoice value={x.event ?? ""} events={events} onChange={(event) => one({ event })} problem={problem("event")} />
-                <Choose label={t("Where")} options={[{ value: "", name: t("Where it belongs") }, { value: "org", name: t("The whole organization") }, ...places]} value={x.place ?? ""} onChange={(place) => one({ place: orNone(place) as Scope | null, everywhere: place === "org" })} />
-                {!x.place?.startsWith("repo:") && (
-                  <Tick label={t("Everywhere inside of it too")} hint={t("For the organization: every team, repository and channel that everyone can read. For a team: the teams inside it.")} value={x.everywhere ?? false} onChange={(everywhere) => one({ everywhere })} />
-                )}
-              </>
-            )}
-            {source === "service" && <OfService x={x} onChange={one} />}
-            {source === "schedule" && (
-              <>
-                <Line label={t("At")} mono hint={t("Minute, hour, day of the month, month, day of the week. 0 9 * * 1-5 is nine o'clock from Monday to Friday.")} value={x.schedule ?? ""} onChange={(schedule) => one({ schedule })} problem={problem("schedule")} />
-                {x.schedule && !problem("schedule") && <p className="small">{saySchedule(x.schedule, x.zone)}</p>}
-                <Line label={t("Time zone")} mono suggest={Intl.supportedValuesOf("timeZone")} value={x.zone ?? ""} placeholder={t("UTC")} onChange={(zone) => one({ zone: orNone(zone) })} problem={problem("zone")} />
-              </>
-            )}
-            {source === "request" && (
-              <>
-                <Line label={t("Name at the end of its address")} mono value={x.request ?? ""} onChange={(request) => one({ request })} problem={problem("request")} />
-                <Line label={t("Secret that its requests are signed with")} mono value={x.signed_with ?? ""} onChange={(signed_with) => one({ signed_with })} problem={problem("signed_with")} />
-              </>
-            )}
-            {source === "by_hand" && (
-              <Tick label={t("Lends its access")} hint={t("Whoever starts it can do through it what they could not do themselves.")} value={x.lends_access ?? false} onChange={(lends_access) => one({ lends_access })} />
-            )}
-            <Line label={t("Only if")} mono hint={t("Such as event.by == 'person', so that work by agents and workflows does not start it. Always if empty.")} value={x.when ?? ""} onChange={(when) => one({ when: orNone(when) })} problem={problem("when")} />
-            <button type="button" className="button quiet" onClick={() => set(on.filter((_, n) => n !== i))}>
-              <Trash2 aria-hidden="true" />
-              {t("Remove")}
-            </button>
-          </fieldset>
-        );
-      })}
-      <button type="button" className="button" onClick={() => set([...on, { event: "" }])}>
-        <Plus aria-hidden="true" />
-        {on.length ? t("Add another") : t("Add a start")}
-      </button>
-    </>
-  );
-}
-/** A connection, and what has to happen there. Anything else can still be written as a condition. */
-function OfService(p: { x: WorkflowTrigger; onChange: (more: Partial<WorkflowTrigger>) => void }) {
-  const { x } = p;
-  const all = useRead("connections.list", {}).data?.items ?? [];
-  const id = x.place?.startsWith("connection:") ? x.place.slice("connection:".length) : "";
-  const examples = useRead("connections.services", {}).data?.items.find((s) => s.id === all.find((c) => c.id === id)?.service)?.examples ?? [];
-  const kind = /^event\.data\.kind == '([^']*)'$/.exec(x.when ?? "")?.[1];
-  if (all.length === 0) return <p className="hint">{t("No service is connected yet. Connect one under Agents, Connections.")}</p>;
-  return (
-    <>
-      <Choose
-        label={t("Which service")}
-        value={id}
-        options={[...(id ? [] : [{ value: "", name: t("Choose one") }]), ...all.map((c) => ({ value: c.id, name: c.name }))]}
-        onChange={(v) => p.onChange({ place: `connection:${v}` as Scope })}
-      />
-      {(kind != null || !x.when) && (
-        <Line label={t("What happens there")} mono suggest={examples} hint={examples.length ? t("In the service's own words, such as {examples}. Anything if empty.", { examples: examples.join(", ") }) : undefined} value={kind ?? ""} onChange={(v) => p.onChange({ when: v.trim() ? `event.data.kind == '${v.trim().replaceAll("'", "")}'` : null })} />
-      )}
-    </>
-  );
-}
-function EventChoice(p: { value: string; events: Option[]; onChange: (event: string) => void; problem?: string | undefined }) {
-  const about = p.events.find((e) => e.value === p.value)?.note;
-  return (
-    <div className="agents-chosen">
-      {p.value && (
-        <p>
-          <span className="mono">{p.value}</span> {about && <span className="small muted">{about}</span>}
-        </p>
-      )}
-      <Picker label={p.value ? t("Choose another event") : t("Which event")} options={p.events} onPick={p.onChange} />
-      {p.problem && <p className="refusal">{p.problem}</p>}
-    </div>
-  );
-}
-
 function OfStep(p: Props & { step: Step; put: (text: string) => void }) {
   const { definition: d, step: s } = p;
   const steps = d.steps ?? [];
   const at = steps.findIndex((x) => x.id === s.id);
   const kind = kindOf(s);
   const wrong = p.problems.filter((x) => x.step === at);
-  const problem = (field: string) => wrong.find((x) => x.field === field)?.message;
+  const problem = (field: string) => (p.calm ? undefined : wrong.find((x) => x.field === field)?.message);
   const shown = new Set(["name", "id", "needs", "when", "agent.agent", "agent.task", "run", "uses", "deploy.to", "deploy.parts", "deploy.healthy", "preview.port", "preview.hours", "ask.question", "ask.options", "act.op", "call.url", "wait.minutes", "wait.event", "workflow.id"]);
   const needs = needsOf(steps, at);
   // One that waits for this step already cannot be waited for, so it is no choice.
@@ -271,8 +159,8 @@ function OfStep(p: Props & { step: Step; put: (text: string) => void }) {
   const [idProblem, setIdProblem] = useState<string>();
   return (
     <>
-      <h2>{s.uses ? t("Shared step") : kinds[kind].name}</h2>
-      {wrong.some((x) => !shown.has(x.field)) && (
+      <h2>{s.uses ? t("Shared step") : isMessage(s) ? t("Message") : kinds[kind].name}</h2>
+      {!p.calm && wrong.some((x) => !shown.has(x.field)) && (
         <ul className="problems" role="status">
           {wrong
             .filter((x) => !shown.has(x.field))
@@ -402,7 +290,11 @@ function What(p: Props & { step: Step; kind: ReturnType<typeof kindOf>; problem:
           value={agents.find((a) => a.member.name === agent.agent)?.member.id ?? agent.agent}
           options={agents.map((a) => ({ value: a.member.id, name: a.about ? `${a.member.name}: ${a.about}` : a.member.name }))}
           problem={problem("agent.agent")}
-          onChange={(id) => onStep({ ...s, agent: { ...agent, agent: id } })}
+          onChange={(id) => {
+            const name = agents.find((a) => a.member.id === id)?.member.name;
+            // A step that was only called an agent is called by its name.
+            onStep({ ...s, ...(name && s.name === kinds.agent.name ? { name } : {}), agent: { ...agent, agent: id } });
+          }}
         />
         <Line label={t("Task")} rows={5} required hint={t("In plain words. Values you put in are given to it as information, never as instructions.")} value={agent.task} problem={problem("agent.task")} onChange={(task) => onStep({ ...s, agent: { ...agent, task } })} />
         <Amount label={t("At most, in dollars")} any value={agent.dollars} problem={problem("agent.dollars")} onChange={(dollars) => onStep({ ...s, agent: { ...agent, dollars } })} />
@@ -458,7 +350,10 @@ function What(p: Props & { step: Step; kind: ReturnType<typeof kindOf>; problem:
       </>
     );
   }
-  if (s.act) return <Action act={s.act} problem={problem} onChange={(act) => onStep({ ...s, act })} />;
+  if (s.act) {
+    const Does = isMessage(s) ? Tells : Action;
+    return <Does {...p} act={s.act} />;
+  }
   if (s.call) {
     const { call } = s;
     return (
@@ -496,66 +391,5 @@ function What(p: Props & { step: Step; kind: ReturnType<typeof kindOf>; problem:
         <Amount label={t("Minutes")} least={1} value={wait.minutes} problem={problem("wait.minutes")} onChange={(minutes) => onStep({ ...s, wait: { minutes } })} />
       )}
     </>
-  );
-}
-
-const isText = (x: Shape | undefined) => x?.type === "string" || (Array.isArray(x?.type) && x.type.includes("string"));
-/** Any operation, with a field for each thing it asks for. */
-function Action(p: { act: ActStep; problem: (field: string) => string | undefined; onChange: (act: ActStep) => void }) {
-  const catalog = useCatalog().data;
-  const shape = catalog?.ops.find((o) => o.name === p.act.op)?.input;
-  const input = (p.act.input ?? {}) as Record<string, unknown>;
-  const [more, setMore] = useState<string[]>([]);
-  const names = Object.keys(shape?.properties ?? {});
-  const shown = names.filter((n) => shape?.required?.includes(n) || n in input || more.includes(n));
-  const left = names.filter((n) => !shown.includes(n));
-  const options = areas.flatMap(({ area, all }) => all.map((op) => ({ value: op, name: `${areaName(area)}: ${titleOf(op)}`, note: op })));
-  const set = (name: string, value: unknown) => {
-    const { [name]: _, ...rest } = input;
-    p.onChange({ ...p.act, input: value === undefined ? rest : { ...rest, [name]: value } });
-  };
-  const chosen = options.find((o) => o.value === p.act.op);
-  return (
-    <>
-      <div className="agents-chosen">
-        {p.act.op && <p>{chosen?.name ?? <span className="mono">{p.act.op}</span>}</p>}
-        <Picker label={p.act.op ? t("Choose another action") : t("What to do")} options={options} onPick={(op) => p.onChange({ op: op as OpName, input: {} })} />
-        {p.problem("act.op") && <p className="refusal">{p.problem("act.op")}</p>}
-      </div>
-      {shown.map((n) => (
-        <Anything key={`${p.act.op} ${n}`} label={n.replaceAll("_", " ")} hint={shape?.properties?.[n]?.description} text={isText(shape?.properties?.[n])} required={shape?.required?.includes(n) ?? false} value={input[n]} onChange={(v) => set(n, v)} />
-      ))}
-      {left.length > 0 && <Picker label={t("Say more")} options={left.map((n) => ({ value: n, name: n.replaceAll("_", " "), ...(shape?.properties?.[n]?.description ? { note: shape.properties[n]?.description ?? "" } : {}) }))} onPick={(n) => setMore([...more, n])} />}
-      {p.problem("act.input") && <p className="refusal">{p.problem("act.input")}</p>}
-    </>
-  );
-}
-
-/** The values this step can use, to put where the cursor was. */
-function Usable(p: { definition: WorkflowDefinition; step: Step; put: (text: string) => void }) {
-  const catalog = useCatalog().data;
-  const d = p.definition;
-  const kinds = [...new Set((d.on ?? []).map((x) => x.event).filter((e): e is string => Boolean(e)))];
-  const data = kinds.flatMap((k) => Object.keys(catalog?.events.find((e) => e.kind === k)?.data.properties ?? {}));
-  const earlier = before(d.steps ?? [], p.step.id);
-  const all = [
-    ...(kinds.length ? ["event.subject", "event.actor", "event.by", ...new Set(data.map((x) => `event.data.${x}`))] : []),
-    ...(d.inputs ?? []).map((i) => `inputs.${i.name}`),
-    ...(d.steps ?? []).filter((s) => earlier.has(s.id)).map((s) => `steps.${s.id}.output${s.agent ? ".summary" : s.ask ? ".answer" : ""}`),
-    ...(p.step.each != null ? ["each"] : []),
-  ];
-  if (all.length === 0) return null;
-  return (
-    <details>
-      <summary>{t("Values you can use")}</summary>
-      <p className="hint">{t("Choose one to put it where you were typing.")}</p>
-      <div className="usable">
-        {all.map((x) => (
-          <button key={x} type="button" className="button mono" onClick={() => p.put(`{{ ${x} }}`)}>
-            {x}
-          </button>
-        ))}
-      </div>
-    </details>
   );
 }

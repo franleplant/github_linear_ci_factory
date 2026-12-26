@@ -150,6 +150,9 @@ impl Described {
     fn of<T: JsonSchema>() -> Self {
         Described(Arc::new(LazyLock::new(|| schema_for!(T))))
     }
+    pub fn schema(&self) -> &Schema {
+        &self.0
+    }
 }
 impl Serialize for Described {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {

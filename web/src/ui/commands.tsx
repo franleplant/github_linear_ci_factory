@@ -15,7 +15,7 @@ export type Command = {
   /** The operation it carries out, for showing an agent how (MCP-4). */
   request?: { op: OpName; input: unknown };
   /** What a sentence that someone typed would begin, such as "New ticket “…”". `run` gets the sentence then. */
-  named?: ((text: string) => string) | undefined;
+  named?: ((text: string) => string | undefined) | undefined;
   run: (words?: string) => void;
 };
 

@@ -513,6 +513,90 @@ fn a_condition_reads_what_the_event_is_about() {
     assert!(!history.to_string().contains("Secret words"));
 }
 
+/// WF-1, WF-3: a label starts a workflow when it is put on, also with a new ticket, and not at every
+/// edit after it.
+#[test]
+fn a_label_starts_a_workflow_once() {
+    let o = Org::new();
+    let w = o.on("name = 'W'\non = [{ event = 'ticket.labelled', when = \"'crane' in event.about.new_labels\" }]\n[[steps]]\nid = 'a'\nrun = 'a'\n");
+    let runs = |op: &str, input: Value| {
+        let made = o.ok(op, input);
+        o.settle();
+        (made["id"].clone(), o.runs(&w).len())
+    };
+    let (_, with_a_new_one) =
+        runs("tickets.create", json!({ "team": "core", "title": "One", "labels": ["quay", "crane"] }));
+    assert_eq!(with_a_new_one, 1);
+    let (id, none) = runs("tickets.create", json!({ "team": "core", "title": "Two" }));
+    let update = |labels: Value| runs("tickets.update", json!({ "ticket": id, "labels": labels })).1;
+    let title = |to: &str| runs("tickets.update", json!({ "ticket": id, "title": to })).1;
+    assert_eq!((none, update(json!(["quay"])), update(json!(["quay", "crane"]))), (1, 1, 2));
+    assert_eq!((title("Three"), update(json!(["crane", "quay", "dock"])), update(json!([]))), (2, 2, 2));
+    assert_eq!(update(json!(["crane"])), 3, "put on again");
+}
+
+/// WF-9, WF-15: what it may not do is said before it runs, and with the true reason when it runs. Once
+/// that is repaired, the same run goes on with the change and does not repeat what was done.
+#[test]
+fn what_a_workflow_lacks_is_said_and_a_repaired_one_goes_on() {
+    let o = Org::new();
+    let channel = o.ok("chat.create_channel", json!({ "name": "harbour" }))["id"].as_str().unwrap().to_owned();
+    let text = |may: &str, said: &str| {
+        format!(
+            "name = 'W'\non = [{{ by_hand = true }}]\nmay = {{ write = ['team:core'{may}] }}\n\
+             [[steps]]\nid = 'make'\nact = {{ op = 'tickets.create', input = {{ team = 'core', title = 'New' }} }}\n\
+             [[steps]]\nid = 'tell'\nact = {{ op = 'chat.post', input = {{ conversation = 'channel:{channel}', text = '{said}' }} }}\n"
+        )
+    };
+    let lacks = |text: &str| o.ok("workflows.check", json!({ "place": "team:core", "text": text }))["lacks"].clone();
+    let place = format!("channel:{channel}");
+    assert_eq!(lacks(&text("", "Look")), json!([{ "step": 1, "place": place, "level": "write" }]));
+    let repaired = text(&format!(", '{place}'"), "Look");
+    assert_eq!(lacks(&repaired), json!([]));
+
+    let empty = o.ok("workflows.check", json!({ "place": "team:core", "text": text("", "") }));
+    assert_eq!(empty["problems"][0]["message"], "Say what goes into it: text.");
+
+    let w = o.on(&text("", "Look"));
+    let first = o.ok("workflows.start", json!({ "workflow": w }))["id"].clone();
+    o.settle();
+    let steps = |run: &Value| o.ok("runs.get", json!({ "run": run }))["steps"].clone();
+    let failed = steps(&first);
+    assert_eq!((&failed[0]["state"], &failed[1]["state"]), (&json!("succeeded"), &json!("failed")), "{failed:#}");
+    let why = failed[1]["note"].as_str().unwrap();
+    assert!(why.contains("This workflow may not change things in channel:"), "{why}");
+
+    let fails = || {
+        let now = o.ok("home.show", json!({}));
+        let needs = now["needs"].as_array().unwrap().clone();
+        needs.into_iter().filter(|n| n["what"] == "Your workflow fails.").collect::<Vec<_>>()
+    };
+    let told = fails();
+    assert_eq!((told.len(), &told[0]["said"]), (1, &json!(why)), "{told:#?}");
+
+    let again = |more: Value| {
+        let mut input = json!({ "run": first, "from_failed": true });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let run = o.ok("runs.rerun", input);
+        o.settle();
+        (run["version"].clone(), steps(&run["id"]))
+    };
+    o.ok("workflows.save", json!({ "workflow": w, "text": repaired, "on": true }));
+    assert!(fails().is_empty(), "someone changed it since");
+    let (version, as_it_was) = again(json!({}));
+    assert_eq!((version, &as_it_was[1]["state"]), (json!(1), &json!("failed")));
+    let (version, with_change) = again(json!({ "changed": true }));
+    assert_eq!((version, &with_change[1]["state"]), (json!(2), &json!("succeeded")), "{with_change:#}");
+    assert_eq!(with_change[0]["reused_from"], first);
+    let tickets = o.ok("tickets.list", json!({ "team": "core" }))["items"].as_array().unwrap().len();
+    assert_eq!(tickets, 1, "the ticket was not made again");
+
+    // What comes after a step that was written anew is done again too.
+    o.ok("workflows.save", json!({ "workflow": w, "text": repaired.replace("'New'", "'Other'"), "on": true }));
+    let (_, anew) = again(json!({ "changed": true }));
+    assert_eq!(anew[0]["reused_from"], Value::Null);
+}
+
 /// WF-9: it says in words what it may do, starts with reading its own place, and can do no more.
 #[test]
 fn a_workflow_can_read_its_own_place_and_what_it_asks_for_is_said_in_words() {

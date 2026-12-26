@@ -88,6 +88,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(broken_down(v, &me)?);
     all.extend(failures(v, &me)?);
     all.extend(failing_main(v)?);
+    all.extend(failing_own(v, &me)?);
     all.extend(meeting(v, &me)?);
     all.extend(twice(v, &me)?);
     all.extend(done_already(v, &me)?);
@@ -953,6 +954,46 @@ fn failing_main(v: &View) -> Result<Vec<Need>, Fault> {
             due: None,
             since: first.first_at,
             // Whether to take it back is not for a list: its page shows what failed, and Revert.
+            actions: vec![],
+            same: vec![],
+            others: vec![],
+        });
+    }
+    Ok(all)
+}
+
+/// Workflows they answer for that fail, unless they changed them since. What fails on a branch is said
+/// with that branch.
+fn failing_own(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let mut found: BTreeMap<String, workflows::trouble::Trouble> = BTreeMap::new();
+    for t in v.list::<workflows::trouble::Trouble>(&(), None, MOST)?.items {
+        if t.on.is_empty() && found.get(&t.workflow).is_none_or(|o| t.first_at < o.first_at) {
+            found.insert(t.workflow.clone(), t);
+        }
+    }
+    let mut all = Vec::new();
+    for t in found.into_values() {
+        let Some(w) = v.get::<workflows::model::Workflow>(&t.workflow)? else { continue };
+        let Some(run) = v.get::<workflows::model::Run>(&t.last_run)? else { continue };
+        if w.owner != me || w.status != workflows::model::Status::On || run.version != w.version {
+            continue;
+        }
+        let steps = v.list::<workflows::model::StepRun>(&(&run.id,), None, MOST)?.items;
+        let failed = steps.into_iter().find(|s| s.id == t.step).map(|s| s.note).unwrap_or_default();
+        all.push(Need {
+            about: format!("run:{}", run.id),
+            title: Some(w.name),
+            place: t.place,
+            kind: NeedKind::Failure,
+            what: "Your workflow fails.".into(),
+            part_of: vec![],
+            said: Some(excerpt(&failed, BEGINNING)).filter(|s| !s.is_empty()),
+            work: 0,
+            serves: None,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since: t.first_at,
             actions: vec![],
             same: vec![],
             others: vec![],

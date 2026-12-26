@@ -187,6 +187,26 @@ Each run can read the place that its event was in, and no other one. To change s
 
 If you leave `everywhere` out where it would make a difference, `workflows check` says so under `notes`.
 
+## Start it from a label, or when main breaks
+
+Some events say more under `event.about` than what happened, so that a condition can ask for exactly what you mean:
+
+```toml
+# labelled.toml
+name = "Look at bugs"
+on = [{ event = "ticket.labelled", when = "'bug' in event.about.new_labels" }]
+may = { write = ["team:core"] }
+
+[[steps]]
+id = "ask"
+act = { op = "chat.post", input = { conversation = "{{ event.subject }}", text = "Which version was it?" } }
+```
+
+- `ticket.labelled` comes when a ticket gets a label, also with a new ticket. `event.about.new_labels` has only the labels that are new, so later edits do not start it again.
+- `check.finished` has `event.about.on_default_branch`, which is true if the check was about the newest version of the default branch. With `event.data.passed == false` it says that main is broken.
+
+Checking a workflow lists under `lacks` each step that would be refused, because the workflow does not say that it may read or change that place, with the list of `may` that the place belongs in. It knows this only where a step names its place directly.
+
 ## Why did it start, or not?
 
 Everything a workflow looked at is kept, with the run it started or the reason it did not. Ask for a workflow, or for one event by its position in the log.

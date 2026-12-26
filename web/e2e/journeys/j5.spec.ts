@@ -72,7 +72,7 @@ act = { op = "chat.post", input = { conversation = "channel:${channel}", text = 
     await describe.getByRole("button", { name: "Write it" }).click();
     const drawing = page.getByRole("group", { name: /^Steps of/ });
     await expect(drawing.getByRole("button", { name: /^Look for an earlier answer/ })).toBeVisible({ timeout: 60_000 });
-    await expect(drawing.getByRole("button", { name: /^Starts with/ })).toContainText("A ticket was created");
+    await expect(drawing.getByRole("button", { name: /^Starts with/ })).toContainText("A ticket is made");
     await expect(page.getByText("No mistakes")).toBeVisible();
     await say(page, "One sentence, and here is a first version, as a drawing. It says what starts it, and what happens then.");
     await look(page);

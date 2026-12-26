@@ -112,6 +112,7 @@ It answers:
 | `definition` | {name, about, help, on, when, inputs, subject, limits, may, environments, steps, outputs} | Optional. The same workflow as data, if the text could be read. |
 | `abilities` | list of text | What it could do if it were turned on. |
 | `notes` | list of text | What it does not do, where whoever wrote it could think that it does. Nothing is wrong. |
+| `lacks` | list of {step, place, level} | Optional. Where its actions would be refused, because the workflow does not say that it may do that. |
 
 ```sh
 plumbline workflows check org - < greet.toml
