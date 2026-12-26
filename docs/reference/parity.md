@@ -27,7 +27,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Invitations | access | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
 | Who am I | access, agents, chat, code, everywhere, exports, plans, pulls, tickets, workflows | `access_me` | `plumbline access me` |
-| Member | access, agents | `access_member` | `plumbline access member` |
+| Member | access, activity, agents | `access_member` | `plumbline access member` |
 | Members | access, chat, documents, everywhere | `access_members` | `plumbline access members` |
 | Organization | access, everywhere | `access_organization` | `plumbline access organization` |
 | Picture | everywhere | `access_picture` | `plumbline access picture` |
@@ -230,8 +230,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Who gives a check | code | `checks_given` | `plumbline checks given` |
-| Checks | workflows | `checks_list` | `plumbline checks list` |
-| Checks of several versions | code | `checks_of_versions` | `plumbline checks of-versions` |
+| Checks | pulls, workflows | `checks_list` | `plumbline checks list` |
+| Checks of several versions | code, pulls | `checks_of_versions` | `plumbline checks of-versions` |
 | Checks to ask for | code | `checks_offered` | `plumbline checks offered` |
 | Report a check | Not on screen | `checks_report` | `plumbline checks report` |
 
@@ -490,7 +490,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Send evidence | Not on screen | `evidence_submit` | `plumbline evidence submit` |
 | Take back match | evidence | `evidence_take_back_match` | `plumbline evidence take-back-match` |
 | Unlink check from claim | Not on screen | `evidence_unlink` | `plumbline evidence unlink` |
-| Evidence | evidence | `evidence_view` | `plumbline evidence view` |
+| Evidence | evidence, pulls | `evidence_view` | `plumbline evidence view` |
 | Withdraw claim | evidence | `evidence_withdraw_claim` | `plumbline evidence withdraw-claim` |
 
 ## exchanges

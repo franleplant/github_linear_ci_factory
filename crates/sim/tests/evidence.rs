@@ -1015,6 +1015,14 @@ fn what_stands_in_the_way_of_taking_it_back_follows_what_comes_later() {
     l.push(&boss, "main", &[tip], &files);
     let place = json!([{ "path": "src/sell.rs", "line": 2, "text": "cap(7)" }]);
     assert_eq!(later(&mut l), (json!("found"), json!("built_on"), place, json!([])));
+    // Where a pull request brought it, it is named.
+    let on = l.tip("main").unwrap();
+    let more = [&files[..], &[("src/buy.rs", "fn buy() -> u32 {\n    cap(3)\n}\n")]].concat();
+    let head = l.push(&ada, "buy", &[on], &more);
+    let new = json!({ "repo": repo, "branch": "buy", "title": "Buy", "description": "Why." });
+    let buy = l.ask(&ada, "pulls.create", new).unwrap()["pull"]["id"].clone();
+    l.ask(&boss, "pulls.merge", json!({ "pull": buy, "head": head })).unwrap();
+    assert_eq!(later(&mut l).3, json!([format!("pull:{buy}")]));
     assert_ne!(main, head);
 }
 

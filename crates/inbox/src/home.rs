@@ -38,7 +38,7 @@ pub enum NeedKind {
     Request,
     /// Agents did something that a person should look at.
     Look,
-    /// Something failed in production.
+    /// Something failed in production, or the checks of a main branch fail.
     Failure,
 }
 /// Something you can do about it right there.

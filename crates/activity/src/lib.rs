@@ -209,6 +209,21 @@ fn backwards(v: &View, page: &mut Page, before: u64) -> Result<Option<u64>, Faul
         }
         return Ok(next);
     }
+    if let Some(by) = &page.asked.by {
+        // What one of many did can lie far apart, so nothing else is looked through.
+        let mut next = Some(before);
+        for _ in 0..LOOK / STEP {
+            let Some(at) = next.filter(|_| page.found.len() < page.limit) else { break };
+            let (seen, earlier) = v.done_by(by, at, STEP)?;
+            for h in seen {
+                if !page.take(v, h)? {
+                    return Ok(page.last());
+                }
+            }
+            next = earlier;
+        }
+        return Ok(next);
+    }
     // A stretch at a time. `to` is the last position not looked at yet.
     let mut to = before.saturating_sub(1);
     let first = to.saturating_sub(LOOK as u64);

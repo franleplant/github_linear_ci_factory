@@ -22,7 +22,35 @@ pub struct RevertIn {
     pub pull: u64,
     /// Why it has to go. The new pull request says so.
     pub reason: String,
+    /// Tickets that taking it back finishes, such as the one that says what is wrong.
+    #[serde(default)]
+    pub closes: Vec<String>,
 }
+/// How many merged pull requests of a repository are looked through for those that came later.
+const LOOK_BACK: usize = 300;
+
+/// Those that merged into the same branch after this one and changed any of these files, the last one
+/// first, as far as the reader may see them. Not those that take it back.
+pub fn later(v: &View, p: &Pull, paths: &[String]) -> Result<Vec<Pull>, Fault> {
+    let Some(mine) = &p.landed else { return Ok(vec![]) };
+    if paths.is_empty() {
+        return Ok(vec![]);
+    }
+    let s = change::repo(v, &p.repo)?.reader(v)?;
+    let mut found: Vec<(u64, Pull)> = Vec::new();
+    for l in v.by::<Pull>("repo", &(&p.repo, true), None, LOOK_BACK)?.items {
+        let Some(at) = l.landed.as_ref().filter(|x| x.at >= mine.at) else { continue };
+        if l.id == p.id || l.into != p.into || l.reverts == Some(p.id) {
+            continue;
+        }
+        if change::changed(&s, Some(at.before), at.commit)?.iter().any(|c| paths.contains(c)) {
+            found.push((at.at, l));
+        }
+    }
+    found.sort_by_key(|(at, l)| (u64::MAX - at, u64::MAX - l.id));
+    Ok(found.into_iter().map(|(_, l)| l).collect())
+}
+
 impl Command for Revert {
     fn run(tx: &mut Tx, i: RevertIn) -> Result<Detail, Fault> {
         let p = get(tx, i.pull)?;
@@ -43,8 +71,16 @@ impl Command for Revert {
         let m = merge::trees(&s, tree(landed.commit)?, now, tree(landed.before)?).map_err(fault)?;
         if !m.conflicts.is_empty() {
             let files: Vec<String> = m.conflicts.into_iter().map(|c| c.path).collect();
-            let text = "Later changes build on the same lines, so it cannot be taken back by itself. Revert those first, or make the change by hand or with an agent.";
-            return Err(Fault::conflict(text).with(json!({ "conflicts": files })));
+            let on_it: Vec<String> = later(tx, &p, &files)?.iter().map(|l| format!("#{}", l.id)).collect();
+            let text = if on_it.is_empty() {
+                "Later changes build on the same lines, so it cannot be taken back by itself. Make the change by hand or with an agent.".into()
+            } else {
+                format!(
+                    "Later changes build on the same lines, so it cannot be taken back by itself. Revert {} first, the last one before the others, or make the change by hand or with an agent.",
+                    on_it.join(", ")
+                )
+            };
+            return Err(Fault::conflict(text).with(json!({ "conflicts": files, "later": on_it })));
         }
         if m.tree == now {
             return Err(Fault::conflict(format!("Nothing of it is left on {}. It was taken back already.", p.into)));
@@ -77,7 +113,7 @@ impl Command for Revert {
             into: Some(p.into.clone()),
             title,
             description: i.reason,
-            closes: vec![],
+            closes: i.closes,
             after: vec![],
             draft: false,
             unsure: None,

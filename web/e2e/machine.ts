@@ -68,6 +68,10 @@ export class Code {
     git(this.at, "push", "-q", by ? this.address(by.token) : "origin", branch);
     return git(this.at, "rev-parse", "HEAD");
   }
+  /** Learns of what others brought in since. */
+  fetch(): void {
+    git(this.at, "fetch", "-q", "origin");
+  }
   /**
    * Runs a command on a commit, as a machine would, and says whether it passed. `cases` are lines
    * for the file CASES, as the runner writes it, and `keep` are files wanted afterwards.

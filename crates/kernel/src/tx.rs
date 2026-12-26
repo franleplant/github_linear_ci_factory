@@ -115,6 +115,10 @@ impl<'a> State<'a> {
         self.log.set(true);
         self.snapshot.log(after, limit)
     }
+    fn log_by(&self, member: &str, before: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError> {
+        self.log.set(true);
+        self.snapshot.log_by(member, before, limit)
+    }
     pub fn into_writes(self) -> Layer {
         self.accepted.into_inner()
     }
@@ -834,6 +838,21 @@ impl<'a> View<'a> {
             }
         }
         Ok((seen, at))
+    }
+    /// What one member did, newest first, as far as the actor can see it, before a position. Goes
+    /// through up to `limit` commands, and gives the position to go on before if there can be more.
+    pub fn done_by(&self, member: &str, before: u64, limit: usize) -> Result<(Vec<Happened>, Option<u64>), Fault> {
+        let all = self.state.log_by(member, before, limit)?;
+        let next = all.last().filter(|_| all.len() == limit).map(|r| r.seq);
+        let mut seen = Vec::new();
+        for r in all {
+            for h in Happened::all(r) {
+                if self.shows(&h.event.scope)? {
+                    seen.push(h);
+                }
+            }
+        }
+        Ok((seen, next))
     }
     /// Whether nobody is accountable for an agent now, so that it can do nothing (ACC-5).
     pub fn is_paused(&self, m: &Member) -> Result<bool, Fault> {

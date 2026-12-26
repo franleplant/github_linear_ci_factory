@@ -24,6 +24,8 @@ create table if not exists log (
   record jsonb not null,
   primary key (realm, seq)
 );
+-- What one person or agent did, newest first.
+create index if not exists log_by_member on log (realm, (record->'actor'->>'member'), seq);
 -- Every release of the server that has used this database.
 create table if not exists release (
   version int[] primary key,

@@ -204,7 +204,7 @@ export function WhoDoesWhat() {
 /** How one agent stands. What an agent does in a program elsewhere is known only as far as it is recorded here. */
 export function DoingNow(p: { work: AgentDoing[] | undefined; outside: boolean }) {
   const first = p.work?.[0];
-  if (!first) return <span className="muted small">{p.outside ? t("Nothing on record") : t("Nothing now")}</span>;
+  if (!first) return <span className="muted small">{p.outside ? t("No open work on record") : t("Nothing now")}</span>;
   return (
     <StatusMark mark={first.stuck ? "paused" : first.quiet_since != null ? "dashed" : "half"} tone={first.stuck || first.quiet_since != null ? "wait" : "active"}>
       {first.stuck ? t("Cannot go on") : first.quiet_since != null ? t("Not heard from for hours") : t("At work")}
@@ -217,7 +217,7 @@ export function WorkOf(p: { agent: string }) {
   const read = useRead("home.agents", { agent: p.agent });
   return (
     <Section title={t("What it is doing now")}>
-      <Loaded read={read} empty={(x) => x.agents.length === 0 && <p className="muted">{t("Nothing that you can see is on record.")}</p>}>
+      <Loaded read={read} empty={(x) => x.agents.length === 0 && <p className="muted">{t("It has no open work that you can see.")}</p>}>
         {(x) => (
           <Rows label={t("What it is doing now")}>
             {x.agents.flatMap(({ agent, work }) => work.map((w) => <Line key={w.about} doing={{ agent, work: w }} noted />))}

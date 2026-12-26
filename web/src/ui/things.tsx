@@ -76,7 +76,7 @@ export type Area = {
    * What shows that a pull request does what it should (EV-1). The pull request gives what it was
    * for, what people said about it, and the rest folded, and this puts them in order.
    */
-  change?: ComponentType<{ subject: string; intent: ReactNode; people: ReactNode; rest: ReactNode }>;
+  change?: ComponentType<{ subject: string; intent: ReactNode; people: ReactNode; rest: ReactNode; /** What to say first if it claims nothing. */ without?: string }>;
 };
 
 /** The evidence of an object, on its own page. */

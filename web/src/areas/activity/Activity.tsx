@@ -1,10 +1,10 @@
 // Everything that happens, as it happens, with who did it and how (MCP-5).
 import { type ReactNode, useRef, useState } from "react";
-import { Route, Routes, useLocation } from "react-router";
+import { Link, Route, Routes, useLocation, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import { type ActivityChange as Change, type Happened, type Ops } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Loaded, More, Notice, Page, Reference, Tabs, Tag, Through, Time, usePrefs } from "../../ui";
+import { Loaded, More, Notice, Page, Reference, Section, Tabs, Tag, Through, Time, usePrefs } from "../../ui";
 import { type Kind, useKind, useKinds } from "../../ui/things";
 import { about, agentsIn, claimed, kinds, line } from "./lines";
 import { OneWork, WorkList } from "./Work";
@@ -71,7 +71,6 @@ const same = (c: Change): string => {
   return JSON.stringify([c.kind, c.by, c.client, c.route, ...["state", "branch", "step", "name", "tool", "member", "to", "verdict", "passed"].map((k) => d[k])]);
 };
 
-/** One object, and what just happened to it, newest first. */
 /** What there is to say about one thing: the last of each kind of change, in words. */
 function tell(kind: Kind | undefined, subject: string, changes: Change[]) {
   const last = new Map<string, Change[]>();
@@ -156,7 +155,7 @@ function Alike(p: { things: Group[] }) {
 type Asked = Ops["activity.list"]["input"];
 
 /** Changes before a position, and then those before them. What is shown stays while it is read again. */
-function Stretch(p: { asked: Asked; before?: number; deep: number; onMore: () => void }) {
+function Stretch(p: { asked: Asked; before?: number; deep?: number; /** Without it, the first page is all there is. */ onMore?: () => void }) {
   const read = useRead("activity.list", { ...p.asked, ...(p.before === undefined ? {} : { before: p.before }) });
   const last = useRef(read.data);
   if (read.data) last.current = read.data;
@@ -177,7 +176,8 @@ function Stretch(p: { asked: Asked; before?: number; deep: number; onMore: () =>
         <Alike key={some[0]?.[0]} things={some} />
       ))}
       {page.earlier &&
-        (p.deep > 0 ? (
+        p.onMore &&
+        (p.deep ? (
           <Stretch asked={p.asked} before={page.earlier} deep={p.deep - 1} onMore={p.onMore} />
         ) : (
           <li>
@@ -188,11 +188,11 @@ function Stretch(p: { asked: Asked; before?: number; deep: number; onMore: () =>
   );
 }
 
-function Changes(p: { whose?: "agents" | "people" }) {
+function Changes(p: { whose?: "agents" | "people"; by?: string }) {
   const [deep, setDeep] = useState(0);
   const { full } = usePrefs();
   // About a screen of things, and the rest once someone asks.
-  const asked: Asked = { kinds, limit: full ? 200 : 40, ...(p.whose && { whose: p.whose }) };
+  const asked: Asked = { kinds, limit: full ? 200 : 40, ...(p.whose && { whose: p.whose }), ...(p.by && { by: p.by }) };
   const first = useRead("activity.list", asked);
   return (
     <Loaded
@@ -202,7 +202,9 @@ function Changes(p: { whose?: "agents" | "people" }) {
         !r.earlier && (
           <Notice title={t("Nothing here")}>
             <p>
-              {p.whose === "agents"
+              {p.by
+                ? t("Nothing they did that you can see is on record.")
+                : p.whose === "agents"
                 ? t("No agent has done anything yet. Add one under Members, and what it does appears here at once.")
                 : t("Nothing has happened yet. What people and agents do appears here at once.")}
             </p>
@@ -211,11 +213,35 @@ function Changes(p: { whose?: "agents" | "people" }) {
       }
     >
       {() => (
-        <ol className="told" aria-label={t("Activity")}>
+        <ol className={p.by ? "told by-one" : "told"} aria-label={t("Activity")}>
           <Stretch asked={asked} deep={deep} onMore={() => setDeep(deep + 1)} />
         </ol>
       )}
     </Loaded>
+  );
+}
+
+/** The last things that one of them did, on their own page, and the way to all of it. */
+export function DidLately(p: { member: string }) {
+  const asked: Asked = { kinds, limit: 12, by: p.member };
+  const read = useRead("activity.list", asked);
+  if (!read.data || (read.data.changes.length === 0 && !read.data.earlier)) return null;
+  return (
+    <Section title={t("What it did")} actions={<Link to={`/activity/by/${p.member}`}>{t("All of it")}</Link>}>
+      <ol className="told by-one" aria-label={t("What it did")}>
+        <Stretch asked={asked} />
+      </ol>
+    </Section>
+  );
+}
+/** Everything that one person or agent did, for whoever has to know what they touched. */
+function By() {
+  const { member = "" } = useParams();
+  const name = useRead("access.member", { member }).data?.member.name;
+  return (
+    <Page title={name ? t("What {name} did", { name }) : t("Activity")} crumbs={[{ name: t("Activity"), to: "/activity" }]}>
+      <Changes key={member} by={member} />
+    </Page>
   );
 }
 
@@ -224,6 +250,7 @@ export function Activity() {
     <Routes>
       <Route path="work/:id" element={<OneWork />} />
       <Route path="work" element={<Frame><WorkList /></Frame>} />
+      <Route path="by/:member" element={<By />} />
       <Route path="agents" element={<Frame><Changes key="agents" whose="agents" /></Frame>} />
       <Route path="people" element={<Frame><Changes key="people" whose="people" /></Frame>} />
       <Route path="*" element={<Frame><Changes key="all" /></Frame>} />

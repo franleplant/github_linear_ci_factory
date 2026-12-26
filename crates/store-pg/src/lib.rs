@@ -400,6 +400,16 @@ impl Snapshot for Reader<'_> {
             .map(|r| serde_json::from_str(r.get(0)).map_err(|e| StoreError::Unavailable(e.to_string())))
             .collect()
     }
+    fn log_by(&self, member: &str, before: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError> {
+        let before = i64::try_from(before).unwrap_or(i64::MAX);
+        let rows = self.rows(
+            "select record::text from log where realm = $1 and record->'actor'->>'member' = $2 and seq < $3 order by seq desc limit $4",
+            &[&self.realm, &member, &before, &count(limit)],
+        )?;
+        rows.iter()
+            .map(|r| serde_json::from_str(r.get(0)).map_err(|e| StoreError::Unavailable(e.to_string())))
+            .collect()
+    }
     fn version(&self) -> u64 {
         self.version
     }

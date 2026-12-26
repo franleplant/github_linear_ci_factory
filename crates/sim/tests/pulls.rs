@@ -1152,19 +1152,50 @@ fn reverting_takes_back_one_change_and_nothing_after_it() {
         let (q, head) = o.propose(&o.boss, "two", json!({}));
         o.merge(&o.boss, q, head).unwrap();
         assert_eq!(o.status(&done), "done");
+        let bug = o.ticket("The lights are out");
 
-        let new = o.ok(&o.boss, "pulls.revert", json!({ "pull": p, "reason": "It broke the lights." }));
+        let new =
+            o.ok(&o.boss, "pulls.revert", json!({ "pull": p, "reason": "It broke the lights.", "closes": [bug] }));
         assert_eq!((&new["pull"]["reverts"], &new["pull"]["description"]), (&json!(p), &json!("It broke the lights.")));
         let id = new["pull"]["id"].as_u64().unwrap();
-        assert_eq!(o.get(p)["reverted_by"], json!([id]));
+        // Until that merges, it is only on its way. One that was closed takes nothing back.
+        let stands = |o: &Org| (o.get(p)["reverted_by"].clone(), o.get(p)["taken_back"].clone());
+        assert_eq!(stands(&o), (json!([id]), json!(false)));
+        o.ok(&o.boss, "pulls.close", json!({ "pull": id }));
+        assert_eq!(stands(&o), (json!([]), json!(false)));
+        o.ok(&o.boss, "pulls.reopen", json!({ "pull": id }));
         o.merge(&o.boss, id, o.head(id)).unwrap();
         let names: Vec<String> = o.on("main").into_iter().map(|f| f.0).collect();
         assert_eq!(names, ["a", "two"], "{method}");
+        assert_eq!(stands(&o), (json!([id]), json!(true)));
         // What it finished is open again.
         assert_ne!(o.status(&done), "done");
+        assert_eq!(o.status(&bug), "done");
         let again = o.no(&o.boss, "pulls.revert", json!({ "pull": p, "reason": "Again." })).message;
         assert!(again.contains("already"), "{again}");
     }
+}
+
+/// PR-16: whoever cannot take it back by itself is told which ones came after it on the same files.
+#[test]
+fn what_was_built_on_a_change_is_named_when_it_cannot_be_reverted() {
+    let o = Org::new();
+    let mut last = o.main;
+    let mut all = vec![];
+    for (branch, text) in [("one", "1\n"), ("two", "2\n"), ("three", "3\n")] {
+        let head = o.push(&o.boss, branch, None, &[last], &[("a", text)]);
+        let p = o.open(&o.boss, branch, "main");
+        o.merge(&o.boss, p, head).unwrap();
+        last = o.get(p)["pull"]["landed"]["commit"].as_str().unwrap().parse().unwrap();
+        all.push(p);
+    }
+    let no = o.no(&o.boss, "pulls.revert", json!({ "pull": all[0], "reason": "It is wrong." })).message;
+    assert!(no.contains(&format!("Revert #{}, #{} first", all[2], all[1])), "{no}");
+    // The last one can go, and what takes it back is not in the way of the one before.
+    let back = o.ok(&o.boss, "pulls.revert", json!({ "pull": all[2], "reason": "It is wrong." }));
+    let id = back["pull"]["id"].as_u64().unwrap();
+    o.merge(&o.boss, id, o.head(id)).unwrap();
+    o.ok(&o.boss, "pulls.revert", json!({ "pull": all[1], "reason": "It is wrong." }));
 }
 
 /// Stands in for the chat area, which has its own tests.

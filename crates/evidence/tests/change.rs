@@ -292,6 +292,12 @@ fn later_changes_that_build_on_this_one_are_found() {
         |since: &[FileChange]| -> Vec<String> { built_on(&mine, &e, since).into_iter().map(|p| p.path).collect() };
     assert_eq!(paths(&change(&[("a.rs", "x\n")], &[("a.rs", "y\n")])), ["a.rs"]);
     assert_eq!(paths(&change(&[], &[("b.rs", "fn b() -> i64 {\n    crate::a::round(2)\n}\n")])), ["b.rs"]);
+    // The same for something that was there, and does something else now.
+    let was = "pub fn sum(x: i64) -> i64 {\n    x\n}\npub fn other() {}\n";
+    let altered = change(&[("a.rs", was)], &[("a.rs", &was.replace("    x", "    x + 1"))]);
+    let uses = |what: &str| change(&[], &[("b.rs", &format!("fn b() {{\n    crate::a::{what}(2);\n}}\n"))]);
+    assert_eq!(built_on(&altered, &effects(&altered), &uses("sum")).len(), 1);
+    assert_eq!(built_on(&altered, &effects(&altered), &uses("other")), []);
     // It says so, but does not use it.
     assert!(paths(&change(&[], &[("b.rs", "// round it\nfn b() {}\n"), ("c.md", "round\n")])).is_empty());
     // It used something of that name before.
