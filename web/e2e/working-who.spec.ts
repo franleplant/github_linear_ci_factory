@@ -61,7 +61,7 @@ test("one page says what every agent works on, for which goal, and which of them
   await expect(those("At work").filter({ hasText: "Rivet" })).toBeVisible();
   await expect(those("Nothing on record").filter({ hasText: "Loiter" })).toBeVisible();
   await open(page, `agents/a/${idler.id}`);
-  await expect(page.getByText("Nothing that you can see is on record.")).toBeVisible();
+  await expect(page.getByText("It has no open work that you can see.")).toBeVisible();
   await open(page, `agents/a/${plank.id}`);
   await expect(page.getByRole("list", { name: "What it is doing now" })).toContainText("Saw the planks");
 

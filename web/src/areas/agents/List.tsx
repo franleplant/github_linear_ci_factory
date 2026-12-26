@@ -6,6 +6,7 @@ import { useRead } from "../../api/client";
 import type { AgentDefinition, Member, Ops, Scope } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { Act, By, Facts, FormButton, Loaded, MessageButton, Notice, ObjectPage, Questions, Row, Rows, Said, Section, SelectField, Side, StatusMark, SteerButton, Steered, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
+import { DidLately } from "../activity/Activity";
 import { DoingNow, WorkOf } from "./AtWork";
 import { Comparisons } from "./Compare";
 import { effortNames, levelNames } from "./Editor";
@@ -299,6 +300,7 @@ export function OneAgent() {
             {version === undefined && <FlagsOf agent={id} />}
             {d?.about && <p dir="auto">{d.about}</p>}
             {x.member.active && <WorkOf agent={id} />}
+            {version === undefined && <DidLately member={id} />}
             {version === undefined && <AddedBy page={x} />}
             {version === undefined && <Freedom agent={id} />}
             {d ? (

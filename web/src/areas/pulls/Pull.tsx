@@ -1,7 +1,7 @@
 // The page of one pull request. What shows that it is right comes first, and its code later.
-import { CircleDashed, CircleX, MessageSquare, Pencil, RefreshCw, Undo2 } from "lucide-react";
+import { CircleDashed, CircleX, MessageSquare, Pencil, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useLocation, useParams } from "react-router";
 import { plainly, useRead } from "../../api/client";
 import type { OpName, Ops, PullRequest } from "../../api/ops.gen";
 import { list, plural, rich, t } from "../../text";
@@ -16,8 +16,9 @@ import { Overlapping } from "../tickets/Overlaps";
 import { Conversation, Intent, Rest, usePeople } from "./Conversation";
 import { History } from "./History";
 import { HandOver } from "./Requests";
-import { Reviewers } from "./Reviewers";
+import { AskReview, Reviewers } from "./Reviewers";
 import { FailedUnasked, Runs, WhyFailed } from "./Runs";
+import { BuiltOn, FailsSince, Revert, StaysWithout } from "./Since";
 import { SayUnsure } from "./Unsure";
 import { WhyMerged } from "./WhyMerged";
 import { NextReview, OwnReview, judged } from "./Yours";
@@ -102,7 +103,8 @@ function Need(p: { detail: Detail; need: Detail["needed"][number]; me: string | 
       </details>
       <div className="actions">
         {n.what === "conflicts" && <Link className="button" to={tabOf(pull.id, "conflicts")}>{t("Settle conflicts")}</Link>}
-        {/* What a reviewer does is at the top of the page, and who is asked is beside it. */}
+        {/* What a reviewer does is at the top of the page. While nobody was asked, that is the next step. */}
+        {n.what === "approvals" && pull.reviewers.length === 0 && (writes(p.detail) || pull.author.member === p.me) && <AskReview detail={p.detail} me={p.me} />}
         {/* Nobody accepts it without having seen it: the button is beside the check itself. */}
         {n.resolve?.op === "evidence.accept_warning" && <Link to={`${home(pull.id)}#weaker`}>{t("See what became weaker")}</Link>}
         {n.resolve && n.resolve.op !== "evidence.accept_warning" && !["pulls.approve", "pulls.ask_review"].includes(n.resolve.op) && <Act op={n.resolve.op as OpName} input={n.resolve.input as Ops[OpName]["input"]} />}
@@ -165,14 +167,8 @@ function Actions(p: { detail: Detail; me: string | undefined; reading: boolean }
   const { detail: d, me } = p;
   const x = d.pull;
   const mine = x.author.member === me || writes(d);
-  const go = useNavigate();
   if (x.state === "merged")
-    return writes(d) && d.reverted_by.length === 0 ? (
-      <FormButton op="pulls.revert" icon={<Undo2 aria-hidden="true" />} input={(form) => ({ pull: x.id, reason: String(form.get("reason")) })} onDone={(r) => void go(home(r.pull.id))}>
-        <p className="muted">{t("This opens a pull request that takes back what this one did, and nothing that came after it.")}</p>
-        <TextField name="reason" label={t("Why it has to go")} required autoFocus rows={3} />
-      </FormButton>
-    ) : null;
+    return writes(d) && d.reverted_by.length === 0 ? <Revert pull={x.id} /> : null;
   if (x.state === "closed") return mine ? <Act op="pulls.reopen" input={{ pull: x.id }} /> : null;
   if (x.state === "draft") return mine ? <Act op="pulls.ready" input={{ pull: x.id }} primary /> : null;
   const next = leads(d, me, p.reading);
@@ -296,7 +292,7 @@ function Details(p: { detail: Detail }) {
           ...x.closes.map((c): [string, ReactNode] => [t("Finishes"), <Reference key={c} subject={`ticket:${c}`} />]),
           ...x.after.map((a): [string, ReactNode] => [t("Merges after"), <Reference key={a} subject={`pull:${a}`} />]),
           ...(x.reverts ? [[t("Takes back"), <Reference key="reverts" subject={`pull:${x.reverts}`} />] as [string, ReactNode]] : []),
-          ...reverted_by.map((r): [string, ReactNode] => [t("Taken back by"), <Reference key={r} subject={`pull:${r}`} />]),
+          ...reverted_by.map((r): [string, ReactNode] => [p.detail.taken_back ? t("Taken back by") : t("To be taken back by"), <Reference key={r} subject={`pull:${r}`} />]),
           [t("Opened"), <Time key="at" at={x.created_at} />],
         ]}
       />
@@ -322,7 +318,7 @@ function Warnings(p: { detail: Detail }) {
         </Notice>
       )}
       {back && (
-        <Notice title={t("This was taken back")}>
+        <Notice title={p.detail.taken_back ? t("This was taken back") : t("This is about to be taken back")}>
           <p>
             {p.detail.reverted_by.map((r) => (
               <Reference key={r} subject={`pull:${r}`} />
@@ -357,6 +353,7 @@ function First(p: { detail: Detail }) {
       subject={`pull:${p.detail.pull.id}`}
       intent={<Intent detail={p.detail} />}
       people={people}
+      {...(p.detail.pull.reverts == null ? {} : { without: t("This takes an earlier change back, line for line, and claims nothing else.") })}
       rest={
         <>
           <Overlapping about={`pull:${p.detail.pull.id}`} />
@@ -436,6 +433,7 @@ export function OnePull() {
                 <>
                   <Needs detail={d} me={me} />
                   <FailedUnasked detail={d} />
+                  <FailsSince detail={d} />
                 </>
               )
             }
@@ -454,6 +452,8 @@ export function OnePull() {
             {tab !== "code" && <Warnings detail={d} />}
             {x.state === "merged" && tab === "evidence" && <SpotCheck subject={`pull:${id}`} />}
             {(tab === "evidence" || tab === "conversation") && <WhyMerged detail={d} />}
+            {tab === "evidence" && x.state === "merged" && <BuiltOn pull={id} />}
+            {tab === "evidence" && x.reverts != null && <StaysWithout reverts={x.reverts} />}
             {body()}
           </ObjectPage>
         );

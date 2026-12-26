@@ -6,6 +6,8 @@
 .told ol > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--s3); }
 .told .sentence { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); }
 .told > .alike > button { grid-column: 2; justify-self: start; }
+/* The page says who it is about, so its lines do not. */
+.told.by-one .sentence .by > .who { display: none; }
 .told ol button { justify-self: start; }
 .told time { color: var(--muted); font-size: var(--small); }
 @media (max-width: 720px) {

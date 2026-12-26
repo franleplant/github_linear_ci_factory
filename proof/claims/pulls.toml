@@ -586,3 +586,21 @@ covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "whoever_asked_for_changes_is_asked_again_once_there_is_something_new"
 limits = "One reviewer, one author, and a branch without rules. It does not judge whether the new version answers what was asked for."
+
+[[claim]]
+supports = ["PR-16", "EV-18"]
+claim = "When a later change to the same lines keeps one from being taken back, the refusal names the later changes and which goes first."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "what_was_built_on_a_change_is_named_when_it_cannot_be_reverted"
+limits = "One chosen history. Only merged changes of the same branch that touched the same files are named, among the last 300. That they touched the same file does not show that they need it."
+
+[[claim]]
+supports = ["NAV-2", "PR-16", "EV-18", "MCP-5"]
+claim = "When a merged change breaks the main branch, Now says so to whoever manages the repository and leads to the change. Its page has the words of the failed check and names what was built on it. Its agent's page lists what else that agent did. Taking the change back can settle the ticket that complained, and the change counts as taken back only once that has merged."
+level = "tested"
+covers = "code"
+file = "web/e2e/undo-at-hand.spec.ts"
+check = "whoever finds main broken sees which change did it, what was built on it, what else its agent did, and takes it back"
+limits = "One repository, two agents played by a script and one check, in Chromium. The change named is the one after which the checks began to fail, which is a guess when a check fails now and then or did not run after every merge. Open changes that build on the bad one are not named."

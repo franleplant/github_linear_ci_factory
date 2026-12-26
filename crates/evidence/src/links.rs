@@ -200,6 +200,9 @@ pub struct Links {
     pub behind: fn(&View, &str) -> Answer<Option<Behind>>,
     /// What came after a change.
     pub since: fn(&View, &Change) -> Answer<Since>,
+    /// The subjects of pull requests that merged after a change and touched any of these files, the
+    /// last one first, as far as the reader may see them.
+    pub later: fn(&View, &Change, &[String]) -> Answer<Vec<String>>,
     /// The subjects of open pull requests in a repository.
     pub open: fn(&View, &str) -> Answer<Vec<String>>,
     /// Those that merged there within the last week, newest first, and at most this many.

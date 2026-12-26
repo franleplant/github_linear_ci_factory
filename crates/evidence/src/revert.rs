@@ -2,7 +2,7 @@
 //! or not known. Nothing here says that taking it back is safe, since nobody can know that.
 
 use crate::change::{self, FileChange, pieces};
-use crate::impact::{Affects, Effect, hide};
+use crate::impact::{Affects, Effect, hide, public};
 use crate::intake::{damaged, links};
 use crate::links::Since;
 use crate::source::{self, Language};
@@ -50,7 +50,7 @@ pub enum Because {
     SendsNothing,
     /// Files in languages that are not read here, or too large to read.
     Unread,
-    /// The same files changed again, or something new uses what this change added.
+    /// The same files changed again, or something new uses what this change added or altered.
     BuiltOn,
     /// Other pull requests go into its branch.
     Stacked,
@@ -250,15 +250,22 @@ pub fn later(v: &View, pool: &Pool, files: &[FileChange], effects: &[Effect]) ->
             if built.is_empty() {
                 obstacle(kind, (Found::NotFound, Because::NothingLater), vec![])
             } else {
-                obstacle(kind, (Found::Found, Because::BuiltOn), built)
+                let paths: Vec<String> = built.iter().map(|p| p.path.clone()).collect();
+                let changes = (links(v)?.later)(v, pool.change, &paths)?;
+                Obstacle { changes, ..obstacle(kind, (Found::Found, Because::BuiltOn), built) }
             }
         }
     })
 }
-/// Where `since` changed the same files again, or uses a name that the change added for others.
+/// Where `since` changed the same files again, or uses a name for others that the change added, or
+/// whose code it altered.
 pub fn built_on(files: &[FileChange], effects: &[Effect], since: &[FileChange]) -> Vec<Place> {
     let new = effects.iter().filter(|e| e.affects == Affects::PublicInterface && e.before.is_none());
-    let names: BTreeSet<&str> = new.map(|e| e.what.as_str()).filter(|w| !w.contains(' ')).collect();
+    let mut names: BTreeSet<String> = new.map(|e| e.what.clone()).filter(|w| !w.contains(' ')).collect();
+    for f in files.iter().filter(|f| f.read && !f.is_test()) {
+        let open = public(f, true);
+        names.extend(pieces(f).into_iter().filter_map(|p| p.name).filter(|n| open.contains_key(n)));
+    }
     let mut out = Vec::new();
     for s in since {
         let same = |f: &&FileChange| f.path == s.path || s.moved_from.as_ref() == Some(&f.path);

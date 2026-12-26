@@ -154,8 +154,10 @@ pub struct Detail {
     pub untrusted: bool,
     /// What you may do here: `read`, `write` or `manage`.
     pub access: access::names::LevelName,
-    /// Pull requests that take this one back.
+    /// Pull requests that take this one back, or will once they merge. Not those that were closed.
     pub reverted_by: Vec<u64>,
+    /// One of those merged, so it was taken back.
+    pub taken_back: bool,
     /// Pass as `expect` when changing it, to be refused if it changed in between.
     pub version: u64,
 }
@@ -169,6 +171,7 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
     let decide: Vec<&Review> = reviews.iter().filter(decide).collect();
     let stands = (others(v)?.stands)(v, &p)?;
     let verdict = s.verdict(&p, stands.as_ref());
+    let back = v.by::<Pull>("reverts", &(p.id,), None, 100)?.items;
     let (needed, failing) =
         if p.state.is_finished() { (vec![], vec![]) } else { (ready::visible(v, s.items)?, s.failing) };
     Ok(Detail {
@@ -188,7 +191,8 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
         unsure,
         untrusted: !v.is_trusted(&p.scope(), &p.content)?,
         access: v.level(&p.scope())?.into(),
-        reverted_by: v.by::<Pull>("reverts", &(p.id,), None, 100)?.items.into_iter().map(|p| p.id).collect(),
+        taken_back: back.iter().any(|r| r.landed.is_some()),
+        reverted_by: back.into_iter().filter(|r| r.state != State::Closed).map(|r| r.id).collect(),
         version: v.version(&p.subject())?,
         hidden_links,
         pull,

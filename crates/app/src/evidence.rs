@@ -46,6 +46,12 @@ pub fn links() -> Links {
         merged,
         behind,
         since,
+        later: |v, c, paths| {
+            let Some(p) = pull(&c.subject).map(|id| v.get::<Pull>(&id)).transpose()?.flatten() else {
+                return Ok(vec![]);
+            };
+            Ok(::pulls::revert::later(v, &p, paths)?.iter().map(Pull::subject).collect())
+        },
         addressing: |v, ticket| {
             let all = v.by::<tickets::model::Pull>("closes", &(ticket,), None, usize::MAX)?.items;
             let all = all.into_iter().filter(|p| p.counts && p.state != tickets::model::PullState::Closed);

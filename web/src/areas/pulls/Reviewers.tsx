@@ -2,7 +2,7 @@
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Review, Subject } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, Picker, RefusalText, Side, StatusMark, Who, useMembers } from "../../ui";
+import { Act, Menu, Picker, RefusalText, Side, StatusMark, Who, useMembers } from "../../ui";
 import { Party, isFinished, isMember, same, verdicts } from "./state";
 import type { Detail } from "./types";
 
@@ -18,9 +18,42 @@ export function latest(reviews: Review[]): Map<string, Review> {
   return now;
 }
 
+/** Who else could review it: those who own or know its files, and everyone who can be asked. */
+function useOthers(p: { detail: Detail; me: string | undefined }, may: boolean) {
+  const { pull: x } = p.detail;
+  const ask = useAct("pulls.ask_review");
+  const members = useMembers();
+  const teams = useAll("access.teams", {}, may).data?.items ?? [];
+  const suggested = (useRead("pulls.suggest_reviewers", { pull: x.id }, may && x.state !== "draft").data?.reviewers ?? [])
+    .filter((s) => s.member !== p.me && !x.reviewers.some(({ who }) => isMember(who) && who.member === s.member))
+    .slice(0, 3);
+  const options = [
+    ...[...members.values()].filter((m) => m.active && m.id !== x.author.member).map((m) => ({ value: `member:${m.id}`, name: m.name, ...(m.kind === "agent" ? { note: t("Agent") } : {}) })),
+    ...teams.map((g) => ({ value: g.scope, name: g.name, note: t("Team") })),
+  ];
+  const request = (value: string) => {
+    const [kind, ...id] = value.split(":");
+    ask.mutate({ pull: x.id, who: [kind === "team" ? { team: id.join(":") } : { member: id.join(":") }] });
+  };
+  return { ask, suggested, options, request };
+}
+
+/** Asks one of them right where it says that a review is missing. Those who know the files come first. */
+export function AskReview(p: { detail: Detail; me: string | undefined }) {
+  const { ask, suggested, options, request } = useOthers(p, true);
+  const knows = suggested.map((s) => `member:${s.member}`);
+  const known = knows.flatMap((v) => options.filter((o) => o.value === v).map((o) => ({ ...o, note: t("Knows these files") })));
+  const all = [...known, ...options.filter((o) => !knows.includes(o.value))];
+  return (
+    <>
+      <Menu label={t("Ask for a review")} button={t("Ask for a review")} choices={all.map((o) => ({ name: o.name, ...("note" in o && o.note ? { note: o.note } : {}), run: () => request(o.value) }))} />
+      <RefusalText error={ask.error} />
+    </>
+  );
+}
+
 export function Reviewers(p: { detail: Detail; me: string | undefined }) {
   const { pull: x, reviews, access } = p.detail;
-  const ask = useAct("pulls.ask_review");
   const open = !isFinished(x);
   const may = open && (access === "write" || access === "manage" || x.author.member === p.me);
   const now = latest(reviews);
@@ -28,16 +61,7 @@ export function Reviewers(p: { detail: Detail; me: string | undefined }) {
   const asked = x.reviewers.map((r) => r.who);
   // Those who came by themselves count as much.
   const others: Subject[] = [...seen.keys()].filter((m) => !asked.some((a) => isMember(a) && a.member === m)).map((member) => ({ member }));
-  const members = useMembers();
-  const teams = useAll("access.teams", {}, may).data?.items ?? [];
-  const suggested = (useRead("pulls.suggest_reviewers", { pull: x.id }, may && x.state !== "draft").data?.reviewers ?? [])
-    .filter((s) => s.member !== p.me && !asked.some((a) => isMember(a) && a.member === s.member))
-    .slice(0, 3);
-  const request = (who: Subject, back = false) => ask.mutate({ pull: x.id, who: [who], ...(back ? { take_back: true } : {}) });
-  const options = [
-    ...[...members.values()].filter((m) => m.active && m.id !== x.author.member).map((m) => ({ value: `member:${m.id}`, name: m.name, ...(m.kind === "agent" ? { note: t("Agent") } : {}) })),
-    ...teams.map((g) => ({ value: g.scope, name: g.name, note: t("Team") })),
-  ];
+  const { ask, suggested, options, request } = useOthers(p, may);
   return (
     <Side title={t("Reviewers")}>
       {asked.length + others.length === 0 && <p className="muted">{open ? t("Nobody was asked yet.") : t("Nobody reviewed it.")}</p>}
@@ -95,10 +119,7 @@ export function Reviewers(p: { detail: Detail; me: string | undefined }) {
             label={t("Ask someone")}
             options={options}
             busy={ask.isPending}
-            onPick={(v) => {
-              const [kind, ...id] = v.split(":");
-              request(kind === "team" ? { team: id.join(":") } : { member: id.join(":") });
-            }}
+            onPick={request}
           />
           <RefusalText error={ask.error} />
         </>
