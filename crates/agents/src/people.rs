@@ -217,6 +217,26 @@ pub fn answered(tx: &mut Tx, decision: &str, how: &Ended) -> Result<(), Fault> {
         Heard { id, text, failed, aside: 0, spent: 0, stop: matches!(how, Ended::Silence { stop: true }) },
     )
 }
+/// Tells an agent that still works in this run that someone decided differently.
+pub fn changed(
+    tx: &mut Tx,
+    run: &str,
+    decision: &str,
+    question: &str,
+    option: &str,
+    comment: &str,
+) -> Result<(), Fault> {
+    let added = if comment.is_empty() { String::new() } else { format!(" They added: {}", expr::cut(comment, 2000)) };
+    let text = format!(
+        "The answer to your question \"{}\" was changed. It is now: {option}.{added}",
+        expr::cut(question, 500)
+    );
+    for s in tx.list::<Session>(&(run,), None, usize::MAX)?.items {
+        let id = format!("decision:{decision}");
+        work::heard(tx, &s.key(), Heard { id, text: text.clone(), failed: false, aside: 0, spent: 0, stop: false })?;
+    }
+    Ok(())
+}
 /// Whether the agent that asked this is done, so that the answer would change nothing.
 pub fn is_over(v: &View, decision: &str) -> Result<bool, Fault> {
     let Some(w) = v.get::<Awaited>(&format!("decision:{decision}"))? else { return Ok(false) };

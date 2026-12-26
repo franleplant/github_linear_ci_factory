@@ -1396,6 +1396,16 @@ fn a_goal_whose_agents_fell_silent_is_freed_in_one_step() {
     o.now.set(o.now.get() + rules::plan::SILENT);
     let need = told().unwrap();
     assert_eq!((&need["title"], &need["kind"]), (&json!("Stuck: Pay fast"), &json!("look")));
+    assert!(need["said"].is_null() && need["what"].as_str().unwrap().starts_with("Nothing was heard"));
+    // What it wrote before it fell silent is often why, and is said at once.
+    let why = "The account with the bank ended on Friday.";
+    let epoch = o.ok(&bot, "tickets.get", json!({ "ticket": ticket }))["ticket"]["hold"]["epoch"].clone();
+    let note = json!({ "ticket": ticket, "epoch": epoch, "progress": "None", "findings": why, "next": "Ask someone" });
+    o.ok(&bot, "tickets.note", note);
+    assert_eq!(told(), None, "it was heard of just now");
+    o.now.set(o.now.get() + rules::plan::SILENT);
+    let need = told().unwrap();
+    assert_eq!(need["said"], json!(why));
     let free = &need["actions"][0];
     o.ok(&o.boss, free["op"].as_str().unwrap(), free["input"].clone());
     assert_eq!(told(), None);

@@ -792,11 +792,14 @@ fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     }
     over(tx, &h.event.subject)?;
     let what = match h.event.kind.as_str() {
+        "decision.answered" if d.instead_of.is_some() && d.hears.as_ref().is_some_and(|m| *m != d.asked_by.member) => {
+            "The answer to your question was changed."
+        }
         "decision.answered" => "Your question was answered.",
         "decision.expired" => "Nobody answered your question in time.",
         _ => return Ok(()),
     };
-    tell(tx, h, &d.asked_by.member, Why::Yours, &notice(h, Kind::Outcome, what))
+    tell(tx, h, d.hears.as_ref().unwrap_or(&d.asked_by.member), Why::Yours, &notice(h, Kind::Outcome, what))
 }
 
 /// Whoever asked in public hears what the answer is, and whoever wrote it that it helped. Those who

@@ -42,6 +42,7 @@
 /* All of it can be pressed. */
 .home-options label::after { content: ""; position: absolute; inset: 0; }
 .home-options input { position: relative; z-index: 1; margin: 0; inline-size: 16px; block-size: 16px; accent-color: var(--text); outline: none; }
+.home-options .home-own { inline-size: auto; block-size: var(--control); margin-block: 6px 0; margin-inline: 26px 0; padding: 0 var(--s3); border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); }
 .home-options li > p { padding-inline-start: 26px; }
 .home-options .keys { color: var(--muted); }
 .home-askers { border: 0; padding: 0; margin: 0; margin-block-start: var(--s3); }

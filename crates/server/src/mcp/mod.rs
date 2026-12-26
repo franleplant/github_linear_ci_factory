@@ -367,6 +367,38 @@ pub fn changes(r: &Registry, message: &Value) -> bool {
     tool.and_then(|name| op_name(r, name)).is_some_and(|op| !r.ops[op].is_query())
 }
 
+/// Puts into an answer how the questions ended that this agent asked, once. It works elsewhere, so nothing
+/// else would tell it, and whoever answered would wait for work that does not go on (FAC-8).
+fn answers(c: &Caller, op: &str, output: &mut Value) -> Result<(), Fault> {
+    if ["decisions.answers", "decisions.heard"].contains(&op) || !output.is_object() {
+        return Ok(());
+    }
+    let ask = |op: &str, input: Value| {
+        let actor = c.actor.clone();
+        c.run(Request { actor, op: op.into(), input, key: None, expect: None, preview: false })
+    };
+    let new = match ask("decisions.answers", json!({})) {
+        Ok(mut r) => r.output["items"].take(),
+        // Such as for a token that may do less. The answer itself is fine.
+        Err(Fault::Refused(_)) => return Ok(()),
+        Err(f) => return Err(f),
+    };
+    let ids: Vec<&Value> = new.as_array().into_iter().flatten().map(|x| &x["decision"]).collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    match ask("decisions.heard", json!({ "decisions": ids })) {
+        // It was said. Only that it was is not known then.
+        Ok(_) | Err(Fault::Refused(_)) => {}
+        Err(f) => return Err(f),
+    }
+    output["_answers"] = json!({
+        "about": "Questions of yours are answered. Go on with what waited for them. This is told once, and decisions.get has it.",
+        "items": new
+    });
+    Ok(())
+}
+
 /// Puts into an answer what a person said that every agent of a team does, once for each agent, and
 /// again with each ticket that it takes, because a program may not remember. So those that are at work
 /// already hear it with the next thing they do (FAC-32).
@@ -455,6 +487,7 @@ fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Val
     };
     let mut output = output;
     from_people(c, op, &mut output)?;
+    answers(c, op, &mut output)?;
     // A model cannot see a picture that is spelled out in letters.
     let mut pictures = Vec::new();
     lift(&mut output, how["full"] == true, &mut pictures);

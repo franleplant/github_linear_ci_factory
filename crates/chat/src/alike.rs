@@ -67,6 +67,9 @@ pub struct TogetherIn {
     /// Why, for whoever reads it later.
     #[serde(default)]
     pub comment: String,
+    /// If none of the options fits: the answer in your own words. `option` is then the number of options.
+    #[serde(default)]
+    pub own_words: Option<String>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "AnsweredTogether")]
@@ -93,11 +96,18 @@ impl<O: Objects> Command for AnswerTogether<O> {
         }
         let (open, over): (Vec<_>, Vec<_>) = all.into_iter().partition(|d| d.state == Outcome::Open);
         if open.is_empty() {
-            return Err(Fault::conflict("All of these were settled already. To change one, ask a new decision."));
+            return Err(Fault::conflict(
+                "All of these were settled already. To decide differently, use decisions.change.",
+            ));
         }
         let mut answered = Vec::new();
         for d in open {
-            let input = AnswerIn { decision: d.id, option: i.option, comment: i.comment.clone() };
+            let input = AnswerIn {
+                decision: d.id,
+                option: i.option,
+                comment: i.comment.clone(),
+                own_words: i.own_words.clone(),
+            };
             answered.push(<Answer<O> as Command>::run(tx, input)?);
         }
         Ok(Together { answered, over })

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useLocation } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Decision, DecisionOut, MessageShown, Need, Silence } from "../../api/ops.gen";
-import { plural, rich, t } from "../../text";
+import { inOrder, plural, rich, t } from "../../text";
 import { DecisionState } from "./DecisionState";
 import { Holding } from "./Holding";
 import { OfferStanding, SettledBy, WouldDo } from "./Standing";
@@ -15,6 +15,8 @@ function silence(s: Silence, options: Decision["options"]): string {
   return t("If nobody answers in time, this is taken: {option}.", { option: options[s.take]?.label ?? "" });
 }
 
+/** None of the options may fit. A workflow only knows its own, and an approval is of exactly what is written. */
+const takesOwn = (d: Decision): boolean => !d.step && !d.needs_person && !d.options.some((o) => o.approves);
 /** A request for approval, whose own page says exactly what would be done (FAC-9). */
 const approvalOf = (d: Decision): string | undefined => (d.conversation.startsWith("approval:") ? d.conversation : undefined);
 
@@ -34,6 +36,8 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
   const { full } = usePrefs();
   const me = useRead("access.me", {}).data?.id;
   const open = d.state === "open";
+  const own = open && can_answer && takesOwn(d) && comment.trim() !== "";
+  const changes = p.out.can_change === true && !p.out.settled_by;
   const approval = approvalOf(d);
   // Its own page shows what is approved above the question.
   const there = useLocation().pathname.includes("/agents/approval/");
@@ -72,7 +76,7 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
       )}
       {d.instead_of && (
         <p className="small became">
-          <span className="muted">{t("Asked again, instead of")}</span>
+          <span className="muted">{t("Instead of")}</span>
           <Reference subject={`decision:${d.instead_of}`} />
         </p>
       )}
@@ -90,7 +94,22 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
       {open && !approval && <Known out={p.out} />}
       {!settled && options}
       {open && can_answer && (
-        <input type="text" className="why" aria-label={t("Why, if it helps")} placeholder={t("Why, if it helps")} dir="auto" value={comment} onChange={(e) => setComment(e.target.value)} />
+        <div className="own-words">
+          <input
+            type="text"
+            className="why"
+            aria-label={takesOwn(d) ? t("Why, or another answer") : t("Why, if it helps")}
+            placeholder={takesOwn(d) ? t("Why, or another answer") : t("Why, if it helps")}
+            dir="auto"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+          />
+          {own && (
+            <button type="button" className="button" aria-disabled={answer.isPending} onClick={() => !answer.isPending && answer.mutate({ decision: d.id, option: d.options.length, own_words: comment })}>
+              {t("Answer with this")}
+            </button>
+          )}
+        </div>
       )}
       <RefusalText error={answer.error} />
       {open && d.deadline && <p className="muted small">{silence(d.on_silence, d.options)}</p>}
@@ -101,6 +120,13 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
           {d.comment && <bdi className="comment">{d.comment}</bdi>}
         </p>
       )}
+      {!open && d.replaced_by && (
+        <p className="small became">
+          <span className="muted">{t("This no longer holds. Now it is")}</span>
+          <Reference subject={`decision:${d.replaced_by}`} />
+        </p>
+      )}
+      {!open && !d.replaced_by && d.hears && <Told decision={d} />}
       {open && <Written question={`decision:${d.id}`} />}
       {!settled && <AskedFor of={p.out.for} />}
       {p.out.offer && <OfferStanding offer={p.out.offer} />}
@@ -115,19 +141,65 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
           </div>
         </details>
       )}
-      {/* An answer stays as it was given. Whoever thinks better of it asks a new question that leads to it. */}
-      {!open && (
+      {/* An answer stays as it was given, and a new one leads to it. A standing answer never settles what a person asks again. */}
+      {!open && !d.replaced_by && (
         <p>
           <button type="button" className="button quiet" aria-haspopup="dialog" onClick={() => setAgain(true)}>
-            {t("Ask again")}
+            {changes ? t("Change the answer") : t("Ask again")}
           </button>
         </p>
       )}
-      <Dialog open={again} label={t("Ask again")} onClose={() => setAgain(false)} wide>
-        <AskDecision conversation={d.conversation} instead={d} onClose={() => setAgain(false)} />
+      <Dialog open={again} label={changes ? t("Change the answer") : t("Ask again")} onClose={() => setAgain(false)} wide={!changes}>
+        {changes ? <ChangeAnswer decision={d} onClose={() => setAgain(false)} /> : <AskDecision conversation={d.conversation} instead={d} onClose={() => setAgain(false)} />}
       </Dialog>
       {open && asked_by.id === me && <Act op="decisions.withdraw" input={{ decision: d.id }} />}
     </div>
+  );
+}
+/** Whether whoever waits for the answer knows it. An agent that works elsewhere hears it with the next thing it does here. */
+function Told(p: { decision: Decision }) {
+  const { hears, heard_at } = p.decision;
+  if (!hears) return null;
+  const who = <Who key="w" id={hears} />;
+  return (
+    <p className="muted small">
+      {heard_at ? rich("{who} was told {time}.", { who, time: <Time key="t" at={heard_at} /> }) : rich("{who} is told with the next thing it does here.", { who })}
+    </p>
+  );
+}
+/** Another answer in one step. The first one stays on record. */
+function ChangeAnswer(p: { decision: Decision; onClose: () => void }) {
+  const { decision: d } = p;
+  const [at, setAt] = useState(d.chosen ?? 0);
+  const other = d.options.length;
+  return (
+    <Form
+      op="decisions.change"
+      // It replaces nothing: a second change of the same answer is refused, and says which one holds.
+      editing={undefined}
+      submit={t("Change the answer")}
+      onCancel={p.onClose}
+      onDone={p.onClose}
+      input={(f) => ({ decision: d.id, option: at, comment: String(f.get("comment")), ...(at === other ? { own_words: String(f.get("own")) } : {}) })}
+    >
+      <p className="muted">{t("Whoever asked is told. What was done since the first answer stays as it is.")}</p>
+      <fieldset className="asking">
+        <legend>{t("Answer")}</legend>
+        {d.options.map((o, i) => (
+          <label className="check-line" key={i}>
+            <input type="radio" name="option" value={i} checked={at === i} onChange={() => setAt(i)} />
+            <bdi>{o.label}</bdi>
+            <span className="small muted">{d.chosen === i && t("the answer now")}</span>
+          </label>
+        ))}
+        <label className="check-line">
+          <input type="radio" name="option" value={other} checked={at === other} onChange={() => setAt(other)} />
+          <span>{t("Something else")}</span>
+        </label>
+      </fieldset>
+      {at === other && <TextField name="own" label={t("Your answer")} required autoFocus maxLength={200} />}
+      <TextField name="comment" label={t("Why")} />
+    </Form>
   );
 }
 /** What is known already: where whoever asks looked, and what a person answered to nearly the same question. */
@@ -184,7 +256,9 @@ export function AskDecision(p: { conversation: string; from?: MessageShown; inst
   const before = p.instead;
   const [rows, setRows] = useState(before ? before.options.map((_, i) => i) : [0, 1]);
   const members = useAll("access.members", EVERYONE);
-  const people = members.data?.items.filter((m) => m.active) ?? [];
+  // People come first. Most questions are theirs to answer, and there can be hundreds of agents.
+  const active = members.data?.items.filter((m) => m.active) ?? [];
+  const people = active.sort((a, b) => Number(a.kind === "agent") - Number(b.kind === "agent") || inOrder(a.name, b.name));
   return (
     <Form
       op="decisions.ask"

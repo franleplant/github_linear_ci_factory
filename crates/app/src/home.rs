@@ -151,6 +151,7 @@ fn broken_down(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             since: p.written_at.unwrap_or(p.asked_at),
             // Nobody should create what they have not read, and all of it is on its page.
             actions: vec![],
+            own_words: false,
             same: vec![],
             others: vec![],
         });
@@ -215,6 +216,7 @@ fn unfinished(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             due: None,
             since: its.iter().map(|(g, _)| g.ended.unwrap_or(g.at)).max().unwrap_or(g.at),
             actions: vec![Action { label: Some(label.into()), ..again }],
+            own_words: false,
             same: vec![],
             others: vec![],
         });
@@ -254,6 +256,7 @@ fn customers(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             due: None,
             since: n.at,
             actions,
+            own_words: false,
             same: vec![],
             others: vec![],
             part_of: vec![],
@@ -351,6 +354,7 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
         due: day.map(dates::text),
         since: first.asked_at,
         actions: actions.collect(),
+        own_words: ::chat::decisions::takes_own_words(first),
         same: each.collect(),
         others: vec![],
     })
@@ -388,14 +392,9 @@ fn checks(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         urgent: false,
         due: None,
         since: c.at,
-        actions: vec![Action {
-            label: Some("I would have accepted it".into()),
-            op: "spotchecks.look".into(),
-            input: json!({ "subject": c.subject, "version": c.version, "accept": true }),
-            then: None,
-            recommended: false,
-            before: None,
-        }],
+        // Nobody should accept what they have not looked at. Both answers are on its page.
+        actions: vec![],
+        own_words: false,
         same: vec![],
         others: vec![],
     };
@@ -418,6 +417,7 @@ fn moved(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         due: None,
         since: o.moved.at,
         actions: vec![],
+        own_words: false,
         same: vec![],
         others: vec![],
     };
@@ -455,6 +455,7 @@ fn passed_on(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             } else {
                 vec![answer("Send it", true), answer("Do not send it", false)]
             },
+            own_words: false,
             same: vec![],
             others: vec![],
         }
@@ -482,6 +483,7 @@ fn freedom(v: &View) -> Result<Vec<Need>, Fault> {
         since: s.lost.as_ref().map(|l| l.at).or(s.changed).unwrap_or_default(),
         // They look at its record first, on its page.
         actions: vec![],
+        own_words: false,
         same: vec![],
         others: vec![],
     };
@@ -512,6 +514,7 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
         due: None,
         since: f.flag.at,
         actions: vec![],
+        own_words: false,
         same: vec![],
         others: vec![],
     };
@@ -554,6 +557,7 @@ fn in_the_way(v: &View) -> Result<Vec<Need>, Fault> {
             due: None,
             since: t.at,
             actions: vec![],
+            own_words: false,
             same: vec![],
             others: vec![],
         }
@@ -577,7 +581,10 @@ fn stuck_goals(v: &View, me: &str, known: &[Need]) -> Result<Vec<Need>, Fault> {
         if now.silent.is_empty() && !now.on_agents.is_empty() && now.on_agents.iter().all(is_known) {
             continue;
         }
-        let what = if !now.silent.is_empty() {
+        let said = last_words(v, &p.id, &now.silent)?;
+        let what = if said.is_some() {
+            "Those who hold its tickets wrote this hours ago, and nothing was heard from them since."
+        } else if !now.silent.is_empty() {
             "Nothing was heard for hours from those who hold its tickets, and nobody else works on it."
         } else if !now.on_agents.is_empty() {
             "Its changes wait for the review of agents that do not come, and nobody works on the rest."
@@ -590,7 +597,10 @@ fn stuck_goals(v: &View, me: &str, known: &[Need]) -> Result<Vec<Need>, Fault> {
         let input = json!({ "of": p.subject(), "kind": "stop", "why": "Nothing was heard for hours." });
         let free = Action {
             label: Some("Free its tickets".into()),
-            then: Some("Agents give back the tickets they hold, and others can take them.".into()),
+            then: Some(match said {
+                Some(_) => "Agents give back the tickets they hold, and others can take them. What stopped the first ones may stop the next too, so read what they wrote and put that right before.".into(),
+                None => "Agents give back the tickets they hold, and others can take them.".into(),
+            }),
             ..action("fleet.steer", input)
         };
         all.push(Need {
@@ -599,7 +609,7 @@ fn stuck_goals(v: &View, me: &str, known: &[Need]) -> Result<Vec<Need>, Fault> {
             place: p.scope(),
             kind: NeedKind::Look,
             what: what.into(),
-            said: None,
+            said,
             part_of: vec![],
             work: 0,
             serves: None,
@@ -608,11 +618,38 @@ fn stuck_goals(v: &View, me: &str, known: &[Need]) -> Result<Vec<Need>, Fault> {
             due: None,
             since: now.quiet_since.unwrap_or(p.changed_at),
             actions: (!now.silent.is_empty()).then_some(free).into_iter().collect(),
+            own_words: false,
             same: vec![],
             others: vec![],
         });
     }
     Ok(all)
+}
+
+/// What those who hold tickets of a project and went silent found last, each thing once. It is often why
+/// nothing moves, and then another who takes the ticket gets no further.
+fn last_words(v: &View, project: &str, silent: &[String]) -> Result<Option<String>, Fault> {
+    /// So many different ones are shown.
+    const DIFFERENT: usize = 3;
+    let mut found = BTreeMap::<String, usize>::new();
+    for t in v.by::<Ticket>("project", &(project,), None, MOST)?.items {
+        let t = t.at(v.now());
+        let holder = t.hold.as_ref().map(|h| h.holder.clone()).filter(|h| silent.contains(h));
+        let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop();
+        if let Some(n) = note.filter(|n| Some(&n.author.member) == holder.as_ref()) {
+            // Without a finding, how far it had come.
+            let text = [&n.findings, &n.progress].into_iter().find(|s| !s.trim().is_empty());
+            if let Some(text) = text {
+                *found.entry(excerpt(text, BEGINNING)).or_default() += 1;
+            }
+        }
+    }
+    let mut found: Vec<_> = found.into_iter().collect();
+    // What most of them say comes first.
+    found.sort_by_key(|(text, n)| (std::cmp::Reverse(*n), text.clone()));
+    let one = found.len() == 1;
+    let lines = found.iter().take(DIFFERENT).map(|(text, _)| if one { text.clone() } else { format!("- {text}") });
+    Ok(Some(lines.collect::<Vec<_>>().join("\n")).filter(|s| !s.is_empty()))
 }
 
 /// Merge queues of repositories they manage in which nothing can merge, because a check that the branch
@@ -641,6 +678,7 @@ fn stuck_queues(v: &View) -> Result<Vec<Need>, Fault> {
             due: None,
             since,
             actions: vec![],
+            own_words: false,
             same: vec![],
             others: vec![],
         });
@@ -682,6 +720,7 @@ fn steering(v: &View) -> Result<Vec<Need>, Fault> {
                     .filter(|of| !of.starts_with("repo:") && !of.starts_with("agent:"))
                     .into_iter()
                     .collect(),
+                own_words: false,
                 same: vec![],
                 others: vec![],
                 holds_up: vec![s.by.member.clone()],
@@ -719,6 +758,7 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             due: None,
             since: p.proposal.at,
             actions: vec![agree],
+            own_words: false,
             same: vec![],
             others: vec![],
         });
@@ -744,6 +784,7 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             since: r.rule.last().map_or(0, |s| s.at),
             place: r.rule.place,
             actions: vec![],
+            own_words: false,
             same: vec![],
             others: vec![],
         });
@@ -781,6 +822,7 @@ fn directions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             serves: None,
             since: o.direction.at,
             actions: vec![],
+            own_words: false,
             same: vec![],
             others: vec![],
         }
@@ -828,6 +870,7 @@ fn conversations(v: &View) -> Result<Vec<Need>, Fault> {
             due: None,
             since: first.at,
             actions: vec![action("chat.mark_read", json!({ "conversation": c.conversation, "upto": last.n }))],
+            own_words: false,
             same: vec![],
             others: vec![],
         });
@@ -861,6 +904,7 @@ fn deployments(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             due: None,
             since: d.began_at.unwrap_or(d.created_at),
             actions: vec![option("Approve", true), option("Refuse", false)],
+            own_words: false,
             same: vec![],
             others: vec![],
         });
@@ -905,6 +949,7 @@ fn failures(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             due: None,
             since: f.since,
             actions,
+            own_words: false,
             same: vec![],
             others: vec![],
         }
@@ -955,6 +1000,7 @@ fn failing_main(v: &View) -> Result<Vec<Need>, Fault> {
             since: first.first_at,
             // Whether to take it back is not for a list: its page shows what failed, and Revert.
             actions: vec![],
+            own_words: false,
             same: vec![],
             others: vec![],
         });
@@ -995,6 +1041,7 @@ fn failing_own(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             due: None,
             since: t.first_at,
             actions: vec![],
+            own_words: false,
             same: vec![],
             others: vec![],
         });
@@ -1080,6 +1127,7 @@ fn meeting(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             due: None,
             since: g.iter().map(|m| m.at).max().unwrap_or(m.at),
             actions,
+            own_words: false,
             same: vec![],
             others: pulls.keys().skip(1).map(|p| format!("pull:{p}")).collect(),
         });
@@ -1124,6 +1172,7 @@ fn twice(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             due: None,
             since: o.since,
             actions,
+            own_words: false,
             same: vec![],
             others: vec![o.other.subject],
         });
@@ -1159,6 +1208,7 @@ fn done_already(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
                 Action { label: Some("It is the same, so close this".into()), ..action("tickets.link", duplicate) },
                 Action { label: Some("It is not the same".into()), ..action("overlaps.settle", go_on) },
             ],
+            own_words: false,
             same: vec![],
             others: vec![o.other.subject],
         });
@@ -1170,7 +1220,16 @@ fn done_already(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
 /// changed. It goes on until someone says what is to become of it.
 fn astray(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
     let mut all = Vec::new();
-    let astray = ::find::wish::astray(v, Some((me, teams)))?;
+    let mut astray = ::find::wish::astray(v, Some((me, teams)))?;
+    // Someone is taking it back already. It is here again if they give that up.
+    let mut going_back = BTreeSet::new();
+    for w in astray.iter().filter(|w| w.merged) {
+        let Some(id) = w.about.strip_prefix("pull:").and_then(|id| id.parse::<u64>().ok()) else { continue };
+        if v.by::<Pull>("reverts", &(id,), None, MOST)?.items.iter().any(|r| !r.state.is_finished()) {
+            going_back.insert(w.about.clone());
+        }
+    }
+    astray.retain(|w| !going_back.contains(&w.about));
     // An agent that does this does it again. What it merged is one line, with the newest of it.
     let mut merged = BTreeMap::<String, usize>::new();
     for w in astray.iter().filter(|w| w.merged) {
@@ -1191,7 +1250,17 @@ fn astray(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
             actions.push(action("wish.want", json!({ "of": w.about })));
             let stop = match w.about.split(':').next() {
                 Some("run") => Some(action("runs.cancel", json!({ "run": id }))),
-                Some("pull") => id.parse::<u64>().ok().map(|id| action("pulls.close", json!({ "pull": id }))),
+                Some("pull") => id.parse::<u64>().ok().map(|id| match w.merged {
+                    false => action("pulls.close", json!({ "pull": id })),
+                    true => Action {
+                        label: Some("Take it back".into()),
+                        then: Some(
+                            "This opens a pull request that takes back what it did, and nothing that came after it."
+                                .into(),
+                        ),
+                        ..action("pulls.revert", json!({ "pull": id, "reason": "Nobody asked for this work." }))
+                    },
+                }),
                 // Cancelling a ticket needs a reason, which its page asks for.
                 _ => None,
             };
@@ -1212,6 +1281,7 @@ fn astray(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
             due: None,
             since: w.since,
             actions,
+            own_words: false,
             same: vec![],
             others: vec![],
         });
@@ -1256,6 +1326,7 @@ fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             since: w.since,
             // Nobody should approve what they have not looked at.
             actions: vec![],
+            own_words: false,
             same: vec![],
             others: vec![],
             title: Some(p.title),
@@ -1301,6 +1372,7 @@ fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
                     since: p.updated_at,
                     // Nobody should accept what they have not looked at.
                     actions: vec![],
+                    own_words: false,
                     same: vec![],
                     others: vec![],
                     title: Some(p.title),
@@ -1358,6 +1430,7 @@ fn late_reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
         since: *since,
         // Nobody should accept what they have not looked at.
         actions: vec![],
+        own_words: false,
         same: vec![],
         others: late[1..].iter().map(|(_, p)| p.subject()).collect(),
     }])
@@ -1461,6 +1534,7 @@ fn own(v: &View, me: &str, p: Pull) -> Result<Need, Fault> {
         due: None,
         since: p.updated_at,
         actions: again.into_iter().collect(),
+        own_words: false,
         same: vec![],
         others: vec![],
         title: Some(p.title),
@@ -1503,6 +1577,7 @@ fn ticket(v: &View, me: &str, t: Ticket) -> Result<Option<Need>, Fault> {
         since: t.updated_at,
         due: t.due,
         actions: vec![next],
+        own_words: false,
         same: vec![],
         others: vec![],
         title: Some(t.title),

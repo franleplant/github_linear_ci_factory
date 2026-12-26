@@ -102,7 +102,7 @@ test("a team talks, turns talk into work, and decides, with an agent beside them
   const decision = page.getByRole("group", { name: "Decision" });
   await expect(decision).toContainText("Waits for an answer");
   await look(page);
-  await decision.getByRole("textbox", { name: "Why, if it helps" }).fill("They should not have to ask us");
+  await decision.getByRole("textbox", { name: "Why, or another answer" }).fill("They should not have to ask us");
   await decision.getByRole("button", { name: /Refund both today/ }).click();
   await expect(decision).toContainText("Decided: Refund both today");
   await say(page, "The answer stays with the question. It can be found later, and from the ticket.");

@@ -12,6 +12,8 @@ export type Toast = {
   undo?: () => void;
   /** The page of what was made, for whoever stays where they are. */
   to?: string;
+  /** What the link to it says, if not "Open". */
+  label?: string;
 };
 export const UNDO_SECONDS = 30;
 
@@ -28,7 +30,7 @@ export function toast(message: Toast): void {
 const drop = (id: number) => set(shown.filter((x) => x.id !== id));
 
 function One(p: { toast: Toast & { id: number }; newest: boolean }) {
-  const { id, text, undo, problem, to } = p.toast;
+  const { id, text, undo, problem, to, label } = p.toast;
   const [left, setLeft] = useState(undo ? UNDO_SECONDS : to ? 12 : 6);
   const [held, setHeld] = useState(false);
   useEffect(() => {
@@ -54,7 +56,7 @@ function One(p: { toast: Toast & { id: number }; newest: boolean }) {
       <span dir="auto">{text}</span>
       {to && (
         <Link className="button" to={to} onClick={() => drop(id)}>
-          {t("Open")}
+          {label ?? t("Open")}
         </Link>
       )}
       {undo && (

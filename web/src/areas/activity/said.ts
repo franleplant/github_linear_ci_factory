@@ -70,6 +70,7 @@ export const said: Record<string, string | null> = {
   "cycle.started": t("It began"),
   "decision.answered": t("{who} decided"),
   "decision.asked": t("{who} asked"),
+  "decision.heard": t("{who} read the answer"),
   "decision.expired": t("Nobody answered in time"),
   "decision.taken": t("{who} takes care of this question"),
   "decision.handed": t("This question went to someone else"),

@@ -520,4 +520,14 @@ async fn agents_at_work_hear_a_correction_with_the_next_thing_they_do() {
     let last = uses("agent", OLD, "tickets_get", look.clone()).await;
     assert_eq!(last["structuredContent"]["_from_a_person"]["no_longer"], json!([text]));
     assert!(uses("agent", OLD, "tickets_get", look).await["structuredContent"]["_from_a_person"].is_null());
+
+    // A question it asked was answered. It is told with whatever it does next, once.
+    let options = json!([{ "label": "By hand" }, { "label": "With a machine" }]);
+    let input = json!({ "conversation": format!("ticket:{t}"), "question": "How?", "options": options });
+    let asked = uses("agent", OLD, "decisions_ask", input).await["structuredContent"]["id"].clone();
+    decides("decisions.answer", json!({ "decision": asked, "option": 1 }), 2000);
+    let told = uses("agent", OLD, "access_me", json!({})).await["structuredContent"]["_answers"].clone();
+    assert_eq!((&told["items"][0]["decision"], &told["items"][0]["answer"]), (&asked, &json!("With a machine")));
+    assert!(uses("agent", OLD, "access_me", json!({})).await["structuredContent"]["_answers"].is_null());
+    assert!(act(&s, "decisions.get", json!({ "decision": asked })).await["decision"]["heard_at"].is_u64());
 }

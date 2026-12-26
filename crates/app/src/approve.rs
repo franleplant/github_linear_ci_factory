@@ -100,12 +100,14 @@ fn ask(tx: &mut Tx, id: &str) -> Result<(), Fault> {
                         .into()
                 },
                 approves: true,
+                own_words: false,
                 does: None,
             },
             PollChoice {
                 label: "Refuse".into(),
                 consequence: "Nothing changes, and whoever asked is told.".into(),
                 approves: false,
+                own_words: false,
                 does: None,
             },
         ],

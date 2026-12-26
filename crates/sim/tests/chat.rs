@@ -588,6 +588,70 @@ fn only_the_first_answer_counts_and_silence_approves_nothing() {
     assert_eq!((&old["state"], &old["chosen"]), (&json!("answered"), &json!(0)));
 }
 
+/// LIFE-6: an answer that nobody offered, and a better one later. Whoever asked hears what holds.
+#[test]
+fn an_answer_can_be_ones_own_words_and_be_changed_later() {
+    let o = Org::new();
+    let (ada, ben) = (o.person("Ada"), o.person("Ben"));
+    let bot = o.agent("Scout", &o.owner);
+    let c = o.channel(&ada, "general", &[&ben, &bot]);
+    let ask = |more: Value| {
+        let mut i = json!({ "conversation": c, "question": "Which color?", "options": [{ "label": "Blue" }, { "label": "Green" }], "ask": [ben] });
+        i.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.ask(&bot, "decisions.ask", i)["id"].clone()
+    };
+    let answers = || o.ask(&bot, "decisions.answers", json!({}))["items"].clone();
+    let get = |d: &Value| o.ask(&ben, "decisions.get", json!({ "decision": d }));
+    let first = ask(json!({}));
+    assert_eq!(answers(), json!([]), "nobody answered yet");
+
+    let own = |option: u64, words: &str| json!({ "decision": first, "option": option, "own_words": words });
+    assert!(o.refused(&ben, "decisions.answer", own(0, "Red")).contains("its number is 2"));
+    assert!(o.refused(&ben, "decisions.answer", own(2, &"x".repeat(201))).contains("200"));
+    o.refused(&ben, "decisions.answer", own(2, " "));
+    let done = o.ask(&ben, "decisions.answer", own(2, "Red, as on the door"));
+    assert_eq!((&done["chosen"], &done["options"][2]["own_words"]), (&json!(2), &json!(true)));
+    let heard = answers();
+    assert_eq!((&heard[0]["answer"], &heard[0]["own_words"]), (&json!("Red, as on the door"), &json!(true)));
+    assert_eq!(heard[0]["answered_by"], "Ben");
+    assert!(get(&first)["decision"]["heard_at"].is_null());
+    // Someone else cannot say that it was heard.
+    o.ask(&ada, "decisions.heard", json!({ "decisions": [first] }));
+    assert_eq!(answers(), heard);
+    assert_eq!(o.ask(&bot, "decisions.heard", json!({ "decisions": [first] }))["items"], json!([]));
+    assert!(get(&first)["decision"]["heard_at"].is_u64());
+
+    // Only one of those who could answer may change it, and the first answer stays on record.
+    let change = |d: &Value, option: u64| json!({ "decision": d, "option": option, "comment": "It fades" });
+    assert_eq!(get(&first)["can_change"], json!(true));
+    o.refused(&ada, "decisions.change", change(&first, 1));
+    let new = o.ask(&ben, "decisions.change", change(&first, 1));
+    assert_eq!((&new["state"], &new["chosen"], &new["instead_of"]), (&json!("answered"), &json!(1), &first));
+    let old = get(&first);
+    assert_eq!((&old["decision"]["chosen"], &old["decision"]["replaced_by"]), (&json!(2), &new["id"]));
+    assert_eq!(old["can_change"], json!(false));
+    assert!(o.refused(&ben, "decisions.change", change(&first, 0)).contains("replaces this one already"));
+    let heard = answers();
+    assert_eq!((&heard[0]["answer"], &heard[0]["instead_of"]), (&json!("Green"), &json!("Red, as on the door")));
+    // Changed again before it was read, only what holds now is told.
+    let last = o.ask(&ben, "decisions.change", change(&new["id"], 0));
+    let heard = answers();
+    assert_eq!((heard.as_array().unwrap().len(), &heard[0]["decision"]), (1, &last["id"]));
+
+    // What approves something takes only its own options, and stays as it was given.
+    let yes = ask(json!({ "options": [{ "label": "Yes", "approves": true }, { "label": "No" }] }));
+    let input = json!({ "decision": yes, "option": 2, "own_words": "Later" });
+    assert!(o.refused(&ben, "decisions.answer", input).contains("exactly as it is written"));
+    o.ask(&ben, "decisions.answer", json!({ "decision": yes, "option": 0 }));
+    assert_eq!(get(&yes)["can_change"], json!(false));
+    assert!(o.refused(&ben, "decisions.change", change(&yes, 1)).contains("take that back"));
+    // What nobody answered yet, or nobody needs any more, has no answer to change.
+    let open = ask(json!({}));
+    assert!(o.refused(&ben, "decisions.change", change(&open, 1)).contains("Nobody has answered"));
+    o.ask(&bot, "decisions.withdraw", json!({ "decision": open }));
+    assert!(o.refused(&ben, "decisions.change", change(&open, 1)).contains("withdrawn"));
+}
+
 #[test]
 fn what_is_unread_is_counted_and_catching_up_shows_what_matters() {
     let o = Org::new();
@@ -956,6 +1020,8 @@ fn nothing_tells_what_is_in_a_private_place() {
             ("decisions.get", json!({ "decision": d })),
             ("decisions.questions", json!({ "by": format!("member:{ada}") })),
             ("decisions.answer", json!({ "decision": d, "option": 0 })),
+            ("decisions.change", json!({ "decision": d, "option": 0 })),
+            ("decisions.heard", json!({ "decisions": [d] })),
             ("decisions.answer_together", json!({ "decisions": [d], "option": 0 })),
             ("decisions.withdraw", json!({ "decision": d })),
             ("decisions.take", json!({ "decision": d })),
@@ -1029,6 +1095,7 @@ fn nothing_tells_what_is_in_a_private_place() {
         "chat.set_shared_members",
         "chat.disconnect_channel",
         "decisions.standing",
+        "decisions.answers",
         // About people and not about any question.
         "decisions.stand_in",
         "decisions.stand_ins",

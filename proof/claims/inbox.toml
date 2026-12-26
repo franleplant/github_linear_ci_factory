@@ -541,7 +541,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/inbox.rs"
 check = "a_goal_whose_agents_fell_silent_is_freed_in_one_step"
-limits = "One goal with one ticket, whose leader manages the team. Someone who does not manage it asks whoever does, which is checked for steering and not here."
+limits = "One goal with one ticket, whose leader manages the team. What the agent wrote before it fell silent is shown, and need not be why it stopped. Someone who does not manage it asks whoever does, which is checked for steering and not here."
 
 [[claim]]
 supports = ["NAV-2", "PR-5"]
@@ -560,3 +560,12 @@ covers = "code"
 file = "web/e2e/your-inbox.spec.ts"
 check = "what happened alike to many is one row, and is cleared as one"
 limits = "Four agents, in one browser. Only what is on the same page of 50 is put together, and the number beside the inbox still counts each."
+
+[[claim]]
+supports = ["NAV-2", "NAV-15"]
+claim = "Now offers only what can still be done: work that nobody asked for and that is merged already can be taken back and not closed, and is no longer asked about while a change that takes it back is open. A spot check offers no answer before its page was opened."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/spotchecks.rs"
+check = "whoever_took_no_part_is_asked_to_look_at_work_that_nobody_saw"
+limits = "One agent and one change. Where later changes build on the same lines, taking it back is refused with the change that has to go first, and Now does not know that before."
