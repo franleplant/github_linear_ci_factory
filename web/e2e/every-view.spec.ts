@@ -383,8 +383,9 @@ test("no text on any view is left out of translation", async ({ page }) => {
       for (const e of document.querySelectorAll("[aria-label], [title], [placeholder]"))
         for (const a of ["aria-label", "title", "placeholder"]) {
           const v = e.getAttribute(a);
+          // What a person or a tool wrote, whole, on the short form of it.
+          if (a === "title" && e.matches(".mono, [dir=auto]")) continue;
           // React Aria has translations of its own for the button with which a screen reader leaves a dialog.
-          if (a === "title" && e.matches(".mono")) continue;
           if (v === "Dismiss" && e.matches("button[tabindex='-1']")) continue;
           // The whole address of a file whose name is in it.
           if (v && [...e.querySelectorAll(theirs)].some((x) => x.textContent?.startsWith(v.split("/").at(-1) ?? ""))) continue;
