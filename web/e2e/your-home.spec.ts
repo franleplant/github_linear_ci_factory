@@ -1,17 +1,22 @@
 import { expect, look, say, test } from "./film";
 import { Code } from "./machine";
-import { Agent, asSam, signIn, signInToEmpty } from "./product";
+import { member } from "./person";
+import { Agent, open as go, org, signIn, signInToEmpty } from "./product";
 
 test.beforeAll(async ({ request }) => {
   // After a failure this starts again, and the team is there already.
   await Agent.owner(request).use("access_create_team", { name: "Harbour", handle: "quay", visibility: "organization" }).catch(() => undefined);
 });
 
-test("home shows what needs someone, whoever is held up first", { tag: "@film" }, async ({ page, request }) => {
+test("home shows what needs someone, whoever is held up first", { tag: "@film" }, async ({ page, request, browser }) => {
   const boss = Agent.owner(request);
-  const me = (await boss.use("access_me", {})).id;
+  // Not the owner, for whom the other scripts leave more than one screen shows.
+  const { id: me, cookies } = await member(browser, "Sam Quayle");
+  await boss.use("access_give", { place: "team:quay", to: { member: me }, level: "manage" });
   const agent = await Agent.join(request, "Porter", "quay");
-  const its = (await agent.use("access_me", {})).id;
+  const its = agent.id;
+  const idle = await Agent.join(request, "Caulker", "quay");
+  for (const x of [agent, idle]) await boss.use("access_set_sponsor", { agent: x.id, sponsor: { member: me } });
   const add = async (title: string, more: object = {}) => (await boss.use("tickets_create", { team: "quay", title, ...more })).id as string;
   const flag = await add("Hoist the storm flag", { assignee: me, priority: 0 });
   const winch = await add("Choose a winch for the jetty", { assignee: me, description: "The old one slips when it rains. It has to lift two tonnes.", criteria: ["It lifts two tonnes in the rain"] });
@@ -19,11 +24,12 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await boss.use("tickets_link", { ticket: fit, kind: "blocked_by", other: winch });
   await add("Paint the bollards", { assignee: me });
 
-  await signIn(page);
+  await page.context().addCookies(cookies);
+  await go(page, "home");
   await expect(page.getByRole("heading", { name: "Now", exact: true })).toBeVisible();
   const waiting = page.getByRole("list", { name: "Agents wait for you" }).getByRole("listitem").filter({ hasText: "Choose a winch" });
   const open = page.getByRole("article");
-  // The first one is open beside the list. What other scripts left for Sam can have waited longer.
+  // The first one is open beside the list.
   await expect(open.getByRole("heading").first()).toHaveText((await page.locator("main ul.rows > li").first().locator("a.row-main").textContent()) ?? "");
   await waiting.getByRole("link").click();
   await expect(open.getByRole("heading").first()).toHaveText("Choose a winch for the jetty");
@@ -53,7 +59,7 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await say(page, "It left the list by itself. Nothing has to be ticked off.");
 
   const { id: channel } = await boss.use("chat_create_channel", { name: "jetty", purpose: "Work on the jetty" });
-  await boss.use("chat_add_members", { channel, members: [its] });
+  await boss.use("chat_add_members", { channel, members: [its, me] });
   await agent.use("decisions_ask", {
     conversation: `channel:${channel}`,
     question: "The winch squeaks. Do we grease it now or replace it?",
@@ -100,7 +106,7 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await look(page);
 
   const code = await Code.create(boss, "winch-house", { "winch.txt": "none\n" });
-  await boss.use("access_give", { place: `repo:${code.id}`, to: { member: its }, level: "write" });
+  for (const who of [its, me]) await boss.use("access_give", { place: `repo:${code.id}`, to: { member: who }, level: "write" });
   const head = code.push("winch", { "winch.txt": "fitted\n" }, "Fit the winch");
   const { pull } = await agent.use("pulls_create", { unsure: {}, repo: code.id, branch: "winch", title: "Fit the winch to the jetty", description: "It lifts.", closes: [fit] });
   await agent.use("pulls_ask_review", { pull: pull.id, who: [{ member: me }] });
@@ -120,10 +126,9 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   // The number in the menu counts what needs Sam. On Now it is beside the page, and elsewhere beside Now.
   const side = page.locator(".side");
   let needs = 0;
-  // Counted for Sam in person, because a program that acts for Sam cannot do all of it. What other
-  // scripts began can still add something, so both are asked again until they agree.
+  // Counted for Sam in person. Both are asked again until they agree, because a merge can still change something.
   await expect(async () => {
-    needs = (await asSam(request, "home_count", {})).output.needs;
+    needs = (await (await page.request.post(`/api/v1/${org}/home.count`, { data: {} })).json()).output.needs;
     await expect(side.getByRole("link", { name: /^Now/ }).locator(".badge")).toHaveText(String(needs), { timeout: 500 });
   }).toPass({ timeout: 10_000 });
   await boss.use("tickets_cancel", { ticket: flag, reason: "The storm is over." });
