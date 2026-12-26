@@ -117,7 +117,6 @@ input[type="range"]::-moz-range-thumb { inline-size: 12px; block-size: 12px; bor
 .asked-about li > div { flex: 1 1 24ch; display: grid; gap: var(--s1); }
 .asked-about p { font-weight: 500; }
 .notice { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); justify-items: start; max-inline-size: 60ch; padding: var(--s5) 0; color: var(--muted); }
-.notice > .lucide { inline-size: 20px; block-size: 20px; }
 .notice > * { max-inline-size: 100%; }
 .notice > pre { overflow: auto; }
 .notice > :is(strong, h1) { color: var(--text); font-size: var(--large); font-weight: 600; }
@@ -193,8 +192,29 @@ a.row-main:focus-visible { outline: none; }
 .row:has(a.row-main:focus-visible) { background: var(--chosen); box-shadow: inset 0 0 0 1.5px var(--chalk); }
 .row .name { font-weight: 500; overflow-wrap: anywhere; }
 .row .meta { color: var(--muted); font-size: var(--small); }
+.row .meta:empty { display: none; }
 .row-end { display: flex; align-items: center; gap: var(--s3); }
 .row-actions { position: relative; display: flex; gap: var(--s1); }
+/* The same in each of many rows, so it steps back until someone is at one of them. */
+.row-actions .button:not(.primary, [aria-expanded="true"]) { border-color: transparent; background: none; color: var(--muted); }
+.row:is(:hover, :focus-within) > .row-end > .row-actions .button:not(.primary, [aria-expanded="true"]) { border-color: var(--rim); background: var(--surface); color: var(--text); }
+/* What is said beside each name is in columns, so that one glance down answers a question. */
+@media (min-width: 721px) {
+  .rows:has(> .celled) { display: grid; grid-template-columns: minmax(18ch, 1fr) repeat(var(--cells), minmax(0, auto)) auto; }
+  .rows:has(> .celled > .row-lead) { grid-template-columns: auto minmax(18ch, 1fr) repeat(var(--cells), minmax(0, auto)) auto; }
+  /* Without anything to do in them, the last column ends where the page does. */
+  .rows:has(> .celled):not(:has(> .celled > .row-end > .row-actions > *)) { grid-template-columns: minmax(18ch, 1fr) repeat(var(--cells), minmax(0, auto)); }
+  .rows:has(> .celled > .row-lead):not(:has(> .celled > .row-end > .row-actions > *)) { grid-template-columns: auto minmax(18ch, 1fr) repeat(var(--cells), minmax(0, auto)); }
+  .rows:not(:has(.row-actions > *)) .row-actions { display: none; }
+  .rows:has(> .celled) > * { grid-column: 1 / -1; }
+  .celled { display: grid; grid-template-columns: subgrid; column-gap: var(--s4); }
+  .celled > .row-end { display: contents; }
+  .row-cell:last-of-type:has(> time) { text-align: end; }
+}
+.row-cell, .row-lead { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); min-inline-size: 0; }
+.row-cell > .reference { max-inline-size: 34ch; }
+@media (min-width: 721px) { .row .row-cell:empty { display: flex; } }
+@media (max-width: 720px) { .celled .row-actions:empty { display: none; } }
 .copyable { display: flex; gap: var(--s2); align-items: stretch; }
 .copyable code { flex: 1; white-space: pre-wrap; min-inline-size: 0; display: flex; align-items: center; padding: 6px 10px; border-radius: var(--radius); background: var(--sunk); font-family: var(--mono); font-size: var(--small); overflow-wrap: anywhere; user-select: all; }
 .copyable .button { inline-size: auto; }
@@ -221,6 +241,8 @@ a.row-main:focus-visible { outline: none; }
 
 .page { --pad: var(--s5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-content: start; padding: 0 var(--pad) var(--s7); }
 .page > * { min-inline-size: 0; }
+/* What it is about shows once its parts are there, so that none of them pushes another down. See settled.ts. */
+.page[data-settling] > :not(header, .tabs) { opacity: 0; }
 .page > .folded { --between: var(--s4); }
 .page:not([data-wide="true"]) > :not(header, .tabs) { max-inline-size: 1180px; }
 .page > .notice:not(.boxed, :has(.rows)) { max-inline-size: 60ch; }
@@ -269,6 +291,8 @@ html:has(.object[data-sticky="true"]) { scroll-padding-block: 165px 40px; }
 .main section > .form { padding: 0; margin-block-start: var(--s3); }
 /* It stands by itself, so a finger has to hit it. */
 summary { min-block-size: 24px; align-content: center; cursor: pointer; }
+/* As small and quiet as on what is folded. */
+summary::marker { font-size: 0.72em; color: var(--muted); }
 .side-block h2 { font-weight: 600; }
 .connected { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s1); }
 /* One that stands by itself is large enough for a finger. In running text it follows the line. */
@@ -276,6 +300,8 @@ summary { min-block-size: 24px; align-content: center; cursor: pointer; }
 @media (pointer: coarse) { a.reference { min-block-size: 24px; } }
 .fact-list { display: grid; gap: var(--s2); }
 .fact-list > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s2); }
+/* Where there is room, no name of a fact takes two lines. */
+@media (min-width: 721px) { .page .fact-list > div { grid-template-columns: 148px minmax(0, 1fr); } .page :is(aside, [data-decision]) .fact-list > div { grid-template-columns: 88px minmax(0, 1fr); } }
 /* The side is narrow: a title may take two lines, and its state goes below. */
 .object aside .reference { flex-wrap: wrap; align-items: baseline; row-gap: 0; }
 .object aside .reference > .lucide { position: relative; inset-block-start: 2px; }
@@ -361,7 +387,7 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
 .said img { max-inline-size: 100%; block-size: auto; }
 
 @media (max-width: 720px), (max-height: 500px) {
-  .object[data-sticky="true"] > header { position: static; }
+  .object[data-sticky="true"] > header { position: relative; inset-block-start: 0; }
   .object > header .once-gone { display: none; }
   /* The header would cover too much. Its title, state and what is missing stay, and take no room of their own. */
   .slim { display: block; position: sticky; z-index: 5; inset-block-start: 0; block-size: 0; margin-block-end: calc(-1 * var(--s4)); margin-inline: calc(-1 * var(--s4)); }
@@ -388,6 +414,11 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
   /* Below everything, nobody would see that they opened. */
   .object .columns > aside { order: -1; padding-block-end: var(--s5); border-block-end: 1px solid var(--line); }
   .facts .status { white-space: normal; }
+  /* Beside the way back, where it takes no line of its own. */
+  .object > header { position: relative; }
+  .object > header > .actions > .details-button { position: absolute; inset-block-start: 6px; inset-inline-end: calc(var(--pad) - 12px); }
+  .object > header .crumbs { padding-inline-end: 96px; }
+  .object > header > .actions:not(:has(> :not(.details-button))) { display: contents; }
   .object[data-sticky="true"] > header > .actions { margin-block-start: 0; }
   /* On one line, a long name would push the rest off the screen. */
   .main .reference > span:not(.status) { white-space: normal; }
@@ -400,6 +431,7 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
   .row:has(> .row-main:nth-child(3)) { grid-template-columns: auto auto minmax(0, 1fr); }
   .row:has(> .row-main:nth-child(3)) > :is(.row-main, .row-end) { grid-column: 3; }
   .row-end { flex-wrap: wrap; row-gap: var(--s1); }
+  .row-end > .row-actions { margin-inline-start: auto; margin-block: calc(-1 * var(--s2)); }
   .toasts { inset-block-end: calc(68px + env(safe-area-inset-bottom)); }
 }
 
@@ -516,6 +548,8 @@ ul.stacked { padding: 0; list-style: none; }
 .grouped > header :is(h2, .status, .muted) { font-size: var(--body); }
 .grouped > header h2:has(> .status) { display: flex; }
 .grouped > header .status { gap: var(--s3); color: var(--text); white-space: normal; }
+/* How many there are stays beside a long name. */
+.grouped > header:not(:has(> :nth-child(3))):has(> h2 + .muted) { flex-wrap: nowrap; }
 .grouped > header h2 { min-inline-size: 0; }
 
 .saved-views, .look-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
@@ -632,8 +666,8 @@ li.trace-short > .status { color: var(--muted); }
 .bulk > strong { padding-inline-end: var(--s2); }
 
 /* What is already written about a question. */
-.told-already { display: grid; gap: var(--s1); }
-.told-already ul { display: grid; gap: var(--s2); padding: 0; margin: 0; list-style: none; }
+.told-already { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
+.told-already ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding: 0; margin: 0; list-style: none; }
 .told-already blockquote { margin: 2px 0 0; padding-inline-start: var(--s3); border-inline-start: 2px solid var(--edge); font-size: var(--small); overflow-wrap: anywhere; }
 .told-already mark { background: none; color: inherit; font-weight: 600; }
 .confirm-fields { display: grid; gap: var(--s4); }

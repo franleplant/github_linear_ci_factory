@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { SignShown, TroubleKind, TroubleOut } from "../../api/ops.gen";
 import { fromServer, number, plural, t } from "../../text";
-import { By, Facts, FormButton, Loaded, Page, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time, Who, useKind, useMembers } from "../../ui";
+import { By, Facts, FormButton, Loaded, ObjectPage, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time, Who, useKind, useMembers } from "../../ui";
 import { PauseAgent } from "./List";
 import { dollars } from "./parts";
 
@@ -73,11 +73,13 @@ export function TroubleRow(p: { of: TroubleOut }) {
     <Row
       to={`/agents/trouble/${x.id}`}
       title={troubleTitle(x)}
-      meta={
+      cells={[
+        x.agents.length > 2 ? plural(x.agents.length, { one: "{n} agent", other: "{n} agents" }) : <Agents key="who" of={x} />,
         <>
-          {x.agents.length > 2 ? plural(x.agents.length, { one: "{n} agent", other: "{n} agents" }) : <Agents of={x} />} <Short of={x} /> · {x.cost != null && <>{dollars(x.cost)} · </>}<Time at={x.last} />
-        </>
-      }
+          <Short of={x} /> {x.cost != null && <span>{dollars(x.cost)}</span>}
+        </>,
+        <Time key="at" at={x.last} style="age" />,
+      ]}
     />
   );
 }
@@ -90,7 +92,7 @@ export function Troubles() {
         {(x) => (
           <>
             {x.items.length > 0 ? (
-              <Rows label={t("In each other's way")}>
+              <Rows label={t("In each other's way")} cells={3}>
                 {x.items.map((i) => (
                   <TroubleRow key={i.id} of={i} />
                 ))}
@@ -185,16 +187,14 @@ export function OneTrouble() {
       {(x) => {
         const kind = kinds[x.kind];
         return (
-          <Page
+          <ObjectPage
+            subject={`trouble:${x.id}`}
             title={kind.name}
             crumbs={[{ name: t("Agents"), to: "/agents" }, { name: t("Odd behavior"), to: "/agents/flags" }]}
-            actions={
-              x.open && <Tell of={x} />
-            }
+            status={x.open ? <StatusMark mark="half" tone="wait">{t("Goes on")}</StatusMark> : <StatusMark mark="done" tone="good">{t("Over")}</StatusMark>}
+            actions={x.open && <Tell of={x} />}
           >
-            <p className="agent-state">
-              {x.open ? <StatusMark mark="half" tone="wait">{t("Goes on")}</StatusMark> : <StatusMark mark="done" tone="good">{t("Over")}</StatusMark>} <span>{kind.why}</span>
-            </p>
+            <p>{kind.why}</p>
             <Section title={t("What shows it")}>
               <Shown of={x} />
               {x.kind === "invented" && <Link to="/agents/rules">{t("See the rules that people agreed to, or propose this one")}</Link>}
@@ -218,7 +218,7 @@ export function OneTrouble() {
                 {t("Settled by")} <By of={x.settled.by} /> <Time at={x.settled.at} />
               </p>
             )}
-          </Page>
+          </ObjectPage>
         );
       }}
     </Loaded>

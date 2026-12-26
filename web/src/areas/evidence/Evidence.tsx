@@ -1,4 +1,4 @@
-import { BookCheck, Ellipsis, FolderGit2, GitPullRequest } from "lucide-react";
+import { Ellipsis, FolderGit2, GitPullRequest } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { fileUrl, useAll, useRead } from "../../api/client";
@@ -35,7 +35,7 @@ function Repositories() {
         read={read}
         empty={(v) =>
           v.items.length === 0 && (
-            <Notice title={t("No repository yet")} icon={FolderGit2}>
+            <Notice title={t("No repository yet")}>
               <p>{t("For each repository, this shows what always holds in it, how strongly that is supported, and everything that tools said about its code. Create a repository and push to it first.")}</p>
             </Notice>
           )
@@ -205,7 +205,7 @@ function Properties() {
         read={read}
         empty={(v) =>
           v.properties.length + v.withdrawn.length === 0 && (
-            <Notice title={t("Nothing is said to always hold")} icon={BookCheck}>
+            <Notice title={t("Nothing is said to always hold")}>
               <p>{t("Write down what must stay true whatever changes, such as that a customer never pays twice. Every pull request then shows whether it still holds, and what shows it.")}</p>
             </Notice>
           )

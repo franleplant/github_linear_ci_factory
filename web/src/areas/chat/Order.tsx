@@ -4,7 +4,7 @@ import { type ReactNode, useState } from "react";
 import { useSearchParams } from "react-router";
 import { call, useAct, useRead } from "../../api/client";
 import type { ChannelLine, ChannelFound, ChannelSection } from "../../api/ops.gen";
-import { plural, rich, t } from "../../text";
+import { plural, t } from "../../text";
 import { Act, Asked, Dialog, Form, Loaded, Menu, Notice, Page, Row, Rows, Tabs, Tag, TextField, Time, toast } from "../../ui";
 import { setPrefs, usePrefs } from "../../ui/prefs";
 import { MoreButton, useMore } from "./Views";
@@ -243,7 +243,7 @@ export function Browse() {
           const chosen = r.items.filter((c) => ids.has(c.id) && c.joined);
           return (
             <>
-              <Rows label={t("Channels")}>
+              <Rows label={t("Channels")} cells={4}>
                 {r.items.map((c) => (
                   <Row
                     key={c.id}
@@ -259,14 +259,12 @@ export function Browse() {
                     }
                     title={c.name}
                     to={`/chat/c/${c.id}`}
-                    meta={
-                      <span className="channel-about">
-                        <bdi>{excerpt(c.purpose, 60)}</bdi>
-                        <span>{plural(c.members, { one: "{n} member", other: "{n} members" })}</span>
-                        {c.last_at > 0 && <span>{rich("last message {time}", { time: <Time key="t" at={c.last_at} /> })}</span>}
-                      </span>
-                    }
-                    status={mine && lines.get(c.id)?.muted ? <Tag>{t("Muted")}</Tag> : !mine && c.joined && <Tag>{t("Joined")}</Tag>}
+                    cells={[
+                      <bdi key="for">{excerpt(c.purpose, 60)}</bdi>,
+                      plural(c.members, { one: "{n} member", other: "{n} members" }),
+                      mine && lines.get(c.id)?.muted ? <Tag key="muted">{t("Muted")}</Tag> : !mine && c.joined && <Tag key="joined">{t("Joined")}</Tag>,
+                      c.last_at > 0 && <Time key="at" at={c.last_at} style="age" />,
+                    ]}
                     actions={!c.archived && !c.joined && <Act op="chat.join_channel" input={{ channel: c.id }} />}
                   />
                 ))}

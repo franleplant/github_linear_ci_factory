@@ -1,4 +1,3 @@
-import { CloudOff, TriangleAlert } from "lucide-react";
 import { Component, type ReactNode } from "react";
 import { isReplaced } from "../api/client";
 import { t } from "../text";
@@ -31,7 +30,7 @@ export class Standing extends Component<{ children: ReactNode }, State> {
     const away = failed === "away";
     return (
       <div role="alert">
-        <Notice title={away ? t("This page did not arrive") : t("This page stopped working")} icon={away ? CloudOff : TriangleAlert} state={away ? "offline" : "error"}>
+        <Notice title={away ? t("This page did not arrive") : t("This page stopped working")} state={away ? "offline" : "error"}>
           <p>{away ? t("The connection may have been gone for a moment. Nothing you saved is lost.") : t("This is a defect in Plumbline. Nothing you saved is lost, and the other pages still work.")}</p>
           <button type="button" className="button" onClick={() => location.reload()}>
             {t("Load it again")}

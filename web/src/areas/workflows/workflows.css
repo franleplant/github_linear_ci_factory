@@ -16,7 +16,8 @@
 .run-columns > .run-took, .run-columns > time { text-align: end; white-space: nowrap; }
 @media (max-width: 1000px) {
   .row-end:has(> .meta > .run-columns) { flex: 0 1 auto; inline-size: auto; max-inline-size: 100%; }
-  .run-columns, .run-columns[data-place] { display: flex; flex-wrap: wrap; gap: 2px var(--s3); }
+  .run-columns, .run-columns[data-place] { display: flex; flex-wrap: wrap; gap: 2px var(--s2); }
+  .run-columns > .run-took { display: none; }
   .run-columns > :empty { display: none; }
 }
 .brings { list-style: none; padding: 0; display: grid; gap: var(--s2); }
@@ -238,7 +239,7 @@
   .workflows-steps .workflows-steps, .step-inside { padding-inline-start: var(--s3); }
   .test-history > li { grid-template-columns: 80px minmax(0, 1fr) auto; }
   .test-history .length, .test-history li > .muted { display: none; }
-  .workflows-lead { min-inline-size: 0; }
+  .workflows-lead { min-inline-size: 6.6rem; }
 }
 
 .sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: var(--s4); }

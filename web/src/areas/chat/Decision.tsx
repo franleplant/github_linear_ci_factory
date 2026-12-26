@@ -88,7 +88,6 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
       {p.alone ? <Said text={d.question} /> : <div className="question"><Said text={d.question} /></div>}
       {open && approval && !there && <InShort subject={approval} />}
       {open && !approval && <Known out={p.out} />}
-      {open && <Written question={`decision:${d.id}`} />}
       {!settled && options}
       {open && can_answer && (
         <input type="text" className="why" aria-label={t("Why, if it helps")} placeholder={t("Why, if it helps")} dir="auto" value={comment} onChange={(e) => setComment(e.target.value)} />
@@ -102,6 +101,7 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
           {d.comment && <bdi className="comment">{d.comment}</bdi>}
         </p>
       )}
+      {open && <Written question={`decision:${d.id}`} />}
       {!settled && <AskedFor of={p.out.for} />}
       {p.out.offer && <OfferStanding offer={p.out.offer} />}
       {!settled && links}

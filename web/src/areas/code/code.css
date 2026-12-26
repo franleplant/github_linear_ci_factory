@@ -91,7 +91,7 @@
 .downloads li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-block-size: 28px; }
 .downloads a { display: inline-flex; align-items: center; gap: var(--s2); }
 .attached { display: flex; align-items: center; gap: var(--s2); }
-.rules h2 { display: flex; align-items: center; gap: var(--s2); font-size: var(--large); }
+.rules h2 { display: flex; align-items: center; gap: var(--s2); }
 .rules > section > ul { list-style: none; padding: 0; display: grid; gap: var(--s1); }
 .rules .status { white-space: normal; color: var(--text); font-size: var(--body); align-items: baseline; }
 .rules .status > svg { align-self: start; margin-block-start: 4px; color: var(--muted); }

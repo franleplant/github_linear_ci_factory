@@ -97,7 +97,7 @@ export function Organizations(p: Mine) {
         read={all}
         empty={(v) =>
           v.organizations.length + v.waiting.length === 0 && (
-            <Notice title={t("You are in no organization yet")} icon={Building2}>
+            <Notice title={t("You are in no organization yet")}>
               <p>{t("Create one for your team or for yourself, or open the invitation someone sent you.")}</p>
             </Notice>
           )

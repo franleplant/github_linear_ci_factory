@@ -1,6 +1,6 @@
 // What reached you, one item for each object (NAV-3). Each row answers to the keyboard: J and K
 // move, Enter opens, D clears, L puts off for later and B brings back.
-import { AlarmClock, Check, CircleHelp, Inbox as InboxIcon, Undo2 } from "lucide-react";
+import { AlarmClock, Check, CircleHelp, Inbox as Undo2 } from "lucide-react";
 import { type KeyboardEvent, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { type Refused, useRead, useStart } from "../../api/client";
@@ -209,18 +209,18 @@ function Nothing(p: { part: InboxPart; filtered: boolean }) {
   if (p.filtered) return <Notice title={t("Nothing of this kind")} />;
   if (p.part === "later")
     return (
-      <Notice title={t("Nothing is put off")} icon={AlarmClock}>
+      <Notice title={t("Nothing is put off")}>
         <p>{t("Put something off, and it waits here until its time. It comes back sooner if you are asked for something new.")}</p>
       </Notice>
     );
   if (p.part === "done")
     return (
-      <Notice title={t("Nothing was cleared yet")} icon={Check}>
+      <Notice title={t("Nothing was cleared yet")}>
         <p>{t("What you clear, and what was dealt with elsewhere, stays here for 90 days.")}</p>
       </Notice>
     );
   return (
-    <Notice title={t("Nothing needs you")} icon={InboxIcon}>
+    <Notice title={t("Nothing needs you")}>
       <p>{t("Requests, decisions, and news of what you follow arrive here. What is dealt with elsewhere leaves by itself.")}</p>
     </Notice>
   );

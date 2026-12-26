@@ -1,5 +1,5 @@
 // Where things are deployed to, and each deployment on its way there (CI-12, CI-13).
-import { ExternalLink, Rocket } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import { useParams } from "react-router";
 import { useRead } from "../../api/client";
@@ -171,7 +171,7 @@ export function Targets() {
       read={read}
       empty={(r) =>
         r.targets.length === 0 && (
-          <Notice title={t("Nowhere to deploy to yet")} icon={Rocket}>
+          <Notice title={t("Nowhere to deploy to yet")}>
             <p>{t("A target is somewhere your work runs, such as staging or production. It says who has to approve, and shows what is live and what waits.")}</p>
             {add}
           </Notice>

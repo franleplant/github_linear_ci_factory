@@ -1,5 +1,5 @@
 // Outside services that agents can use and that start workflows (FAC-19).
-import { Plug, Unplug } from "lucide-react";
+import { Unplug } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { org, useAct, useRead } from "../../api/client";
@@ -76,7 +76,7 @@ export function Connections() {
         read={read}
         empty={(x) =>
           x.items.length === 0 && (
-            <Notice title={t("No service is connected")} icon={Plug}>
+            <Notice title={t("No service is connected")}>
               <p>{can ? t("Connect one below, and agents can read and work there, and what happens there can start workflows.") : t("Someone who manages the organization can connect services here.")}</p>
             </Notice>
           )

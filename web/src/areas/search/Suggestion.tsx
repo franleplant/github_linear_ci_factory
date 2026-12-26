@@ -1,6 +1,5 @@
 // The one action that a model worked out from someone's words (NAV-12). It shows exactly what would
 // be done, in the words of Plumbline and not of the model, and nothing changes until they press it.
-import { Hand } from "lucide-react";
 import { useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useRead } from "../../api/client";
 import type { Ops, SuggestedAction } from "../../api/ops.gen";
@@ -96,7 +95,7 @@ function State(p: { of: SuggestionOut }) {
       </div>
     );
   return (
-    <Notice title={t("There is nothing to do from these words")} icon={Hand}>
+    <Notice title={t("There is nothing to do from these words")}>
       {typeof of.state === "object" && <p>{fromServer(of.state.cannot)}</p>}
       <p className="search-ask">
         <button type="button" className="button" aria-busy={again.busy} onClick={() => again.tell(of.words, { about: of.about ?? undefined })}>

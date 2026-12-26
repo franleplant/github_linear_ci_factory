@@ -566,3 +566,12 @@ covers = "code"
 file = "web/e2e/speed-at-hand.spec.ts"
 check = "a ticket is made and given without leaving the page, and a file is opened by its name"
 limits = "Chromium only, one person, lists of up to 40 tickets. How long each took is not compared here. A list that was fetched in several pages starts with the first one again."
+
+[[claim]]
+supports = ["NAV-1"]
+claim = "A page does not move under someone's hand when a part of it comes later than the others. What is said beside each name in a list is in columns. On a phone, Details takes no line of its own."
+level = "tested"
+covers = "code"
+file = "web/e2e/steady.spec.ts"
+check = "a page stays where it is when a part of it comes late"
+limits = "Chromium only, five kinds of page, and answers that are up to 80 ms apart, with another visit where the machine was too busy. A part that takes longer than four tenths of a second can still move what is below it. Columns are checked in one list."

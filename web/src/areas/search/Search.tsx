@@ -176,7 +176,7 @@ function PageOf(p: { asked: Asked; after: string | null; first: boolean; last: b
             </Rows>
           )}
           {p.first && page.items.length === 0 && !page.next && (
-            <Notice title={t("Nothing found")} icon={SearchIcon}>
+            <Notice title={t("Nothing found")}>
               <p>{t("Every word has to be there. Try fewer words, only the beginning of one, or fewer filters. What was written less than a minute ago may still be missing.")}</p>
             </Notice>
           )}
@@ -362,7 +362,7 @@ function Finding() {
         </>
       ) : (
         <>
-        <Notice title={t("Look through everything you can read")} icon={SearchIcon}>
+        <Notice title={t("Look through everything you can read")}>
           <p>{t("Code, tickets, pull requests, messages, decisions, claims, releases, projects, runs, workflows, repositories and people, by any words in them.")}</p>
         </Notice>
         <Before />

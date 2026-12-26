@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlagKind, FlagOut, FlagPolicy, Seen, WishAstray } from "../../api/ops.gen";
-import { fromServer, number, plural, t } from "../../text";
-import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tag, TextField, Time, Who, useKind } from "../../ui";
+import { fromServer, plural, t } from "../../text";
+import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tag, TextField, Time, Who, useKind } from "../../ui";
 import { AreaPage } from "./AreaPage";
 import { useSharedObstacles } from "./AtWork";
 import { TroubleRow, Troubles } from "./Trouble";
@@ -45,15 +45,13 @@ export function FlagRow(p: { flag: FlagOut }) {
     <Row
       to={`/agents/flag/${f.id}`}
       title={f.title}
-      meta={
+      cells={[
+        f.agents.map((a) => <Who key={a} id={a} />),
         <>
-          {f.agents.map((a) => (
-            <Who key={a} id={a} />
-          ))}{" "}
-          {f.seen.length > 1 && <>{plural(f.seen.length, { one: "{n} time", other: "{n} times" })} · </>}<Time at={f.at} />
-        </>
-      }
-      status={<Outcome flag={f} />}
+          {f.seen.length > 1 && <span>{plural(f.seen.length, { one: "{n} time", other: "{n} times" })}</span>} <Outcome flag={f} />
+        </>,
+        <Time key="at" at={f.at} style="age" />,
+      ]}
     />
   );
 }
@@ -81,12 +79,14 @@ function UnaskedRow(p: { of: { first: WishAstray; more: number }; among?: boolea
     <Row
       to={kind?.to(id) ?? "/agents/flags"}
       title={p.among ? t("Nobody asked for this: {title}", { title: first.title }) : first.title}
-      meta={
+      cells={[
+        <Who key="by" id={first.by} />,
         <>
-          <Who id={first.by} /> {first.merged && <>· {t("Merged without a person")} </>}
-          {more > 0 && <>· {plural(more, { one: "and {n} more of its changes", other: "and {n} more of its changes" })} </>}· <Time at={first.since} />
-        </>
-      }
+          {first.merged && <span>{t("Merged without a person")}</span>}
+          {more > 0 && <span>{plural(more, { one: "and {n} more of its changes", other: "and {n} more of its changes" })}</span>}
+        </>,
+        <Time key="at" at={first.since} style="age" />,
+      ]}
     />
   );
 }
@@ -98,12 +98,8 @@ function ObstacleRow(p: { of: ReturnType<typeof useSharedObstacles>[number] }) {
   return (
     <Row
       to={kind?.to(id) ?? "/agents"}
-      title={t("{n} agents wrote the same and fell silent: “{quote}”", { n: number(agents), quote: words })}
-      meta={
-        <>
-          {t("Last heard from:")} <Time at={last.quiet_since ?? last.since} />
-        </>
-      }
+      title={t("Wrote the same and fell silent: “{quote}”", { quote: words })}
+      cells={[plural(agents, { one: "{n} agent", other: "{n} agents" }), t("Not heard from since"), <Time key="at" at={last.quiet_since ?? last.since} style="age" />]}
     />
   );
 }
@@ -115,7 +111,7 @@ export function FlagsOf(p: { agent: string }) {
   if (flags.length + way.length === 0) return null;
   return (
     <Section title={t("Worth a look")}>
-      <Rows label={t("Worth a look")}>
+      <Rows label={t("Worth a look")} cells={3}>
         {flags.map((f) => (
           <FlagRow key={f.id} flag={f} />
         ))}
@@ -143,7 +139,7 @@ export function OpenFlags() {
     );
   return (
     <Section title={t("Worth a look")} actions={all}>
-      <Rows label={t("Worth a look")}>
+      <Rows label={t("Worth a look")} cells={3}>
         {open.items.slice(0, 5).map((f) => (
           <FlagRow key={f.id} flag={f} />
         ))}
@@ -171,7 +167,7 @@ export function FlagList() {
       <Section title={decided ? t("Decided earlier") : t("Worth a look")}>
         <Loaded read={read} empty={(x) => x.items.length === 0 && <p className="muted">{decided ? t("Nobody has decided about a flag that you can see.") : t("Nothing is waiting. That does not mean that nothing is wrong: below is what is watched for, and what is not.")}</p>}>
           {(x) => (
-            <Rows label={decided ? t("Decided earlier") : t("Worth a look")}>
+            <Rows label={decided ? t("Decided earlier") : t("Worth a look")} cells={3}>
               {x.items.map((f) => (
                 <FlagRow key={f.id} flag={f} />
               ))}
@@ -183,7 +179,7 @@ export function FlagList() {
       {!decided && unasked.length > 0 && (
         <Section title={t("Nobody asked for this")}>
           <p className="muted">{t("As far as the record shows, no person, ticket or goal is behind this work. Open it to say that you want it, or to stop it or take it back.")}</p>
-          <Rows label={t("Nobody asked for this")}>
+          <Rows label={t("Nobody asked for this")} cells={3}>
             {unasked.map((x) => (
               <UnaskedRow key={x.first.about} of={x} />
             ))}
@@ -346,12 +342,9 @@ function One(p: { flag: FlagOut }) {
   const reaches = flag.reaches ?? [];
   return (
     <>
-      <p>
-        <Outcome flag={flag} />
-      </p>
       <p>{kinds[flag.kind].why}</p>
       {flag.hidden && <Notice title={t("Some of it is not shown")}>{t("A part of this happened where you cannot read.")}</Notice>}
-      <Section title={t("What happened")} actions={<Decide key={flag.decisions.length} flag={flag} />}>
+      <Section title={t("What happened")}>
         <ol className="record">
           {flag.seen.map((s, i) => (
             <li key={i}>
@@ -431,9 +424,9 @@ export function OneFlag() {
   return (
     <Loaded read={read}>
       {(f) => (
-        <Page title={f.title} crumbs={[{ name: t("Agents"), to: "/agents/all" }, { name: t("Odd behavior"), to: "/agents/flags" }]}>
+        <ObjectPage subject={`flag:${f.id}`} title={f.title} crumbs={[{ name: t("Agents"), to: "/agents" }, { name: t("Odd behavior"), to: "/agents/flags" }]} status={<Outcome flag={f} />} actions={<Decide key={f.decisions.length} flag={f} />}>
           <One flag={f} />
-        </Page>
+        </ObjectPage>
       )}
     </Loaded>
   );

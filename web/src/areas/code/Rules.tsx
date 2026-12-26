@@ -395,7 +395,7 @@ export function RuleForm(p: { repo: Whose; rule?: Rule; asks?: string[]; onDone?
       op="code.set_rule"
       label={r ? t("Change") : t("Add a rule")}
       editing={r && `branch_rule:${r.id}`}
-      {...(r ? {} : { primary: true, icon: <Plus aria-hidden="true" /> })}
+      {...(r ? {} : { primary: p.repo.id !== every.id, icon: <Plus aria-hidden="true" /> })}
       submit={t("Save rule")}
       begun={asks.length > 0}
       input={(form) => ({ repo: p.repo.id, id: r?.id ?? null, rule: ruleIn(form, r), reason: String(form.get("reason")) })}

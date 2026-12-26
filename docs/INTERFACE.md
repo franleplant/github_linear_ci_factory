@@ -40,7 +40,9 @@ All of it is in `web/src/ui/tokens.css`, by name. The check fails on raw colors 
 
 ## Every view has five more states
 
-`<Loaded read={read}>` gives loading, error, offline and no access. You write the empty one, as a `Notice`: what would be here, and what to do so that something is. "Nothing here" alone is not finished.
+`<Loaded read={read}>` gives loading, error, offline and no access. You write the empty one, as a `Notice`: what would be here, and what to do so that something is. "Nothing here" alone is not finished. It has no picture.
+
+`Page` and `ObjectPage` show their content once its first reads are there, or after four tenths of a second, so that no part pushes another down as someone presses it (`ui/settled.ts`). What is found later still, such as what is already written about a question, goes below what is pressed.
 
 ## Adding an area
 
@@ -111,7 +113,7 @@ For each part of a page, ask what someone does differently because they saw it. 
 | Who can reach a place: a repository, team, project, channel | `PlaceAccess`, with `LevelSelect` where only a level is chosen |
 | Something to copy: a command, an address, a secret shown once | `Copyable`. Make the secret with `useSecret`, and send only its hash. |
 | A part of an object: comment, evidence item, log line | `Anchored`, which gives it an address |
-| Lists | `Rows` and `Row`, and `TicketRows` for tickets, in columns that line up. For times in a column, `<Time style="age">`. J, K, arrows and Enter work. `More` for the next page. Where many things are answered one after the other, the open one stands beside the list, a letter answers it (`keys` of `Act`, `letter` of `FormButton`), and the next one opens: see Triage. Where each takes a page of its own, that page says what someone answered and leads to the next (N): see `Yours.tsx` of pull requests. |
+| Lists | `Rows` and `Row`, and `TicketRows` for tickets, in columns that line up. What is said beside each name goes in `cells`, with `cells={n}` on `Rows`, so that each fact is in a column. For times in a column, `<Time style="age">`, last. J, K, arrows and Enter work. `More` for the next page. Where many things are answered one after the other, the open one stands beside the list, a letter answers it (`keys` of `Act`, `letter` of `FormButton`), and the next one opens: see Triage. Where each takes a page of its own, that page says what someone answered and leads to the next (N): see `Yours.tsx` of pull requests. |
 
 If you need a part that is not here and another area could need it too, add it to `web/src/ui`.
 

@@ -1,5 +1,4 @@
 // What single tests did: in one run, over time, and which cannot be relied on (CI-7, CI-8).
-import { FlaskConical } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { useAll, useRead } from "../../api/client";
@@ -249,7 +248,7 @@ export function UnreliableTests(): ReactNode {
       read={read}
       empty={(r) =>
         r.items.length === 0 && (
-          <Notice title={t("Every test can be relied on")} icon={FlaskConical}>
+          <Notice title={t("Every test can be relied on")}>
             <p>{t("A test that passes and fails on the same contents appears here by itself, with someone to look after it. Steps have to keep their results as junit for that.")}</p>
           </Notice>
         )

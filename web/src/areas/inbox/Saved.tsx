@@ -1,5 +1,5 @@
 // What someone keeps for later, with their notes and reminders (NAV-16).
-import { AlarmClock, Bookmark, CircleHelp } from "lucide-react";
+import { AlarmClock, CircleHelp } from "lucide-react";
 import { useState } from "react";
 import { useRead } from "../../api/client";
 import type { SavedThing } from "../../api/ops.gen";
@@ -64,7 +64,7 @@ function PageOf(p: { after: string | null; last: boolean; onMore: (next: string)
             </Rows>
           ) : (
             p.after === null && (
-              <Notice title={t("You saved nothing yet")} icon={Bookmark}>
+              <Notice title={t("You saved nothing yet")}>
                 <p>{t("Choose Save on the page of anything, or in the menu of a message. You can add a note, and be reminded at a time or when something happens to it.")}</p>
               </Notice>
             )

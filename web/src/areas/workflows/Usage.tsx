@@ -1,5 +1,5 @@
 // What runs took, what they cost, and what would make that less (CI-18).
-import { ChartColumn, Lightbulb } from "lucide-react";
+import { Lightbulb } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { useRead } from "../../api/client";
@@ -234,7 +234,7 @@ export function Usage() {
         u.all.runs === 0 &&
         days === 30 && (
           <>
-            <Notice title={t("Nothing to add up yet")} icon={ChartColumn}>
+            <Notice title={t("Nothing to add up yet")}>
               <p>{t("Once runs have ended, this shows what they cost, how long they took and waited, and how many succeeded.")}</p>
             </Notice>
             <Spending days={days} place={place} places={[]} />

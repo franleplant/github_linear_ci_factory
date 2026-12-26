@@ -5,7 +5,7 @@ import { useRead } from "../../api/client";
 import { type ActivityChange as Change, type Happened, type Ops } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Loaded, More, Notice, Page, Reference, Tabs, Tag, Through, Time, usePrefs } from "../../ui";
-import { useKind } from "../../ui/things";
+import { type Kind, useKind, useKinds } from "../../ui/things";
 import { about, agentsIn, claimed, kinds, line } from "./lines";
 import { OneWork, WorkList } from "./Work";
 import "./activity.css";
@@ -72,18 +72,22 @@ const same = (c: Change): string => {
 };
 
 /** One object, and what just happened to it, newest first. */
+/** What there is to say about one thing: the last of each kind of change, in words. */
+function tell(kind: Kind | undefined, subject: string, changes: Change[]) {
+  const last = new Map<string, Change[]>();
+  for (const c of changes) last.set(same(c), [...(last.get(same(c)) ?? []), c]);
+  return [...last].flatMap(([key, [c, ...before]]) => {
+    if (!c) return [];
+    // An area says what happens to its own things. What is only connected to them is said here.
+    const own = kind?.happened && c.subject === subject ? { sentence: kind.happened(asHappened(c)), named: true } : line(c);
+    return own?.sentence === undefined ? [] : [{ c, key, ...own, times: key === "state" ? 1 : before.length + 1 }];
+  });
+}
 function Told(p: { subject: string; changes: Change[] }) {
   const { kind } = useKind(p.subject);
   const [all, setAll] = useState(false);
   const { full } = usePrefs();
-  const last = new Map<string, Change[]>();
-  for (const c of p.changes) last.set(same(c), [...(last.get(same(c)) ?? []), c]);
-  const told = [...last].flatMap(([key, [c, ...before]]) => {
-    if (!c) return [];
-    // An area says what happens to its own things. What is only connected to them is said here.
-    const own = kind?.happened && c.subject === p.subject ? { sentence: kind.happened(asHappened(c)), named: true } : line(c);
-    return own?.sentence === undefined ? [] : [{ c, key, ...own, times: key === "state" ? 1 : before.length + 1 }];
-  });
+  const told = tell(kind, p.subject, p.changes);
   if (told.length === 0) return null;
   // Each thing on one line: the last that happened to it. With everything open, the last few.
   const some = all ? told : !full ? told.slice(0, 1) : told.length <= FEW + 1 ? told : told.slice(0, FEW);
@@ -157,6 +161,7 @@ function Stretch(p: { asked: Asked; before?: number; deep: number; onMore: () =>
   const last = useRef(read.data);
   if (read.data) last.current = read.data;
   const page = last.current;
+  const kindOf = useKinds();
   if (!page) return null;
   // Each thing once, where something last happened to it.
   const claims = claimed(page.changes);
@@ -168,7 +173,7 @@ function Stretch(p: { asked: Asked; before?: number; deep: number; onMore: () =>
   }
   return (
     <>
-      {alike([...groups]).map((some) => (
+      {alike([...groups].filter(([of, changes]) => tell(kindOf.find((k) => k.kind === of.split(":")[0]), of, changes).length > 0)).map((some) => (
         <Alike key={some[0]?.[0]} things={some} />
       ))}
       {page.earlier &&
