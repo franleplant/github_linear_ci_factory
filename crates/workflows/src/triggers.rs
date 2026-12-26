@@ -23,13 +23,13 @@ pub const SCHEDULE: &str = "workflows.schedule";
 /// What areas tell about the subject of an event, for conditions to read as `event.about`.
 pub trait About: Send + Sync {
     /// Only parts with set values, and no text that people wrote. None if there is nothing to say.
-    fn about(&self, v: &View, subject: &str) -> Result<Option<Value>, Fault>;
+    fn about(&self, v: &View, event: &Value) -> Result<Option<Value>, Fault>;
 }
 #[derive(Clone)]
 pub struct Subjects(pub Arc<dyn About>);
 pub(crate) fn with_subject(v: &View, mut event: Value) -> Result<Value, Fault> {
-    if let (Ok(s), Some(subject)) = (v.service::<Subjects>(), event["subject"].as_str())
-        && let Some(about) = s.0.about(v, subject)?
+    if let Ok(s) = v.service::<Subjects>()
+        && let Some(about) = s.0.about(v, &event)?
     {
         event["about"] = about;
     }

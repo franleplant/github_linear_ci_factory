@@ -9127,6 +9127,15 @@ export type WorkflowInput = {
   default?: unknown;
 };
 export type WorkflowInputKind = "text" | "number" | "yes_no" | "choice";
+/** Something a step does where the workflow may not do it. */
+export type WorkflowLacks = {
+  /** The step's position in `steps`. */
+  step: number;
+  place: Scope;
+  /** Which list of `may` the place has to be in. */
+  level: WorkflowLacksLevel;
+};
+export type WorkflowLacksLevel = "read" | "write";
 /** Limits that hold even when the author sets none (WF-10). */
 export type WorkflowLimits = {
   /** For a whole run, not counting time paused or waiting. 60 if left out. */
@@ -21765,6 +21774,8 @@ export interface Ops {
   run: string;
   /** Keep the results of the steps that succeeded. */
   from_failed?: boolean;
+  /** Go by the workflow as it is now, once someone repaired it, and not as it was then. */
+  changed?: boolean;
 }; output: {
   id: string;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
@@ -25132,6 +25143,8 @@ export interface Ops {
   abilities: (string)[];
   /** What it does not do, where whoever wrote it could think that it does. Nothing is wrong. */
   notes: (string)[];
+  /** Where its actions would be refused, because the workflow does not say that it may do that. */
+  lacks?: (WorkflowLacks)[];
 } };
   /** Writes what a repository runs on GitHub Actions and CircleCI as workflows, and lists each part that needs a person, with the reason and what to do. Nothing is saved: put the text you want in .forge/workflows with `code.edit`, or save it with `workflows.save`. */
   "workflows.convert": { input: {
@@ -26469,7 +26482,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "runs.open_terminal": { title: "Open terminal", about: "Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded.", query: false, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json","minutes":"json","command_first":"flag"} },
   "runs.pause": { title: "Pause run", about: "Stops a run for now. What was being done starts again when it is resumed.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "runs.record_step": { title: "Say what happened", about: "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", query: false, destructive: false, needs: ["run","at","done"], fields: {"run":"text","at":"json","item":"json","done":"flag"} },
-  "runs.rerun": { title: "Run again", about: "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.", query: false, destructive: false, needs: ["run"], fields: {"run":"text","from_failed":"flag"} },
+  "runs.rerun": { title: "Run again", about: "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.", query: false, destructive: false, needs: ["run"], fields: {"run":"text","from_failed":"flag","changed":"flag"} },
   "runs.resume": { title: "Resume run", about: "Lets a paused run go on from where it was. If something else keeps it paused too, it goes on once that is gone, and the answer says what it is.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "search.answer": { title: "Answer", about: "The answer to a question you asked, as far as it is known, with the sources of everything it says.", query: true, destructive: false, needs: ["question"], fields: {"question":"text"} },
   "search.ask": { title: "Ask a question", about: "Asks a question in plain language about anything you can read, such as why something was changed. A model answers from what it finds, with its sources, or says that they do not answer it. Read the answer with search.answer.", query: false, destructive: false, needs: ["question"], fields: {"question":"text","about":"text"} },
@@ -26968,6 +26981,7 @@ export const events: Record<string, string> = {
   "ticket.created": "A ticket was created.",
   "ticket.hold_expired": "A hold on a ticket ran out, so others can take it.",
   "ticket.imported": "An import brought a ticket from another service, or changes to it.",
+  "ticket.labelled": "A ticket got a label that it did not have before. The new ones are named by their places in its list of labels, from 0.",
   "ticket.late": "A ticket missed a target of its team.",
   "ticket.linked": "A ticket was linked to another, or to something it waits on.",
   "ticket.moved": "A ticket changed status.",

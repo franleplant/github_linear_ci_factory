@@ -3,11 +3,13 @@ import { FlaskConical, Play, Save } from "lucide-react";
 import { type ReactNode, useDeferredValue, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
-import { type ConsideredEvent, type NotStartedReason, type Ops, type Scope, type WorkflowDefinition, type WorkflowProblem, events } from "../../api/ops.gen";
-import { fromServer, number, plural, rich, t } from "../../text";
-import { Questions, Act, By, Facts, FormButton, HereAgain, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, WithNames, toast, useKept } from "../../ui";
+import { type ConsideredEvent, type WorkflowLacks, type NotStartedReason, type Ops, type Scope, type WorkflowDefinition, type WorkflowProblem } from "../../api/ops.gen";
+import { fromServer, list, number, plural, rich, t } from "../../text";
+import { Questions, Act, By, Facts, FormButton, HereAgain, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, WithNames, toast, useCommand, useKept } from "../../ui";
 import "../agents/agents.css";
 import { Canvas } from "../agents/Canvas";
+import { allow } from "../agents/graph";
+import { sayEvent, sayTrigger } from "../agents/moments";
 import { Describe } from "../agents/Describe";
 import { Editor } from "./Editor";
 import { RunPages } from "./rows";
@@ -122,11 +124,40 @@ function ShownAs(p: { by: By; onChange: (by: By) => void }) {
   );
 }
 
+const nameFor = (d: WorkflowDefinition): string => (d.on?.[0] ? sayTrigger(d.on[0]).slice(0, 200) : "");
+
+/** What a step would be refused, with the way to let it. */
+function Lacks(p: { of: WorkflowLacks[]; definition: WorkflowDefinition; onAllow?: (l: WorkflowLacks) => void }) {
+  if (p.of.length === 0) return null;
+  return (
+    <ul className="failing notice boxed" role="status" aria-label={t("What it may not do yet")}>
+      {p.of.map((l) => {
+        const s = p.definition.steps?.[l.step];
+        const names = { step: <bdi>{s?.name || s?.id}</bdi>, place: <Reference subject={l.place} plain /> };
+        return (
+          <li key={`${l.step} ${l.place}`}>
+            <StatusMark mark="warn" tone="wait">
+              {l.level === "write" ? rich("{step} will be refused. The workflow may not change things in {place} yet.", names) : rich("{step} will be refused. The workflow may not read {place} yet.", names)}
+            </StatusMark>
+            {p.onAllow ? (
+              <button type="button" className="button" onClick={() => p.onAllow?.(l)}>
+                {t("Let it")}
+              </button>
+            ) : (
+              <span className="muted small">{rich("Add {place} to {list} under [may].", { place: <span className="mono">{l.place}</span>, list: <span className="mono">{l.level}</span> })}</span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /**
  * The same workflow as a drawing. The server writes each change of it into the text, so that
  * comments and order there stay. `definition` is what the text says now.
  */
-function Drawn(p: { place: string; text: string; definition: WorkflowDefinition; problems: WorkflowProblem[]; onText: (text: string) => void; onBusy: (busy: boolean) => void; whole: ReactNode }) {
+function Drawn(p: { place: string; text: string; definition: WorkflowDefinition; problems: WorkflowProblem[]; onText: (text: string) => void; onBusy: (busy: boolean) => void; whole: ReactNode; lacks: WorkflowLacks[]; isNew: boolean; calm: boolean }) {
   const [drawn, setDrawn] = useState<{ definition: WorkflowDefinition; from: string }>();
   const [asked, setAsked] = useState(drawn);
   const wrote = useRef(p.text);
@@ -149,9 +180,17 @@ function Drawn(p: { place: string; text: string; definition: WorkflowDefinition;
     wrote.current = p.text;
     setDrawn(undefined);
   }, [p.text]);
+  const now = drawn?.definition ?? p.definition;
+  const draw = (next: WorkflowDefinition) => {
+    // Until someone names a new one, it is called by what starts it.
+    const first = next.on?.[0];
+    const named = !p.isNew || !first || (next.name && next.name !== nameFor(now));
+    setDrawn({ definition: named ? next : { ...next, name: nameFor(next) }, from: drawn?.from ?? p.text });
+  };
   return (
     <>
-      <Canvas place={p.place} definition={drawn?.definition ?? p.definition} problems={p.problems} whole={p.whole} onChange={(definition) => setDrawn({ definition, from: drawn?.from ?? p.text })} />
+      <Lacks of={p.lacks} definition={now} onAllow={(l) => draw(allow(now, l.place, l.level))} />
+      <Canvas place={p.place} definition={now} problems={p.problems} calm={p.calm} whole={p.whole} onChange={draw} />
       <RefusalText error={written.error} />
     </>
   );
@@ -162,6 +201,8 @@ type Writing = {
   text: string;
   /** Nothing was made yet, so saying what it should do is where one begins. */
   isNew?: boolean;
+  /** Someone tried to save it, so what is missing is said. */
+  tried?: boolean;
   onText: (text: string) => void;
   onSave: () => void;
   /** Buttons that stand beside the choice of drawing or text. `ready`: the text says what the drawing says. */
@@ -185,6 +226,9 @@ function Write(p: Writing) {
   // Nobody has begun, so what is missing is no mistake yet.
   const blank = p.isNew && p.text === starters[0]?.text;
   const problems = blank ? [] : (checked?.problems ?? []);
+  // While someone draws a new one, each part they have not come to yet is no mistake.
+  const calm = Boolean(p.isNew && !p.tried && by === "drawing");
+  const lacks = checked?.lacks ?? [];
   const could = checked && !blank && problems.length === 0 && (
     <section className="workflows-could">
       <h3>{t("Once it is on, it can")}</h3>
@@ -202,19 +246,20 @@ function Write(p: Writing) {
       )}
       <div className="write-bar">
         <ShownAs by={next ?? by} onChange={setNext} />
-        <span role="status">{blank ? <span className="muted small">{t("Nothing here yet")}</span> : checked && <Verdict problems={problems} />}</span>
+        <span role="status">{blank ? <span className="muted small">{t("Nothing here yet")}</span> : checked && (calm && problems.length > 0 ? <span className="muted small">{t("Not finished")}</span> : <Verdict problems={problems} />)}</span>
         <div className="actions">{p.actions(!busy && !blank)}</div>
       </div>
       {checked ? <RefusalText error={read.error} /> : <Loaded read={read}>{() => null}</Loaded>}
       {p.notes}
-      <Problems problems={problems} />
+      {!calm && <Problems problems={problems} />}
+      {by === "text" && checked?.definition && <Lacks of={lacks} definition={checked.definition} />}
       {by === "text" ? (
         <div className="write-text">
           <Editor text={p.text} place={p.place} label={t("The workflow as text")} onChange={p.onText} onSave={p.onSave} problems={problems} />
           <aside aria-label={t("What this workflow means")}>{could}</aside>
         </div>
       ) : checked?.definition ? (
-        <Drawn place={p.place} text={p.text} definition={checked.definition} problems={problems.map((x) => ({ ...x, message: fromServer(x.message) }))} onText={p.onText} onBusy={setBusy} whole={could} />
+        <Drawn place={p.place} text={p.text} definition={checked.definition} problems={problems.map((x) => ({ ...x, message: fromServer(x.message) }))} onText={p.onText} onBusy={setBusy} whole={could} lacks={lacks} isNew={p.isNew ?? false} calm={calm} />
       ) : (
         checked && (
           <Notice title={t("This text cannot be drawn")}>
@@ -240,11 +285,15 @@ export function NewWorkflow() {
   const kept = useKept(`workflow new ${given ?? ""}`, given ?? starters[0]?.text ?? "");
   const { value: text, setValue: setText } = kept;
   const save = useAct("workflows.save");
-  const send = () => !save.isPending && save.mutate({ place, text }, { onSuccess: (w) => (kept.sent(), void go(`/workflows/w/${w.id}/text`)) });
+  const [tried, setTried] = useState(false);
+  // What someone said in the search box is what it should do.
+  const [wish, setWish] = useState("");
+  useCommand({ id: "form:workflows.save", name: t("New workflow"), run: (words) => setWish(words ?? "") });
+  const send = () => (setTried(true), !save.isPending) && save.mutate({ place, text }, { onSuccess: (w) => (kept.sent(), void go(`/workflows/w/${w.id}/text`)) });
   return (
     <Page title={t("New workflow")} crumbs={[{ name: t("Workflows"), to: "/workflows/all" }]} actions={<ChoosePlace every={false} name={(place) => t("Belongs to {place}", { place })} />} wide>
       {kept.back && <HereAgain onStartOver={kept.startOver} />}
-      <Describe quiet what="workflow" place={place as Scope} isNew={all.some((s) => s.text === text)} text={text} onText={setText} />
+      <Describe key={wish} wish={wish} quiet what="workflow" place={place as Scope} isNew={all.some((s) => s.text === text)} text={text} onText={setText} />
       <div className="starters" role="group" aria-label={t("Start from")}>
         <span className="muted" aria-hidden="true">
           {t("Start from")}
@@ -258,6 +307,7 @@ export function NewWorkflow() {
       </div>
       <Write
         isNew
+        tried={tried}
         place={place}
         text={text}
         onText={setText}
@@ -448,7 +498,7 @@ function OneConsidered(p: { event: ConsideredEvent }) {
   return (
     <li>
       <div className="considered">
-        <span>{t((events[event.kind] ?? event.kind).replace(/\.$/, ""))}</span>
+        <span>{sayEvent(event.kind)}</span>
         {event.subject && <Reference subject={event.subject} plain />}
         <span className="muted small">
           <Time at={at} />
@@ -722,6 +772,8 @@ function Budget(p: { workflow: string; run: number | null | undefined }) {
   );
 }
 
+const startsWith = (d: WorkflowDefinition): string => list((d.on ?? []).map(sayTrigger));
+
 export function OneWorkflow() {
   const { id = "", tab = "runs" } = useParams();
   const read = useRead("workflows.get", { workflow: id });
@@ -781,7 +833,7 @@ export function OneWorkflow() {
               </p>
             )}
             {version.number === w.version && <MadeBy detail={d} />}
-            <Failing workflow={w.id} />
+            <Failing workflow={w.id} version={w.version} steps={version.definition.steps} />
             <NewerParts of={version.definition} />
             {tab === "text" ? (
               <Text detail={d} />
@@ -796,7 +848,7 @@ export function OneWorkflow() {
                 workflow={w.id}
                 empty={
                   <Notice title={t("It has not run yet")}>
-                    <p>{w.status === "on" ? t("It waits for something to start it.") : t("Turn it on, and it runs when something starts it.")}</p>
+                    <p>{(version.definition.on ?? []).length === 0 ? t("Nothing starts it yet.") : w.status === "on" ? t("It starts with: {what}", { what: startsWith(version.definition) }) : t("Turn it on, and it starts with: {what}", { what: startsWith(version.definition) })}</p>
                   </Notice>
                 }
               />

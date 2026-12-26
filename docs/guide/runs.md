@@ -84,6 +84,12 @@ This makes a new run and leaves the first as it was. With `--from-failed`, steps
 AGAIN=$(plumbline runs rerun $RUN --from-failed --only id)
 ```
 
+A new run goes by the workflow as it was then. If the workflow itself was wrong, change it and add `--changed`. Steps before the first one that you changed keep their results.
+
+```sh
+plumbline runs rerun $RUN --from-failed --changed
+```
+
 ## When nobody knows whether a step happened
 
 If the connection breaks after a request was sent, the other service may or may not have done it. Plumbline does not guess, and does not send it twice. The run waits for a person to say, signed in to Plumbline.

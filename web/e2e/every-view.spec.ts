@@ -182,8 +182,8 @@ test("a closed part says what it holds, and hides nothing that warns", async ({ 
         return [...vague, ...new Set(hidden.map((e) => `"${summary}" hides "${e.textContent?.trim().slice(0, 60)}"`))];
       });
     });
-    // Details are closed to begin with, and have the same sign on their button.
-    const behind = page.locator("#main .object aside[hidden]").locator('[data-tone="bad"], [role="alert"]');
+    // Details are closed to begin with, and have the same sign on their button. How something connected is doing is not wrong with this.
+    const behind = page.locator("#main .object aside[hidden]").locator('[data-tone="bad"]:not(.connected *), [role="alert"]');
     if ((await behind.count()) > 0) await expect.soft(page.locator(".details-button > .warns"), path).toBeVisible();
     expect.soft(wrong, path).toEqual([]);
   }

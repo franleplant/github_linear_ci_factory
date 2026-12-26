@@ -3552,6 +3552,16 @@ An import brought a ticket from another service, or changes to it.
 | `epoch` | number |  |
 
 
+## ticket.labelled
+
+A ticket got a label that it did not have before. The new ones are named by their places in its list of labels, from 0.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `labels` | list of number |  |
+
+
 ## ticket.late
 
 A ticket missed a target of its team.

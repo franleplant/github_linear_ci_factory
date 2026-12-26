@@ -263,6 +263,7 @@ export const said: Record<string, string | null> = {
   "template.removed": t("{who} removed it"),
   "template.saved": t("{who} saved it"),
   "template.used": t("{who} created tickets from it"),
+  "ticket.labelled": null,
   "token.added": t("{who} created an access token"),
   "token.revoked": t("{who} revoked an access token"),
   "trouble.noticed": t("Agents got in each other's way, or a person settled it"),

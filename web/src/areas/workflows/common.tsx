@@ -3,9 +3,10 @@ import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
-import { type Run, events } from "../../api/ops.gen";
+import { type Run } from "../../api/ops.gen";
 import { duration, fromServer, number, rich, t } from "../../text";
 import { By, Menu, Reference, SelectField, Tag, useNow } from "../../ui";
+import { sayEvent } from "../agents/moments";
 
 export const percent = (n: number): string => number(n / 100, { style: "percent" });
 
@@ -130,7 +131,9 @@ export function Cause(p: { run: Pick<Run, "cause" | "asked_by" | "deploys">; /**
     default:
       if (event?.kind === "pull.tried" && event.subject) return rich("Checks {change}", { change: <Reference subject={event.subject} plain /> });
       if (event?.kind === "branch.moved" && event.data?.branch) return rich("Push to {branch}", { branch: <span className="mono">{event.data.branch}</span> });
-      return t((events[event?.kind ?? ""] ?? t("Something happened")).replace(/\.$/, ""));
+      // The workflow says what starts it, so this says which one.
+      if (/^(ticket|pull):/.test(event?.subject ?? "")) return <Reference subject={event?.subject ?? ""} plain />;
+      return event?.kind ? sayEvent(event.kind) : t("Something happened");
   }
 }
 

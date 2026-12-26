@@ -29,6 +29,7 @@
 .as-written { white-space: pre-line; }
 .run-note { color: var(--muted); overflow-wrap: anywhere; }
 .run-note[data-state="failed"] { color: var(--bad); }
+.run-refused { display: grid; justify-items: start; gap: var(--s3); }
 .output, .workflows-quoted, .test-message { font: 400 var(--small)/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sunk); border-radius: var(--radius); padding: var(--s3); max-block-size: 320px; overflow: auto; }
 
 /* One of a few ways to look at the same thing. */
@@ -177,6 +178,8 @@
 
 .failing { list-style: none; display: grid; gap: var(--s2); }
 .failing li { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); align-items: baseline; }
+/* What is wrong here is a sentence, and is read whole. */
+.failing .status { white-space: normal; }
 .proposed { list-style: none; padding: 0; display: grid; gap: var(--s4); }
 .proposed p { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; margin-block-end: var(--s2); }
 .converted { display: grid; gap: var(--s3); justify-items: start; padding-block: var(--s3); border-block-end: 1px solid var(--line); }

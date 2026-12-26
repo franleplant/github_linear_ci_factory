@@ -78,7 +78,7 @@ export function TextField(
   );
 }
 
-export type Option = { value: string; name: string; note?: string };
+export type Option = { value: string; name: string; note?: string; /** Other words that it is found by, where nothing is sent with a form. */ also?: string };
 
 /** One of a few. For many, or ones that need finding, use `Picker`. */
 /** With `choose`, nothing is chosen at first, for what nobody should decide by leaving it as it is. */
@@ -193,7 +193,7 @@ export function Picker(p: { label: string; options: Option[]; name?: string; onP
       <Popover className="popover">
         <ListBox<Option & { id: string }> className="options" renderEmptyState={() => <p className="nothing">{p.waiting ? t("Loading") : t("Nothing matches.")}</p>}>
           {(o) => (
-            <ListBoxItem className="option" textValue={o.name}>
+            <ListBoxItem className="option" textValue={o.also && !p.name ? `${o.name} ${o.also}` : o.name}>
               <span dir="auto">{o.name}</span>
               {o.note && <span className="muted small">{o.note}</span>}
             </ListBoxItem>

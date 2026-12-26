@@ -1,6 +1,6 @@
 // A workflow's steps as a graph: what comes after what, where each is drawn, and how a change to
 // the drawing changes the steps. Nothing here shows anything, so `web/check` can test it.
-import type { StepKind, WorkflowDefinition, WorkflowStep } from "../../api/ops.gen";
+import type { Scope, StepKind, WorkflowDefinition, WorkflowStep } from "../../api/ops.gen";
 
 export type Step = WorkflowStep;
 type Known = { step: Step; needs: string[] };
@@ -215,4 +215,11 @@ export function pathOf(points: [number, number][]): string {
       return from[0] === x ? `L${x} ${y}` : `C${from[0]} ${from[1] + half} ${x} ${y - half} ${x} ${y}`;
     })
     .join("");
+}
+
+/** Lets a workflow change this place, instead of another that nothing in it names any more. */
+export function allow(d: WorkflowDefinition, place: string, level: "read" | "write" = "write", instead?: string): WorkflowDefinition {
+  const may = d.may ?? {};
+  const left = (may[level] ?? []).filter((x) => x !== instead || JSON.stringify([d.steps, d.on]).includes(`"${x}"`));
+  return { ...d, may: { ...may, [level]: left.includes(place as Scope) ? left : [...left, place as Scope] } };
 }

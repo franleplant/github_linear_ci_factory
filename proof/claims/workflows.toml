@@ -1783,3 +1783,39 @@ covers = "code"
 file = "crates/sim/tests/authors.rs"
 check = "all_workflows_of_someone_who_left_are_taken_over_at_once"
 limits = "Three workflows in two teams, written by a person. Workflows that an agent wrote still ask for a person who is signed in."
+
+[[claim]]
+supports = ["WF-2", "WF-4", "WF-9", "WF-15"]
+claim = "In the browser, someone types an idea into the search box and gets a new workflow, says in plain words what starts it, gives the ticket to an agent, and tells a channel what it reported, without writing code. It is tried on a ticket and turned on. When it fails, Now says why, and from there it is repaired and run again with the change."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/automate-at-hand.spec.ts"
+check = "someone automates work without a manual, and repairs it when it fails"
+limits = "One workflow of two steps, with a script in place of the model. No person who is new to Plumbline has tried it."
+
+[[claim]]
+supports = ["WF-1", "WF-3"]
+claim = "A workflow that asks for a label starts when a ticket gets it, also with a new ticket or when it is put on again, and not at any other edit."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "a_label_starts_a_workflow_once"
+limits = "One workflow and three tickets in one fixed order."
+
+[[claim]]
+supports = ["WF-9", "WF-15"]
+claim = "What a workflow may not do is said when it is checked and is the reason when it fails, and whoever answers for it is told on Now until they change it. Repeating a run with the change keeps the results before the first step that changed and does the rest again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "what_a_workflow_lacks_is_said_and_a_repaired_one_goes_on"
+limits = "One workflow of two steps. A place that a step works out while it runs is not known before."
+
+[[claim]]
+supports = ["WF-2"]
+claim = "What starts a workflow is chosen in words and written as an event with a condition, and every choice reads back as itself. A condition that someone wrote by hand is kept as it is."
+level = "tested"
+covers = "code"
+file = "web/check/moments.test.ts"
+check = "a condition that someone wrote is kept as it is"
+limits = "The nine choices there are, each with and without a value. Conditions with brackets or with either-or are shown as written."

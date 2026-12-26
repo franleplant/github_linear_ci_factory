@@ -1,14 +1,15 @@
 // A workflow as a drawing that can be changed (WF-1). What starts it is at the top, and steps
 // hang below what they wait for. The same workflow as text says the same thing.
-import { Bot, CalendarClock, CircleHelp, Eye, Globe, Hourglass, Laptop, type LucideIcon, Plus, Redo2, Rocket, SquareTerminal, Undo2, Workflow as WorkflowIcon, Zap } from "lucide-react";
+import { Bot, CalendarClock, CircleHelp, Eye, Globe, Hourglass, Laptop, type LucideIcon, MessageSquare, Plus, Redo2, Rocket, SquareTerminal, Undo2, Workflow as WorkflowIcon, Zap } from "lucide-react";
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
-import { type OpName, type Scope, type StepKind, type StepState, type WorkflowDefinition, type WorkflowProblem, type WorkflowTrigger, events, ops } from "../../api/ops.gen";
+import { type OpName, type Scope, type StepKind, type StepState, type WorkflowDefinition, type WorkflowProblem, type WorkflowTrigger, ops } from "../../api/ops.gen";
 import { duration, plural, t } from "../../text";
 import { Menu, StatusMark } from "../../ui";
 import { Inspector } from "./Inspector";
 import { type Step, canWaitFor, change, draw, freeId, insertAfter, insertBeside, kindOf, needsOf, pathOf, remove, setNeeds, size } from "./graph";
-import { saySchedule } from "../workflows/schedule";
+import { isMessage, newMessage, sayValues } from "./Acts";
+import { sayEvent, sayTrigger } from "./moments";
 import { StepMark } from "./parts";
 
 export const kinds: Record<StepKind, { name: string; about: string; icon: LucideIcon; new: () => Partial<Step> }> = {
@@ -24,20 +25,12 @@ export const kinds: Record<StepKind, { name: string; about: string; icon: Lucide
   workflow: { name: t("Workflow"), about: t("Runs another workflow"), icon: WorkflowIcon, new: () => ({ workflow: { id: "" } }) },
 };
 
-/** What starts a workflow, in a few words. */
-export function sayTrigger(x: WorkflowTrigger): string {
-  if (x.event) {
-    const event = t((events[x.event] ?? x.event).replace(/\.$/, ""));
-    return x.when ? t("{event}, if {condition}", { event, condition: x.when }) : event;
-  }
-  if (x.schedule) return saySchedule(x.schedule, x.zone);
-  if (x.request) return t("Web request {name}", { name: x.request });
-  if (x.called) return t("Another workflow");
-  return x.by_hand ? t("Someone, by hand") : t("Nothing yet");
-}
-function sayStep(s: Step, agents: Map<string, string>): string {
-  if (s.agent) return [agents.get(s.agent.agent) ?? s.agent.agent, s.agent.task.trim().split("\n")[0]].filter(Boolean).join(": ") || t("No agent chosen yet");
+const begun = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
+function sayStep(s: Step, agents: Map<string, string>, steps: Step[]): string {
+  const agent = s.agent && (agents.get(s.agent.agent) ?? s.agent.agent);
+  if (s.agent) return [agent === s.name ? "" : agent, sayValues(s.agent.task.trim(), steps).split("\n")[0]].filter(Boolean).join(": ") || t("No agent chosen yet");
   if (s.uses) return s.uses;
+  if (isMessage(s)) return begun(sayValues(String((s.act?.input as { text?: string } | undefined)?.text ?? ""), steps)) || t("Nothing to say yet");
   if (s.deploy) return s.deploy.to ? t("To {target}", { target: s.deploy.to }) : t("No target chosen yet");
   if (s.workbench) return t("For whoever opens one");
   if (s.run != null) return s.run.trim().split("\n")[0] || t("No command yet");
@@ -45,7 +38,7 @@ function sayStep(s: Step, agents: Map<string, string>): string {
   if (s.act) return s.act.op in ops ? titleOf(s.act.op as OpName) : s.act.op || t("Nothing chosen yet");
   if (s.call) return `${s.call.method ?? "GET"} ${s.call.url}`;
   if (s.workflow) return s.workflow.id || t("No workflow chosen yet");
-  if (s.wait?.event) return t((events[s.wait.event] ?? s.wait.event).replace(/\.$/, ""));
+  if (s.wait?.event) return sayEvent(s.wait.event);
   return duration((s.wait?.minutes ?? 0) * 60_000);
 }
 
@@ -59,6 +52,8 @@ type Props = {
   onChange?: (definition: WorkflowDefinition) => void;
   /** Said about the whole workflow, where nothing in the drawing is chosen. */
   whole?: ReactNode;
+  /** Someone is still at it for the first time, so what is missing is not wrong yet. */
+  calm?: boolean | undefined;
   /** How far a run is, by the name of each step. */
   states?: Record<string, StepState>;
   /** With `states`: opens a step of the run. */
@@ -68,7 +63,8 @@ type Props = {
 export function Canvas(p: Props) {
   const { definition: d } = p;
   const steps = d.steps ?? [];
-  const [selected, setSelected] = useState<Selected>();
+  // Where nothing is there yet, what starts it is the first question.
+  const [selected, setSelected] = useState<Selected>(() => (p.onChange && !d.on?.length && steps.length === 0 ? { part: "start" } : undefined));
   const past = useRef<{ back: WorkflowDefinition[]; again: WorkflowDefinition[]; at: number }>({ back: [], again: [], at: 0 });
   const agents = new Map((useRead("agents.list", {}).data?.items ?? []).map((a) => [a.member.id, a.member.name]));
   const chosen = selected?.part === "step" ? steps.find((s) => s.id === selected.id) : undefined;
@@ -88,19 +84,29 @@ export function Canvas(p: Props) {
     past.current = { ...past.current, [from]: past.current[from].slice(0, -1), [to]: [...past.current[to], d], at: 0 };
     p.onChange?.(next);
   };
-  const add = (kind: StepKind, where: (step: Step) => Step[]) => {
-    const step = { id: freeId(steps, kind === "act" ? "do" : kind), ...kinds[kind].new() } as Step;
+  const add = (id: string, name: string, begun: Partial<Step>, where: (step: Step) => Step[]) => {
+    const free = freeId(steps, id);
+    const n = free.slice(id.length + 1);
+    // Called what it is, until someone calls it something else.
+    const step = { id: free, name: n ? `${name} ${n}` : name, ...begun } as Step;
     set({ ...d, steps: where(step) });
     setSelected({ part: "step", id: step.id });
   };
-  const choices = (where: (step: Step) => Step[]) =>
-    (Object.keys(kinds) as StepKind[])
+  const about = (d.on ?? []).some((x) => x.event && x.event !== "connection.received");
+  const choices = (where: (step: Step) => Step[]) => {
+    const all = (Object.keys(kinds) as StepKind[])
       // It is the only step of its workflow.
       .filter((k) => k !== "workbench" || steps.length === 0)
       .map((k) => {
       const Icon = kinds[k].icon;
-      return { name: kinds[k].name, note: kinds[k].about, icon: <Icon aria-hidden="true" />, run: () => add(k, where) };
+      const begun = kinds[k].new();
+      // An agent is told nothing but its task, so that names what started it from the beginning.
+      if (begun.agent && about) begun.agent.task = `${t("Look at {subject}.", { subject: "{{ event.subject }}" })} `;
+      return { name: kinds[k].name, note: kinds[k].about, icon: <Icon aria-hidden="true" />, run: () => add(k === "act" ? "do" : k, kinds[k].name, begun, where) };
     });
+    all.splice(1, 0, { name: t("Message"), note: t("Tells a channel something"), icon: <MessageSquare aria-hidden="true" />, run: () => add("tell", t("Message"), newMessage(), where) });
+    return all;
+  };
 
   const drawing = draw(steps);
   const problemsOf = (at: number) => (p.problems ?? []).filter((x) => x.step === at);
@@ -174,7 +180,7 @@ export function Canvas(p: Props) {
                 <span className="small muted" dir="auto">{(d.on ?? []).length > 1 ? t("{first}, or {n} more", { first: sayTrigger((d.on ?? [])[0] as WorkflowTrigger), n: (d.on ?? []).length - 1 }) : sayTrigger((d.on ?? [])[0] ?? {})}</span>
               </span>
             </button>
-            {starts.length > 0 && <Wrong n={starts.length} />}
+            {starts.length > 0 && <Wrong n={starts.length} calm={p.calm} />}
           </div>
           {p.onChange && (
             <div className="node-add" style={{ left: top, top: size.height }}>
@@ -185,7 +191,7 @@ export function Canvas(p: Props) {
             const at = drawing.places.find((q) => q.id === s.id);
             if (!at) return null;
             const k = kinds[kindOf(s)];
-            const Icon = k.icon;
+            const Icon = isMessage(s) ? MessageSquare : k.icon;
             const wrong = problemsOf(i);
             const needs = needsOf(steps, i);
             const title = s.name || s.id;
@@ -205,7 +211,7 @@ export function Canvas(p: Props) {
                   <span>
                     <strong dir="auto">{title}</strong>
                     <span className="small muted" dir="auto">
-                      {sayStep(s, agents)}
+                      {sayStep(s, agents, steps)}
                     </span>
                     <span className="unseen">
                       {k.name}. {s.cleanup ? t("Runs when everything else has ended.") : needs.length ? t("Comes after {steps}.", { steps: needs.join(", ") }) : t("Starts at once.")}
@@ -218,7 +224,7 @@ export function Canvas(p: Props) {
                   </span>
                 )}
                 {(s.cleanup || (s.after && s.after !== "success")) && <span className="node-when small">{s.cleanup ? t("at the end, always") : s.after === "failure" ? t("if that fails") : t("however that ends")}</span>}
-                {wrong.length > 0 && <Wrong n={wrong.length} />}
+                {wrong.length > 0 && <Wrong n={wrong.length} calm={p.calm} />}
                 {p.onChange && !s.cleanup && (
                   <>
                     <div className="node-add" style={{ left: size.width / 2, top: size.height }}>
@@ -236,6 +242,7 @@ export function Canvas(p: Props) {
       {p.onChange && (
         <Inspector
           whole={p.whole}
+          calm={p.calm}
           place={p.place}
           definition={d}
           problems={p.problems ?? []}
@@ -267,10 +274,10 @@ function Named(p: { icon: LucideIcon; name: string }) {
     </>
   );
 }
-const Wrong = (p: { n: number }) => (
+const Wrong = (p: { n: number; calm: boolean | undefined }) => (
   <span className="node-wrong">
-    <StatusMark mark="warn" tone="bad">
-      {plural(p.n, { one: "{n} mistake", other: "{n} mistakes" })}
+    <StatusMark mark={p.calm ? "empty" : "warn"} tone={p.calm ? "wait" : "bad"}>
+      {p.calm ? t("Not finished") : plural(p.n, { one: "{n} mistake", other: "{n} mistakes" })}
     </StatusMark>
   </span>
 );

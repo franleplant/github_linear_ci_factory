@@ -103,7 +103,22 @@ pub fn may_control(tx: &View, r: &Run) -> Result<(), Fault> {
 pub fn problems(v: &View, d: &Definition) -> Vec<Problem> {
     let r = v.registry();
     let known = Known { event: &|e| r.events.contains_key(e), op: &|o| r.ops.contains_key(o) };
-    definition::problems(d, &known)
+    let mut all = definition::problems(d, &known);
+    for (step, s) in d.steps.iter().enumerate() {
+        let Some((act, op)) = s.act.as_ref().and_then(|a| Some((a, r.ops.get(a.op.as_str())?))) else { continue };
+        let needs = op.input.schema().get("required").and_then(Value::as_array).into_iter().flatten();
+        let is_empty = |n: &&str| act.input.get(*n).is_none_or(|v| v.is_null() || v.as_str() == Some(""));
+        let mut empty: Vec<&str> = needs.filter_map(Value::as_str).filter(is_empty).collect();
+        // A message may be a file alone, so its text is not always needed.
+        if act.op == "chat.post" && is_empty(&"text") && is_empty(&"files") {
+            empty.push("text");
+        }
+        if !empty.is_empty() {
+            let message = format!("Say what goes into it: {}.", empty.join(", "));
+            all.push(Problem { line: None, step: Some(step), field: "act.input".into(), message });
+        }
+    }
+    all
 }
 pub(crate) fn sound(v: &View, text: &str) -> Result<Definition, Fault> {
     let refuse = |all: Vec<Problem>| {
@@ -151,6 +166,10 @@ pub(crate) fn listens(place: &Scope, d: &Definition) -> (KindsAt, KindsAt) {
 /// What whoever writes a workflow could expect and does not get, though nothing is wrong with it.
 fn notes(v: &View, place: &Scope, d: &Definition) -> Result<Vec<String>, Fault> {
     let mut all = BTreeSet::new();
+    for l in lacks(v, place, d) {
+        let step = d.steps.get(l.step).map_or("", |s| if s.name.is_empty() { &s.id } else { &s.name });
+        all.insert(format!("{step} will be refused, because the workflow may not {} yet.", l.level.verb(&l.place)));
+    }
     for t in d.on.iter().filter(|t| t.place.is_none()) {
         let Some(kind) = &t.event else { continue };
         let team = place.0.strip_prefix("team:");
@@ -166,6 +185,71 @@ fn notes(v: &View, place: &Scope, d: &Definition) -> Result<Vec<String>, Fault> 
         });
     }
     Ok(all.into_iter().collect())
+}
+
+/// Something a step does where the workflow may not do it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowLacks")]
+pub struct Lacks {
+    /// The step's position in `steps`.
+    pub step: usize,
+    pub place: Scope,
+    /// Which list of `may` the place has to be in.
+    pub level: May,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "WorkflowLacksLevel")]
+pub enum May {
+    Read,
+    Write,
+}
+impl May {
+    fn verb(self, at: &Scope) -> String {
+        let at = if *at == Scope::org() { "the whole organization" } else { &at.0 };
+        match self {
+            May::Read => format!("read {at}"),
+            May::Write => format!("change things in {at}"),
+        }
+    }
+}
+/// The places that the input of an action names: teams, repositories and channels.
+fn named(input: &Value) -> BTreeSet<Scope> {
+    let is_place = |s: &str| {
+        s.split_once(':').is_some_and(|(kind, id)| {
+            ["team", "repo", "channel"].contains(&kind)
+                && !id.is_empty()
+                && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        })
+    };
+    let one = |(field, value): (&String, &Value)| {
+        let s = value.as_str()?;
+        let whole = if field == "team" || field == "repo" { format!("{field}:{s}") } else { s.to_owned() };
+        [s, &whole].into_iter().find(|s| is_place(s)).map(|s| Scope(s.to_owned()))
+    };
+    // What people read is no place, also if it is written like one.
+    let fields = ["team", "repo", "conversation", "channel", "place"];
+    input.as_object().into_iter().flatten().filter(|(f, _)| fields.contains(&f.as_str())).filter_map(one).collect()
+}
+/// What an action needs and the workflow does not let it do, by the places that its input names.
+fn act_lacks(v: &View, place: &Scope, d: &Definition, op: &str, input: &Value) -> Vec<(Scope, May)> {
+    let Some(op) = v.registry().ops.get(op) else { return Vec::new() };
+    let (level, may) = if op.is_query() { (Level::Read, May::Read) } else { (Level::Write, May::Write) };
+    let caps = d.caps(place);
+    named(input).into_iter().filter(|at| caps.at(at) < level).map(|at| (at, may)).collect()
+}
+fn lacks(v: &View, place: &Scope, d: &Definition) -> Vec<Lacks> {
+    let acts = d.steps.iter().enumerate().filter_map(|(step, s)| Some((step, s.act.as_ref()?)));
+    acts.flat_map(|(step, act)| {
+        let all = act_lacks(v, place, d, &act.op, &act.input);
+        all.into_iter().map(move |(place, level)| Lacks { step, place, level })
+    })
+    .collect()
+}
+/// Why an action was refused, if it is because the workflow was not given that place.
+pub(crate) fn why_refused(v: &View, place: &Scope, d: &Definition, op: &str, input: &Value) -> Option<String> {
+    let (at, level) = act_lacks(v, place, d, op, input).into_iter().next()?;
+    Some(format!("This workflow may not {}. Change the workflow, and let it.", level.verb(&at)))
 }
 
 pub(crate) fn ability(at: &Scope, level: Level) -> String {
@@ -187,7 +271,15 @@ fn abilities(place: &Scope, d: &Definition) -> Vec<String> {
         let inside =
             if *at == Scope::org() { "team, repository or channel".into() } else { format!("team inside {}", at.0) };
         let kind = t.event.as_ref()?;
-        Some(format!("Hear {kind} in every {inside} that everyone here can read, and read the one it happened in"))
+        let of = match kind.split('.').next() {
+            Some("ticket") => "tickets",
+            Some("pull") => "pull requests",
+            Some("check") => "checks",
+            Some("run") => "runs",
+            Some("message") => "messages",
+            _ => kind.as_str(),
+        };
+        Some(format!("Hear of {of} in every {inside} that everyone here can read, and read the one it happened in"))
     }));
     if d.may.reach.is_empty() {
         let but = if d.may.directly.is_empty() { "" } else { ", but for what it runs directly" };
@@ -225,17 +317,27 @@ pub struct Checked {
     pub abilities: Vec<String>,
     /// What it does not do, where whoever wrote it could think that it does. Nothing is wrong.
     pub notes: Vec<String>,
+    /// Where its actions would be refused, because the workflow does not say that it may do that.
+    #[serde(default)]
+    pub lacks: Vec<Lacks>,
 }
 impl Query for CheckText {
     fn run(v: &View, i: CheckIn) -> Result<Checked, Fault> {
         v.require(&i.place, Level::Read)?;
         Ok(match definition::read(&i.text) {
-            Err(p) => Checked { problems: vec![p], definition: None, abilities: Vec::new(), notes: Vec::new() },
+            Err(p) => Checked {
+                problems: vec![p],
+                definition: None,
+                abilities: Vec::new(),
+                notes: Vec::new(),
+                lacks: Vec::new(),
+            },
             Ok(d) => {
                 let (d, mut all) = components::put_in(v, d)?;
                 all.extend(problems(v, &d));
                 let notes = notes(v, &i.place, &d)?;
-                Checked { problems: all, abilities: abilities(&i.place, &d), notes, definition: Some(d) }
+                let lacks = lacks(v, &i.place, &d);
+                Checked { problems: all, abilities: abilities(&i.place, &d), notes, lacks, definition: Some(d) }
             }
         })
     }
@@ -1060,6 +1162,9 @@ pub struct RepeatIn {
     /// Keep the results of the steps that succeeded.
     #[serde(default)]
     pub from_failed: bool,
+    /// Go by the workflow as it is now, once someone repaired it, and not as it was then.
+    #[serde(default)]
+    pub changed: bool,
 }
 impl Command for Repeat {
     fn run(tx: &mut Tx, i: RepeatIn) -> Result<Run, Fault> {
@@ -1068,11 +1173,19 @@ impl Command for Repeat {
             may_control(tx, &old)?;
             return Err(Fault::conflict("This run has not ended yet."));
         }
-        again(tx, &old, i.from_failed, None)
+        if i.changed && (old.contents.is_some() || old.edited) {
+            return Err(Fault::conflict(
+                "This run was about a version of a repository, so it goes by the workflow of that time. Push a new version instead.",
+            ));
+        }
+        repeat(tx, &old, i.from_failed, i.changed, None)
     }
 }
 /// Makes a run like another that has ended or was just stopped. An agent's task gets `more` at its end.
 pub fn again(tx: &mut Tx, old: &Run, from_failed: bool, more: Option<&str>) -> Result<Run, Fault> {
+    repeat(tx, old, from_failed, false, more)
+}
+fn repeat(tx: &mut Tx, old: &Run, from_failed: bool, changed: bool, more: Option<&str>) -> Result<Run, Fault> {
     may_control(tx, old)?;
     let mut inputs = old.inputs.clone();
     if let (Some(more), Some(Value::String(task))) = (more, inputs.get_mut("task")) {
@@ -1123,7 +1236,7 @@ pub fn again(tx: &mut Tx, old: &Run, from_failed: bool, more: Option<&str>) -> R
         parent,
         ..Start::new(cause)
     };
-    let new = started(tx, &w, old.version, s)?;
+    let new = started(tx, &w, if changed { w.version } else { old.version }, s)?;
     if from_failed {
         tx.as_system("the new run was allowed above", |tx| engine::keep_successes(tx, old, &new))?;
     }

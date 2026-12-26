@@ -445,6 +445,7 @@ pub fn create_as(tx: &mut Tx, mut i: CreateIn, inside: bool, known_as: Option<St
         tx.as_system("anyone who can read a team may ask it for something, and it lands in triage", save)?;
     }
     tx.emit(&t.scope(), &t.subject(), &said::Created { ticket: t.id.clone() })?;
+    labelled(tx, &t, &[])?;
     if let Some(member) = &t.assignee {
         tx.emit(&t.scope(), &t.subject(), &said::Assigned { ticket: t.id.clone(), member: Some(member.clone()) })?;
     }
@@ -787,11 +788,21 @@ pub fn update(tx: &mut Tx, i: UpdateIn) -> Result<Ticket, Fault> {
     }
     let settles = fields.iter().any(|f| f == "criteria" || f == "proof");
     tx.emit(&t.scope(), &t.subject(), &said::Changed { ticket: t.id.clone(), fields })?;
+    labelled(tx, &t, &old.labels)?;
     // Asking less of a ticket can be what completes it.
     if settles && tx.as_system("what an edit leads to", |tx| life::settle(tx, &t.id, false))? {
         ripple(tx, On::Ticket(t.id.clone()))?;
     }
     load(tx, &t.id)
+}
+
+/// Says which labels are new, so that a workflow can start from one and not from every edit after it.
+fn labelled(tx: &mut Tx, t: &Ticket, before: &[String]) -> Result<(), Fault> {
+    let labels: Vec<u64> = (0..).zip(&t.labels).filter(|(_, l)| !before.contains(l)).map(|(i, _)| i).collect();
+    if labels.is_empty() {
+        return Ok(());
+    }
+    tx.emit(&t.scope(), &t.subject(), &said::Labelled { ticket: t.id.clone(), labels })
 }
 
 /// A change that follows from something else and that nobody typed. Call as the system.

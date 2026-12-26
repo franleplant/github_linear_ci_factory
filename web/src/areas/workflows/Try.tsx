@@ -3,11 +3,13 @@
 import { FlaskConical } from "lucide-react";
 import { Fragment, type ReactNode, useId, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
-import { useAct, useRead } from "../../api/client";
+import { call, useAct, useRead } from "../../api/client";
 import { type OpName, type Ops, type Run, type StepRun, type TrialStep, type TryEvent, type WorkflowTrigger, events, ops } from "../../api/ops.gen";
 import { duration, fromServer, relative, rich, t } from "../../text";
-import { Facts, Loaded, More, Notice, Reference, RefusalText, Section, SelectField, StatusMark, TextField, Time, Who, runStates } from "../../ui";
+import { Facts, Loaded, More, Notice, Reference, RefusalText, Section, SelectField, StatusMark, TextField, ThingsField, Time, Who, runStates } from "../../ui";
 import { dollars } from "./common";
+import { readMoment } from "../agents/conditions";
+import { sayEvent, sayTrigger } from "../agents/moments";
 import { saySchedule } from "./schedule";
 import { InputField, inputsOf } from "./inputs";
 import { RunRows } from "./rows";
@@ -16,10 +18,9 @@ type Detail = Ops["workflows.get"]["output"];
 type Definition = Detail["version"]["definition"];
 type Step = NonNullable<Definition["steps"]>[number];
 
-const about = (kind: string): string => t((events[kind] ?? kind).replace(/\.$/, ""));
 /** What a trigger waits for, in words. */
 function triggerName(x: WorkflowTrigger): string {
-  if (x.event) return about(x.event);
+  if (x.event) return sayTrigger(x);
   if (x.by_hand) return t("Started by hand");
   if (x.schedule) return saySchedule(x.schedule, x.zone);
   if (x.request) return t("The web request {name}", { name: x.request });
@@ -41,8 +42,8 @@ const kinds: Record<StepRun["kind"], string> = {
 const kindOf = (s: Step): StepRun["kind"] =>
   s.deploy ? "deploy" : s.preview ? "preview" : s.workbench ? "workbench" : s.run ? "command" : s.agent ? "agent" : s.ask ? "ask" : s.act ? "act" : s.call ? "call" : s.workflow ? "workflow" : "wait";
 
-type Source = "past" | "hand" | "sample";
-const sources: Record<Source, string> = { past: t("Something that happened"), hand: t("Started by hand"), sample: t("A made-up event") };
+type Source = "past" | "ticket" | "hand" | "sample";
+const sources: Record<Source, string> = { past: t("Something that happened"), ticket: t("A ticket you choose"), hand: t("Started by hand"), sample: t("A made-up event") };
 
 /** The events that it listens for, as they happened. */
 function PastEvents(p: { workflow: string; text: string | undefined }) {
@@ -67,7 +68,7 @@ function PastEvents(p: { workflow: string; text: string | undefined }) {
             return (
               <li key={at}>
                 <input type="radio" name="past" id={`${id}-${at}`} value={at} defaultChecked={i === 0} />
-                <label htmlFor={`${id}-${at}`}>{about(event.kind)}</label>
+                <label htmlFor={`${id}-${at}`}>{sayEvent(event.kind)}</label>
                 {event.subject && <Reference subject={event.subject} plain />}
                 <span className="muted small">
                   <Time at={event.at} />
@@ -88,7 +89,7 @@ function MadeUp(p: { definition: Definition }) {
   const request = p.definition.on?.find((x) => x.request)?.request;
   return (
     <div className="made-up">
-      <SelectField name="kind" label={t("What happens")} options={all.map((k) => ({ value: k, name: names[k] ?? `${about(k)} (${k})` }))} />
+      <SelectField name="kind" label={t("What happens")} options={all.map((k) => ({ value: k, name: names[k] ?? `${sayEvent(k)} (${k})` }))} />
       <TextField name="subject" label={t("What it is about")} hint={t("Such as ticket:k3f9. Conditions read it as event.subject.")} mono />
       <TextField name="data" label={t("Its data, as JSON")} hint={t("Conditions read it as event.data.")} rows={5} mono defaultValue={request ? JSON.stringify({ name: request, body: {} }, null, 2) : "{}"} />
     </div>
@@ -155,19 +156,29 @@ function TryForm(p: { detail: Detail; definition: Definition; text: string | und
   const d = p.definition;
   const byHand = d.on?.some((x) => x.by_hand) ?? false;
   const listens = d.on?.some((x) => x.event) ?? false;
-  const [source, setSource] = useState<Source>(listens ? "past" : byHand ? "hand" : "sample");
+  // What it would do with a ticket that is there, before anything happened that it listens for.
+  const forTicket = d.on?.find((x) => x.event?.startsWith("ticket."))?.event;
+  const past = useRead("workflows.past", { workflow: w.id, ...(p.text === undefined ? {} : { text: p.text }) }, listens);
+  const [chosen, setSource] = useState<Source>();
+  const source = chosen ?? (listens ? (forTicket && past.data?.items.length === 0 ? "ticket" : "past") : byHand ? "hand" : "sample");
   const [wrong, setWrong] = useState("");
   const send = useAct("workflows.try");
   // The first page has the latest runs.
   const runs = useRead("runs.list", { workflow: w.id }).data?.items.filter((r) => r.ended_at) ?? [];
   const inputs = d.inputs ?? [];
-  const submit = (form: FormData) => {
+  const submit = async (form: FormData) => {
     let event: TryEvent | undefined;
     if (considered) event = { considered };
     else if (source === "past") {
       const [seq, nth] = String(form.get("past") ?? "").split(".");
       if (!seq) return setWrong(t("Choose an event first."));
       event = { past: { seq: Number(seq), nth: Number(nth) } };
+    } else if (source === "ticket") {
+      const subject = String(form.get("ticket") ?? "");
+      const id = subject.slice("ticket:".length);
+      if (!id) return setWrong(t("Choose a ticket first."));
+      const { ticket } = await call("tickets.get", { ticket: id });
+      event = { sample: { kind: forTicket ?? "", subject, place: `team:${ticket.team}`, data: { ticket: id, to: ticket.category, status: ticket.status, member: ticket.assignee ?? null } } };
     } else if (source === "sample") {
       const data = json(form, "data");
       if (!data) return setWrong(t("The data of the event is not JSON."));
@@ -197,7 +208,7 @@ function TryForm(p: { detail: Detail; definition: Definition; text: string | und
       className="try"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!send.isPending) submit(new FormData(e.currentTarget));
+        if (!send.isPending) void submit(new FormData(e.currentTarget));
       }}
     >
       <Section title={t("What starts it")}>
@@ -210,7 +221,7 @@ function TryForm(p: { detail: Detail; definition: Definition; text: string | und
             <fieldset className="workflows-choice">
               <legend className="unseen">{t("What starts it")}</legend>
               {(Object.keys(sources) as Source[])
-                .filter((s) => (s === "past" ? listens : s === "hand" ? byHand : true))
+                .filter((s) => (s === "past" ? listens : s === "ticket" ? forTicket : s === "hand" ? byHand : true))
                 .map((s) => (
                   <button key={s} type="button" aria-pressed={source === s} onClick={() => setSource(s)}>
                     {sources[s]}
@@ -218,6 +229,11 @@ function TryForm(p: { detail: Detail; definition: Definition; text: string | und
                 ))}
             </fieldset>
             {source === "past" && <PastEvents workflow={w.id} text={p.text} />}
+            {source === "ticket" && (
+              <div className="made-up">
+                <ThingsField name="ticket" label={t("Which ticket")} kinds={["ticket"]} one required />
+              </div>
+            )}
             {source === "sample" && <MadeUp definition={d} />}
           </>
         )}
@@ -322,11 +338,14 @@ export function Conditions(p: { run: Run; definition: Definition }) {
         <ul className="workflows-conditions">
           {trial.conditions.map((c) => {
             const on = c.trigger === undefined || c.trigger === null ? undefined : p.definition.on?.[c.trigger];
+            // What a choice wrote is said by its name already.
+            const read = on && readMoment(on);
+            const written = !(read && !read.rest && c.when === on?.when);
             return (
               <li key={c.trigger ?? "all"} data-held={!c.why_not}>
                 <span>{on ? triggerName(on) : t("For every start")}</span>
-                {c.when && <code>{c.when}</code>}
-                <span className="muted small">{c.why_not ? fromServer(c.why_not) : c.when ? t("This holds") : t("This fits")}</span>
+                {c.when && written && <code>{c.when}</code>}
+                <span className="muted small">{c.why_not ? (read?.id === "label" && !written ? t("This ticket does not have that label") : fromServer(c.why_not)) : c.when ? t("This holds") : t("This fits")}</span>
               </li>
             );
           })}
@@ -374,7 +393,7 @@ export function WouldDo(p: { step: StepRun }) {
         <p className="muted">{(w.ask.options ?? []).join(" / ")}</p>
       </>
     );
-  else if (w.wait) deed = <p>{w.wait.event ? t("Wait until: {event}", { event: about(w.wait.event) }) : t("Wait for {time}", { time: duration((w.wait.minutes ?? 0) * 60_000) })}</p>;
+  else if (w.wait) deed = <p>{w.wait.event ? t("Wait until: {event}", { event: sayEvent(w.wait.event) }) : t("Wait for {time}", { time: duration((w.wait.minutes ?? 0) * 60_000) })}</p>;
   else if (w.workflow)
     deed = (
       <>

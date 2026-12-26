@@ -718,6 +718,7 @@ pub mod said {
         Created "ticket.created" "A ticket was created." { ticket: String }
         Imported "ticket.imported" "An import brought a ticket from another service, or changes to it." { ticket: String, import: String, category: Category, holder: Option<String>, epoch: u64 }
         Changed "ticket.changed" "Someone edited a ticket." { ticket: String, fields: Vec<String> }
+        Labelled "ticket.labelled" "A ticket got a label that it did not have before. The new ones are named by their places in its list of labels, from 0." { ticket: String, labels: Vec<u64> }
         Assigned "ticket.assigned" "A ticket was assigned to someone, or to no one." { ticket: String, member: Option<String> }
         Moved "ticket.moved" "A ticket changed status." { ticket: String, from: Category, to: Category, status: String, cause: Cause, epoch: Option<u64>, manages: Option<bool> }
         MovedTeam "ticket.moved_team" "A ticket moved from one team to another." { ticket: String, from: String, to: String }
