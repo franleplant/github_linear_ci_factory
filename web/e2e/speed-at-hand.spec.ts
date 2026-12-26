@@ -12,7 +12,7 @@ test("a ticket is made and given without leaving the page, and a file is opened 
   await boss.use("access_create_team", { name: "Ferry shore", handle: "ferry-shore" });
   const mate = await Agent.join(request, "Ferry mate 2", "ferry-crew");
   await Agent.join(request, "Ferry mate 21", "ferry-crew");
-  await Code.create(boss, "ferry", { "deck/timetable.ts": "export const first = 6;\n" });
+  await Code.create(boss, "ferry-deck", { "deck/timetable.ts": "export const first = 6;\n" });
   await signIn(page);
   await open(page, "agents/rules");
   await expect(page.getByRole("button", { name: "New rule" })).toBeVisible();
@@ -44,9 +44,9 @@ test("a ticket is made and given without leaving the page, and a file is opened 
     await expect(page.getByRole("option", { name: /deck\/timetable\.ts/ })).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 30_000 });
   await page.getByRole("option", { name: /deck\/timetable\.ts/ }).click();
-  await expect(page).toHaveURL(/code\/ferry\/files\/deck\/timetable\.ts$/);
+  await expect(page).toHaveURL(/code\/ferry-deck\/files\/deck\/timetable\.ts$/);
   await open(page, "search?q=timetable.ts");
-  await expect(page.getByRole("list", { name: "Found in code" })).toContainText("ferry/deck/timetable.ts");
+  await expect(page.getByRole("list", { name: "Found in code" })).toContainText("ferry-deck/deck/timetable.ts");
 });
 
 test("whoever goes back is where they were in the list, and goes on from there", async ({ page, request }) => {

@@ -192,7 +192,7 @@ function NameOf(p: { of: string }) {
 }
 /** A sentence of the server that says places by their address, such as `team:core`, with their names instead. */
 export function WithNames(p: { text: string }) {
-  return p.text.split(/(\b[a-z]+:\w+)/).map((part, i) => (i % 2 === 0 ? part : <NameOf key={part} of={part} />));
+  return p.text.split(/(\bteam:\w+(?:-\w+)*|\b[a-z]+:\w+)/).map((part, i) => (i % 2 === 0 ? part : <NameOf key={part} of={part} />));
 }
 
 /** What someone who has to act on an object reads first. Nothing for the kinds that have no such thing. */
