@@ -197,7 +197,7 @@ impl Query for Get {
             paused: member.active && view.is_paused(&member)?,
             teams: teams.into_iter().map(|t| t.team).collect(),
             access,
-            sponsors: view.by::<Member>("sponsor", &("member", &member.id), None, 100)?.items,
+            sponsors: view.by::<Member>("sponsor", &("member", &member.id), None, 1000)?.items,
             can: MemberCan {
                 edit: member.active && may_edit(view, actor, &member)?,
                 change_role: member.active && may_set(view, actor, &member, member.role)?,
@@ -445,8 +445,11 @@ pub struct RemoveMemberIn {
     /// Why. It stays on their page here. An agent has to say, unless it leaves itself.
     #[serde(default)]
     pub why: Option<String>,
+    /// Who answers for their agents from now on, so that those go on without a pause.
+    #[serde(default)]
+    pub agents_to: Option<Subject>,
 }
-operation!(RemoveMember: RemoveMemberIn => Removed, "access.remove_member", "Remove from organization", "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.", DESTRUCTIVE);
+operation!(RemoveMember: RemoveMemberIn => Removed, "access.remove_member", "Remove from organization", "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause unless you name who answers for them from now on, and what they made stays.", DESTRUCTIVE);
 impl Command for RemoveMember {
     fn run(tx: &mut Tx, i: RemoveMemberIn) -> Result<Removed, Fault> {
         let m = known(tx, &i.member)?;
@@ -459,6 +462,9 @@ impl Command for RemoveMember {
             tx.require(&Scope::member(&m.id), Level::Manage)?;
         } else {
             check_role(tx, me(tx)?.as_ref(), Some(&m), Role::Outsider)?;
+        }
+        if let Some(to) = i.agents_to {
+            hand_over(tx, &m.id, &to)?;
         }
         let managers = Managers::of(tx, std::slice::from_ref(&m.id), None)?;
         let removed = remove(tx, m, why)?;
@@ -589,27 +595,63 @@ pub struct SetSponsorIn {
 operation!(SetSponsor: SetSponsorIn => Member, "access.set_sponsor", "Become sponsor", "Makes you, another person or a team accountable for an agent. A paused agent continues with whatever its new sponsor can do.", DESTRUCTIVE);
 impl Command for SetSponsor {
     fn run(tx: &mut Tx, i: SetSponsorIn) -> Result<Member, Fault> {
-        let mut agent = active(tx, &i.agent)?;
+        let agent = active(tx, &i.agent)?;
         if !agent.is_agent() {
             return Err(Fault::invalid("Only agents have a sponsor."));
         }
         let new = i.sponsor.unwrap_or_else(|| Subject::Member(tx.actor().member.clone()));
-        let allowed = match me(tx)? {
-            Some(giver) => may_sponsor(tx, &giver, &agent, &new)?,
-            None => false,
-        };
-        if !allowed {
-            return Err(forbidden(
-                "Someone who manages members can change an agent's sponsor, and its sponsor can hand it to a team they \
-                 are in. Any member can take over an agent that is paused. An agent cannot change its own.",
-            ));
-        }
-        agent.sponsor = Some(new.clone());
-        check_sponsor(tx, &agent)?;
-        tx.as_system("decided above", |tx| tx.put(&agent))?;
-        tx.emit(&Scope::org(), &subject(&agent.id), &SponsorChanged { agent: agent.id.clone(), sponsor: new })?;
-        Ok(agent)
+        answers_from_now_on(tx, agent, new)
     }
+}
+fn answers_from_now_on(tx: &mut Tx, mut agent: Member, new: Subject) -> Result<Member, Fault> {
+    let allowed = match me(tx)? {
+        Some(giver) => may_sponsor(tx, &giver, &agent, &new)?,
+        None => false,
+    };
+    if !allowed {
+        return Err(forbidden(
+            "Someone who manages members can change an agent's sponsor, and its sponsor can hand it to a team they \
+                 are in. Any member can take over an agent that is paused. An agent cannot change its own.",
+        ));
+    }
+    agent.sponsor = Some(new.clone());
+    check_sponsor(tx, &agent)?;
+    tx.as_system("decided above", |tx| tx.put(&agent))?;
+    tx.emit(&Scope::org(), &subject(&agent.id), &SponsorChanged { agent: agent.id.clone(), sponsor: new })?;
+    Ok(agent)
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct HandOverIn {
+    /// Whoever answers for the agents now, or did when they left.
+    pub from: String,
+    /// Who answers for them from now on.
+    pub to: Subject,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct HandedOver {
+    pub agents: Vec<Member>,
+}
+operation!(HandOver: HandOverIn => HandedOver, "access.hand_over", "Hand over agents", "Makes another person or a team accountable for all agents that someone answers for, also after they left. From then on each can do what its new sponsor can, and no more.", DESTRUCTIVE);
+impl Command for HandOver {
+    fn run(tx: &mut Tx, i: HandOverIn) -> Result<HandedOver, Fault> {
+        let from = known(tx, &i.from)?;
+        Ok(HandedOver { agents: hand_over(tx, &from.id, &i.to)? })
+    }
+}
+/// All of them, or none if the actor may not decide it for one.
+fn hand_over(tx: &mut Tx, from: &str, to: &Subject) -> Result<Vec<Member>, Fault> {
+    if *to == Subject::Member(from.to_owned()) {
+        return Err(Fault::invalid("They answer for these agents already. Name someone else, or a team."));
+    }
+    let all = tx.as_system("whether the actor may is asked for each", |tx| {
+        Ok(tx.by::<Member>("sponsor", &("member", from), None, usize::MAX)?.items)
+    })?;
+    let mut moved = Vec::new();
+    for a in all.into_iter().filter(|a| a.active) {
+        moved.push(answers_from_now_on(tx, a, to.clone())?);
+    }
+    Ok(moved)
 }
 
 /// People edit themselves and the agents they answer for. Those who manage members edit anyone.

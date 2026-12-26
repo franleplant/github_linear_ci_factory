@@ -55,7 +55,7 @@ test("an error in Sentry starts an agent, which uses only what it was allowed th
     await form.getByLabel("Key", { exact: true }).fill("a-key-made-in-sentry");
     await form.getByLabel("Address").fill(at);
     await form.getByRole("button", { name: "Connect", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Sentry", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sentry", exact: true, level: 1 })).toBeVisible();
     await expect(page.getByRole("checkbox", { name: "get_issue" })).toBeChecked();
     await expect(page.getByRole("checkbox", { name: "resolve_issue" })).not.toBeChecked();
     await say(page, "Agents can read there. What changes something in Sentry stays off until Rosa allows it.");

@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-791 views and actions. 740 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+792 views and actions. 741 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -22,6 +22,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Follow a group | access | `access_follow_group` | `plumbline access follow-group` |
 | Give access | everywhere | `access_give` | `plumbline access give` |
 | Groups of the identity provider | access | `access_groups` | `plumbline access groups` |
+| Hand over agents | access | `access_hand_over` | `plumbline access hand-over` |
 | What is held up | access | `access_held_up` | `plumbline access held-up` |
 | Invitations | access | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
@@ -442,7 +443,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Put document away | documents | `documents_archive` | `plumbline documents archive` |
 | Comment on document | documents | `documents_comment` | `plumbline documents comment` |
 | Compare versions | documents | `documents_compare` | `plumbline documents compare` |
-| New document | documents | `documents_create` | `plumbline documents create` |
+| New document | documents, home | `documents_create` | `plumbline documents create` |
 | Edit document | documents | `documents_edit` | `plumbline documents edit` |
 | Document | documents | `documents_get` | `plumbline documents get` |
 | History of document | documents | `documents_history` | `plumbline documents history` |
@@ -539,7 +540,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Open work | agents | `fleet_open_work` | `plumbline fleet open-work` |
 | Resume agent work | everywhere | `fleet_resume` | `plumbline fleet resume` |
 | Retire agent | agents | `fleet_retire` | `plumbline fleet retire` |
-| All agents | agents | `fleet_roster` | `plumbline fleet roster` |
+| All agents | agents, workflows | `fleet_roster` | `plumbline fleet roster` |
 | Steer agent work | everywhere | `fleet_steer` | `plumbline fleet steer` |
 | Steering | agents | `fleet_steering` | `plumbline fleet steering` |
 | Steered work | everywhere | `fleet_steerings` | `plumbline fleet steerings` |

@@ -1,11 +1,12 @@
 // What happened while someone was away, on one screen (NAV-13). Everything is from the record, in
 // Plumbline's own words, and each part says how much it leaves out.
 import type { ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
-import { useRead } from "../../api/client";
+import { FilePlus } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { useAll, useRead } from "../../api/client";
 import type { AwayPart, AwayWhole, GoalMoved, Ops } from "../../api/ops.gen";
-import { clock, list, plural, shortDate, t } from "../../text";
-import { By, Loaded, Page, Reference, Rows, Section, StatusMark, Tabs, useKind } from "../../ui";
+import { clock, fromServer, list, plural, shortDate, t } from "../../text";
+import { By, FormButton, Loaded, Page, Reference, Rows, Section, SelectField, StatusMark, Tabs, TextField, useKind } from "../../ui";
 import { dollars } from "../workflows/common";
 import { Line } from "./Line";
 import "./home.css";
@@ -29,6 +30,7 @@ export function Away() {
       title={t("Since you were away")}
       crumbs={[{ name: t("Now"), to: "/home" }]}
       wide
+      actions={read.data && <Report all={read.data} />}
       tabs={
         <Tabs
           label={t("Since when")}
@@ -47,6 +49,51 @@ export function Away() {
         <Link to="/inbox/settings">{t("Get this by email, every day or every Monday")}</Link>
       </p>
     </Page>
+  );
+}
+
+/**
+ * The same as text that others can read and add to. It names things only by reference, because whoever
+ * reads it may see less than whoever writes it: then a title is not shown to them.
+ */
+function written(all: Happened): string {
+  const count = (part: AwayPart) => part.lines.length + part.more;
+  const some = (title: string, part: AwayPart) =>
+    part.lines.length === 0 ? [] : [`## ${title}`, "", ...part.lines.map((l) => `- ${l.about}${l.what ? `: ${fromServer(l.what)}` : ""}`), ...(part.more ? [`- ${plural(part.more, { one: "{n} more", other: "{n} more" })}`] : []), ""];
+  const goals = all.goals.flatMap((g) => [
+    `- ${g.about}: ${list([plural(g.done, { one: "{n} ticket finished", other: "{n} tickets finished" }), plural(g.added, { one: "{n} added", other: "{n} added" }), plural(g.open, { one: "{n} still open", other: "{n} still open" })])}`,
+    ...g.finished.slice(0, 5).map((x) => `  - ${x.about}`),
+    ...(g.done > 5 ? [`  - ${plural(g.done - Math.min(5, g.finished.length), { one: "{n} more", other: "{n} more" })}`] : []),
+  ]);
+  return [
+    `${plural(all.done, { one: "{n} ticket finished", other: "{n} tickets finished" })}, ${plural(count(all.alone), { one: "{n} change went out with no person involved", other: "{n} changes went out with no person involved" })}. ${t("Work that Plumbline ran cost {amount}. What agents elsewhere cost is not in it.", { amount: dollars(all.spent.cost) })}`,
+    "",
+    ...(goals.length ? [`## ${t("How the goals moved")}`, "", ...goals, ""] : []),
+    ...some(t("Decided without us"), all.decided),
+    ...some(t("Went out with no person involved"), all.alone),
+    ...some(t("Flags on the work of agents"), all.flags),
+  ].join("\n");
+}
+/** For whoever tells others about it, such as at the end of a week. Nothing is sent: it is a document to go on with. */
+function Report(p: { all: Happened }) {
+  const go = useNavigate();
+  const teams = (useAll("access.teams", {}).data?.items ?? []).filter((x) => x.access !== "read").map((x) => ({ value: x.scope.slice("team:".length), name: x.name }));
+  const { since } = p.all;
+  if (teams.length === 0) return null;
+  return (
+    <FormButton
+      op="documents.create"
+      label={t("Write a report")}
+      icon={<FilePlus aria-hidden="true" />}
+      submit={t("Write it")}
+      about="report"
+      input={(form) => ({ title: String(form.get("title")), team: String(form.get("team")), text: written(p.all) })}
+      onDone={(d) => void go(`/docs/d/${d.id}`)}
+    >
+      <TextField name="title" label={t("Title")} required maxLength={200} defaultValue={t("What happened from {from} to {to}", { from: shortDate(since), to: shortDate(Date.now()) })} />
+      <SelectField name="team" label={t("Who reads it")} hint={t("Whoever can read there can read it. Names of what they may not see are left out.")} options={teams} />
+      <p className="hint">{t("You get a document with what is on this page, to change and add to.")}</p>
+    </FormButton>
   );
 }
 

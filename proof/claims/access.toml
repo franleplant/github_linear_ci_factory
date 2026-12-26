@@ -777,3 +777,12 @@ file = "web/e2e/who.spec.ts"
 check = "a team follows a group of the identity provider, and says so"
 limits = "The provider's requests are made by the script. No commercial one was tried."
 completes = true
+
+[[claim]]
+supports = ["ACC-5"]
+claim = "Whoever takes someone out of the organization can name who answers for all their agents from now on, so that no agent pauses. The same can be done at once for all agents of someone who stays or has already left, under the rules that hold for one agent."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "the_agents_of_someone_who_leaves_go_on_with_another"
+limits = "A few agents in one organization. Workflows of someone who leaves are not handed over with it."

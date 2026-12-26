@@ -135,9 +135,11 @@ plumbline access picture $GRACE
 plumbline access pictures
 ```
 
-Someone who is removed loses access at once. What they did stays on record under their name. Agents they answered for stop until someone else becomes their sponsor.
+Someone who is removed loses access at once. What they did stays on record under their name. Agents they answered for stop until someone else becomes their sponsor. Name that person or team with `--agents-to`, and the agents go on without a pause. `hand-over` does the same for all agents of someone at once, also after they left:
 
 ```sh
+ME=$(plumbline access me --only id)
+plumbline access hand-over $GRACE "{\"member\": \"$ME\"}"
 plumbline access remove-member $GRACE --preview
 plumbline access remove-member $GRACE
 ```

@@ -2,7 +2,7 @@
 // cost, and what came of it. What is not recorded here is said to be unknown.
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Rostered, RosterNote, RosterState, Subject } from "../../api/ops.gen";
 import { fromServer, inOrder, list, number, plural, t } from "../../text";
@@ -22,6 +22,8 @@ const states: Record<RosterState, [string, Mark, Tone | undefined]> = {
 const order = Object.keys(states) as RosterState[];
 
 type Grouping = "state" | "sponsor" | "team" | "none";
+/** With hundreds of agents, who answers for them and their teams are compared first, and opened after. */
+const FEW = 30;
 const groupings: { value: Grouping; name: string }[] = [
   { value: "state", name: t("What they are doing") },
   { value: "sponsor", name: t("Who answers for them") },
@@ -44,8 +46,10 @@ function NoteTag(p: { note: RosterNote }) {
 }
 
 /** What came of its work, in as few words as possible. */
-function results(a: Rostered): string {
-  const { merged, reverted, tickets } = a.record;
+const results = (a: Rostered): string => resultsOf([a]);
+function resultsOf(all: Rostered[]): string {
+  const sum = (of: "merged" | "reverted" | "tickets") => all.reduce((n, a) => n + a.record[of], 0);
+  const [merged, reverted, tickets] = [sum("merged"), sum("reverted"), sum("tickets")];
   const said = [
     merged > 0 && plural(merged, { one: "{n} merged", other: "{n} merged" }),
     reverted > 0 && plural(reverted, { one: "{n} taken back", other: "{n} taken back" }),
@@ -102,10 +106,24 @@ function AgentRow(p: { agent: Rostered; grouping: Grouping }) {
         )}
       </span>
       <span className="roster-sponsor small">{!s ? t("Nobody") : "member" in s ? <Who id={s.member} /> : <bdi>{teams.get(s.team) ?? s.team}</bdi>}</span>
-      {full && <span className="roster-results small">{results(a)}</span>}
+      {(full || p.grouping === "team" || p.grouping === "sponsor") && <span className="roster-results small">{results(a)}</span>}
       {full && <span className="roster-cost small tabular">{a.cost == null ? <span className="muted">{t("Not known")}</span> : dollars(a.cost)}</span>}
       <span className="roster-age small muted">{a.last ? <Time at={a.last.at} style="age" /> : <span title={t("When it last did something is not known")}>{t("never seen")}</span>}</span>
     </li>
+  );
+}
+
+/** What a group did and cost, beside its name. An agent whose cost is not known is not counted as free. */
+function Sums(p: { agents: Rostered[] }) {
+  const known = p.agents.filter((a) => a.cost != null);
+  const cost = known.reduce((n, a) => n + (a.cost ?? 0), 0);
+  const stuck = p.agents.filter((a) => a.state === "waiting" || a.state === "silent").length;
+  return (
+    <span className="roster-sums small muted">
+      <span>{resultsOf(p.agents) || t("Nothing came of it yet")}</span>
+      <span>{stuck > 0 && plural(stuck, { one: "{n} waits or is silent", other: "{n} wait or are silent" })}</span>
+      <span className="tabular">{known.length === 0 ? t("Cost not known") : known.length < p.agents.length ? t("{amount} or more", { amount: dollars(cost) }) : dollars(cost)}</span>
+    </span>
   );
 }
 
@@ -134,7 +152,9 @@ export function AgentList() {
   const teams = useTeams();
   const [words, setWords] = useState("");
   const [state, setState] = useState("");
-  const [grouping, setGrouping] = useState<Grouping>("state");
+  const [query, setQuery] = useSearchParams();
+  const grouping = groupings.find((g) => g.value === query.get("by"))?.value ?? "state";
+  const compared = grouping === "team" || grouping === "sponsor";
   const wanted = words.toLowerCase().split(/\s+/).filter(Boolean);
   const fits = (a: Rostered) => {
     const text = [a.member.name, a.purpose, sponsorName(a.member.sponsor), ...a.teams, ...a.work.map((w) => w.title)].join(" ").toLowerCase();
@@ -204,27 +224,41 @@ export function AgentList() {
                     { value: "look", name: `${t("Idle, costly, or like another")} (${number(look)})` },
                   ]}
                 />
-                <SelectField name="grouping" label={t("Group by")} options={groupings} onChange={(g) => setGrouping(g as Grouping)} />
+                <SelectField name="grouping" label={t("Group by")} options={groupings} defaultValue={grouping} onChange={(g) => setQuery(g === "state" ? {} : { by: g }, { replace: true })} />
               </form>
               {shown.length === 0 && (
                 <p className="muted" role="status">
                   {t("No agent fits. Try fewer or other words.")}
                 </p>
               )}
-              {groupsOf(shown, grouping, sponsorName, teams).map((g) => (
-                <section key={g.key} className="roster-group">
-                  {grouping !== "none" && (
-                    <h2>
-                      <bdi>{g.name}</bdi> <span className="muted tabular">{number(g.agents.length)}</span>
-                    </h2>
-                  )}
-                  <Rows label={g.name} className={full ? "roster" : "roster few"}>
+              {groupsOf(shown, grouping, sponsorName, teams).map((g) => {
+                const rows = (
+                  <Rows label={g.name} className={full ? "roster" : compared ? "roster made" : "roster few"}>
                     {g.agents.map((a) => (
                       <AgentRow key={a.member.id} agent={a} grouping={grouping} />
                     ))}
                   </Rows>
-                </section>
-              ))}
+                );
+                const title = (
+                  <h2>
+                    <bdi>{g.name}</bdi> <span className="muted tabular">{number(g.agents.length)}</span>
+                  </h2>
+                );
+                return compared ? (
+                  <details key={g.key} className="roster-group" open={shown.length <= FEW}>
+                    <summary>
+                      {title}
+                      <Sums agents={g.agents} />
+                    </summary>
+                    {rows}
+                  </details>
+                ) : (
+                  <section key={g.key} className="roster-group">
+                    {grouping !== "none" && title}
+                    {rows}
+                  </section>
+                );
+              })}
               <p className="small muted">{t("Results and cost are of the last 28 days, as far as you can see them. What an agent that works elsewhere costs is not known here.")}</p>
             </>
           );

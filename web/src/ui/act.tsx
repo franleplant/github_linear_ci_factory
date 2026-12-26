@@ -1,5 +1,5 @@
 import { Check, type LucideIcon } from "lucide-react";
-import { type MouseEvent, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { type Asking, type Now, type Refused, asMcp, plainly, titleOf, useAct, usePreview, useStart } from "../api/client";
 import { type OpName, type Ops, events, ops } from "../api/ops.gen";
 import { plural, t } from "../text";
@@ -47,7 +47,9 @@ export type ActProps<O extends OpName> = {
   /** Shows what it does before the server has answered. Only where the server hardly ever refuses. */
   now?: Now<O> | undefined;
   /** For taking something away from someone: asks for the reason first, and puts it in the input. */
-  why?: (why: string) => Ops[O]["input"];
+  why?: (why: string, field: (name: string) => string) => Ops[O]["input"];
+  /** What else there is to decide with it, above the reason. `why` gets it by name. */
+  fields?: ReactNode;
 };
 
 /** What a destructive action would do, and a last chance to stop. The server is asked if it would refuse. */
@@ -57,6 +59,7 @@ function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: bo
   const counts = new Map<string, number>();
   for (const e of query.data ?? []) counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
   const { ahead } = p.act;
+  const typed = (name: string) => reason.current?.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.value ?? "";
   return (
     <Dialog open={p.open} label={p.name} onClose={p.onClose} alert>
       <div className="dialog-body">
@@ -75,7 +78,8 @@ function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: bo
           </details>
         )}
         {p.act.why && (
-          <div ref={reason}>
+          <div ref={reason} className="confirm-fields">
+            {p.act.fields}
             <TextField name="why" label={t("Why")} hint={t("Whoever loses access is shown this and your name.")} maxLength={500} />
           </div>
         )}
@@ -85,7 +89,7 @@ function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: bo
         <button type="button" className="button" autoFocus={!ahead} onClick={p.onClose}>
           {t("Keep things as they are")}
         </button>
-        <button type="button" className={ahead ? "button primary" : "button danger"} autoFocus={ahead !== undefined} aria-disabled={p.pending || query.isPending || query.isError} onClick={() => !(p.pending || query.isPending || query.isError) && p.onYes(p.act.why ? p.act.why(reason.current?.querySelector("input")?.value ?? "") : p.act.input)}>
+        <button type="button" className={ahead ? "button primary" : "button danger"} autoFocus={ahead !== undefined} aria-disabled={p.pending || query.isPending || query.isError} onClick={() => !(p.pending || query.isPending || query.isError) && p.onYes(p.act.why ? p.act.why(typed("why"), typed) : p.act.input)}>
           {p.name}
         </button>
       </footer>

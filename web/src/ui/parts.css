@@ -628,3 +628,4 @@ li.trace-short > .status { color: var(--muted); }
 .told-already ul { display: grid; gap: var(--s2); padding: 0; margin: 0; list-style: none; }
 .told-already blockquote { margin: 2px 0 0; padding-inline-start: var(--s3); border-inline-start: 2px solid var(--edge); font-size: var(--small); overflow-wrap: anywhere; }
 .told-already mark { background: none; color: inherit; font-weight: 600; }
+.confirm-fields { display: grid; gap: var(--s4); }

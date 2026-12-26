@@ -8,7 +8,7 @@ export const members: Area = {
   name: t("Members"),
   icon: Users,
   key: "m",
-  also: t("people users teams invite"),
+  also: t("people users teams invite remove someone left"),
   starts: [
     { name: t("Invite someone"), also: t("add new person user member people email"), to: "/members", command: "form:access.invite", needs: "manage" },
   ],
