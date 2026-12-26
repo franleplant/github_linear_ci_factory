@@ -7,7 +7,7 @@ use code::gate::{self, Move, Through};
 use code::model::HEADS;
 use code::packs::fault;
 use kernel::*;
-use objects::{Oid, Source, merge};
+use objects::{Oid, Source, merge, walk};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -49,6 +49,15 @@ pub fn later(v: &View, p: &Pull, paths: &[String]) -> Result<Vec<Pull>, Fault> {
     }
     found.sort_by_key(|(at, l)| (u64::MAX - at, u64::MAX - l.id));
     Ok(found.into_iter().map(|(_, l)| l).collect())
+}
+
+/// Whether an open pull request was begun from a branch that had this merged one already.
+pub fn has_in_it(v: &View, open: &Pull, merged: &Pull) -> Result<bool, Fault> {
+    let Some(landed) = &merged.landed else { return Ok(false) };
+    if open.state.is_finished() || open.repo != merged.repo || open.reverts == Some(merged.id) {
+        return Ok(false);
+    }
+    walk::is_ancestor(&change::repo(v, &open.repo)?.reader(v)?, landed.commit, open.head).map_err(fault)
 }
 
 impl Command for Revert {

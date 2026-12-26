@@ -137,10 +137,12 @@ function Criteria(p: { ticket: Ticket; pulls: Closer[] }) {
 
 function LatestNote(p: { detail: Detail; mine: number | undefined }) {
   const { note, ticket } = p.detail;
+  // What was next when it went to review or was done has happened since, unless someone wrote it after that.
+  const isPast = /^(in_review|done|cancelled|duplicate)$/.test(ticket.category) && (ticket.changed?.status ?? 0) > (note?.seq ?? 0);
   const parts: [string, string | undefined][] = [
     [t("Done so far"), note?.progress],
     [t("Learned"), note?.findings],
-    [t("Next"), note?.next],
+    [t("Next"), isPast ? undefined : note?.next],
   ];
   const mine = p.mine;
   if (!note && mine === undefined) return null;

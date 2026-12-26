@@ -150,11 +150,11 @@ test("an agent proposes a change, a person judges it, and it merges by itself", 
   await page.getByRole("button", { name: "Suggest a change" }).click();
   await page.getByRole("textbox", { name: "What should be there instead" }).fill("    const same = this.items.find((x) => x.name.toLowerCase() === item.name.toLowerCase());\n");
   await shot(page, "suggesting");
-  await page.getByRole("button", { name: "Comment", exact: true }).click();
-  const suggested = page.getByRole("article", { name: "Comment" });
+  await page.getByRole("button", { name: "Add to your review" }).click();
+  const suggested = page.getByRole("article", { name: "Comment that is not sent yet" });
   await expect(suggested).toContainText("Suggests this instead");
   await shot(page, "suggestion");
-  await say(page, "She asks for changes, and the pull request goes back to Lin.");
+  await say(page, "Lin hears of it once, together with her review. She asks for changes, and the pull request goes back.");
   await page.getByRole("button", { name: "Request changes" }).click();
   await page.getByRole("textbox", { name: "What has to change" }).fill("Names should match whatever their case is.");
   await shot(page, "request-changes");

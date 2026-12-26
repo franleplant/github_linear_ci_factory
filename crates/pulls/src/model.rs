@@ -427,6 +427,18 @@ pub struct Version {
     pub why: Why,
     /// Milliseconds since 1970.
     pub at: u64,
+    /// How much there is to read. Absent for versions from before this was counted.
+    #[serde(default)]
+    pub size: Option<Size>,
+}
+/// How much a pull request changes, as someone who reads it sees it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "PullSize")]
+pub struct Size {
+    pub files: u32,
+    /// Lines, without those in files that programs write.
+    pub added: u32,
+    pub removed: u32,
 }
 impl Record for Version {
     const TABLE: &'static str = "pull_version";
@@ -462,6 +474,9 @@ pub struct Review {
     pub in_person: bool,
     pub verdict: Verdict,
     pub text: String,
+    /// How many comments on lines went with it.
+    #[serde(default)]
+    pub comments: u32,
     pub origin: kernel::Origin,
     pub version: u64,
     pub head: Oid,
@@ -596,7 +611,7 @@ events! {
         state: crate::hand::Progress,
     }
     SharingChanged "team.reviews_changed" "A team changed how it shares reviews among its members." { team: String, each: u32 }
-    Commented "pull.commented" "Someone commented on a pull request." { pull: u64, repo: String, thread: String, by_person: bool }
+    Commented "pull.commented" "Someone commented on a pull request." { pull: u64, repo: String, thread: String, by_person: bool, with_review: bool }
     CommentChanged "pull.comment_changed" "A program brought its comment on a pull request up to date." { pull: u64, repo: String, thread: String }
     CommentPromoted "pull.comment_promoted" "A person showed a program's comment to everyone, or folded it away again." { pull: u64, repo: String, thread: String, promoted: bool }
     ThreadSettled "pull.thread_settled" "A comment on a pull request was resolved, or reopened." { pull: u64, repo: String, thread: String, resolved: bool }

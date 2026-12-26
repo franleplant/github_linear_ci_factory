@@ -269,7 +269,43 @@ level = "tested"
 covers = "code"
 file = "web/e2e/review-at-hand.spec.ts"
 check = "whoever reviews goes from one change to the next, and is told what is new since they looked"
-limits = "Two pull requests and three files, in one browser. Reviews asked of a team, not of a person, are not gone through."
+limits = "Two pull requests and three files, in one browser."
+
+[[claim]]
+supports = ["PR-10"]
+claim = "Comments on lines that someone keeps for their review are seen by nobody else, and go out with it in one step. The author gets one notice. If one of them cannot be sent, none is."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "comments_kept_for_a_review_go_out_with_it_as_one_thing"
+limits = "One chosen story, with two people and one agent."
+
+[[claim]]
+supports = ["PR-1", "PR-5"]
+claim = "What waits for someone's own review is asked of them or of a team they are in that has not answered. The one that waited longest comes first, and each says how many lines there are to read without what programs wrote."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "what_waits_for_ones_own_review_counts_teams_and_comes_oldest_first"
+limits = "Three pull requests and one team. The size is that of the whole change, also for someone who read an earlier version."
+
+[[claim]]
+supports = ["PR-10"]
+claim = "In the browser, comments wait for the review on every part of the page until they are sent, and a team's review is in the list of its members."
+level = "tested"
+covers = "code"
+file = "web/e2e/leftovers-at-hand.spec.ts"
+check = "whoever reviews says everything at once, and a team's review waits for each of its members"
+limits = "One browser, one organization, and pull requests of one or two files."
+
+[[claim]]
+supports = ["PR-16", "EV-18"]
+claim = "In the browser, a failure is one line in Activity, and whoever takes a change back sees which open pull requests have it in them."
+level = "tested"
+covers = "code"
+file = "web/e2e/leftovers-at-hand.spec.ts"
+check = "one failure is one line, and open work that has the bad change in it is named"
+limits = "One failure and one open pull request, which touches the same file. Open work that only calls the changed code is not named."
 
 [[claim]]
 supports = ["PR-5"]

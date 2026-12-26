@@ -212,6 +212,24 @@ pub(crate) fn base(v: &View, s: &Reader, p: &Pull) -> Result<Option<Oid>, Fault>
 }
 
 /// What the repository itself says about which files programs wrote.
+/// How much there is to read between two commits. Nothing if they have nothing in common.
+pub(crate) fn size(s: &impl Source, base: Option<Oid>, head: Oid) -> Result<Option<Size>, Fault> {
+    let Some(base) = base else { return Ok(None) };
+    let tree = |c| s.commit(c).map(|c| c.tree).map_err(fault);
+    let (before, after) = (tree(base)?, tree(head)?);
+    let all = browse::changes(s, Some(before), after)?;
+    let marks = Marks::of(s, after)?;
+    let mut size = Size { files: all.total as u32, ..Size::default() };
+    for f in &all.files {
+        let (Some(added), Some(removed)) = (f.lines_added, f.lines_removed) else { continue };
+        if marks.kind(s, f, true)? != FileKind::Generated {
+            size.added += added;
+            size.removed += removed;
+        }
+    }
+    Ok(Some(size))
+}
+
 struct Marks(Vec<(String, bool)>);
 impl Marks {
     fn of(s: &impl Source, tree: Oid) -> Result<Self, Fault> {

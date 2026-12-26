@@ -69,6 +69,11 @@
 
 /* Code */
 .pulls-own > .said { flex-basis: 100%; }
+.kept { border-style: dashed; }
+.pulls-unsent > summary { cursor: pointer; }
+.pulls-unsent[open] { flex-basis: 100%; }
+.pulls-unsent ul { margin-block-start: var(--s2); display: grid; gap: var(--s1); }
+.pulls-unsent li { display: flex; flex-wrap: wrap; gap: 0 var(--s3); }
 .pulls-own { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); padding-block-end: var(--s3); border-block-end: 1px solid var(--line); }
 .change-page { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--s5); }
 .change-page:not(:has(> .change-list)) { grid-template-columns: minmax(0, 1fr); }

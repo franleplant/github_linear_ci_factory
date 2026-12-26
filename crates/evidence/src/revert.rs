@@ -81,6 +81,9 @@ pub struct Obstacle {
     pub places: Vec<Place>,
     /// Pull requests that depend on it, such as `pull:12`, as far as you can see them.
     pub changes: Vec<String>,
+    /// Open pull requests that were begun with this change in place and change the same files.
+    #[serde(default)]
+    pub open: Vec<String>,
 }
 /// What taking a change back needs, in one word. None of them says that it is safe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -103,7 +106,7 @@ const SINCE: usize = 1000;
 
 fn obstacle(what: What, (found, because): (Found, Because), places: Vec<Place>) -> Obstacle {
     let places: BTreeSet<Place> = places.into_iter().collect();
-    Obstacle { what, found, because, places: places.into_iter().take(PLACES).collect(), changes: vec![] }
+    Obstacle { what, found, because, places: places.into_iter().take(PLACES).collect(), changes: vec![], open: vec![] }
 }
 
 /// Whether the version before could still read what is stored.
@@ -247,12 +250,14 @@ pub fn later(v: &View, pool: &Pool, files: &[FileChange], effects: &[Effect]) ->
             }
             let since = change::files(&&*pool.code, Some(landed), tip).map_err(damaged)?;
             let built = built_on(files, effects, &since);
-            if built.is_empty() {
+            let own: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
+            let open = (links(v)?.open_on)(v, pool.change, &own)?;
+            if built.is_empty() && open.is_empty() {
                 obstacle(kind, (Found::NotFound, Because::NothingLater), vec![])
             } else {
                 let paths: Vec<String> = built.iter().map(|p| p.path.clone()).collect();
                 let changes = (links(v)?.later)(v, pool.change, &paths)?;
-                Obstacle { changes, ..obstacle(kind, (Found::Found, Because::BuiltOn), built) }
+                Obstacle { changes, open, ..obstacle(kind, (Found::Found, Because::BuiltOn), built) }
             }
         }
     })

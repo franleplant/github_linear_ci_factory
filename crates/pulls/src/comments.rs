@@ -49,6 +49,47 @@ pub struct Lines {
     /// The last commit of the pull request when they were looked at.
     pub head: Oid,
 }
+impl Lines {
+    /// Refuses lines that were never there. Says where the file was before the change.
+    fn check(&self, v: &View, p: &Pull) -> Result<Option<Oid>, Fault> {
+        let base = v_base(v, p, self)?;
+        if self.from == 0 || self.to < self.from {
+            return Err(Fault::invalid("Lines count from 1, and the last one is not before the first."));
+        }
+        let there = text_at(v, p, self, base)?.map(|t| t.lines().count()).unwrap_or_default();
+        if self.to as usize > there {
+            return Err(Fault::invalid(format!(
+                "{} has {there} lines in that version. Name lines among those.",
+                self.path
+            )));
+        }
+        Ok(base)
+    }
+}
+/// What a review says about some of the lines.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ReviewLineComment")]
+pub struct LineComment {
+    /// The lines it is about.
+    pub on: Lines,
+    /// Markdown. It can be left out beside a suggestion.
+    #[serde(default)]
+    pub text: String,
+    /// What those lines should be instead. It can be applied with one action.
+    #[serde(default)]
+    pub suggestion: Option<String>,
+}
+impl LineComment {
+    pub(crate) fn check(&self, v: &View, p: &Pull) -> Result<(), Fault> {
+        if self.text.trim().is_empty() && self.suggestion.is_none() {
+            return Err(Fault::invalid("Each comment needs a text or a suggestion. Fill it in, or leave it out."));
+        }
+        if self.suggestion.is_some() && self.on.side == Side::Before {
+            return Err(Fault::invalid("Say which lines of the new version the suggestion replaces."));
+        }
+        self.on.check(v, p).map(|_| ())
+    }
+}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "ThreadResolved")]
 pub struct Resolved {
@@ -149,28 +190,25 @@ pub struct SayIn {
 operation!(Say: SayIn => Thread, "pulls.comment", "Comment", "Comments on a pull request, or on some of its lines, perhaps with what they should be instead. To reply, use chat.post with thread: and the comment's identifier.");
 impl Command for Say {
     fn run(tx: &mut Tx, i: SayIn) -> Result<Thread, Fault> {
+        i.say(tx, false)
+    }
+}
+impl SayIn {
+    /// `with_review`: it is part of a review, which is told of once and not for each comment.
+    pub(crate) fn say(self, tx: &mut Tx, with_review: bool) -> Result<Thread, Fault> {
+        let i = self;
         let p = get(tx, i.pull)?;
         tx.allow(Action::Comment, &p.scope())?;
         let Some(chat) = others(tx)?.chat else {
             return Err(Fault::conflict("Comments need the chat area, which is not available here."));
         };
-        let mut base = None;
-        if let Some(on) = &i.on {
-            base = v_base(tx, &p, on)?;
-            if on.from == 0 || on.to < on.from {
-                return Err(Fault::invalid("Lines count from 1, and the last one is not before the first."));
-            }
-            let there = text_at(tx, &p, on, base)?.map(|t| t.lines().count()).unwrap_or_default();
-            if on.to as usize > there {
-                return Err(Fault::invalid(format!(
-                    "{} has {there} lines in that version. Name lines among those.",
-                    on.path
-                )));
-            }
-        }
         if i.suggestion.is_some() && i.on.as_ref().is_none_or(|o| o.side == Side::Before) {
             return Err(Fault::invalid("Say which lines of the new version the suggestion replaces."));
         }
+        let base = match &i.on {
+            Some(on) => on.check(tx, &p)?,
+            None => None,
+        };
         let text = if i.text.trim().is_empty() && i.suggestion.is_some() { "Suggested change".into() } else { i.text };
         let me = tx.actor().member.clone();
         let topic = i.topic.filter(|t| !t.trim().is_empty());
@@ -209,7 +247,8 @@ impl Command for Say {
             resolved: None,
         };
         put(tx, &t)?;
-        let e = Commented { pull: p.id, repo: p.repo.clone(), thread: t.id.clone(), by_person: t.by_person };
+        let e =
+            Commented { pull: p.id, repo: p.repo.clone(), thread: t.id.clone(), by_person: t.by_person, with_review };
         tx.emit(&p.scope(), &p.subject(), &e)?;
         Ok(t)
     }

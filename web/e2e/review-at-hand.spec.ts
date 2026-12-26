@@ -51,12 +51,13 @@ test("whoever reviews goes from one change to the next, and is told what is new 
   const comment = page.getByRole("dialog", { name: "Comment on lines" });
   await comment.getByLabel("First line").fill("4");
   await comment.getByLabel("Comment", { exact: false }).first().fill("Which shade is this?");
-  await comment.getByRole("button", { name: "Comment", exact: true }).click();
+  await comment.getByRole("button", { name: "Add to your review" }).click();
   await expect(comment).toHaveCount(0);
   await expect(file("b.txt").getByText("Which shade is this?").first()).toBeVisible();
 
   // What they said stands on the page, and the next one that waits is one key away.
   await page.getByRole("button", { name: "Request changes" }).click();
+  await expect(page.getByRole("dialog").getByText("Your 1 comment on lines goes with it.")).toBeVisible();
   await page.getByRole("dialog").getByRole("textbox").first().fill("Say which shade.");
   await page.getByRole("dialog").getByRole("button", { name: "Request changes" }).click();
   await expect(page.getByText("You asked for changes")).toBeVisible();

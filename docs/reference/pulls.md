@@ -38,7 +38,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -89,7 +89,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -149,7 +149,9 @@ It takes:
 |---|---|---|
 | `pull` | number |  |
 | `head` | text | The last commit you looked at. What you say is about that version, whatever was pushed since. |
-| `text` | text | Optional. |
+| `text` | text | Optional. It can be left out when you approve, or when `comments` say it all. |
+| `comments` | list of {on, text, suggestion} | Optional. Comments on lines that go with it. The author hears of all of it at once. |
+| `with_kept` | yes or no | Optional. Also sends what you kept with `pulls.keep_comment`. |
 
 It answers:
 
@@ -165,7 +167,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -214,7 +216,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -261,7 +263,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -426,7 +428,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -585,7 +587,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -638,6 +640,33 @@ It answers:
 plumbline pulls diff $PULL prices.toml
 ```
 
+## Drop a kept comment
+
+Takes away a comment that you kept for your review and have not sent, or all of them.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_drop_comment` |
+| Command line | `plumbline pulls drop-comment` |
+| API | `POST /api/v1/ORGANIZATION/pulls.drop_comment` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `comment` | number | Optional. The comment, as `pulls.kept_comments` names it. All of them, if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `comments` | list of {id, at, on, text, suggestion} | In the order in which you wrote them. |
+
+```sh
+PLUMBLINE_TOKEN=$SECRET plumbline pulls drop-comment $PULL --comment $KEPT
+```
+
 ## Edit pull request
 
 Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits.
@@ -674,7 +703,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -722,7 +751,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -803,9 +832,68 @@ It takes:
 plumbline pulls history $PULL
 ```
 
+## Keep for your review
+
+Keeps a comment on lines until you review the pull request. Only you see it until then. Send it with your review by saying `with_kept`.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_keep_comment` |
+| Command line | `plumbline pulls keep-comment` |
+| API | `POST /api/v1/ORGANIZATION/pulls.keep_comment` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `on` | {path, side, from, to, head} | The lines it is about. |
+| `text` | text | Optional. Markdown. It can be left out beside a suggestion. |
+| `suggestion` | text | Optional. What those lines should be instead. It can be applied with one action. |
+| `instead_of` | number | Optional. One that you kept before, which this takes the place of. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `comments` | list of {id, at, on, text, suggestion} | In the order in which you wrote them. |
+
+```sh
+PLUMBLINE_TOKEN=$SECRET plumbline pulls keep-comment $PULL --on "$LINE" --text "Is this with tax?"
+KEPT=$(PLUMBLINE_TOKEN=$SECRET plumbline pulls keep-comment $PULL --on "$LINE" --text "Who asked for this?" --only comments.0.id)
+```
+
+## Comments you kept
+
+The comments on a pull request that you keep for your review and have not sent. Nobody else sees them.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_kept_comments` |
+| Command line | `plumbline pulls kept-comments` |
+| API | `POST /api/v1/ORGANIZATION/pulls.kept_comments` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `comments` | list of {id, at, on, text, suggestion} | In the order in which you wrote them. |
+
+```sh
+PLUMBLINE_TOKEN=$SECRET plumbline pulls kept-comments $PULL
+```
+
 ## Pull requests
 
-Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer.
+Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer, or ask for those that wait for your own review.
 
 Changes nothing.
 
@@ -822,6 +910,7 @@ It takes:
 | `repo` | text | Optional. Only this repository. |
 | `author` | text | Optional. Only by this member. |
 | `reviewer` | {member}\|{team} | Optional. Only those this member or team was asked to review. |
+| `waiting` | yes or no | Optional. Only those that wait for your own review: asked of you, or of a team you are in while nobody in it has answered. They come all at once, the one that waited longest first. |
 | `finished` | yes or no | Optional. Merged and closed ones instead of open ones. |
 | `after` | text | Optional. |
 
@@ -829,10 +918,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {pull, repo_name, changes_requested, approvals, stands} |  |
+| `items` | list of {pull, repo_name, changes_requested, approvals, stands, size, asked_at} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
+plumbline pulls list --waiting
 plumbline pulls list --repo shop
 ```
 
@@ -899,7 +989,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -989,7 +1079,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1021,7 +1111,9 @@ It takes:
 |---|---|---|
 | `pull` | number |  |
 | `head` | text | The last commit you looked at. What you say is about that version, whatever was pushed since. |
-| `text` | text | Optional. |
+| `text` | text | Optional. It can be left out when you approve, or when `comments` say it all. |
+| `comments` | list of {on, text, suggestion} | Optional. Comments on lines that go with it. The author hears of all of it at once. |
+| `with_kept` | yes or no | Optional. Also sends what you kept with `pulls.keep_comment`. |
 
 It answers:
 
@@ -1037,7 +1129,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1050,6 +1142,7 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
+PLUMBLINE_TOKEN=$SECRET plumbline pulls remark $PULL $HEAD --with-kept
 PLUMBLINE_TOKEN=$SECRET plumbline pulls remark $PULL $HEAD --text "Reads well."
 ```
 
@@ -1109,7 +1202,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1182,7 +1275,9 @@ It takes:
 |---|---|---|
 | `pull` | number |  |
 | `head` | text | The last commit you looked at. What you say is about that version, whatever was pushed since. |
-| `text` | text | Optional. |
+| `text` | text | Optional. It can be left out when you approve, or when `comments` say it all. |
+| `comments` | list of {on, text, suggestion} | Optional. Comments on lines that go with it. The author hears of all of it at once. |
+| `with_kept` | yes or no | Optional. Also sends what you kept with `pulls.keep_comment`. |
 
 It answers:
 
@@ -1198,7 +1293,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1316,7 +1411,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1366,7 +1461,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1414,7 +1509,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1530,7 +1625,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1780,7 +1875,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1887,7 +1982,7 @@ It answers:
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
-| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1925,7 +2020,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `versions` | list of {pull, repo, number, head, base, by, why, at} | Oldest first. |
+| `versions` | list of {pull, repo, number, head, base, by, why, at, size} | Oldest first. |
 
 ```sh
 plumbline pulls versions $PULL

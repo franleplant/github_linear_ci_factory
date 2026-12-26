@@ -1,8 +1,10 @@
 //! What a person or agent can do with pull requests.
 
 use crate::change;
+use crate::comments::{LineComment, SayIn};
 use crate::count;
 use crate::doubts::{self, Doubt, Unaddressed, Unsure};
+use crate::kept;
 use crate::life::{self, act, save};
 use crate::model::*;
 use crate::named;
@@ -17,6 +19,7 @@ use objects::{Oid, Source};
 use rules::pulls::Cause;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 pub fn register(r: Registry) -> Registry {
     r.command::<Create>()
@@ -401,6 +404,10 @@ pub struct Listed {
     pub approvals: u32,
     /// How its evidence stands. What it waits for is on the pull request.
     pub stands: Option<InShort>,
+    /// How much there is to read. Absent if that is not known.
+    pub size: Option<Size>,
+    /// With `waiting`: since when it waits for your review, in milliseconds since 1970.
+    pub asked_at: Option<u64>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ListIn {
@@ -413,20 +420,35 @@ pub struct ListIn {
     /// Only those this member or team was asked to review.
     #[serde(default)]
     pub reviewer: Option<Subject>,
+    /// Only those that wait for your own review: asked of you, or of a team you are in while nobody
+    /// in it has answered. They come all at once, the one that waited longest first.
+    #[serde(default)]
+    pub waiting: bool,
     /// Merged and closed ones instead of open ones.
     #[serde(default)]
     pub finished: bool,
     #[serde(default)]
     pub after: Option<String>,
 }
-operation!(List: ListIn => Page<Listed>, "pulls.list", "Pull requests", "Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer.");
+operation!(List: ListIn => Page<Listed>, "pulls.list", "Pull requests", "Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer, or ask for those that wait for your own review.");
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<Page<Listed>, Fault> {
         const MANY: usize = 50;
         let repo = i.repo.as_deref().map(|r| code::ops::find(v, r)).transpose()?.map(|r| r.id);
         let mut out = Vec::new();
+        let mut asked = BTreeMap::new();
         let mut at = i.after;
-        loop {
+        if i.waiting {
+            for w in waiting_for(v, &v.actor().member)? {
+                if repo.as_ref().is_none_or(|r| *r == w.pull.repo) {
+                    asked.insert(w.pull.id, w.since);
+                    out.push(w.pull);
+                }
+            }
+            at = None;
+        }
+        let mut more = !i.waiting;
+        while more {
             let (after, some) = (at.as_deref(), MANY - out.len());
             let page = match (&i.reviewer, &i.author, &repo) {
                 (Some(s), _, _) if !i.finished => v.by::<Pull>("reviewer", &s.parts(), after, some)?,
@@ -441,9 +463,7 @@ impl Query for List {
             };
             out.extend(page.items.into_iter().filter(fits));
             at = page.next;
-            if at.is_none() || out.len() == MANY {
-                break;
-            }
+            more = at.is_some() && out.len() < MANY;
         }
         let mut items = Vec::new();
         for pull in out {
@@ -455,11 +475,55 @@ impl Query for List {
                 repo_name: change::repo(v, &pull.repo)?.name,
                 changes_requested: now.iter().any(|r| r.verdict == Verdict::RequestChanges && !answered(r)),
                 approvals: now.iter().filter(|r| r.verdict == Verdict::Approve).count() as u32,
+                size: match v.get::<Version>(&(pull.id, pull.versions))? {
+                    // From before this was counted when commits arrive.
+                    Some(Version { size: None, base, head, .. }) if i.waiting => {
+                        crate::files::size(&change::repo(v, &pull.repo)?.reader(v)?, base, head)?
+                    }
+                    last => last.and_then(|x| x.size),
+                },
+                asked_at: asked.get(&pull.id).copied(),
                 pull: seen(v, pull)?.0,
             });
         }
         Ok(Page { items, next: at })
     }
+}
+/// A review that someone still has to give.
+pub struct Waiting {
+    pub pull: Pull,
+    /// They were asked by name, and not only as part of a team.
+    pub by_name: bool,
+    /// Milliseconds since 1970.
+    pub since: u64,
+}
+/// Reviews that were asked of someone, or of a team they are in, and that were not given since. The
+/// one that waited longest comes first.
+pub fn waiting_for(v: &View, member: &str) -> Result<Vec<Waiting>, Fault> {
+    const MOST: usize = 500;
+    let teams = v.teams_of(member)?;
+    let mut all: BTreeMap<u64, Waiting> = BTreeMap::new();
+    for (kind, id) in [("member", member)].into_iter().chain(teams.iter().map(|t| ("team", t.as_str()))) {
+        for pull in v.by::<Pull>("reviewer", &(kind, id), None, MOST)?.items {
+            let since = pull.reviewers.iter().find(|a| a.who.parts() == (kind, id)).map_or(0, |a| a.at);
+            if pull.state != State::Open || pull.is_author(member) || all.contains_key(&pull.id) {
+                continue;
+            }
+            // Whoever was asked by name is taken off once they answer. For a team, anyone in it does.
+            let mut is_given = false;
+            if kind == "team" {
+                for r in count::reviews(v, pull.id)?.iter().filter(|r| r.at >= since) {
+                    is_given |= r.by.member == member || v.is_in_team(&r.by.member, id)?;
+                }
+            }
+            if !is_given {
+                all.insert(pull.id, Waiting { pull, by_name: kind == "member", since });
+            }
+        }
+    }
+    let mut all: Vec<_> = all.into_values().collect();
+    all.sort_by_key(|w| (w.since, w.pull.id));
+    Ok(all)
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -764,8 +828,15 @@ pub struct ReviewIn {
     pub pull: u64,
     /// The last commit you looked at. What you say is about that version, whatever was pushed since.
     pub head: Oid,
+    /// It can be left out when you approve, or when `comments` say it all.
     #[serde(default)]
     pub text: String,
+    /// Comments on lines that go with it. The author hears of all of it at once.
+    #[serde(default)]
+    pub comments: Vec<LineComment>,
+    /// Also sends what you kept with `pulls.keep_comment`.
+    #[serde(default)]
+    pub with_kept: bool,
 }
 fn review(tx: &mut Tx, i: ReviewIn, verdict: Verdict) -> Result<Detail, Fault> {
     let mut p = get(tx, i.pull)?;
@@ -780,8 +851,15 @@ fn review(tx: &mut Tx, i: ReviewIn, verdict: Verdict) -> Result<Detail, Fault> {
     let Some(seen) = versions.iter().rev().find(|v| v.head == i.head) else {
         return Err(Fault::invalid("This commit was never the latest one of this pull request. Read it again."));
     };
-    if verdict != Verdict::Approve && i.text.trim().is_empty() {
+    let mut lined = if i.with_kept { kept::take(tx, p.id)? } else { vec![] };
+    lined.extend(i.comments);
+    if verdict != Verdict::Approve && i.text.trim().is_empty() && lined.is_empty() {
         return Err(Fault::invalid("Say what you think, or what has to change."));
+    }
+    let comments = lined.len() as u32;
+    for c in lined {
+        c.check(tx, &p)?;
+        SayIn { pull: p.id, text: c.text, on: Some(c.on), suggestion: c.suggestion, topic: None }.say(tx, true)?;
     }
     let r = Review {
         pull: p.id,
@@ -792,6 +870,7 @@ fn review(tx: &mut Tx, i: ReviewIn, verdict: Verdict) -> Result<Detail, Fault> {
         verdict,
         origin: tx.origin(&p.scope(), &[&i.text], None)?,
         text: i.text,
+        comments,
         version: seen.number,
         head: seen.head,
         evidence: tx.as_system("what was on the page", |tx| (others(tx)?.evidence)(tx, &p, &[], About::Merge))?.shown,

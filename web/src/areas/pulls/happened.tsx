@@ -33,6 +33,8 @@ export function sentence(h: Happened): ReactNode | undefined {
       return rich(said[d.verdict as Verdict], { who });
     }
     case "pull.commented":
+      // The review that it went out with says it.
+      if (d.with_review) return undefined;
       return rich("{who} commented", { who });
     case "pull.thread_settled":
       return d.resolved ? rich("{who} settled a comment", { who }) : rich("{who} opened a comment again", { who });

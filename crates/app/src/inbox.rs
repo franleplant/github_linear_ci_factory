@@ -940,7 +940,7 @@ fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             }
         }
         // What programs write is folded away, and whoever reads the page finds it there (PR-8).
-        "pull.commented" if e.data["by_person"] == true => {
+        "pull.commented" if e.data["by_person"] == true && e.data["with_review"] != true => {
             let what = "Someone commented on this pull request.";
             tell(tx, h, &author, Why::Yours, &notice(h, Kind::Outcome, what))?;
             what

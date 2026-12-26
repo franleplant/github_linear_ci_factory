@@ -293,6 +293,7 @@ fn conversations() -> Vec<Kind> {
 fn personal() -> Vec<Kind> {
     kinds! {
         "drafts" c::model::Draft, "member", "What you have not sent yet.";
+        "review-comments-not-sent" p::kept::Unsent, "member", "Comments you keep for reviews and have not sent.";
         "stand-ins" c::holding::StandIn, "member", "Who answers what you are asked, and until when.";
         "inbox-saved" i::saved::Saved, "member", "What you saved for later, with your notes.";
         "scheduled-messages" c::model::Scheduled, "actor", "Messages that are to be sent later.";

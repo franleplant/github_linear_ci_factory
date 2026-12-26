@@ -2,11 +2,12 @@
 // (FAC-6, FAC-7, FAC-11, FAC-13). `AgentStep` is also part of the page of a run.
 import { Link, useLocation, useNavigate } from "react-router";
 import { ArrowRight, Wrench } from "lucide-react";
-import { Suspense, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
 import { type AgentWork, type OpName, type StepRun, type ToolResult, type TranscriptEntry, ops } from "../../api/ops.gen";
 import { duration, fromServer, number, plural, rich, t } from "../../text";
 import { Act, By, Copyable, Facts, Form, FormButton, Loaded, OutcomeOf, Reference, Rows, RunMark, Said, SelectField, StatusMark, Tag, TextField, Time, Who, useAreas, useNow, usePrefs } from "../../ui";
+import { useSettled } from "../../ui/settled";
 import { CorrectionsOfRun } from "./Corrections";
 import { FlagRow } from "./Flags";
 import { StepMark, dollars } from "./parts";
@@ -433,6 +434,16 @@ function Talk(p: { run: string }) {
 
 /** A run, opened where it was seen. */
 export function RunInPlace(p: { run: string }) {
+  // Its steps and flags are read apart, and each would push down what is under it.
+  const body = useRef<HTMLDivElement>(null);
+  useSettled(body);
+  return (
+    <div className="dialog-body run-in-place" ref={body}>
+      <RunParts run={p.run} />
+    </div>
+  );
+}
+function RunParts(p: { run: string }) {
   const read = useRead("runs.get", { run: p.run });
   const flags = useRead("flags.list", { run: p.run }, read.data?.run.has_agent === true).data?.items ?? [];
   const unsure = flags.some((f) => f.decisions.at(-1)?.harmless !== true);
@@ -442,7 +453,7 @@ export function RunInPlace(p: { run: string }) {
         const about = (run.cause.event as { subject?: string } | null)?.subject;
         const over = run.ended_at != null;
         return (
-          <div className="dialog-body run-in-place">
+          <>
             <div className="at-work">
               <RunMark run={run} />
               <h3>
@@ -480,7 +491,7 @@ export function RunInPlace(p: { run: string }) {
               {!over && <Act op="runs.cancel" input={{ run: run.id }} />}
               {over && !run.within && <Act op="runs.rerun" input={{ run: run.id }} />}
             </div>
-          </div>
+          </>
         );
       }}
     </Loaded>

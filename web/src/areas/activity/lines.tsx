@@ -26,6 +26,8 @@ export function about(c: Change, claims: Map<string, string>, agents: Set<string
   if (c.kind.startsWith("claim.")) return claims.get(String(d.claim)) ?? c.subject;
   if (c.kind.startsWith("message.") && d.conversation) return String(d.conversation).replace(/^thread:/, "message:");
   if (/^(branch|tag)\./.test(c.kind)) return `repo:${d.repo}`;
+  // What a run found out is about that run, so that one failure is one line and not three.
+  if (/^(check\.finished|workflow\.broke)$/.test(c.kind) && d.run) return `run:${d.run}`;
   if (/^check\./.test(c.kind) && d.commit) return `checks:${d.repo}/${d.commit}`;
   if (c.kind === "evidence.arrived") return `commit:${d.repo}/${d.commit}`;
   if (/^agent\.(saved|compared|judged|memory_changed|sponsor_changed)$/.test(c.kind)) return `agent:${d.agent}`;

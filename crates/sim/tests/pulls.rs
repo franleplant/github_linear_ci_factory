@@ -1412,6 +1412,121 @@ fn owners_are_asked_to_review_changes_to_their_files_and_each_only_once() {
     assert_eq!((o.head(q), asked(q)), (head, vec![member(&bo)]));
 }
 
+/// PR-10: what someone says about lines waits for their review, and all of it reaches the author at once.
+#[test]
+fn comments_kept_for_a_review_go_out_with_it_as_one_thing() {
+    let o = Org::new();
+    let [ada, ben] = ["Ada", "Ben"].map(|n| o.add(n, "person", Some("write")));
+    let bot = o.add("Bot", "agent", Some("write"));
+    let head = o.push(&ada, "one", None, &[o.main], &[("a", "one\ntwo\nthree\n")]);
+    let p = o.open(&ada, "one", "main");
+    let on = |n: u32| json!({ "path": "a", "side": "after", "from": n, "to": n, "head": head });
+    let keep = |n: u32, more: Value| {
+        let mut all = json!({ "pull": p, "on": on(n) });
+        all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.at(10, &ben, "pulls.keep_comment", all)
+    };
+    let kept = |who: &Actor| o.ok(who, "pulls.kept_comments", json!({ "pull": p }))["comments"].clone();
+    let threads = || o.ok(&ada, "pulls.threads", json!({ "pull": p }))["threads"].as_array().unwrap().len();
+    let told = || {
+        while world::follow(&o.engine, "r", 10).unwrap() {}
+        let all = o.ok(&ada, "inbox.list", json!({}));
+        let lines = all["items"].as_array().unwrap().iter().flat_map(|i| i["notifications"].as_array().unwrap());
+        lines.map(|l| (l["what"].as_str().unwrap().to_owned(), l["times"].as_u64().unwrap())).collect::<Vec<_>>()
+    };
+
+    // What could not be sent is refused at once, and not when the review goes out.
+    assert!(keep(9, json!({ "text": "Hm." })).unwrap_err().message.contains("3 lines"));
+    assert!(keep(1, json!({})).unwrap_err().message.contains("needs a text"));
+    let first = keep(1, json!({ "text": "Why?" })).unwrap()["comments"][0]["id"].clone();
+    keep(2, json!({ "suggestion": "TWO" })).unwrap();
+    keep(3, json!({ "text": "Never mind." })).unwrap();
+    // One is changed and stays where it was. Another is dropped.
+    let all = keep(1, json!({ "text": "Why one?", "instead_of": first })).unwrap()["comments"].clone();
+    assert_eq!((all.as_array().unwrap().len(), &all[0]["text"]), (3, &json!("Why one?")));
+    o.ok(&ben, "pulls.drop_comment", json!({ "pull": p, "comment": all[2]["id"] }));
+    assert_eq!(kept(&ben).as_array().unwrap().len(), 2);
+    // Nobody else sees them or hears of them.
+    assert_eq!((kept(&ada), threads(), told()), (json!([]), 0, vec![]));
+
+    // Without `with_kept` they stay, and there is still something to say.
+    let verdict = |more: Value| {
+        let mut all = json!({ "pull": p, "head": head });
+        all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.at(10, &ben, "pulls.request_changes", all)
+    };
+    assert!(verdict(json!({})).unwrap_err().message.contains("what has to change"));
+    let after = verdict(json!({ "with_kept": true })).unwrap();
+    let review = after["reviews"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!((&review["verdict"], &review["comments"]), (&json!("request_changes"), &json!(2)));
+    assert_eq!((kept(&ben), threads()), (json!([]), 2));
+    // One notice for all of it.
+    assert_eq!(told(), [("Changes were asked for in this pull request.".to_owned(), 1)]);
+
+    // Agents have nothing to keep. They say everything in one step.
+    let input = json!({ "pull": p, "head": head, "comments": [{ "on": on(3), "text": "Off by one." }] });
+    o.ok(&bot, "pulls.remark", input);
+    assert_eq!(threads(), 3);
+    // If one of them cannot be sent, none of it is, and what was kept is still there.
+    keep(1, json!({ "text": "Again." })).unwrap();
+    let wrong = json!({ "with_kept": true, "text": "No.", "comments": [{ "on": on(9), "text": "Hm." }] });
+    assert!(verdict(wrong).unwrap_err().message.contains("3 lines"));
+    assert_eq!((kept(&ben).as_array().unwrap().len(), threads()), (1, 3));
+}
+
+/// PR-1: a review that a team was asked for waits for everyone in it, until one of them gives it.
+#[test]
+fn what_waits_for_ones_own_review_counts_teams_and_comes_oldest_first() {
+    let mut o = Org::new();
+    let [ada, bo, cy] = ["Ada", "Bo", "Cy"].map(|n| o.add(n, "person", Some("write")));
+    let boss = o.boss.clone();
+    o.main = o.push(
+        &boss,
+        "main",
+        Some(o.main),
+        &[o.main],
+        &[("a", "1"), (".gitattributes", "*.lock linguist-generated\n")],
+    );
+    o.ok(&boss, "access.create_team", json!({ "name": "ops", "handle": "ops" }));
+    for m in [&ada, &bo, &cy] {
+        o.ok(&boss, "access.add_to_team", json!({ "team": "ops", "member": m.member }));
+    }
+    let mut all = vec![];
+    for (n, who) in
+        [json!({ "member": bo.member }), json!({ "team": "ops" }), json!({ "team": "ops" })].iter().enumerate()
+    {
+        let branch = format!("b{n}");
+        let files = [("a", "2\n3\n"), (".gitattributes", "*.lock linguist-generated\n"), ("x.lock", "1\n2\n3\n4\n")];
+        let head = o.push(&ada, &branch, None, &[o.main], &files);
+        let p = o.open(&ada, &branch, "main");
+        all.push((p, head, who.clone()));
+    }
+    // The last one was asked for first.
+    for (at, (p, _, who)) in (98..).zip(all.iter().rev()) {
+        o.at(at, &ada, "pulls.ask_review", json!({ "pull": p, "who": [who] })).unwrap();
+    }
+    let waits = |who: &Actor| {
+        let page = o.at(200, who, "pulls.list", json!({ "waiting": true })).unwrap();
+        assert_eq!(page["next"], Value::Null);
+        let items = page["items"].as_array().unwrap().clone();
+        items
+            .into_iter()
+            .map(|x| (x["pull"]["id"].as_u64().unwrap(), x["asked_at"].as_u64().unwrap()))
+            .collect::<Vec<_>>()
+    };
+    let (one, two, three) = (&all[0], &all[1], &all[2]);
+    assert_eq!(waits(&bo), [(three.0, 98), (two.0, 99), (one.0, 100)]);
+    assert_eq!(waits(&cy), [(three.0, 98), (two.0, 99)]);
+    // Nobody reviews their own, whichever team they are in.
+    assert_eq!(waits(&ada), []);
+    // One of the team is enough.
+    o.at(150, &cy, "pulls.approve", json!({ "pull": three.0, "head": three.1 })).unwrap();
+    assert_eq!(waits(&bo), [(two.0, 99), (one.0, 100)]);
+    // How much there is to read leaves out what programs write.
+    let page = o.at(200, &bo, "pulls.list", json!({ "waiting": true })).unwrap();
+    assert_eq!(page["items"][0]["size"], json!({ "files": 2, "added": 2, "removed": 1 }));
+}
+
 #[test]
 fn files_count_as_viewed_until_they_change_and_only_for_whoever_viewed_them() {
     let o = Org::new();
