@@ -1,5 +1,4 @@
 // Where agents get the models they think with (FAC-2).
-import { Plug } from "lucide-react";
 import { useState } from "react";
 import { useRead, useStart } from "../../api/client";
 import type { Model, Ops } from "../../api/ops.gen";
@@ -289,7 +288,7 @@ export function Models() {
         read={read}
         empty={(x) =>
           x.items.length === 0 && (
-            <Notice title={t("No model is connected")} icon={Plug}>
+            <Notice title={t("No model is connected")}>
               <p>{t("Agents think with a model from a provider you choose, under your own account there. Everything else in Plumbline works without one.")}</p>
               {can ? (
                 <div className="actions">

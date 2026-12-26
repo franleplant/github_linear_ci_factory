@@ -1,4 +1,4 @@
-import { BookMarked, KeyRound, Search, Trash2 } from "lucide-react";
+import { KeyRound, Search, Trash2 } from "lucide-react";
 import { Link, Route, Routes, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { RepoView } from "../../api/ops.gen";
@@ -52,7 +52,7 @@ function List() {
         read={read}
         empty={(r) =>
           r.items.length === 0 && (
-            <Notice title={t("No repositories yet")} icon={BookMarked}>
+            <Notice title={t("No repositories yet")}>
               <p>{t("Create one, then push to it with Git. Those you are invited to show up here too.")}</p>
             </Notice>
           )

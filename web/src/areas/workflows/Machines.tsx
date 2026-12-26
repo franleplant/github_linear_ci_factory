@@ -1,5 +1,4 @@
 // The machines that do the work (CI-15).
-import { Server } from "lucide-react";
 import { useEffect, useState } from "react";
 import { org, useAll } from "../../api/client";
 import { number, plural, t } from "../../text";
@@ -79,7 +78,7 @@ export function Machines() {
         read={read}
         empty={(r) =>
           r.items.length === 0 && (
-            <Notice title={t("No machine is attached")} icon={Server}>
+            <Notice title={t("No machine is attached")}>
               <p>{t("Commands and agents run on machines that you attach. Until there is one, their steps wait.")}</p>
             </Notice>
           )

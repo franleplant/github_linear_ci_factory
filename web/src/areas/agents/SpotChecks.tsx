@@ -32,23 +32,18 @@ function CheckRow(p: { of: SpotCheckOut }) {
     <Row
       to={kind?.to(id) ?? "/agents/checks"}
       title={name ? `${kind?.name ?? ""} ${id}: ${name}` : id}
-      meta={
-        <>
-          {x.agents.map((a) => (
-            <Who key={a} id={a} />
-          ))}{" "}
-          · {risks[x.risk]} · <Time at={x.at} />
-        </>
-      }
-      status={
+      cells={[
+        x.agents.map((a) => <Who key={a} id={a} />),
+        risks[x.risk],
         x.seen ? (
           x.seen.accept ? <StatusMark mark="done" tone="good">{t("Would have been accepted")}</StatusMark> : <StatusMark mark="failed" tone="bad">{t("Would not have been accepted")}</StatusMark>
         ) : x.may ? (
           <StatusMark mark="half" tone="wait">{t("You can look")}</StatusMark>
         ) : (
           <StatusMark mark="empty">{t("Nobody has looked")}</StatusMark>
-        )
-      }
+        ),
+        <Time key="at" at={x.at} style="age" />,
+      ]}
     />
   );
 }
@@ -134,7 +129,7 @@ export function SpotChecks() {
             {x.items.length === 0 ? (
               <p className="muted">{t("Nothing waits for a look.")}</p>
             ) : (
-              <Rows label={t("To look at")}>
+              <Rows label={t("To look at")} cells={4}>
                 {x.items.map((c) => (
                   <CheckRow key={`${c.subject} ${c.version}`} of={c} />
                 ))}
@@ -145,7 +140,7 @@ export function SpotChecks() {
                 <summary>{t("{n} looked at", { n: number(x.counts.looked) })}</summary>
                 <Loaded read={done}>
                   {(all) => (
-                    <Rows label={t("Looked at")}>
+                    <Rows label={t("Looked at")} cells={4}>
                       {all.items.map((c) => (
                         <CheckRow key={`${c.subject} ${c.version}`} of={c} />
                       ))}

@@ -42,7 +42,8 @@ function Listed(p: { repo: RepoView; branches: Branch[] }) {
       g.all.length > 0 && (
         <Section
           key={g.key}
-          title={`${g.name} (${number(g.all.length)})`}
+          title={g.name}
+          note={number(g.all.length)}
           actions={
             g.key === "done" &&
             writes &&
@@ -63,7 +64,7 @@ function Listed(p: { repo: RepoView; branches: Branch[] }) {
               <Act op="code.edit_repository" input={{ repo: repo.id, delete_merged: true }} label={t("Delete them by themselves")} done={t("From now on, a branch goes once it merged")} undo={() => ({ op: "code.edit_repository", input: { repo: repo.id, delete_merged: false } })} />
             </p>
           )}
-          <Rows label={g.name}>
+          <Rows label={g.name} cells={3}>
             {g.all.map((x) => (
               <OneBranch key={x.name} repo={repo} branch={x} pull={pulls.get(x.name)} writes={writes} />
             ))}
@@ -79,22 +80,16 @@ function OneBranch(p: { repo: RepoView; branch: Branch; pull: ProposedBranch | u
       lead={<GitBranch aria-hidden="true" />}
       title={x.name}
       to={links.files(repo.name, "", x.name)}
-      meta={
-        p.pull ? (
-          <>
-            <Reference subject={`pull:${p.pull.pull}`} /> · <By of={x.moved_by} /> <Time at={x.moved_at} />
-          </>
-        ) : (
-          at(x.commit, x.moved_by, x.moved_at)
-        )
-      }
-      status={
-        <span className="tags">
+      cells={[
+        <>
           {x.default && <Tag>{t("Default")}</Tag>}
           {x.decided_by && <Tag>{t("Decided by {host}", { host: x.decided_by })}</Tag>}
           {x.protected && <Tag tone="active">{t("Protected")}</Tag>}
-        </span>
-      }
+          {p.pull ? <Reference subject={`pull:${p.pull.pull}`} /> : <span className="mono">{short(x.commit)}</span>}
+        </>,
+        <By key="by" of={x.moved_by} />,
+        <Time key="at" at={x.moved_at} style="age" />,
+      ]}
       actions={
         !x.default && (
           <>

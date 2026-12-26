@@ -7,10 +7,9 @@ import type { Refused } from "../api/client";
 import { t } from "../text";
 
 /** Says what is so and what to do next, where content would be. */
-export function Notice(p: { title: string; icon?: LucideIcon; children?: ReactNode; state?: string; /** It is all there is on the page. */ alone?: boolean }) {
+export function Notice(p: { title: string; children?: ReactNode; state?: string; /** It is all there is on the page. */ alone?: boolean }) {
   return (
     <div className="notice" data-state={p.state ?? "empty"}>
-      {p.icon && <p.icon aria-hidden="true" />}
       {p.alone ? <h1>{p.title}</h1> : <strong>{p.title}</strong>}
       {p.children}
     </div>
@@ -79,7 +78,7 @@ export function Loaded<T>(p: { read: UseQueryResult<T, Refused>; empty?: (value:
   const s = states[problem?.refusal.code ?? ""];
   return (
     <div role="alert">
-      <Notice title={s?.title() ?? t("This did not load")} icon={s?.icon ?? TriangleAlert} state={s?.state ?? "error"}>
+      <Notice title={s?.title() ?? t("This did not load")} state={s?.state ?? "error"}>
         <p>{problem?.message}</p>
         <button type="button" className="button" onClick={() => void p.read.refetch()}>
           {t("Try again")}

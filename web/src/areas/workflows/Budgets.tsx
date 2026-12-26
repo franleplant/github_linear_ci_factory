@@ -1,5 +1,4 @@
 // What may be spent, and what was (G16).
-import { Coins } from "lucide-react";
 import { useAll, useRead } from "../../api/client";
 import type { Budget } from "../../api/ops.gen";
 import { rich, t } from "../../text";
@@ -33,7 +32,7 @@ export function Budgets() {
       read={read}
       empty={(r) =>
         r.items.length === 0 && (
-          <Notice title={t("Nobody has set a budget")} icon={Coins}>
+          <Notice title={t("Nobody has set a budget")}>
             <p>{t("Each run has a limit of its own already. A budget also limits what all runs of a place cost together. Work that does not fit is paused, not lost.")}</p>
             {spent}
             {add}

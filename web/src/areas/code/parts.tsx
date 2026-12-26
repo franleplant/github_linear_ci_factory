@@ -283,18 +283,13 @@ export function CommitRows(p: { repo: RepoView; commits: CommitView[]; label: st
     return of && <Checked repo={p.repo.id} of={of} />;
   };
   return (
-    <Rows label={p.label}>
+    <Rows label={p.label} cells={4}>
       {p.commits.map((c) => (
         <Row
           key={c.id}
           title={c.title || t("No message")}
           to={links.commit(p.repo.name, c.id)}
-          meta={
-            <>
-              <bdi>{c.author.name}</bdi>, <Time at={c.author.at} />
-            </>
-          }
-          status={<span className="commit-ends">{how(c.id)} <span className="mono muted small">{short(c.id)}</span></span>}
+          cells={[<bdi key="by">{c.author.name}</bdi>, how(c.id), <span key="id" className="mono">{short(c.id)}</span>, <Time key="at" at={c.author.at} style="age" />]}
         />
       ))}
     </Rows>

@@ -12,6 +12,7 @@ import { Wish, WishTrouble, hasWish } from "./wish";
 import { Follow, canFollow } from "./follow";
 import { Save } from "./save";
 import { setPrefs, usePrefs } from "./prefs";
+import { useSettled } from "./settled";
 import { Notice, Waiting } from "./states";
 import { type Connection, Reference, addressOf, useAreas } from "./things";
 import { toast } from "./toast";
@@ -81,8 +82,10 @@ export function Rest(p: { label?: string; children: ReactNode }) {
 export function Page(p: { title: string; crumbs?: Crumb[]; /** The one that people come for, or two. */ actions?: ReactNode; /** All others, one click away. */ more?: ReactNode; tabs?: ReactNode; wide?: boolean; children: ReactNode }) {
   useTitle(p.title);
   const title = useHeading(p.title);
+  const page = useRef<HTMLDivElement>(null);
+  useSettled(page);
   return (
-    <div className="page" data-wide={p.wide}>
+    <div ref={page} className="page" data-wide={p.wide}>
       <header>
         <div>
           {p.crumbs && <Crumbs crumbs={p.crumbs} />}
@@ -205,12 +208,14 @@ export function ObjectPage(p: {
   const copy = () => void copyLink(p.subject);
   const title = useHeading(p.title);
   const gone = useGone(title);
+  const page = useRef<HTMLElement>(null);
+  useSettled(page);
   const [open, toggle] = useDetails(p.wide, p.begin);
   const details = useId();
   useCommand({ id: "details", name: open ? t("Close details") : t("Open details"), keys: ".", icon: <PanelRight aria-hidden="true" />, run: toggle });
   useCommand({ id: "copy-link", name: t("Copy link"), keys: "y", icon: <Link2 aria-hidden="true" />, run: copy });
   return (
-    <article className="page object" data-sticky={p.sticky} data-gone={p.sticky && gone} data-wide={p.wide}>
+    <article ref={page} className="page object" data-sticky={p.sticky} data-gone={p.sticky && gone} data-wide={p.wide}>
       {p.sticky && gone && (
         // Only seen on small screens, and says again what the header does.
         <div className="slim" inert>
@@ -250,7 +255,8 @@ export function ObjectPage(p: {
           {p.needs}
           {hasWish(p.subject) && !p.wide && <WishTrouble subject={p.subject} />}
           {Asked && (Discussion || kind === "pull") && (
-            <Suspense fallback={null}>
+            // Nothing is shown for it, and yet the page knows that something is to come above the rest.
+            <Suspense fallback={<span hidden data-state="loading" />}>
               <Asked subject={p.subject} />
             </Suspense>
           )}

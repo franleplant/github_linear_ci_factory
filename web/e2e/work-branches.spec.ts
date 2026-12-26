@@ -24,10 +24,10 @@ test("a person sees which branches are done, and deletes all of them at once", {
 
   await signIn(page);
   await open(page, `code/coppice/branches`);
-  const group = (name: string) => page.locator("section").filter({ has: page.getByRole("heading", { name }) });
-  await expect(group("In use (2)").getByRole("listitem")).toHaveText([/^main/, /^figs.*Plant figs/]);
-  await expect(group("Without an open pull request (1)").getByRole("listitem")).toHaveText([/^quinces/]);
-  await expect(group("Done (2)").getByRole("listitem")).toHaveCount(2);
+  const group = (name: string) => page.locator("section").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  await expect(group("In use").getByRole("listitem")).toHaveText([/^main/, /^figs.*Plant figs/]);
+  await expect(group("Without an open pull request").getByRole("listitem")).toHaveText([/^quinces/]);
+  await expect(group("Done").getByRole("listitem")).toHaveCount(2);
   await say(page, "What agents still work on is first. The branches at the end are done: everything on them has merged.");
   await page.screenshot({ path: "../evidence-out/branches-done.png", fullPage: true });
   await page.getByRole("button", { name: "Delete all 2" }).click();
@@ -35,7 +35,7 @@ test("a person sees which branches are done, and deletes all of them at once", {
   expect((await tips()).map((x) => x.name).sort()).toEqual(["figs", "main", "quinces"]);
   await say(page, "One click clears them away. What is open stays.");
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(group("Done (2)")).toBeVisible();
+  await expect(group("Done")).toBeVisible();
 
   // The buttons beside each other fit on the narrowest screen too.
   const size = page.viewportSize();
@@ -47,6 +47,6 @@ test("a person sees which branches are done, and deletes all of them at once", {
   await expect(page.getByRole("button", { name: "Delete them by themselves" })).toHaveCount(0);
   await owner.use("pulls_merge", { pull: figs.id, head: figs.head });
   await expect.poll(async () => (await tips()).map((x) => x.name)).not.toContain("figs");
-  await expect(group("Done (2)")).toBeVisible();
+  await expect(group("Done")).toBeVisible();
   await say(page, "From now on, a branch goes by itself once it has merged. Those from before stay until someone deletes them.");
 });

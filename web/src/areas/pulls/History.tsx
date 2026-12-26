@@ -47,19 +47,14 @@ export function History(p: { detail: Detail }) {
       <Section title={t("Versions")}>
         <Loaded read={versions}>
           {(v) => (
-            <Rows label={t("Versions")}>
+            <Rows label={t("Versions")} cells={4}>
               {[...v.versions].reverse().map((y) => (
                 <Row
                   key={y.number}
                   lead={<span className="tabular muted">{y.number}</span>}
                   title={why[y.why]}
                   {...(y.number < x.versions ? { to: tabOf(x.id, "code", `?since=${y.number}`) } : {})}
-                  meta={
-                    <span className="pull-meta">
-                      {y.number < x.versions && t("See what changed since")}
-                      <By of={y.by} /> <span className="mono">{y.head.slice(0, 9)}</span> <Time at={y.at} />
-                    </span>
-                  }
+                  cells={[y.number < x.versions && t("See what changed since"), <By key="by" of={y.by} />, <span key="id" className="mono">{y.head.slice(0, 9)}</span>, <Time key="at" at={y.at} style="age" />]}
                 />
               ))}
             </Rows>
@@ -69,17 +64,13 @@ export function History(p: { detail: Detail }) {
       <Section title={t("Commits")}>
         <Loaded read={commits} empty={(c) => c.commits.length === 0 && <p className="muted">{t("{branch} has all of them.", { branch: x.into })}</p>}>
           {(c) => (
-            <Rows label={t("Commits")}>
+            <Rows label={t("Commits")} cells={3}>
               {c.commits.map((y) => (
                 <Row
                   key={y.id}
                   title={y.title || t("No message")}
                   {...(repo ? { to: `/code/${encodeURIComponent(repo)}/commit/${y.id}` } : {})}
-                  meta={
-                    <span className="pull-meta">
-                      {y.pushed_by ? <By of={y.pushed_by} /> : <bdi>{y.author}</bdi>} <span className="mono">{y.id.slice(0, 9)}</span> <Time at={y.at} />
-                    </span>
-                  }
+                  cells={[y.pushed_by ? <By key="by" of={y.pushed_by} /> : <bdi key="by">{y.author}</bdi>, <span key="id" className="mono">{y.id.slice(0, 9)}</span>, <Time key="at" at={y.at} style="age" />]}
                 />
               ))}
             </Rows>

@@ -1,5 +1,4 @@
 // Values that steps need and nobody can read back (WF-17).
-import { KeyRound } from "lucide-react";
 import { useAll } from "../../api/client";
 import type { Secret, WorkbenchSecret } from "../../api/ops.gen";
 import { list, rich, t } from "../../text";
@@ -116,7 +115,7 @@ export function Secrets() {
       read={read}
       empty={(r) =>
         r.items.length === 0 && (
-          <Notice title={t("No secrets here")} icon={KeyRound}>
+          <Notice title={t("No secrets here")}>
             <p>{t("Keep passwords and keys here instead of in code. A workflow has to name each one that it uses, and each use is recorded.")}</p>
             {add}
           </Notice>

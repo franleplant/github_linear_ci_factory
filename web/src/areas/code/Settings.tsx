@@ -229,7 +229,7 @@ export function DeletedPage() {
         read={read}
         empty={(all) =>
           all.length === 0 && (
-            <Notice title={t("Nothing to restore")} icon={Trash2}>
+            <Notice title={t("Nothing to restore")}>
               <p>{t("Repositories that you managed show up here for 30 days after they are deleted.")}</p>
             </Notice>
           )

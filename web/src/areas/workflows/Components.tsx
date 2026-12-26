@@ -36,21 +36,19 @@ export function Catalog() {
               </Notice>
             );
           return (
-            <Rows label={t("Components")}>
+            <Rows label={t("Components")} cells={2}>
               {shown.map((c) => (
                 <Row
                   key={c.id}
                   to={pageOf(c.id)}
                   title={c.name}
                   lead={<Blocks className="muted" aria-hidden="true" />}
-                  meta={
-                    <span className="run-meta">
-                      <span className="workflows-about" dir="auto">
-                        {c.about}
-                      </span>
-                      {c.place ? <PlaceName scope={c.place} /> : <Tag>{t("Built in")}</Tag>}
-                    </span>
-                  }
+                  cells={[
+                    <span key="about" dir="auto">
+                      {c.about}
+                    </span>,
+                    c.place ? <PlaceName key="place" scope={c.place} /> : <Tag key="place">{t("Built in")}</Tag>,
+                  ]}
                 />
               ))}
             </Rows>

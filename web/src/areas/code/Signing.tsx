@@ -43,7 +43,7 @@ export function Keys() {
         read={read}
         empty={(all) =>
           all.length === 0 && (
-            <Notice title={t("No keys yet")} icon={KeyRound}>
+            <Notice title={t("No keys yet")}>
               <p>{t("If you have none, make one and have Git sign with it. Then add the public part, which is the file that ends in .pub.")}</p>
               <CodeSnippet language="sh" text={"ssh-keygen -t ed25519\ngit config --global gpg.format ssh\ngit config --global user.signingkey ~/.ssh/id_ed25519.pub\ngit config --global commit.gpgsign true"} />
             </Notice>

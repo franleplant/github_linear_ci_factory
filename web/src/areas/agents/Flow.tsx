@@ -157,7 +157,7 @@ function Lanes(p: { lanes: FlowLane[] }) {
 function Stopped(p: { flow: FlowOut }) {
   const places = usePlaces();
   return p.flow.stops.map((s) => (
-    <Notice key={s.place} title={s.place === "org" ? t("All agents are stopped") : t("Agents in {place} are stopped", { place: places.find((x) => x.value === s.place)?.name ?? s.place.slice(s.place.indexOf(":") + 1) })} icon={OctagonX} state="stopped">
+    <Notice key={s.place} title={s.place === "org" ? t("All agents are stopped") : t("Agents in {place} are stopped", { place: places.find((x) => x.value === s.place)?.name ?? s.place.slice(s.place.indexOf(":") + 1) })} state="stopped">
       <p>
         <By of={s.by} /> <Time at={s.at} />
       </p>

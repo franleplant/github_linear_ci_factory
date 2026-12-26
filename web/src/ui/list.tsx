@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { t } from "../text";
 import { isFree } from "./arrival";
@@ -9,7 +9,7 @@ import { prefs, usePrefs } from "./prefs";
 const target = (li: Element): HTMLElement | null => li.querySelector<HTMLElement>("a.row-main, button.row-main");
 
 /** Rows that J and K, or the arrow keys, move through. Enter opens one. */
-export function Rows(p: { label: string; className?: string; children: ReactNode }) {
+export function Rows(p: { label: string; className?: string; /** How many `cells` its rows have. */ cells?: number; children: ReactNode }) {
   const ref = useRef<HTMLUListElement>(null);
   const move = (by: number): boolean => {
     // Several lists on one page are one way down.
@@ -43,20 +43,44 @@ export function Rows(p: { label: string; className?: string; children: ReactNode
   };
   return (
     <Repeated value={true}>
-      <ul className={p.className ? `rows ${p.className}` : "rows"} aria-label={p.label} ref={ref} onKeyDown={arrows}>
+      <ul className={p.className ? `rows ${p.className}` : "rows"} {...(p.cells ? { style: { "--cells": p.cells } as CSSProperties } : {})} aria-label={p.label} ref={ref} onKeyDown={arrows}>
         {p.children}
       </ul>
     </Repeated>
   );
 }
 
-/** One line of a list. The whole of it opens `to`. Actions at its end work by themselves. */
-export function Row(p: { to?: string; id?: string; title: string; lead?: ReactNode; status?: ReactNode; meta?: ReactNode; actions?: ReactNode }) {
+/**
+ * One line of a list. The whole of it opens `to`. Actions at its end work by themselves. What is said
+ * beside the name goes in `cells`, as many in each row of a list, so that each is in a column of its own.
+ */
+export function Row(p: { to?: string; id?: string; title: string; lead?: ReactNode; status?: ReactNode; meta?: ReactNode; cells?: ReactNode[]; actions?: ReactNode }) {
   const title = (
     <span className="name" dir="auto">
       {p.title}
     </span>
   );
+  if (p.cells)
+    return (
+      <li className="row celled">
+        {p.lead && <span className="row-lead">{p.lead}</span>}
+        {p.to ? (
+          <Link className="row-main" to={p.to}>
+            {title}
+          </Link>
+        ) : (
+          <span className="row-main">{title}</span>
+        )}
+        <span className="row-end">
+          {p.cells.map((c, i) => (
+            <span key={i} className="meta row-cell">
+              {c}
+            </span>
+          ))}
+          <span className="row-actions">{p.actions}</span>
+        </span>
+      </li>
+    );
   return (
     <li className="row">
       {p.lead ?? (p.id && <span className="mono muted">{p.id}</span>)}

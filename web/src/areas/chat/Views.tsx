@@ -88,7 +88,8 @@ const fromAgents = (n: number) => plural(n, { one: "{n} message from an agent", 
  */
 function Piles(p: { piles: Pile[] }) {
   const { full } = usePrefs();
-  const mine = new Set((useRead("chat.mentions", {}).data?.items ?? []).map((x) => x.found.message.id));
+  const mentions = useRead("chat.mentions", {});
+  const mine = new Set((mentions.data?.items ?? []).map((x) => x.found.message.id));
   const forMe = (m: MessageShown) => m.author.kind !== "agent" || m.urgent || m.decision != null || mine.has(m.id);
   const sorted = p.piles.map((x) => {
     const talk = x.about.id.startsWith("channel:") && x.about.channel?.kind !== "direct";
@@ -110,6 +111,8 @@ function Piles(p: { piles: Pile[] }) {
       <PlaceName about={x.about} />
     </Link>
   );
+  // They decide what comes first, so without them everything would change places in a moment.
+  if (mentions.isPending) return <Waiting />;
   return (
     <WithCards messages={p.piles.flatMap((x) => x.messages)}>
       {people.map(({ x, first, others }) => (

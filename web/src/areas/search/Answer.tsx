@@ -1,6 +1,5 @@
 // The answer to a question, with its sources beside every statement (NAV-6). It fills in by
 // itself while it is being looked for.
-import { MessageCircleQuestion, Search as SearchIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useRead } from "../../api/client";
@@ -33,7 +32,7 @@ function Told(p: { of: AnswerOut }) {
   const [near, setNear] = useState<number | null>(null);
   if (of.answer.length === 0)
     return (
-      <Notice title={t("You cannot read what this answer rests on any more")} icon={MessageCircleQuestion}>
+      <Notice title={t("You cannot read what this answer rests on any more")}>
         <p>{t("Ask again to get an answer from what you can read now.")}</p>
       </Notice>
     );
@@ -94,7 +93,7 @@ function State(p: { of: AnswerOut }) {
   if (of.state === "answered") return <Told of={of} />;
   const isMissing = of.state === "not_in_sources";
   return (
-    <Notice title={isMissing ? t("What you can read does not answer this") : t("There is no answer this time")} icon={isMissing ? SearchIcon : MessageCircleQuestion}>
+    <Notice title={isMissing ? t("What you can read does not answer this") : t("There is no answer this time")}>
       {typeof of.state === "object" && <p>{fromServer(of.state.failed)}</p>}
       {isMissing && of.searches.length > 0 && (
         <p>

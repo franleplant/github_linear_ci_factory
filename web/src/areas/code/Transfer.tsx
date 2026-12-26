@@ -104,7 +104,7 @@ export function Gone(p: { repo: RepoView; to: MovedTo }) {
   }, [inside, there]);
   return (
     <Page title={repo.name} crumbs={[{ name: t("Code"), to: "/code" }]}>
-      <Notice title={t("{name} is in another organization now", { name: repo.name })} icon={ArrowRightLeft}>
+      <Notice title={t("{name} is in another organization now", { name: repo.name })}>
         <p>{t("It is called {name} in {organization}. You need access there to open it. Pull requests from before are still here.", { name: to.name, organization: to.org })}</p>
         <p>
           <a className="button primary" href={there}>

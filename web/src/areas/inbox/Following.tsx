@@ -53,7 +53,7 @@ function PageOf(p: { after: string | null; last: boolean; onMore: (next: string)
             </Rows>
           ) : (
             p.after === null && (
-              <Notice title={t("You follow nothing yet")} icon={Bell}>
+              <Notice title={t("You follow nothing yet")}>
                 <p>{t("Taking part in something follows it. To follow anything else, press F on its page: a ticket, project, pull request, workflow or repository.")}</p>
               </Notice>
             )
