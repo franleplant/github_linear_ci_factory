@@ -21,8 +21,8 @@ static AT_ONCE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(8);
 async fn every_operation_is_a_tool() {
     let s = Side::new().await;
     for version in [NEW, OLD] {
-        let tools =
-            s.mcp("owner", version, "tools/list", json!({})).await["result"]["tools"].as_array().unwrap().clone();
+        let all = s.mcp_at("/mcp/r?areas=all", "owner", version, "tools/list", json!({})).await;
+        let tools = all["result"]["tools"].as_array().unwrap().clone();
         let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
         let expected: Vec<String> = s.engine.registry().ops.keys().map(|o| mcp::tool_name(o)).collect();
         assert_eq!(names, expected);

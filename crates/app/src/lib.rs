@@ -109,6 +109,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(reviews::sources())
         .with(away::away())
         .with(tickets::dashboards::Others(dashboards::numbers))
+        .with(pulls::beyond())
         .with(tickets::customers::WorkflowOf(workflow_of))
         .with(import::targets())
         .with(find::sources())

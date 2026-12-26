@@ -235,13 +235,38 @@ pub fn clone(words: &[&str], client: &Client, here: &Path) -> Result<Value> {
     if !done.status.success() {
         return Err(misused(format!("Git could not clone it: {}", String::from_utf8_lossy(&done.stderr).trim())));
     }
+    // Git asks this program from now on, so that a push from there works as well as the clone did, and
+    // the token is still written down nowhere else.
+    if let Ok(program) = std::env::current_exe() {
+        let quoted = program.display().to_string().replace('\\', "/").replace('\'', "'\\''");
+        let kept = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&folder)
+            .args(["config", "--local", &format!("credential.{}.helper", to.url)])
+            .arg(format!("!'{quoted}' git-credential"))
+            .output();
+        if !kept.is_ok_and(|k| k.status.success()) {
+            return Err(misused(
+                "It is cloned, but Git could not be told how to sign in there. Give it an access token as the password.",
+            ));
+        }
+    }
     start(client, &team, Some(id), &folder)
+}
+/// What Git gets when it asks how to sign in: nothing, if it is about another server.
+pub fn credential(to: &crate::config::Connection, asked: &str) -> Option<String> {
+    let of = |name: &str| asked.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix('=')).unwrap_or_default();
+    let is_here = to.url.split_once("://").is_some_and(|(protocol, rest)| {
+        protocol == of("protocol") && rest.split('/').next().is_some_and(|host| host == of("host"))
+    });
+    (is_here && !to.token.is_empty()).then(|| format!("username=token\npassword={}\n", to.token))
 }
 /// The only team there is, or the only one with tickets for this repository.
 fn team_of(client: &Client, repository: &str) -> Result<String> {
-    let all = client.ask("access.teams", &json!({}), &How::default())?["output"]["items"].take();
+    let teams = client.ask("access.teams", &json!({}), &How::default())?["output"]["items"].take();
     let name = |t: &Value| t["scope"].as_str().and_then(|s| s.strip_prefix("team:")).map(ToOwned::to_owned);
-    let all: Vec<String> = all.as_array().into_iter().flatten().filter_map(name).collect();
+    let teams = teams.as_array().cloned().unwrap_or_default();
+    let all: Vec<String> = teams.iter().filter_map(name).collect();
     if let [one] = all.as_slice() {
         return Ok(one.clone());
     }
@@ -255,12 +280,20 @@ fn team_of(client: &Client, repository: &str) -> Result<String> {
     }
     match with.as_slice() {
         [one] => Ok(one.clone()),
+        // Of several, the one whose tickets they can work on.
+        many if many.iter().filter(|t| writes(&teams, t)).count() == 1 => {
+            Ok(many.iter().find(|t| writes(&teams, t)).cloned().unwrap_or_default())
+        }
         [] => Err(misused("No team has tickets for this repository yet. Say which one with `--team TEAM`.")),
         many => Err(misused(format!(
             "Several teams have tickets for this repository: {}. Say which one with `--team TEAM`.",
             many.join(", ")
         ))),
     }
+}
+fn writes(teams: &[Value], team: &str) -> bool {
+    let at = format!("team:{team}");
+    teams.iter().any(|t| t["scope"] == at.as_str() && t["access"] != "read")
 }
 const CLONE: &str = "\
   plumbline clone REPOSITORY [FOLDER] [--team TEAM]   Clone a repository with Git, with a copy of its tickets inside.

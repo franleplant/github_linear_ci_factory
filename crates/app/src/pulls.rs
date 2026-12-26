@@ -16,10 +16,46 @@ use code::model::{HEADS, Repo};
 use kernel::*;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
+use tickets::context::{Asked, Beyond, Place};
 use tickets::links::On;
 use tickets::model::{Pull as Known, PullState, Ticket};
 use tickets::ops::{Fields, UpdateIn};
 use workflows::model::{Cause, Run, StartedBy};
+
+/// What whoever begins on a ticket has to know from here (TKT-15).
+pub fn beyond() -> Beyond {
+    Beyond { repository, asked }
+}
+fn repository(v: &View, id: &str) -> Result<Option<Place>, Fault> {
+    let Some(r) = v.get::<Repo>(&id.to_owned())? else { return Ok(None) };
+    let closed = match v.require(&r.scope(), Level::Write) {
+        Err(Fault::Refused(why)) => Some(why.message.clone()),
+        other => other.map(|()| None)?,
+    };
+    Ok(Some(Place { name: r.name, closed }))
+}
+fn asked(v: &View, known: &Known) -> Result<Vec<Asked>, Fault> {
+    let Some(p) = known.id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten() else {
+        return Ok(vec![]);
+    };
+    let all = v.as_system("what was asked for on a change they can see, before deciding whether to read it", |v| {
+        ::pulls::count::reviews(v, p.id)
+    })?;
+    let mut out = Vec::new();
+    for r in ::pulls::count::latest(&all) {
+        if r.verdict != Verdict::RequestChanges || r.answered || r.head != p.head {
+            continue;
+        }
+        let untrusted = !v.is_trusted(&p.scope(), &r.origin)?;
+        if !untrusted || v.actor().run.is_none() || v.in_untrusted_run() {
+            // Read by them, so that what they do next is known to rest on it.
+            v.get::<Review>(&r.key())?;
+        }
+        let by = v.get::<Member>(&r.by.member)?.map_or_else(|| "Someone".into(), |m| m.name);
+        out.push(Asked { by, text: r.text.clone(), untrusted });
+    }
+    Ok(out)
+}
 
 pub fn others() -> Others {
     Others {

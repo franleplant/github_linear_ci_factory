@@ -2,16 +2,23 @@
 // and the others want to know (ACC-5, CI-18, FAC-36, NAV-7, NAV-13).
 import { expect, test } from "./film";
 import { member } from "./person";
-import { Agent, open, signIn } from "./product";
+import { Agent, open, org, signIn } from "./product";
 
 test.use({ video: "off", full: false });
 
-test("the owner sees what came of a week, hands over the agents of someone who leaves, and writes a report", async ({ page, request, browser }) => {
+test("the owner sees what came of a week, hands over the agents of someone who leaves, and writes a report", async ({ page, request, browser, baseURL }) => {
   const boss = Agent.owner(request);
   await boss.use("access_create_team", { name: "Harbour watch", handle: "harbour-watch" });
   const gone = await member(browser, "Edda Falk");
   const stays = await member(browser, "Bruno Keller");
-  for (const m of [gone, stays]) await boss.use("access_give", { place: "team:harbour-watch", to: { member: m.id }, level: "write" });
+  await boss.use("access_give", { place: "team:harbour-watch", to: { member: gone.id }, level: "manage" });
+  await boss.use("access_give", { place: "team:harbour-watch", to: { member: stays.id }, level: "write" });
+  const hers = await browser.newContext({ baseURL: baseURL ?? "" });
+  await hers.addCookies(gone.cookies);
+  const text = `name = "Count the ships"\non = [{ by_hand = true }]\n[[steps]]\nid = "count"\nrun = "echo 3"\n`;
+  const saved = await hers.request.post(`/api/v1/${org}/workflows.save`, { data: { place: "team:harbour-watch", text, on: true } });
+  expect(saved.ok(), await saved.text()).toBe(true);
+  await hers.close();
   const keeper = await Agent.join(request, "Lamp keeper", "harbour-watch");
   const ticket = await boss.use("tickets_create", { team: "harbour-watch", title: "Trim the great lamp", unrelated: true });
   await keeper.use("tickets_claim", { ticket: ticket.id });
@@ -52,10 +59,17 @@ test("the owner sees what came of a week, hands over the agents of someone who l
   await page.getByRole("button", { name: "Remove from organization" }).click();
   const leave = page.getByRole("alertdialog");
   await expect(leave).toContainText("Edda Falk answers for 1 agent. It stops, unless someone else answers for it from now on.");
+  await expect(leave).toContainText("1 workflow of theirs stops too.");
   await leave.getByRole("combobox", { name: "Who answers for them from now on" }).fill("Bruno");
   await page.getByRole("option", { name: "Bruno Keller" }).click();
   await leave.getByRole("button", { name: "Remove from organization" }).click();
-  await expect(page.getByRole("heading", { name: "Members", level: 1 })).toBeVisible();
+  // What stopped with her is on the same page, and goes on with one press.
+  const stopped = page.locator("section").filter({ has: page.getByRole("heading", { name: "Workflows that stopped with them", level: 2 }) }).last();
+  await expect(stopped.getByRole("link", { name: "Count the ships" })).toBeVisible();
+  await stopped.getByRole("button", { name: "Take over all" }).click();
+  await expect(stopped).toHaveCount(0);
+  const flow = (await boss.use("workflows_list", { place: "team:harbour-watch" })).items[0];
+  expect([flow.name, flow.status, flow.owner === gone.id]).toEqual(["Count the ships", "on", false]);
   const now = await boss.use("access_member", { member: agent.id });
   expect(now.member.sponsor).toEqual({ member: stays.id });
   expect(now.paused).toBe(false);

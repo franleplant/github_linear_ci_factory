@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-792 views and actions. 741 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+793 views and actions. 742 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -1156,7 +1156,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What it considered | workflows | `workflows_history` | `plumbline workflows history` |
 | Workflows in code | workflows | `workflows_in_code` | `plumbline workflows in-code` |
 | How workflows are written | workflows | `workflows_language` | `plumbline workflows language` |
-| Workflows | agents, everywhere, plans, workflows | `workflows_list` | `plumbline workflows list` |
+| Workflows | access, agents, everywhere, plans, workflows | `workflows_list` | `plumbline workflows list` |
 | Past events for a test | workflows | `workflows_past` | `plumbline workflows past` |
 | Pause workflow | workflows | `workflows_pause` | `plumbline workflows pause` |
 | What fails now | workflows | `workflows_problems` | `plumbline workflows problems` |
@@ -1171,6 +1171,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Save workflow | workflows | `workflows_save` | `plumbline workflows save` |
 | Start | workflows | `workflows_start` | `plumbline workflows start` |
 | Take over | workflows | `workflows_take_over` | `plumbline workflows take-over` |
+| Take over all | access | `workflows_take_over_all` | `plumbline workflows take-over-all` |
 | Tests of a workflow | workflows | `workflows_tests` | `plumbline workflows tests` |
 | Test workflow | workflows | `workflows_try` | `plumbline workflows try` |
 | Turn on | workflows | `workflows_turn_on` | `plumbline workflows turn-on` |

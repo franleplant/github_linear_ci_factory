@@ -551,9 +551,9 @@ limits = "One person and three agents, in Chromium that pretends to be a phone o
 
 [[claim]]
 supports = ["ACC-5", "CI-18", "FAC-36", "NAV-7", "NAV-13"]
-claim = "At the end of a week the owner sees what each team's agents delivered beside what they cost, reads where a cost is not known, hands the agents of someone who leaves to another person in the same step, and turns what happened into a document for a team. The command menu shows only what fits the words that are there now."
+claim = "At the end of a week the owner sees what each team's agents delivered beside what they cost, reads where a cost is not known, hands the agents of someone who leaves to another person in the same step, takes over the workflows that stopped with them, and turns what happened into a document for a team. The command menu shows only what fits the words that are there now."
 level = "tested"
 covers = "code"
 file = "web/e2e/week-at-hand.spec.ts"
 check = "the owner sees what came of a week, hands over the agents of someone who leaves, and writes a report"
-limits = "One team, one agent that works elsewhere and one ticket, in Chromium. The report holds what the page shows, at most 20 things of a kind, and is not sent to anyone."
+limits = "One team, one agent that works elsewhere, one workflow and one ticket, in Chromium. The report holds what the page shows, at most 20 things of a kind, and is not sent to anyone."

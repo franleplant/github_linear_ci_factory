@@ -1774,3 +1774,12 @@ covers = "code"
 file = "crates/sim/tests/every_order_of_a_run.rs"
 check = "runs_about_the_same_thing_take_turns_in_every_order"
 limits = "Two runs of one command, with one pause or one cancellation, for each of the four rules about overlap. The network, the clock and the programs on machines are made up, servers work for one organization with the store in memory, and time moves on only to the next moment at which something is due."
+
+[[claim]]
+supports = ["ACC-5"]
+claim = "Whoever manages the places of someone who left takes over all their workflows in one step, their paused runs go on, and those they may not have stay as they are, each with the reason."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authors.rs"
+check = "all_workflows_of_someone_who_left_are_taken_over_at_once"
+limits = "Three workflows in two teams, written by a person. Workflows that an agent wrote still ask for a person who is signed in."

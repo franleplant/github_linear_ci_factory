@@ -363,6 +363,62 @@ async fn requests_that_break_the_standard_are_refused_as_it_says() {
     assert_eq!(send(r).await.1, -32602);
 }
 
+/// MCP-7: whoever connects without naming areas gets what a model can hold: the tools of everyday work,
+/// one that finds any other, and one that calls it with the same rules.
+#[tokio::test]
+async fn a_client_begins_with_the_tools_of_everyday_work_and_finds_the_rest() {
+    let s = Side::new().await;
+    for version in [NEW, OLD] {
+        let all = s.mcp("agent", version, "tools/list", json!({})).await;
+        let tools = all["result"]["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 45, "every one that is named is there");
+        assert!(all.to_string().len() < 100_000, "{} characters", all.to_string().len());
+        for t in tools {
+            assert_eq!(t["inputSchema"]["type"], "object", "{t}");
+            assert!(t["outputSchema"].is_null(), "{t}");
+        }
+        let call = async |name: &str, arguments: Value| {
+            let done = s.mcp("owner", version, "tools/call", json!({ "name": name, "arguments": arguments })).await;
+            if done["error"].is_null() { done["result"].clone() } else { done }
+        };
+        let find = async |words: &str| {
+            let found = call("find_tools", json!({ "words": words })).await["structuredContent"].clone();
+            let names = |of: &str| {
+                let all = found[of].as_array().unwrap().iter();
+                all.map(|t| t["name"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+            };
+            (names("tools"), names("more"), found)
+        };
+        for (words, name) in [
+            ("revert a merged change", "pulls_revert"),
+            ("cancel a ticket", "tickets_cancel"),
+            ("create a repository", "code_create"),
+            ("who has access to a place", "access_place"),
+            ("start a workflow", "workflows_start"),
+        ] {
+            let (best, _, found) = find(words).await;
+            assert!(best.iter().any(|n| n == name), "{words}: {best:?}");
+            assert!(found["tools"][0]["inputSchema"]["properties"].is_object());
+        }
+        assert_eq!(find("tickets.cancel").await.0, ["tickets_cancel"]);
+        let (none, whole, _) = find("workflows").await;
+        assert!(none.is_empty() && whole.len() > 5 && whole.iter().all(|n| n.starts_with("workflows_")));
+        assert!(find("xyzzy").await.2["next"].as_str().unwrap().contains("tickets"));
+
+        // What was found is used as if it had been listed, and refused as if it had been.
+        let t = ticket(&s, "Called off").await;
+        let wrong = call("use_tool", json!({ "name": "tickets_cancel", "arguments": { "tickt": t } })).await;
+        assert!(wrong["isError"] == true && wrong.to_string().contains("takes no field called tickt"), "{wrong}");
+        let input = json!({ "ticket": t, "reason": "Nobody wants it" });
+        // Written as text, as some models do.
+        let done = call("use_tool", json!({ "name": "tickets_cancel", "arguments": input.to_string() })).await;
+        assert_eq!(done["isError"], false, "{done}");
+        // A name that is nearly right leads to the right one.
+        let near = call("tickets_take", json!({})).await["error"]["message"].as_str().unwrap().to_owned();
+        assert!(near.contains("find_tools"), "{near}");
+    }
+}
+
 /// FAC-4: an agent that runs elsewhere joins through MCP. It takes a ticket, proposes a change and
 /// hands in evidence as the member it is, with whoever answers for it, and nothing it did passes
 /// for work that Plumbline ran.

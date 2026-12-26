@@ -38,6 +38,7 @@ const ORDER: &str = "Most urgent first, then oldest. Tickets that are blocked, h
 operation!(Ready: ReadyIn => ReadyOut, "tickets.ready", "Ready work", "Tickets that you can start now: not started, not held, not put off, and waiting on nothing. Most urgent first, then oldest.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ReadyIn {
+    /// Its handle, such as `core`. `access.teams` lists those you can see.
     pub team: String,
     #[serde(flatten)]
     pub wanted: Wanted,
@@ -215,6 +216,7 @@ fn still_waits(tx: &Tx, t: &Ticket, what: &str) -> Result<(), Fault> {
 operation!(ClaimNext: ClaimNextIn => ClaimNextOut, "tickets.claim_next", "Take next ticket", "Takes the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ClaimNextIn {
+    /// Its handle, such as `core`. `access.teams` lists those you can see.
     pub team: String,
     #[serde(flatten)]
     pub wanted: Wanted,

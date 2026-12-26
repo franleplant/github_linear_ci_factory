@@ -273,6 +273,36 @@ fn a_workflow_pauses_with_the_agent_that_made_it_and_goes_on_with_it() {
     assert!(o.ask(&o.owner, "workflows.start", json!({ "workflow": kept })).is_err());
 }
 
+/// ACC-5: whoever manages the places of someone who left takes over all their workflows at once, and
+/// hears which ones they may not have.
+#[test]
+fn all_workflows_of_someone_who_left_are_taken_over_at_once() {
+    let o = Org::new();
+    let ana = o.person("Ana", &[("core", "manage"), ("other", "manage")]);
+    let bo = o.person("Bo", &[("core", "manage")]);
+    let text = "name = 'Slow'\non = [{ by_hand = true }]\n[[steps]]\nid = 'a'\nrun = 'sleep 100'\n";
+    let (one, two) = (o.save(&ana, text), o.save(&ana, &text.replace("Slow", "Slower")));
+    let input = json!({ "place": "team:other", "text": text.replace("Slow", "Elsewhere") });
+    let elsewhere = o.ask(&ana, "workflows.save", input).unwrap()["id"].as_str().unwrap().to_owned();
+    let run = o.run(&one);
+    o.ok("access.remove_member", json!({ "member": ana }));
+    assert_eq!(o.state(&run), "paused");
+    let theirs = |who: &str| o.ok("workflows.list", json!({ "owner": who }))["items"].as_array().unwrap().len();
+    assert_eq!((theirs(&ana), theirs(&bo)), (3, 0));
+
+    let eve = o.person("Eve", &[("core", "write")]);
+    assert!(o.ask(&eve, "workflows.take_over_all", json!({ "owner": ana })).is_err(), "she manages nothing");
+    let done = o.ask(&bo, "workflows.take_over_all", json!({ "owner": ana })).unwrap();
+    let names = |of: &str, key: &str| -> Vec<String> {
+        done[of].as_array().unwrap().iter().map(|w| w[key].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(names("taken", "id").len(), 2, "{done}");
+    assert_eq!(names("left", "workflow"), [elsewhere], "he does not manage that team");
+    assert!(names("taken", "id").contains(&two));
+    assert_eq!(o.state(&run), "running");
+    assert_eq!((theirs(&ana), theirs(&bo)), (1, 2));
+}
+
 /// LIFE-4 and CODE-18: whatever pauses a run or a workflow is kept, also when it is paused already, and
 /// it goes on only when all of it is gone.
 #[test]

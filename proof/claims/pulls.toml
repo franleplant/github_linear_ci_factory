@@ -577,3 +577,12 @@ covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "a_failed_check_that_no_rule_asks_for_is_said_all_the_same"
 limits = "Results are reported directly to the tree that would land, by the test. One check at a time."
+
+[[claim]]
+supports = ["PR-5", "NAV-2"]
+claim = "Whoever asked for changes is asked again, once, when there is a new version. The author hears when it is approved and only needs to be merged."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "whoever_asked_for_changes_is_asked_again_once_there_is_something_new"
+limits = "One reviewer, one author, and a branch without rules. It does not judge whether the new version answers what was asked for."

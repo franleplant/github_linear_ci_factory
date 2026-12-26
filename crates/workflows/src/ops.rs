@@ -41,6 +41,7 @@ pub(crate) fn register(r: Registry) -> Registry {
         .command::<TurnOff>()
         .command::<Remove>()
         .command::<TakeOver>()
+        .command::<TakeOverAll>()
         .query::<List>()
         .query::<Get>()
         .query::<Versions>()
@@ -554,31 +555,83 @@ impl Command for Remove {
 operation!(TakeOver: WhichWorkflow => Workflow, "workflows.take_over", "Take over", "Makes you accountable for a workflow. From then on it can do no more than you can, and runs go on that waited because its owner had left.");
 impl Command for TakeOver {
     fn run(tx: &mut Tx, i: WhichWorkflow) -> Result<Workflow, Fault> {
-        let mut w = workflow(tx, &i.workflow)?;
-        tx.require(&w.place, Level::Manage)?;
-        if tx.actor().run.is_some() {
-            return Err(Fault::refuse(
-                RefusalCode::Forbidden,
-                "A run cannot take over a workflow. Ask a person to do it.",
-            ));
-        }
-        let d = version(tx, &w.id, w.version)?.definition;
-        may_grant(tx, &w.place, &d)?;
-        let who = authors::who(tx, &[&d])?;
-        if !who.is_person() || (!tx.actor().in_person && authors::by_agents(tx, &w.id, w.version)?) {
-            return Err(Fault::refuse(
-                RefusalCode::NeedsPerson,
-                "An agent added or changed this workflow, so a person has to take it over, signed in themselves.",
-            ));
-        }
-        authors::accepted(tx, &w, w.version, who.could)?;
-        w.owner = tx.actor().member.clone();
-        go_on(&mut w);
-        tx.put(&w)?;
-        tx.emit(&w.place, &subject(&w.id), &TakenOver { workflow: w.id.clone(), owner: w.owner.clone() })?;
-        runs_go_on(tx, &w)?;
-        Ok(w)
+        let w = workflow(tx, &i.workflow)?;
+        let could = could_take(tx, &w)?;
+        take(tx, w, could)
     }
+}
+/// Whether the actor may answer for it, without changing anything.
+fn could_take(v: &Tx, w: &Workflow) -> Result<authors::Could, Fault> {
+    v.require(&w.place, Level::Manage)?;
+    if v.actor().run.is_some() {
+        return Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot take over a workflow. Ask a person to do it."));
+    }
+    let d = version(v, &w.id, w.version)?.definition;
+    may_grant(v, &w.place, &d)?;
+    let who = authors::who(v, &[&d])?;
+    if !who.is_person() || (!v.actor().in_person && authors::by_agents(v, &w.id, w.version)?) {
+        return Err(Fault::refuse(
+            RefusalCode::NeedsPerson,
+            "An agent added or changed this workflow, so a person has to take it over, signed in themselves.",
+        ));
+    }
+    Ok(who.could)
+}
+fn take(tx: &mut Tx, mut w: Workflow, could: authors::Could) -> Result<Workflow, Fault> {
+    authors::accepted(tx, &w, w.version, could)?;
+    w.owner = tx.actor().member.clone();
+    go_on(&mut w);
+    tx.put(&w)?;
+    tx.emit(&w.place, &subject(&w.id), &TakenOver { workflow: w.id.clone(), owner: w.owner.clone() })?;
+    runs_go_on(tx, &w)?;
+    Ok(w)
+}
+
+operation!(TakeOverAll: OwnedBy => TakenOverAll, "workflows.take_over_all", "Take over all", "Makes you accountable for every workflow of someone, such as after they left. Those that you may not take over stay as they are, each with the reason.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct OwnedBy {
+    /// The member who is accountable for them now, or was when they left.
+    pub owner: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct TakenOverAll {
+    pub taken: Vec<Workflow>,
+    pub left: Vec<LeftWithThem>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct LeftWithThem {
+    pub workflow: String,
+    pub name: String,
+    pub why: String,
+}
+impl Command for TakeOverAll {
+    fn run(tx: &mut Tx, i: OwnedBy) -> Result<TakenOverAll, Fault> {
+        if i.owner == tx.actor().member {
+            return Err(Fault::invalid("You are accountable for these already."));
+        }
+        let mut done = TakenOverAll { taken: vec![], left: vec![] };
+        for w in owned(tx, &i.owner)? {
+            match could_take(tx, &w) {
+                Ok(could) => done.taken.push(take(tx, w, could)?),
+                Err(Fault::Refused(r)) => {
+                    done.left.push(LeftWithThem { workflow: w.id, name: w.name, why: r.message.clone() });
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        match done.left.first() {
+            Some(l) if done.taken.is_empty() => {
+                Err(Fault::refuse(RefusalCode::Forbidden, format!("{}: {}", l.name, l.why)))
+            }
+            _ => Ok(done),
+        }
+    }
+}
+/// Those that the reader can see. What an agent is asked directly goes with the agent.
+fn owned(v: &View, owner: &str) -> Result<Vec<Workflow>, Fault> {
+    let mut all = v.by::<Workflow>(BY_OWNER, &(owner,), None, usize::MAX)?.items;
+    all.retain(|w| w.of_agent.is_none());
+    Ok(all)
 }
 
 /// Nothing that an agent does holds it any more.
@@ -618,11 +671,18 @@ operation!(List: ListIn => Page<Workflow>, "workflows.list", "Workflows", "The w
 pub struct ListIn {
     #[serde(default)]
     pub place: Option<Scope>,
+    /// Only those that this member is accountable for, wherever they are.
+    #[serde(default)]
+    pub owner: Option<String>,
     #[serde(default)]
     pub after: Option<String>,
 }
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<Page<Workflow>, Fault> {
+        if let Some(o) = &i.owner {
+            let items = owned(v, o)?.into_iter().filter(|w| i.place.as_ref().is_none_or(|p| *p == w.place)).collect();
+            return Ok(Page { items, next: None });
+        }
         let mut page = in_places::<Workflow>(v, i.place.as_ref(), i.after.as_deref())?;
         // What an agent is asked directly is seen where the agent is.
         page.items.retain(|w| w.of_agent.is_none());

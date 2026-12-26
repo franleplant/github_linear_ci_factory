@@ -336,6 +336,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `place` | text | Optional. |
+| `owner` | text | Optional. Only those that this member is accountable for, wherever they are. |
 | `after` | text | Optional. |
 
 It answers:
@@ -915,6 +916,33 @@ It answers:
 
 ```sh
 plumbline workflows take-over $FLOW
+```
+
+## Take over all
+
+Makes you accountable for every workflow of someone, such as after they left. Those that you may not take over stay as they are, each with the reason.
+
+| Through | Call |
+|---|---|
+| MCP | `workflows_take_over_all` |
+| Command line | `plumbline workflows take-over-all` |
+| API | `POST /api/v1/ORGANIZATION/workflows.take_over_all` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `owner` | text | The member who is accountable for them now, or was when they left. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `taken` | list of {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, everywhere, uses, shared, held, paused_by, repairs, missed, created_at, created_by} |  |
+| `left` | list of {workflow, name, why} |  |
+
+```sh
+plumbline workflows take-over-all $GRACE
 ```
 
 ## Tests of a workflow

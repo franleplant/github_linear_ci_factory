@@ -49,6 +49,13 @@ Whoever first turns it on is accountable for it, and it can never do more than t
 plumbline workflows take-over $FLOW
 ```
 
+To take over everything of someone at once, name them. Workflows that you may not take over stay as they are, and the answer says why. Grace here is new, so there is nothing to take over yet:
+
+```sh
+GRACE=$(plumbline access add-member "Grace" person --only id)
+plumbline workflows take-over-all $GRACE
+```
+
 A program that changes workflows, such as an editor, can hand over the changed definition as data, and get the text back with comments and order kept:
 
 ```toml

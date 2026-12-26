@@ -84,7 +84,8 @@ test.describe("on the first day", () => {
       await expect(page.getByRole("heading", { name: "Now", level: 1 })).toBeVisible();
       await page.keyboard.press("Control+k");
       await box.fill(words);
-      await expect(page.getByRole("option", { name: offered })).toBeVisible();
+      // Where a sentence is enough to begin, the same is offered a second time with these words in it.
+      await expect(page.getByRole("option", { name: offered }).first()).toBeVisible();
     }
     // It is done on another page, and begins there by itself.
     await page.getByRole("option", { name: "New direct message" }).click();

@@ -53,7 +53,7 @@ Passwords, tokens and the values of secrets are never in an export. While one is
 
 ## A repository with its tickets
 
-This clones a repository with Git and puts a copy of its tickets beside the code. You can read and change them [without a connection](tickets.md), and send what you changed later.
+This clones a repository with Git and puts a copy of its tickets beside the code. You can read and change them [without a connection](tickets.md), and send what you changed later. Git asks this program how to sign in, so you can push from the clone without setting up anything else.
 
 ```sh
 WEB=$(plumbline code create web --visibility private --only id)

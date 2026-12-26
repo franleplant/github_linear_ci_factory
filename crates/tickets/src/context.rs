@@ -4,6 +4,7 @@ use crate::links::Stored;
 use crate::memory;
 use crate::model::*;
 use crate::operation;
+use crate::projects::Project;
 use kernel::*;
 use rules::graph;
 use schemars::JsonSchema;
@@ -72,6 +73,26 @@ pub struct StartIn {
     pub limit: Option<usize>,
 }
 
+/// What other areas know that whoever begins has to know. Filled in by `crates/app`.
+#[derive(Clone, Copy)]
+pub struct Beyond {
+    /// A repository, if the reader can see it.
+    pub repository: fn(&View, &str) -> Result<Option<Place>, Fault>,
+    /// What reviewers asked for on an open pull request, and nothing answers yet.
+    pub asked: fn(&View, &Pull) -> Result<Vec<Asked>, Fault>,
+}
+pub struct Place {
+    pub name: String,
+    /// Why the reader cannot change it, and who can help. Better known now than once the work is done.
+    pub closed: Option<String>,
+}
+pub struct Asked {
+    pub by: String,
+    pub text: String,
+    /// It came from outside and nobody accepted it.
+    pub untrusted: bool,
+}
+
 struct Bag {
     out: Context,
 }
@@ -105,6 +126,28 @@ fn first_lines(text: &str, most: usize) -> String {
 }
 fn state(t: &Ticket) -> String {
     serde_json::to_value(t.category).ok().and_then(|v| Some(v.as_str()?.replace('_', " "))).unwrap_or_default()
+}
+/// How it gets done here, for whoever has never done one.
+fn way(t: &Ticket, repositories: &[Place]) -> String {
+    let own = format!("Name its branch {}-… and only whoever holds the ticket can push to it.", t.id);
+    match repositories {
+        [] if t.repositories.is_empty() => {
+            format!("{own} If it takes no change to code, say that it is done with tickets.finish.")
+        }
+        [] => own,
+        some => {
+            let names: Vec<&str> = some.iter().map(|r| r.name.as_str()).collect();
+            let mut text = format!(
+                "The code is in {}. {own} Propose the change with a pull request that closes {}. Once that merges, the ticket is done.",
+                names.join(" and "),
+                t.id
+            );
+            for (name, why) in some.iter().filter_map(|r| Some((&r.name, r.closed.as_ref()?))) {
+                text += &format!(" Before you begin: you can read {name} but not change it. {why}");
+            }
+            text
+        }
+    }
 }
 /// A ticket in a few lines, for one that is not the subject.
 fn summary(v: &View, t: &Ticket) -> Result<String, Fault> {
@@ -146,7 +189,12 @@ impl Query for Start {
         if !description.is_empty() {
             description.push_str("\n\n");
         }
-        description += &format!("Name its branch {}-… and only whoever holds the ticket can push to it.", t.id);
+        let beyond = *v.service::<Beyond>()?;
+        let mut called = Vec::new();
+        for r in &t.repositories {
+            called.extend((beyond.repository)(v, r)?);
+        }
+        description += &way(&t, &called);
         bag.out.size = head.chars().count() + description.chars().count();
         bag.out.sections.push(Section { title: head, text: description, from: here(&t.id) });
         if !t.criteria.is_empty() {
@@ -156,6 +204,13 @@ impl Query for Start {
                 text += "\nIt can be done only once evidence supports each of these.";
             }
             bag.add("Acceptance criteria".into(), text, here(&t.id), "tickets.get", me());
+        }
+
+        if let Some(p) = t.project.as_ref().map(|p| v.get::<Project>(p)).transpose()?.flatten() {
+            let goal = first_lines(&p.goal, 600);
+            let text = if goal.is_empty() { p.name } else { format!("{}\n{goal}", p.name) };
+            let input = json!({ "project": p.id });
+            bag.add("The goal it serves".into(), text, format!("project:{}", p.id), "projects.get", input);
         }
 
         // What was agreed about it counts for more than what anyone noted before (PLAN-16).
@@ -182,6 +237,22 @@ impl Query for Start {
             );
         }
 
+        // Whoever comes back to it has to know first what somebody waits for.
+        let guarded = v.actor().run.is_some() && !v.in_untrusted_run();
+        let pulls = v.by::<Pull>("closes", &(&t.id,), None, 20)?.items;
+        for p in pulls.iter().filter(|p| p.in_review()) {
+            let input = json!({ "pull": p.id.parse::<u64>().unwrap_or_default() });
+            for a in (beyond.asked)(v, p)? {
+                let title = format!("{} asked for changes on pull request {}", a.by, p.id);
+                if guarded && a.untrusted {
+                    let what = format!("{title}, which came from outside and nobody accepted");
+                    bag.leave(what, a.text.chars().count(), "pulls.get", input.clone());
+                } else {
+                    bag.add(title, a.text, format!("pull:{}", p.id), "pulls.get", input.clone());
+                }
+            }
+        }
+
         let notes = v.list::<Note>(&(&t.id,), None, 3)?;
         for (n, note) in notes.items.iter().enumerate() {
             let parts = [("Done", &note.progress), ("Learned", &note.findings), ("Next", &note.next)];
@@ -193,7 +264,7 @@ impl Query for Start {
         if notes.next.is_some() {
             bag.leave("Notes before those".into(), 0, "tickets.notes", me());
         }
-        for p in v.by::<Pull>("closes", &(&t.id,), None, 20)?.items {
+        for p in pulls {
             let word = serde_json::to_value(p.state)?.as_str().unwrap_or_default().to_owned();
             let title = if p.in_review() || p.state == PullState::Draft {
                 "A pull request to continue"
@@ -245,7 +316,6 @@ impl Query for Start {
             }
             for g in guidance(v, &repo)? {
                 let input = json!({ "repository": repo.0.trim_start_matches("repo:"), "path": g.path });
-                let guarded = v.actor().run.is_some() && !v.in_untrusted_run();
                 if guarded && !v.is_trusted(&repo, &g.origin)? {
                     let what = format!("{}, which came from outside and nobody accepted", g.path);
                     bag.leave(what, g.text.chars().count(), "tickets.guidance", input);

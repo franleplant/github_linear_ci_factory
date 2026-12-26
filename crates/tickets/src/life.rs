@@ -66,6 +66,11 @@ pub fn holder_name(v: &View, holder: &str) -> String {
 pub fn lease_fault(v: &View, _: LeaseError, t: &Ticket) -> Fault {
     let hold = json!({ "hold": t.hold });
     match &t.hold {
+        // Such as an agent that stopped and begins again, and has forgotten which claim it was.
+        Some(h) if h.holder == v.actor().member => Fault::conflict(format!(
+            "You hold this ticket already. Go on with it, and quote epoch {} when you change it.",
+            h.epoch
+        )),
         Some(h) => {
             let name = holder_name(v, &h.holder);
             Fault::conflict(format!("{name} holds this ticket now. Pick another, or wait until they release it."))

@@ -12,7 +12,7 @@ use ::fleet::steer::SteerKind;
 use ::inbox::home::{
     Action, AgentNow, AgentWork, AllFinished, Desk, Finished, GivenBefore, Need, NeedFor, NeedKind, SameQuestion,
 };
-use ::pulls::model::Review;
+use ::pulls::model::{Review, Verdict};
 use ::pulls::ready::{Asking, Waits, standing};
 use ::pulls::{Pull, State};
 use kernel::*;
@@ -90,6 +90,8 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
             all.push(own(v, &me, p)?);
+        } else if let Some(what) = approved(v, &p)? {
+            all.push(Need { what: what.into(), ..own(v, &me, p)? });
         }
     }
     for t in v.by::<Ticket>("assignee", &(&me, false), None, MOST)?.items {
@@ -975,13 +977,19 @@ fn reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
             }
             // By them, or by anyone in the team that was asked.
             let mut is_given = false;
+            let mut asked_for = false;
             for r in v.list::<Review>(&(p.id,), None, usize::MAX)?.items.into_iter().filter(|r| r.at >= asked) {
-                is_given |= r.by.member == me || kind == "team" && v.is_in_team(&r.by.member, id)?;
+                // Whoever was asked by name is taken off the list once they answer.
+                is_given |= kind == "team" && (r.by.member == me || v.is_in_team(&r.by.member, id)?);
+            }
+            if let Some(r) = v.list::<Review>(&(p.id,), None, usize::MAX)?.items.iter().rfind(|r| r.by.member == me) {
+                asked_for = r.verdict == Verdict::RequestChanges;
             }
             if is_given {
                 continue;
             }
             let what = match kind {
+                _ if asked_for => "It has changed since you asked for changes.",
                 "member" => "You were asked to review this pull request.",
                 _ => "Your team was asked to review this pull request.",
             };
@@ -1129,6 +1137,26 @@ fn left_alone(v: &View, p: &Pull) -> Result<bool, Fault> {
         None => None,
     };
     Ok(run.map_or(v.now().saturating_sub(p.updated_at) >= LEFT, |r| r.state.is_final()))
+}
+
+/// Somebody approved it as it is now, and it does not merge by itself. One that never needed anybody
+/// is not news to whoever just opened it.
+fn approved(v: &View, p: &Pull) -> Result<Option<&'static str>, Fault> {
+    if p.state != State::Open || p.auto.is_some() || v.level(&p.scope())? < Level::Write {
+        return Ok(None);
+    }
+    let all = ::pulls::count::reviews(v, p.id)?;
+    if !all.iter().any(|r| r.verdict == Verdict::Approve && r.head == p.head) {
+        return Ok(None);
+    }
+    let now = standing(v, p, &Asking::default())?;
+    Ok(match (now.items.is_empty(), now.failing.is_empty()) {
+        (false, _) => None,
+        (true, true) => Some("It was approved, and nothing is missing any more. Merge it."),
+        (true, false) => {
+            Some("It was approved, but a check failed that no rule asks for. Repair it, or merge it all the same.")
+        }
+    })
 }
 
 fn own(v: &View, me: &str, p: Pull) -> Result<Need, Fault> {

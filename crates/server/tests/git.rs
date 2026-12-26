@@ -1103,6 +1103,9 @@ fn large_files_are_kept_beside_the_repository() {
 
     // On screen it is the file, not the pointer.
     let f = |path: &str| s.ask("code.file", json!({ "repo": "app", "path": path })).unwrap();
+    let nowhere =
+        format!("{:?}", s.ask("code.file", json!({ "repo": "app", "path": "a", "at": "new-work" })).unwrap_err());
+    assert!(nowhere.contains("called new-work") && nowhere.contains("push it first"), "{nowhere}");
     assert_eq!((&f("model.bin")["size"], &f("model.bin")["large"]), (&json!(more.len()), &json!(true)));
     assert_eq!(f("logo.png")["media"], "image/png");
 

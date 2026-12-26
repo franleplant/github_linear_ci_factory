@@ -262,7 +262,7 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `team` | text |  |
+| `team` | text | Its handle, such as `core`. `access.teams` lists those you can see. |
 | `repository` | text | Optional. Only work in this repository. |
 | `labels` | list of text | Optional. All of these labels. |
 | `abilities` | list of text | Optional. What you can do, such as `rust`. Work that needs anything else is left out. If this is left out, so is no work. |
@@ -1122,7 +1122,7 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `team` | text |  |
+| `team` | text | Its handle, such as `core`. `access.teams` lists those you can see. |
 | `repository` | text | Optional. Only work in this repository. |
 | `labels` | list of text | Optional. All of these labels. |
 | `abilities` | list of text | Optional. What you can do, such as `rust`. Work that needs anything else is left out. If this is left out, so is no work. |

@@ -102,10 +102,10 @@ function Need(p: { detail: Detail; need: Detail["needed"][number]; me: string | 
       </details>
       <div className="actions">
         {n.what === "conflicts" && <Link className="button" to={tabOf(pull.id, "conflicts")}>{t("Settle conflicts")}</Link>}
-        {/* What a reviewer does is at the top of the page. */}
+        {/* What a reviewer does is at the top of the page, and who is asked is beside it. */}
         {/* Nobody accepts it without having seen it: the button is beside the check itself. */}
         {n.resolve?.op === "evidence.accept_warning" && <Link to={`${home(pull.id)}#weaker`}>{t("See what became weaker")}</Link>}
-        {n.resolve && n.resolve.op !== "evidence.accept_warning" && n.resolve.op !== "pulls.approve" && <Act op={n.resolve.op as OpName} input={n.resolve.input as Ops[OpName]["input"]} />}
+        {n.resolve && n.resolve.op !== "evidence.accept_warning" && !["pulls.approve", "pulls.ask_review"].includes(n.resolve.op) && <Act op={n.resolve.op as OpName} input={n.resolve.input as Ops[OpName]["input"]} />}
       </div>
     </li>
   );

@@ -389,7 +389,10 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
                 critical: critical && r.rule.more_approvals(),
                 ..i
             };
-            items.push(i.by("pulls.approve", this.clone()));
+            // Whoever made the change cannot approve it. They can see to it that somebody looks.
+            let made = p.worked_on_by(&v.actor().member);
+            let op = if made && asked.is_empty() { "pulls.ask_review" } else { "pulls.approve" };
+            items.push(i.by(op, this.clone()));
         }
     }
 

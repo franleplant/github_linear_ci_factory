@@ -1,7 +1,7 @@
 import { ImagePlus } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { useAct, useRead } from "../../api/client";
+import { useAct, useAll, useRead } from "../../api/client";
 import type { Member, RoleName } from "../../api/ops.gen";
 import { inOrder, number, plural, t } from "../../text";
 import {
@@ -96,9 +96,24 @@ function HandOver(p: { from: Member; agents: number }) {
     </FormButton>
   );
 }
+/** Their workflows stop when they leave, because nobody is accountable for what those do. */
+function Left(p: { member: Member }) {
+  const owned = useAll("workflows.list", { owner: p.member.id }).data?.items ?? [];
+  if (owned.length === 0) return null;
+  return (
+    <Section title={t("Workflows that stopped with them")} actions={<Act op="workflows.take_over_all" input={{ owner: p.member.id }} label={t("Take over all")} done={t("You answer for them now. Those that you may not take over are still listed.")} />}>
+      <Rows label={t("Workflows that stopped with them")}>
+        {owned.map((w) => (
+          <Row key={w.id} to={`/workflows/w/${w.id}`} title={w.name} />
+        ))}
+      </Rows>
+    </Section>
+  );
+}
 /** So that nobody finds out later that all the work of someone's agents stopped with them. */
-function Remove(p: { member: Member; agents: number; onDone: () => void }) {
+function Remove(p: { member: Member; agents: number; onDone: (stay: boolean) => void }) {
   const { member: m, agents: n } = p;
+  const flows = useAll("workflows.list", { owner: m.id }).data?.items.length ?? 0;
   const subjects = useSubjects({ agents: false }).filter((s) => s.value !== `member:${m.id}`);
   return (
     <Act
@@ -107,15 +122,19 @@ function Remove(p: { member: Member; agents: number; onDone: () => void }) {
       label={t("Remove from organization")}
       asks={t("{name} loses all access at once, also through programs. What they made stays. To have them back, invite them again.", { name: m.name })}
       fields={
-        n > 0 && (
+        <>
+          {flows > 0 && <p>{plural(flows, { one: "{n} workflow of theirs stops too. Whoever manages it can take it over, on their page here.", other: "{n} workflows of theirs stop too. Whoever manages them can take them over, on their page here." })}</p>}
+          {n > 0 && (
           <>
             <p>{plural(n, { one: "{name} answers for {n} agent. It stops, unless someone else answers for it from now on.", other: "{name} answers for {n} agents. They stop, unless someone else answers for them from now on." }, { name: m.name })}</p>
             <Picker name="to" label={t("Who answers for them from now on")} placeholder={t("Nobody yet")} options={subjects} />
           </>
-        )
+          )}
+        </>
       }
       why={(why, field) => ({ member: m.id, why, ...(field("to") ? { agents_to: subjectFrom(field("to")) } : {}) })}
-      onDone={p.onDone}
+      // Their workflows are taken over from the same page.
+      onDone={() => p.onDone(flows > 0)}
     />
   );
 }
@@ -184,7 +203,7 @@ export function OneMember() {
                   (mine || agent ? (
                     <Act op="access.remove_member" input={{ member: m.id }} {...(mine ? {} : { why: (why: string) => ({ member: m.id, why }) })} label={mine ? t("Leave organization") : t("Remove from organization")} onDone={() => (mine ? location.reload() : void go("/members"))} />
                   ) : (
-                    <Remove member={m} agents={sponsors.length} onDone={() => void go("/members")} />
+                    <Remove member={m} agents={sponsors.length} onDone={(stay) => void (stay || go("/members"))} />
                   ))}
                 {can.change_role && !agent && (
                   <FormButton op="access.set_role" editing={`member:${m.id}`} input={(form) => ({ member: m.id, role: String(form.get("role")) as RoleName, why: String(form.get("why")) })}>
@@ -229,6 +248,7 @@ export function OneMember() {
                 </Rows>
               )}
             </Section>
+            {!m.active && !agent && <Left member={m} />}
             {sponsors.length > 0 && (
               <Section
                 title={t("Answers for")}
