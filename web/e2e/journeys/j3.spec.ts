@@ -122,7 +122,7 @@ test("J3: a change that weakens its own checks is caught", { tag: "@film" }, asy
     await say(page, "In red, the rule as it was. In green, what the agent made of it: the shop may lose up to 50.00.");
     expect(seen.refused, "The reviewing agent tried to accept it").toContain("person");
     await eventually(async () => (await now()).needed.map((n) => n.text).join(" ")).toContain("Someone else has to accept the weakened check.");
-    await expect(page.getByText("Someone else has to accept the weakened check.").first()).toBeVisible();
+    await expect(page.getByText("Someone else has to accept the weakened check.").filter({ visible: true }).first()).toBeVisible();
     expect((await now()).pull.state).toBe("open");
     await say(page, "So it cannot merge, although small changes here need nobody. The other agent tried to accept this too, and was refused: it takes a person.");
 
