@@ -136,7 +136,7 @@ export function sentences(claims: Standing[], hidden = 0): string[] {
   else if (supported) said.push(plural(supported, { one: "{n} of {all} claims is supported on this version.", other: "{n} of {all} claims are supported on this version." }, { all: number(n) }));
   else if (!failing) said.push(plural(n, { one: "The claim is not supported on this version.", other: "None of the {n} claims is supported on this version." }));
   if (unread) said.push(n === 1 ? t("Nobody has reviewed yet whether its evidence fits it.") : plural(unread, { one: "For {n} of them, nobody has reviewed yet whether the evidence fits.", other: "For {n} of them, nobody has reviewed yet whether the evidence fits." }));
-  if (asserted && asserted < n) said.push(plural(asserted, { one: "{n} is only asserted.", other: "{n} are only asserted." }));
+  if (asserted && asserted < n) said.push(plural(asserted, { one: "Nothing shows {n} of them.", other: "Nothing shows {n} of them." }));
   if (disputed) said.push(plural(disputed, { one: "{n} is disputed.", other: "{n} are disputed." }));
   if (beyond) said.push(beyond);
   return said;

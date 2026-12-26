@@ -13574,6 +13574,87 @@ export interface Ops {
   at: number;
   origin: Origin;
 } };
+  /** Creates a ticket for what a customer asks for, and links the request to it, so whoever is in touch with them hears when it is done. In a team where you cannot write it waits in triage. */
+  "customers.create_ticket": { input: {
+  /** The request that the ticket is for. */
+  request: string;
+  team: string;
+  title: string;
+  /** Everyone in the team reads it. Leave out who the customer is. */
+  description?: string;
+}; output: {
+  id: string;
+  team: string;
+  title: string;
+  description: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  category: Category;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  assignee?: string | null;
+  labels: (string)[];
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  project?: string | null;
+  milestone?: string | null;
+  cycle?: string | null;
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** The team's own fields. */
+  fields: Record<string, unknown>;
+  criteria: (Criterion)[];
+  proof: Proof;
+  created_by: Author;
+  created_at: number;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
+  updated_at: number;
+  closed_at?: number | null;
+  parent?: string | null;
+  duplicate_of?: string | null;
+  hold?: Hold | null;
+  /** How many times it has been claimed. */
+  claims: number;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  /** How many customers want it. */
+  wanted?: number;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
+  /** The status to go back to when a hold ends. */
+  home?: string;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
   /** Everything a customer asked for, what it is about, and the messages to them. */
   "customers.get": { input: {
   customer: string;
@@ -23378,6 +23459,14 @@ export interface Ops {
   /** The identifier of a repository. All that you can read, if left out. */
   repo?: string | null;
 }; output: (Label)[] };
+  /** Tickets of any team that you can see and whose title says nearly the same, also those that are done or were decided against. Ask before you create a ticket. */
+  "tickets.like": { input: {
+  /** What the ticket would be called. */
+  title: string;
+}; output: {
+  /** Most alike first, at most 3. */
+  tickets: (Alike)[];
+} };
   /** Links a ticket to another, or makes it wait on a pull request, a run, or a decision. Refused if work would then wait on itself in a circle. */
   "tickets.link": { input: {
   ticket: string;
@@ -25681,6 +25770,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "corrections.propose": { title: "Correct an agent for good", about: "Says what an agent should do from now on, because of something it did. Answers with where that can be kept and which agents it would reach there. Nothing changes until someone who may change that place agrees with corrections.keep.", query: false, destructive: false, needs: ["about","text"], fields: {"about":"text","text":"text"} },
   "corrections.retire": { title: "Retire a correction", about: "Ends a correction, with a reason, and takes it out where it is kept. In the guidance of a repository that is a pull request. Also declines one that nobody agreed to yet. It stays on record.", query: false, destructive: false, needs: ["correction","why"], fields: {"correction":"text","why":"text"} },
   "customers.ask": { title: "Record a request", about: "Records what a customer asks for, how much it matters to them and where they said it, and links it to tickets and goals. Those show how many customers want them.", query: false, destructive: false, needs: ["customer","text","matters","said_in"], fields: {"request":"text","customer":"text","text":"text","matters":"text","said_in":"text","link":"text","about":"texts"} },
+  "customers.create_ticket": { title: "New ticket for a request", about: "Creates a ticket for what a customer asks for, and links the request to it, so whoever is in touch with them hears when it is done. In a team where you cannot write it waits in triage.", query: false, destructive: false, needs: ["request","team","title"], fields: {"request":"text","team":"text","title":"text","description":"text"} },
   "customers.get": { title: "Customer", about: "Everything a customer asked for, what it is about, and the messages to them.", query: true, destructive: false, needs: ["customer"], fields: {"customer":"text"} },
   "customers.let_send": { title: "Let a workflow write to customers", about: "Allows a workflow to send messages to customers without a person looking at each, or no longer. Everything it sends is on the customer's page.", query: false, destructive: false, needs: ["workflow","allowed"], fields: {"workflow":"text","allowed":"flag"} },
   "customers.list": { title: "Customers", about: "Customers by name, with how much each has asked for, what of it is still open and what they cannot go on without, and whether a message to them waits.", query: true, destructive: false, needs: [], fields: {"text":"text","after":"text"} },
@@ -26124,6 +26214,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.hand_back": { title: "Hand back for review", about: "Says that the open pull request for a ticket you hold is ready to be looked at again.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json"} },
   "tickets.history": { title: "Ticket history", about: "Everything that happened to a ticket, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","before":"json"} },
   "tickets.labels": { title: "Labels", about: "The labels that repositories offer for tickets, with what each is for. Tickets can have others as well.", query: true, destructive: false, needs: [], fields: {"repo":"text"} },
+  "tickets.like": { title: "Tickets like this", about: "Tickets of any team that you can see and whose title says nearly the same, also those that are done or were decided against. Ask before you create a ticket.", query: true, destructive: false, needs: ["title"], fields: {"title":"text"} },
   "tickets.link": { title: "Link tickets", about: "Links a ticket to another, or makes it wait on a pull request, a run, or a decision. Refused if work would then wait on itself in a circle.", query: false, destructive: false, needs: ["ticket","kind","other"], fields: {"ticket":"text","kind":"text","other":"text","epoch":"json"} },
   "tickets.list": { title: "Tickets", about: "Tickets without their texts: open ones most urgent first and then oldest first, or closed ones latest first. Name a team, a project, a cycle, a parent, or an assignee to look in.", query: true, destructive: false, needs: [], fields: {"team":"text","closed":"flag","filter":"json","temporary":"flag","limit":"json","after":"text"} },
   "tickets.move": { title: "Move to another team", about: "Moves a ticket to another team. Its identifier, links and history stay. Fields the new team does not have are dropped.", query: false, destructive: false, needs: ["ticket","team"], fields: {"ticket":"text","team":"text","epoch":"json"} },

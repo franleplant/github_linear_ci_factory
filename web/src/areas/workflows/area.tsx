@@ -22,6 +22,16 @@ export const workflows: Area = {
   icon: Workflow,
   key: "w",
   also: t("ci builds pipelines jobs checks tests failed runs"),
+  pages: [
+    { name: t("Deployments"), also: t("releases environments targets ship"), to: "/workflows/targets" },
+    { name: t("Previews"), also: t("try environments"), to: "/workflows/previews" },
+    { name: t("Workbenches"), also: t("terminals"), to: "/workflows/workbenches" },
+    { name: t("Unreliable tests"), also: t("flaky"), to: "/workflows/tests" },
+    { name: t("Machines"), also: t("runners"), to: "/workflows/machines" },
+    { name: t("Secrets"), also: t("variables passwords keys"), to: "/workflows/secrets" },
+    { name: t("Budgets"), also: t("cost limits spending"), to: "/workflows/budgets" },
+    { name: t("Usage"), also: t("cost minutes spending"), to: "/workflows/usage" },
+  ],
   page: screen(() => import("./Workflows").then((m) => m.Workflows)),
   kinds: [
     {

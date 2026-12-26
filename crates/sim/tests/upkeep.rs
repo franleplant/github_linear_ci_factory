@@ -212,6 +212,17 @@ fn suggestions_come_from_similar_tickets_and_name_them() {
     assert_eq!((&s["labels"][0]["value"], &s["priority"]["value"]), (&json!("printing"), &json!("1")));
     let because: Vec<String> = list(&s["labels"][0]["because"]).iter().map(text).collect();
     assert!(because.contains(&a) && because.contains(&b));
+    // Before it is created, the same is said to whoever can see it, and a team of its own changes nothing.
+    let like = |who: &Actor| {
+        let l = o.at(who, "tickets.like", json!({ "title": "Invoices fail when printing" })).unwrap();
+        list(&l["tickets"]).iter().map(|x| text(&x["ticket"]["id"])).collect::<Vec<_>>()
+    };
+    assert!(like(&bo).contains(&a) && !like(&bo).is_empty(), "{:?}", like(&bo));
+    let guest = o.member("Guest", "person");
+    o.ok("access.change_team", json!({ "team": "core", "visibility": "private" }));
+    assert_eq!(like(&guest), Vec::<String>::new());
+    let one = o.ok("tickets.like", json!({ "title": "Invoices" }));
+    assert_eq!(one["tickets"], json!([]), "one word says little");
     // What it has already is not suggested, nor is someone who left.
     o.ok("tickets.update", json!({ "ticket": new, "labels": ["printing"] }));
     o.ok("access.remove_member", json!({ "member": bo.member }));

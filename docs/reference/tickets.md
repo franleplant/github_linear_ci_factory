@@ -771,6 +771,34 @@ It takes:
 plumbline tickets labels --repo $WEB
 ```
 
+## Tickets like this
+
+Tickets of any team that you can see and whose title says nearly the same, also those that are done or were decided against. Ask before you create a ticket.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_like` |
+| Command line | `plumbline tickets like` |
+| API | `POST /api/v1/ORGANIZATION/tickets.like` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `title` | text | What the ticket would be called. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `tickets` | list of {ticket, percent, shared} | Most alike first, at most 3. |
+
+```sh
+plumbline tickets like "Show a retry on the receipt"
+```
+
 ## Link tickets
 
 Links a ticket to another, or makes it wait on a pull request, a run, or a decision. Refused if work would then wait on itself in a circle.

@@ -69,7 +69,9 @@ test("after a night away, Now begins with what happened, and after a short while
   let hours = 12;
   await page.route("**/home.show", async (route) => {
     const answer = await route.fetch();
-    const body = await answer.json();
+    // The page was loaded again meanwhile, and nobody waits for this answer any more.
+    const body = await answer.json().catch(() => undefined);
+    if (!body) return;
     body.output.first_visit = false;
     body.output.last_visit = Date.now() - hours * 60 * 60_000;
     await route.fulfill({ response: answer, json: body });

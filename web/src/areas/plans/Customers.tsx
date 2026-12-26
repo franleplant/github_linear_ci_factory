@@ -1,12 +1,13 @@
 // What customers ask for, who is in touch with them, and the messages that tell them it is there
 // (PLAN-17). Only those who were let in see any of it. On a ticket others see how many want it.
-import { MessageSquareQuote, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { Link2, MessageSquareQuote, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Customer, CustomerNews, CustomerRequest, HowTold, Matters, Ops, SaidIn } from "../../api/ops.gen";
 import { number, plural, t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, Notice, ObjectPage, PlaceAccess, Reference, RefusalText, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, ThingsField, Time, Who, useMembers } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, MessageButton, Notice, ObjectPage, PlaceAccess, Reference, RefusalText, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, ThingsField, Time, Who, useMembers, yoursFirst } from "../../ui";
+import { LikeIt } from "../tickets/Like";
 import { TicketRows } from "../tickets/state";
 import "./plans.css";
 
@@ -102,9 +103,24 @@ function OneRequest(p: { of: CustomerRequest; who?: ReactNode; canEdit: boolean 
             <Reference key={s} subject={s} />
           ))}
           {r.about.length === 0 && <span className="muted">{t("Not linked to a ticket or project yet")}</span>}
+          {r.about.length === 0 && p.canEdit && <PlanIt of={r} />}
         </footer>
       )}
     </li>
+  );
+}
+
+/** For what nobody planned yet: a ticket with the request linked to it, or the link alone if there is one already. */
+function PlanIt(p: { of: CustomerRequest }) {
+  const { id: request, customer, text: said, matters: much, said_in, link, about } = p.of;
+  const teams = yoursFirst(useAll("access.teams", {}).data?.items ?? []).map((x) => ({ value: x.scope.slice("team:".length), name: x.name }));
+  return (
+    <FormButton op="customers.create_ticket" icon={<Plus aria-hidden="true" />} label={t("New ticket")} submit={t("Create ticket")} input={(form) => ({ request, team: text(form, "team") || (teams[0]?.value ?? ""), title: text(form, "title"), description: String(form.get("description") ?? "") })}>
+      {teams.length > 1 && <SelectField name="team" label={t("Team")} options={teams} />}
+      <TextField name="title" label={t("Title")} required autoFocus maxLength={500} />
+      <LikeIt act={(ticket) => <Act op="customers.ask" icon={Link2} label={t("Link to this one")} input={{ request, customer, text: said, matters: much, said_in, link: link ?? null, about: [...about, `ticket:${ticket}`] }} />} />
+      <TextField name="description" label={t("Description")} hint={t("Everyone in the team reads this, so leave out who the customer is.")} rows={5} defaultValue={said} />
+    </FormButton>
   );
 }
 
@@ -117,6 +133,8 @@ export function WantedBy(p: { about: string }) {
   if (!all || (all.customers === 0 && !all.can_ask)) return null;
   return (
     <Section
+      folded={all.customers === 0}
+      note={all.customers === 0 && t("Nobody has asked for it")}
       title={all.customers > 0 ? plural(all.customers, { one: "1 customer wants this", other: "{n} customers want this" }) : t("Customers who want this")}
       actions={
         all.can_ask && (
@@ -140,7 +158,7 @@ export function WantedBy(p: { about: string }) {
           )}
         </>
       ) : (
-        <p className="muted">{all.customers > 0 ? t("Who they are is shown to those who may see customers.") : t("Nobody has asked for it.")}</p>
+        <p className="muted">{all.customers > 0 ? t("Who they are is shown to those who may see customers.") : t("Did a customer write or say something about this? Record it, and whoever is in touch with them hears when it is done.")}</p>
       )}
     </Section>
   );
@@ -319,12 +337,27 @@ const waits = (c: Ops["customers.list"]["output"]["items"][number]): string => {
   return c.blocking > 0 ? plural(c.blocking, { one: "Cannot go on without 1 of them", other: "Cannot go on without {n} of them" }) : "";
 };
 
+/** Who can let someone in, so that they need not look for them. */
+function WhoLetsIn() {
+  const all = [...useMembers().values()].filter((m) => m.active && m.kind === "person" && (m.role === "owner" || m.role === "admin"));
+  return (
+    <ul className="plain lets-in">
+      {all.slice(0, FEW).map((m) => (
+        <li key={m.id}>
+          <Who id={m.id} /> <MessageButton to={m.id} name={m.name} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Customers() {
   const read = useAll("customers.list", {});
   if (read.error?.refusal.code === "not_found")
     return (
       <Notice title={t("You were not let in here")} state="no-access">
-        <p>{t("Customers are kept apart, because not everyone should see their names. An administrator can let you in. Tickets still say how many customers want them.")}</p>
+        <p>{t("Customers are kept apart, because not everyone should see their names. Tickets still say how many customers want them. Ask one of these to let you in:")}</p>
+        <WhoLetsIn />
         <button type="button" className="button" onClick={() => void read.refetch()}>
           {t("Try again")}
         </button>
@@ -337,6 +370,7 @@ export function Customers() {
           {all.items.length === 0 ? (
             <Notice title={t("No customers yet")}>
               <p>{t("Record what customers ask for, link it to tickets and projects, and see what most of them want. When it is done, whoever is in touch with them gets a draft to send.")}</p>
+              <p>{t("Only administrators see customers at first. Once the first one is here, you can let others in below.")}</p>
             </Notice>
           ) : (
             <Rows label={t("Customers")}>

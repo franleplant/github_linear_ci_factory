@@ -82,6 +82,10 @@
   .triage-open { position: static; }
   .triage-back { display: inline-flex; margin-inline-start: calc(-1 * var(--s2)); }
 }
+/* Still there for whoever has the page read out, and takes no room. */
+.like-it:empty { position: absolute; }
+.like-it { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); padding-inline-start: var(--s3); border-inline-start: 2px solid var(--edge); }
+.like-it li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-inline-size: 0; }
 .suggestions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
 .suggestions h3 { font-size: var(--small); color: var(--muted); }
 .suggested > li, .duplicates > li, .flagged li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-inline-size: 0; }

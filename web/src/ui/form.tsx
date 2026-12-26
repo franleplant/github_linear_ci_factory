@@ -151,7 +151,7 @@ export function Picker(p: { label: string; options: Option[]; name?: string; onP
       }}
     >
       <span className="label" aria-hidden="true">
-        {p.label}
+        {p.label} {p.name && !p.required && <span className="muted">{t("optional")}</span>}
       </span>
       <div className="with-button">
         <Input autoFocus={round > 0} placeholder={p.placeholder ?? t("Type to find")} dir="auto" />

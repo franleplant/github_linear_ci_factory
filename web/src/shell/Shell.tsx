@@ -31,7 +31,23 @@ function AreaKey(p: { area: Area }) {
   const { area } = p;
   const go = useNavigate();
   useCommand({ id: `go:${area.path}`, name: area.name, also: area.also, keys: `g ${area.key}`, icon: <area.icon aria-hidden="true" />, run: () => void go(`/${area.path}`) });
-  return area.starts?.map((s) => <StartKey key={s.name} start={s} icon={<area.icon aria-hidden="true" />} />);
+  const icon = <area.icon aria-hidden="true" />;
+  return (
+    <>
+      {area.pages?.map((x) => (
+        <PageKey key={x.to} page={x} icon={icon} />
+      ))}
+      {area.starts?.map((s) => (
+        <StartKey key={s.name} start={s} icon={icon} />
+      ))}
+    </>
+  );
+}
+function PageKey(p: { page: NonNullable<Area["pages"]>[number]; icon: ReactNode }) {
+  const { name, also, to } = p.page;
+  const go = useNavigate();
+  useCommand({ id: `page:${to}`, name, also, icon: p.icon, run: () => void go(to) });
+  return null;
 }
 /** A page that can do this itself comes later, so its own command goes before this one. */
 function StartKey(p: { start: Start; icon: ReactNode }) {

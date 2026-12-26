@@ -8,6 +8,10 @@ export const documents: Area = {
   name: t("Documents"),
   icon: FileText,
   key: "d",
+  also: t("wiki pages notes specs decisions knowledge"),
+  starts: [
+    { name: t("New document"), also: t("write create add page note wiki spec decision"), to: "/docs", command: "form:documents.create", needs: "write" },
+  ],
   page: screen(() => import("./Documents").then((m) => m.Documents)),
   kinds: [
     {
