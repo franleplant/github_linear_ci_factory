@@ -357,6 +357,43 @@ fn a_picture_is_a_picture() {
     assert_eq!(listed(), Value::Null);
 }
 
+/// ACC-5: whoever leaves can hand all their agents to someone else at once, before or after, and only
+/// if every one of them could be handed over alone.
+#[test]
+fn the_agents_of_someone_who_leaves_go_on_with_another() {
+    let o = Org::new();
+    let (ada, bo, cy) =
+        (o.add("Ada", "person", "member"), o.add("Bo", "person", "member"), o.add("Cy", "person", "member"));
+    let with = |sponsor: &str, name: &str| {
+        let a = o.add(name, "agent", "member");
+        o.ok(&o.owner, "access.set_sponsor", json!({ "agent": a, "sponsor": { "member": sponsor } }));
+        a
+    };
+    let (one, two, other) = (with(&ada, "One"), with(&ada, "Two"), with(&bo, "Other"));
+    let sponsor =
+        |a: &str| o.ok(&o.owner, "access.member", json!({ "member": a }))["member"]["sponsor"]["member"].clone();
+    let to = |m: &str| json!({ "member": m });
+
+    // Someone who does not manage members cannot, and an agent is nobody who answers for others.
+    assert!(!o.no(&bo, "access.hand_over", json!({ "from": ada, "to": to(&bo) })).is_empty());
+    assert!(!o.no(&o.owner, "access.hand_over", json!({ "from": ada, "to": to(&other) })).is_empty());
+    assert!(o.no(&o.owner, "access.hand_over", json!({ "from": ada, "to": to(&ada) })).contains("already"));
+    assert_eq!((sponsor(&one), sponsor(&two)), (json!(ada), json!(ada)));
+
+    let gone = o.ok(&o.owner, "access.remove_member", json!({ "member": ada, "agents_to": to(&bo) }));
+    assert_eq!(gone["paused"], json!([]));
+    assert_eq!((sponsor(&one), sponsor(&two), sponsor(&other)), (json!(bo), json!(bo), json!(bo)));
+
+    // Without a name they pause, and all go on once somebody takes them.
+    let gone = o.ok(&o.owner, "access.remove_member", json!({ "member": bo }));
+    assert_eq!(gone["paused"].as_array().unwrap().len(), 3);
+    let paused = |a: &str| o.ok(&o.owner, "access.member", json!({ "member": a }))["paused"].clone();
+    assert_eq!(paused(&one), true);
+    let all = o.ok(&cy, "access.hand_over", json!({ "from": bo, "to": to(&cy) }));
+    assert_eq!(all["agents"].as_array().unwrap().len(), 3);
+    assert_eq!((paused(&one), sponsor(&other)), (json!(false), json!(cy)));
+}
+
 #[test]
 fn only_a_person_changes_a_rule_and_an_agent_still_gives_access() {
     let o = Org::new();

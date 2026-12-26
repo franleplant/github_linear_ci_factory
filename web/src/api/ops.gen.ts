@@ -9485,6 +9485,15 @@ export interface Ops {
   /** The handle of the team that would follow one of them, such as `payments`. */
   team: string;
 }; output: (ProviderGroup)[] };
+  /** Makes another person or a team accountable for all agents that someone answers for, also after they left. From then on each can do what its new sponsor can, and no more. */
+  "access.hand_over": { input: {
+  /** Whoever answers for the agents now, or did when they left. */
+  from: string;
+  /** Who answers for them from now on. */
+  to: Subject;
+}; output: {
+  agents: (Member)[];
+} };
   /** What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints. */
   "access.held_up": { input: Record<string, never>; output: {
   items: (Late)[];
@@ -9632,11 +9641,13 @@ export interface Ops {
   /** Why. They are shown it. An agent has to say, unless it leaves itself. */
   why?: string | null;
 }; output: Record<string, never> };
-  /** Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays. */
+  /** Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause unless you name who answers for them from now on, and what they made stays. */
   "access.remove_member": { input: {
   member: string;
   /** Why. It stays on their page here. An agent has to say, unless it leaves itself. */
   why?: string | null;
+  /** Who answers for their agents from now on, so that those go on without a pause. */
+  agents_to?: Subject | null;
 }; output: {
   /** The agents they answered for, which can do nothing until someone takes them over. */
   paused: (Member)[];
@@ -25513,6 +25524,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.follow_group": { title: "Follow a group", about: "Makes the people in a team those in a group of the identity provider, now and whenever the group changes, or stops that. Agents in the team stay. The answer says who joins, who leaves, and who gains and loses access to what. Ask for a preview to see that first.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","group":"text","why":"text"} },
   "access.give": { title: "Give access", about: "Sets what a member or team can do in a team, repository or channel.", query: false, destructive: true, needs: ["place","to","level"], fields: {"place":"text","to":"json","level":"text","why":"text"} },
   "access.groups": { title: "Groups of the identity provider", about: "The groups that the organization's identity provider has told about, for choosing which one a team follows. For those who manage the team.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
+  "access.hand_over": { title: "Hand over agents", about: "Makes another person or a team accountable for all agents that someone answers for, also after they left. From then on each can do what its new sponsor can, and no more.", query: false, destructive: true, needs: ["from","to"], fields: {"from":"text","to":"json"} },
   "access.held_up": { title: "What is held up", about: "What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints.", query: true, destructive: false, needs: [], fields: {} },
   "access.invitations": { title: "Invitations", about: "Open invitations you can withdraw.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "access.invite": { title: "Invite", about: "Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.", query: false, destructive: false, needs: [], fields: {"email":"text","hash":"text","role":"text","place":"text","level":"text","days":"json"} },
@@ -25525,7 +25537,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.place": { title: "Who has access", about: "Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels.", query: true, destructive: false, needs: ["place"], fields: {"place":"text"} },
   "access.place_team": { title: "Put team inside another", about: "Puts a team inside another one, so that everyone in it also has what the other was given, or takes it out again. The answer says who gains and who loses access to what. Ask for a preview to see that first.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","inside":"text","why":"text"} },
   "access.remove_from_team": { title: "Remove from team", about: "Takes a member out of a team, or lets you leave it. What they were given directly stays.", query: false, destructive: true, needs: ["team","member"], fields: {"team":"text","member":"text","why":"text"} },
-  "access.remove_member": { title: "Remove from organization", about: "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.", query: false, destructive: true, needs: ["member"], fields: {"member":"text","why":"text"} },
+  "access.remove_member": { title: "Remove from organization", about: "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause unless you name who answers for them from now on, and what they made stays.", query: false, destructive: true, needs: ["member"], fields: {"member":"text","why":"text","agents_to":"json"} },
   "access.review": { title: "Access review", about: "One review: what is reviewed, who added it, when it was last used, what it reaches, and what was answered. What is not used comes first. Follow `next` to export all of it.", query: true, destructive: false, needs: ["review"], fields: {"review":"text","show":"text","after":"text"} },
   "access.review_rules": { title: "When access is reviewed", about: "How often access is reviewed, what is reviewed, and what happens to what nobody confirms.", query: true, destructive: false, needs: [], fields: {} },
   "access.reviews": { title: "Access reviews", about: "Reviews of who and what has access, newest first: all of them for administrators, and for others those that wait for them.", query: true, destructive: false, needs: [], fields: {"after":"text"} },

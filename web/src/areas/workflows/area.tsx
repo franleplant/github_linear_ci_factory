@@ -29,8 +29,8 @@ export const workflows: Area = {
     { name: t("Unreliable tests"), also: t("flaky"), to: "/workflows/tests" },
     { name: t("Machines"), also: t("runners"), to: "/workflows/machines" },
     { name: t("Secrets"), also: t("variables passwords keys"), to: "/workflows/secrets" },
-    { name: t("Budgets"), also: t("cost limits spending"), to: "/workflows/budgets" },
-    { name: t("Usage"), also: t("cost minutes spending"), to: "/workflows/usage" },
+    { name: t("Budgets"), also: t("cost limit set spending agents"), to: "/workflows/budgets" },
+    { name: t("Usage"), also: t("cost minutes spending what agents cost money bill"), to: "/workflows/usage" },
   ],
   page: screen(() => import("./Workflows").then((m) => m.Workflows)),
   kinds: [

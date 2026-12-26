@@ -446,6 +446,35 @@ It takes:
 plumbline access groups --team payments
 ```
 
+## Hand over agents
+
+Makes another person or a team accountable for all agents that someone answers for, also after they left. From then on each can do what its new sponsor can, and no more.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `access_hand_over` |
+| Command line | `plumbline access hand-over` |
+| API | `POST /api/v1/ORGANIZATION/access.hand_over` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `from` | text | Whoever answers for the agents now, or did when they left. |
+| `to` | {member}\|{team} | Who answers for them from now on. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agents` | list of {id, name, kind, role, sponsor, created_by, changed_by, account, active} |  |
+
+```sh
+plumbline access hand-over $GRACE "{\"member\": \"$ME\"}"
+```
+
 ## What is held up
 
 What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints.
@@ -564,9 +593,9 @@ It answers:
 | `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
 
 ```sh
+ME=$(plumbline access me --only id)
 PLUMBLINE_TOKEN=$SECRET plumbline access me   # refused
 plumbline access me
-ME=$(plumbline access me --only id)
 ```
 
 ## Member
@@ -803,7 +832,7 @@ plumbline access remove-from-team payments $GRACE
 
 ## Remove from organization
 
-Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.
+Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause unless you name who answers for them from now on, and what they made stays.
 
 Has consequences that are hard to undo. Preview it first.
 
@@ -819,6 +848,7 @@ It takes:
 |---|---|---|
 | `member` | text |  |
 | `why` | text | Optional. Why. It stays on their page here. An agent has to say, unless it leaves itself. |
+| `agents_to` | {member}\|{team} | Optional. Who answers for their agents from now on, so that those go on without a pause. |
 
 It answers:
 

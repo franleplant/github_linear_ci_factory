@@ -10,4 +10,5 @@ export const home: Area = {
   key: "h",
   page: screen(() => import("./Home").then((m) => m.Home)),
   badge: Badge,
+  pages: [{ name: t("Since you were away"), also: t("what happened did the agents do this week summary report last"), to: "/home/away" }],
 };

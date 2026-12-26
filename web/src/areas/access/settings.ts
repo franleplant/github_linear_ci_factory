@@ -9,6 +9,10 @@ export const organization: Area = {
   icon: Settings,
   key: "o",
   page: screen(() => import("./Organization").then((m) => m.Organization)),
+  pages: [
+    { name: t("Audit log"), also: t("history who did what security"), to: "/organization/audit" },
+    { name: t("Access reviews"), also: t("who can do what permissions check"), to: "/organization/reviews" },
+  ],
   kinds: [
     { kind: "access_review", name: t("Access review"), icon: ClipboardCheck, to: (id) => `/organization/reviews/${id}`, look: async () => ({ title: t("Access review") }) },
     {

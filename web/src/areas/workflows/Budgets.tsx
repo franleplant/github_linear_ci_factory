@@ -1,10 +1,10 @@
 // What may be spent, and what was (G16).
 import { Coins } from "lucide-react";
-import { useAll } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { Budget } from "../../api/ops.gen";
 import { rich, t } from "../../text";
 import { FormButton, Loaded, Notice, Reference, TextField, Time } from "../../ui";
-import { PlaceField, PlaceName, useWhere } from "./common";
+import { PlaceField, PlaceName, dollars, useWhere } from "./common";
 import { Money } from "./Run";
 
 const Fields = (p: { budget?: Budget }) => (
@@ -18,10 +18,14 @@ const amounts = (form: FormData) => ({ dollars: Number(form.get("dollars")), day
 export function Budgets() {
   const place = useWhere();
   const read = useAll("budgets.list", place ? { place } : {});
+  // Nobody can name a limit without knowing what is usual.
+  const lately = useRead("usage.costs", { days: 30, ...(place ? { place } : {}) }).data?.all;
+  const spent = lately && <p className="muted">{t("In the last 30 days {amount} was spent.", { amount: dollars(lately.models + lately.machines) })}</p>;
   const add = (
     <FormButton op="budgets.set" editing={undefined} input={(form) => ({ budget: String(form.get("place")), ...amounts(form) })}>
       <PlaceField hint={t("Every run in it draws on it. One workflow gets its own on its page.")} />
       <Fields />
+      {spent}
     </FormButton>
   );
   return (
@@ -31,6 +35,7 @@ export function Budgets() {
         r.items.length === 0 && (
           <Notice title={t("Nobody has set a budget")} icon={Coins}>
             <p>{t("Each run has a limit of its own already. A budget also limits what all runs of a place cost together. Work that does not fit is paused, not lost.")}</p>
+            {spent}
             {add}
           </Notice>
         )

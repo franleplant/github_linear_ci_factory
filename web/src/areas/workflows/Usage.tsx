@@ -168,8 +168,31 @@ function Stored(p: { of: Ops["usage.costs"]["output"]["storage"] }) {
   );
 }
 
+const none: UsageSum = { cancelled: 0, runs: 0, succeeded: 0, failed: 0, worked: 0, waited: 0, cost: 0 };
+/** What each place took and what it cost, in one list. Some of it costs without a run, such as a workbench. */
+function withCosts(places: UsageOf[], costs: CostOf[]): UsageOf[] {
+  const sums = new Map(places.map((x) => [x.id, x]));
+  for (const c of costs) {
+    const x = sums.get(c.id) ?? { id: c.id, name: c.name, sum: none };
+    sums.set(c.id, { ...x, sum: { ...x.sum, cost: Math.max(x.sum.cost, c.cost.models + c.cost.machines) } });
+  }
+  return [...sums.values()].sort((a, b) => b.sum.cost - a.sum.cost);
+}
+
+/** Most agents can work in programs elsewhere, and then a small sum here says nothing about them. */
+function NotCounted() {
+  const agents = useRead("fleet.roster", {}).data?.agents ?? [];
+  const unknown = agents.filter((a) => a.cost == null).length;
+  return (
+    <p className="muted">
+      {unknown > 0 && <>{plural(unknown, { one: "{n} agent works in a program elsewhere, and what it costs is not known here.", other: "{n} agents work in programs elsewhere, and what they cost is not known here." })} </>}
+      <Link to="/agents/all?by=team">{t("What came of the work of all agents")}</Link>
+    </p>
+  );
+}
+
 /** What it costs: who and what the money goes to, how far budgets are used up, and storage (ADM-3). */
-function Spending(p: { days: number; place: string | undefined }) {
+function Spending(p: { days: number; place: string | undefined; places: UsageOf[] }) {
   const read = useRead("usage.costs", { days: p.days, ...(p.place ? { place: p.place } : {}) });
   return (
     <Loaded read={read}>
@@ -189,8 +212,7 @@ function Spending(p: { days: number; place: string | undefined }) {
               </ul>
             </Section>
           )}
-          <Costs title={t("Cost by team")} rows={c.teams} name={(x) => <PlaceName scope={x.id} />} />
-          <Costs title={t("Cost by repository")} rows={c.repositories} name={(x) => <PlaceName scope={x.id} />} />
+          <Table title={t("By team and repository")} folded rows={withCosts(p.places, [...c.teams, ...c.repositories])} name={(x) => <PlaceName scope={x.id} />} />
           <Costs title={t("Cost by agent")} rows={c.agents} name={(x) => <Who id={x.id} />} />
           <Costs title={t("Cost by person it was for")} rows={c.people} name={(x) => <Who id={x.id} />} />
           <Stored of={c.storage} />
@@ -215,7 +237,8 @@ export function Usage() {
             <Notice title={t("Nothing to add up yet")} icon={ChartColumn}>
               <p>{t("Once runs have ended, this shows what they cost, how long they took and waited, and how many succeeded.")}</p>
             </Notice>
-            <Spending days={days} place={place} />
+            <Spending days={days} place={place} places={[]} />
+            <NotCounted />
           </>
         )
       }
@@ -246,6 +269,7 @@ export function Usage() {
               </div>
             ))}
           </dl>
+          <NotCounted />
           <Days days={u.by_day} span={days} />
           {u.suggestions.length > 0 && (
             <Section title={t("What would make it less")}>
@@ -263,8 +287,7 @@ export function Usage() {
             </Section>
           )}
           <Table title={t("By workflow")} rows={u.by_workflow} name={(x) => <Link to={`/workflows/w/${x.id}`}><bdi>{x.name}</bdi></Link>} />
-          <Table title={t("By place")} folded rows={u.by_place} name={(x) => <PlaceName scope={x.id} />} />
-          <Spending days={days} place={place} />
+          <Spending days={days} place={place} places={u.by_place} />
           <Table title={t("By day, as a table")} folded rows={[...u.by_day].reverse().map((d) => ({ id: String(d.at), name: "", sum: d.sum }))} name={(x) => <Time at={Number(x.id) + DAY / 2} />} />
         </>
       )}

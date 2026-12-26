@@ -70,7 +70,7 @@ function Inside(p: { onClose: () => void }) {
   // Any object also by its name or its address, whole as someone passed it on.
   const named = pasted(wanted, kinds) ?? { subject: wanted };
   const glance = useGlance(named.subject).data;
-  const settings = (useRead("settings.list", { words: wanted }, wanted.length > 2).data?.groups ?? []).flatMap((g) => g.settings);
+  const settings = (useRead("settings.list", { words: wanted }, wanted.length > 2).data?.groups ?? []).flatMap((g) => g.settings.map((s) => ({ ...s, of: g.place ?? g.of })));
   const searching = further.isFetching || answers.some((a) => a.isFetching);
 
   const seen = new Set<string>();
@@ -83,7 +83,7 @@ function Inside(p: { onClose: () => void }) {
   const place = (l: Line) => (l.group === order[0] ? 0 : commands.findLastIndex((c) => c.id === l.id));
   lines.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || place(a) - place(b));
   for (const s of settings.slice(0, 4))
-    lines.push({ id: `setting:${s.id}`, group: t("Settings"), name: fromServer(s.name), icon: <Settings2 aria-hidden="true" />, end: s.now ? fromServer(s.now.value) : undefined, run: () => void go(s.address ?? `/settings?find=${encodeURIComponent(wanted)}`) });
+    lines.push({ id: `setting:${s.of}:${s.id}`, group: t("Settings"), name: fromServer(s.name), icon: <Settings2 aria-hidden="true" />, end: s.now ? fromServer(s.now.value) : s.of === "team" ? t("Of a team") : s.of === "repository" ? t("Of a repository") : undefined, run: () => void go(s.address ?? `/settings?find=${encodeURIComponent(wanted)}`) });
   const found = new Map<string, Found>();
   if (glance) found.set(named.subject, { subject: named.subject, ...glance });
   for (const f of [...answers.flatMap((a) => a.data ?? []), ...(further.data?.items ?? [])]) {

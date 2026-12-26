@@ -14,7 +14,7 @@ export const agents: Area = {
     { name: t("New agent"), also: t("create start add make bot"), to: "/agents/new" },
   ],
   pages: [
-    { name: t("All agents"), also: t("list fleet"), to: "/agents/all" },
+    { name: t("All agents"), also: t("list fleet what each team delivers"), to: "/agents/all" },
     { name: t("Odd behavior"), also: t("flags problems trouble wrong"), to: "/agents/flags" },
     { name: t("Between agents"), also: t("messages told each other"), to: "/agents/between" },
     { name: t("Rules"), also: t("instructions what agents must"), to: "/agents/rules" },

@@ -355,6 +355,15 @@
 .roster-waits { list-style: none; padding: 0; display: grid; gap: var(--s1); }
 .roster > .row { display: grid; grid-template-columns: 20px minmax(0, 1.3fr) minmax(0, 1.2fr) 130px 130px 76px 76px; column-gap: var(--s3); align-items: center; }
 @media (min-width: 1001px) { .roster.few > .row { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1.2fr) 150px 48px; } }
+@media (min-width: 1001px) { .roster.made > .row { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1.2fr) 130px 150px 48px; } }
+.roster-group > summary { display: grid; grid-template-columns: 12px minmax(0, 1fr) minmax(0, 1.8fr); align-items: center; gap: var(--s2); min-block-size: 44px; cursor: pointer; border-block-end: 1px solid var(--line); list-style: none; }
+.roster-group > summary::-webkit-details-marker { display: none; }
+.roster-group > summary::before { content: ""; inline-size: 0; border-block: 4px solid transparent; border-inline-start: 6px solid var(--muted); }
+.roster-group[open] > summary::before { rotate: 90deg; }
+.roster-group > summary > h2 { margin: 0; }
+.roster-sums { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--s3); }
+.roster-sums > :last-child { text-align: end; }
+@media (max-width: 1000px) { .roster-group > summary { grid-template-columns: 12px minmax(0, 1fr); padding-block: var(--s2); } .roster-sums { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 var(--s3); } }
 .roster-name, .roster-doing { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); min-inline-size: 0; }
 .roster-name > .row-main { flex: 0 1 auto; }
 .roster-purpose { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 100%; }

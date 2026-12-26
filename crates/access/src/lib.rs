@@ -32,6 +32,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<members::SetProfile>()
         .command::<members::SetRole>()
         .command::<members::RemoveMember>()
+        .command::<members::HandOver>()
         .command::<members::SetSponsor>()
         .query::<members::GetOrganization>()
         .command::<members::ChangeOrganization>()

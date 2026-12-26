@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import type { Member, RoleName } from "../../api/ops.gen";
-import { number, t } from "../../text";
+import { inOrder, number, plural, t } from "../../text";
 import {
   Act,
   Avatar,
@@ -86,6 +86,40 @@ function ChangeSponsor(p: { agent: string }) {
   );
 }
 
+/** Who answers from now on for all agents of someone who leaves, or has left. */
+function HandOver(p: { from: Member; agents: number }) {
+  const subjects = useSubjects({ agents: false }).filter((s) => s.value !== `member:${p.from.id}`);
+  return (
+    <FormButton op="access.hand_over" submit={t("Hand over")} input={(form) => ({ from: p.from.id, to: subjectFrom(String(form.get("to"))) })}>
+      <Picker name="to" label={t("Who answers for them from now on")} options={subjects} required />
+      <p className="hint">{plural(p.agents, { one: "{n} agent can then do what that person or team can, and no more.", other: "{n} agents can then do what that person or team can, and no more." })}</p>
+    </FormButton>
+  );
+}
+/** So that nobody finds out later that all the work of someone's agents stopped with them. */
+function Remove(p: { member: Member; agents: number; onDone: () => void }) {
+  const { member: m, agents: n } = p;
+  const subjects = useSubjects({ agents: false }).filter((s) => s.value !== `member:${m.id}`);
+  return (
+    <Act
+      op="access.remove_member"
+      input={{ member: m.id }}
+      label={t("Remove from organization")}
+      asks={t("{name} loses all access at once, also through programs. What they made stays. To have them back, invite them again.", { name: m.name })}
+      fields={
+        n > 0 && (
+          <>
+            <p>{plural(n, { one: "{name} answers for {n} agent. It stops, unless someone else answers for it from now on.", other: "{name} answers for {n} agents. They stop, unless someone else answers for them from now on." }, { name: m.name })}</p>
+            <Picker name="to" label={t("Who answers for them from now on")} placeholder={t("Nobody yet")} options={subjects} />
+          </>
+        )
+      }
+      why={(why, field) => ({ member: m.id, why, ...(field("to") ? { agents_to: subjectFrom(field("to")) } : {}) })}
+      onDone={p.onDone}
+    />
+  );
+}
+
 /** A place they were given access to, by its name if you can see it. */
 function Reached(p: { place: string; level: string }) {
   const { kind } = useKind(p.place);
@@ -93,6 +127,9 @@ function Reached(p: { place: string; level: string }) {
   // Not every place has a page of its own.
   return <Row title={data?.title ?? p.place} {...(kind ? { to: `/at/${p.place}` } : {})} meta={p.level} />;
 }
+
+/** More agents than this are a list that few want to read. */
+const MANY = 5;
 
 export function OneMember() {
   const { id = "" } = useParams();
@@ -102,7 +139,8 @@ export function OneMember() {
   const teams = useTeams();
   return (
     <Loaded read={read}>
-      {({ member: m, about, taken, paused, teams: inside, access, sponsors, can }) => {
+      {({ member: m, about, taken, paused, teams: inside, access, sponsors: all, can }) => {
+        const sponsors = all.filter((a) => a.active);
         const mine = me.data?.id === m.id;
         const agent = m.kind === "agent";
         const profile = can.edit && (
@@ -142,9 +180,12 @@ export function OneMember() {
             more={
               <>
                 {!mine && profile}
-                {can.remove && (
-                  <Act op="access.remove_member" input={{ member: m.id }} {...(mine ? {} : { why: (why: string) => ({ member: m.id, why }) })} label={mine ? t("Leave organization") : t("Remove from organization")} onDone={() => (mine ? location.reload() : void go("/members"))} />
-                )}
+                {can.remove &&
+                  (mine || agent ? (
+                    <Act op="access.remove_member" input={{ member: m.id }} {...(mine ? {} : { why: (why: string) => ({ member: m.id, why }) })} label={mine ? t("Leave organization") : t("Remove from organization")} onDone={() => (mine ? location.reload() : void go("/members"))} />
+                  ) : (
+                    <Remove member={m} agents={sponsors.length} onDone={() => void go("/members")} />
+                  ))}
                 {can.change_role && !agent && (
                   <FormButton op="access.set_role" editing={`member:${m.id}`} input={(form) => ({ member: m.id, role: String(form.get("role")) as RoleName, why: String(form.get("why")) })}>
                     <SelectField name="role" label={t("Role")} options={roleOptions} defaultValue={m.role} />
@@ -189,9 +230,14 @@ export function OneMember() {
               )}
             </Section>
             {sponsors.length > 0 && (
-              <Section title={t("Answers for")}>
+              <Section
+                title={t("Answers for")}
+                folded={m.active && sponsors.length > MANY}
+                note={m.active && sponsors.length > MANY && plural(sponsors.length, { one: "{n} agent", other: "{n} agents" })}
+                actions={(can.change_role || !m.active) && <HandOver from={m} agents={sponsors.length} />}
+              >
                 <Rows label={t("Answers for")}>
-                  {sponsors.map((a) => (
+                  {sponsors.toSorted((a, b) => inOrder(a.name, b.name)).map((a) => (
                     <Row key={a.id} to={`/members/m/${a.id}`} lead={<Avatar member={a} />} title={a.name} status={<Tag>{t("Agent")}</Tag>} />
                   ))}
                 </Rows>

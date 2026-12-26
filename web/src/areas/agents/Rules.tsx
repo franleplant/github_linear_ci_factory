@@ -1,10 +1,11 @@
 // Every rule that people set for others, why it is there and which person agreed (FAC-28). What agents
 // propose waits at the top until a person agrees to exactly that text.
-import { Link, useParams } from "react-router";
+import { Plus } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { ProposalOut, RuleOut, RuleReads } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, Page, Reference, Rows, Said, Section, StatusMark, TextField, Time, Who } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, Menu, Page, Reference, Rows, Said, Section, StatusMark, TextField, Time, Who } from "../../ui";
 import { AreaPage } from "./AreaPage";
 
 const page = (id: string) => `/agents/rule/${encodeURIComponent(id)}`;
@@ -127,10 +128,35 @@ function RuleRow(p: { of: RuleOut }) {
   );
 }
 
+/** What there is to set rules for. Each is set where it holds, so that it is read there too. */
+function NewRule() {
+  const go = useNavigate();
+  const role = useRead("access.me", {}).data?.role;
+  if (role !== "owner" && role !== "admin") return null;
+  return (
+    <Menu
+      label={t("New rule")}
+      button={
+        <>
+          <Plus aria-hidden="true" />
+          {t("New rule")}
+        </>
+      }
+      choices={[
+        { name: t("What agents have to ask a person for"), run: () => void go("/agents/approvals") },
+        { name: t("How much of their work a person looks at"), run: () => void go("/agents/checks") },
+        { name: t("What they may spend"), run: () => void go("/workflows/budgets") },
+        { name: t("What has to be true before code changes"), run: () => void go("/settings/policy") },
+        { name: t("What is allowed at most, everywhere"), run: () => void go("/settings/policy") },
+      ]}
+    />
+  );
+}
+
 export function RuleList() {
   const read = useRead("rules.list", {});
   return (
-    <AreaPage at="/agents/rules">
+    <AreaPage at="/agents/rules" actions={<NewRule />}>
       <Loaded read={read}>
         {(x) => (
           <>
