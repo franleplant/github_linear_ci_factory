@@ -44,6 +44,42 @@ test("a page stays where it is when a part of it comes late", async ({ page, req
   }
 });
 
+test("a list that someone chooses from stays at its field, whatever else arrives", async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Slate yard", handle: "slate-yard" });
+  await Agent.join(request, "Slater", "slate-yard");
+  await boss.use("tickets_create", { team: "slate-yard", title: "Split the blue slate for the roof", unrelated: true });
+  let arrive = () => {};
+  const held = new Promise<void>((done) => (arrive = done));
+  await page.route("**/tickets.like", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await signIn(page);
+  await open(page, "tickets/slate-yard");
+  await page.getByRole("button", { name: "New ticket" }).first().click();
+  const form = page.getByRole("dialog", { name: "New ticket" });
+  const asked = page.waitForRequest("**/tickets.like");
+  await form.getByRole("textbox", { name: "Title" }).fill("Split the blue slate for the tower");
+  await asked;
+  const who = form.getByRole("combobox", { name: "Assign to" });
+  await who.fill("Slater");
+  const slater = page.getByRole("option", { name: /^Slater/ });
+  await expect(slater).toBeVisible();
+  const before = (await who.boundingBox())?.y;
+  const came = page.waitForResponse("**/tickets.like");
+  arrive();
+  await came;
+  await page.waitForTimeout(300);
+  expect((await who.boundingBox())?.y).toBe(before);
+  await expect(form.getByText("Is it one of these?")).toHaveCount(0);
+  await slater.click();
+  await expect(who).toHaveValue("Slater");
+  // Nothing is kept back for good.
+  await expect(form.getByText("Is it one of these?")).toBeVisible();
+  await expect(form.getByRole("link", { name: /Split the blue slate for the roof/ })).toBeVisible();
+});
+
 test("what is said beside each name is in a column", async ({ page, request }) => {
   const boss = Agent.owner(request);
   await boss.use("access_create_team", { name: "Glassworks", handle: "glassworks" });
