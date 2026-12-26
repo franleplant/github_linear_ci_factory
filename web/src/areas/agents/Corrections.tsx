@@ -24,10 +24,12 @@ function StateMark(p: { state: CorrectionState }) {
 }
 
 /** Where it is kept, in a few words. */
-function Place(p: { at: KeptAt }) {
+function Place(p: { at: KeptAt; team?: string | null | undefined }) {
   const { at } = p;
   if (at === "memory") return t("What the agent remembers");
   if (at === "instructions") return t("The instructions of the agent");
+  if (at === "everyone") return t("All agents");
+  if (at === "team") return rich("All agents of {team}", { team: <Reference subject={`team:${p.team}`} plain /> });
   if ("guidance" in at)
     return rich("The guidance in {file} of {repository}", { file: <bdi className="mono">{at.guidance.path}</bdi>, repository: <Reference subject={`repo:${at.guidance.repo}`} plain /> });
   return <Link to={`/agents/rule/${encodeURIComponent(at.rule.proposal)}`}>{t("A rule")}</Link>;
@@ -65,7 +67,9 @@ function CorrectionRow(p: { of: CorrectionOut; who?: boolean }) {
       title={x.text}
       meta={
         <>
-          {p.who && <Who id={x.agent} />} {x.kept && <Place at={x.kept.at} />} {x.given > 0 && plural(x.given, { one: "given to {n} run", other: "given to {n} runs" })}{" "}
+          {p.who && !x.reach && <Who id={x.agent} />} {x.kept && <Place at={x.kept.at} team={x.kept.team} />}{x.reach && " · "}
+          {x.reach && t("{n} of {all} were told", { n: number(x.reach.told.length), all: number(x.reach.told.length + x.reach.waiting.length) })}{" "}
+          {!x.reach && x.given > 0 && plural(x.given, { one: "given to {n} run", other: "given to {n} runs" })}{" "}
           {x.against.length > 0 && <Tag tone="wait">{t("Another says the opposite")}</Tag>}
         </>
       }
@@ -74,6 +78,21 @@ function CorrectionRow(p: { of: CorrectionOut; who?: boolean }) {
   );
 }
 
+/** Everything that people said should hold from now on, whichever agent it began with. */
+export function AllCorrections() {
+  const x = useRead("corrections.list", {}).data;
+  if (!x?.items.length) return null;
+  return (
+    <Section title={t("What people corrected for good")}>
+      <Rows label={t("What people corrected for good")}>
+        {x.items.map((c) => (
+          <CorrectionRow key={c.id} of={c} who />
+        ))}
+      </Rows>
+      {x.cut && <p className="muted">{t("These are the latest. Those before are on the page of each agent.")}</p>}
+    </Section>
+  );
+}
 /** What people corrected about one agent. */
 export function CorrectionsOf(p: { agent: string; ifAny?: boolean }) {
   const read = useRead("corrections.list", { agent: p.agent });
@@ -83,7 +102,7 @@ export function CorrectionsOf(p: { agent: string; ifAny?: boolean }) {
       <Loaded read={read}>
         {(x) =>
           x.items.length === 0 ? (
-            <p className="muted">{t("Nobody has corrected this agent for good. You can, on a pull request, a run or a message of it.")}</p>
+            <p className="muted">{t("Nobody has corrected this agent for good. You can, on a pull request, a run or a message of it, or on odd behavior.")}</p>
           ) : (
             <Rows label={t("Corrections")}>
               {x.items.map((c) => (
@@ -145,19 +164,33 @@ function CorrectionsGiven(p: { run: string }) {
   );
 }
 
-const key = (at: KeptAt) => JSON.stringify(at);
+const key = (c: Choice) => JSON.stringify([c.at, c.team]);
 
-/** Whom it reaches. All of them by name if they are few, because one of them may be a surprise. */
-function Reached(p: { agents: string[] }) {
-  // By name, as everywhere.
+/** By name, as everywhere. */
+function Names(p: { agents: string[] }) {
   const names = [...useMembers().values()].filter((m) => p.agents.includes(m.id));
-  const list = (
+  return (
     <span className="agent-names">
       {names.map((a) => (
         <Who key={a.id} id={a.id} />
       ))}
     </span>
   );
+}
+
+/** Whom it reaches. All of them by name if they are few, because one of them may be a surprise. */
+function Reached(p: { agents: string[]; merges: boolean }) {
+  const list = <Names agents={p.agents} />;
+  if (!p.merges)
+    return (
+      <>
+        <p>{plural(p.agents.length, { one: "{n} agent hears of it with the next thing it does here, also if it is at work already.", other: "{n} agents hear of it with the next thing they do here, also those at work already." })}</p>
+        <details>
+          <summary>{t("Which agents")}</summary>
+          {list}
+        </details>
+      </>
+    );
   if (p.agents.length <= 6)
     return (
       <p>
@@ -178,18 +211,18 @@ function Reached(p: { agents: string[] }) {
 function Choose(p: { of: CorrectionOut }) {
   const { choices, text, id } = p.of;
   const first = choices.find((c) => c.may);
-  const [at, setAt] = useState(first && key(first.at));
-  const chosen = choices.find((c) => key(c.at) === at);
+  const [at, setAt] = useState(first && key(first));
+  const chosen = choices.find((c) => key(c) === at);
   const reach = (c: Choice) => plural(c.reaches.length, { one: "reaches {n} agent", other: "reaches {n} agents" });
   return (
     <Section title={t("Where should it be kept?")}>
       <fieldset className="correction-places">
         <legend className="unseen">{t("Where should it be kept?")}</legend>
         {choices.map((c) => (
-          <label key={key(c.at)} className="check-line">
-            <input type="radio" name="at" value={key(c.at)} checked={at === key(c.at)} disabled={!c.may} onChange={() => setAt(key(c.at))} />
+          <label key={key(c)} className="check-line">
+            <input type="radio" name="at" value={key(c)} checked={at === key(c)} disabled={!c.may} onChange={() => setAt(key(c))} />
             <span>
-              <Place at={c.at} />
+              <Place at={c.at} team={c.team} />
             </span>
             <span className="small muted">
               {c.at === "memory" || c.at === "instructions" ? t("only this agent") : reach(c)}
@@ -200,13 +233,45 @@ function Choose(p: { of: CorrectionOut }) {
       </fieldset>
       {chosen && (
         <>
-          {typeof chosen.at === "object" && "guidance" in chosen.at && (
-            <Reached agents={chosen.reaches} />
-          )}
-          <Act op="corrections.keep" input={{ correction: id, at: chosen.at, text }} label={t("Keep exactly this")} primary />
+          {chosen.at !== "memory" && chosen.at !== "instructions" && <Reached agents={chosen.reaches} merges={typeof chosen.at === "object" && "guidance" in chosen.at} />}
+          <Act op="corrections.keep" input={{ correction: id, at: chosen.at, team: chosen.team ?? null, text }} label={t("Keep exactly this")} primary />
         </>
       )}
-      {!first && <p>{t("Someone who answers for the agent, or can change the repository, has to agree. They see it on the page of the agent.")}</p>}
+      {!first && <p>{t("Someone who answers for the agent, manages one of its teams, or can change the repository has to agree. They see it on the page of the agent and under Rules.")}</p>}
+    </Section>
+  );
+}
+
+/** Who heard it, and whether the same went on. */
+function Outcome(p: { of: CorrectionOut }) {
+  const { reach, helped, again_since: again, state } = p.of;
+  if (state !== "holds" || !(reach || helped || again > 0)) return null;
+  const all = reach ? reach.told.length + reach.waiting.length : 0;
+  return (
+    <Section title={t("Did it help?")}>
+      {reach && (
+        <p>
+          {reach.waiting.length === 0 ? plural(all, { one: "The agent it is for was told.", other: "All {n} agents were told." }) : t("{n} of {all} agents were told. The others hear of it with the next thing they do here.", { n: number(reach.told.length), all: number(all) })}
+        </p>
+      )}
+      {helped && (
+        <p>
+          {plural(helped.before, { one: "It happened {n} time in the week before.", other: "It happened {n} times in the week before." })}{" "}
+          <strong>{helped.since === 0 ? t("Not once since.") : plural(helped.since, { one: "{n} time since.", other: "{n} times since." })}</strong>
+        </p>
+      )}
+      {again > 0 && <p>{plural(again, { one: "People had to say much the same {n} more time.", other: "People had to say much the same {n} more times." })}</p>}
+      {((helped && helped.since > 0) || again > 0) && (
+        <p className="muted">
+          {t("Something that is checked holds better than something that is read.")} <Link to="/agents/rules">{t("Rules")}</Link> · <Link to="/workflows">{t("Workflows")}</Link>
+        </p>
+      )}
+      {reach && reach.waiting.length > 0 && (
+        <details>
+          <summary>{t("Not told yet")}</summary>
+          <Names agents={reach.waiting} />
+        </details>
+      )}
     </Section>
   );
 }
@@ -219,7 +284,7 @@ export function OneCorrection() {
       {(x) => (
         <Page
           title={t("Correction")}
-          crumbs={[{ name: t("Agents"), to: "/agents/all" }]}
+          crumbs={[{ name: t("Agents"), to: "/agents" }, { name: t("Rules"), to: "/agents/rules" }]}
           actions={
             x.state !== "retired" && (
               <>
@@ -236,7 +301,7 @@ export function OneCorrection() {
           }
         >
           <p className="agent-state">
-            <StateMark state={x.state} /> {x.kept && <Place at={x.kept.at} />} {x.kept?.through && <Reference subject={x.kept.through} />}
+            <StateMark state={x.state} /> {x.kept && <span><Place at={x.kept.at} team={x.kept.team} /></span>} {x.kept?.through && <Reference subject={x.kept.through} />}
           </p>
           <blockquote>
             <Said text={x.text} />
@@ -267,6 +332,7 @@ export function OneCorrection() {
             </Notice>
           )}
           {x.state === "proposed" && <Choose key={x.text} of={x} />}
+          <Outcome of={x} />
           <Facts
             facts={[
               [t("Agent"), <Who key="agent" id={x.agent} />],
@@ -276,7 +342,7 @@ export function OneCorrection() {
               ...(x.ended ? [[t("Ended by"), <span key="ended"><By of={x.ended.by} /> <Time at={x.ended.at} /> <bdi>{x.ended.why}</bdi></span>] as [string, React.ReactNode]] : []),
             ]}
           />
-          {x.kept && (
+          {x.kept && (!x.reach || x.given > 0) && (
             <Section title={t("Work that was given it")}>
               {x.given === 0 ? (
                 <p className="muted">{t("None yet.")}</p>

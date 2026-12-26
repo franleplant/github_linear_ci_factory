@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-797 views and actions. 746 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+799 views and actions. 746 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -345,8 +345,10 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Change a correction | agents | `corrections_change` | `plumbline corrections change` |
 | Correction | agents | `corrections_get` | `plumbline corrections get` |
+| Say which corrections you read | Not on screen | `corrections_heard` | `plumbline corrections heard` |
 | Keep a correction | agents | `corrections_keep` | `plumbline corrections keep` |
 | Corrections | agents | `corrections_list` | `plumbline corrections list` |
+| What people told your teams' agents | Not on screen | `corrections_mine` | `plumbline corrections mine` |
 | Correct an agent for good | agents | `corrections_propose` | `plumbline corrections propose` |
 | Retire a correction | agents | `corrections_retire` | `plumbline corrections retire` |
 
@@ -1219,7 +1221,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Set branch rule. Adds a rule for branches, or changes one, with a reason. All rules that cover a branch apply together. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
 - Change a correction. Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.
-- Keep a correction. Agrees to exactly this text and puts it where you say: what the agent remembers, its instructions, or the guidance of a repository, which opens a pull request. Needs the right to change that place.
+- Keep a correction. Agrees to exactly this text and puts it where you say: what the agent remembers, its instructions, for every agent of a team or of the organization, or the guidance of a repository, which opens a pull request. Needs the right to change that place.
 - Retire a correction. Ends a correction, with a reason, and takes it out where it is kept. In the guidance of a repository that is a pull request. Also declines one that nobody agreed to yet. It stays on record.
 - Let a workflow write to customers. Allows a workflow to send messages to customers without a person looking at each, or no longer. Everything it sends is on the customer's page.
 - Set a standing answer. Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.
@@ -1228,7 +1230,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Correct what a word means. Corrects how a retelling explains a word that agents made up. It stays when the exchange is retold again.
 - Export. Puts all data of the organization, or all that is your own, into one archive in open formats, to download. For the organization you have to be an administrator.
 - Accept a repaired version. After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. It has to be later than any that was there when it was called a problem. Any other version stays held.
-- Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
+- Decide about a flag. Closes a flag as harmless or as a problem, with a reason, or several flags that the same is true of. It can be decided again later, and every decision stays on record.
 - Change what is watched for. Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
 - Retire agent. Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members.
 - Let it work alone again. Lets a policy hold for an agent again, after its results took it out or its model, instructions or tools changed. Counting starts anew. The policy itself stays as it is. Only a person who manages the place can do this.

@@ -1,10 +1,12 @@
 use crate::against::{against, same};
 use crate::model::*;
+use crate::told;
 use ::access::tokens::answers_for;
 use kernel::op::RefusalCode;
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 #[derive(Serialize, JsonSchema)]
 pub struct CorrectionChanged {
@@ -15,7 +17,7 @@ impl EventType for CorrectionChanged {
     const ABOUT: &'static str = "A correction of an agent was proposed, kept, changed or retired.";
 }
 
-const WHY: &str = "each is shown only to those who can read what it is about";
+pub(crate) const WHY: &str = "each is shown only to those who can read what it is about";
 /// The longest one can be, in bytes. An agent reads all of them before every task.
 const LONGEST: usize = 1_000;
 /// How many corrections of one agent, and runs that got one, are looked at.
@@ -30,7 +32,10 @@ pub(crate) fn hear(tx: &mut Tx, h: &kernel::tx::Happened) -> Result<(), Fault> {
     for c in tx.by::<Correction>("latest", &(), None, usize::MAX)?.items {
         // Guidance and rules reach others than the one who was corrected.
         if c.kept.is_some() && c.ended.is_none() && s.told.contains(&c.text) {
-            tx.put(&Given { run: s.run.clone(), correction: c.id, at: h.at })?;
+            tx.put(&Given { run: s.run.clone(), correction: c.id.clone(), at: h.at })?;
+            if c.is_for_many() && !told::heard(tx, &c, &s.agent)? {
+                told::note(tx, &c, &s.agent)?;
+            }
         }
     }
     Ok(())
@@ -55,6 +60,22 @@ pub struct Before {
     /// The run that was corrected had been given it. None if it is not known which run that was.
     pub given: Option<bool>,
 }
+/// Whom a correction for many reached, and whether it helped.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Reach {
+    /// The agents it is for that were told, and those that were not yet. They are with their next task
+    /// or the next thing they do here.
+    pub told: BTreeSet<String>,
+    pub waiting: BTreeSet<String>,
+}
+/// How often agents did what was corrected.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Helped {
+    /// In the week before a person agreed.
+    pub before: usize,
+    /// Since then, for a week at most.
+    pub since: usize,
+}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CorrectionOut {
     #[serde(flatten)]
@@ -69,6 +90,12 @@ pub struct CorrectionOut {
     /// How many runs began with it, and the latest of them that you can read.
     pub given: usize,
     pub runs: Vec<String>,
+    /// If it is kept for a team or for everyone.
+    pub reach: Option<Reach>,
+    /// If Plumbline watches for what was corrected, such as odd behavior.
+    pub helped: Option<Helped>,
+    /// How often people had to say much the same again since.
+    pub again_since: usize,
 }
 fn state(v: &View, c: &Correction) -> Result<CorrectionState, Fault> {
     Ok(match (&c.ended, &c.kept) {
@@ -86,7 +113,8 @@ fn state(v: &View, c: &Correction) -> Result<CorrectionState, Fault> {
 }
 /// Others about the same agent that count, or would.
 fn others(v: &View, c: &Correction) -> Result<Vec<Correction>, Fault> {
-    let all = v.as_system(WHY, |v| v.by::<Correction>("agent", &(&c.agent,), None, MOST))?.items;
+    let mut all = v.as_system(WHY, |v| v.by::<Correction>("agent", &(&c.agent,), None, MOST))?.items;
+    all.extend(told::for_agent(v, &c.agent)?.into_iter().filter(|o| o.agent != c.agent));
     Ok(all.into_iter().filter(|o| o.id != c.id && o.ended.is_none()).collect())
 }
 fn out(v: &View, c: Correction) -> Result<CorrectionOut, Fault> {
@@ -119,7 +147,31 @@ fn out(v: &View, c: Correction) -> Result<CorrectionOut, Fault> {
         }
         None => None,
     };
+    let since = c.kept.as_ref().filter(|_| c.ended.is_none()).map(|k| k.when);
+    let (mut reach, mut helped, mut again_since) = (None, None, 0);
+    if let (Some(k), Some(since)) = (&c.kept, since) {
+        let agents = told::agents_of(v, &k.at, k.team.as_deref())?;
+        if c.is_for_many() {
+            let (mut told, mut waiting) = (BTreeSet::new(), BTreeSet::new());
+            for a in &agents {
+                if told::heard(v, &c, a)? { &mut told } else { &mut waiting }.insert(a.clone());
+            }
+            reach = Some(Reach { told, waiting });
+        }
+        let who = if c.is_for_many() { agents } else { BTreeSet::from([c.agent.clone()]) };
+        const WEEK: u64 = 7 * 24 * 3_600_000;
+        helped =
+            v.as_system("counted, for those who may read the correction", |v| (places.like)(v, &c, &who))?.map(|all| {
+                let within = |from: u64, to: u64| all.iter().filter(|at| **at >= from && **at < to).count();
+                Helped { before: within(since.saturating_sub(WEEK), since), since: within(since, since + WEEK) }
+            });
+        let latest = v.as_system("counted", |v| v.by::<Correction>("latest", &(), None, MOST))?.items;
+        again_since = latest.iter().filter(|o| o.again.as_ref() == Some(&c.id) && o.at >= since).count();
+    }
     Ok(CorrectionOut {
+        reach,
+        helped,
+        again_since,
         state: state(v, &c)?,
         choices: if c.kept.is_none() && c.ended.is_none() { (places.choices)(v, &c)? } else { vec![] },
         before,
@@ -229,7 +281,8 @@ impl Query for Get {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ProposeCorrectionIn {
-    /// The work that you correct, such as `pull:12`, `run:k3f9` or `message:k3f9`.
+    /// The work that you correct, such as `pull:12`, `run:k3f9` or `message:k3f9`, or odd behavior, such as
+    /// `flag:k3f9` or `trouble:k3f9`.
     pub about: String,
     /// What should hold from now on, exactly as the agent should read it.
     pub text: String,
@@ -247,7 +300,7 @@ impl Command for Propose {
         let work = (tx.service::<Places>()?.work)(tx, &i.about)?;
         let w = work.ok_or_else(|| {
             Fault::not_found(
-                "work of an agent with that name. Give a pull request, a run or a message of an agent, such as pull:12",
+                "work of an agent with that name. Give a pull request, a run, a message or odd behavior of an agent, such as pull:12",
             )
         })?;
         let untrusted = tx.level(&w.place)? < Level::Write && !answers_for(tx, &w.agent)?;
@@ -285,10 +338,13 @@ pub struct KeepCorrectionIn {
     pub correction: String,
     /// One of its `choices`.
     pub at: KeptAt,
+    /// The team of that choice, if it is for one.
+    #[serde(default)]
+    pub team: Option<String>,
     /// The text that you agree to. Refused if it says something else by now.
     pub text: String,
 }
-operation!(Keep: KeepCorrectionIn => CorrectionOut, "corrections.keep", "Keep a correction", "Agrees to exactly this text and puts it where you say: what the agent remembers, its instructions, or the guidance of a repository, which opens a pull request. Needs the right to change that place.", NEEDS_PERSON);
+operation!(Keep: KeepCorrectionIn => CorrectionOut, "corrections.keep", "Keep a correction", "Agrees to exactly this text and puts it where you say: what the agent remembers, its instructions, for every agent of a team or of the organization, or the guidance of a repository, which opens a pull request. Needs the right to change that place.", NEEDS_PERSON);
 impl Command for Keep {
     fn run(tx: &mut Tx, i: KeepCorrectionIn) -> Result<CorrectionOut, Fault> {
         let mut c = find(tx, &i.correction)?;
@@ -298,8 +354,9 @@ impl Command for Keep {
         if c.text != i.text.trim() {
             return Err(Fault::conflict("Its text changed since you read it. Read it again."));
         }
-        let through = (tx.service::<Places>()?.keep)(tx, &c, &i.at)?;
-        c.kept = Some(Kept { at: i.at, by: tx.actor().author(), when: tx.now(), through });
+        let through = (tx.service::<Places>()?.keep)(tx, &c, &i.at, i.team.as_deref())?;
+        let team = i.team.filter(|_| i.at == KeptAt::Team);
+        c.kept = Some(Kept { at: i.at, team, by: tx.actor().author(), when: tx.now(), through });
         save(tx, c)
     }
 }

@@ -101,6 +101,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(agents::flags::Versions(pulls::versions))
         .with(trouble::watch())
         .with(corrections::places())
+        .with(agents::hands::ForTeams(corrections::for_teams))
         .with(assistant::ways())
         .with(freedom::ways())
         .with(spotchecks::sources())

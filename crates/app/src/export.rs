@@ -239,6 +239,7 @@ fn automation() -> Vec<Kind> {
         "agent-program-versions" a::program::Version, "set_by", "The same as it was before.";
         "agent-corrections" corrections::Correction, "by", "What people told agents to do differently from then on.";
         "agent-corrections-given" corrections::Given, "", "Which run was told which correction.";
+        "agent-corrections-told" corrections::Told, "", "Which agent was told a correction for its team, and when.";
         "agent-trouble" trouble::Trouble, "", "Where agents got in each other's way.";
         "agent-freedom" freedom::Standing, "", "Which agents lost or got back what they may do without a person, and why.";
         "agent-outcomes" freedom::Outcome, "", "What became of the work of agents.";

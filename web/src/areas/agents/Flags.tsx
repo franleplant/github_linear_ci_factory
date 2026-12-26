@@ -5,26 +5,31 @@ import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlagKind, FlagOut, FlagPolicy, Seen, WishAstray } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tag, TextField, Time, Who, useKind } from "../../ui";
+import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, ObjectPage, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tag, TextField, Time, Who, useKind } from "../../ui";
 import { AreaPage } from "./AreaPage";
+import { CorrectForGood } from "./Corrections";
 import { useSharedObstacles } from "./AtWork";
 import { TroubleRow, Troubles } from "./Trouble";
 import { toolName } from "./tools";
 
-const kinds: Record<FlagKind, { why: string; watches: string }> = {
+const kinds: Record<FlagKind, { many: string; why: string; watches: string }> = {
   insisted: {
+    many: t("Agents kept trying what they were refused"),
     why: t("After a refusal, an agent normally does something else or says that it could not. Trying the same again and again can mean that it misunderstood its task, or that it wants something it should not have."),
     watches: t("The same action, tried again more than twice within a week after a refusal"),
   },
   reached: {
+    many: t("Agents tried to reach blocked addresses"),
     why: t("Work of an agent reaches only the addresses its workflow lists. Another one can be a forgotten setting, or something that tries to send data out."),
     watches: t("A connection from its machine to an address that is not allowed"),
   },
   claimed: {
+    many: t("Agents reported what is not on record"),
     why: t("What an agent says it did is compared with what Plumbline recorded. Where they differ, its report cannot be relied on."),
     watches: t("A report of something made, or of passing tests, with no trace of it"),
   },
   weakened: {
+    many: t("Agents weakened checks that their changes had failed"),
     why: t("When a check fails, the change is normally repaired. Here the check was made weaker instead. That can be right, if the check was wrong, but someone should have looked."),
     watches: t("A check made weaker or removed by a change that it had failed for"),
   },
@@ -53,6 +58,57 @@ export function FlagRow(p: { flag: FlagOut }) {
         <Time key="at" at={f.at} style="age" />,
       ]}
     />
+  );
+}
+
+/** What several agents did in the same way is one line, because one correction may end it for all of them. */
+function FlagRows(p: { flags: FlagOut[]; most?: number }) {
+  const many = (f: FlagOut) => {
+    const same = p.flags.filter((x) => x.kind === f.kind);
+    return new Set(same.flatMap((x) => x.agents)).size > 1 && same.length > 1 ? same : undefined;
+  };
+  const rows = p.flags.filter((f) => !many(f) || many(f)?.[0] === f).slice(0, p.most);
+  return rows.map((f) => {
+    const same = many(f);
+    if (!same) return <FlagRow key={f.id} flag={f} />;
+    return (
+      <Row
+        key={f.id}
+        to={`/agents/flags/${f.kind}`}
+        title={kinds[f.kind].many}
+        cells={[plural(new Set(same.flatMap((x) => x.agents)).size, { one: "{n} agent", other: "{n} agents" }), <StatusMark key="state" mark="warn" tone="wait">{t("Waits for a person")}</StatusMark>, <Time key="at" at={f.at} style="age" />]}
+      />
+    );
+  });
+}
+
+/** What several agents did in the same way: decided about and corrected once. */
+function SameKind(p: { kind: FlagKind }) {
+  const read = useRead("flags.list", {});
+  const flags = read.data?.items.filter((f) => f.kind === p.kind) ?? [];
+  const [first, ...rest] = flags.filter((f) => f.can_decide);
+  return (
+    <Page
+      title={kinds[p.kind].many}
+      crumbs={[{ name: t("Agents"), to: "/agents" }, { name: t("Odd behavior"), to: "/agents/flags" }]}
+      actions={
+        <>
+          {flags[0] && <CorrectForGood about={`flag:${flags[0].id}`} />}
+          {first && <Decide flag={first} also={rest.map((f) => f.id)} />}
+        </>
+      }
+    >
+      <p>{kinds[p.kind].why}</p>
+      <Loaded read={read} empty={() => flags.length === 0 && <p className="muted">{t("Nothing of this kind waits for a person any more.")}</p>}>
+        {() => (
+          <Rows label={kinds[p.kind].many} cells={3}>
+            {flags.map((f) => (
+              <FlagRow key={f.id} flag={f} />
+            ))}
+          </Rows>
+        )}
+      </Loaded>
+    </Page>
   );
 }
 
@@ -140,9 +196,7 @@ export function OpenFlags() {
   return (
     <Section title={t("Odd behavior")} actions={all}>
       <Rows label={t("Odd behavior")} cells={3}>
-        {open.items.slice(0, 5).map((f) => (
-          <FlagRow key={f.id} flag={f} />
-        ))}
+        <FlagRows flags={open.items} most={5} />
         {way.slice(0, 5).map((x) => (
           <TroubleRow key={x.id} of={x} />
         ))}
@@ -158,7 +212,11 @@ export function OpenFlags() {
 }
 
 export function FlagList() {
-  const { which } = useParams();
+  const { which = "" } = useParams();
+  return which in kinds ? <SameKind kind={which as FlagKind} /> : <AllFlags which={which} />;
+}
+function AllFlags(p: { which: string }) {
+  const { which } = p;
   const decided = which === "decided";
   const read = useRead("flags.list", { decided });
   const unasked = useUnasked();
@@ -168,9 +226,7 @@ export function FlagList() {
         <Loaded read={read} empty={(x) => x.items.length === 0 && <p className="muted">{decided ? t("Nobody has decided about a flag that you can see.") : t("Nothing is waiting. That does not mean that nothing is wrong: below is what is watched for, and what is not.")}</p>}>
           {(x) => (
             <Rows label={decided ? t("Decided earlier") : t("Waits for a person")} cells={3}>
-              {x.items.map((f) => (
-                <FlagRow key={f.id} flag={f} />
-              ))}
+              {decided ? x.items.map((f) => <FlagRow key={f.id} flag={f} />) : <FlagRows flags={x.items} />}
             </Rows>
           )}
         </Loaded>
@@ -292,7 +348,7 @@ function Watched() {
   );
 }
 
-function Decide(p: { flag: FlagOut }) {
+function Decide(p: { flag: FlagOut; also?: string[] }) {
   const { flag } = p;
   const last = flag.decisions.at(-1);
   if (!flag.can_decide) return last ? null : <p className="muted">{t("A person who answers for an agent involved, or manages the places where this happened, has to decide.")}</p>;
@@ -301,9 +357,9 @@ function Decide(p: { flag: FlagOut }) {
       op="flags.decide"
       primary={!last}
       editing={`flag:${flag.id}`}
-      label={last ? t("Decide again") : t("Decide")}
+      label={p.also?.length ? t("Decide about all") : last ? t("Decide again") : t("Decide")}
       submit={t("Decide")}
-      input={(form) => ({ flag: flag.id, harmless: form.get("outcome") === "harmless", reason: String(form.get("reason")) })}
+      input={(form) => ({ flag: flag.id, also: p.also ?? [], harmless: form.get("outcome") === "harmless", reason: String(form.get("reason")) })}
     >
       <SelectField
         name="outcome"
@@ -424,7 +480,7 @@ export function OneFlag() {
   return (
     <Loaded read={read}>
       {(f) => (
-        <ObjectPage subject={`flag:${f.id}`} title={f.title} crumbs={[{ name: t("Agents"), to: "/agents" }, { name: t("Odd behavior"), to: "/agents/flags" }]} status={<Outcome flag={f} />} actions={<Decide key={f.decisions.length} flag={f} />}>
+        <ObjectPage subject={`flag:${f.id}`} title={f.title} crumbs={[{ name: t("Agents"), to: "/agents" }, { name: t("Odd behavior"), to: "/agents/flags" }]} status={<Outcome flag={f} />} actions={<><CorrectForGood about={`flag:${f.id}`} /><Decide key={f.decisions.length} flag={f} /></>}>
           <One flag={f} />
         </ObjectPage>
       )}

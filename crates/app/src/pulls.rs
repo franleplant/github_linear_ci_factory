@@ -24,7 +24,7 @@ use workflows::model::{Cause, Run, StartedBy};
 
 /// What whoever begins on a ticket has to know from here (TKT-15).
 pub fn beyond() -> Beyond {
-    Beyond { repository, asked }
+    Beyond { repository, asked, told: crate::corrections::for_reader }
 }
 fn repository(v: &View, id: &str) -> Result<Option<Place>, Fault> {
     let Some(r) = v.get::<Repo>(&id.to_owned())? else { return Ok(None) };

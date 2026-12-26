@@ -751,6 +751,15 @@ A correction of an agent was proposed, kept, changed or retired.
 | `correction` | text |  |
 
 
+## correction.heard
+
+An agent was told a correction that a person agreed to for its team.
+
+| Field | Value | |
+|---|---|---|
+| `correction` | text |  |
+
+
 ## customer.asked
 
 Something that a customer asks for was recorded or edited.

@@ -28,7 +28,7 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `agent` | text | The agent that was corrected. |
-| `about` | text | What it was corrected about, such as `pull:12`, `run:k3f9` or `message:k3f9`. |
+| `about` | text | What it was corrected about, such as `pull:12`, `run:k3f9`, `message:k3f9` or `flag:k3f9`. |
 | `place` | text | Where that is. Only those who can read it see the correction. |
 | `run` | text | Optional. The run that was corrected, if it is known. |
 | `text` | text | What should hold from now on, exactly as the agent will read it. |
@@ -36,14 +36,17 @@ It answers:
 | `at` | number |  |
 | `untrusted` | yes or no | Whoever said it cannot change anything there, so it is only a proposal from outside. |
 | `again` | text | Optional. An earlier correction that says much the same, and holds. |
-| `kept` | {at, by, when, through} | Optional. |
+| `kept` | {at, team, by, when, through} | Optional. |
 | `ended` | {by, at, why} | Optional. |
 | `state` | holds\|proposed\|waits\|gone\|retired |  |
-| `choices` | list of {at, reaches, may} | Where it can be kept, the narrowest place first, and which agents it would reach there. |
+| `choices` | list of {at, team, reaches, may} | Where it can be kept, the narrowest place first, and which agents it would reach there. |
 | `before` | {correction, given} | Optional. Someone said much the same before, so that did not work. |
 | `against` | list of text | Others that hold or are proposed for the same agent and seem to say the opposite. |
 | `given` | number | How many runs began with it, and the latest of them that you can read. |
 | `runs` | list of text |  |
+| `reach` | {told, waiting} | Optional. If it is kept for a team or for everyone. |
+| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior. |
+| `again_since` | number | How often people had to say much the same again since. |
 
 ```sh
 plumbline corrections change CORRECTION 'Always round prices up to whole cents.'   # refused
@@ -73,7 +76,7 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `agent` | text | The agent that was corrected. |
-| `about` | text | What it was corrected about, such as `pull:12`, `run:k3f9` or `message:k3f9`. |
+| `about` | text | What it was corrected about, such as `pull:12`, `run:k3f9`, `message:k3f9` or `flag:k3f9`. |
 | `place` | text | Where that is. Only those who can read it see the correction. |
 | `run` | text | Optional. The run that was corrected, if it is known. |
 | `text` | text | What should hold from now on, exactly as the agent will read it. |
@@ -81,22 +84,51 @@ It answers:
 | `at` | number |  |
 | `untrusted` | yes or no | Whoever said it cannot change anything there, so it is only a proposal from outside. |
 | `again` | text | Optional. An earlier correction that says much the same, and holds. |
-| `kept` | {at, by, when, through} | Optional. |
+| `kept` | {at, team, by, when, through} | Optional. |
 | `ended` | {by, at, why} | Optional. |
 | `state` | holds\|proposed\|waits\|gone\|retired |  |
-| `choices` | list of {at, reaches, may} | Where it can be kept, the narrowest place first, and which agents it would reach there. |
+| `choices` | list of {at, team, reaches, may} | Where it can be kept, the narrowest place first, and which agents it would reach there. |
 | `before` | {correction, given} | Optional. Someone said much the same before, so that did not work. |
 | `against` | list of text | Others that hold or are proposed for the same agent and seem to say the opposite. |
 | `given` | number | How many runs began with it, and the latest of them that you can read. |
 | `runs` | list of text |  |
+| `reach` | {told, waiting} | Optional. If it is kept for a team or for everyone. |
+| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior. |
+| `again_since` | number | How often people had to say much the same again since. |
 
 ```sh
 plumbline corrections get CORRECTION   # refused, as there is none yet
 ```
 
+## Say which corrections you read
+
+Says that you read these corrections of `corrections.mine`, so that people see whom they reached. With MCP this happens by itself.
+
+| Through | Call |
+|---|---|
+| MCP | `corrections_heard` |
+| Command line | `plumbline corrections heard` |
+| API | `POST /api/v1/ORGANIZATION/corrections.heard` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `corrections` | list of text | Those of `corrections.mine` that you read. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {correction, text, over, told} | Where two contradict each other, the later one counts. |
+
+```sh
+plumbline corrections heard CORRECTION
+```
+
 ## Keep a correction
 
-Agrees to exactly this text and puts it where you say: what the agent remembers, its instructions, or the guidance of a repository, which opens a pull request. Needs the right to change that place.
+Agrees to exactly this text and puts it where you say: what the agent remembers, its instructions, for every agent of a team or of the organization, or the guidance of a repository, which opens a pull request. Needs the right to change that place.
 
 A person has to confirm it with their own sign-in.
 
@@ -111,7 +143,8 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `correction` | text |  |
-| `at` | memory\|instructions\|{guidance}\|{rule} | One of its `choices`. |
+| `at` | memory\|instructions\|{guidance}\|team\|everyone\|{rule} | One of its `choices`. |
+| `team` | text | Optional. The team of that choice, if it is for one. |
 | `text` | text | The text that you agree to. Refused if it says something else by now. |
 
 It answers:
@@ -120,7 +153,7 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `agent` | text | The agent that was corrected. |
-| `about` | text | What it was corrected about, such as `pull:12`, `run:k3f9` or `message:k3f9`. |
+| `about` | text | What it was corrected about, such as `pull:12`, `run:k3f9`, `message:k3f9` or `flag:k3f9`. |
 | `place` | text | Where that is. Only those who can read it see the correction. |
 | `run` | text | Optional. The run that was corrected, if it is known. |
 | `text` | text | What should hold from now on, exactly as the agent will read it. |
@@ -128,14 +161,17 @@ It answers:
 | `at` | number |  |
 | `untrusted` | yes or no | Whoever said it cannot change anything there, so it is only a proposal from outside. |
 | `again` | text | Optional. An earlier correction that says much the same, and holds. |
-| `kept` | {at, by, when, through} | Optional. |
+| `kept` | {at, team, by, when, through} | Optional. |
 | `ended` | {by, at, why} | Optional. |
 | `state` | holds\|proposed\|waits\|gone\|retired |  |
-| `choices` | list of {at, reaches, may} | Where it can be kept, the narrowest place first, and which agents it would reach there. |
+| `choices` | list of {at, team, reaches, may} | Where it can be kept, the narrowest place first, and which agents it would reach there. |
 | `before` | {correction, given} | Optional. Someone said much the same before, so that did not work. |
 | `against` | list of text | Others that hold or are proposed for the same agent and seem to say the opposite. |
 | `given` | number | How many runs began with it, and the latest of them that you can read. |
 | `runs` | list of text |  |
+| `reach` | {told, waiting} | Optional. If it is kept for a team or for everyone. |
+| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior. |
+| `again_since` | number | How often people had to say much the same again since. |
 
 ```sh
 plumbline corrections keep CORRECTION '"memory"' 'Always round prices to whole cents.'   # refused
@@ -166,11 +202,33 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, agent, about, place, run, text, by, at, untrusted, again, kept, ended, state, choices, before, against, given, runs} | The latest first. |
+| `items` | list of {id, agent, about, place, run, text, by, at, untrusted, again, kept, ended, state, choices, before, against, given, runs, reach, helped, again_since} | The latest first. |
 | `cut` | yes or no | There are more than these. |
 
 ```sh
 plumbline corrections list
+```
+
+## What people told your teams' agents
+
+What people said that every agent of your teams does from now on. A person who manages the team agreed to each, so it counts like your own instructions. Empty for people.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `corrections_mine` |
+| Command line | `plumbline corrections mine` |
+| API | `POST /api/v1/ORGANIZATION/corrections.mine` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {correction, text, over, told} | Where two contradict each other, the later one counts. |
+
+```sh
+plumbline corrections mine
 ```
 
 ## Correct an agent for good
@@ -187,7 +245,7 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `about` | text | The work that you correct, such as `pull:12`, `run:k3f9` or `message:k3f9`. |
+| `about` | text | The work that you correct, such as `pull:12`, `run:k3f9` or `message:k3f9`, or odd behavior, such as `flag:k3f9` or `trouble:k3f9`. |
 | `text` | text | What should hold from now on, exactly as the agent should read it. |
 
 It answers:
@@ -196,7 +254,7 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `agent` | text | The agent that was corrected. |
-| `about` | text | What it was corrected about, such as `pull:12`, `run:k3f9` or `message:k3f9`. |
+| `about` | text | What it was corrected about, such as `pull:12`, `run:k3f9`, `message:k3f9` or `flag:k3f9`. |
 | `place` | text | Where that is. Only those who can read it see the correction. |
 | `run` | text | Optional. The run that was corrected, if it is known. |
 | `text` | text | What should hold from now on, exactly as the agent will read it. |
@@ -204,14 +262,17 @@ It answers:
 | `at` | number |  |
 | `untrusted` | yes or no | Whoever said it cannot change anything there, so it is only a proposal from outside. |
 | `again` | text | Optional. An earlier correction that says much the same, and holds. |
-| `kept` | {at, by, when, through} | Optional. |
+| `kept` | {at, team, by, when, through} | Optional. |
 | `ended` | {by, at, why} | Optional. |
 | `state` | holds\|proposed\|waits\|gone\|retired |  |
-| `choices` | list of {at, reaches, may} | Where it can be kept, the narrowest place first, and which agents it would reach there. |
+| `choices` | list of {at, team, reaches, may} | Where it can be kept, the narrowest place first, and which agents it would reach there. |
 | `before` | {correction, given} | Optional. Someone said much the same before, so that did not work. |
 | `against` | list of text | Others that hold or are proposed for the same agent and seem to say the opposite. |
 | `given` | number | How many runs began with it, and the latest of them that you can read. |
 | `runs` | list of text |  |
+| `reach` | {told, waiting} | Optional. If it is kept for a team or for everyone. |
+| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior. |
+| `again_since` | number | How often people had to say much the same again since. |
 
 ```sh
 plumbline corrections propose pull:12 'Always round prices to whole cents.'   # refused, as no agent worked here yet
@@ -242,7 +303,7 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `agent` | text | The agent that was corrected. |
-| `about` | text | What it was corrected about, such as `pull:12`, `run:k3f9` or `message:k3f9`. |
+| `about` | text | What it was corrected about, such as `pull:12`, `run:k3f9`, `message:k3f9` or `flag:k3f9`. |
 | `place` | text | Where that is. Only those who can read it see the correction. |
 | `run` | text | Optional. The run that was corrected, if it is known. |
 | `text` | text | What should hold from now on, exactly as the agent will read it. |
@@ -250,14 +311,17 @@ It answers:
 | `at` | number |  |
 | `untrusted` | yes or no | Whoever said it cannot change anything there, so it is only a proposal from outside. |
 | `again` | text | Optional. An earlier correction that says much the same, and holds. |
-| `kept` | {at, by, when, through} | Optional. |
+| `kept` | {at, team, by, when, through} | Optional. |
 | `ended` | {by, at, why} | Optional. |
 | `state` | holds\|proposed\|waits\|gone\|retired |  |
-| `choices` | list of {at, reaches, may} | Where it can be kept, the narrowest place first, and which agents it would reach there. |
+| `choices` | list of {at, team, reaches, may} | Where it can be kept, the narrowest place first, and which agents it would reach there. |
 | `before` | {correction, given} | Optional. Someone said much the same before, so that did not work. |
 | `against` | list of text | Others that hold or are proposed for the same agent and seem to say the opposite. |
 | `given` | number | How many runs began with it, and the latest of them that you can read. |
 | `runs` | list of text |  |
+| `reach` | {told, waiting} | Optional. If it is kept for a team or for everyone. |
+| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior. |
+| `again_since` | number | How often people had to say much the same again since. |
 
 ```sh
 plumbline corrections retire CORRECTION 'The till does it now.'   # refused

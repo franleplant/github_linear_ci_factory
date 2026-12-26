@@ -38,6 +38,8 @@ plumbline flags decide FLAG --harmless --reason 'I asked for it'   # refused
 plumbline flags accept FLAG 'the last commit'   # refused
 ```
 
+Where several agents did the same, `--also` names the other flags that the same is true of. All of them are decided, or none. To tell the whole team what to do instead, see the guide about corrections.
+
 After a problem, `accept` says that one version is repaired. It has to be a later one than any that was there when it was called a problem. Only that version goes out. If someone calls it a problem again, it has to be accepted again.
 
 ## Choose what is watched for
