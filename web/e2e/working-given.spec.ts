@@ -61,7 +61,7 @@ test("someone says a goal, an agent proposes the tickets, and another does them"
     await page.getByRole("button", { name: "New project" }).click();
     const form = page.getByRole("dialog");
     await form.getByLabel("Name").fill("Give back a part of an order");
-    await form.getByLabel("Goal").fill(GOAL);
+    await form.getByRole("textbox", { name: /^Goal/ }).fill(GOAL);
     await expect(form.getByLabel("Target date")).toBeHidden();
     // The only team there is is chosen already.
     if (!(await form.getByRole("button", { name: "Remove Giveback" }).isVisible())) {
