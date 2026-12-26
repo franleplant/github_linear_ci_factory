@@ -88,7 +88,11 @@ test("the owner sees what came of a week, hands over the agents of someone who l
   await open(page, "agents/rules");
   await page.getByRole("button", { name: "New rule" }).click();
   await page.getByRole("menuitem", { name: "What they may spend" }).click();
-  await expect(page.getByText(/In the last 30 days .* was spent/)).toBeVisible();
+  await page.getByRole("button", { name: "Set budget" }).click();
+  const budget = page.getByRole("dialog", { name: "Set budget" });
+  await expect(budget.getByText(/In the last 30 days .* was spent/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(budget).toHaveCount(0);
 
   // What happened becomes a text that others can read and add to.
   await find("what did the agents do this week");

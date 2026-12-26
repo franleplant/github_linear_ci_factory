@@ -118,12 +118,14 @@ test("a person reads and replies from a phone, and decides what an agent waits f
   await expect(asked).toHaveCount(0);
 });
 
-test("a person takes and finishes work from a phone's first screen", async ({ page, request }) => {
+test("a person takes and finishes work from a phone's first screen", async ({ page, request, browser }) => {
   const boss = Agent.owner(request);
   await boss.use("access_create_team", { name: "Garden", handle: "garden" }).catch(() => undefined);
-  const me = (await boss.use("access_me", {})).id;
-  await boss.use("tickets_create", { team: "garden", title: "Oil the hinges of the greenhouse", assignee: me });
-  await signIn(page);
+  // Someone of their own, because the first screen of the owner is full of what other scripts left.
+  const noa = await member(browser, "Noa Lund");
+  await boss.use("access_give", { place: "team:garden", to: { member: noa.id }, level: "write" });
+  await boss.use("tickets_create", { team: "garden", title: "Oil the hinges of the greenhouse", assignee: noa.id });
+  await page.context().addCookies(noa.cookies);
   await open(page, "home");
   const waiting = page.locator(".home-row", { hasText: "Oil the hinges" });
   await waiting.getByRole("link").tap();
