@@ -41,6 +41,9 @@ test("one list shows every agent, also those that work elsewhere, and what each 
   await say(page, "Agents are found by what they are for, too.");
   await page.getByRole("searchbox", { name: "Find an agent" }).fill("");
   await page.getByLabel("Group by").selectOption({ label: "Who answers for them" });
+  // Among many agents the groups are closed at first.
+  const sams = page.locator(".roster-group").filter({ has: page.getByRole("heading", { name: /^Sam/ }) });
+  if ((await sams.getAttribute("open")) === null) await sams.locator("summary").first().click();
   await expect(page.getByRole("list", { name: /^Sam/ }).getByRole("listitem").filter({ hasText: "Newcomer" })).toBeVisible();
   await say(page, "And they can be grouped by who answers for them.");
   await newcomer.use("tickets_create", { team: "mill", title: "Sweep the floor" });
