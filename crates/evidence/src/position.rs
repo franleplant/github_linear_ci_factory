@@ -32,9 +32,13 @@ pub struct Position {
     /// Only said, with nothing that counts to show it.
     pub asserted: u32,
     pub disputed: u32,
+    /// Supported only by checks that pass without the change too, which nobody accepted.
+    #[serde(default)]
+    pub idle: u32,
     /// Checks that the change weakens, as long as nobody accepted that.
     pub weakened: u32,
-    /// There are claims, you can see all of them, each is supported, and no check became weaker.
+    /// There are claims, you can see all of them, each is supported by something that would notice if
+    /// the change were missing, as far as that is known, and no check became weaker.
     pub good: bool,
 }
 
@@ -48,6 +52,8 @@ pub struct Stands {
     pub supported: bool,
     pub matched: bool,
     pub disputed: bool,
+    #[serde(default)]
+    pub idle: bool,
 }
 impl From<&Judged> for Stands {
     fn from(j: &Judged) -> Self {
@@ -57,7 +63,7 @@ impl From<&Judged> for Stands {
         };
         let s = &j.standing;
         let (failing, supported, matched) = (s.failing, s.supported, s.matched);
-        Stands { ticket, failing, supported, matched, disputed: j.state.disputed.is_some() }
+        Stands { ticket, failing, supported, matched, disputed: j.state.disputed.is_some(), idle: j.idle }
     }
 }
 
@@ -168,8 +174,9 @@ pub fn position<'a>(claims: impl IntoIterator<Item = &'a Stands>, hidden: u32, w
         p.not_reviewed += u32::from(c.supported && !c.matched);
         p.asserted += u32::from(!c.failing && !c.supported);
         p.disputed += u32::from(c.disputed);
+        p.idle += u32::from(c.idle);
     }
-    p.good = p.claims > 0 && p.supported == p.claims && hidden == 0 && weakened == 0;
+    p.good = p.claims > 0 && p.supported == p.claims && hidden == 0 && weakened == 0 && p.idle == 0;
     p.summary = words(&p);
     p
 }
@@ -186,7 +193,13 @@ fn words(p: &Position) -> String {
     if p.claims > 1 && p.failing > 0 {
         out.push(format!("{} failing", p.failing));
     }
-    if p.not_reviewed > 0 {
+    if p.idle > 0 {
+        out.push(if p.claims == 1 {
+            "but its test passes without the change too".into()
+        } else {
+            format!("{} by tests that pass without the change too", p.idle)
+        });
+    } else if p.not_reviewed > 0 {
         out.push(if p.claims == 1 { "match not reviewed".into() } else { format!("{} not reviewed", p.not_reviewed) });
     }
     if p.claims_not_shown > 0 {
@@ -203,12 +216,16 @@ fn words(p: &Position) -> String {
 mod tests {
     use super::*;
 
+    fn claim_of(supported: bool) -> Stands {
+        Stands { ticket: None, failing: false, supported, matched: false, disputed: false, idle: false }
+    }
+
     #[test]
     fn green_only_when_nothing_is_left_to_look_at() {
         let kinds = [(true, false, false), (false, true, true), (false, true, false), (false, false, false)];
         let claim = |k: usize| {
             let (failing, supported, matched) = kinds[k];
-            Stands { ticket: None, failing, supported, matched, disputed: false }
+            Stands { ticket: None, failing, supported, matched, disputed: false, idle: false }
         };
         let mut good = 0;
         // None to three claims of each kind, with and without some that are hidden or weaker.
@@ -230,6 +247,9 @@ mod tests {
             good += u32::from(p.good);
         }
         assert_eq!(good, 15);
+        let idle = Stands { idle: true, ..claim_of(true) };
+        let p = position(&[idle], 0, 0);
+        assert!(!p.good && p.summary.contains("without the change"), "{p:?}");
         assert_eq!(position(&[], 0, 0).summary, "No claims");
     }
 }

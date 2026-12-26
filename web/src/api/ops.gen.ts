@@ -993,6 +993,10 @@ export type CatalogProperty = {
   reviews: (ClaimExamined)[];
   /** Someone who worked on the change says that nothing shows it here, and why (FAC-12). */
   not_shown?: SaidAbout | null;
+  /** All that supports it says the same without the change, and nobody accepted that this is enough. */
+  idle?: boolean;
+  /** Its tests are being tried without the change. */
+  trying?: boolean;
   /** How it stood on the main branch, newest first. */
   history: (ClaimPoint)[];
   /** It was better supported before. */
@@ -1467,6 +1471,8 @@ export type ClaimSupport = {
   /** Someone accepted this report against the claim. */
   against: boolean;
   why_not?: WhyNotCounted | null;
+  /** What it says about the code as it was before the change. Absent as long as nobody knows. */
+  without?: WithoutTheChange | null;
 };
 /** A claim, wherever it is kept. */
 export type ClaimText = {
@@ -2662,9 +2668,11 @@ export type EvidenceBrief = {
   /** Only said, with nothing that counts to show it. */
   asserted: number;
   disputed: number;
+  /** Supported only by checks that pass without the change too, which nobody accepted. */
+  idle?: number;
   /** Checks that the change weakens, as long as nobody accepted that. */
   weakened: number;
-  /** There are claims, you can see all of them, each is supported, and no check became weaker. */
+  /** There are claims, you can see all of them, each is supported by something that would notice if the change were missing, as far as that is known, and no check became weaker. */
   good: boolean;
 };
 /** Evidence a change has to come with (EV-21). */
@@ -2722,9 +2730,11 @@ export type EvidencePosition = {
   /** Only said, with nothing that counts to show it. */
   asserted: number;
   disputed: number;
+  /** Supported only by checks that pass without the change too, which nobody accepted. */
+  idle?: number;
   /** Checks that the change weakens, as long as nobody accepted that. */
   weakened: number;
-  /** There are claims, you can see all of them, each is supported, and no check became weaker. */
+  /** There are claims, you can see all of them, each is supported by something that would notice if the change were missing, as far as that is known, and no check became weaker. */
   good: boolean;
 };
 /** Something recorded: a video, a picture, or text (EV-14, EV-15). */
@@ -3827,6 +3837,10 @@ export type JudgedClaim = {
   reviews: (ClaimExamined)[];
   /** Someone who worked on the change says that nothing shows it here, and why (FAC-12). */
   not_shown?: SaidAbout | null;
+  /** All that supports it says the same without the change, and nobody accepted that this is enough. */
+  idle?: boolean;
+  /** Its tests are being tried without the change. */
+  trying?: boolean;
 };
 /** Where a change is on its way to being merged, which decides what its evidence has to describe. */
 export type JudgedStage = "proposed" | "entering" | "tested";
@@ -8414,6 +8428,7 @@ export type TryEvent = {
 } | {
   sample: SampleEvent;
 };
+export type TryState = "going" | "done" | "stopped";
 export type TypeDef = {
   id: string;
   name: string;
@@ -8429,6 +8444,8 @@ export type Unaddressed = {
   ticket: string;
   criterion: string;
   text: string;
+  /** The claim that it is, for linking a check to it with `evidence.link`. It is there already, so nobody has to add it. */
+  claim?: string;
 };
 /** What happens to an agent that changed since a person agreed to the policy. */
 export type UnattendedChangedAgent = "waits" | "holds";
@@ -8849,6 +8866,8 @@ export type WithdrawnClaim = {
   claim: ClaimText;
   said: SaidAbout;
 };
+/** What a check says about the code as it was before the change. */
+export type WithoutTheChange = "passes" | "fails" | "cannot_run";
 export type Work = {
   id: string;
   /** The operation that started it. */
@@ -15283,7 +15302,7 @@ export interface Ops {
   warning: string;
   said: SaidAbout;
 } };
-  /** Says something that should hold, for a pull request or always in a repository, so that evidence can be linked to it. */
+  /** Says something that should hold, for a pull request or always in a repository, so that evidence can be linked to it. If a ticket that the pull request finishes asks for the same in the same words, you get that claim, and there is still only one. */
   "evidence.add_claim": { input: {
   /** The pull request it is about, such as `pull:12`. Leave it out for a claim that the repository says always holds. */
   on?: string | null;
@@ -15667,6 +15686,26 @@ export interface Ops {
   at: number;
   origin: Origin;
   accepted?: AcceptedMatch | null;
+} };
+  /** Runs the tests that a pull request's claims rest on once more, on the code as it was before. A test that passes there too does not show that the change did anything. The answer comes with `evidence.view`, as `without` beside each check. */
+  "evidence.try_without": { input: {
+  /** The pull request, such as `pull:12`. */
+  on: string;
+}; output: {
+  repo: string;
+  /** The change, such as `pull:12`. */
+  on: string;
+  /** The contents of the version whose tests were tried. */
+  tree: Oid;
+  run: string;
+  step: string;
+  by: Author;
+  at: number;
+  state: TryState;
+  /** Some of its tests are in the same files as the code, and so were not there to try. */
+  mixed: boolean;
+  /** What the step said, in the file store. */
+  reports: (string)[];
 } };
   /** Says that a check is not evidence for a claim after all. The check and its results stay. */
   "evidence.unlink": { input: {
@@ -25924,7 +25963,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.accept_match": { title: "Accept match", about: "Says, after comparing the two, that what a check states is what the claim means. Not for whoever made the change or proposed the link. Changing either asks for it again.", query: false, destructive: false, needs: ["on","claim","check"], fields: {"on":"text","claim":"text","check":"text","statement":"text"} },
   "evidence.accept_report": { title: "Accept report against claim", about: "Takes a failing result that was sent in as true. The claim is then shown as failing, whatever else supports it.", query: false, destructive: false, needs: ["repo","claim","evidence"], fields: {"repo":"text","claim":"text","evidence":"text"} },
   "evidence.accept_warning": { title: "Accept weakened check", about: "Accepts that a change weakens one check, with a reason. A person who did not make the change has to do this. It covers exactly the old and new text shown.", query: false, destructive: false, needs: ["on","warning","why"], fields: {"on":"text","warning":"text","why":"text"} },
-  "evidence.add_claim": { title: "Add claim", about: "Says something that should hold, for a pull request or always in a repository, so that evidence can be linked to it.", query: false, destructive: false, needs: ["text"], fields: {"on":"text","repo":"text","text":"text","paths":"texts"} },
+  "evidence.add_claim": { title: "Add claim", about: "Says something that should hold, for a pull request or always in a repository, so that evidence can be linked to it. If a ticket that the pull request finishes asks for the same in the same words, you get that claim, and there is still only one.", query: false, destructive: false, needs: ["text"], fields: {"on":"text","repo":"text","text":"text","paths":"texts"} },
   "evidence.ask": { title: "Ask for stronger evidence", about: "Asks for a claim to be supported more strongly, and can name a person or agent to supply it. It shows on the claim until the evidence is there.", query: false, destructive: false, needs: ["repo","claim","at_least","why"], fields: {"repo":"text","claim":"text","at_least":"text","why":"text","assignee":"text","on":"text"} },
   "evidence.brief": { title: "Evidence in short", about: "What the evidence of several changes comes to: how many claims each makes, how many of them are supported or fail, and how many checks it weakens. For lists, before you open one.", query: true, destructive: false, needs: ["on"], fields: {"on":"texts"} },
   "evidence.claim_history": { title: "Claim history", about: "How a claim stood on the main branch over time, and what people and agents did with it.", query: true, destructive: false, needs: ["claim"], fields: {"claim":"text","repo":"text"} },
@@ -25950,6 +25989,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.stop_asking": { title: "Stop asking for stronger evidence", about: "Takes back that stronger evidence is asked for. For whoever asked, or someone who manages the repository. An agent that works on it already goes on until its run is stopped.", query: false, destructive: false, needs: ["repo","claim"], fields: {"repo":"text","claim":"text"} },
   "evidence.submit": { title: "Send evidence", about: "Sends in what a tool printed about one version of the code. It is shown as reported, and only counts if the repository accepts reports from you.", query: false, destructive: false, needs: ["repo","commit","format","files"], fields: {"repo":"text","commit":"text","format":"text","files":"texts","from":"text","link":"text"} },
   "evidence.take_back_match": { title: "Take back match", about: "Takes back that a check matches a claim, whoever accepted it. The check stays linked, and someone can compare the two again.", query: false, destructive: false, needs: ["repo","claim","check"], fields: {"repo":"text","claim":"text","check":"text"} },
+  "evidence.try_without": { title: "Try the tests without the change", about: "Runs the tests that a pull request's claims rest on once more, on the code as it was before. A test that passes there too does not show that the change did anything. The answer comes with `evidence.view`, as `without` beside each check.", query: false, destructive: false, needs: ["on"], fields: {"on":"text"} },
   "evidence.unlink": { title: "Unlink check from claim", about: "Says that a check is not evidence for a claim after all. The check and its results stay.", query: false, destructive: false, needs: ["repo","claim","check"], fields: {"repo":"text","claim":"text","check":"text"} },
   "evidence.view": { title: "Evidence", about: "What a change claims and what shows that it holds: warnings, claims with their evidence, before and after, the code most worth reading, and what else it may affect.", query: true, destructive: false, needs: ["on"], fields: {"on":"text"} },
   "evidence.withdraw_claim": { title: "Withdraw claim", about: "Stops counting a claim, with a reason that stays on record. For whoever it came from, or someone who manages the repository.", query: false, destructive: false, needs: ["repo","claim","why"], fields: {"repo":"text","claim":"text","why":"text","undo":"flag"} },
@@ -26496,6 +26536,7 @@ export const events: Record<string, string> = {
   "evidence.critical_code_picked": "A reader changed which code is shown as critical in a change.",
   "evidence.policy_changed": "What a repository asks of evidence changed.",
   "evidence.removed": "Evidence that justified no merge was removed after the time set for it.",
+  "evidence.tried_without": "The tests of a pull request are tried on the code as it was before it, or that ended.",
   "evidence.warning_accepted": "Someone accepted that a change weakens a check.",
   "exchange.retold": "Retelling what agents told each other began or ended.",
   "export.announced": "An export with private conversations was announced to everyone in the organization. It begins a day later.",

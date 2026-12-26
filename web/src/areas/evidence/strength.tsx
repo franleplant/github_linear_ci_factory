@@ -29,13 +29,21 @@ export function Strength(p: { strength: EvidenceStrength; failing?: boolean; pla
 }
 
 /** What is said of a claim, in a few words. `plain` leaves out the ticks. */
-export function Headline(p: { standing: ClaimStanding; plain?: boolean }) {
+export function Headline(p: { standing: ClaimStanding; plain?: boolean; /** Its tests pass without the change too. */ idle?: boolean | undefined; trying?: boolean | undefined }) {
   const s = p.standing;
   return (
     <span className="headline">
       <Strength strength={s.strength} failing={s.failing} plain={p.plain} />
       {s.strength === "asserted" && !s.failing && <span className="muted">{t("Nothing shows this")}</span>}
-      {s.supported && !s.matched && <span className="muted">{t("Nobody checked that it fits")}</span>}
+      {p.idle ? (
+        <span className="muted" data-tone="wait">
+          {t("Passes without the change")}
+        </span>
+      ) : p.trying ? (
+        <span className="muted">{t("Being tried")}</span>
+      ) : (
+        s.supported && !s.matched && <span className="muted">{t("Nobody checked that it fits")}</span>
+      )}
     </span>
   );
 }

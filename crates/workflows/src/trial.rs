@@ -418,6 +418,51 @@ pub fn again(tx: &mut Tx, w: &Workflow, number: u64, text: Option<&str>, past: &
     crate::ops::started(tx, w, number, start)
 }
 
+/// Has one step of a run done again on other code, with the commands before it. It is a test: nothing
+/// starts because of it, it counts for nothing, and all else only says what it would do. Whoever may
+/// have the run done again may do this, because the text is the one that ran then.
+pub fn on_other_code(tx: &mut Tx, w: &Workflow, past: &Run, step: &str, on: Contents) -> Result<Run, Fault> {
+    tx.require(&past.place, Level::Write)?;
+    if w.status != Status::On {
+        return Err(Fault::conflict("The workflow that ran these tests is not on any more."));
+    }
+    if past.trial.is_some() || past.within.is_some() {
+        return Err(Fault::conflict("These tests ran in a test of a workflow. Run the workflow itself first."));
+    }
+    let d = version(tx, &w.id, past.version)?.definition;
+    let Some(last) = d.steps.iter().position(|s| s.id == step) else {
+        return Err(Fault::conflict("The step that ran these tests is not in its workflow any more."));
+    };
+    if d.steps[last].kind() != Kind::Command || has_secret(&d.steps[last]) {
+        return Err(Fault::conflict(
+            "The step that ran these tests is given a secret or is no command, so it is not done again on other code.",
+        ));
+    }
+    let acts = |s: &&Step| s.kind() == Kind::Command && !has_secret(s);
+    let steps = d.steps[..=last].iter().filter(acts).map(|s| (s.id.clone(), How::Act)).collect();
+    let me = tx.actor().author();
+    let cause = Cause {
+        by: past.cause.by,
+        event: past.cause.event.clone(),
+        run: None,
+        author: Some(me.clone()),
+        repeats: None,
+        replays: None,
+    };
+    let trial = Trial { by: me, changed: false, would_not: None, conditions: vec![], steps };
+    let start = Start {
+        inputs: past.inputs.clone(),
+        contents: Some(on),
+        asked_by: tx.actor().asked_by.clone(),
+        untrusted: past.untrusted || tx.is_untrusted_run(&past.id)? || tx.in_untrusted_run(),
+        rehearsal: true,
+        called: Some("Tests without the change".into()),
+        trial: Some((trial, d)),
+        ..Start::new(cause)
+    };
+    crate::ops::started(tx, w, past.version, start)
+}
+
 /// A step that acts can do and reach all that the text says, so it takes what turning it on takes.
 fn may_act(tx: &Tx, w: &Workflow, d: &Definition, step: &Step, changed: bool) -> Result<(), Fault> {
     tx.require(&w.place, Level::Manage)?;

@@ -13,7 +13,7 @@ const lines = (form: FormData, name: string) => String(form.get(name)).split("\n
 type Named = { n: number } | { about: { ticket: string; criterion: string } };
 
 /** Confirm it or say what holds instead. Where several tickets are finished, which of them is to say so. */
-function Settle(p: { detail: Detail; what: Named; text: string; again?: "right" | "wrong"; children?: ReactNode }) {
+export function Settle(p: { detail: Detail; what: Named; text: string; again?: "right" | "wrong"; children?: ReactNode }) {
   const { pull: x, access } = p.detail;
   const open = "about" in p.what;
   if (isFinished(x) || access === "read") return null;
@@ -69,7 +69,9 @@ function Settled(p: { detail: Detail; doubt: AuthorDoubt }) {
 }
 
 export function Unsure(p: { detail: Detail }) {
-  const { pull: x, unsure, unaddressed } = p.detail;
+  const { pull: x, unsure } = p.detail;
+  // What stands among the claims is settled there, and not said twice.
+  const unaddressed = p.detail.unaddressed.filter((u) => !u.claim);
   const agent = useMembers().get(x.author.member)?.kind === "agent";
   const assumed = unsure.filter((d) => d.kind === "assumed");
   const open = assumed.filter((d) => !d.settled);

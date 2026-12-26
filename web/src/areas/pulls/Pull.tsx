@@ -19,7 +19,7 @@ import { HandOver } from "./Requests";
 import { AskReview, Reviewers } from "./Reviewers";
 import { FailedUnasked, Runs, WhyFailed } from "./Runs";
 import { BuiltOn, FailsSince, Revert, StaysWithout } from "./Since";
-import { SayUnsure } from "./Unsure";
+import { SayUnsure, Settle } from "./Unsure";
 import { WhyMerged } from "./WhyMerged";
 import { NextReview, OwnReview, judged } from "./Yours";
 import { PullMark, Verdictline, home, isFinished, needMark, tabOf, useBriefs, waitsOn } from "./state";
@@ -348,8 +348,11 @@ function NoEvidence(p: { intent: ReactNode; people: ReactNode; rest: ReactNode }
 function First(p: { detail: Detail }) {
   const Shown = useAreas().find((a) => a.change)?.change ?? NoEvidence;
   const people = usePeople(p.detail);
+  const open = isFinished(p.detail.pull) || p.detail.access === "read" ? [] : p.detail.unaddressed;
   return (
     <Shown
+      author={p.detail.pull.author.member}
+      open={new Map(open.flatMap((u) => (u.claim ? [[u.claim, <Settle key="settle" detail={p.detail} what={{ about: { ticket: u.ticket, criterion: u.criterion } }} text={u.text} />] as const] : [])))}
       subject={`pull:${p.detail.pull.id}`}
       intent={<Intent detail={p.detail} />}
       people={people}

@@ -663,6 +663,9 @@ events! {
     ReportAccepted "claim.report_accepted" "Someone took a report against a claim as true." { repo: String, claim: String, batch: String }
     WarningSettled "evidence.warning_accepted" "Someone accepted that a change weakens a check." (AUDITED) { repo: String, on: String, warning: String }
     Picked "evidence.critical_code_picked" "A reader changed which code is shown as critical in a change." { repo: String, on: String, shown: bool }
+    WithoutTried "evidence.tried_without" "The tests of a pull request are tried on the code as it was before it, or that ended." {
+        repo: String, on: String, state: crate::without::TryState,
+    }
     PolicyChanged "evidence.policy_changed" "What a repository asks of evidence changed." (AUDITED) { repo: String, version: u64 }
     StandingChanged "claim.standing_changed" "How well a claim is supported on the main branch changed." {
         repo: String,

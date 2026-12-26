@@ -47,7 +47,12 @@ fn sees(v: &View, h: &Happened) -> Result<Vec<Did>, Fault> {
                 if !had(v, p, b.commit)? {
                     continue;
                 }
-                all.extend(did(v, p, |_, _| Ok(Act::Failed(failed.clone())))?);
+                // What that very version made weaker had not failed before.
+                let by_itself = weaker_at(v, p, tried(p, b.commit))?;
+                let same = |f: &str, c: &str| f == c || f.ends_with(&format!("::{c}")) || f.ends_with(&format!(" {c}"));
+                let before = failed.iter().filter(|f| !by_itself.iter().any(|c| same(f, c))).cloned();
+                let before: BTreeSet<String> = before.collect();
+                all.extend(did(v, p, |_, _| Ok(Act::Failed(before.clone())))?);
                 // The result may come only after the version that weakens the check.
                 all.extend(did(v, p, |v, p| Ok(Act::Weakened(weaker(v, p)?)))?);
             }
@@ -83,10 +88,17 @@ fn did(v: &View, p: &Pull, act: impl Fn(&View, &Pull) -> Result<Act, Fault>) -> 
 fn files(v: &View, repo: &str, before: Option<objects::Oid>, after: objects::Oid) -> Result<Vec<FileChange>, Fault> {
     change::files(&Reader::open(v, repo)?, before, after).map_err(code::packs::fault)
 }
+/// The version that was tried on the target branch as this commit, or the commit itself.
+fn tried(p: &Pull, commit: objects::Oid) -> objects::Oid {
+    p.trial.as_ref().filter(|t| t.commit == Some(commit)).map_or(commit, |t| t.head)
+}
 /// The checks that its files make weaker now.
 fn weaker(v: &View, p: &Pull) -> Result<BTreeSet<String>, Fault> {
+    weaker_at(v, p, p.head)
+}
+fn weaker_at(v: &View, p: &Pull, head: objects::Oid) -> Result<BTreeSet<String>, Fault> {
     let base = v.list::<::pulls::model::Version>(&(p.id,), None, usize::MAX)?.items.pop().and_then(|x| x.base);
-    let all = weakened::warnings(&files(v, &p.repo, base, p.head)?);
+    let all = weakened::warnings(&files(v, &p.repo, base, head)?);
     let one = |k: Weakened| {
         use Weakened::*;
         matches!(

@@ -265,6 +265,7 @@ const NOT_YET: &[(&str, &str)] = &[
     ("programs.remove", "needs a connected program, and guides connect none"),
     ("evidence.accept_warning", "needs a check that became weaker, and none did"),
     ("evidence.repeat", "needs evidence from a run, and this was handed in"),
+    ("evidence.try_without", "needs a claim that rests on a test from a workflow, and this one was handed in"),
     ("code.allow_secret", "needs a password in the history"),
     ("code.write_descriptions", "needs a model, and guides connect none"),
     ("code.dismiss_vulnerability", "needs a package with a known vulnerability"),

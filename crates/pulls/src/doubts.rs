@@ -100,6 +100,10 @@ pub struct Unaddressed {
     #[serde(flatten)]
     pub about: Criterion,
     pub text: String,
+    /// The claim that it is, for linking a check to it with `evidence.link`. It is there already, so
+    /// nobody has to add it.
+    #[serde(default)]
+    pub claim: String,
 }
 /// What a ticket is told about an assumption.
 pub struct Answer<'a> {

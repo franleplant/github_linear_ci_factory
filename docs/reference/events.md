@@ -1157,6 +1157,17 @@ Evidence that justified no merge was removed after the time set for it.
 | `batch` | text |  |
 
 
+## evidence.tried_without
+
+The tests of a pull request are tried on the code as it was before it, or that ended.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `on` | text |  |
+| `state` | going\|done\|stopped |  |
+
+
 ## evidence.warning_accepted
 
 Someone accepted that a change weakens a check.

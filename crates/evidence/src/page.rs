@@ -332,6 +332,10 @@ fn scenes(pool: &Pool, base: &[(Batch, crate::format::Report)], linked: &BTreeSe
     for l in &pool.batches {
         for (n, i) in l.report.items.iter().enumerate() {
             let Some(r) = &i.recording else { continue };
+            // What was filmed for another change says nothing about this one, unless a claim here rests on it.
+            if !l.mine && !l.current && !linked.contains(check_name(&l.report, &i.name).as_str()) {
+                continue;
+            }
             let kind = serde_json::to_string(&i.kind).unwrap_or_default();
             let s = by.entry((r.scene.clone(), kind)).or_insert_with(|| Scene {
                 name: r.scene.clone(),
@@ -599,7 +603,8 @@ pub fn brief(b: &Batch, r: &crate::format::Report, n: usize, current: bool) -> O
 }
 fn others(pool: &Pool, linked: &BTreeSet<&str>) -> Vec<Other> {
     let mut last: BTreeMap<(String, bool), Other> = BTreeMap::new();
-    for l in &pool.batches {
+    // What ran for another change says nothing about this one, and a failure there is not one here.
+    for l in pool.batches.iter().filter(|l| l.mine || l.current) {
         for (n, i) in l.report.items.iter().enumerate() {
             let check = crate::intake::check_name(&l.report, &i.name);
             if linked.contains(check.as_str()) || i.recording.is_some() {

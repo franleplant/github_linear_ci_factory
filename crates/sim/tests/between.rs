@@ -377,6 +377,20 @@ fn a_check_that_is_weakened_after_it_failed_is_flagged() {
     }
 }
 
+/// Whoever makes a test different in the same version that then fails did not do it because it had failed.
+#[test]
+fn a_test_changed_in_the_version_that_fails_is_not_held_against_its_author() {
+    const TESTS: &str = "#[test]\nfn never_over() {\n    assert!(cap(200) <= 1000);\n}\n";
+    const FAILS: &str = "running 1 test\ntest never_over ... FAILED\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    let (mut l, one, _) = lab();
+    let boss = l.boss.clone();
+    let main = l.push(&boss, "main", &[], &[("src/cap.rs", "a\n"), ("tests/cap.rs", TESTS)]);
+    let stricter = TESTS.replace("1000", "100");
+    let head = l.push(&one, "pr-1", &[main], &[("src/cap.rs", "b\n"), ("tests/cap.rs", &stricter)]);
+    l.ran(&Ran { exit: Exit::Failure, ..Ran::new(head, Format::CargoTest, FAILS) });
+    assert_eq!(list(&mut l, "flags.list"), Vec::<Value>::new());
+}
+
 /// The result of a test can arrive after the version that leaves it out.
 #[test]
 fn a_check_that_was_weakened_before_its_failure_arrived_is_flagged_too() {

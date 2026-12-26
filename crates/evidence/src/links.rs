@@ -235,6 +235,9 @@ pub struct Links {
     pub ticket: fn(&mut Tx, &str, &str, &str, &str) -> Answer<String>,
     /// Runs one step of a run again on the same contents. Returns the new run.
     pub repeat: fn(&mut Tx, &str, &str) -> Answer<String>,
+    /// Runs one step of a run again, on the code from before a change with the tests of the change. A
+    /// test: nothing else starts because of it. Returns the new run.
+    pub without: fn(&mut Tx, &Change, &str, &str) -> Answer<String>,
     /// Whether the merge queue has this step of a run done again on what it tests.
     pub repeats_in_queue: fn(&View, &str, &str) -> Answer<bool>,
 }

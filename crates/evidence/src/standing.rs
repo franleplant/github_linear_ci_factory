@@ -7,6 +7,7 @@ use crate::intake::{check_name, damaged, inputs_hash, links, load, sha};
 use crate::links::{Change, Stage};
 use crate::model::*;
 use crate::statement::{self, Statement};
+use crate::without::{Before, Without};
 use kernel::*;
 use objects::{Oid, Source};
 use rules::evidence::{self as rule, Outcome, Settled, Standing};
@@ -110,6 +111,9 @@ pub struct Support {
     pub against: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why_not: Option<WhyNot>,
+    /// What it says about the code as it was before the change. Absent as long as nobody knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub without: Option<Without>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "ClaimExamined")]
@@ -136,6 +140,12 @@ pub struct Judged {
     /// Someone who worked on the change says that nothing shows it here, and why (FAC-12).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_shown: Option<crate::model::Said>,
+    /// All that supports it says the same without the change, and nobody accepted that this is enough.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub idle: bool,
+    /// Its tests are being tried without the change.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trying: bool,
     #[serde(skip)]
     pub(crate) rule: Kept,
 }
@@ -157,6 +167,8 @@ pub struct Pool<'a> {
     lasting: BTreeSet<String>,
     /// Only what lasts until the merge queue lands it counts.
     pub(crate) only_lasting: bool,
+    /// What is known about the version before the change.
+    pub(crate) before: Before,
 }
 pub struct Loaded {
     pub batch: Batch,
@@ -165,6 +177,8 @@ pub struct Loaded {
     pub current: bool,
     /// It is about the change's own version.
     own: bool,
+    /// It was made for this change or for its version, and not only by a check of the same name.
+    pub mine: bool,
     /// It is about what the merge queue tests, or about inputs that are the same there.
     combined: bool,
 }
@@ -193,6 +207,7 @@ impl<'a> Pool<'a> {
                 found.insert(b.id.clone(), b);
             }
         }
+        let mine: BTreeSet<String> = found.keys().cloned().collect();
         let mut checks = BTreeSet::new();
         for m in v.list::<Match>(&(&change.repo,), None, usize::MAX)?.items {
             checks.extend(m.tied_by);
@@ -207,7 +222,9 @@ impl<'a> Pool<'a> {
                 }
             }
         }
+        let before = Before::load(v, change, &*code, tree)?;
         let mut pool = Pool {
+            before,
             change,
             tree,
             together,
@@ -249,7 +266,8 @@ impl<'a> Pool<'a> {
                 (_, t) => own || Some(batch.tree) == t,
             };
             let report = load(v, &batch)?;
-            pool.batches.push(Loaded { batch, report, current: own || combined, own, combined });
+            let mine = mine.contains(&batch.id);
+            pool.batches.push(Loaded { mine, batch, report, current: own || combined, own, combined });
         }
         pool.batches.sort_by_key(|l| l.batch.seq);
         for (b, l) in pool.batches.iter().enumerate() {
@@ -481,7 +499,15 @@ pub fn judge(v: &View, pool: &Pool, claim: Known) -> Result<Judged, Fault> {
             Some(a) => producers.contains(&a.by.member) || claims::related(v, &a.by.member, producers)?,
             None => false,
         };
-        let mut one = |r: Option<Result1>| {
+        // Something that always holds in the repository has to pass before as well.
+        let of_change = !matches!(claim.from, Basis::Repository { .. });
+        let mut one = |r: Option<Result1>| -> Result<(), Fault> {
+            let without = match &r {
+                Some(r) if of_change && r.shot.current && r.shot.item.recording.is_none() => {
+                    pool.before.of(&*pool.code, &m.check, &r.shot.item, r.tree)?
+                }
+                _ => None,
+            };
             let now = accepts(&claim.text, &m, r.as_ref().map(|r| (&r.shot, r.tree)));
             // Whoever accepted a match did so on the change's own version, and that is a review.
             let own = pool.is_combined().then(|| accepts(&claim.text, &m, r.as_ref().map(|r| (&r.shot, pool.tree))));
@@ -522,13 +548,15 @@ pub fn judge(v: &View, pool: &Pool, claim: Known) -> Result<Judged, Fault> {
                 why_not: r.as_ref().and_then(|r| why_not(e, r.settled)),
                 result: r.map(|r| r.shot),
                 link: m.clone(),
+                without,
             });
+            Ok(())
         };
         if results.is_empty() {
-            one(None);
+            one(None)?;
         }
         for r in results {
-            one(Some(r));
+            one(Some(r))?;
         }
     }
     let words = sha(&[&claim.text]);
@@ -563,7 +591,15 @@ pub fn judge(v: &View, pool: &Pool, claim: Known) -> Result<Judged, Fault> {
         (std::cmp::Reverse((failed, s.counts, strength)), s.link.check.clone())
     });
     let not_shown = crate::owed::not_shown(v, &pool.change.subject, &claim.id)?;
-    Ok(Judged { claim, state, standing: all.into(), support, reviews, not_shown, rule: Kept(all) })
+    let standing: Shown = all.into();
+    let mut rests = support.iter().filter(|s| s.counts).peekable();
+    let idle = standing.supported
+        && !standing.matched
+        && rests.peek().is_some()
+        && rests.all(|s| s.without == Some(Without::Passes))
+        && !reviews.iter().any(|r: &Examined| r.counts);
+    let trying = pool.before.going && support.iter().any(|s| s.counts && s.without.is_none());
+    Ok(Judged { claim, state, standing, support, reviews, not_shown, idle, trying, rule: Kept(all) })
 }
 fn why_not(e: Option<rule::Evidence>, settled: Settled) -> Option<WhyNot> {
     let e = e?;
@@ -602,6 +638,7 @@ pub fn summary(claims: &[Judged], hidden: u32) -> String {
         supported: c.standing.supported,
         matched: c.standing.matched,
         disputed: c.state.disputed.is_some(),
+        idle: c.idle,
     };
     let said = claims.iter().map(said).collect::<Vec<_>>();
     match (said.len(), hidden) {
@@ -623,6 +660,7 @@ struct Said {
     supported: bool,
     matched: bool,
     disputed: bool,
+    idle: bool,
 }
 fn sentence(claims: &[Said]) -> String {
     let n = claims.len();
@@ -659,6 +697,10 @@ fn sentence(claims: &[Said]) -> String {
                 k => format!(", {k} of them with matches not yet reviewed. "),
             };
         }
+    }
+    let idle = count(&|c| c.idle);
+    if idle > 0 {
+        out += &format!("{idle} {} shown only by what passes without the change too. ", is(idle));
     }
     if asserted > 0 && (supported > 0 || failing > 0) {
         out += &format!("{asserted} {} only asserted. ", is(asserted));
@@ -857,7 +899,13 @@ mod tests {
                 let claims: Vec<Said> = (0..n)
                     .map(|i| code / 8_usize.pow(i) % 8)
                     .map(|k| (kinds[k % 4], k >= 4))
-                    .map(|((failing, supported, matched), disputed)| Said { failing, supported, matched, disputed })
+                    .map(|((failing, supported, matched), disputed)| Said {
+                        failing,
+                        supported,
+                        matched,
+                        disputed,
+                        idle: supported && !matched && disputed,
+                    })
                     .collect();
                 let s = sentence(&claims);
                 let n = claims.len();
@@ -869,12 +917,13 @@ mod tests {
                 // When all of them are only asserted, it says that none is supported instead.
                 assert_eq!(told(&s, "only asserted", n), if asserted == n { 0 } else { asserted }, "{s}");
                 assert_eq!(told(&s, "disputed", n), count(|c| c.disputed), "{s}");
+                assert_eq!(told(&s, "without the change", n), count(|c| c.idle), "{s}");
                 assert_eq!(s.contains("not yet reviewed"), count(|c| c.supported && !c.matched) > 0, "{s}");
                 assert_ne!(s, "", "{claims:?}");
             }
         }
         assert!(sentence(&[]).contains("no claims"));
-        let bare = Said { failing: false, supported: false, matched: false, disputed: false };
+        let bare = Said { failing: false, supported: false, matched: false, disputed: false, idle: false };
         assert_eq!(sentence(&[bare]), "The claim is not supported on this version.");
     }
 }

@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-793 views and actions. 742 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+794 views and actions. 743 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -489,6 +489,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Stop asking for stronger evidence | evidence | `evidence_stop_asking` | `plumbline evidence stop-asking` |
 | Send evidence | Not on screen | `evidence_submit` | `plumbline evidence submit` |
 | Take back match | evidence | `evidence_take_back_match` | `plumbline evidence take-back-match` |
+| Try the tests without the change | evidence | `evidence_try_without` | `plumbline evidence try-without` |
 | Unlink check from claim | Not on screen | `evidence_unlink` | `plumbline evidence unlink` |
 | Evidence | evidence, pulls | `evidence_view` | `plumbline evidence view` |
 | Withdraw claim | evidence | `evidence_withdraw_claim` | `plumbline evidence withdraw-claim` |
