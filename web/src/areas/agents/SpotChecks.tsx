@@ -114,7 +114,7 @@ export function SpotChecks() {
     return (
       <AreaPage at="/agents/checks">
         <Notice title={t("Nobody is asked to look yet")}>
-          <p>{t("Agents finish work that no person has seen. Say how much of it should be picked, and Plumbline asks someone who took no part in it whether they would have accepted it. So you learn how good the rest is without reading all of it.")}</p>
+          <p>{t("Agents finish work that no person has seen. Say how much of it to pick, and Plumbline asks someone who took no part whether they would have accepted it.")}</p>
           <p className="muted">{t("It covers changes that merged and tickets that agents closed. The server picks at random once the work has ended, so no agent can know it before.")}</p>
           <PolicyForm places={places} first />
         </Notice>

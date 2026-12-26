@@ -36,7 +36,7 @@ export function Over(p: { channel: Channel }) {
   const me = useRead("access.me", {}).data?.id;
   return (
     <div className="join">
-      <p>{t("An agent here has a new sponsor, who may not read what was said before. The conversation goes on in a new one.")}</p>
+      <p>{t("Someone else answers for an agent here now, and may not read what was said before. The conversation goes on in a new one.")}</p>
       <Act op="chat.open_direct" input={{ members: others(p.channel, me) }} label={t("Go on in a new conversation")} onDone={(c) => void go(`/chat/c/${c.id}`)} primary />
     </div>
   );

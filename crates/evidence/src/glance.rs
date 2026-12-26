@@ -40,7 +40,7 @@ fn stands(v: &View, c: &Claim) -> Result<(&'static str, Option<bool>), Fault> {
     Ok(match last {
         Some(s) if s.failing => ("Failing", Some(false)),
         Some(s) if s.supported => (s.strength.word(), Some(true)),
-        Some(_) => ("Asserted", None),
+        Some(_) => ("No evidence", None),
         // It was made for a change, which says how it stands there.
         None => ("Not on the main branch yet", None),
     })

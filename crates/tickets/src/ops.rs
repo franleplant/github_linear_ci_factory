@@ -81,10 +81,13 @@ pub struct Fields {
     /// `YYYY-MM-DD`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub due: Option<String>,
+    /// Its identifier, as in `projects.list`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
+    /// Its identifier, as in `projects.get`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub milestone: Option<String>,
+    /// Its identifier, as in `cycles.list`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cycle: Option<String>,
     /// Repositories the work is in.
@@ -852,7 +855,7 @@ pub struct LinkIn {
     pub ticket: String,
     pub kind: LinkKind,
     pub other: String,
-    /// Needed to close a ticket you hold as a duplicate.
+    /// `hold.epoch` of the ticket. Needed to close one you hold as a duplicate.
     #[serde(default)]
     pub epoch: Option<u64>,
 }
@@ -1038,7 +1041,7 @@ operation!(Move: MoveIn => Ticket, "tickets.move", "Move to another team", "Move
 pub struct MoveIn {
     pub ticket: String,
     pub team: String,
-    /// Needed when you hold it.
+    /// `hold.epoch` of the ticket. Needed when you hold it.
     #[serde(default)]
     pub epoch: Option<u64>,
 }

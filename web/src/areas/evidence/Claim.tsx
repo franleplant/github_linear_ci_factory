@@ -87,7 +87,7 @@ function Supporting(p: About & { s: ClaimSupport }) {
             {agreed && s.link.accepted ? (
               <>
                 <StatusMark mark="done" tone="good">
-                  {s.carried ? t("Match accepted in an earlier change") : t("Match accepted")}
+                  {s.carried ? t("Fit confirmed in an earlier change") : t("Fit confirmed")}
                 </StatusMark>
                 <By of={s.link.accepted.by} />
                 <Act op="evidence.take_back_match" compact icon={Undo2} input={{ repo: p.repo, claim: claim.id, check: s.link.check }} />
@@ -96,7 +96,7 @@ function Supporting(p: About & { s: ClaimSupport }) {
               <>
                 {s.state === "reset" && (
                   <StatusMark mark="warn" tone="wait">
-                    {t("Changed since the match was accepted")}
+                    {t("Changed since the fit was confirmed")}
                   </StatusMark>
                 )}
                 {/* The line above already names whoever made the claim. */}

@@ -39,7 +39,7 @@ test("a change is judged by what shows that it works, and a failing case explain
   await expect(page.getByText("1 of 6 claims is failing on this version.")).toBeVisible();
   // The order of EV-1, with what is empty left out.
   const parts = page.locator(".evidence > section > header, .evidence > section > h2, .evidence > details > summary");
-  await expect(parts).toHaveText([/became weaker/, /^Intent/, /^Claims/, /^Before and after/, /^Critical code/, /^Impact/, /^Everything else/]);
+  await expect(parts).toHaveText([/checks? weakened/, /^What it is for/, /^Claims/, /^Before and after/, /^Critical code/, /^Impact/, /^Everything else/]);
   await say(page, "Before any code, the page says what should hold, and what shows it. One claim fails.");
   await expect(claim.getByText("Failing", { exact: true })).toBeVisible();
 
@@ -69,8 +69,8 @@ test("a change is judged by what shows that it works, and a failing case explain
   await say(page, "The same check now passes, for three clerks. A new test ties the model to the real till.");
 
   // Whether the check means what the claim says is for someone who did not write it.
-  await claim.getByRole("button", { name: "Accept match" }).click();
-  await expect(claim.getByText("Match accepted")).toBeVisible();
+  await claim.getByRole("button", { name: "Confirm that it fits" }).click();
+  await expect(claim.getByText("Fit confirmed")).toBeVisible();
   await say(page, "Sam compares the claim with what was checked, and accepts that they mean the same.");
   await page.getByText("a_free_order_has_nothing_to_give_back", { exact: true }).click();
   await say(page, "The change also removed tests. Each weakened check is shown as it was and as it is now.");
@@ -162,7 +162,7 @@ test("a repository says what must always hold, and a bare claim gets its evidenc
   await expect(page.getByText("The claim is supported on this version")).toBeVisible();
   await say(page, "Each repository has a list of what must always hold, whatever changes.");
   await page.getByRole("button", { name: "Add claim" }).click();
-  await page.getByRole("textbox", { name: "What should always hold" }).fill("Giving money back is refused once an order is back whole.");
+  await page.getByRole("textbox", { name: "What must always be true" }).fill("Giving money back is refused once an order is back whole.");
   await page.getByRole("dialog").getByRole("button", { name: "Add claim" }).click();
   await expect(page.getByText("1 of 2 claims is supported on this version")).toBeVisible();
   await say(page, "The new one is only said so far. None of its five marks is filled.");
@@ -178,8 +178,8 @@ test("a repository says what must always hold, and a bare claim gets its evidenc
   await expect(page.getByRole("heading", { name: "On the main branch, newest first" })).toBeVisible();
   await say(page, "Every claim has its own page: what shows it, how it stood over time, and who did what.");
   // Whether the check means what the claim says is for someone who did not write it.
-  await page.getByRole("button", { name: "Accept match" }).click();
-  await expect(page.getByText("Match accepted")).toBeVisible();
+  await page.getByRole("button", { name: "Confirm that it fits" }).click();
+  await expect(page.getByText("Fit confirmed")).toBeVisible();
   await say(page, "Sam compares this claim with what was checked, and accepts that they mean the same.");
   await page.getByRole("link", { name: "never_more_than_was_paid" }).click();
   await expect(page.getByRole("heading", { name: "What it says" })).toBeVisible();
@@ -295,7 +295,7 @@ test("an agent is asked for evidence and supplies it, and what was asked for is 
     await expect(row).toBeInViewport({ ratio: 0.5 });
     await expect(row.getByText("One order is given back whole. Trying it again is refused.")).toBeVisible();
     await say(page, "It linked a test that ran on this version. That is as strong as Sam asked for, so the request is settled.");
-    await expect(row.getByRole("button", { name: "Accept match" })).toBeVisible();
+    await expect(row.getByRole("button", { name: "Confirm that it fits" })).toBeVisible();
     await say(page, "Whether the test means what the claim says is still for a person to accept.");
     expect(JSON.stringify(mind.heard[0]?.messages)).toContain("This is about money. Try it twice.");
   } finally {
@@ -378,7 +378,7 @@ test("a ticket shows how what it asks for stands, wherever that is shown", async
   await signIn(page);
   await open(page, `tickets/t/${ticket.id}`);
   const evidence = page.locator("details").filter({ has: page.getByRole("heading", { name: "Evidence" }) });
-  await expect(evidence.getByText("Asserted")).toBeVisible();
+  await expect(evidence.getByText("No evidence")).toBeVisible();
   const view = await boss.use("evidence_view", { on });
   const claim = view.claims.find((c: { claim: { text: string } }) => c.claim.text === asked).claim.id;
   await link(claim, "Kani/refund::proofs::never_more_than_was_paid", "For every order and every amount a computer can hold, what went back is at most what was paid.");

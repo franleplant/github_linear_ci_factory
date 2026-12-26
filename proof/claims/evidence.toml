@@ -837,7 +837,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/truth-at-hand.spec.ts"
 check = "a test that passes without the change is told from one that notices, and better proof is asked for at once"
-limits = "Two agents played by a script, small tests in JavaScript, in Chromium. The tests are tried without the change only when someone asks for it. Whether a test fits its claim is still for a reader to judge."
+limits = "Two agents played by a script, small tests in JavaScript, in Chromium. Here someone presses the button to have the tests tried. Whether a test fits its claim is still for a reader to judge."
 
 [[claim]]
 supports = ["FAC-30"]
@@ -847,3 +847,12 @@ covers = "code"
 file = "crates/sim/tests/between.rs"
 check = "a_test_changed_in_the_version_that_fails_is_not_held_against_its_author"
 limits = "One Rust test that became stricter."
+
+[[claim]]
+supports = ["EV-4"]
+claim = "The tests behind the claims of an agent's change are tried without it by themselves: once for each version, and only after two minutes without another version. Those of a person's change are not, and a repository can turn it off."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/between.rs"
+check = "tests_of_an_agent_are_tried_without_its_change_once"
+limits = "One test in one step of one workflow. If the workflow is off, or the step is given a secret, nothing is tried and nothing is said about it."

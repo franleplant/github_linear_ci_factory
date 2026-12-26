@@ -536,7 +536,7 @@ pub struct LinkIn {
     #[serde(default)]
     pub tied_by: Vec<String>,
 }
-operation!(Link: LinkIn => Match, "evidence.link", "Link check to claim", "Says that a check is evidence for a claim, with what it states in plain language. An independent reviewer then accepts that the two match.");
+operation!(Link: LinkIn => Match, "evidence.link", "Link check to claim", "Says that a check is evidence for a claim, with what it states in plain language. Someone who did not work on the change then confirms that it fits.");
 impl Command for Link {
     fn run(tx: &mut Tx, i: LinkIn) -> Result<Match, Fault> {
         let repo = (links(tx)?.repository)(tx, &i.repo)?.id;
@@ -585,7 +585,7 @@ pub struct AcceptIn {
     #[serde(default)]
     pub statement: Option<String>,
 }
-operation!(AcceptMatch: AcceptIn => Match, "evidence.accept_match", "Accept match", "Says, after comparing the two, that what a check states is what the claim means. Not for whoever made the change or proposed the link. Changing either asks for it again.");
+operation!(AcceptMatch: AcceptIn => Match, "evidence.accept_match", "Confirm that it fits", "Says, after comparing the two, that what a check states is what the claim means. Not for whoever made the change or proposed the link. Changing either asks for it again.");
 impl Command for AcceptMatch {
     fn run(tx: &mut Tx, i: AcceptIn) -> Result<Match, Fault> {
         if i.on.starts_with("compare:") {
@@ -627,7 +627,7 @@ pub struct TakeBackIn {
     pub claim: String,
     pub check: String,
 }
-operation!(TakeBackMatch: TakeBackIn => Match, "evidence.take_back_match", "Take back match", "Takes back that a check matches a claim, whoever accepted it. The check stays linked, and someone can compare the two again.");
+operation!(TakeBackMatch: TakeBackIn => Match, "evidence.take_back_match", "Take back that it fits", "Takes back that a check matches a claim, whoever accepted it. The check stays linked, and someone can compare the two again.");
 impl Command for TakeBackMatch {
     fn run(tx: &mut Tx, i: TakeBackIn) -> Result<Match, Fault> {
         let repo = (links(tx)?.repository)(tx, &i.repo)?.id;

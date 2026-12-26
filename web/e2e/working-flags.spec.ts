@@ -47,14 +47,14 @@ test("a person sees that an agent kept trying what it was refused, holds its wor
     await expect(watched.getByText("Nothing odd goes out before one of us has looked.")).toBeVisible();
 
     await owner.use("agents_assign", { agent: agent.id, task: "Say in the guide when to take the train.", place: `repo:${code.id}` });
-    const waiting = page.getByRole("list", { name: "Worth a look" });
+    const waiting = page.getByRole("list", { name: "Waits for a person" });
     const row = waiting.getByRole("listitem").filter({ hasText: "Guide kept trying what it was refused" });
     await expect(row).toContainText("its results wait too", { timeout: 30_000 });
     await expect(waiting.getByRole("listitem").filter({ hasText: "Guide says that tests passed, and none ran" })).toBeVisible({ timeout: 30_000 });
     await say(page, "The agent Guide went to work. Two things about it are odd, and they show up at once.");
     await page.screenshot({ path: "../evidence-out/flags.png", fullPage: true });
     await open(page, `agents/a/${agent.id}`);
-    await expect(waiting.getByRole("listitem").filter({ hasText: "kept trying what it was refused" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Odd behavior" }).getByRole("listitem").filter({ hasText: "kept trying what it was refused" })).toBeVisible();
     await say(page, "The page of the agent begins with them too.");
     await open(page, "agents/flags");
     await row.getByRole("link").first().click();

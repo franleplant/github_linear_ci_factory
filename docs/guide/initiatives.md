@@ -1,6 +1,6 @@
-# Initiatives and the roadmap
+# Goals and the roadmap
 
-An initiative is a larger goal that several [projects](projects.md) serve, such as entering a new country. It can span teams.
+A goal is what several [projects](projects.md) serve, such as entering a new country. It can span teams. Commands and tools call it an initiative.
 
 ## Set a goal and add projects
 

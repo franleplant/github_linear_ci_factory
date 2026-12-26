@@ -102,7 +102,7 @@ export function ProjectFields(p: { project?: Project }) {
           <SelectField key={`lead ${members.length}`} name="lead" label={t("Lead")} defaultValue={x?.lead ?? ""} options={[none, ...members.map((m) => ({ value: m.id, name: m.name }))]} />
           <TextField name="start" label={t("Start")} type="date" defaultValue={x?.start ?? ""} />
           <TextField name="target" label={t("Target date")} type="date" defaultValue={x?.target ?? ""} />
-          {goals.length > 0 && <SelectField key={`goal ${goals.length}`} name="initiative" label={t("Initiative")} defaultValue={x?.initiative ?? ""} options={[none, ...goals]} />}
+          {goals.length > 0 && <SelectField key={`goal ${goals.length}`} name="initiative" label={t("Part of the goal")} defaultValue={x?.initiative ?? ""} options={[none, ...goals]} />}
         </div>
         {others.length > 0 && <Several field="after" label={t("Has to come after")} options={others} chosen={x?.after ?? []} />}
         <Milestones milestones={x?.milestones ?? []} />

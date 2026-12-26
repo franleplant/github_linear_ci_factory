@@ -484,8 +484,8 @@ const whys = (): Record<LandedWhy, string> => ({ yours: t("Your work"), your_age
 function Landed(p: { home: Screen }) {
   const why = whys();
   return (
-    <Section title={t("Landed since your last visit")} folded note={p.home.more_landed ? t("more than {n}", { n: p.home.landed.length }) : number(p.home.landed.length)}>
-      <Rows label={t("Landed since your last visit")}>
+    <Section title={t("Merged since your last visit")} folded note={p.home.more_landed ? t("more than {n}", { n: p.home.landed.length }) : number(p.home.landed.length)}>
+      <Rows label={t("Merged since your last visit")}>
         {p.home.landed.map((l: LandedThing) => (
           <Line key={l.about} about={l.about} title={l.title} what={why[l.why]} since={l.at} more={l.why !== "yours" && <Who id={l.by} />} />
         ))}

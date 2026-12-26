@@ -33,7 +33,7 @@ It answers:
 plumbline evidence about ticket:$TICKET
 ```
 
-## Accept match
+## Confirm that it fits
 
 Says, after comparing the two, that what a check states is what the claim means. Not for whoever made the change or proposed the link. Changing either asks for it again.
 
@@ -417,7 +417,7 @@ plumbline evidence get $REPORT.0
 
 ## Link check to claim
 
-Says that a check is evidence for a claim, with what it states in plain language. An independent reviewer then accepts that the two match.
+Says that a check is evidence for a claim, with what it states in plain language. Someone who did not work on the change then confirms that it fits.
 
 | Through | Call |
 |---|---|
@@ -657,8 +657,8 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `now` | {repo, version, trusted, retries_count, matches_accepted, warnings_accepted, keep_days, set_by, set_at} |  |
-| `before` | list of {repo, version, trusted, retries_count, matches_accepted, warnings_accepted, keep_days, set_by, set_at} | Earlier versions, newest first. |
+| `now` | {repo, version, trusted, retries_count, matches_accepted, warnings_accepted, tries_without, keep_days, set_by, set_at} |  |
+| `before` | list of {repo, version, trusted, retries_count, matches_accepted, warnings_accepted, tries_without, keep_days, set_by, set_at} | Earlier versions, newest first. |
 
 ```sh
 plumbline evidence policy shop
@@ -826,7 +826,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `repo` | text |  |
-| `settings` | {trusted, retries_count, matches_accepted, warnings_accepted, keep_days} |  |
+| `settings` | {trusted, retries_count, matches_accepted, warnings_accepted, tries_without, keep_days} |  |
 | `reason` | text | Why, for whoever it stops. |
 
 It answers:
@@ -839,6 +839,7 @@ It answers:
 | `retries_count` | yes or no | Optional. A pass within the retry limit counts. |
 | `matches_accepted` | yes or no | Optional. Evidence that a branch requires only counts once its match to the claim is accepted. |
 | `warnings_accepted` | yes or no | Optional. Someone who did not make the change has to accept each weakened check before it merges. |
+| `tries_without` | yes or no | Optional. The tests that an agent's claims rest on are tried without its change by themselves, once for each version on which nothing happens for two minutes. |
 | `keep_days` | number | Optional. How long evidence that justified no merge is kept. For good, if left out. |
 | `set_by` | {member, client, run} |  |
 | `set_at` | number |  |
@@ -927,7 +928,7 @@ SEEN=$(PLUMBLINE_TOKEN=$SECRET plumbline evidence submit shop $NEXT evidence $ST
 REPORT=$(PLUMBLINE_TOKEN=$SECRET plumbline evidence submit shop $NEXT junit $FILE --from "Ada's machine" --only id)
 ```
 
-## Take back match
+## Take back that it fits
 
 Takes back that a check matches a claim, whoever accepted it. The check stays linked, and someone can compare the two again.
 

@@ -137,7 +137,7 @@ fn a_refusal_says_what_is_missing_and_who_can_give_it() {
     );
     assert_eq!(
         say(Actor::member("ada", "run"), Action::Edit, "closed"),
-        "This needs write access to closed. This agent has it, but its sponsor does not."
+        "This needs write access to closed. This agent has it, but whoever answers for it does not."
     );
     assert_eq!(
         say(Actor::member("guest", "web"), Action::ViewTranscript, "open"),

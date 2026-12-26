@@ -295,7 +295,7 @@ fn says(r: &BranchRule) -> Vec<String> {
     say(r.review.threads, "Threads that people began have to be resolved.");
     say(r.review.keep, "An approval goes on counting after new commits.");
     say(r.review.not_by_askers, "Approvals by those who asked for the work do not count.");
-    say(r.review.same_sponsor, "Agents with the same sponsor count as independent of each other.");
+    say(r.review.same_sponsor, "Agents of the same person or team count as independent of each other.");
     say(r.review.agents == AgentApprovals::Always, "Approvals by agents count.");
     say(matches!(r.review.agents, AgentApprovals::Within(_)), "Approvals by agents count for some paths.");
     say(r.review.allow_untrusted, "What nobody with write access accepted can merge by itself.");

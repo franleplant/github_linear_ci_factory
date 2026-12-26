@@ -373,7 +373,7 @@ function Went(p: { detail: Detail }) {
   return (
     <>
       {flags.length > 0 && (
-        <Section title={t("Worth a look")}>
+        <Section title={t("Odd behavior")}>
           <ul className="workflows-flags">
             {flags.map((f) => (
               <li key={f.id}>

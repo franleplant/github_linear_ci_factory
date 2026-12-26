@@ -246,11 +246,11 @@ function Detail(p: { repo: RepoView; path: string }) {
             </Section>
             <Uses repo={repo} title={t("It depends on")} none={t("Nothing else in this repository.")} places={x.uses_at} />
             <Uses repo={repo} title={t("What depends on it")} none={t("Nothing else in this repository, as far as names in the code tell.")} places={x.used_at} />
-            <Section title={t("What should always hold")}>
+            <Section title={t("What must always be true")}>
               {x.holds.length === 0 ? (
                 <p className="muted">{rich("Nothing is claimed about this part yet. Claims are added under {evidence}.", { evidence: <Link key="e" to={`/evidence/r/${repo.id}`}>{t("Evidence")}</Link> })}</p>
               ) : (
-                <Rows label={t("What should always hold")}>
+                <Rows label={t("What must always be true")}>
                   {x.holds.map((h) => (
                     <li className="row" key={h.claim}>
                       <span className="map-claim">

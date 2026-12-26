@@ -168,7 +168,7 @@ impl Query for Why {
     }
 }
 
-operation!(Claim: ClaimIn => Ticket, "tickets.claim", "Take ticket", "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. The answer has the epoch to quote when changing its status.");
+operation!(Claim: ClaimIn => Ticket, "tickets.claim", "Take ticket", "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. Keep `hold.epoch` of the answer: writing a note, releasing and finishing ask for it.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ClaimIn {
     pub ticket: String,
@@ -243,13 +243,14 @@ impl Command for ClaimNext {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct HeldIn {
     pub ticket: String,
-    /// From when you claimed it.
+    /// `hold.epoch` of the ticket, from when you took it. With it, nothing is done once your hold has ended.
     pub epoch: u64,
 }
 operation!(Renew: RenewIn => Ticket, "tickets.renew", "Renew hold", "Keeps your hold on a ticket for longer. Editing the ticket and writing notes do so too.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct RenewIn {
     pub ticket: String,
+    /// `hold.epoch` of the ticket, from when you took it. With it, nothing is done once your hold has ended.
     pub epoch: u64,
     #[serde(default)]
     pub minutes: Option<u64>,
@@ -338,6 +339,7 @@ operation!(AddNote: AddNoteIn => Note, "tickets.note", "Write note", "Records wh
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AddNoteIn {
     pub ticket: String,
+    /// `hold.epoch` of the ticket, from when you took it. With it, nothing is done once your hold has ended.
     pub epoch: u64,
     /// What has been done.
     #[serde(default)]
@@ -395,7 +397,7 @@ operation!(Finish: FinishIn => Ticket, "tickets.finish", "Finish", "Marks a tick
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct FinishIn {
     pub ticket: String,
-    /// From when you claimed it. Not needed to complete it anyway.
+    /// `hold.epoch` of the ticket, from when you took it. Not needed with `anyway`.
     #[serde(default)]
     pub epoch: Option<u64>,
     /// Why it is done although something is missing. Stays visible. Needs manage access.
@@ -418,7 +420,7 @@ impl Command for Finish {
             return Err(closed(&t));
         }
         if t.hold.is_none() && i.epoch.is_none() {
-            return Err(Fault::conflict("Claim this ticket before you finish it."));
+            return Err(Fault::conflict("Take this ticket with tickets.claim before you finish it."));
         }
         may_move(tx, &t, i.epoch)?;
         not_paused(tx, &t)?;
@@ -443,7 +445,7 @@ operation!(Cancel: CancelIn => Ticket, "tickets.cancel", "Cancel ticket", "Close
 pub struct CancelIn {
     pub ticket: String,
     pub reason: String,
-    /// Needed when you hold it.
+    /// `hold.epoch` of the ticket. Needed when you hold it.
     #[serde(default)]
     pub epoch: Option<u64>,
 }
@@ -481,7 +483,7 @@ operation!(SetStatus: SetStatusIn => Ticket, "tickets.set_status", "Change statu
 pub struct SetStatusIn {
     pub ticket: String,
     pub status: String,
-    /// Needed when you hold it.
+    /// `hold.epoch` of the ticket. Needed when you hold it.
     #[serde(default)]
     pub epoch: Option<u64>,
     /// Needed to set it to done while something is missing.

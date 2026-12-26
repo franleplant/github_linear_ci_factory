@@ -57,7 +57,7 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
     ["templates", t("Templates")],
     ["repeating", t("Repeating")],
     ["memory", t("Memory")],
-    ["workflow", t("Workflow")],
+    ["workflow", t("Statuses and fields")],
   ];
   return (
     <Page

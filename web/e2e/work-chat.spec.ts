@@ -311,7 +311,7 @@ test("everyone sees who can read a conversation with an agent, and a new sponsor
 
   await say(page, "Now Sam takes over Atlas from Dana.");
   await sam.use("access_set_sponsor", { agent: atlas });
-  await expect(page.getByText("An agent here has a new sponsor")).toBeVisible();
+  await expect(page.getByText("Someone else answers for an agent here now")).toBeVisible();
   await say(page, "What was said stays with those who said it. Atlas cannot read it any more.");
   await page.getByRole("button", { name: "Go on in a new conversation" }).click();
   await expect(page.getByRole("link", { name: "Atlas Ended", exact: true })).toBeVisible();

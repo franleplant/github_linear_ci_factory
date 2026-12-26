@@ -71,7 +71,7 @@ test("one page says what every agent works on, for which goal, and which of them
   code.push("planks", { "plan.txt": "planks\n" }, "Saw the planks");
   const { pull } = await plank.use("pulls_create", { repo: code.id, branch: "planks", title: "Saw the planks to length", description: "They fit.", closes: [saw], unsure: {} });
   await open(page, "pulls?repo=bridge");
-  await expect(page.getByRole("listitem").filter({ hasText: "Saw the planks to length" })).toContainText("Claims nothing");
+  await expect(page.getByRole("listitem").filter({ hasText: "Saw the planks to length" })).toContainText("No claims");
   await open(page, `pulls/${pull.id}`);
   await expect(page.getByText("No rule holds it back.").first()).toBeVisible();
   await expect(page.locator('.status[data-tone="good"]').filter({ hasText: "Nothing is missing" })).toHaveCount(0);

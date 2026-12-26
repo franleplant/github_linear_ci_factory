@@ -18,7 +18,7 @@ export function Intent(p: { detail: Detail }) {
     <>
       {x.closes.length > 0 && (
         <p className="linked">
-          <span className="muted">{x.state === "merged" ? t("Finished") : t("Finishes")}</span>
+          <span className="muted">{x.state === "merged" ? t("Closed") : t("Closes")}</span>
           {x.closes.map((c) => (
             <Reference key={c} subject={`ticket:${c}`} />
           ))}
@@ -47,7 +47,7 @@ const whyNot: Record<Discounted, string> = {
   contributed: t("Does not count, because some of the commits are theirs"),
   took_part: t("Does not count, because they took part in making it"),
   related: t("Does not count, because one of these agents added or changed the other, or the same agent made both"),
-  sponsor_contributed: t("Does not count, because the person who sponsors this agent made some of the commits or approved it too"),
+  sponsor_contributed: t("Does not count, because the person who answers for this agent made some of the commits or approved it too"),
   agent: t("Does not count, because the branch asks for a person here"),
   same_sponsor: t("Does not count, because the same person stands behind it and the change"),
   asked: t("Does not count, because they asked for the work"),

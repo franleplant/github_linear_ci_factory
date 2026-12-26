@@ -36,7 +36,7 @@ function Repositories() {
         empty={(v) =>
           v.items.length === 0 && (
             <Notice title={t("No repository yet")}>
-              <p>{t("For each repository, this shows what always holds in it, how strongly that is supported, and everything that tools said about its code. Create a repository and push to it first.")}</p>
+              <p>{t("For each repository: what must always be true, what shows that it is, and what tools said about its code. Create a repository and push to it first.")}</p>
             </Notice>
           )
         }
@@ -53,7 +53,7 @@ function Repositories() {
                 <section className="grouped">
                   {look.length > 0 && (
                     <header>
-                      <h2>{t("Nothing fails or became weaker")}</h2>
+                      <h2>{t("Nothing fails or was weakened")}</h2>
                     </header>
                   )}
                   <Rows label={t("Repositories")}>
@@ -73,19 +73,19 @@ function Repositories() {
 
 /** How much of what a repository says always holds is supported. */
 function held({ properties: all, supported }: RepositoryEvidence): string {
-  if (supported === 0) return plural(all, { one: "Its property is not supported", other: "None of {n} properties supported" });
-  return all === supported ? plural(all, { one: "{n} property supported", other: "All {n} properties supported" }) : t("{n} of {all} properties supported", { n: supported, all });
+  if (supported === 0) return plural(all, { one: "Its claim is not supported", other: "None of {n} claims supported" });
+  return all === supported ? plural(all, { one: "{n} claim supported", other: "All {n} claims supported" }) : t("{n} of {all} claims supported", { n: supported, all });
 }
 /** What merged without saying what should hold. Nothing fails there, because nothing is said. */
 function Silent(p: { of: RepositoryEvidence }) {
   const { merged, silent } = p.of;
   if (silent === 0) return null;
-  return <Tag tone="wait">{silent === merged ? plural(merged, { one: "The one change merged lately claims nothing", other: "All {n} changes merged lately claim nothing" }) : t("{n} of {all} changes merged lately claim nothing", { n: silent, all: merged })}</Tag>;
+  return <Tag tone="wait">{silent === merged ? plural(merged, { one: "The one change merged lately makes no claims", other: "All {n} changes merged lately make no claims" }) : t("{n} of {all} changes merged lately make no claims", { n: silent, all: merged })}</Tag>;
 }
 function Held(p: { of: RepositoryEvidence }) {
   const r = p.of;
   if (r.properties > 0 && r.properties === r.supported) return <StatusMark mark="done" tone="good">{held(r)}</StatusMark>;
-  return r.properties > 0 ? <StatusMark mark="half" tone="wait">{held(r)}</StatusMark> : <span className="muted">{t("Nothing is said to always hold")}</span>;
+  return r.properties > 0 ? <StatusMark mark="half" tone="wait">{held(r)}</StatusMark> : null;
 }
 
 /** What fails, became weaker or is no longer checked in one repository, and which open changes would do that. */
@@ -108,7 +108,7 @@ function ToLookAt(p: { of: RepositoryEvidence }) {
         {r.look_at.map((x) => (
           <Row key={x.claim} to={`/evidence/c/${x.claim}`} title={x.text} lead={<Weight strength={x.standing.strength} failing={x.standing.failing} />} status={<Worse of={x} />} />
         ))}
-        {more > 0 && <Row to={`/evidence/r/${r.name}`} title={plural(more, { one: "{n} more property", other: "{n} more properties" })} lead={<Ellipsis aria-hidden="true" />} />}
+        {more > 0 && <Row to={`/evidence/r/${r.name}`} title={plural(more, { one: "{n} more claim", other: "{n} more claims" })} lead={<Ellipsis aria-hidden="true" />} />}
         {r.pulls.map((x) => (
           <Row
             key={x.on}
@@ -118,7 +118,7 @@ function ToLookAt(p: { of: RepositoryEvidence }) {
             status={
               <>
                 {x.position.failing > 0 && <StatusMark mark="failed" tone="bad">{plural(x.position.failing, { one: "{n} claim fails", other: "{n} claims fail" })}</StatusMark>}
-                {x.position.weakened > 0 && <Tag tone="wait">{plural(x.position.weakened, { one: "{n} check weaker", other: "{n} checks weaker" })}</Tag>}
+                {x.position.weakened > 0 && <Tag tone="wait">{plural(x.position.weakened, { one: "{n} check weakened", other: "{n} checks weakened" })}</Tag>}
               </>
             }
           />
@@ -158,7 +158,7 @@ function RepoTabs(p: { repo: string }) {
   const { pathname } = useLocation();
   const base = `/evidence/r/${p.repo}`;
   const tabs = [
-    { to: base, name: t("What always holds") },
+    { to: base, name: t("Always true") },
     { to: `${base}/results`, name: t("Results") },
     { to: `${base}/compare`, name: t("Changes") },
     { to: `${base}/settings`, name: t("Settings") },
@@ -196,7 +196,7 @@ function Properties() {
             return { repo, text: String(f.get("text")), paths };
           }}
         >
-          <TextField name="text" label={t("What should always hold")} hint={t("One thing that can be true or not, in plain words.")} rows={3} required autoFocus />
+          <TextField name="text" label={t("What must always be true")} hint={t("One thing that can be true or not, in plain words.")} rows={3} required autoFocus />
           <TextField name="paths" label={t("Files it is about")} hint={t("Changes to these show the claim. Such as src/billing/**. Without any, every change does.")} mono />
         </FormButton>
       }
@@ -205,7 +205,7 @@ function Properties() {
         read={read}
         empty={(v) =>
           v.properties.length + v.withdrawn.length === 0 && (
-            <Notice title={t("Nothing is said to always hold")}>
+            <Notice title={t("Nothing is marked as always true")}>
               <p>{t("Write down what must stay true whatever changes, such as that a customer never pays twice. Every pull request then shows whether it still holds, and what shows it.")}</p>
             </Notice>
           )
@@ -214,7 +214,7 @@ function Properties() {
         {(v) => (
           <>
             <p className="summary">{summary(v.properties)}</p>
-            <div className="catalog"><Rows label={t("What always holds")}>
+            <div className="catalog"><Rows label={t("Always true")}>
               {v.properties.map((x) => (
                 <Row
                     key={x.claim.id}
@@ -276,9 +276,9 @@ function did(kind: string, data: unknown): string {
     case "claim.match_proposed":
       return t("linked a check");
     case "claim.match_accepted":
-      return t("accepted that a check matches it");
+      return t("confirmed that a check fits it");
     case "claim.match_taken_back":
-      return t("took back that a check matches it");
+      return t("took back that a check fits it");
     case "claim.match_removed":
       return t("removed a check");
     case "claim.reviewed":
@@ -647,10 +647,10 @@ function One({ id }: { id: string }) {
                       </span>
                       {c.link.accepted ? (
                         <StatusMark mark="done" tone="good">
-                          {t("Match accepted")}
+                          {t("Fit confirmed")}
                         </StatusMark>
                       ) : (
-                        <StatusMark mark="dashed">{t("Nobody checked that it fits")}</StatusMark>
+                        <StatusMark mark="dashed">{t("Nobody confirmed that it fits")}</StatusMark>
                       )}
                     </li>
                   ))}
@@ -690,15 +690,17 @@ function Settings() {
                   matches_accepted: f.get("matches") === "on",
                   warnings_accepted: f.get("warnings") === "on",
                   retries_count: f.get("retries") === "on",
+                  tries_without: f.get("without") === "on",
                   keep_days: f.get("days") ? Number(f.get("days")) : null,
                   trusted: trusted.map((member) => now.trusted?.find((x) => x.member === member) ?? { member }),
                 },
                 reason: String(f.get("reason")),
               })}
             >
-              <CheckField name="matches" defaultChecked={now.matches_accepted ?? false} label={t("A reviewer has to accept that each check matches its claim")} hint={t("Always needed for changes that merge with nobody watching.")} />
-              <CheckField name="warnings" defaultChecked={now.warnings_accepted ?? false} label={t("A person has to accept each check that became weaker")} />
+              <CheckField name="matches" defaultChecked={now.matches_accepted ?? false} label={t("A reviewer has to confirm that each check fits its claim")} hint={t("Always needed for changes that merge with nobody watching.")} />
+              <CheckField name="warnings" defaultChecked={now.warnings_accepted ?? false} label={t("A person has to accept each weakened check")} />
               <CheckField name="retries" defaultChecked={now.retries_count ?? true} label={t("A pass after a retry counts")} />
+              <CheckField name="without" defaultChecked={now.tries_without ?? true} label={t("Try the tests of agents without their change")} hint={t("A test that passes there too shows nothing. It runs once for each version, after two quiet minutes.")} />
               <div className="trusted">
                 <Picker label={t("Accept reports sent in by")} options={members.filter((m) => !trusted.includes(m.id)).map((m) => ({ value: m.id, name: m.name }))} onPick={(m) => setChanged({ ...changed, [m]: true })} />
                 <p className="hint">{t("Results that are sent in from elsewhere count only if they come from these. They stay labelled as reported.")}</p>

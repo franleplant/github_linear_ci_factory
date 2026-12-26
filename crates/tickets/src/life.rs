@@ -75,7 +75,7 @@ pub fn lease_fault(v: &View, _: LeaseError, t: &Ticket) -> Fault {
             let name = holder_name(v, &h.holder);
             Fault::conflict(format!("{name} holds this ticket now. Pick another, or wait until they release it."))
         }
-        None => Fault::conflict("Your hold on this ticket has ended. Claim it again to go on."),
+        None => Fault::conflict("Your hold on this ticket has ended. Take it again with tickets.claim to go on."),
     }
     .with(hold)
 }
@@ -125,7 +125,7 @@ pub fn may_push(v: &View, ticket: &str, branch: &str) -> Result<(), Fault> {
             format!("{name} holds #{id} now, and {branch} is its branch. {go_on}")
         }
         None => format!(
-            "Your hold on #{id} has ended, and {branch} is its branch. Claim it again to go on, or push to a new branch."
+            "Your hold on #{id} has ended, and {branch} is its branch. Take it again with tickets.claim to go on, or push to a new branch."
         ),
     };
     Err(Fault::conflict(said).with(json!({ "ticket": t.id, "hold": hold })))

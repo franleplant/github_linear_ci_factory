@@ -989,7 +989,7 @@ plumbline chat mute-channels $NOISE --muted
 
 ## New direct message
 
-Opens the direct conversation between you and up to 8 others, and creates it the first time. An agent's sponsor is always part of it.
+Opens the direct conversation between you and up to 8 others, and creates it the first time. Whoever answers for an agent is always part of it.
 
 | Through | Call |
 |---|---|

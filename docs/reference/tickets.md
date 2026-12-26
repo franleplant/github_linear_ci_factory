@@ -117,7 +117,7 @@ It takes:
 |---|---|---|
 | `ticket` | text |  |
 | `reason` | text |  |
-| `epoch` | number | Optional. Needed when you hold it. |
+| `epoch` | number | Optional. `hold.epoch` of the ticket. Needed when you hold it. |
 
 It answers:
 
@@ -177,7 +177,7 @@ plumbline tickets cancel $ID "No longer wanted" --expect ticket:$ID@$VERSION
 
 ## Take ticket
 
-Takes a ticket that is ready and assigns it to you, so that nobody else works on it. The answer has the epoch to quote when changing its status.
+Takes a ticket that is ready and assigns it to you, so that nobody else works on it. Keep `hold.epoch` of the answer: writing a note, releasing and finishing ask for it.
 
 | Through | Call |
 |---|---|
@@ -365,9 +365,9 @@ It takes:
 | `estimate` | number | Optional. |
 | `start` | text | Optional. `YYYY-MM-DD`. |
 | `due` | text | Optional. `YYYY-MM-DD`. |
-| `project` | text | Optional. |
-| `milestone` | text | Optional. |
-| `cycle` | text | Optional. |
+| `project` | text | Optional. Its identifier, as in `projects.list`. |
+| `milestone` | text | Optional. Its identifier, as in `projects.get`. |
+| `cycle` | text | Optional. Its identifier, as in `cycles.list`. |
 | `repositories` | list of text | Optional. Repositories the work is in. |
 | `needs` | list of text | Optional. What someone needs to be able to do to take it, such as `rust` or `design`. |
 | `fields` | JSON | Optional. The team's own fields. `null` clears one. |
@@ -451,7 +451,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `ticket` | text |  |
-| `epoch` | number | Optional. From when you claimed it. Not needed to complete it anyway. |
+| `epoch` | number | Optional. `hold.epoch` of the ticket, from when you took it. Not needed with `anyway`. |
 | `anyway` | text | Optional. Why it is done although something is missing. Stays visible. Needs manage access. |
 
 It answers:
@@ -670,7 +670,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `ticket` | text |  |
-| `epoch` | number | From when you claimed it. |
+| `epoch` | number | `hold.epoch` of the ticket, from when you took it. With it, nothing is done once your hold has ended. |
 
 It answers:
 
@@ -816,7 +816,7 @@ It takes:
 | `ticket` | text |  |
 | `kind` | blocked_by\|child_of\|duplicate_of\|found_while\|related_to\|replaces\|pull_request\|run\|decision |  |
 | `other` | text |  |
-| `epoch` | number | Optional. Needed to close a ticket you hold as a duplicate. |
+| `epoch` | number | Optional. `hold.epoch` of the ticket. Needed to close one you hold as a duplicate. |
 
 ```sh
 plumbline tickets link $FIRST blocked_by $SECOND   # refused
@@ -876,7 +876,7 @@ It takes:
 |---|---|---|
 | `ticket` | text |  |
 | `team` | text |  |
-| `epoch` | number | Optional. Needed when you hold it. |
+| `epoch` | number | Optional. `hold.epoch` of the ticket. Needed when you hold it. |
 
 It answers:
 
@@ -947,7 +947,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `ticket` | text |  |
-| `epoch` | number |  |
+| `epoch` | number | `hold.epoch` of the ticket, from when you took it. With it, nothing is done once your hold has ended. |
 | `progress` | text | Optional. What has been done. |
 | `findings` | text | Optional. What was learned, including what did not work. |
 | `next` | text | Optional. What to do next. |
@@ -1157,7 +1157,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `ticket` | text |  |
-| `epoch` | number | From when you claimed it. |
+| `epoch` | number | `hold.epoch` of the ticket, from when you took it. With it, nothing is done once your hold has ended. |
 
 It answers:
 
@@ -1228,7 +1228,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `ticket` | text |  |
-| `epoch` | number |  |
+| `epoch` | number | `hold.epoch` of the ticket, from when you took it. With it, nothing is done once your hold has ended. |
 | `minutes` | number | Optional. |
 
 It answers:
@@ -1393,7 +1393,7 @@ It takes:
 |---|---|---|
 | `ticket` | text |  |
 | `status` | text |  |
-| `epoch` | number | Optional. Needed when you hold it. |
+| `epoch` | number | Optional. `hold.epoch` of the ticket. Needed when you hold it. |
 | `reason` | text | Optional. Needed to set it to done while something is missing. |
 
 It answers:
@@ -1716,7 +1716,7 @@ It takes:
 | `ticket` | text |  |
 | `kind` | blocked_by\|child_of\|duplicate_of\|found_while\|related_to\|replaces\|pull_request\|run\|decision |  |
 | `other` | text |  |
-| `epoch` | number | Optional. Needed to close a ticket you hold as a duplicate. |
+| `epoch` | number | Optional. `hold.epoch` of the ticket. Needed to close one you hold as a duplicate. |
 
 ```sh
 plumbline tickets unlink $LATER child_of $FIRST
@@ -1746,9 +1746,9 @@ It takes:
 | `estimate` | number | Optional. |
 | `start` | text | Optional. `YYYY-MM-DD`. |
 | `due` | text | Optional. `YYYY-MM-DD`. |
-| `project` | text | Optional. |
-| `milestone` | text | Optional. |
-| `cycle` | text | Optional. |
+| `project` | text | Optional. Its identifier, as in `projects.list`. |
+| `milestone` | text | Optional. Its identifier, as in `projects.get`. |
+| `cycle` | text | Optional. Its identifier, as in `cycles.list`. |
 | `repositories` | list of text | Optional. Repositories the work is in. |
 | `needs` | list of text | Optional. What someone needs to be able to do to take it, such as `rust` or `design`. |
 | `fields` | JSON | Optional. The team's own fields. `null` clears one. |

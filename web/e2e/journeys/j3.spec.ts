@@ -112,7 +112,7 @@ test("J3: a change that weakens its own checks is caught", { tag: "@film" }, asy
 
     await page.context().addCookies(ivo.cookies);
     await open(page, `pulls/${pull}`);
-    await expect(page.getByRole("heading", { name: "1 check became weaker" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "1 check weakened" })).toBeVisible();
     await say(page, "An agent changed how vouchers work. Its tests pass, and another agent approved it. Ivo opens it.");
     const warning = page.locator(".warning");
     await expect(warning).toContainText(NAME);
@@ -121,8 +121,8 @@ test("J3: a change that weakens its own checks is caught", { tag: "@film" }, asy
     await say(page, "Before anything else it says that a check became weaker. The rule was: a voucher never pays money out.");
     await say(page, "In red, the rule as it was. In green, what the agent made of it: the shop may lose up to 50.00.");
     expect(seen.refused, "The reviewing agent tried to accept it").toContain("person");
-    await eventually(async () => (await now()).needed.map((n) => n.text).join(" ")).toContain("This change weakens a check. Someone who did not make it has to accept that.");
-    await expect(page.getByText("This change weakens a check.").first()).toBeVisible();
+    await eventually(async () => (await now()).needed.map((n) => n.text).join(" ")).toContain("Someone else has to accept the weakened check.");
+    await expect(page.getByText("Someone else has to accept the weakened check.").first()).toBeVisible();
     expect((await now()).pull.state).toBe("open");
     await say(page, "So it cannot merge, although small changes here need nobody. The other agent tried to accept this too, and was refused: it takes a person.");
 

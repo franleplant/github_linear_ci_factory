@@ -38,7 +38,7 @@ pub(crate) fn why_paused(v: &View, m: &Member) -> Result<String, Fault> {
             "{} is paused, because {}, which added or changed it, is paused or gone. A person who manages the organization can take it over.",
             m.name, by.name
         ),
-        None => format!("{} is paused, because nobody answers for it. Someone can become its sponsor.", m.name),
+        None => format!("{} is paused, because nobody answers for it. Someone can take that on.", m.name),
     })
 }
 

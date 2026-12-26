@@ -453,7 +453,7 @@ export function RunInPlace(p: { run: string }) {
             </div>
             {run.note && <p className="muted">{fromServer(run.note)}</p>}
             {flags.length > 0 && (
-              <Rows label={t("Worth a look")}>
+              <Rows label={t("Odd behavior")}>
                 {flags.map((f) => (
                   <FlagRow key={f.id} flag={f} />
                 ))}

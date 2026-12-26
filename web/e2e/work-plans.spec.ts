@@ -73,10 +73,10 @@ test("a project shows how far it has come and what holds it up", { tag: "@film" 
   await signIn(page);
   await open(page, "plans");
   await say(page, "Several projects can serve one larger goal. Sam writes the goal down first.");
-  await page.getByRole("button", { name: "New initiative" }).click();
+  await page.getByRole("button", { name: "New goal" }).click();
   await page.getByRole("textbox", { name: "Name" }).fill("Sell to everyone in Europe");
   await page.getByRole("combobox", { name: "Team that leads it" }).selectOption("Shop");
-  await page.getByRole("button", { name: "Create initiative" }).click();
+  await page.getByRole("button", { name: "Create goal" }).click();
   await expect(page.getByRole("link", { name: "Sell to everyone in Europe" })).toBeVisible();
 
   await say(page, "Then a project for it, with a target and a milestone.");
@@ -86,7 +86,7 @@ test("a project shows how far it has come and what holds it up", { tag: "@film" 
   await page.getByRole("combobox", { name: "Teams" }).press("ArrowDown");
   await page.getByRole("option", { name: "Shop" }).click();
   await page.getByLabel("Target date").fill(day(40));
-  await page.getByRole("combobox", { name: "Initiative" }).selectOption("Sell to everyone in Europe");
+  await page.getByRole("combobox", { name: "Part of the goal" }).selectOption("Sell to everyone in Europe");
   await page.getByRole("button", { name: "Add a milestone" }).click();
   await page.getByRole("textbox", { name: "Milestone 1" }).fill("First order");
   await page.getByRole("button", { name: "Create project" }).click();
@@ -202,7 +202,7 @@ test("a goal says by itself that it moves, waits for a person, or is not what wa
   await signIn(page);
   await open(page, `plans/p/${project}`);
   const state = page.locator(".object > header");
-  const stands = page.locator("section").filter({ has: page.getByRole("heading", { name: "How it stands" }) });
+  const stands = page.locator("section").filter({ has: page.getByRole("heading", { name: "Where it stands" }) });
   await expect(state).toContainText("Not begun");
   await expect(stands).toContainText("Nobody works on it now.");
   await say(page, "Someone said that this project is on track. Plumbline shows that as theirs, and says itself how it stands: nobody has begun.");

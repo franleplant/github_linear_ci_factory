@@ -803,7 +803,7 @@ fn only_whoever_holds_a_ticket_pushes_to_its_branch() {
             while o.engine.ring("r", "tickets.hold", over).unwrap() {}
         }
         let says = try_push(over, &ada, "prices", Some(other), "g").unwrap_err();
-        assert!(says.contains("has ended") && says.contains("Claim it again"), "{says}");
+        assert!(says.contains("has ended") && says.contains("Take it again"), "{says}");
     }
     let other = try_push(over, &bob, "prices", Some(other), "g").unwrap();
     o.at(over, &bob, "tickets.claim", json!({ "ticket": ticket })).unwrap();

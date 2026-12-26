@@ -160,51 +160,75 @@ impl Command for Try {
                 "There is no version before this change, so there is nothing to compare with.",
             ));
         }
-        let pool = Pool::open(tx, &c)?;
-        let claims = standing::of(tx, &pool, &standing::paths(&pool)?)?;
-        if pool.before.going {
-            return Err(Fault::conflict("They are being tried already. The answer comes in a moment."));
-        }
-        let rests = claims.iter().flat_map(|c| &c.support).filter(|s| s.counts);
-        let ran = rests.filter_map(|s| Some((s.without, s.result.as_ref()?)));
-        let steps: BTreeSet<(bool, &str, &str)> = ran
-            .filter(|(_, r)| r.item.recording.is_none())
-            .filter_map(|(w, r)| match &r.source {
-                Provenance::Run(m) => Some((w.is_some(), m.run.as_str(), m.step.as_str())),
-                Provenance::Reported { .. } => None,
-            })
-            .collect();
-        // What is not known yet comes first.
-        let (run, step) = match steps.first() {
-            Some((false, run, step)) => ((*run).to_owned(), (*step).to_owned()),
-            Some(_) => {
-                return Err(Fault::conflict("It is known already what each of these tests says without the change."));
-            }
-            None => {
-                return Err(Fault::conflict(
-                    "No claim here rests on a test that ran in a workflow, so there is nothing to try. Link a test to a claim first.",
-                ));
-            }
-        };
-        let files = diff(&pool)?;
-        let mixed = files.iter().any(is_mixed);
-        let new = (links(tx)?.without)(tx, &c, &run, &step)?;
-        let t = Tried {
-            repo: c.repo.clone(),
-            on: c.subject.clone(),
-            tree: pool.tree,
-            run: new,
-            step,
-            by: tx.actor().author(),
-            at: tx.now(),
-            state: TryState::Going,
-            mixed,
-            reports: vec![],
-        };
-        tx.put(&t)?;
-        tx.emit(&scope, &t.on, &WithoutTried { repo: t.repo.clone(), on: t.on.clone(), state: t.state })?;
-        Ok(t)
+        begin(tx, &c, false)
     }
+}
+/// Without anyone asking. Each step is tried once for each version, whatever came of it. False if there is
+/// nothing to try.
+pub fn by_itself(tx: &mut Tx, on: &str) -> Result<bool, Fault> {
+    let c = change(tx, on)?;
+    if !c.open || c.base.is_none() || !Policy::in_force(tx, &c.repo)?.settings.tries_without {
+        return Ok(false);
+    }
+    match begin(tx, &c, true) {
+        Ok(_) => Ok(true),
+        // There is nothing to try, or the workflow is off by now. Whoever presses the button is told which.
+        Err(Fault::Refused(_)) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+/// `once` leaves out the steps that were tried for this version already.
+fn begin(tx: &mut Tx, c: &Change, once: bool) -> Result<Tried, Fault> {
+    let scope = Scope::repo(&c.repo);
+    let pool = Pool::open(tx, c)?;
+    let claims = standing::of(tx, &pool, &standing::paths(&pool)?)?;
+    if pool.before.going {
+        return Err(Fault::conflict("They are being tried already. The answer comes in a moment."));
+    }
+    let tried = tx.list::<Tried>(&(&c.repo, &c.subject), None, usize::MAX)?.items;
+    let tried: BTreeSet<String> = tried.into_iter().filter(|t| once && t.tree == pool.tree).map(|t| t.step).collect();
+    // What always holds in the repository has to pass before as well, so there is nothing to find out.
+    let of_change = claims.iter().filter(|c| !matches!(c.claim.from, Basis::Repository { .. }));
+    let rests = of_change.flat_map(|c| &c.support).filter(|s| s.counts);
+    let ran = rests.filter_map(|s| Some((s.without, s.result.as_ref()?)));
+    let steps: BTreeSet<(bool, &str, &str)> = ran
+        .filter(|(_, r)| r.item.recording.is_none())
+        .filter_map(|(w, r)| match &r.source {
+            Provenance::Run(m) => Some((w.is_some(), m.run.as_str(), m.step.as_str())),
+            Provenance::Reported { .. } => None,
+        })
+        .filter(|(_, _, step)| !tried.contains(*step))
+        .collect();
+    // What is not known yet comes first.
+    let (run, step) = match steps.first() {
+        Some((false, run, step)) => ((*run).to_owned(), (*step).to_owned()),
+        Some(_) => {
+            return Err(Fault::conflict("It is known already what each of these tests says without the change."));
+        }
+        None => {
+            return Err(Fault::conflict(
+                "No claim here rests on a test that ran in a workflow, so there is nothing to try. Link a test to a claim first.",
+            ));
+        }
+    };
+    let files = diff(&pool)?;
+    let mixed = files.iter().any(is_mixed);
+    let new = (links(tx)?.without)(tx, c, &run, &step)?;
+    let t = Tried {
+        repo: c.repo.clone(),
+        on: c.subject.clone(),
+        tree: pool.tree,
+        run: new,
+        step,
+        by: tx.actor().author(),
+        at: tx.now(),
+        state: TryState::Going,
+        mixed,
+        reports: vec![],
+    };
+    tx.put(&t)?;
+    tx.emit(&scope, &t.on, &WithoutTried { repo: t.repo.clone(), on: t.on.clone(), state: t.state })?;
+    Ok(t)
 }
 /// Tests that the change touches stand between code, as is usual in Rust.
 fn is_mixed(f: &FileChange) -> bool {

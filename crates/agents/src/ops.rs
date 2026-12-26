@@ -329,7 +329,7 @@ fn create(tx: &mut Tx, me: &Member, d: &Definition, sponsor: Option<Subject>) ->
     m.sponsor = Some(sponsor);
     if tx.is_paused(&m)? {
         return Err(Fault::invalid(
-            "An agent's sponsor has to be a person in the organization, or a team with a person in it.",
+            "Whoever answers for an agent has to be a person in the organization, or a team with a person in it.",
         ));
     }
     tx.emit(&Scope::org(), &::access::model::subject(&m.id), &MemberAdded { member: m.id.clone() })?;

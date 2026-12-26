@@ -68,7 +68,7 @@ test("a test that passes without the change is told from one that notices, and b
     await open(page, `pulls/${pull}`);
     await expect(claims).toHaveCount(1);
     await expect(claims).toContainText("Tested");
-    await expect(claims).toContainText("Nobody checked that it fits");
+    await expect(claims).toContainText("Nobody confirmed that it fits");
     await claims.locator("summary").first().click();
     await claims.getByRole("button", { name: "Try the tests without the change" }).click();
     await expect(claims.locator("summary").first()).toContainText("Being tried");
