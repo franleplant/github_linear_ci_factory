@@ -18875,8 +18875,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -18921,8 +18923,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -18979,8 +18983,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -19026,8 +19032,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -19072,8 +19080,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -19158,8 +19168,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -19274,8 +19286,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -19345,8 +19359,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -19389,8 +19405,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -19497,8 +19515,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -19573,8 +19593,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -19620,8 +19642,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -19671,8 +19695,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -19749,8 +19775,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -19797,6 +19825,8 @@ export interface Ops {
   pull: number;
   /** Why it has to go. The new pull request says so. */
   reason: string;
+  /** Tickets that taking it back finishes, such as the one that says what is wrong. */
+  closes?: (string)[];
 }; output: {
   pull: PullRequest;
   /** How many tickets and pull requests it is linked to that you cannot see. */
@@ -19833,8 +19863,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -19885,8 +19917,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -19931,8 +19965,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -20009,8 +20045,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -20126,8 +20164,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -20191,8 +20231,10 @@ export interface Ops {
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
   access: LevelName;
-  /** Pull requests that take this one back. */
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
   reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
@@ -26102,7 +26144,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.request_changes": { title: "Request changes", about: "Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
   "pulls.requests": { title: "Requests to agents", about: "What agents were asked to settle on a pull request, and what came of it.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.resolve_thread": { title: "Resolve", about: "Says that a comment and its replies are settled.", query: false, destructive: false, needs: ["pull","thread"], fields: {"pull":"json","thread":"text"} },
-  "pulls.revert": { title: "Revert", about: "Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
+  "pulls.revert": { title: "Revert", about: "Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text","closes":"texts"} },
   "pulls.say_unsure": { title: "Say what you were unsure of", about: "Adds what you tried and gave up, what you assumed because nobody had said, and what you are least sure of. People see your assumptions first, and confirm or correct them.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","tried":"texts","assumed":"texts","least_sure":"texts","remove":"json"} },
   "pulls.set_aside_review": { title: "Set review aside", about: "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. If an agent asked for changes, anyone whose approval would count can too.", query: false, destructive: false, needs: ["pull","review","reason"], fields: {"pull":"json","review":"json","reason":"text"} },
   "pulls.set_team_reviews": { title: "Share reviews in a team", about: "Hands each review a team is asked for to its members who have the fewest waiting.", query: false, destructive: false, needs: ["team","each","skip"], fields: {"team":"text","each":"json","skip":"texts"} },

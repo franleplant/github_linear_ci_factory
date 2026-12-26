@@ -68,7 +68,7 @@ export function Runs(p: { detail: Detail }) {
 }
 
 /** Why one run failed, in the words of its step, and where the rest is. */
-function WhyOne(p: { check: string; run: string }) {
+export function WhyOne(p: { check: string; run: string }) {
   const why = useRead("runs.explain", { run: p.run }).data?.causes[0];
   return (
     <>

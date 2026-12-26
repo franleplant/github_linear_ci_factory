@@ -1,6 +1,6 @@
-import { ImagePlus } from "lucide-react";
+import { History, ImagePlus } from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Member, RoleName } from "../../api/ops.gen";
 import { inOrder, number, plural, t } from "../../text";
@@ -198,6 +198,10 @@ export function OneMember() {
             }
             more={
               <>
+                <Link className="button" to={`/activity/by/${m.id}`}>
+                  <History aria-hidden="true" />
+                  {mine ? t("What you did") : t("What they did")}
+                </Link>
                 {!mine && profile}
                 {can.remove &&
                   (mine || agent ? (

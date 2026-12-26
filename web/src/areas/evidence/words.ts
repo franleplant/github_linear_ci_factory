@@ -91,7 +91,7 @@ export const because: Record<RevertBecause, string> = {
   sends: t("Code that it changes sends something, and what was sent stays sent."),
   sends_nothing: t("No code that it changes calls anything known to send."),
   unread: t("Some of its files cannot be read here."),
-  built_on: t("Its files changed again since, or something new uses what it added."),
+  built_on: t("Its files changed again since, or something new uses what it added or changed."),
   stacked: t("Other pull requests build on it."),
   not_merged: t("It is not merged, and no pull request builds on it."),
   nothing_later: t("Nothing that came after touches its files or names what it added."),

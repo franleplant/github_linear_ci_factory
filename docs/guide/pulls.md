@@ -253,6 +253,8 @@ plumbline pulls reopen $TARTS
 
 A revert is a pull request of its own. It takes back what this one did, and nothing that came after it.
 
+If a later change altered the same lines, nothing is made, and the answer names the later changes and which goes first. The page of a merged pull request lists what was built on it since. Name the ticket that complained, and it is finished once the revert merges.
+
 ```sh
 plumbline pulls revert $PULL "Nobody bought any cake."
 ```

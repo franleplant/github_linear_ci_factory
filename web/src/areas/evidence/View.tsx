@@ -376,7 +376,7 @@ export function BeforeApproving(p: { subject: string }) {
  * The evidence for a change, in the order of EV-1. A pull request gives what it knows itself: its
  * intent, comments from people, and what else belongs under the fold.
  */
-export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: ReactNode; rest?: ReactNode }) {
+export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: ReactNode; rest?: ReactNode; without?: string }) {
   const read = useRead("evidence.view", { on: p.subject });
   const steady = useRef(new Steady());
   const { full } = usePrefs();
@@ -388,7 +388,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
         const { repo } = v.change;
         const checks = [...v.other, ...v.scenes.flatMap((x) => [x.after, x.before].flatMap((c) => (c ? [{ check: c.check }] : [])))];
         const open = v.warnings.filter((w) => !w.accepted);
-        const [first, ...others] = sentences(v.claims, v.claims_not_shown);
+        const [first, ...others] = p.without && v.claims.length + v.claims_not_shown === 0 ? [p.without] : sentences(v.claims, v.claims_not_shown);
         // What there is to look at, and how much of it. The page is long, and few read all of it.
         const places: [string, string][] = [
           ...many("weaker", v.warnings.length, (n) => plural(n, { one: "{n} weaker check", other: "{n} weaker checks" })),

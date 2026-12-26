@@ -37,6 +37,13 @@ pub trait Snapshot {
     }
     /// Up to `limit` log records after position `after`, in order.
     fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError>;
+    /// Up to `limit` log records of what one member did, before position `before`, newest first. A
+    /// store that keeps the log in order only can go through all of it, as this does.
+    fn log_by(&self, member: &str, before: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError> {
+        let before = usize::try_from(before.saturating_sub(1)).unwrap_or(usize::MAX);
+        let all = self.log(0, before)?;
+        Ok(all.into_iter().rev().filter(|r| r.actor.member == member).take(limit).collect())
+    }
     /// How many commits led to this state.
     fn version(&self) -> u64;
     /// Every key that was written or removed after version `since`, up to this one. Nothing if

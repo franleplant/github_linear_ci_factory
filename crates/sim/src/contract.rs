@@ -18,7 +18,7 @@ fn record(realm: &str, seq: u64) -> LogRecord {
         seq,
         previous: String::new(),
         at: seq,
-        actor: Actor::nobody("system"),
+        actor: Actor { member: ["", "ana", "bo"][(seq % 3) as usize].into(), ..Actor::nobody("system") },
         op: "test".into(),
         events: vec![],
         hash: format!("{seq}"),
@@ -73,6 +73,8 @@ pub fn check(stores: &[&dyn Store], realm: &str) {
                 s.scan(&prefix, Some(&after), limit)?,
                 s.scan(&[], None, 1000)?,
                 s.log(seq.saturating_sub(3), 2)?,
+                s.log_by("ana", seq + 1 - back.min(seq), limit)?,
+                s.log_by("bo", u64::MAX, limit)?,
             ))
         };
         let mut seen = Vec::new();

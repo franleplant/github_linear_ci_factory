@@ -69,7 +69,7 @@ fn signature(l: Language, text: &str, s: &Symbol) -> String {
 }
 
 /// What other code can use, by name, with its declaration.
-fn public(f: &FileChange, after: bool) -> BTreeMap<String, (u32, String)> {
+pub(crate) fn public(f: &FileChange, after: bool) -> BTreeMap<String, (u32, String)> {
     let text = if after { &f.after } else { &f.before };
     let Some((text, l)) = text.as_ref().zip(f.language()) else { return BTreeMap::new() };
     let mut out = BTreeMap::new();

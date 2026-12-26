@@ -46,7 +46,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -96,7 +97,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -171,7 +173,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -219,7 +222,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -265,7 +269,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -429,7 +434,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -587,7 +593,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -675,7 +682,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -722,7 +730,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -898,7 +907,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -987,7 +997,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -1034,7 +1045,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -1105,7 +1117,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -1193,7 +1206,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -1286,6 +1300,7 @@ It takes:
 |---|---|---|
 | `pull` | number |  |
 | `reason` | text | Why it has to go. The new pull request says so. |
+| `closes` | list of text | Optional. Tickets that taking it back finishes, such as the one that says what is wrong. |
 
 It answers:
 
@@ -1309,7 +1324,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -1358,7 +1374,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -1405,7 +1422,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -1520,7 +1538,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -1769,7 +1788,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
@@ -1875,7 +1895,8 @@ It answers:
 | `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
-| `reverted_by` | list of number | Pull requests that take this one back. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh

@@ -86,6 +86,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(customers(v, &me)?);
     all.extend(broken_down(v, &me)?);
     all.extend(failures(v, &me)?);
+    all.extend(failing_main(v)?);
     all.extend(unfinished(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
@@ -901,6 +902,56 @@ fn failures(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         }
     };
     Ok(deploy::in_trouble(v)?.into_iter().map(need).collect())
+}
+
+/// Main branches whose checks fail, for whoever manages the repository. One for each, about the change
+/// after which it began.
+fn failing_main(v: &View) -> Result<Vec<Need>, Fault> {
+    let mut found: BTreeMap<String, Vec<workflows::trouble::Trouble>> = BTreeMap::new();
+    for t in v.list::<workflows::trouble::Trouble>(&(), None, MOST)?.items {
+        let Some((repo, _)) = t.on.split_once('/') else { continue };
+        if v.level(&Scope::repo(repo))? >= Level::Manage {
+            found.entry(t.on.clone()).or_default().push(t);
+        }
+    }
+    let mut all = Vec::new();
+    for (on, mut steps) in found {
+        let Some((id, branch)) = on.split_once('/') else { continue };
+        let Some(repo) = v.get::<code::model::Repo>(&id.to_owned())?.filter(|r| r.default_branch == branch) else {
+            continue;
+        };
+        steps.sort_by_key(|t| t.first_at);
+        let Some(first) = steps.first() else { continue };
+        let run = v.get::<workflows::model::Run>(&first.first_run)?;
+        let commit = run.as_ref().and_then(|r| r.cause.event["data"]["to"].as_str());
+        let by = commit.map(|c| v.by::<Pull>("landed", &(id, c), None, 1)).transpose()?;
+        let by = by.and_then(|p| p.items.into_iter().next());
+        let mut names: Vec<&str> = steps.iter().map(|t| t.step.as_str()).filter(|s| !s.is_empty()).collect();
+        names.sort_unstable();
+        names.dedup();
+        let which = if names.is_empty() { String::new() } else { format!(" ({})", names.join(", ")) };
+        let began = if by.is_some() { "It began when this was merged." } else { "It began with this run." };
+        all.push(Need {
+            about: by.as_ref().map_or_else(|| format!("run:{}", first.first_run), Pull::subject),
+            title: Some(format!("The checks of {branch} in {} fail{which}", repo.name)),
+            place: Scope::repo(id),
+            kind: NeedKind::Failure,
+            what: began.into(),
+            part_of: vec![],
+            said: None,
+            work: 0,
+            serves: None,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since: first.first_at,
+            // Whether to take it back is not for a list: its page shows what failed, and Revert.
+            actions: vec![],
+            same: vec![],
+            others: vec![],
+        });
+    }
+    Ok(all)
 }
 
 /// Work of agents they answer for that nobody asked for, or that is for something that is over or was
