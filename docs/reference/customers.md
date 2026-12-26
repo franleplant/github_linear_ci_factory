@@ -41,7 +41,81 @@ It answers:
 | `origin` | {hash, untrusted} |  |
 
 ```sh
+ALSO=$(plumbline customers ask $ANN "Can I pay by invoice?" nice_to_have elsewhere --only id)
 ASKED=$(plumbline customers ask $ANN "Can I print it?" important elsewhere --about ticket:$WISH --only id)
+```
+
+## New ticket for a request
+
+Creates a ticket for what a customer asks for, and links the request to it, so whoever is in touch with them hears when it is done. In a team where you cannot write it waits in triage.
+
+| Through | Call |
+|---|---|
+| MCP | `customers_create_ticket` |
+| Command line | `plumbline customers create-ticket` |
+| API | `POST /api/v1/ORGANIZATION/customers.create_ticket` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `request` | text | The request that the ticket is for. |
+| `team` | text |  |
+| `title` | text |  |
+| `description` | text | Optional. Everyone in the team reads it. Leave out who the customer is. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `team` | text |  |
+| `title` | text |  |
+| `description` | text |  |
+| `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | {member, client, run} |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
+| `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
+| `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
+
+```sh
+plumbline customers create-ticket $ALSO core "Pay by invoice"
 ```
 
 ## Customer

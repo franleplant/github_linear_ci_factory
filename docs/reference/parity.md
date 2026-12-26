@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-789 views and actions. 738 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+791 views and actions. 740 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -354,6 +354,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Record a request | plans | `customers_ask` | `plumbline customers ask` |
+| New ticket for a request | plans | `customers_create_ticket` | `plumbline customers create-ticket` |
 | Customer | plans | `customers_get` | `plumbline customers get` |
 | Let a workflow write to customers | plans | `customers_let_send` | `plumbline customers let-send` |
 | Customers | plans | `customers_list` | `plumbline customers list` |
@@ -1057,6 +1058,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Hand back for review | tickets | `tickets_hand_back` | `plumbline tickets hand-back` |
 | Ticket history | tickets | `tickets_history` | `plumbline tickets history` |
 | Labels | code, tickets, workflows | `tickets_labels` | `plumbline tickets labels` |
+| Tickets like this | tickets | `tickets_like` | `plumbline tickets like` |
 | Link tickets | tickets | `tickets_link` | `plumbline tickets link` |
 | Tickets | tickets, workflows | `tickets_list` | `plumbline tickets list` |
 | Move to another team | tickets | `tickets_move` | `plumbline tickets move` |

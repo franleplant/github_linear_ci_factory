@@ -213,6 +213,12 @@ Tickets that arrive from outside or without a decision wait in triage. This says
 plumbline tickets suggest $FIRST
 ```
 
+Before you create one, ask whether it is there already, in any team that you can see. Tickets that are done or were decided against are named too:
+
+```sh
+plumbline tickets like "Show a retry on the receipt"
+```
+
 A team can set targets, such as an answer within a day. This lists what is about to miss one or already did, the most pressing first:
 
 ```sh

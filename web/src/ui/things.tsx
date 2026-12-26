@@ -53,6 +53,8 @@ export type Area = {
   also?: string;
   /** What people begin here. The command menu offers it from every page. */
   starts?: Start[];
+  /** Its pages that are found by their own name, also from elsewhere. */
+  pages?: { name: string; also?: string; to: string }[];
   /** Shown beside its name in the menu, such as how much waits there. */
   badge?: ComponentType;
   /** Pages under this address are for anyone, without signing in. */

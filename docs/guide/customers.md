@@ -26,13 +26,20 @@ plumbline customers wanting ticket:$WISH
 plumbline customers get $ANN
 ```
 
+If there is no ticket for it yet, this creates one that is linked to the request. Everyone in the team reads the ticket, so its title and description leave out who asked:
+
+```sh
+ALSO=$(plumbline customers ask $ANN "Can I pay by invoice?" nice_to_have elsewhere --only id)
+plumbline customers create-ticket $ALSO core "Pay by invoice"
+```
+
 `plumbline customers list` says for each customer how many of their requests are still open, and how many of those they cannot go on without.
 
 What someone writes to a team by email or through its public form is recorded by itself, if the address is that of a customer. In lists of tickets, sort by `wanted` to see first what most customers want.
 
 ## Tell them that it is there
 
-When all that a request is linked to is over, and something of it was done, whoever is in touch with the customer gets a draft. It waits under "What needs you" and on the customer's page. If the work is taken up again before the message went out, the draft is dropped.
+When all that a request is linked to is over, and something of it was done, whoever is in touch with the customer gets a draft. The same happens if someone links a request to work that was done before. It waits under "What needs you" and on the customer's page. If the work is taken up again before the message went out, the draft is dropped.
 
 ```sh
 plumbline tickets claim $WISH

@@ -7,23 +7,26 @@ import { type Area, Notice, Page, Section } from "../ui";
 
 export type Setting = { id: string; name: string; icon: ReactNode; run: () => void };
 
-function AreaRow(p: { area: Area }) {
-  return (
-    <li className="row">
+/** Its deeper pages show only once someone looks for a word. */
+function AreaRow(p: { area: Area; pages: NonNullable<Area["pages"]>; self: boolean }) {
+  return [...(p.self ? [{ name: p.area.name, to: `/${p.area.path}` }] : []), ...p.pages].map((x) => (
+    <li key={x.to} className="row">
       <p.area.icon aria-hidden="true" />
-      <Link className="row-main" to={`/${p.area.path}`}>
-        {p.area.name}
+      <Link className="row-main" to={x.to}>
+        {x.name}
       </Link>
     </li>
-  );
+  ));
 }
 
 export function Everything(p: { settings: Setting[] }) {
   const [text, setText] = useState("");
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   const fits = (name: string, group: string) => words.every((w) => `${name} ${group}`.toLowerCase().includes(w));
+  const self = (a: Area, group: string) => fits(`${a.name} ${a.also ?? ""}`, group);
+  const pagesOf = (a: Area) => (words.length === 0 ? [] : (a.pages ?? []).filter((x) => fits(`${x.name} ${x.also ?? ""}`, "")));
   const groups = [...places.map((l) => ({ name: l.name, areas: [l.leads, ...l.holds] })), { name: t("Set up once"), areas: others }]
-    .map((g) => ({ ...g, areas: g.areas.filter((a) => fits(a.name, g.name)) }))
+    .map((g) => ({ ...g, areas: g.areas.filter((a) => self(a, g.name) || pagesOf(a).length > 0) }))
     .filter((g) => g.areas.length > 0);
   const you = t("You");
   const settings = p.settings.filter((s) => fits(s.name, you));
@@ -37,7 +40,7 @@ export function Everything(p: { settings: Setting[] }) {
           <Section key={g.name} title={g.name}>
             <ul className="everything-list" aria-label={g.name}>
               {g.areas.map((a) => (
-                <AreaRow key={a.path} area={a} />
+                <AreaRow key={a.path} area={a} pages={pagesOf(a)} self={self(a, g.name)} />
               ))}
             </ul>
           </Section>

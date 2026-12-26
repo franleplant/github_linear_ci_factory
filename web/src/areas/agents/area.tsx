@@ -13,6 +13,17 @@ export const agents: Area = {
   starts: [
     { name: t("New agent"), also: t("create start add make bot"), to: "/agents/new" },
   ],
+  pages: [
+    { name: t("All agents"), also: t("list fleet"), to: "/agents/all" },
+    { name: t("Odd behavior"), also: t("flags problems trouble wrong"), to: "/agents/flags" },
+    { name: t("Between agents"), also: t("messages told each other"), to: "/agents/between" },
+    { name: t("Rules"), also: t("instructions what agents must"), to: "/agents/rules" },
+    { name: t("Your own agent"), also: t("assistant"), to: "/agents/mine" },
+    { name: t("Spot checks"), also: t("sample review"), to: "/agents/checks" },
+    { name: t("Ready-made agents"), also: t("templates"), to: "/agents/ready" },
+    { name: t("Connections"), also: t("tools mcp servers"), to: "/agents/connections" },
+    { name: t("Models"), also: t("provider key anthropic openai llm"), to: "/agents/models" },
+  ],
   page: screen(() => import("./Agents").then((m) => m.Agents)),
   kinds: [
     {

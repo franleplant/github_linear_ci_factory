@@ -34,7 +34,8 @@ export function Headline(p: { standing: ClaimStanding; plain?: boolean }) {
   return (
     <span className="headline">
       <Strength strength={s.strength} failing={s.failing} plain={p.plain} />
-      {s.supported && !s.matched && <span className="muted">{t("Match not reviewed")}</span>}
+      {s.strength === "asserted" && !s.failing && <span className="muted">{t("Nothing shows this")}</span>}
+      {s.supported && !s.matched && <span className="muted">{t("Nobody checked that it fits")}</span>}
     </span>
   );
 }

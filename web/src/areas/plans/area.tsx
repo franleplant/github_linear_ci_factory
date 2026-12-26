@@ -15,6 +15,14 @@ export const plans: Area = {
   starts: [
     { name: t("New project"), also: t("create add goal plan epic"), to: "/plans", command: "form:projects.create", needs: "write" },
   ],
+  pages: [
+    { name: t("Projects"), to: "/plans/projects" },
+    { name: t("Cycles"), also: t("sprints iterations"), to: "/plans/cycles" },
+    { name: t("Roadmap"), also: t("timeline dates calendar gantt"), to: "/plans/dates" },
+    { name: t("Insights"), also: t("reports statistics charts velocity burndown"), to: "/plans/insights" },
+    { name: t("Customers"), also: t("feedback requests clients accounts who asked support"), to: "/plans/customers" },
+    { name: t("Dashboards"), also: t("charts numbers metrics"), to: "/plans/dashboards" },
+  ],
   page: screen(() => import("./Plans").then((m) => m.Plans)),
   kinds: [
     {

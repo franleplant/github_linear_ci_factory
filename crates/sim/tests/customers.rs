@@ -136,6 +136,19 @@ fn what_customers_ask_for_is_counted_for_all_and_named_for_few() {
     o.at(&sue, "customers.remove_request", json!({ "request": twice["id"] })).unwrap();
     assert_eq!(wanting(&bob)["customers"], 2);
 
+    // What nobody planned yet becomes a ticket that the request is linked to.
+    let post = ask(&sue, &birch, "Send it by post", json!([])).unwrap();
+    let new = |who: &Actor| {
+        let i = json!({ "request": post["id"], "team": "core", "title": "Post", "description": "By post." });
+        o.at(who, "customers.create_ticket", i)
+    };
+    assert!(new(&bob).is_err());
+    let made = new(&sue).unwrap();
+    assert_eq!((&made["title"], &made["assignee"]), (&json!("Post"), &Value::Null));
+    let post = o.at(&sue, "customers.wanting", json!({ "about": ticket(&text(&made["id"])) })).unwrap();
+    assert_eq!((&post["customers"], &post["requests"][0]["request"]["text"]), (&json!(1), &json!("Send it by post")));
+    o.at(&sue, "customers.remove_request", json!({ "request": post["requests"][0]["request"]["id"] })).unwrap();
+
     // Whoever sees customers sees whom to think of first: who has something open, and who is stuck.
     let row = |name: &str| {
         let all = o.ok("customers.list", json!({ "text": name }));
@@ -177,6 +190,15 @@ fn what_customers_ask_for_is_counted_for_all_and_named_for_few() {
     assert_eq!(news(&birch)[0]["state"], "dropped");
     o.ok("projects.edit", json!({ "project": p, "state": "done" }));
     assert_eq!(news(&birch).len(), 2);
+
+    // Someone asks for what is there already: the draft comes at once, and goes once more is wanted.
+    let cedar = text(&o.at(&sue, "customers.save", save("Cedar", json!({}))).unwrap()["id"]);
+    let late = ask(&sue, &cedar, "Make it cheaper", json!([ticket(&cheap)])).unwrap();
+    assert_eq!((news(&cedar).len(), &news(&cedar)[0]["requests"]), (1, &json!([late["id"]])));
+    let more = json!({ "request": late["id"], "customer": cedar, "text": "Make it cheaper", "matters": "blocking", "said_in": "elsewhere", "about": [ticket(&cheap), ticket(&print)] });
+    o.at(&sue, "customers.ask", more).unwrap();
+    assert_eq!(news(&cedar)[0]["state"], "dropped");
+    o.at(&sue, "customers.remove_request", json!({ "request": late["id"] })).unwrap();
 
     // Without the customer, the ticket counts one less.
     o.ok("customers.remove", json!({ "customer": acorn }));

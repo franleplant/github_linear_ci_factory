@@ -4,6 +4,7 @@ import type { FieldDef, TypeDef } from "../../api/ops.gen";
 import type { Flow, Ops, Ticket } from "./types";
 import { t } from "../../text";
 import { type Option, SelectField, TextField, useMembers, usePrefs } from "../../ui";
+import { LikeIt } from "./Like";
 import { priorities } from "./state";
 
 const words = (form: FormData, name: string): string[] =>
@@ -123,6 +124,7 @@ export function TicketFields(p: { flow: Flow | undefined; ticket?: Ticket }) {
   return (
     <div className="ticket-fields" ref={around}>
       <TextField name="title" label={t("Title")} required maxLength={500} autoFocus defaultValue={x?.title ?? ""} />
+      {!x && <LikeIt />}
       <TextField name="description" label={t("Description")} required={must("description")} rows={5} defaultValue={x?.description ?? now?.description ?? ""} />
       <TextField
         name="criteria"

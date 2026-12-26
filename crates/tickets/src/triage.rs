@@ -6,6 +6,7 @@ use crate::memory::{stem, words};
 use crate::model::*;
 use crate::operation;
 use crate::ops::Which;
+use kernel::access::Place;
 use kernel::record::index;
 use kernel::*;
 use schemars::JsonSchema;
@@ -156,6 +157,37 @@ fn most(similar: &[Alike], of: impl Fn(&Alike) -> Vec<String>) -> Vec<Suggested>
     let mut all: Vec<Suggested> = by.into_iter().map(make).collect();
     all.sort_by_key(|s| std::cmp::Reverse(s.speaks));
     all
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "TicketsLikeIn")]
+pub struct LikeIn {
+    /// What the ticket would be called.
+    pub title: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct TicketsLike {
+    /// Most alike first, at most 3.
+    pub tickets: Vec<Alike>,
+}
+operation!(Like: LikeIn => TicketsLike, "tickets.like", "Tickets like this", "Tickets of any team that you can see and whose title says nearly the same, also those that are done or were decided against. Ask before you create a ticket.");
+impl Query for Like {
+    fn run(v: &View, i: LikeIn) -> Result<TicketsLike, Fault> {
+        const ALIKE: u32 = 35;
+        const MOST: usize = 3;
+        let mut tickets = Vec::new();
+        for p in v.list::<Place>(&(), None, 1000)?.items {
+            if let Some(team) = p.scope.0.strip_prefix("team:") {
+                let all = alike(v, team, &i.title, "", MOST)?;
+                // One word that two titles share says little.
+                let same = |a: &Alike| a.percent >= ALIKE && a.shared.len() > 1;
+                tickets.extend(all.into_iter().filter(|a| same(a) && a.ticket.category != Category::Duplicate));
+            }
+        }
+        tickets.sort_by(|a, b| b.percent.cmp(&a.percent).then_with(|| a.ticket.id.cmp(&b.ticket.id)));
+        tickets.truncate(MOST);
+        Ok(TicketsLike { tickets })
+    }
 }
 
 operation!(Suggest: Which => Suggestions, "tickets.suggest", "Suggestions", "What to do with a ticket, taken from similar ones in the team: whether it is probably a duplicate, who could take it, its labels and its priority. Each comes with the tickets it rests on.");

@@ -25,7 +25,7 @@ const nearly = (c: { name: string; also?: string | undefined }, words: string[])
   return has * 2 >= telling.length ? has : 0;
 };
 
-const groupOf = (id: string): string => (id.startsWith("go:") ? t("Go to") : id.startsWith("set:") ? t("Settings") : id.startsWith("start:") ? t("Begin") : t("On this page"));
+const groupOf = (id: string): string => (id.startsWith("go:") || id.startsWith("page:") ? t("Go to") : id.startsWith("set:") ? t("Settings") : id.startsWith("start:") ? t("Begin") : t("On this page"));
 
 /** The one box to ask or tell (NAV-12): reaches any page, action and object (NAV-7), answers questions (NAV-6), and finds the action that someone's words mean. */
 export function CommandMenu(p: { open: boolean; onClose: () => void }) {
@@ -76,7 +76,7 @@ function Inside(p: { onClose: () => void }) {
   const seen = new Set<string>();
   const lines: Line[] = [...commands]
     .reverse()
-    .filter((c) => fits(c, words) && !(c.id.startsWith("start:") && words.length === 0) && !seen.has(c.name) && seen.add(c.name))
+    .filter((c) => fits(c, words) && !(/^(start|page):/.test(c.id) && words.length === 0) && !seen.has(c.name) && seen.add(c.name))
     .map((c) => ({ ...c, group: groupOf(c.id) }));
   const order = [t("On this page"), t("Begin"), t("Go to"), t("Settings")];
   // What came last is nearest on the page itself. Places keep the order of the menu at the side.

@@ -78,6 +78,7 @@
 .wishes-of-customers ~ .button, .wanted-more { justify-self: start; }
 .wishes-of-customers > li { position: relative; }
 .wishes-of-customers > li > header:has(.wish-actions) { padding-inline-end: 104px; }
+.lets-in > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 .wish-actions { display: inline-flex; gap: var(--s1); position: absolute; inset-block-start: var(--s2); inset-inline-end: 0; }
 @media (max-width: 720px) { .ticket-fates > li { grid-template-columns: minmax(0, 1fr) auto; } .effect-ticket { grid-column: 1 / -1; } .effect-spent { grid-column: 2; grid-row: 2; } .effect-choice { grid-column: 1; grid-row: 2; } }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: var(--s4); align-items: stretch; }

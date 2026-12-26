@@ -600,7 +600,8 @@ export function One() {
     <Loaded read={read}>
       {(d) => {
         const x = d.ticket;
-        const who = x.hold?.holder ?? x.assignee;
+        // Who holds it is said beside its state already.
+        const who = x.hold ? undefined : x.assignee;
         const writes = places.data?.items.some((p) => p.scope === `team:${x.team}` && p.access !== "read");
         const mine = x.hold && x.hold.epoch !== COMING && x.hold.holder === me.data?.id ? x.hold.epoch : undefined;
         const lists: [string, Detail["blocks"]][] = [
@@ -699,7 +700,14 @@ export function One() {
                 <ul className="plain">
                   {d.pulls.map((pull) => (
                     <li key={pull.id}>
-                      <Reference subject={`pull:${pull.id}`} plain /> <Stands state={pull.state} />
+                      {/* An open one says more by itself, such as that someone asked for changes. */}
+                      {pull.state === "open" ? (
+                        <Reference subject={`pull:${pull.id}`} />
+                      ) : (
+                        <>
+                          <Reference subject={`pull:${pull.id}`} plain /> <Stands state={pull.state} />
+                        </>
+                      )}
                     </li>
                   ))}
                 </ul>

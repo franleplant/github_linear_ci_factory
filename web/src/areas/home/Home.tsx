@@ -354,6 +354,8 @@ function useGroups(needs: Need[]): Group[] {
   const held = (n: Need): Held => {
     if (n.kind === "look" || n.kind === "failure") return "alarm";
     if (n.holds_up.some((m) => members.get(m)?.kind !== "agent")) return "people";
+    // The customer waits to hear of it, although no member does.
+    if (n.about.startsWith("customer:")) return "people";
     if (n.holds_up.length) return "agents";
     return n.work > 0 ? "work" : "nobody";
   };

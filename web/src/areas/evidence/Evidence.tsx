@@ -650,7 +650,7 @@ function One({ id }: { id: string }) {
                           {t("Match accepted")}
                         </StatusMark>
                       ) : (
-                        <StatusMark mark="dashed">{t("Match not reviewed")}</StatusMark>
+                        <StatusMark mark="dashed">{t("Nobody checked that it fits")}</StatusMark>
                       )}
                     </li>
                   ))}

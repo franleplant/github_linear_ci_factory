@@ -1150,7 +1150,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/customers.rs"
 check = "what_customers_ask_for_is_counted_for_all_and_named_for_few"
-limits = "Two customers, one ticket and one project. Someone who may read a private ticket's number of customers learns that number, and not whose it is. Done means closed as done, which is not always when it is deployed."
+limits = "Two customers, one ticket and one project. A request linked to work that was done before gets its draft at once, tried with one ticket. Someone who may read a private ticket's number of customers learns that number, and not whose it is. Done means closed as done, which is not always when it is deployed."
 
 [[claim]]
 supports = ["PLAN-17", "PLAN-15"]
@@ -1179,6 +1179,15 @@ file = "web/e2e/work-with-customers.spec.ts"
 check = "a customer's wish is counted, and they hear when it is there"
 limits = "One customer and one ticket, in Chromium. The email is caught by a test server."
 completes = true
+
+[[claim]]
+supports = ["PLAN-17"]
+claim = "Whoever talks with customers finds that page by what it is for, learns who can let them in, is told while writing a ticket that there is one like it, links a request to it or makes a new ticket from the customer's words, and hears on Now when it is done."
+level = "tested"
+covers = "code"
+file = "web/e2e/ask-at-hand.spec.ts"
+check = "whoever talks with customers finds what is there, asks for what is not, and hears when it is done"
+limits = "One person, one customer and two tickets, in Chromium. Tickets are alike if their titles share words, so one that says the same in other words, or in another language, is not found."
 
 [[claim]]
 supports = ["PLAN-18"]

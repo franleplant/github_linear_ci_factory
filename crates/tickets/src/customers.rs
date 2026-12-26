@@ -390,6 +390,34 @@ impl Command for Ask {
         record(tx, &c, old, Said { text: i.text, matters: i.matters, said_in: i.said_in, link: i.link, about })
     }
 }
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "CustomerTicketIn")]
+pub struct TicketIn {
+    /// The request that the ticket is for.
+    pub request: String,
+    pub team: String,
+    pub title: String,
+    /// Everyone in the team reads it. Leave out who the customer is.
+    #[serde(default)]
+    pub description: String,
+}
+operation!(CreateTicket: TicketIn => Ticket, "customers.create_ticket", "New ticket for a request", "Creates a ticket for what a customer asks for, and links the request to it, so whoever is in touch with them hears when it is done. In a team where you cannot write it waits in triage.");
+impl Command for CreateTicket {
+    fn run(tx: &mut Tx, i: TicketIn) -> Result<Ticket, Fault> {
+        tx.require(&place(), Level::Write)?;
+        let old = request(tx, &i.request)?;
+        let c = customer(tx, &old.customer)?;
+        let new = serde_json::json!({
+            "team": i.team, "title": i.title, "description": i.description, "unrelated": true,
+        });
+        let new = serde_json::from_value(new).map_err(|e| Fault::invalid(e.to_string()))?;
+        let t = <crate::ops::Create as Command>::run(tx, new)?;
+        let CustomerRequest { text, matters, said_in, link, mut about, .. } = old.clone();
+        about.push(t.subject());
+        record(tx, &c, Some(old), Said { text, matters, said_in, link, about })?;
+        Ok(t)
+    }
+}
 struct Said {
     text: String,
     matters: Matters,
@@ -412,6 +440,7 @@ fn record(tx: &mut Tx, c: &Customer, old: Option<CustomerRequest>, s: Said) -> R
     {
         return Err(Fault::invalid("Give a web address, or a message such as `message:…`."));
     }
+    let was = old.as_ref().map_or(Vec::new(), |o| o.about.clone());
     let mut touched = s.about.clone();
     touched.extend(old.iter().flat_map(|o| o.about.clone()));
     let r = CustomerRequest {
@@ -429,7 +458,27 @@ fn record(tx: &mut Tx, c: &Customer, old: Option<CustomerRequest>, s: Said) -> R
     tx.put(&r)?;
     count(tx, &touched)?;
     tx.emit(&place(), &c.subject(), &Asked { customer: c.id.clone(), request: r.id.clone() })?;
+    if r.about != was {
+        linked(tx, &r, &was)?;
+    }
     Ok(r)
+}
+/// What they ask for may be there already, or no longer be all that they wait for.
+fn linked(tx: &mut Tx, r: &CustomerRequest, was: &[String]) -> Result<(), Fault> {
+    tx.as_system("whoever is in touch with a customer hears of it, also if it was done before", |tx| {
+        let old = tx.by::<CustomerNews>("customer", &(&r.customer,), None, usize::MAX)?.items;
+        let mut told = old.into_iter().filter(|n| n.requests.contains(&r.id)).peekable();
+        if !is_there(tx, r)? {
+            for n in told.filter(|n| n.state == NewsState::Draft) {
+                end(tx, n, NewsState::Dropped, false)?;
+            }
+            return Ok(());
+        }
+        match r.about.iter().find(|s| !was.contains(s)) {
+            Some(new) if told.peek().is_none() => draft(tx, new, &r.customer, vec![r.clone()]),
+            _ => Ok(()),
+        }
+    })
 }
 /// Someone whose address is known wrote to a team by email or through its form. Called as the system.
 pub(crate) fn wrote(tx: &mut Tx, t: &Ticket, email: &str, said_in: SaidIn) -> Result<(), Fault> {
