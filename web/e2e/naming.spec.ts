@@ -98,7 +98,7 @@ test("a document and a message offer tickets by their words and people by their 
   await open(page, "plans");
   await page.getByRole("button", { name: /^New project/ }).click();
   const form = page.getByRole("dialog");
-  const goal = form.getByLabel("Goal");
+  const goal = form.getByRole("textbox", { name: /^Goal/ });
   await goal.pressSequentially("Finish #cupola");
   await page.getByRole("option", { name: /Reline the cupola furnace/ }).waitFor();
   await page.screenshot({ path: "../evidence-out/naming-field.png" });
