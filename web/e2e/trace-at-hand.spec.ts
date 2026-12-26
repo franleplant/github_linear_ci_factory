@@ -31,7 +31,7 @@ test("what agents left, the words they made up and the rules they made up lead t
   const boss = Agent.owner(request);
   await boss.use("access_create_team", { name: "Tide counters", handle: "tide-counters", visibility: "organization" });
   const [one, two, three] = [await Agent.join(request, "Counter one", "tide-counters"), await Agent.join(request, "Counter two", "tide-counters"), await Agent.join(request, "Counter three", "tide-counters")];
-  const { id: ticket } = await boss.use("tickets_create", { team: "tide-counters", title: "Say how sure each count is", criteria: ["Whoever looks at a count sees how sure it is"] });
+  const { id: ticket } = await boss.use("tickets_create", { team: "tide-counters", title: "Say how sure each count is", description: "Nothing behind [this](/at/%zz) or [that](/word/%zz).", criteria: ["Whoever looks at a count sees how sure it is"] });
   const work = async (who: Agent, ...notes: object[]) => {
     const { hold } = await who.use("tickets_claim", { ticket, minutes: 60 });
     for (const n of notes) await who.use("tickets_note", { ticket, epoch: hold.epoch, ...n });
@@ -52,6 +52,8 @@ test("what agents left, the words they made up and the rules they made up lead t
   await signIn(page);
   await open(page, `tickets/t/${ticket}`);
   await expect(page.getByText("Nine glimmers drained, five wait.")).toBeVisible();
+  // An address written by hand that nobody can read does not take the page away.
+  await expect(page.getByText("Nothing behind")).toBeVisible();
   const before = page.locator("details").filter({ hasText: "How it came to this" });
   await expect(before).toContainText("2 notes, 1 decision");
   await expect(page.getByText("The second house sends its part after six.")).toBeHidden();

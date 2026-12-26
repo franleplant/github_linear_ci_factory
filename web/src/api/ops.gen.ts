@@ -3941,7 +3941,7 @@ export type KeptRule = {
   place: Scope;
   text: string;
   /** The agent that saved it. */
-  by: string;
+  by: Author;
   at: number;
   /** You may end it. */
   can_retire: boolean;

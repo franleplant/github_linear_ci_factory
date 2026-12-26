@@ -164,7 +164,7 @@ function Kept(p: { of: TroubleOut }) {
       <ul>
         {kept.map((k) => (
           <li key={k.fact}>
-            <Said at={`memory:${k.fact}`} says={k.text} /> <span className="muted small"><Who id={k.by} /></span>
+            <Said at={`memory:${k.fact}`} says={k.text} /> <span className="muted small"><By of={k.by} /></span>
           </li>
         ))}
       </ul>

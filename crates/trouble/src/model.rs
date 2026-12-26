@@ -48,7 +48,7 @@ pub struct KeptRule {
     pub place: Scope,
     pub text: String,
     /// The agent that saved it.
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     /// You may end it.
     pub can_retire: bool,

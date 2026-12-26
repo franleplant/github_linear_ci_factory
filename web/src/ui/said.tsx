@@ -108,7 +108,7 @@ export function pasted(href: string, kinds: Kind[]): { subject: string; part?: s
   const [path = "", part] = whole.split(/#(.*)/s);
   if (path.includes("?")) return undefined;
   const of = (subject: string) => (part ? { subject, part } : { subject });
-  if (path.startsWith("/at/")) return of(decodeURIComponent(path.slice(4)));
+  if (path.startsWith("/at/")) return of(decoded(path.slice(4)));
   if (whole === href) return undefined;
   for (const k of kinds) {
     const [before = "", after = ""] = k.to("\0").split("\0");
@@ -145,15 +145,24 @@ type Resolve = (href: string, kind: "link" | "image") => string;
 /** What the parts below need. It is not passed to them through functions made on every draw. */
 const Around = createContext<{ kinds: Kind[]; resolve?: Resolve }>({ kinds: [] });
 
+/** Anyone can write such an address by hand, also one that cannot be read. */
+function decoded(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
 function Address(p: { written: string; children: ReactNode }) {
   const { kinds, resolve } = useContext(Around);
   const href = resolve?.(p.written, "link") ?? p.written;
   const object = pasted(href, kinds);
   if (object) return <Reference {...object} />;
   if (href.startsWith("/member/")) return <Who id={href.slice(8)} />;
-  if (href.startsWith("/word/")) return <ExplainedWord word={decodeURIComponent(href.slice(6))}>{p.children}</ExplainedWord>;
+  if (href.startsWith("/word/")) return <ExplainedWord word={decoded(href.slice(6))}>{p.children}</ExplainedWord>;
   if (href.startsWith("/emoji/")) return <Emoji of={`:${href.slice(7)}:`} />;
-  if (href.startsWith("/who/")) return <WhoByName name={decodeURIComponent(href.slice(5))} />;
+  if (href.startsWith("/who/")) return <WhoByName name={decoded(href.slice(5))} />;
   if (href.startsWith("/")) return <Link to={href}>{p.children}</Link>;
   return (
     <a href={href} rel="noreferrer nofollow ugc" target="_blank">

@@ -266,14 +266,7 @@ fn facts(v: &View) -> Result<Vec<KeptRule>, Fault> {
             continue;
         }
         let can_retire = v.level(&f.place)? >= Level::Write;
-        all.push(KeptRule {
-            fact: f.id,
-            place: f.place,
-            text: f.text,
-            by: f.by.member,
-            at: f.confirmed_at,
-            can_retire,
-        });
+        all.push(KeptRule { fact: f.id, place: f.place, text: f.text, by: f.by, at: f.confirmed_at, can_retire });
     }
     Ok(all)
 }

@@ -74,6 +74,7 @@ const MEANS_SOMETHING_ELSE: &[(&str, &str)] = &[
     ("ImportAccepted.by", "As above."),
     ("AgentTree.held_by", "The agent that is paused or gone, which did nothing here."),
     ("LastLook.by", "Only a person can, on screen."),
+    ("WordUse.by", "Search keeps who wrote a text by member. The text it leads to says through what."),
     ("FoundItem.by", "What the other service calls them."),
 ];
 
