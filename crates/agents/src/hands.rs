@@ -190,6 +190,22 @@ pub struct Library(pub Arc<dyn Guides>);
 /// The names that people use for them.
 pub const NAMES: [&str; 3] = ["AGENTS.md", "CLAUDE.md", ".forge/AGENTS.md"];
 
+/// What people said that every agent of the teams of one does. `crates/app` fills it in.
+#[derive(Clone, Copy)]
+pub struct ForTeams(pub fn(&View, &str) -> Result<Vec<String>, Fault>);
+pub(crate) fn for_teams(v: &View, agent: &str) -> Result<String, Fault> {
+    let Ok(all) = v.service::<ForTeams>() else { return Ok(String::new()) };
+    let all = (all.0)(v, agent)?;
+    if all.is_empty() {
+        return Ok(String::new());
+    }
+    let lines: String = all.iter().map(|t| format!("- {t}\n")).collect();
+    Ok(format!(
+        "\n\nWhat people said that every agent of your teams does. It counts like your own instructions, and where two \
+         contradict each other, the later one counts:\n{lines}"
+    ))
+}
+
 /// The guidance for what a run is about, or for the repositories that the agent is given, if it can
 /// read them.
 pub(crate) fn guidance(v: &View, d: &Definition, doing: &Doing, agent: &str) -> Result<(Vec<Guide>, String), Fault> {

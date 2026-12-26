@@ -1724,6 +1724,8 @@ export type Copied = {
 };
 export type CorrectionChoice = {
   at: KeptAt;
+  /** The team, if it is for one. */
+  team?: string | null;
   /** The agents that will read it from then on, as far as you know them. */
   reaches: (string)[];
   /** You may decide this. */
@@ -1738,7 +1740,7 @@ export type CorrectionOut = {
   id: string;
   /** The agent that was corrected. */
   agent: string;
-  /** What it was corrected about, such as `pull:12`, `run:k3f9` or `message:k3f9`. */
+  /** What it was corrected about, such as `pull:12`, `run:k3f9`, `message:k3f9` or `flag:k3f9`. */
   about: string;
   /** Where that is. Only those who can read it see the correction. */
   place: Scope;
@@ -1764,6 +1766,12 @@ export type CorrectionOut = {
   /** How many runs began with it, and the latest of them that you can read. */
   given: number;
   runs: (string)[];
+  /** If it is kept for a team or for everyone. */
+  reach?: Reach | null;
+  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  helped?: Helped | null;
+  /** How often people had to say much the same again since. */
+  again_since: number;
 };
 export type CorrectionState = "holds" | "proposed" | "waits" | "gone" | "retired";
 /** Amounts are in millionths of a dollar. */
@@ -3196,6 +3204,15 @@ export type FollowState = {
   at?: number | null;
 };
 export type Following = "on" | "off" | "muted";
+export type ForMe = {
+  correction: string;
+  /** What to do from now on. Once it is over, what no longer holds. */
+  text: string;
+  /** A person took it back, so it no longer holds. */
+  over: boolean;
+  /** You were told this before. */
+  told: boolean;
+};
 /** When it is likely to be done (PLAN-9). */
 export type Forecast = {
   /** `YYYY-MM-DD`, if the coming weeks go like the good ones of the past. */
@@ -3475,6 +3492,13 @@ export type Happened = {
 export type Has = "file" | "decision" | "reaction" | "link";
 /** How the lead says it is going. What the numbers say is shown beside it. */
 export type Health = "on_track" | "at_risk" | "off_track";
+/** How often agents did what was corrected. */
+export type Helped = {
+  /** In the week before a person agreed. */
+  before: number;
+  /** Since then, for a week at most. */
+  since: number;
+};
 /** Content that someone who manages the place hid. What it says is then shown only to them and to whoever wrote it. It is kept in the content itself: see [`Record::veiled`]. */
 export type Hidden = {
   by: Author;
@@ -3860,6 +3884,8 @@ export type Judgement = {
 };
 export type Kept = {
   at: KeptAt;
+  /** The team, if it is for one. */
+  team?: string | null;
   /** The person who agreed. */
   by: Author;
   when: number;
@@ -3872,7 +3898,7 @@ export type KeptAt = "memory" | "instructions" | {
   repo: string;
   path: string;
 };
-} | {
+} | "team" | "everyone" | {
   rule: {
   proposal: string;
 };
@@ -6236,6 +6262,12 @@ export type QueuedPull = {
   head: Oid;
   /** Stands for what the pull request itself changes. It stays the same when the branch moves on, and when a new commit changes nothing. */
   own: string;
+};
+/** Whom a correction for many reached, and whether it helped. */
+export type Reach = {
+  /** The agents it is for that were told, and those that were not yet. They are with their next task or the next thing they do here. */
+  told: (string)[];
+  waiting: (string)[];
 };
 /** What someone can do at a place, before and after. */
 export type ReachChange = {
@@ -13460,7 +13492,7 @@ export interface Ops {
   id: string;
   /** The agent that was corrected. */
   agent: string;
-  /** What it was corrected about, such as `pull:12`, `run:k3f9` or `message:k3f9`. */
+  /** What it was corrected about, such as `pull:12`, `run:k3f9`, `message:k3f9` or `flag:k3f9`. */
   about: string;
   /** Where that is. Only those who can read it see the correction. */
   place: Scope;
@@ -13486,6 +13518,12 @@ export interface Ops {
   /** How many runs began with it, and the latest of them that you can read. */
   given: number;
   runs: (string)[];
+  /** If it is kept for a team or for everyone. */
+  reach?: Reach | null;
+  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  helped?: Helped | null;
+  /** How often people had to say much the same again since. */
+  again_since: number;
 } };
   /** One correction: its exact text, where it can be kept and which agents it would reach there, or where it is kept and which runs were given it. */
   "corrections.get": { input: {
@@ -13494,7 +13532,7 @@ export interface Ops {
   id: string;
   /** The agent that was corrected. */
   agent: string;
-  /** What it was corrected about, such as `pull:12`, `run:k3f9` or `message:k3f9`. */
+  /** What it was corrected about, such as `pull:12`, `run:k3f9`, `message:k3f9` or `flag:k3f9`. */
   about: string;
   /** Where that is. Only those who can read it see the correction. */
   place: Scope;
@@ -13520,19 +13558,35 @@ export interface Ops {
   /** How many runs began with it, and the latest of them that you can read. */
   given: number;
   runs: (string)[];
+  /** If it is kept for a team or for everyone. */
+  reach?: Reach | null;
+  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  helped?: Helped | null;
+  /** How often people had to say much the same again since. */
+  again_since: number;
 } };
-  /** Agrees to exactly this text and puts it where you say: what the agent remembers, its instructions, or the guidance of a repository, which opens a pull request. Needs the right to change that place. */
+  /** Says that you read these corrections of `corrections.mine`, so that people see whom they reached. With MCP this happens by itself. */
+  "corrections.heard": { input: {
+  /** Those of `corrections.mine` that you read. */
+  corrections: (string)[];
+}; output: {
+  /** Where two contradict each other, the later one counts. */
+  items: (ForMe)[];
+} };
+  /** Agrees to exactly this text and puts it where you say: what the agent remembers, its instructions, for every agent of a team or of the organization, or the guidance of a repository, which opens a pull request. Needs the right to change that place. */
   "corrections.keep": { input: {
   correction: string;
   /** One of its `choices`. */
   at: KeptAt;
+  /** The team of that choice, if it is for one. */
+  team?: string | null;
   /** The text that you agree to. Refused if it says something else by now. */
   text: string;
 }; output: {
   id: string;
   /** The agent that was corrected. */
   agent: string;
-  /** What it was corrected about, such as `pull:12`, `run:k3f9` or `message:k3f9`. */
+  /** What it was corrected about, such as `pull:12`, `run:k3f9`, `message:k3f9` or `flag:k3f9`. */
   about: string;
   /** Where that is. Only those who can read it see the correction. */
   place: Scope;
@@ -13558,6 +13612,12 @@ export interface Ops {
   /** How many runs began with it, and the latest of them that you can read. */
   given: number;
   runs: (string)[];
+  /** If it is kept for a team or for everyone. */
+  reach?: Reach | null;
+  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  helped?: Helped | null;
+  /** How often people had to say much the same again since. */
+  again_since: number;
 } };
   /** What people said that agents should do from now on: what is proposed, what is kept and where, and which runs were given it. Can be narrowed to an agent, to what was corrected, or to a run. */
   "corrections.list": { input: {
@@ -13575,9 +13635,14 @@ export interface Ops {
   /** There are more than these. */
   cut: boolean;
 } };
+  /** What people said that every agent of your teams does from now on. A person who manages the team agreed to each, so it counts like your own instructions. Empty for people. */
+  "corrections.mine": { input: Record<string, never>; output: {
+  /** Where two contradict each other, the later one counts. */
+  items: (ForMe)[];
+} };
   /** Says what an agent should do from now on, because of something it did. Answers with where that can be kept and which agents it would reach there. Nothing changes until someone who may change that place agrees with corrections.keep. */
   "corrections.propose": { input: {
-  /** The work that you correct, such as `pull:12`, `run:k3f9` or `message:k3f9`. */
+  /** The work that you correct, such as `pull:12`, `run:k3f9` or `message:k3f9`, or odd behavior, such as `flag:k3f9` or `trouble:k3f9`. */
   about: string;
   /** What should hold from now on, exactly as the agent should read it. */
   text: string;
@@ -13585,7 +13650,7 @@ export interface Ops {
   id: string;
   /** The agent that was corrected. */
   agent: string;
-  /** What it was corrected about, such as `pull:12`, `run:k3f9` or `message:k3f9`. */
+  /** What it was corrected about, such as `pull:12`, `run:k3f9`, `message:k3f9` or `flag:k3f9`. */
   about: string;
   /** Where that is. Only those who can read it see the correction. */
   place: Scope;
@@ -13611,6 +13676,12 @@ export interface Ops {
   /** How many runs began with it, and the latest of them that you can read. */
   given: number;
   runs: (string)[];
+  /** If it is kept for a team or for everyone. */
+  reach?: Reach | null;
+  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  helped?: Helped | null;
+  /** How often people had to say much the same again since. */
+  again_since: number;
 } };
   /** Ends a correction, with a reason, and takes it out where it is kept. In the guidance of a repository that is a pull request. Also declines one that nobody agreed to yet. It stays on record. */
   "corrections.retire": { input: {
@@ -13620,7 +13691,7 @@ export interface Ops {
   id: string;
   /** The agent that was corrected. */
   agent: string;
-  /** What it was corrected about, such as `pull:12`, `run:k3f9` or `message:k3f9`. */
+  /** What it was corrected about, such as `pull:12`, `run:k3f9`, `message:k3f9` or `flag:k3f9`. */
   about: string;
   /** Where that is. Only those who can read it see the correction. */
   place: Scope;
@@ -13646,6 +13717,12 @@ export interface Ops {
   /** How many runs began with it, and the latest of them that you can read. */
   given: number;
   runs: (string)[];
+  /** If it is kept for a team or for everyone. */
+  reach?: Reach | null;
+  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  helped?: Helped | null;
+  /** How often people had to say much the same again since. */
+  again_since: number;
 } };
   /** Records what a customer asks for, how much it matters to them and where they said it, and links it to tickets and goals. Those show how many customers want them. */
   "customers.ask": { input: {
@@ -16076,13 +16153,15 @@ export interface Ops {
   /** What came of the work waits for this. */
   holds: boolean;
 } };
-  /** Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record. */
+  /** Closes a flag as harmless or as a problem, with a reason, or several flags that the same is true of. It can be decided again later, and every decision stays on record. */
   "flags.decide": { input: {
   flag: string;
   /** Nothing was wrong. Otherwise it was a problem, and what came of the work stays held until it is repaired and accepted. */
   harmless: boolean;
   /** Why, for whoever looks at this later. */
   reason: string;
+  /** More flags that the same is true of, up to 100. All of them are decided, or none. */
+  also?: (string)[];
 }; output: {
   /** Whose work it is about, and what happened. */
   title: string;
@@ -26005,8 +26084,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "connections.services": { title: "Services to connect", about: "The outside services that can be connected, what each needs, and which tools agents then have.", query: true, destructive: false, needs: [], fields: {} },
   "corrections.change": { title: "Change a correction", about: "Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.", query: false, destructive: false, needs: ["correction","text"], fields: {"correction":"text","text":"text"} },
   "corrections.get": { title: "Correction", about: "One correction: its exact text, where it can be kept and which agents it would reach there, or where it is kept and which runs were given it.", query: true, destructive: false, needs: ["correction"], fields: {"correction":"text"} },
-  "corrections.keep": { title: "Keep a correction", about: "Agrees to exactly this text and puts it where you say: what the agent remembers, its instructions, or the guidance of a repository, which opens a pull request. Needs the right to change that place.", query: false, destructive: false, needs: ["correction","at","text"], fields: {"correction":"text","at":"json","text":"text"} },
+  "corrections.heard": { title: "Say which corrections you read", about: "Says that you read these corrections of `corrections.mine`, so that people see whom they reached. With MCP this happens by itself.", query: false, destructive: false, needs: ["corrections"], fields: {"corrections":"texts"} },
+  "corrections.keep": { title: "Keep a correction", about: "Agrees to exactly this text and puts it where you say: what the agent remembers, its instructions, for every agent of a team or of the organization, or the guidance of a repository, which opens a pull request. Needs the right to change that place.", query: false, destructive: false, needs: ["correction","at","text"], fields: {"correction":"text","at":"json","team":"text","text":"text"} },
   "corrections.list": { title: "Corrections", about: "What people said that agents should do from now on: what is proposed, what is kept and where, and which runs were given it. Can be narrowed to an agent, to what was corrected, or to a run.", query: true, destructive: false, needs: [], fields: {"agent":"text","about":"text","run":"text","ended":"flag"} },
+  "corrections.mine": { title: "What people told your teams' agents", about: "What people said that every agent of your teams does from now on. A person who manages the team agreed to each, so it counts like your own instructions. Empty for people.", query: true, destructive: false, needs: [], fields: {} },
   "corrections.propose": { title: "Correct an agent for good", about: "Says what an agent should do from now on, because of something it did. Answers with where that can be kept and which agents it would reach there. Nothing changes until someone who may change that place agrees with corrections.keep.", query: false, destructive: false, needs: ["about","text"], fields: {"about":"text","text":"text"} },
   "corrections.retire": { title: "Retire a correction", about: "Ends a correction, with a reason, and takes it out where it is kept. In the guidance of a repository that is a pull request. Also declines one that nobody agreed to yet. It stays on record.", query: false, destructive: false, needs: ["correction","why"], fields: {"correction":"text","why":"text"} },
   "customers.ask": { title: "Record a request", about: "Records what a customer asks for, how much it matters to them and where they said it, and links it to tickets and goals. Those show how many customers want them.", query: false, destructive: false, needs: ["customer","text","matters","said_in"], fields: {"request":"text","customer":"text","text":"text","matters":"text","said_in":"text","link":"text","about":"texts"} },
@@ -26120,7 +26201,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false, needs: ["name","base64"], fields: {"name":"text","base64":"text"} },
   "flags.accept": { title: "Accept a repaired version", about: "After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. It has to be later than any that was there when it was called a problem. Any other version stays held.", query: false, destructive: false, needs: ["flag","version"], fields: {"flag":"text","version":"text"} },
-  "flags.decide": { title: "Decide about a flag", about: "Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.", query: false, destructive: false, needs: ["flag","harmless","reason"], fields: {"flag":"text","harmless":"flag","reason":"text"} },
+  "flags.decide": { title: "Decide about a flag", about: "Closes a flag as harmless or as a problem, with a reason, or several flags that the same is true of. It can be decided again later, and every decision stays on record.", query: false, destructive: false, needs: ["flag","harmless","reason"], fields: {"flag":"text","harmless":"flag","reason":"text","also":"texts"} },
   "flags.get": { title: "Flag", about: "What agents did, in order, with where to read each action, and what people decided about it.", query: true, destructive: false, needs: ["flag"], fields: {"flag":"text"} },
   "flags.list": { title: "Flags on the work of agents", about: "What agents did that a person should look at, the latest first. A flag is a reason to look, and does not say that something is wrong.", query: true, destructive: false, needs: [], fields: {"run":"text","agent":"text","decided":"flag"} },
   "flags.on_runs": { title: "Flags on runs", about: "Which of several runs have flags that wait for a person or were called a problem. A run can succeed and still be worth a look, so check this before you rely on what it says.", query: true, destructive: false, needs: ["runs"], fields: {"runs":"texts"} },
@@ -26615,6 +26696,7 @@ export const events: Record<string, string> = {
   "connection.removed": "An outside service was disconnected.",
   "connection.used": "An agent used a tool of a connected service.",
   "correction.changed": "A correction of an agent was proposed, kept, changed or retired.",
+  "correction.heard": "An agent was told a correction that a person agreed to for its team.",
   "customer.asked": "Something that a customer asks for was recorded or edited.",
   "customer.news_drafted": "What a customer asked for is done, and a message to them waits to be sent.",
   "customer.news_ended": "A message to a customer was sent, or will not be.",

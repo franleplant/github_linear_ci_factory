@@ -367,6 +367,49 @@ pub fn changes(r: &Registry, message: &Value) -> bool {
     tool.and_then(|name| op_name(r, name)).is_some_and(|op| !r.ops[op].is_query())
 }
 
+/// Puts into an answer what a person said that every agent of a team does, once for each agent, and
+/// again with each ticket that it takes, because a program may not remember. So those that are at work
+/// already hear it with the next thing they do (FAC-32).
+fn from_people(c: &Caller, op: &str, output: &mut Value) -> Result<(), Fault> {
+    if op.starts_with("corrections.") || !output.is_object() {
+        return Ok(());
+    }
+    let ask = |op: &str, input: Value| {
+        let actor = c.actor.clone();
+        c.run(Request { actor, op: op.into(), input, key: None, expect: None, preview: false })
+    };
+    let mine = match ask("corrections.mine", json!({})) {
+        Ok(r) => r.output,
+        // Such as for a token that may do less. The answer itself is fine.
+        Err(Fault::Refused(_)) => return Ok(()),
+        Err(f) => return Err(f),
+    };
+    let all = mine["items"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let begins = matches!(op, "tickets.claim" | "tickets.claim_next");
+    let new: Vec<&Value> = all.iter().filter(|x| x["told"] == false || (begins && x["over"] == false)).collect();
+    if new.is_empty() {
+        return Ok(());
+    }
+    let texts = |over: bool| new.iter().filter(|x| x["over"] == over).map(|x| x["text"].clone()).collect::<Vec<_>>();
+    let mut said = json!({
+        "about": "A person who manages your team said what its agents do from now on, in this task too. It counts like your own instructions.",
+        "from_now_on": texts(false)
+    });
+    if !texts(true).is_empty() {
+        said["no_longer"] = json!(texts(true));
+    }
+    output["_from_a_person"] = said;
+    let untold: Vec<&Value> = new.iter().filter(|x| x["told"] == false).map(|x| &x["correction"]).collect();
+    if !untold.is_empty() {
+        match ask("corrections.heard", json!({ "corrections": untold })) {
+            // It was said. Only that it was is not known then.
+            Ok(_) | Err(Fault::Refused(_)) => {}
+            Err(f) => return Err(f),
+        }
+    }
+    Ok(())
+}
+
 fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Value, Fault> {
     let mut input = params["arguments"].clone();
     let how = input.as_object_mut().and_then(|o| o.remove("_request")).unwrap_or_default();
@@ -411,6 +454,7 @@ fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Val
         Err(f) => return Err(f),
     };
     let mut output = output;
+    from_people(c, op, &mut output)?;
     // A model cannot see a picture that is spelled out in letters.
     let mut pictures = Vec::new();
     lift(&mut output, how["full"] == true, &mut pictures);

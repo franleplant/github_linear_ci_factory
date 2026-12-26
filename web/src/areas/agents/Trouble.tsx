@@ -5,6 +5,7 @@ import { useRead } from "../../api/client";
 import type { SignShown, TroubleKind, TroubleOut } from "../../api/ops.gen";
 import { fromServer, number, plural, t } from "../../text";
 import { By, Facts, FormButton, Loaded, ObjectPage, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time, Who, useKind, useMembers } from "../../ui";
+import { CorrectForGood } from "./Corrections";
 import { PauseAgent } from "./List";
 import { dollars } from "./parts";
 
@@ -192,7 +193,12 @@ export function OneTrouble() {
             title={kind.name}
             crumbs={[{ name: t("Agents"), to: "/agents" }, { name: t("Odd behavior"), to: "/agents/flags" }]}
             status={x.open ? <StatusMark mark="half" tone="wait">{t("Goes on")}</StatusMark> : <StatusMark mark="done" tone="good">{t("Over")}</StatusMark>}
-            actions={x.open && <Tell of={x} />}
+            actions={
+              <>
+                <CorrectForGood about={`trouble:${x.id}`} />
+                {x.open && <Tell of={x} />}
+              </>
+            }
           >
             <p>{kind.why}</p>
             <Section title={t("What shows it")}>

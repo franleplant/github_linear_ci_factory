@@ -49,7 +49,7 @@ plumbline flags accept FLAG 'the last commit'   # refused
 
 ## Decide about a flag
 
-Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
+Closes a flag as harmless or as a problem, with a reason, or several flags that the same is true of. It can be decided again later, and every decision stays on record.
 
 A person has to confirm it with their own sign-in.
 
@@ -66,6 +66,7 @@ It takes:
 | `flag` | text |  |
 | `harmless` | yes or no | Nothing was wrong. Otherwise it was a problem, and what came of the work stays held until it is repaired and accepted. |
 | `reason` | text | Why, for whoever looks at this later. |
+| `also` | list of text | Optional. More flags that the same is true of, up to 100. All of them are decided, or none. |
 
 It answers:
 

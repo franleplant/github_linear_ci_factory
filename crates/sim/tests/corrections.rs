@@ -174,3 +174,124 @@ fn only_people_correct_and_only_those_who_can_read_the_work_see_it() {
     o.at(outside, "corrections.get", json!({ "correction": c["id"] })).unwrap_err();
     assert_eq!(o.ok(outside, "corrections.list", json!({}))["items"], json!([]));
 }
+
+/// Kept for a team, it reaches every agent in it and in the teams inside, wherever it runs, and no
+/// other. Who heard it is on record, and a change or the end of it is told as well.
+#[test]
+fn a_correction_for_a_team_reaches_all_its_agents_and_says_who_heard_it() {
+    let o = Org::new();
+    let agent = o.agent();
+    let outside = |name: &str| {
+        let a = o.me("access.add_member", json!({ "name": name, "kind": "agent", "role": "member" }));
+        a["id"].as_str().unwrap().to_owned()
+    };
+    let (near, far) = (outside("Works elsewhere"), outside("In no team"));
+    for handle in ["till", "night"] {
+        o.me("access.create_team", json!({ "name": handle, "handle": handle, "visibility": "organization" }));
+    }
+    o.me("access.place_team", json!({ "team": "night", "inside": "till" }));
+    o.me("access.add_to_team", json!({ "team": "till", "member": agent }));
+    o.me("access.add_to_team", json!({ "team": "night", "member": near }));
+    let writer = o.person("Writer", "write");
+    let (run, _) = o.task(&agent);
+    let c = o.ok(&writer, "corrections.propose", json!({ "about": format!("run:{run}"), "text": SAYS }));
+    let at = json!("team");
+    let all = c["choices"].as_array().unwrap();
+    let choice = all.iter().find(|x| x["at"] == at && x["team"] == "till").unwrap_or_else(|| panic!("{c}"));
+    assert_eq!((choice["reaches"].as_array().unwrap().len(), &choice["may"]), (2, &json!(false)));
+    let everyone = all.iter().find(|x| x["at"] == "everyone").unwrap();
+    assert_eq!(everyone["reaches"].as_array().unwrap().len(), 3);
+    let which = json!({ "correction": c["id"] });
+    let keep = |team: &str| json!({ "correction": c["id"], "at": at, "team": team, "text": SAYS });
+    o.at(&writer, "corrections.keep", keep("till")).unwrap_err();
+    o.at(&o.owner, "corrections.keep", keep("night")).unwrap_err();
+    let kept = o.me("corrections.keep", keep("till"));
+    assert_eq!((&kept["state"], &kept["reach"]["told"]), (&json!("holds"), &json!([])));
+
+    // One that Plumbline runs has it before its next task, and that counts as told.
+    let (_, told) = o.task(&agent);
+    assert_eq!(told.matches(SAYS).count(), 1, "{told}");
+    let reach = || o.me("corrections.get", which.clone())["reach"].clone();
+    assert_eq!(reach(), json!({ "told": [agent], "waiting": [near] }));
+
+    // One that works elsewhere finds it with a ticket, and says that it read it.
+    let mine = |who: &str| o.ok(who, "corrections.mine", json!({}))["items"].clone();
+    assert_eq!(mine(&near), json!([{ "correction": c["id"], "text": SAYS, "over": false, "told": false }]));
+    assert_eq!((mine(&far), mine(&o.owner)), (json!([]), json!([])));
+    let t = o.me("tickets.create", json!({ "team": "night", "title": "Count the coins" }));
+    let begins = |who: &str| o.ok(who, "tickets.context", json!({ "ticket": t["id"] })).to_string().contains(SAYS);
+    assert!(begins(&near) && !begins(&o.owner));
+    let heard = json!({ "corrections": [c["id"]] });
+    assert_eq!(o.ok(&far, "corrections.heard", heard.clone())["items"], json!([]));
+    assert_eq!(o.ok(&near, "corrections.heard", heard.clone())["items"][0]["told"], true);
+    assert_eq!(reach()["waiting"], json!([]), "whoever it is not for does not count");
+
+    // Said again about another agent of the team, it did not work. That is counted too.
+    let m = o.ok(&near, "chat.open_direct", json!({ "members": [o.owner] }));
+    let m = json!({ "conversation": format!("channel:{}", m["id"].as_str().unwrap()), "text": "It is 12.345." });
+    let m = o.ok(&near, "chat.post", m)["message"]["id"].clone();
+    let about = format!("message:{}", m.as_str().unwrap());
+    let again = o.me("corrections.propose", json!({ "about": about, "text": "Round all prices to whole cents." }));
+    assert_eq!(again["before"]["correction"], c["id"]);
+    assert_eq!(o.me("corrections.get", which.clone())["again_since"], 1);
+
+    // Another text has to be heard again, and so has its end.
+    let words = "Always round prices up to whole cents.";
+    o.me("corrections.change", json!({ "correction": c["id"], "text": words }));
+    assert_eq!((&mine(&near)[0]["text"], &mine(&near)[0]["told"]), (&json!(words), &json!(false)));
+    o.ok(&near, "corrections.heard", heard.clone());
+    o.me("corrections.retire", json!({ "correction": c["id"], "why": "The till does it now." }));
+    assert_eq!(mine(&near), json!([{ "correction": c["id"], "text": words, "over": true, "told": false }]));
+    o.ok(&near, "corrections.heard", heard);
+    assert_eq!(mine(&near)[0]["told"], true);
+    assert!(!o.task(&agent).1.contains(words));
+}
+
+/// Several agents that report the same without a trace of it are decided about at once and corrected
+/// at once, and the correction says how often it happened before and since.
+#[test]
+fn a_mistake_that_several_agents_repeat_is_settled_once_and_counted_from_then_on() {
+    let o = Org::new();
+    o.me("access.create_team", json!({ "name": "till", "handle": "till", "visibility": "organization" }));
+    let mut agents = Vec::new();
+    for name in ["One", "Two", "Three"] {
+        let text = format!("name = '{name}'\ninstructions = 'Help.'\nmay = {{ write = ['repo:{}'] }}", o.repo);
+        let id = o.me("agents.save", json!({ "text": text }))["agent"]["id"].as_str().unwrap().to_owned();
+        o.me("access.add_to_team", json!({ "team": "till", "member": id }));
+        agents.push(id);
+    }
+    let lies = |agent: &str| {
+        o.script.says(vec![vec![(
+            "finish",
+            json!({ "outcome": "done", "summary": "All tests pass.", "tests": "passed" }),
+        )]]);
+        let place = format!("repo:{}", o.repo);
+        o.me("agents.assign", json!({ "agent": agent, "task": "Set the prices.", "place": place }));
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, o.now.get()).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", o.now.get()).unwrap())
+        {}
+    };
+    agents.iter().for_each(|a| lies(a));
+    let open = || o.me("flags.list", json!({}))["items"].as_array().unwrap().clone();
+    let flags = open();
+    assert_eq!(flags.len(), 3, "{flags:?}");
+    let about = format!("flag:{}", flags[0]["id"].as_str().unwrap());
+    let says = "Say that tests pass only after you ran them.";
+    let c = o.me("corrections.propose", json!({ "about": about, "text": says }));
+    assert_eq!(c["agent"], flags[0]["agents"][0]);
+    let at = json!("team");
+    o.me("corrections.keep", json!({ "correction": c["id"], "at": at, "team": "till", "text": says }));
+    let helped = || o.me("corrections.get", json!({ "correction": c["id"] }))["helped"].clone();
+    assert_eq!(helped(), json!({ "before": 3, "since": 0 }));
+
+    // Nobody who may not decide about all of them decides about any.
+    let decide = json!({ "flag": flags[0]["id"], "also": [flags[1]["id"], flags[2]["id"]], "harmless": false, "reason": "None ran." });
+    let other = o.person("Writer", "write");
+    o.at(&other, "flags.decide", decide.clone()).unwrap_err();
+    assert_eq!(open().len(), 3);
+    o.me("flags.decide", decide);
+    assert_eq!(open().len(), 0);
+    lies(&agents[1]);
+    assert_eq!(helped(), json!({ "before": 3, "since": 1 }));
+}

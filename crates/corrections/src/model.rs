@@ -14,12 +14,19 @@ pub enum KeptAt {
     Instructions,
     /// The guidance of a repository, for everyone who works there.
     Guidance { repo: String, path: String },
+    /// Here, for every agent in a team or in one inside it, wherever it runs.
+    Team,
+    /// Here, for every agent of the organization.
+    Everyone,
     /// A rule that Plumbline enforces, by the proposal for it. Propose that with `rules.propose` first.
     Rule { proposal: String },
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Kept {
     pub at: KeptAt,
+    /// The team, if it is for one.
+    #[serde(default)]
+    pub team: Option<String>,
     /// The person who agreed.
     pub by: Author,
     pub when: u64,
@@ -38,7 +45,7 @@ pub struct Correction {
     pub id: String,
     /// The agent that was corrected.
     pub agent: String,
-    /// What it was corrected about, such as `pull:12`, `run:k3f9` or `message:k3f9`.
+    /// What it was corrected about, such as `pull:12`, `run:k3f9`, `message:k3f9` or `flag:k3f9`.
     pub about: String,
     /// Where that is. Only those who can read it see the correction.
     pub place: Scope,
@@ -59,6 +66,10 @@ impl Correction {
     pub fn subject(&self) -> String {
         format!("correction:{}", self.id)
     }
+    /// Kept for a team or for everyone, and so told to each of its agents.
+    pub fn is_for_many(&self) -> bool {
+        self.kept.as_ref().is_some_and(|k| matches!(k.at, KeptAt::Team | KeptAt::Everyone))
+    }
 }
 impl Record for Correction {
     const TABLE: &'static str = "correction";
@@ -71,7 +82,18 @@ impl Record for Correction {
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let latest = u64::MAX - self.at;
-        vec![index("latest", (latest,)), index("agent", (&self.agent, latest)), index("about", (&self.about, latest))]
+        let mut all = vec![
+            index("latest", (latest,)),
+            index("agent", (&self.agent, latest)),
+            index("about", (&self.about, latest)),
+        ];
+        // Those that hold for many, by the team. No team stands for everyone.
+        match self.kept.as_ref().filter(|_| self.ended.is_none()).map(|k| (&k.at, k.team.as_deref())) {
+            Some((KeptAt::Team, Some(team))) => all.push(index("many", (team, &self.id))),
+            Some((KeptAt::Everyone, _)) => all.push(index("many", ("", &self.id))),
+            _ => {}
+        }
+        all
     }
 }
 
@@ -94,6 +116,29 @@ impl Record for Given {
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         vec![index("correction", (&self.correction, u64::MAX - self.at))]
+    }
+}
+
+/// An agent was told a correction that holds for many.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Told {
+    pub correction: String,
+    pub agent: String,
+    /// The last time, if its text changed or it ended since.
+    pub at: u64,
+}
+impl Record for Told {
+    const TABLE: &'static str = "correction_told";
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.correction.clone(), self.agent.clone())
+    }
+    /// Nobody reads it there. It is shown with the correction.
+    fn scope(&self) -> Scope {
+        Scope("corrections".into())
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        vec![index("agent", (&self.agent, u64::MAX - self.at))]
     }
 }
 
@@ -124,12 +169,17 @@ pub enum Standing {
 #[schemars(rename = "CorrectionChoice")]
 pub struct Choice {
     pub at: KeptAt,
+    /// The team, if it is for one.
+    #[serde(default)]
+    pub team: Option<String>,
     /// The agents that will read it from then on, as far as you know them.
     pub reaches: BTreeSet<String>,
     /// You may decide this.
     pub may: bool,
 }
 type Changed = Result<Option<String>, Fault>;
+/// When something happened, if that is watched for.
+type Times = Result<Option<Vec<u64>>, Fault>;
 /// Where corrections can be kept. `crates/app` fills it in.
 pub struct Places {
     /// The work of an agent behind an object, if the actor can read it.
@@ -137,10 +187,12 @@ pub struct Places {
     /// Where it can be kept, the narrowest first.
     pub choices: fn(&View, &Correction) -> Result<Vec<Choice>, Fault>,
     /// Puts it there as the actor, whose rights there decide. Gives the pull request that brings it, if one does.
-    pub keep: fn(&mut Tx, &Correction, &KeptAt) -> Result<Option<String>, Fault>,
+    pub keep: fn(&mut Tx, &Correction, &KeptAt, team: Option<&str>) -> Changed,
     /// Puts another text in its place there, or nothing.
     pub change: fn(&mut Tx, &Correction, &Kept, Option<&str>) -> Changed,
     pub stands: fn(&View, &Correction, &Kept) -> Result<Standing, Fault>,
+    /// When some agents did the same as what was corrected, if Plumbline watches for that.
+    pub like: fn(&View, &Correction, &BTreeSet<String>) -> Times,
     /// The run that began with this event, if it did.
     pub start: fn(&View, &Event) -> Result<Option<Start>, Fault>,
 }

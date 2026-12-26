@@ -7,6 +7,7 @@ import type { ProposalOut, RuleOut, RuleReads } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
 import { Act, By, Facts, FormButton, Loaded, Menu, Page, Reference, Rows, Said, Section, StatusMark, TextField, Time, Who } from "../../ui";
 import { AreaPage } from "./AreaPage";
+import { AllCorrections } from "./Corrections";
 
 const page = (id: string) => `/agents/rule/${encodeURIComponent(id)}`;
 
@@ -179,6 +180,7 @@ export function RuleList() {
                 </Rows>
               )}
             </Section>
+            <AllCorrections />
             <details className="built-in-rules">
               <summary>{t("Built in, for everyone")}</summary>
               <dl>
