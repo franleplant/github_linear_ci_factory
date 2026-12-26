@@ -105,4 +105,7 @@ test("the owner sees what came of a week, hands over the agents of someone who l
   await report.getByRole("button", { name: "Write it" }).click();
   await expect(page.getByRole("heading", { name: "The week at the harbour", level: 1 })).toBeVisible();
   await expect(page.getByText(/Work that Plumbline ran cost/)).toBeVisible();
+  // The list says who it is for by the team's name, whole, also where its address has a hyphen.
+  await open(page, "docs");
+  await expect(page.getByRole("listitem").filter({ hasText: "The week at the harbour" })).toContainText("Harbour watch");
 });
