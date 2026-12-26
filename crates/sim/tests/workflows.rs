@@ -569,7 +569,7 @@ fn what_a_workflow_lacks_is_said_and_a_repaired_one_goes_on() {
     let fails = || {
         let now = o.ok("home.show", json!({}));
         let needs = now["needs"].as_array().unwrap().clone();
-        needs.into_iter().filter(|n| n["what"] == "Your workflow fails.").collect::<Vec<_>>()
+        needs.into_iter().filter(|n| n["title"] == "The workflow “W” fails").collect::<Vec<_>>()
     };
     let told = fails();
     assert_eq!((told.len(), &told[0]["said"]), (1, &json!(why)), "{told:#?}");

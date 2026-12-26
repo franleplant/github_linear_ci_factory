@@ -982,10 +982,10 @@ fn failing_own(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         let failed = steps.into_iter().find(|s| s.id == t.step).map(|s| s.note).unwrap_or_default();
         all.push(Need {
             about: format!("run:{}", run.id),
-            title: Some(w.name),
+            title: Some(format!("The workflow “{}” fails", w.name)),
             place: t.place,
             kind: NeedKind::Failure,
-            what: "Your workflow fails.".into(),
+            what: "You answer for it. This is its last run.".into(),
             part_of: vec![],
             said: Some(excerpt(&failed, BEGINNING)).filter(|s| !s.is_empty()),
             work: 0,

@@ -22,7 +22,7 @@ export function Failing(p: { workflow: string; version: number; steps: WorkflowD
       <span className="muted">{plural(x.times, { one: "in {n} run", other: "in {n} runs" })}</span>
       <Link to={`/workflows/run/${x.first_run}`}>{t("First")}</Link>
       {x.last_run !== x.first_run && <Link to={`/workflows/run/${x.last_run}`}>{t("Latest")}</Link>}
-      {changed && x.last_run === last.id && <Act op="runs.rerun" input={{ run: last.id, from_failed: true, changed }} label={t("Run again with the change")} compact onDone={(r) => void go(`/workflows/run/${r.id}`)} />}
+      {changed && x.last_run === last.id && <Act op="runs.rerun" input={{ run: last.id, from_failed: true, changed }} label={t("Run again with the change")} onDone={(r) => void go(`/workflows/run/${r.id}`)} />}
     </li>
   );
   return (

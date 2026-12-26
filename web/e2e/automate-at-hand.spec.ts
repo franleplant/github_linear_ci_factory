@@ -82,23 +82,29 @@ test("someone automates work without a manual, and repairs it when it fails", as
 
     // Now says it with the reason, and each step from there is the next thing to do.
     await page.getByRole("navigation", { name: "Main screens" }).getByRole("link", { name: "Now" }).click();
-    await page.getByRole("button", { name: /A ticket gets the label windy/ }).or(page.getByRole("link", { name: /A ticket gets the label windy/ })).first().click();
-    await expect(page.getByText("Your workflow fails.")).toBeVisible();
+    const fails = "The workflow “A ticket gets the label windy” fails";
+    await page.getByRole("button", { name: fails }).or(page.getByRole("link", { name: fails })).first().click();
     await expect(page.getByText(/This workflow may not change things in/)).toContainText("kite-talk");
     await page.getByRole("link", { name: "Open", exact: true }).click();
     await page.getByRole("link", { name: "Change the workflow" }).click();
     const lacks = page.getByRole("status", { name: "What it may not do yet" });
     await expect(lacks).toContainText("Tell #kite-talk will be refused");
+    // It is read whole on the narrowest screen too.
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    if (size) await page.setViewportSize(size);
     await lacks.getByRole("button", { name: "Let it" }).click();
     await expect(lacks).toHaveCount(0);
     await page.getByRole("button", { name: "Save workflow" }).click();
-    await page.getByRole("button", { name: "Run again with the change" }).click();
+    await page.getByRole("button", { name: "Run again with the change" }).getByText("Run again with the change").click();
     await expect(page.locator(".object header").first()).toContainText("Succeeded", { timeout: 30_000 });
     await expect(page.getByRole("listitem").filter({ hasText: "Kite looker" }).first()).toContainText("Reused");
     const said = (await boss.use("chat_read", { conversation: `channel:${channel}` })).messages as { text?: string }[];
     expect(said.filter((m) => JSON.stringify(m).includes("The tail is too short")).length).toBe(2);
     await open(page, "home");
-    await expect(page.getByText("Your workflow fails.")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Now", level: 1 })).toBeVisible();
+    await expect(page.getByText(fails)).toHaveCount(0);
 
     // What runs at certain times is said by the day and the hour.
     await open(page, "workflows/new");
