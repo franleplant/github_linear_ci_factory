@@ -125,6 +125,8 @@ pub fn register(r: Registry) -> Registry {
         .command::<memory::Restore>()
         .command::<memory::Accept>()
         .query::<memory::Find>()
+        .query::<memory::Get>()
+        .query::<memory::Words>()
         .query::<views::Show>()
         .put_again::<model::Ticket>(model::BY_CATEGORY, Some("listed"))
         .put_again::<proposals::Proposal>("proposals by who asked", None)

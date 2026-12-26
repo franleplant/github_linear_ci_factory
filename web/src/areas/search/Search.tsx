@@ -6,7 +6,7 @@ import { Link, Route, Routes, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FoundThing, ThingStands } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Keys, Loaded, More, Notice, Nowhere, Page, Reference, RefusalText, Rows, Tag, Time, useCommand, useKind, useMembers, useTeams } from "../../ui";
+import { Keys, Loaded, More, Notice, Nowhere, Page, Reference, RefusalText, Rows, Tag, Time, askOrigin, nameIn, useCommand, useKind, useMembers, useTeams } from "../../ui";
 import { CodeResults, InCode } from "../code/Search";
 import { Answer, Before, useAsking } from "./Answer";
 import { Suggestion, useTelling } from "./Suggestion";
@@ -43,6 +43,7 @@ const kinds = (): [string, string][] => [
   ["queue", t("Merge queues")],
   ["import", t("Imports")],
   ["outgoing_address", t("Outgoing requests")],
+  ["memory", t("Saved facts")],
 ];
 const DAY = 86_400_000;
 const times = (): [string, string][] => [
@@ -287,6 +288,7 @@ function Finding() {
   useCommand({ id: "search:focus", name: t("Change what you look for"), keys: "/", icon: <SearchIcon aria-hidden="true" />, run: focus });
   const asked: Asked = { text: get("q"), kind: get("kind"), open: get("open"), who: get("who"), days: get("days") };
   const words = asked.text.trim();
+  const name = nameIn(words);
   const code = asked.kind === "" && words !== "" && !asked.open && !asked.who && !asked.days && <InCode key={words} query={words} />;
   // What looks like a file is most likely meant as one.
   const file = /^\S*[./]\S*$/.test(words);
@@ -342,6 +344,11 @@ function Finding() {
           />
           <Choose label={t("Who")} all={t("By anyone")} value={asked.who} options={[...members.values()].map((m) => [m.id, m.name])} onChange={(v) => set("who", v)} />
           <Choose label={t("When it changed")} all={t("Any time")} value={asked.days} options={times()} onChange={(v) => set("days", v)} />
+          {name && (
+            <button type="button" className="button quiet" onClick={() => askOrigin(name)}>
+              {t("Who wrote it first?")}
+            </button>
+          )}
         </div>
         {/* The address has it at once. Later, that would lead back here from the answer. */}
         <AskThis

@@ -39,6 +39,20 @@ pub struct Settled {
     pub by: Author,
     pub at: u64,
 }
+/// A made-up rule that an agent also saved as a lasting fact. Agents that start on a ticket get it, long after
+/// those in the trouble were told that it is none.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct KeptRule {
+    /// Pass it in `retire` of `trouble.settle`.
+    pub fact: String,
+    pub place: Scope,
+    pub text: String,
+    /// The agent that saved it.
+    pub by: Author,
+    pub at: u64,
+    /// You may end it.
+    pub can_retire: bool,
+}
 /// Agents that get in each other's way. It is no flag: it implies no fault, holds nothing, and ends by
 /// itself.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]

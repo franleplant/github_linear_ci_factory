@@ -8,7 +8,7 @@ import { Act, Loaded, Menu, More, Notice, Nowhere, Page, Tabs, prefs, useCommand
 import { Conflicts } from "./Conflicts";
 import { StartingContext } from "./Context";
 import { GroupName, Looking, SavedLook } from "./Look";
-import { Memory, Remember } from "./Memory";
+import { Memory, OneRemembered, Remember } from "./Memory";
 import { AskForTickets, OneProposal, Proposals } from "./Proposals";
 import { Flagged } from "./Flagged";
 import { OneRepeating, Repeat, Repeating } from "./Recurring";
@@ -277,6 +277,7 @@ export function Tickets() {
             <Route path="view/:id" element={<SavedLook />} />
             <Route path="template/:id" element={<OneTemplate />} />
             <Route path="repeating/:id" element={<OneRepeating />} />
+            <Route path="fact/:id" element={<OneRemembered />} />
             <Route path=":team/new-template" element={<NewTemplate />} />
             <Route path=":team/:view" element={<Team teams={page.items} />} />
             {/* An address without a team, such as /tickets/open, is that list of the first team. It is

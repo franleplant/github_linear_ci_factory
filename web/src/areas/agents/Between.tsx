@@ -3,8 +3,8 @@
 import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { CoinedTerm, AgentExchange as Exchange, ExchangeLine, Ops } from "../../api/ops.gen";
-import { fromServer, number, plural, t } from "../../text";
-import { Act, FormButton, Loaded, Notice, Page, Reference, Rows, Said, Section, StatusMark, TextField, Time, useKind, useNames } from "../../ui";
+import { fromServer, list, number, plural, t } from "../../text";
+import { Act, FormButton, Loaded, Notice, Page, Reference, Rows, Said, Section, StatusMark, TextField, Time, askOrigin, useExplained, useKind, useNames } from "../../ui";
 import { AreaPage } from "./AreaPage";
 
 type ExchangeOut = Ops["exchanges.get"]["output"];
@@ -17,18 +17,24 @@ const kinds: Record<ExchangeLine["kind"], string> = {
   asked: t("Asked a helper"),
   reported: t("Reported back"),
 };
+/** Without anything that came of it, a talk is known by who had it. */
+const useTitle = () => {
+  const name = useNames();
+  return (x: Exchange) => (x.outcome ? titleOf(x) : list([...x.agents.slice(0, 3).map(name), ...(x.agents.length > 3 ? [plural(x.agents.length - 3, { one: "{n} more", other: "{n} more" })] : [])]));
+};
 const titleOf = (x: Exchange) => x.outcome?.title || (x.outcome ? t("Something you cannot read") : t("Led to nothing so far"));
 
 function ExchangeRow(p: { of: Exchange }) {
   const x = p.of;
   const name = useNames();
+  const title = useTitle()(x);
   const more = x.agents.length - 3;
   const flagged = x.flags.length;
   return (
     <li className="row between-row">
       <Link className="row-main" to={page(x.id)}>
         <span className="name" dir="auto">
-          {x.says ?? titleOf(x)}
+          {x.says ?? title}
         </span>
       </Link>
       <span className="between-stands">
@@ -37,7 +43,7 @@ function ExchangeRow(p: { of: Exchange }) {
             {plural(flagged, { one: "{n} thing to look at", other: "{n} things to look at" })}
           </StatusMark>
         ) : (
-          x.outcome?.what && <span className="muted small">{fromServer(x.outcome.what)}</span>
+          <span className="muted small">{x.outcome ? fromServer(x.outcome.what) : titleOf(x)}</span>
         )}
       </span>
       {x.last && (
@@ -46,10 +52,14 @@ function ExchangeRow(p: { of: Exchange }) {
         </q>
       )}
       <span className="meta">
-          {x.says && <span dir="auto">{titleOf(x)} · </span>}
-          <span dir="auto">{x.agents.slice(0, 3).map(name).join(", ")}</span>
-          {more > 0 && <span> {plural(more, { one: "and {n} more", other: "and {n} more" })}</span>}
-          {" · "}
+          {x.says && x.outcome && <span dir="auto">{titleOf(x)} · </span>}
+          {(x.says || x.outcome) && (
+            <>
+              <span dir="auto">{x.agents.slice(0, 3).map(name).join(", ")}</span>
+              {more > 0 && <span> {plural(more, { one: "and {n} more", other: "and {n} more" })}</span>}
+              {" · "}
+            </>
+          )}
           {plural(x.messages, { one: "{n} message", other: "{n} messages" })} · <Time at={x.last_at} />
       </span>
     </li>
@@ -148,22 +158,27 @@ function From(p: { ids: string[]; lines: ExchangeLine[] }) {
 function Word(p: { exchange: string; of: CoinedTerm; lines: ExchangeLine[] }) {
   const x = p.of;
   const name = useNames();
+  // What a person said once, for everyone, counts for more than what a model made of these messages.
+  const known = useExplained().get(x.term.toLowerCase());
   return (
     <li>
       <p>
-        <b dir="auto">{x.term}</b>: <span dir="auto">{x.meaning}</span>
+        <button type="button" className="explained-word" aria-haspopup="dialog" onClick={() => askOrigin(x.term)}>
+          <b dir="auto">{x.term}</b>
+        </button>
+        : <span dir="auto">{known?.meaning ?? x.meaning}</span>
       </p>
       <p className="small muted between-who">
         {t("First used by")} <bdi>{name(x.by.member)}</bdi> <From ids={[x.first]} lines={p.lines} />
-        {x.corrected_by && (
+        {(known || x.corrected_by) && (
           <>
             {" · "}
-            {t("Explained by")} <bdi>{name(x.corrected_by.member)}</bdi>
+            {t("Explained by")} <bdi>{name(known?.by.member ?? x.corrected_by?.member ?? "")}</bdi>
           </>
         )}{" "}
-        <FormButton op="exchanges.explain" label={t("Correct")} submit={t("Save")} input={(form) => ({ exchange: p.exchange, term: x.term, meaning: String(form.get("meaning")) })}>
+        {!known && <FormButton op="exchanges.explain" label={t("Correct")} submit={t("Save")} input={(form) => ({ exchange: p.exchange, term: x.term, meaning: String(form.get("meaning")) })}>
           <TextField name="meaning" label={t("What it means")} hint={t("It stays when this is retold again.")} defaultValue={x.meaning} rows={2} required autoFocus />
-        </FormButton>
+        </FormButton>}
       </p>
     </li>
   );
@@ -237,11 +252,12 @@ function Message(p: { of: ExchangeLine; n: number }) {
 export function OneExchange() {
   const { id = "" } = useParams();
   const read = useRead("exchanges.get", { exchange: id });
+  const title = useTitle();
   return (
     <Loaded read={read}>
       {(x) => (
-        <Page title={titleOf(x)} crumbs={[{ name: t("Agents"), to: "/agents/all" }, { name: t("Between agents"), to: "/agents/between" }]}>
-          <p>{x.outcome ? <Reference subject={x.outcome.about} /> : t("Nothing came of this so far.")}</p>
+        <Page title={title(x)} crumbs={[{ name: t("Agents"), to: "/agents/all" }, { name: t("Between agents"), to: "/agents/between" }]}>
+          {x.outcome ? <p><Reference subject={x.outcome.about} /></p> : <p>{t("Nothing came of this so far.")}</p>}
           {x.flags.map((f) => (
             <p key={f}>
               <StatusMark mark="warn" tone="bad">{t("A person should look at this:")}</StatusMark> <Reference subject={f} />

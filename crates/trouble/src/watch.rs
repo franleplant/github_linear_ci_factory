@@ -37,6 +37,10 @@ pub struct Watch {
     pub undone: fn(&mut Tx, &str) -> Result<(), Fault>,
     /// Writes to these agents, as the actor.
     pub tell: fn(&mut Tx, &Trouble, &str) -> Result<(), Fault>,
+    /// The lasting facts that agents saved and that still count, as far as the actor can read them.
+    pub facts: fn(&View) -> Result<Vec<KeptRule>, Fault>,
+    /// Says as the actor that a fact no longer holds, and why.
+    pub retire: fn(&mut Tx, &str, &str) -> Result<(), Fault>,
 }
 #[derive(Default)]
 pub struct Named {

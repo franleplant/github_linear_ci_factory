@@ -384,6 +384,18 @@ a.code-number:hover, button.code-number:hover { color: var(--text); }
 .said pre code { padding: 0; background: none; }
 .emoji { font-size: 1.15em; line-height: 1; }
 img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit: contain; vertical-align: -0.3em; }
+.explained-word { display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: inherit; text-align: start; user-select: text; cursor: help; text-decoration: underline dotted; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+.explained-word:hover { text-decoration-style: solid; }
+.origin-offer { position: fixed; z-index: 25; margin-block-start: var(--s2); max-inline-size: calc(100vw - var(--s4)); box-shadow: var(--lift); }
+.word-origin { display: grid; gap: var(--s4); padding: var(--s5); overflow-wrap: anywhere; }
+.word-origin > *, .origin-use { min-inline-size: 0; }
+.word-origin .status { white-space: normal; }
+.word-origin h3 { font-size: var(--small); color: var(--muted); font-weight: 500; }
+.word-origin mark { padding-inline: 1px; border-radius: 2px; background: var(--chalk-soft); color: inherit; }
+.origin-means { inline-size: 100%; display: grid; justify-items: start; gap: var(--s2); padding-block-end: var(--s4); border-block-end: 1px solid var(--line); }
+.origin-use { display: grid; gap: var(--s2); }
+.origin-use blockquote { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); }
+@media (pointer: coarse) { .origin-offer { margin-block-start: var(--s5); } }
 .said blockquote { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); color: var(--muted); }
 .said table { display: block; overflow: auto; border-collapse: collapse; }
 .said th, .said td { padding: 5px var(--s3); border: 1px solid var(--line); text-align: start; }

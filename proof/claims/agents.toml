@@ -1807,3 +1807,39 @@ covers = "code"
 file = "crates/sim/tests/every_order_of_a_run.rs"
 check = "an_agent_can_be_paused_and_stopped_in_every_order"
 limits = "One agent that waits for an answer before it acts and one that does not, with one pause and one cancellation. The model answers from a fixed list, the network and the clock are made up, the store is the one in memory, and time moves on only to the next moment at which something is due. Helpers, machines and approvals are not in it."
+
+[[claim]]
+supports = ["FAC-29"]
+claim = "A word is traced to the earliest text with it that the reader can read, whoever wrote it, and it says whether any person ever wrote it. What they cannot read is not there and not hinted at."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/find.rs"
+check = "a_word_is_traced_to_who_wrote_it_first"
+limits = "One word in a private channel, a ticket and its notes. It goes by the letters of the word, so another word for the same is not found, and code is not looked at. A word that over 300 things have may be older than what is shown, which is said and not tried here."
+
+[[claim]]
+supports = ["FAC-29", "TKT-16"]
+claim = "What a word means is saved once for a place, shown to those who can read that place, given to whoever starts on work with the word, and gone once it is retired."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/find.rs"
+check = "a_word_is_explained_once_for_everyone_who_meets_it"
+limits = "One word in one team. Two teams can explain the same word differently, and the one a person wrote last is shown first."
+
+[[claim]]
+supports = ["FAC-37"]
+claim = "A rule that agents made up names the facts that say it, and telling the agents that it is none can retire exactly those."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/between.rs"
+check = "a_rule_that_agents_made_up_ends_in_their_memory_too"
+limits = "One rule and three facts. A fact is matched by its words, so one that says the rule quite differently is missed. The person sees each before it ends."
+
+[[claim]]
+supports = ["FAC-29", "FAC-37", "TKT-13"]
+claim = "In the browser, a ticket shows what each agent left for the next and what a person decided, a marked word leads to who wrote it first and can be explained there, and ending a made-up rule ends the fact that says it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/trace-at-hand.spec.ts"
+check = "what agents left, the words they made up and the rules they made up lead to where each began"
+limits = "Three agents, which are scripts and no models. Marking is tried with a mouse, and not with a finger."

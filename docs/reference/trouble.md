@@ -38,6 +38,7 @@ It answers:
 | `open` | yes or no | It still goes on. |
 | `settled` | {by, at} | Optional. |
 | `can_pause` | list of text | The agents in it that you can pause, one of which is often enough to end it. |
+| `kept` | list of {fact, place, text, by, at, can_retire} | Optional. Of a rule that nobody set: where agents saved it as a lasting fact, which every agent that starts there gets. Only when you read one case. |
 
 ```sh
 plumbline trouble get TROUBLE   # refused, as there is none yet
@@ -65,7 +66,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, kind, about, place, at, last, agents, signs, hidden, cost, open, settled, can_pause} | The latest first. |
+| `items` | list of {id, kind, about, place, at, last, agents, signs, hidden, cost, open, settled, can_pause, kept} | The latest first. |
 | `cut` | yes or no | There are more than these. |
 | `covers` | list of text | What is looked for, and what is not. |
 
@@ -92,6 +93,7 @@ It takes:
 |---|---|---|
 | `trouble` | text |  |
 | `say` | text | What holds from now on. All agents in it are told, in a direct message from you. |
+| `retire` | list of text | Optional. The facts from `kept` that no longer hold, with what you say as the reason. |
 
 It answers:
 
@@ -110,6 +112,7 @@ It answers:
 | `open` | yes or no | It still goes on. |
 | `settled` | {by, at} | Optional. |
 | `can_pause` | list of text | The agents in it that you can pause, one of which is often enough to end it. |
+| `kept` | list of {fact, place, text, by, at, can_retire} | Optional. Of a rule that nobody set: where agents saved it as a lasting fact, which every agent that starts there gets. Only when you read one case. |
 
 ```sh
 plumbline trouble settle TROUBLE 'Tea costs 9. Leave it there.'   # refused

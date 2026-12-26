@@ -2832,6 +2832,22 @@ export type ExchangeOutcome = {
   /** How it stands, such as "Merged". */
   what: string;
 };
+/** What a word means at one place. */
+export type Explained = {
+  word: string;
+  meaning: string;
+  /** The fact that keeps it. Pass it to `memory.correct` or `memory.retire`. */
+  fact: string;
+  /** The team or repository where it means this. */
+  place: Scope;
+  /** Whoever wrote or corrected it last. */
+  by: Author;
+  /** That was a person, and not an agent. */
+  by_person: boolean;
+  at: number;
+  /** You may correct it. */
+  can_change: boolean;
+};
 /** An export. That one of the organization was made stays on record, also after it is deleted. */
 export type Export = {
   id: string;
@@ -3232,6 +3248,8 @@ export type Found = {
   /** The team or repository it is about. */
   place: Scope;
   text: string;
+  /** The word that it explains, if it is what a word means here (FAC-29). */
+  word?: string | null;
   /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
   source?: string | null;
   /** The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. */
@@ -3915,6 +3933,18 @@ export type KeptComment = {
   text?: string;
   /** What those lines should be instead. It can be applied with one action. */
   suggestion?: string | null;
+};
+/** A made-up rule that an agent also saved as a lasting fact. Agents that start on a ticket get it, long after those in the trouble were told that it is none. */
+export type KeptRule = {
+  /** Pass it in `retire` of `trouble.settle`. */
+  fact: string;
+  place: Scope;
+  text: string;
+  /** The agent that saved it. */
+  by: Author;
+  at: number;
+  /** You may end it. */
+  can_retire: boolean;
 };
 /** What a change does, for rules that ask for evidence of some changes only. */
 export type KindOfChange = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost" | "critical_code";
@@ -8497,6 +8527,8 @@ export type TroubleOut = {
   settled?: Settled | null;
   /** The agents in it that you can pause, one of which is often enough to end it. */
   can_pause: (string)[];
+  /** Of a rule that nobody set: where agents saved it as a lasting fact, which every agent that starts there gets. Only when you read one case. */
+  kept?: (KeptRule)[];
 };
 /** A source of reports that a repository takes at its word (EV-8). */
 export type TrustedSource = {
@@ -8955,6 +8987,19 @@ export type WithdrawnClaim = {
 };
 /** What a check says about the code as it was before the change. */
 export type WithoutTheChange = "passes" | "fails" | "cannot_run";
+/** A place where someone wrote the words. */
+export type WordUse = {
+  /** What it is written in, such as `message:k3f9` or `ticket:k3f9`. */
+  about: string;
+  title: string;
+  /** The member who wrote it. Empty if nobody is known. */
+  by: string;
+  at: number;
+  /** What it says there. The words are marked. */
+  text: (ExtractPiece)[];
+  /** The text was or may have been changed since, so the words can be newer, and from someone else. */
+  changed: boolean;
+};
 export type Work = {
   id: string;
   /** The operation that started it. */
@@ -17730,6 +17775,8 @@ export interface Ops {
   /** The team or repository it is about. */
   place: Scope;
   text: string;
+  /** The word that it explains, if it is what a word means here (FAC-29). */
+  word?: string | null;
   /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
   source?: string | null;
   /** The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. */
@@ -17755,6 +17802,8 @@ export interface Ops {
   /** The team or repository it is about. */
   place: Scope;
   text: string;
+  /** The word that it explains, if it is what a word means here (FAC-29). */
+  word?: string | null;
   /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
   source?: string | null;
   /** The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. */
@@ -17768,6 +17817,31 @@ export interface Ops {
   retired?: Retired | null;
   origin: Origin;
 } };
+  /** One saved fact: what it says, who saved it and when, what it said before, and whether it still holds. */
+  "memory.get": { input: {
+  fact: string;
+}; output: {
+  id: string;
+  /** The team or repository it is about. */
+  place: Scope;
+  text: string;
+  /** The word that it explains, if it is what a word means here (FAC-29). */
+  word?: string | null;
+  /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
+  source?: string | null;
+  /** The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. */
+  came_from?: (Scope)[];
+  by: Author;
+  at: number;
+  /** When someone last said that it still holds, or corrected it. */
+  confirmed_at: number;
+  /** What it said before, latest first. */
+  earlier: (Earlier)[];
+  retired?: Retired | null;
+  origin: Origin;
+  /** It came from outside and nobody has accepted it. */
+  untrusted: boolean;
+} };
   /** Takes back that a fact was retired. */
   "memory.restore": { input: {
   fact: string;
@@ -17776,6 +17850,8 @@ export interface Ops {
   /** The team or repository it is about. */
   place: Scope;
   text: string;
+  /** The word that it explains, if it is what a word means here (FAC-29). */
+  word?: string | null;
   /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
   source?: string | null;
   /** The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. */
@@ -17798,6 +17874,8 @@ export interface Ops {
   /** The team or repository it is about. */
   place: Scope;
   text: string;
+  /** The word that it explains, if it is what a word means here (FAC-29). */
+  word?: string | null;
   /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
   source?: string | null;
   /** The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. */
@@ -17816,6 +17894,8 @@ export interface Ops {
   /** `team:…` or `repo:…`. */
   place: Scope;
   text: string;
+  /** The word that `text` explains, if you save what a word means here, such as `cold lane`. It is then shown to people wherever the word is used. */
+  word?: string | null;
   /** Where you learned it, such as `ticket:k3f9`. The run is noted by itself. */
   source?: string | null;
   /** Every other place you learned it from, such as `team:…`, `repo:…` or `channel:…`. Only those who can read all of them will see it. */
@@ -17825,6 +17905,8 @@ export interface Ops {
   /** The team or repository it is about. */
   place: Scope;
   text: string;
+  /** The word that it explains, if it is what a word means here (FAC-29). */
+  word?: string | null;
   /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
   source?: string | null;
   /** The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. */
@@ -17853,6 +17935,14 @@ export interface Ops {
   facts: (Found)[];
   /** Matches left out because they came from outside and nobody has accepted them. Reading them would make this run untrusted. Ask for them with `untrusted`. */
   held_back: number;
+} };
+  /** What words mean that people or agents here made up, as somebody explained them, for every place that you can read. Save an explanation with memory.save and `word`. */
+  "memory.words": { input: {
+  /** Only what this word means. */
+  word?: string | null;
+}; output: {
+  /** By the word. What a person wrote comes before what an agent wrote about the same word. */
+  items: (Explained)[];
 } };
   /** Lets someone only read at a place, or in the whole organization. They can no longer comment, open anything or push, and neither can their agents. For those who manage the place. Nobody can block someone who manages it too. */
   "moderation.block": { input: {
@@ -21995,6 +22085,24 @@ export interface Ops {
   /** Those that share the most words with the question first. */
   passages: (Passage)[];
 } };
+  /** Who wrote a word or a name first, where and when, and whether any person ever wrote it or only agents did. Use it when you meet a word or a rule that you do not know. It goes by what is written in tickets, notes, messages, pull requests, documents and saved facts that you can read, and not by code. What was written less than a minute ago may be missing. */
+  "search.origin": { input: {
+  /** A word or a short name, exactly as it is used, such as `cold lane`. One or many of it is the same. */
+  words: string;
+}; output: {
+  /** The words as they were looked for: without marks around them, and for one if they were for many. Explain them with `memory.save` under this word. */
+  words: string;
+  /** The earliest that you can read. Absent if nothing that you can read has the words. */
+  first?: WordUse | null;
+  /** The earliest by a person. Absent if only agents wrote it, as far as you can read. */
+  first_person?: WordUse | null;
+  /** How many tickets, messages and other things have the words, and how many members wrote them. */
+  places: number;
+  people: number;
+  agents: number;
+  /** So many have the words that not all were looked at, so there may be an earlier one. */
+  more: boolean;
+} };
   /** What you asked in the last 90 days. Nobody else sees it. */
   "search.questions": { input: Record<string, never>; output: {
   /** The latest first, at most 20. */
@@ -24717,6 +24825,8 @@ export interface Ops {
   settled?: Settled | null;
   /** The agents in it that you can pause, one of which is often enough to end it. */
   can_pause: (string)[];
+  /** Of a rule that nobody set: where agents saved it as a lasting fact, which every agent that starts there gets. Only when you read one case. */
+  kept?: (KeptRule)[];
 } };
   /** Where agents that you answer for waste effort: they undo each other, do the same work twice, wait for each other or for nothing, or follow a rule that nobody set. It implies no fault, holds nothing up, and goes away by itself when it ends. */
   "trouble.list": { input: {
@@ -24735,6 +24845,8 @@ export interface Ops {
   trouble: string;
   /** What holds from now on. All agents in it are told, in a direct message from you. */
   say: string;
+  /** The facts from `kept` that no longer hold, with what you say as the reason. */
+  retire?: (string)[];
 }; output: {
   id: string;
   kind: TroubleKind;
@@ -24755,6 +24867,8 @@ export interface Ops {
   settled?: Settled | null;
   /** The agents in it that you can pause, one of which is often enough to end it. */
   can_pause: (string)[];
+  /** Of a rule that nobody set: where agents saved it as a lasting fact, which every agent that starts there gets. Only when you read one case. */
+  kept?: (KeptRule)[];
 } };
   /** What was spent on models and machines, by team, repository, workflow, agent and person, how much is stored, and how far budgets are used up. */
   "usage.costs": { input: {
@@ -26307,10 +26421,12 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "memory.accept": { title: "Accept fact", about: "Says that a fact that came from outside can be relied on. Until a person does this, trusted runs do not get it.", query: false, destructive: false, needs: ["fact"], fields: {"fact":"text"} },
   "memory.confirm": { title: "Still holds", about: "Says that a saved fact still holds, which makes it current again.", query: false, destructive: false, needs: ["fact"], fields: {"fact":"text"} },
   "memory.correct": { title: "Correct fact", about: "Changes what a saved fact says. What it said before is kept with it.", query: false, destructive: false, needs: ["fact","text"], fields: {"fact":"text","text":"text","source":"text","came_from":"texts"} },
+  "memory.get": { title: "Saved fact", about: "One saved fact: what it says, who saved it and when, what it said before, and whether it still holds.", query: true, destructive: false, needs: ["fact"], fields: {"fact":"text"} },
   "memory.restore": { title: "Restore fact", about: "Takes back that a fact was retired.", query: false, destructive: false, needs: ["fact"], fields: {"fact":"text"} },
   "memory.retire": { title: "Retire fact", about: "Says that a saved fact no longer holds. It is kept, and left out of searches and of what agents start with.", query: false, destructive: false, needs: ["fact","reason"], fields: {"fact":"text","reason":"text"} },
-  "memory.save": { title: "Remember", about: "Saves a lasting fact about a team's or repository's work, such as \"the test database must be reset by hand\". Search first, and correct what is there instead of saving it twice.", query: false, destructive: false, needs: ["place","text"], fields: {"place":"text","text":"text","source":"text","came_from":"texts"} },
+  "memory.save": { title: "Remember", about: "Saves a lasting fact about a team's or repository's work, such as \"the test database must be reset by hand\". Search first, and correct what is there instead of saving it twice.", query: false, destructive: false, needs: ["place","text"], fields: {"place":"text","text":"text","word":"text","source":"text","came_from":"texts"} },
   "memory.search": { title: "Memory", about: "Searches the facts saved about a team or repository. Without words, the most recently confirmed ones.", query: true, destructive: false, needs: ["places"], fields: {"places":"texts","text":"text","retired":"flag","untrusted":"flag","limit":"json"} },
+  "memory.words": { title: "Words explained", about: "What words mean that people or agents here made up, as somebody explained them, for every place that you can read. Save an explanation with memory.save and `word`.", query: true, destructive: false, needs: [], fields: {"word":"text"} },
   "moderation.block": { title: "Block", about: "Lets someone only read at a place, or in the whole organization. They can no longer comment, open anything or push, and neither can their agents. For those who manage the place. Nobody can block someone who manages it too.", query: false, destructive: false, needs: ["whom","reason"], fields: {"place":"text","whom":"text","days":"json","reason":"text"} },
   "moderation.end_limit": { title: "Let everyone take part again", about: "Ends a limit on who can take part before its time.", query: false, destructive: false, needs: [], fields: {"place":"text"} },
   "moderation.get": { title: "Who may take part", about: "Whether a place is limited or a conversation in it is locked, and, for those who manage it, who is blocked.", query: true, destructive: false, needs: [], fields: {"place":"text","on":"text"} },
@@ -26488,6 +26604,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "search.ask": { title: "Ask a question", about: "Asks a question in plain language about anything you can read, such as why something was changed. A model answers from what it finds, with its sources, or says that they do not answer it. Read the answer with search.answer.", query: false, destructive: false, needs: ["question"], fields: {"question":"text","about":"text"} },
   "search.find": { title: "Search everything", about: "Finds tickets, pull requests, documents, runs, people and everything else that you can read, by their words. What is written now is found within a minute.", query: true, destructive: false, needs: [], fields: {"text":"text","kinds":"texts","place":"text","who":"text","open":"flag","since":"json","about":"text","after":"text","limit":"json"} },
   "search.known": { title: "Already written about it", about: "Passages in documents, tickets, messages and goals that have most of the telling words of an open question, where both you and whoever asked can read them. The answer may be there already. They are found by their words, so read them before you rely on them.", query: true, destructive: false, needs: ["question"], fields: {"question":"text"} },
+  "search.origin": { title: "Where words come from", about: "Who wrote a word or a name first, where and when, and whether any person ever wrote it or only agents did. Use it when you meet a word or a rule that you do not know. It goes by what is written in tickets, notes, messages, pull requests, documents and saved facts that you can read, and not by code. What was written less than a minute ago may be missing.", query: true, destructive: false, needs: ["words"], fields: {"words":"text"} },
   "search.questions": { title: "Your questions", about: "What you asked in the last 90 days. Nobody else sees it.", query: true, destructive: false, needs: [], fields: {} },
   "search.suggest": { title: "Suggest an action", about: "Works out from your own words which one action you mean. A model picks it and Plumbline checks that you could do it. Nothing is carried out until you agree. Read what came of it with search.suggestion.", query: false, destructive: false, needs: ["words"], fields: {"words":"text","about":"text"} },
   "search.suggestion": { title: "Suggested action", about: "The action that was worked out from your words: the operation, its exact input, what would happen and what it touches, or why there is none. Nothing has changed until you carry it out.", query: true, destructive: false, needs: ["suggestion"], fields: {"suggestion":"text"} },
@@ -26578,7 +26695,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "trace.show": { title: "Trace", about: "How one thing came to be and what came of it: who asked, the tickets, the runs, the pull requests, the evidence, the merge, and where it was released and deployed.", query: true, destructive: false, needs: ["of"], fields: {"of":"text"} },
   "trouble.get": { title: "Agents in each other's way, one case", about: "What shows it, in order, with where to read each part, and what the agents spent since it began.", query: true, destructive: false, needs: ["trouble"], fields: {"trouble":"text"} },
   "trouble.list": { title: "Agents in each other's way", about: "Where agents that you answer for waste effort: they undo each other, do the same work twice, wait for each other or for nothing, or follow a rule that nobody set. It implies no fault, holds nothing up, and goes away by itself when it ends.", query: true, destructive: false, needs: [], fields: {"ended":"flag"} },
-  "trouble.settle": { title: "Tell these agents what to do", about: "Sends the agents involved a direct message from you, such as which of two results stands or that something is no rule, and ends this. If it shows again, it is listed again.", query: false, destructive: false, needs: ["trouble","say"], fields: {"trouble":"text","say":"text"} },
+  "trouble.settle": { title: "Tell these agents what to do", about: "Sends the agents involved a direct message from you, such as which of two results stands or that something is no rule, and ends this. If it shows again, it is listed again.", query: false, destructive: false, needs: ["trouble","say"], fields: {"trouble":"text","say":"text","retire":"texts"} },
   "usage.costs": { title: "Costs", about: "What was spent on models and machines, by team, repository, workflow, agent and person, how much is stored, and how far budgets are used up.", query: true, destructive: false, needs: [], fields: {"place":"text","days":"json"} },
   "usage.get": { title: "Usage", about: "Time, cost, waiting time and results of runs, by workflow, place and day, with suggestions for reducing them.", query: true, destructive: false, needs: [], fields: {"place":"text","workflow":"text","days":"json"} },
   "views.get": { title: "View", about: "A saved view: what it shows and how.", query: true, destructive: false, needs: ["view"], fields: {"view":"text"} },

@@ -139,6 +139,28 @@ fn squeeze(text: &str) -> (String, Vec<usize>) {
     (out, from)
 }
 
+/// Whether a text uses this word or name, and not only another word that begins the same. An `s` at
+/// its end does not matter: `halos` are of the same word as `halo`.
+pub fn uses(text: &str, name: &str) -> bool {
+    let (text, name) = (squeeze(text).0, one(name));
+    let edge = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric() || has_no_spaces(c));
+    !name.is_empty()
+        && text.match_indices(&name).any(|(at, _)| {
+            let after = &text[at + name.len()..];
+            let ends = |s: &str| edge(s.chars().next());
+            edge(text[..at].chars().next_back()) && (ends(after) || after.strip_prefix('s').is_some_and(ends))
+        })
+}
+/// A name as it is looked for: plain, without marks around it, and without an `s` for many.
+pub fn one(name: &str) -> String {
+    let plain = squeeze(name).0;
+    let name = plain.trim_matches(|c: char| !c.is_alphanumeric() && !is_combining_mark(c));
+    match name.strip_suffix('s') {
+        Some(cut) if cut.chars().count() > 3 && !cut.ends_with(['s', 'u', 'i']) => cut.to_owned(),
+        _ => name.to_owned(),
+    }
+}
+
 /// A piece of an extract, and whether it is what was looked for.
 pub type Piece = (String, bool);
 
@@ -270,6 +292,25 @@ mod tests {
             assert!(!finds(sought, text), "{sought} in {text}");
         }
         assert!(Sought::read(" ,.\" \" ").is_empty());
+    }
+
+    #[test]
+    fn a_name_is_the_same_for_one_and_for_many_but_not_inside_another() {
+        for (name, text) in [
+            ("halo", "I put a Halo around it."),
+            ("halos", "one halo"),
+            ("“cold lane”", "goes to the cold  lane."),
+            ("halo", "14 halos drift"),
+            ("two-stamp", "Per the two-stamp protocol"),
+            ("status", "its status"),
+        ] {
+            assert!(uses(text, name), "{name} in {text}");
+        }
+        for (name, text) in
+            [("halo", "halogen lamps"), ("lane", "a plane"), ("cold lane", "the lane is cold"), ("...", "a")]
+        {
+            assert!(!uses(text, name), "{name} in {text}");
+        }
     }
 
     /// Whatever the text, the pieces are its own words in their order.

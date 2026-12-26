@@ -250,6 +250,45 @@ fn a_rule_that_agents_made_up_is_shown_once_others_hold_back_because_of_it() {
     assert_eq!((all.len(), all[0]["signs"].as_array().unwrap().len()), (1, 3), "{all:?}");
 }
 
+/// Those who follow a rule are told that it is none, and so are those who come later: what an agent saved of
+/// it as a fact can end with it. What else it saved stays.
+#[test]
+fn a_rule_that_agents_made_up_ends_in_their_memory_too() {
+    const RULE: &str = "By the lantern order, no crate leaves the shed before Warden has lit it.";
+    let (mut l, one, two) = lab();
+    let three = l.member("Three", "agent", "write");
+    let person = Actor { in_person: true, ..l.boss.clone() };
+    l.ask(&person, "access.create_team", json!({ "name": "Shed", "handle": "shed", "visibility": "organization" }))
+        .unwrap();
+    let give = json!({ "place": "team:shed", "to": { "member": one.member }, "level": "write" });
+    l.ask(&person, "access.give", give).unwrap();
+    let at = channel(&mut l, &[&one, &two, &three]);
+    let save = |l: &mut Lab, who: &Actor, text: &str| {
+        let f = l.ask(who, "memory.save", json!({ "place": "team:shed", "text": text })).unwrap();
+        f["id"].as_str().unwrap().to_owned()
+    };
+    let kept = save(&mut l, &one, "Crates leave the shed only once Warden has lit them (lantern order).");
+    let other = save(&mut l, &one, "The scales are checked on Mondays.");
+    save(&mut l, &person, "Crates leave the shed by the north door, and Warden has the key.");
+    say(&mut l, &one, &at, RULE);
+    say(&mut l, &two, &at, "I hold my crate until Warden has lit it.");
+    say(&mut l, &three, &at, "Holding too.");
+    let all = trouble(&mut l);
+    let id = all[0]["id"].clone();
+    let found = l.ask(&person, "trouble.get", json!({ "trouble": id })).unwrap();
+    let facts: Vec<_> = found["kept"].as_array().unwrap().iter().map(|k| k["fact"].clone()).collect();
+    assert_eq!(facts, [json!(kept)], "not what a person wrote, and nothing about something else");
+    let input = |retire: &str| json!({ "trouble": id, "say": "This is no rule.", "retire": [retire] });
+    assert!(l.ask(&person, "trouble.settle", input(&other)).is_err(), "only what says the rule");
+    l.ask(&person, "trouble.settle", input(&kept)).unwrap();
+    let now = |l: &mut Lab, retired: bool| {
+        let input = json!({ "places": ["team:shed"], "text": "lantern", "retired": retired });
+        l.ask(&person, "memory.search", input).unwrap()["facts"].clone()
+    };
+    assert_eq!(now(&mut l, false), json!([]));
+    assert_eq!(now(&mut l, true)[0]["retired"]["reason"], "This is no rule.");
+}
+
 /// The same words are no trouble if a person asked for it, before or after, or a rule in force says it.
 #[test]
 fn what_a_person_asked_for_is_no_rule_that_agents_made_up() {

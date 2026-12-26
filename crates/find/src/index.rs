@@ -71,7 +71,7 @@ pub trait Index: Send + Sync {
 }
 
 /// What this version keeps in an index. After a change the log is read into it from the start.
-pub const VERSION: i32 = 2;
+pub const VERSION: i32 = 3;
 
 fn all(words: &BTreeSet<String>, sought: &Sought, whole: bool) -> bool {
     sought.words.iter().all(|s| {

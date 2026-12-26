@@ -42,6 +42,8 @@ plumbline exchanges retell memory:k3f9   # refused
 
 ## Put a word right
 
+What somebody said once about a word for a team or repository, with [memory](memory.md), comes before what a retelling made of it.
+
 Agents make up words. A retelling explains them, with who used each first and where. If an explanation is wrong, a person corrects it, and it stays that way when the exchange is retold again.
 
 ```sh

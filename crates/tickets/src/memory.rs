@@ -28,6 +28,9 @@ pub struct Fact {
     /// The team or repository it is about.
     pub place: Scope,
     pub text: String,
+    /// The word that it explains, if it is what a word means here (FAC-29).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word: Option<String>,
     /// Where it was learned, such as `ticket:k3f9` or `run:12`.
     pub source: Option<String>,
     /// The places it was learned from, besides the one it is about. Only those who can read all of
@@ -55,13 +58,20 @@ impl Record for Fact {
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let (place, over, latest) = (&self.place.0, self.retired.is_some(), u64::MAX - self.confirmed_at);
         let mut all = vec![index("place", (place, over, latest))];
-        all.extend(words(&self.text).into_iter().take(200).map(|w| index("word", (place, over, w, latest))));
+        let said = words(&self.says());
+        all.extend(said.into_iter().take(200).map(|w| index("word", (place, over, w, latest))));
+        if let Some(w) = self.word.as_ref().filter(|_| !over) {
+            all.push(index(EXPLAINS, (w.to_lowercase(), &self.id)));
+        }
         all
     }
     fn origins(&self) -> Vec<&Origin> {
         vec![&self.origin]
     }
 }
+/// Every fact that explains a word and still holds, by the word.
+const EXPLAINS: &str = "explains";
+
 crate::events! {
     Saved "memory.saved" "A lasting fact was saved." { fact: String }
     Corrected "memory.corrected" "A saved fact was corrected." { fact: String }
@@ -73,6 +83,13 @@ crate::events! {
 impl Fact {
     fn subject(&self) -> String {
         format!("memory:{}", self.id)
+    }
+    /// In one sentence, also where nothing else says that it explains a word.
+    pub fn says(&self) -> String {
+        match &self.word {
+            Some(w) => format!("“{w}” means: {}", self.text),
+            None => self.text.clone(),
+        }
     }
     /// Whether the reader can read everything it came from (TKT-16, FAC-18).
     pub fn readable(&self, v: &View) -> Result<bool, Fault> {
@@ -140,6 +157,10 @@ pub struct SaveIn {
     /// `team:…` or `repo:…`.
     pub place: Scope,
     pub text: String,
+    /// The word that `text` explains, if you save what a word means here, such as `cold lane`. It is
+    /// then shown to people wherever the word is used.
+    #[serde(default)]
+    pub word: Option<String>,
     /// Where you learned it, such as `ticket:k3f9`. The run is noted by itself.
     #[serde(default)]
     pub source: Option<String>,
@@ -163,9 +184,23 @@ impl Command for Save {
     fn run(tx: &mut Tx, i: SaveIn) -> Result<Fact, Fault> {
         tx.require(&i.place, Level::Write)?;
         let text = check(&i.text)?;
+        let word = i.word.map(|w| w.trim().to_owned()).filter(|w| !w.is_empty());
+        if word.as_ref().is_some_and(|w| w.chars().count() > 60 || w.contains('\n')) {
+            return Err(Fault::invalid("Give one word or a short name to explain, with at most 60 letters."));
+        }
         let came_from = check_places(tx, &i.place, i.came_from)?;
+        if let Some(w) = &word {
+            for f in tx.by::<Fact>(EXPLAINS, &(w.to_lowercase(),), None, 100)?.items {
+                if f.place == i.place && f.readable(tx)? {
+                    return Err(Fault::conflict(
+                        "This word is explained here already. Correct that explanation instead.",
+                    )
+                    .with(serde_json::json!({ "fact": f.id })));
+                }
+            }
+        }
         for f in tx.by::<Fact>("place", &(&i.place.0, false), None, 1000)?.items {
-            if f.text.to_lowercase() == text.to_lowercase() && f.readable(tx)? {
+            if f.word == word && f.text.to_lowercase() == text.to_lowercase() && f.readable(tx)? {
                 return Err(Fault::conflict("This is already saved. Confirm that it still holds, or correct it.")
                     .with(serde_json::json!({ "fact": f.id })));
             }
@@ -173,9 +208,10 @@ impl Command for Save {
         let run = tx.actor().run.as_ref().map(|r| format!("run:{r}"));
         let f = Fact {
             id: tx.new_id()[..8].to_owned(),
-            origin: tx.origin(&i.place, &[&text], None)?,
+            origin: tx.origin(&i.place, &[&text, word.as_deref().unwrap_or_default()], None)?,
             place: i.place,
             text,
+            word,
             source: i.source.or(run),
             came_from,
             by: tx.actor().author(),
@@ -278,6 +314,65 @@ impl Command for Accept {
     }
 }
 
+/// What a word means at one place.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Explained {
+    pub word: String,
+    pub meaning: String,
+    /// The fact that keeps it. Pass it to `memory.correct` or `memory.retire`.
+    pub fact: String,
+    /// The team or repository where it means this.
+    pub place: Scope,
+    /// Whoever wrote or corrected it last.
+    pub by: Author,
+    /// That was a person, and not an agent.
+    pub by_person: bool,
+    pub at: u64,
+    /// You may correct it.
+    pub can_change: bool,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct WordsIn {
+    /// Only what this word means.
+    #[serde(default)]
+    pub word: Option<String>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct WordsOut {
+    /// By the word. What a person wrote comes before what an agent wrote about the same word.
+    pub items: Vec<Explained>,
+}
+operation!(Words: WordsIn => WordsOut, "memory.words", "Words explained", "What words mean that people or agents here made up, as somebody explained them, for every place that you can read. Save an explanation with memory.save and `word`.");
+impl Query for Words {
+    fn run(v: &View, i: WordsIn) -> Result<WordsOut, Fault> {
+        const MOST: usize = 500;
+        let found = match i.word.as_deref().map(str::trim).filter(|w| !w.is_empty()) {
+            Some(w) => v.by::<Fact>(EXPLAINS, &(w.to_lowercase(),), None, 100)?,
+            None => v.by::<Fact>(EXPLAINS, &(), None, MOST)?,
+        };
+        let mut items = Vec::new();
+        for f in found.items {
+            // What came from outside explains nothing until somebody accepts it.
+            let Some(word) = f.word.clone().filter(|_| f.retired.is_none()) else { continue };
+            if !f.readable(v)? || !v.is_trusted(&f.place, &f.origin)? {
+                continue;
+            }
+            items.push(Explained {
+                by_person: !v.get::<Member>(&f.by.member)?.is_some_and(|m| m.is_agent()),
+                can_change: v.level(&f.place)? >= Level::Write,
+                word,
+                meaning: f.text,
+                fact: f.id,
+                place: f.place,
+                by: f.by,
+                at: f.confirmed_at,
+            });
+        }
+        items.sort_by_key(|x| (x.word.to_lowercase(), !x.by_person, u64::MAX - x.at));
+        Ok(WordsOut { items })
+    }
+}
+
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Found {
     #[serde(flatten)]
@@ -292,6 +387,15 @@ pub struct Search {
     /// Matches left out because they came from outside and nobody has accepted them. Reading them
     /// would make this run untrusted. Ask for them with `untrusted`.
     pub held_back: usize,
+}
+operation!(Get: WhichFact => Found, "memory.get", "Saved fact", "One saved fact: what it says, who saved it and when, what it said before, and whether it still holds.");
+impl Query for Get {
+    fn run(v: &View, i: WhichFact) -> Result<Found, Fault> {
+        let f = v.get::<Fact>(&i.fact)?.map(|f| Ok::<_, Fault>(f.readable(v)?.then_some(f))).transpose()?.flatten();
+        let fact = f.ok_or_else(|| Fault::not_found("such saved fact"))?;
+        let untrusted = !v.is_trusted(&fact.place, &fact.origin)?;
+        Ok(Found { fact, untrusted })
+    }
 }
 operation!(Find: FindIn => Search, "memory.search", "Memory", "Searches the facts saved about a team or repository. Without words, the most recently confirmed ones.");
 #[derive(Serialize, Deserialize, JsonSchema)]

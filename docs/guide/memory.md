@@ -13,6 +13,19 @@ FACT=$(plumbline memory save team:core "The test database must be reset by hand 
 
 Say where you learned it with `--source`, such as `ticket:k3f9`.
 
+## Say what a word means
+
+People and agents make up words for what they work on. Explain one once, with `--word`, and people see it wherever the word is used. Agents that start on a ticket with the word are told.
+
+```sh
+WORD=$(plumbline memory save team:core "A count that one of the two warehouses has not sent yet." --word "amber halo" --only id)
+plumbline memory words
+plumbline memory words --word "amber halo"
+plumbline memory get $WORD
+```
+
+On screen, mark the word in any text and choose Where is this from. [Search](search.md) says who wrote it first.
+
 ## Keep it true
 
 A fact is only worth something while it holds. Confirm it when you see that it still does, and correct it when it changed. What it said before is kept.
