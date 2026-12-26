@@ -48,6 +48,7 @@ pub mod stopped;
 pub mod uses;
 pub mod usual;
 pub mod weakened;
+pub mod without;
 
 use kernel::Registry;
 
@@ -79,6 +80,7 @@ pub fn register(r: Registry) -> Registry {
         .query::<ops::Results>()
         .command::<ops::Repeat>()
         .command::<ops::OpenTicket>()
+        .command::<without::Try>()
         .query::<overview::Look>()
         .query::<ops::Properties>()
         .query::<ops::ClaimHistory>()

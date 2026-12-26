@@ -25,7 +25,7 @@ use tickets::ops::{CreateIn, Fields};
 use workflows::definition::Trigger;
 use workflows::engine::{self, Doing};
 use workflows::kept::Artifact;
-use workflows::model::{Run, Status, Workflow};
+use workflows::model::{Contents, Run, Status, Workflow};
 use workflows::ops::{Repeat, RepeatIn};
 use workflows::results::{Aside, Unsteady};
 use workflows::{deploy, doors};
@@ -88,6 +88,7 @@ pub fn links() -> Links {
         },
         ticket,
         repeats_in_queue,
+        without,
         repeat: |tx, run, _| Ok(Repeat::run(tx, RepeatIn { run: run.to_owned(), from_failed: false })?.id),
     }
 }
@@ -294,7 +295,8 @@ pub fn unaddressed(v: &View, p: &Pull) -> Result<Vec<Unaddressed>, Fault> {
     let mut found = Vec::new();
     for c in criteria(v, &p.subject())? {
         if !::evidence::claims::is_addressed(v, &p.repo, &c.ticket, &c.id)? {
-            found.push(Unaddressed { about: Left { ticket: c.ticket, criterion: c.id }, text: c.text });
+            let claim = format!("{}-{}", c.ticket, c.id);
+            found.push(Unaddressed { about: Left { ticket: c.ticket, criterion: c.id }, text: c.text, claim });
         }
     }
     Ok(found)
@@ -468,6 +470,26 @@ fn repeats_in_queue(v: &View, run: &str, step: &str) -> Result<bool, Fault> {
     Ok(false)
 }
 
+/// The code from before a change, with the change's tests, and the step that ran them on it.
+fn without(tx: &mut Tx, c: &Change, run: &str, step: &str) -> Result<String, Fault> {
+    let gone = || Fault::not_found("such repository, run or pull request");
+    let r = tx.get::<Repo>(&c.repo)?.ok_or_else(gone)?;
+    let past = tx.get::<Run>(&run.to_owned())?.ok_or_else(gone)?;
+    let number = c.subject.strip_prefix("pull:").and_then(|n| n.parse::<u64>().ok()).ok_or_else(gone)?;
+    let p = tx.get::<Pull>(&number)?.ok_or_else(gone)?;
+    let base = c.base.ok_or_else(gone)?;
+    let from = r.reader(tx)?;
+    let (was, is) =
+        (from.commit(base).map_err(code::packs::fault)?.tree, from.commit(c.head).map_err(code::packs::fault)?.tree);
+    let files = objects::diff::trees(&from, Some(was), Some(is)).map_err(code::packs::fault)?;
+    let (tree, mut made) =
+        objects::edit::tree(&from, is, &::evidence::without::edits(&files)).map_err(code::packs::fault)?;
+    let commit = ::pulls::change::without(tx, &r, &p, base, tree, &mut made)?;
+    let w = tx.get::<Workflow>(&past.workflow)?.ok_or_else(gone)?;
+    let contents = Contents { commit: commit.to_string(), ..past.contents.clone().ok_or_else(gone)? };
+    Ok(workflows::trial::on_other_code(tx, &w, &past, step, contents)?.id)
+}
+
 pub fn connect(r: Registry) -> Registry {
     r.reaction(react)
 }
@@ -481,10 +503,9 @@ fn step_ended(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         _ => return Ok(()),
     };
     let doing = Doing::load(tx, text("run"))?;
-    // A trial shows what a workflow would do, and says nothing about the code.
-    if doing.run.trial.is_some() {
-        return Ok(());
-    }
+    // A trial shows what a workflow would do, and says nothing about the code. But it may be there to
+    // find out what the tests of a change say without it.
+    let tries = doing.run.trial.is_some();
     let item = e.data["item"].as_u64().unwrap_or(0);
     let Some(i) = doing.steps.iter().position(|s| s.id == text("step") && s.item == item) else { return Ok(()) };
     let s = &doing.steps[i];
@@ -513,6 +534,10 @@ fn step_ended(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         }
     };
     let kept: Vec<_> = kept.into_iter().filter(|a| a.attempt == attempt && a.format.is_some()).collect();
+    if tries {
+        let all: Vec<_> = together(&kept).into_iter().map(|(format, _, files)| (format, files)).collect();
+        return ::evidence::without::ended(tx, &doing.run.id, &s.id, exit, &all);
+    }
     let (Some(on), false) = (&doing.run.contents, kept.is_empty()) else { return Ok(()) };
     let Ok(commit) = on.commit.parse::<Oid>() else { return Ok(()) };
     if code::packs::Reader::open(tx, &on.repo)?.commit(commit).is_err() {
@@ -576,6 +601,12 @@ fn together(kept: &[Artifact]) -> Vec<Output> {
 fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     if e.kind == "step.changed" {
         return tx.as_system("what a step made is recorded by Plumbline and not by a member", |tx| step_ended(tx, e));
+    }
+    if e.kind == "run.finished" {
+        let run = e.data["run"].as_str().unwrap_or_default();
+        return tx.as_system("what a run found is recorded by Plumbline and not by a member", |tx| {
+            ::evidence::without::over(tx, run)
+        });
     }
     if e.kind == "ticket.reopened" {
         let ticket = e.data["ticket"].as_str().unwrap_or_default().to_owned();

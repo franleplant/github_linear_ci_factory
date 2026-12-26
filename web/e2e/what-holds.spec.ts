@@ -198,7 +198,7 @@ test("a claim is disputed, asked about and reviewed, and settings decide whose r
   };
   await choose("Ask for stronger evidence");
   await page.getByRole("combobox", { name: "Who should supply it" }).selectOption({ label: "Ada" });
-  await page.getByRole("textbox", { name: "Why" }).fill("Old receipts are printed for years.");
+  await page.getByRole("textbox", { name: "What is missing" }).fill("Old receipts are printed for years.");
   await page.getByRole("button", { name: "Ask for stronger evidence" }).click();
   await expect(claim.getByText("asks for this to be at least")).toBeVisible();
   await claim.getByRole("button", { name: "Stop asking" }).click();
@@ -279,7 +279,7 @@ test("an agent is asked for evidence and supplies it, and what was asked for is 
     await page.getByRole("menuitem", { name: "Ask for stronger evidence" }).click();
     const form = page.getByRole("dialog");
     await form.getByRole("combobox", { name: "Who should supply it" }).selectOption({ label: "Prover" });
-    await form.getByRole("textbox", { name: "Why" }).fill("This is about money. Try it twice.");
+    await form.getByRole("textbox", { name: "What is missing" }).fill("This is about money. Try it twice.");
     await look(page);
     await form.getByRole("button", { name: "Ask for stronger evidence" }).click();
     await expect(row.getByText("asks for this to be at least")).toBeVisible();

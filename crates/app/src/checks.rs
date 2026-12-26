@@ -408,7 +408,8 @@ impl Code for Trust {
             for f in refs {
                 // What a pull request would leave on its target branch is as good as its commits,
                 // whoever or whatever put them together.
-                let pull = f.name().strip_prefix("refs/pull/").and_then(|n| n.strip_suffix("/merge"));
+                let pull = f.name().strip_prefix("refs/pull/");
+                let pull = pull.and_then(|n| n.strip_suffix("/merge").or_else(|| n.strip_suffix("/without")));
                 let pull = pull.filter(|_| f.target() == id).and_then(|n| n.parse::<u64>().ok());
                 let pull = pull.map(|n| v.get::<Pull>(&n)).transpose()?.flatten();
                 let origin = pull.as_ref().map_or(f.origin(), |p| &p.content);

@@ -161,7 +161,8 @@ export function PullRows(p: { label: string; items: Listed[]; repo?: boolean; sa
                   {pull.title}
                 </span>
               </Link>
-              {full && briefs[i] && <Shows brief={briefs[i]} />}
+              {/* Good evidence is what everyone expects, so a short list says only where it is not. */}
+              {briefs[i] && (full || (pull.state === "open" && pull.reverts == null && !holdsUp(briefs[i]))) && <Shows brief={briefs[i]} />}
               {full && pull.state === "open" && approvals > 0 && <Tag tone="good">{plural(approvals, { one: "{n} approval", other: "{n} approvals" })}</Tag>}
               {p.since && pull.versions > 1 && <Tag>{t("Version {n}", { n: pull.versions })}</Tag>}
               {pull.state === "open" && changes_requested && <Tag tone="bad">{t("Changes requested")}</Tag>}

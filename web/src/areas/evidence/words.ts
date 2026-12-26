@@ -115,7 +115,7 @@ export function named(check: string): { tool: string; name: string } {
   return at < 0 ? { tool: "", name: check } : { tool: check.slice(0, at), name: check.slice(at + 1) };
 }
 
-type Standing = { standing: { failing: boolean; supported: boolean; matched: boolean }; state: { disputed?: unknown } };
+type Standing = { idle?: boolean; standing: { failing: boolean; supported: boolean; matched: boolean }; state: { disputed?: unknown } };
 /** How claims stand, in the words that agents also get from the server. */
 export const summary = (claims: Standing[], hidden = 0): string => sentences(claims, hidden).join(" ");
 /** The same, sentence by sentence. The first is the one that matters most. */
@@ -127,7 +127,8 @@ export function sentences(claims: Standing[], hidden = 0): string[] {
   const count = (f: (c: (typeof claims)[number]) => unknown) => claims.filter(f).length;
   const failing = count((c) => c.standing.failing);
   const supported = count((c) => c.standing.supported);
-  const unread = count((c) => c.standing.supported && !c.standing.matched);
+  const unread = count((c) => c.standing.supported && !c.standing.matched && !c.idle);
+  const idle = count((c) => c.idle);
   const asserted = n - failing - supported;
   const disputed = count((c) => c.state.disputed);
   const said: string[] = [];
@@ -136,6 +137,7 @@ export function sentences(claims: Standing[], hidden = 0): string[] {
   else if (supported) said.push(plural(supported, { one: "{n} of {all} claims is supported on this version.", other: "{n} of {all} claims are supported on this version." }, { all: number(n) }));
   else if (!failing) said.push(plural(n, { one: "The claim is not supported on this version.", other: "None of the {n} claims is supported on this version." }));
   if (unread) said.push(n === 1 ? t("Nobody has reviewed yet whether its evidence fits it.") : plural(unread, { one: "For {n} of them, nobody has reviewed yet whether the evidence fits.", other: "For {n} of them, nobody has reviewed yet whether the evidence fits." }));
+  if (idle) said.push(n === 1 ? t("Its test passes without the change too, so it shows nothing.") : plural(idle, { one: "{n} is shown only by tests that pass without the change too.", other: "{n} are shown only by tests that pass without the change too." }));
   if (asserted && asserted < n) said.push(plural(asserted, { one: "Nothing shows {n} of them.", other: "Nothing shows {n} of them." }));
   if (disputed) said.push(plural(disputed, { one: "{n} is disputed.", other: "{n} are disputed." }));
   if (beyond) said.push(beyond);

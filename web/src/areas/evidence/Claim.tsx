@@ -1,4 +1,4 @@
-import { ChevronRight, MessageSquareWarning, PenLine, Play, Scale, ShieldCheck, Signature, Trash2, Undo2 } from "lucide-react";
+import { ChevronRight, FlaskConical, MessageSquareWarning, PenLine, Play, Scale, ShieldCheck, Signature, Trash2, Undo2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 import type { Author, ClaimSource, ClaimSupport, JudgedClaim, OtherEvidence } from "../../api/ops.gen";
@@ -22,7 +22,33 @@ export function From(p: { from: ClaimSource; by?: Author | null | undefined }) {
   return <span className="from">{"author" in f ? rich("Claimed by {who}", { who: by || t("the author") }) : rich("Added in review by {who}", { who: by || t("a reviewer") })}</span>;
 }
 
-type About = { on: string; repo: string; of: JudgedClaim; checks: Pick<OtherEvidence, "check">[] };
+type About = { on: string; repo: string; /** Who is to show what is missing. */ author?: string | undefined; of: JudgedClaim; checks: Pick<OtherEvidence, "check">[] };
+
+/** What the check says about the code from before the change, or the way to find out. */
+function Before(p: { on: string; s: ClaimSupport; trying: boolean }) {
+  const { without, counts, result: r } = p.s;
+  if (without === "passes")
+    return (
+      <StatusMark mark="warn" tone="wait">
+        {t("It passes without the change too, so it does not show that the change did anything")}
+      </StatusMark>
+    );
+  if (without === "fails")
+    return (
+      <StatusMark mark="done" tone="good">
+        {t("It fails without the change")}
+      </StatusMark>
+    );
+  if (without) return <span className="muted">{t("It cannot run without the change")}</span>;
+  if (!p.on.startsWith("pull:") || !counts || !r || !("run" in r.source) || !["test", "property_test", "model_based_test", "simulation"].includes(r.kind)) return null;
+  if (p.trying)
+    return (
+      <StatusMark mark="half" tone="active">
+        {t("Being tried without the change")}
+      </StatusMark>
+    );
+  return <Act op="evidence.try_without" input={{ on: p.on }} icon={FlaskConical} />;
+}
 
 /** One check that is linked to the claim: what it states, how it reads in plain words, and its result. */
 function Supporting(p: About & { s: ClaimSupport }) {
@@ -50,6 +76,7 @@ function Supporting(p: About & { s: ClaimSupport }) {
           </div>
         )}
       </div>
+      <Before on={p.on} s={s} trying={Boolean(p.of.trying)} />
       {s.why_not && s.why_not !== "failed" && <p className="why-not">{whyNot[s.why_not]}</p>}
       {r && r.ended === "undecided" && r.why && <p className="why-not mono">{r.why}</p>}
       <div className="said-and-meant">
@@ -122,6 +149,11 @@ function Forms(p: About & { asking: Asking | undefined; close: () => void }) {
   const [check, setCheck] = useState<string>();
   const done = { onDone: p.close, onCancel: p.close };
   const base = { repo: p.repo, claim: claim.id };
+  // The next better kind of evidence, unless what is there says nothing at all.
+  const { strength } = p.of.standing;
+  const at = levels.indexOf(strength);
+  const next = p.of.idle || at < levels.indexOf("tested") ? "tested" : (levels[at + 1] ?? strength);
+  const missing = p.of.idle ? t("The test passes without the change too. Show this with one that fails without it.") : "";
   const text = (f: FormData, name: string) => String(f.get(name) ?? "").trim();
   const forms: Record<Asking, [string, () => ReactNode]> = {
     link: [
@@ -139,9 +171,9 @@ function Forms(p: About & { asking: Asking | undefined; close: () => void }) {
       t("Ask for stronger evidence"),
       () => (
         <Form op="evidence.ask" {...done} input={(f) => ({ ...base, on: p.on, at_least: text(f, "level") as (typeof levels)[number], why: text(f, "why"), ...(f.get("who") ? { assignee: text(f, "who") } : {}) })}>
-          <SelectField name="level" label={t("At least")} defaultValue="tested" options={levels.map((l) => ({ value: l, name: strengths[l] }))} />
-          <SelectField name="who" label={t("Who should supply it")} options={[{ value: "", name: t("Nobody in particular") }, ...members.map((m) => ({ value: m.id, name: m.name }))]} />
-          <TextField name="why" label={t("Why")} rows={3} required />
+          <SelectField name="level" label={t("At least")} defaultValue={next} options={levels.map((l) => ({ value: l, name: strengths[l] }))} />
+          <SelectField name="who" label={t("Who should supply it")} defaultValue={p.author ?? ""} options={[{ value: "", name: t("Nobody in particular") }, ...members.map((m) => ({ value: m.id, name: m.name }))]} />
+          <TextField name="why" label={t("What is missing")} rows={3} required autoFocus defaultValue={missing} />
         </Form>
       ),
     ],
@@ -194,8 +226,23 @@ function Forms(p: About & { asking: Asking | undefined; close: () => void }) {
   );
 }
 
+/** What shows a claim, and how far that goes. */
+function Within(p: { name: string | undefined; limits: string[] }) {
+  if (!p.name && p.limits.length === 0) return null;
+  return (
+    <span className="within">
+      {p.name && (
+        <span dir="auto" title={p.name}>
+          {rich("Shown by “{name}”", { name: p.name })}
+        </span>
+      )}
+      {p.limits.length > 0 && <span dir="auto">{rich("Within: {limits}", { limits: p.limits.join(", ") })}</span>}
+    </span>
+  );
+}
+
 /** A claim: what it says, how it stands, and what shows it (EV-3 to EV-7, EV-26). */
-export function Claim(p: About & { here: string; /** On a page of its own, which already has the claim as its title. */ alone?: boolean }) {
+export function Claim(p: About & { here: string; /** On a page of its own, which already has the claim as its title. */ alone?: boolean; /** What can be said about it as long as nothing shows it. */ settle?: ReactNode }) {
   const { claim, standing, state, reviews } = p.of;
   const [asking, setAsking] = useState<Asking>();
   const [first, ...rest] = [...p.of.support].sort((a, b) => worth(b) - worth(a));
@@ -219,18 +266,30 @@ export function Claim(p: About & { here: string; /** On a page of its own, which
   const settled = standing.supported && standing.matched && !against && !state.disputed && !state.wanted;
   const asked = decodeURIComponent(useLocation().hash.slice(1)) === `claim:${claim.id}`;
   const { full } = usePrefs();
-  const [open, setOpen] = useState(Boolean(p.alone) || (full ? !settled : against || Boolean(state.disputed)));
+  const [open, setOpen] = useState(Boolean(p.alone) || Boolean(p.settle) || (full ? !settled : against || Boolean(state.disputed)));
   useEffect(() => {
     if (asked || against) setOpen(true);
   }, [asked, against]);
-  const how = standing.failing ? "failing" : standing.supported ? "supported" : "open";
+  // As long as nobody agreed that it fits, what shows it, so that a film of something else is seen as that. Then only how far it goes.
+  const best = standing.supported ? first?.result : undefined;
+  const how = best && (
+    <Within name={standing.matched ? undefined : (best.recording?.scene ?? named(best.check).name)} limits={best.limits ?? []} />
+  );
+  const stands = standing.failing ? "failing" : standing.supported ? "supported" : "open";
   return (
-    <li className="claim" data-how={how}>
+    <li className="claim" data-how={stands}>
       <Anchored subject={p.here} part={`claim:${claim.id}`} label={claim.text}>
         <details className="claim-fold" open={open} onToggle={(e) => e.target === e.currentTarget && setOpen(e.currentTarget.open)}>
           <summary className="claim-head">
-            {!p.alone && <h3 dir="auto">{claim.text}</h3>}
-            <Headline standing={standing} />
+            {p.alone ? (
+              how
+            ) : (
+              <div>
+                <h3 dir="auto">{claim.text}</h3>
+                {how}
+              </div>
+            )}
+            <Headline standing={standing} idle={p.of.idle} trying={p.of.trying} />
             <ChevronRight aria-hidden="true" className="flip" />
           </summary>
           <p className="claim-from">
@@ -275,14 +334,26 @@ export function Claim(p: About & { here: string; /** On a page of its own, which
             reviews.length === 0 && (
               <div className="bare-claim">
                 <p className="muted">{t("Nothing shows this yet. It is only said.")}</p>
-                <button type="button" className="button" onClick={() => setAsking("link")}>
-                  {t("Link a check")}
-                </button>
-                <button type="button" className="button" onClick={() => setAsking("ask")}>
-                  {t("Ask for evidence")}
-                </button>
+                {p.settle ?? (
+                  <>
+                    <button type="button" className="button" onClick={() => setAsking("link")}>
+                      {t("Link a check")}
+                    </button>
+                    <button type="button" className="button" onClick={() => setAsking("ask")}>
+                      {t("Ask for evidence")}
+                    </button>
+                  </>
+                )}
               </div>
             )
+          )}
+          {first && !settled && !state.wanted && (
+            <div className="actions">
+              <button type="button" className="button" onClick={() => setAsking("ask")}>
+                <Scale aria-hidden="true" />
+                {t("Ask for better evidence")}
+              </button>
+            </div>
           )}
           {rest.length > 0 && (
             <details className="fold">

@@ -191,7 +191,7 @@ test("J2: a reviewer decides in minutes", { tag: "@film" }, async ({ page, reque
     await page.getByRole("menuitem", { name: "Ask for stronger evidence" }).click();
     const form = page.getByRole("dialog");
     await form.getByRole("combobox", { name: "Who should supply it" }).selectOption({ label: "Weaver" });
-    await form.getByRole("textbox", { name: "Why" }).fill("Is this right for every price, to the cent?");
+    await form.getByRole("textbox", { name: "What is missing" }).fill("Is this right for every price, to the cent?");
     await form.getByRole("button", { name: "Ask for stronger evidence" }).click();
     await expect(row.getByRole("link", { name: /Weaver/ })).toBeVisible({ timeout: 30_000 });
     await say(page, "The agent that wrote the change starts at once.");

@@ -89,6 +89,7 @@ export const said: Record<string, string | null> = {
   "evidence.critical_code_picked": t("{who} changed which code is shown as critical"),
   "evidence.policy_changed": null,
   "evidence.removed": t("Evidence that justified no merge was removed, as its age is over the limit"),
+  "evidence.tried_without": t("Its tests are tried without the change"),
   "evidence.warning_accepted": t("{who} accepted that a check became weaker"),
   "exchange.retold": null,
   "export.announced": t("{who} asked for an export with private conversations, which begins a day later"),

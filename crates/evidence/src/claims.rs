@@ -190,13 +190,25 @@ pub struct AddIn {
     #[serde(default)]
     pub paths: Vec<String>,
 }
-operation!(Add: AddIn => Claim, "evidence.add_claim", "Add claim", "Says something that should hold, for a pull request or always in a repository, so that evidence can be linked to it.");
+operation!(Add: AddIn => Claim, "evidence.add_claim", "Add claim", "Says something that should hold, for a pull request or always in a repository, so that evidence can be linked to it. If a ticket that the pull request finishes asks for the same in the same words, you get that claim, and there is still only one.");
 fn words(text: &str) -> Result<String, Fault> {
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.is_empty() || text.chars().count() > 500 {
         return Err(Fault::invalid("A claim is one sentence of at most 500 characters."));
     }
     Ok(text)
+}
+/// The claim of a change with these words, wherever it comes from. Saying it twice would let one of the two stand
+/// there with nothing to show it.
+fn said_before(v: &View, repo: &str, on: &str, text: &str) -> Result<Option<Known>, Fault> {
+    let plain = |t: &str| t.trim_end_matches(['.', '!']).to_lowercase();
+    for k in of_change(v, &change(v, on)?, &[])? {
+        let of_this = !matches!(k.from, Basis::Repository { .. });
+        if of_this && plain(&k.text) == plain(text) && state(v, repo, &k.id)?.withdrawn.is_none() {
+            return Ok(Some(k));
+        }
+    }
+    Ok(None)
 }
 impl Command for Add {
     fn run(tx: &mut Tx, i: AddIn) -> Result<Claim, Fault> {
@@ -219,6 +231,22 @@ impl Command for Add {
         };
         let text = words(&i.text)?;
         let origin = tx.origin(&Scope::repo(&repo), &[&text], None)?;
+        if let Some(on) = &i.on
+            && let Some(known) = said_before(tx, &repo, on, &text)?
+        {
+            return Ok(match tx.get::<Claim>(&(repo.clone(), known.id.clone()))? {
+                Some(c) => c,
+                None => Claim {
+                    id: known.id,
+                    repo,
+                    text: known.text,
+                    from: known.from,
+                    by: tx.actor().author(),
+                    at: tx.now(),
+                    origin,
+                },
+            });
+        }
         let c = Claim { id: tx.new_id(), repo, text, from, by: tx.actor().author(), at: tx.now(), origin };
         tx.as_system("commenting is enough to ask for a claim, which was checked", |tx| tx.put(&c))?;
         let e = ClaimAdded { repo: c.repo.clone(), claim: c.id.clone(), on: i.on };
@@ -411,8 +439,9 @@ pub(crate) fn settle_supplied(tx: &mut Tx, repo: &str) -> Result<(), Fault> {
             Err(Fault::Refused(_)) => continue,
             found => found?,
         };
-        let now = standing::judge(tx, &standing::Pool::open(tx, &on)?, claim)?.standing;
-        if now.supported && now.strength >= w.at_least {
+        let now = standing::judge(tx, &standing::Pool::open(tx, &on)?, claim)?;
+        // A test that passes without the change too is what they had, and not what they asked for.
+        if now.standing.supported && now.standing.strength >= w.at_least && !now.idle {
             settle(tx, &mut s, true)?;
         }
     }

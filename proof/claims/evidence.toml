@@ -793,3 +793,57 @@ covers = "code"
 file = "crates/evidence/tests/change.rs"
 check = "an_assumption_beside_a_new_test_is_still_told"
 limits = "One example of each, in Rust. That the new test assumes too much to show anything is for its reader to see, where a claim is matched with it."
+
+[[claim]]
+supports = ["EV-4", "EV-26"]
+claim = "A check that passed with the same text before the change is said to pass without it. Such a claim does not count as good until someone who did not make the change accepts the match, and asking for better evidence stays open. A claim that always holds in the repository is not held to this."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_check_that_passes_without_the_change_does_not_show_what_it_did"
+limits = "One check of Kani. Without a result for the version before, nothing is said until someone has the tests tried. A test that fails without the change can still show something else than the claim."
+
+[[claim]]
+supports = ["EV-4"]
+claim = "What is put back to try the tests of a change without it is all but its tests."
+level = "tested"
+covers = "code"
+file = "crates/evidence/src/without.rs"
+check = "only_the_tests_of_a_change_are_left_of_it"
+limits = "One example with five files. A test file is known by its path. Tests between the code, as is usual in Rust, go with the code, and then nothing is said about them."
+
+[[claim]]
+supports = ["EV-3"]
+claim = "Claiming the same in the same words again gives the claim that is there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "the_same_words_are_one_claim"
+limits = "Capital letters, spaces and a full stop at the end make no difference. Other words for the same thing are another claim."
+
+[[claim]]
+supports = ["EV-1", "EV-14"]
+claim = "The page of a change does not show what was recorded, or failed, for another change only, unless a claim of this one rests on it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_change_shows_only_what_was_made_for_it"
+limits = "Two pull requests, one recording and one failed test."
+
+[[claim]]
+supports = ["EV-2", "EV-4", "EV-7", "EV-22"]
+claim = "Someone who does not read code sees which of two tested claims rests on a test that passes without the change, in lists too, reads what shows a claim and within which limits without opening it, and asks the author for better evidence with two presses. The author learns on its own Now, over MCP, that nothing shows its claim."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/truth-at-hand.spec.ts"
+check = "a test that passes without the change is told from one that notices, and better proof is asked for at once"
+limits = "Two agents played by a script, small tests in JavaScript, in Chromium. The tests are tried without the change only when someone asks for it. Whether a test fits its claim is still for a reader to judge."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "An agent that changes a test in the same version that then fails is not said to have weakened it after it failed."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/between.rs"
+check = "a_test_changed_in_the_version_that_fails_is_not_held_against_its_author"
+limits = "One Rust test that became stricter."

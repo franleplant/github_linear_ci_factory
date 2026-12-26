@@ -25,6 +25,8 @@
 .claim-head h3 { font-size: calc(var(--body) + 1px); font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; text-wrap: pretty; }
 .claim-head .headline { font-size: var(--body); }
 .claim-head .headline .muted { font-size: var(--small); padding-inline-start: 31px; }
+.claim-head .headline [data-tone="wait"] { color: var(--warn); }
+.within { display: flex; flex-wrap: wrap; gap: 0 var(--s2); color: var(--muted); font-size: var(--small); overflow-wrap: anywhere; }
 .claim-from { color: var(--muted); font-size: var(--small); }
 .claim-head > .lucide { margin-block-start: 4px; }
 .claim-fold > :last-child:not(summary) { margin-block-end: var(--s5); }

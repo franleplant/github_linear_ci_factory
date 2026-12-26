@@ -20,6 +20,7 @@ export function shows(b: EvidenceBrief): { mark: Mark; tone?: Tone; name: string
   if (b.weakened > 0) return { mark: "warn", tone: "wait", name: plural(b.weakened, { one: "{n} check weakened", other: "{n} checks weakened" }) };
   if (b.claims + b.claims_not_shown === 0) return { mark: "empty", name: t("Claims nothing") };
   if (b.disputed > 0) return { mark: "warn", tone: "wait", name: plural(b.disputed, { one: "{n} claim disputed", other: "{n} claims disputed" }) };
+  if (b.idle && b.supported === b.claims) return { mark: "warn", tone: "wait", name: b.claims === 1 ? t("Its test passes without the change too") : plural(b.idle, { one: "{n} claim passes without the change too", other: "{n} claims pass without the change too" }) };
   if (b.supported < b.claims) return { mark: "paused", tone: "wait", name: b.claims === 1 ? t("Its claim has no support") : t("{n} of {all} claims supported", { n: b.supported, all: b.claims }) };
   if (b.claims_not_shown > 0) return { mark: "paused", tone: "wait", name: plural(b.claims_not_shown, { one: "{n} claim you cannot see", other: "{n} claims you cannot see" }) };
   return { mark: "done", tone: "good", name: plural(b.claims, { one: "{n} claim supported", other: "{n} claims supported" }) };

@@ -101,6 +101,18 @@ plumbline evidence take-back-match shop $CLAIM "$CHECK"
 plumbline evidence unlink shop $CLAIM "$CHECK"
 ```
 
+## See whether a test would notice
+
+A test can pass and still show nothing, because it passes without the change as well. Try the tests that the claims rest on once more, on the code from before the change. Only the step that ran them runs again, as a test that sets nothing else off, and it runs with the test files of the change and all other files as they were.
+
+```sh
+PLUMBLINE_TOKEN=$SECRET plumbline evidence try-without pull:$PULL   # refused
+```
+
+Here nothing ran in a workflow, so there is nothing to try. Otherwise `evidence view` says beside each check whether it passes, fails or cannot run without the change. If the same test, with the same text, passed on the version before, that is known without trying. Tests in the same file as the code cannot be told apart from it.
+
+A claim that rests only on tests that pass without the change stays supported, but it does not count as good until someone accepts that the test fits the claim.
+
 ## Say what you could not show
 
 Sometimes a claim is right and nothing shows it yet. Whoever made the change says so, with the reason. Reviewers see it on the claim, which stays unsupported. Without a claim, it is about the recording from before and after.

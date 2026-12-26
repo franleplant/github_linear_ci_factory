@@ -60,12 +60,8 @@ pub(crate) fn refresh(tx: &mut Tx, p: &mut Pull) -> Result<(), Fault> {
     }
     let (mut t, mut m) = together(&repo.reader(tx)?, onto, p.head)?;
     if let Some(tree) = t.tree {
-        // Nobody's commit: it is only for trying things on, and never lands itself.
-        let who = Person { name: "Plumbline".into(), email: "merge@members.invalid".into(), at: seconds(tx), zone: 0 };
         let message = format!("Try pull request {} on {}\n", p.id, p.into);
-        let parents = vec![onto, p.head];
-        let c = Commit { tree, parents, author: who.clone(), committer: who, signature: None, message };
-        let c = Object::from_commit(&c);
+        let c = only_to_try(tx, tree, vec![onto, p.head], message);
         t.commit = Some(c.id());
         m.made.push(c);
         store(tx, &repo, &m.made)?;
@@ -78,6 +74,23 @@ pub(crate) fn refresh(tx: &mut Tx, p: &mut Pull) -> Result<(), Fault> {
     }
     p.trial = Some(t);
     Ok(())
+}
+/// Nobody's commit: it is only for trying things on, and never lands itself.
+fn only_to_try(v: &View, tree: Oid, parents: Vec<Oid>, message: String) -> Object {
+    let who = Person { name: "Plumbline".into(), email: "merge@members.invalid".into(), at: seconds(v), zone: 0 };
+    Object::from_commit(&Commit { tree, parents, author: who.clone(), committer: who, signature: None, message })
+}
+/// Keeps what is left of a pull request without most of it, such as only its tests, so that a run can
+/// try that. `made` is what is new in it.
+pub fn without(tx: &mut Tx, repo: &Repo, p: &Pull, base: Oid, tree: Oid, made: &mut Vec<Object>) -> Result<Oid, Fault> {
+    let c = only_to_try(tx, tree, vec![base], format!("Try the tests of pull request {} without it\n", p.id));
+    let commit = c.id();
+    made.push(c);
+    store(tx, repo, made)?;
+    tx.as_system("the change that it is for may be read and tried", |tx| {
+        gate::keep(tx, repo, &p.kept_as("without"), Some(commit))
+    })?;
+    Ok(commit)
 }
 /// Says that something happened to a pull request. While nobody accepted what came from outside, it
 /// counts as from outside, whoever sets it off, so that what it starts is not trusted (ACC-14).

@@ -321,6 +321,8 @@ fn code(f: &FileChange, l: Language, had: &BTreeSet<String>, kept: &BTreeSet<Str
             What::Test => {
                 if skips(l, &is) && !skips(l, &was) {
                     out.push(warn(Weakened::TestSkipped, Some(now.at), &s.name, Some(was.clone()), Some(is.clone())));
+                    // What it would compare does not matter any more.
+                    continue;
                 }
                 let asserts = |t: &str| -> Vec<String> {
                     t.lines().filter(|l| ASSERTS.iter().any(|a| l.contains(a))).map(squeezed).collect()

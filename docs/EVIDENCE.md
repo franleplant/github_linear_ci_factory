@@ -37,6 +37,10 @@ Jqwik and Plausible are read by the words they document. The others are tested o
 
 Output that is cut off or damaged, a skipped test, a check that looked at no cases, a proof with a step left out, a command that failed without its output saying why, and passes in a report where something failed outside of any test.
 
+### What a test shows about a change
+
+A test can pass and show nothing, because it passes without the change too. If the same test, with the same text, passed on the version before, the page says so by itself. Otherwise anyone who can write has the tests tried without the change (`evidence.try_without`): the step that ran them runs once more on the code from before, with the test files of the change. It runs as a test, so nothing else starts because of it. A claim that rests only on tests that pass there as well does not count as good until someone accepts the match. Tests that stand between the code go with the code, so nothing is said about them.
+
 ### From a workflow
 
 A step says which files to keep and how to read them. That is all it takes:

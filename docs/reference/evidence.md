@@ -126,7 +126,7 @@ plumbline evidence accept-warning pull:$PULL k3f9a "The test moved to another fi
 
 ## Add claim
 
-Says something that should hold, for a pull request or always in a repository, so that evidence can be linked to it.
+Says something that should hold, for a pull request or always in a repository, so that evidence can be linked to it. If a ticket that the pull request finishes asks for the same in the same words, you get that claim, and there is still only one.
 
 | Through | Call |
 |---|---|
@@ -217,7 +217,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {on, summary, claims, claims_not_shown, failing, supported, not_reviewed, asserted, disputed, weakened, good} | Those that you can see, in the order in which you asked. |
+| `items` | list of {on, summary, claims, claims_not_shown, failing, supported, not_reviewed, asserted, disputed, idle, weakened, good} | Those that you can see, in the order in which you asked. |
 
 ```sh
 plumbline evidence brief pull:$PULL
@@ -689,7 +689,7 @@ It answers:
 | `repo` | text |  |
 | `commit` | text | Optional. |
 | `summary` | text |  |
-| `properties` | list of {claim, state, standing, support, reviews, not_shown, history, weaker, stopped} |  |
+| `properties` | list of {claim, state, standing, support, reviews, not_shown, idle, trying, history, weaker, stopped} |  |
 | `withdrawn` | list of {claim, said} |  |
 
 ```sh
@@ -964,6 +964,41 @@ It answers:
 plumbline evidence take-back-match shop $CLAIM "$CHECK"
 ```
 
+## Try the tests without the change
+
+Runs the tests that a pull request's claims rest on once more, on the code as it was before. A test that passes there too does not show that the change did anything. The answer comes with `evidence.view`, as `without` beside each check.
+
+| Through | Call |
+|---|---|
+| MCP | `evidence_try_without` |
+| Command line | `plumbline evidence try-without` |
+| API | `POST /api/v1/ORGANIZATION/evidence.try_without` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `on` | text | The pull request, such as `pull:12`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `on` | text | The change, such as `pull:12`. |
+| `tree` | text | The contents of the version whose tests were tried. |
+| `run` | text |  |
+| `step` | text |  |
+| `by` | {member, client, run} |  |
+| `at` | number |  |
+| `state` | going\|done\|stopped |  |
+| `mixed` | yes or no | Some of its tests are in the same files as the code, and so were not there to try. |
+| `reports` | list of text | What the step said, in the file store. |
+
+```sh
+PLUMBLINE_TOKEN=$SECRET plumbline evidence try-without pull:$PULL   # refused
+```
+
 ## Unlink check from claim
 
 Says that a check is not evidence for a claim after all. The check and its results stay.
@@ -1010,9 +1045,9 @@ It answers:
 |---|---|---|
 | `change` | {subject, repo, base, head, target, together, stage, producers, open} |  |
 | `summary` | text | One sentence about all of it, worked out from the evidence. |
-| `position` | {summary, claims, claims_not_shown, failing, supported, not_reviewed, asserted, disputed, weakened, good} | The same in numbers, and in fewer words. |
+| `position` | {summary, claims, claims_not_shown, failing, supported, not_reviewed, asserted, disputed, idle, weakened, good} | The same in numbers, and in fewer words. |
 | `warnings` | list of {id, kind, path, line, about, before, after, accepted} |  |
-| `claims` | list of {claim, state, standing, support, reviews, not_shown} |  |
+| `claims` | list of {claim, state, standing, support, reviews, not_shown, idle, trying} |  |
 | `claims_not_shown` | number | Claims of tickets that you cannot see. They count all the same. |
 | `scenes` | list of {name, kind, before, after} |  |
 | `no_scenes` | {by, at, why, origin} | Optional. Why there is no recording from before and after, if someone who worked on it said so. |

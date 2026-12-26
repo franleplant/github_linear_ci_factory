@@ -1408,3 +1408,88 @@ fn a_change_without_support_is_never_simply_ready() {
     while l.engine.ring(sim::lab::REALM, "pulls.look", l.now + 1).unwrap() {}
     assert_eq!(look(&mut l), ("Needs 1 more approval.".to_owned(), true, json!("Needs 1 more approval.")));
 }
+
+/// EV-4, EV-26: a check with the same text that passed before the change too does not show that the change
+/// did anything. It is said, asking for better evidence stays open, and accepting the match settles it.
+#[test]
+fn a_check_that_passes_without_the_change_does_not_show_what_it_did() {
+    for same in [true, false] {
+        let mut l = Lab::new(Arc::new(MemStore::default()));
+        let (boss, ada, ben, repo) = (l.boss.clone(), l.ada.clone(), l.ben.clone(), l.repo.clone());
+        let main = l.push(&boss, "main", &[], &[("src/cap.rs", CODE), ("src/proofs.rs", PROOF)]);
+        // Without a result from before, nothing is known, and so nothing is held against it.
+        l.ran(&Ran::new(main, Format::Kani, if same { PASS } else { FAIL }));
+        let code = CODE.replace("100", "90 + 10");
+        let head = l.push(&ada, "pr-1", &[main], &[("src/cap.rs", &code), ("src/proofs.rs", PROOF)]);
+        let c = claim(&mut l, &ada, "A cap never lets more than 100 through");
+        link(&mut l, &ada, &c, CHECK);
+        let wants = json!({ "repo": repo, "claim": c, "at_least": "tested", "why": "Show it", "assignee": ada.member, "on": "pull:1" });
+        l.ask(&ben, "evidence.ask", wants).unwrap();
+        l.ran(&Ran::new(head, Format::Kani, PASS));
+        let now = standing(&mut l, &c);
+        assert_eq!(now["idle"], if same { json!(true) } else { Value::Null }, "{now}");
+        assert_eq!(now["support"][0]["without"], if same { json!("passes") } else { Value::Null });
+        assert_eq!(now["state"]["wanted"].is_null(), !same, "what was there already is not what was asked for");
+        let page = l.view(&ben, "pull:1");
+        assert_eq!(page["summary"].as_str().unwrap().contains("without the change"), same, "{}", page["summary"]);
+        assert_eq!(page["position"]["good"], !same);
+        // Someone who did not make the change can say that this is what the test is for.
+        accept(&mut l, &ben, &c, CHECK).unwrap();
+        assert!(standing(&mut l, &c)["idle"].is_null());
+        assert_eq!(l.view(&ben, "pull:1")["position"]["good"], true);
+        // Something that always holds in the repository has to pass before as well.
+        let always =
+            l.ask(&boss, "evidence.add_claim", json!({ "repo": repo, "text": "Caps hold", "paths": [] })).unwrap();
+        link(&mut l, &ada, always["id"].as_str().unwrap(), CHECK);
+        let always = standing(&mut l, always["id"].as_str().unwrap());
+        assert!(always["idle"].is_null() && always["support"][0]["without"].is_null(), "{always}");
+    }
+}
+
+/// EV-4: nothing ran in a workflow, so there is nothing to try again without the change, and it says what to do.
+#[test]
+fn only_what_ran_here_is_tried_without_the_change() {
+    let (mut l, _, _) = lab();
+    let ada = l.ada.clone();
+    let tried = l.ask(&ada, "evidence.try_without", json!({ "on": "pull:1" }));
+    assert!(refused(tried).contains("Link a test to a claim first"));
+}
+
+/// EV-3: whoever claims the same twice still makes one claim, so that solid work does not look half shown.
+#[test]
+fn the_same_words_are_one_claim() {
+    let (mut l, _, _) = lab();
+    let (ada, ben) = (l.ada.clone(), l.ben.clone());
+    let one = claim(&mut l, &ada, "A cap never lets more than 100 through");
+    assert_eq!(claim(&mut l, &ben, "a cap  never lets more than 100 through."), one);
+    assert_ne!(claim(&mut l, &ben, "A cap never lets more than 10 through"), one);
+    assert_eq!(l.view(&ada, "pull:1")["claims"].as_array().unwrap().len(), 2);
+    let gone = json!({ "repo": l.repo.clone(), "claim": one, "why": "It was wrong." });
+    l.ask(&ada, "evidence.withdraw_claim", gone).unwrap();
+    assert_ne!(claim(&mut l, &ada, "A cap never lets more than 100 through"), one, "a withdrawn claim stays withdrawn");
+}
+
+/// EV-1, EV-14: what was filmed or failed for another change does not stand on the page of this one.
+#[test]
+fn a_change_shows_only_what_was_made_for_it() {
+    let (mut l, main, head) = lab();
+    let (ada, ben) = (l.ada.clone(), l.ben.clone());
+    let other = l.push(&ben, "pr-2", &[main], &[("README.md", "Shop\n"), ("src/pay.rs", "fn pay() {}\n")]);
+    let made = json!({ "evidence": 1, "tool": "film", "results": [
+        { "name": "Paying", "kind": "output", "ended": "passed", "recording": { "scene": "Paying", "side": "after", "text": "Paid 2" } },
+        { "name": "paying twice", "kind": "test", "ended": "failed" }] });
+    // Other claims of the repository rest on both, so every change looks for their results.
+    let c = l.ask(&ben, "evidence.add_claim", json!({ "on": "pull:2", "text": "A customer can pay" })).unwrap();
+    for check in ["film/Paying", "film/paying twice"] {
+        link(&mut l, &ben, c["id"].as_str().unwrap(), check);
+    }
+    l.ran(&Ran::new(other, Format::Evidence, &made.to_string()));
+    let page = l.view(&ada, "pull:1");
+    assert_eq!((&page["scenes"], &page["other"]), (&json!([]), &json!([])));
+    assert_eq!(l.view(&ada, "pull:2")["scenes"].as_array().unwrap().len(), 1);
+    // A claim here that rests on it shows it, though it is about another version.
+    let here = claim(&mut l, &ada, "Paying still works");
+    link(&mut l, &ada, &here, "film/Paying");
+    assert_eq!(l.view(&ada, "pull:1")["scenes"].as_array().unwrap().len(), 1);
+    let _ = head;
+}

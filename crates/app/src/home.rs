@@ -97,6 +97,9 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
             all.push(own(v, &me, p)?);
         } else if let Some(what) = approved(v, &p)? {
             all.push(Need { what: what.into(), ..own(v, &me, p)? });
+        } else if let Some(what) = unshown(v, &me, &p)? {
+            let look = action("evidence.view", json!({ "on": p.subject() }));
+            all.push(Need { what, actions: vec![look], ..own(v, &me, p)? });
         }
     }
     for t in v.by::<Ticket>("assignee", &(&me, false), None, MOST)?.items {
@@ -1375,6 +1378,35 @@ fn approved(v: &View, p: &Pull) -> Result<Option<&'static str>, Fault> {
         (true, false) => {
             Some("It was approved, but a check failed that no rule asks for. Repair it, or merge it all the same.")
         }
+    })
+}
+
+/// An agent proposed a change, and its evidence would not convince whoever reviews it. It learns that
+/// before they do. People see it on the page of the pull request.
+fn unshown(v: &View, me: &str, p: &Pull) -> Result<Option<String>, Fault> {
+    if p.state != State::Open || !v.get::<Member>(&me.to_owned())?.is_some_and(|m| m.is_agent()) {
+        return Ok(None);
+    }
+    let Some(s) = ::evidence::position::of(v, &p.subject())? else { return Ok(None) };
+    let of = |n: u32| if s.claims == 1 { "Its claim".to_owned() } else { format!("{n} of its {} claims", s.claims) };
+    let has = |n: u32| if n == 1 { "has" } else { "have" };
+    Ok(if s.claims + s.claims_not_shown == 0 {
+        Some("This change does not say what should hold afterwards. Add a claim with evidence.add_claim, and link the check that shows it, before someone reviews it.".into())
+    } else if s.asserted > 0 {
+        let (n, has) = (of(s.asserted), has(s.asserted));
+        Some(format!(
+            "{n} {has} nothing that shows it on this version. Link a check that does with evidence.link, or say why there is none with evidence.not_shown, before someone reviews it."
+        ))
+    } else if s.idle > 0 {
+        Some(format!(
+            "{} by tests that pass without the change too, so they show nothing about it. Link a test that fails without it.",
+            match s.claims {
+                1 => "Its claim is supported only".to_owned(),
+                _ => format!("{} supported only", of(s.idle) + if s.idle == 1 { " is" } else { " are" }),
+            }
+        ))
+    } else {
+        None
     })
 }
 

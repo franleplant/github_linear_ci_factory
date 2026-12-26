@@ -232,8 +232,13 @@ function Effects(p: { of: Effect[] }) {
 function Impact(p: { of: Page["impact"] }) {
   const { effects, affected } = p.of;
   const groups = [...new Set(effects.map((e) => e.affects))];
+  // What cannot be taken back is said before anyone opens it.
+  const harm = [
+    ...(p.of.obstacles.some((o) => o.what === "sent_outside" && o.found === "found") ? [t("Sends something outside")] : []),
+    ...(effects.some((e) => e.affects === "stored_data" && e.breaking) ? [t("Loses data")] : []),
+  ];
   return (
-    <Section id="impact" title={t("Impact")} folded>
+    <Section id="impact" title={t("Impact")} folded note={harm.length > 0 && harm.map((h) => <Tag key={h} tone="wait">{h}</Tag>)}>
       <dl className="impact">
         {groups.map((g) => (
           <div key={g}>
@@ -376,7 +381,7 @@ export function BeforeApproving(p: { subject: string }) {
  * The evidence for a change, in the order of EV-1. A pull request gives what it knows itself: its
  * intent, comments from people, and what else belongs under the fold.
  */
-export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: ReactNode; rest?: ReactNode; without?: string }) {
+export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: ReactNode; rest?: ReactNode; without?: string; author?: string; open?: ReadonlyMap<string, ReactNode> }) {
   const read = useRead("evidence.view", { on: p.subject });
   const steady = useRef(new Steady());
   const { full } = usePrefs();
@@ -389,6 +394,8 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
         const checks = [...v.other, ...v.scenes.flatMap((x) => [x.after, x.before].flatMap((c) => (c ? [{ check: c.check }] : [])))];
         const open = v.warnings.filter((w) => !w.accepted);
         const [first, ...others] = p.without && v.claims.length + v.claims_not_shown === 0 ? [p.without] : sentences(v.claims, v.claims_not_shown);
+        // Few claims about a huge change leave most of it unsaid.
+        if (v.files >= 20) others.push(t("It changes {n} files.", { n: number(v.files) }));
         // What there is to look at, and how much of it. The page is long, and few read all of it.
         const places: [string, string][] = [
           ...many("weaker", v.warnings.length, (n) => plural(n, { one: "{n} weaker check", other: "{n} weaker checks" })),
@@ -439,7 +446,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
               {v.claims.length + v.claims_not_shown === 0 && <p className="muted">{t("This change says nothing about what should hold.")}</p>}
               <ol className="claims">
                 {steady.current.sort(v.claims).map((c) => (
-                  <Claim key={c.claim.id} of={c} on={p.subject} here={p.subject} repo={repo} checks={checks} />
+                  <Claim key={c.claim.id} of={c} on={p.subject} here={p.subject} repo={repo} checks={checks} author={p.author} settle={p.open?.get(c.claim.id)} />
                 ))}
               </ol>
               {v.claims_not_shown > 0 && <p className="muted">{plural(v.claims_not_shown, { one: "{n} claim is not shown here. It counts all the same.", other: "{n} claims are not shown here. They count all the same." })}</p>}
