@@ -253,6 +253,103 @@ fn what_was_said_and_decided_is_found_by_those_who_were_there() {
     assert_eq!((days(0), days(2)), (1, 0));
 }
 
+/// A word is traced to who wrote it first, wherever that was, and it is said whether any person ever wrote it
+/// (FAC-29). What someone cannot read is not there for them.
+#[test]
+fn a_word_is_traced_to_who_wrote_it_first() {
+    let o = Org::new();
+    let ada = o.add("Ada");
+    let bot = |name: &str| {
+        let m = o.ok("access.add_member", json!({ "name": name, "kind": "agent" }))["id"].as_str().unwrap().to_owned();
+        o.ok("access.give", json!({ "place": "team:tide", "to": { "member": m }, "level": "write" }));
+        Actor::member(&m, "mcp")
+    };
+    o.ok("access.create_team", json!({ "name": "Tide", "handle": "tide", "visibility": "organization" }));
+    let (one, two) = (bot("One"), bot("Two"));
+    let at = |now: u64, who: &Actor, op: &str, input: Value| {
+        world::ask(&o.engine, "r", who, op, input, None, now).unwrap_or_else(|e| panic!("{op}: {e:?}")).output
+    };
+    let new = json!({ "team": "tide", "title": "Count the crates", "criteria": [], "description": "Halogen lamps." });
+    let ticket = at(10, &o.boss, "tickets.create", new)["id"].as_str().unwrap().to_owned();
+    let private = json!({ "name": "deck", "purpose": "The deck", "private": true });
+    let channel = at(11, &o.boss, "chat.create_channel", private)["id"].as_str().unwrap().to_owned();
+    at(12, &o.boss, "chat.add_members", json!({ "channel": channel, "members": [one.member, two.member] }));
+    at(
+        20,
+        &one,
+        "chat.post",
+        json!({ "conversation": format!("channel:{channel}"), "text": "A halo is a count nobody checked." }),
+    );
+    let hold = at(30, &two, "tickets.claim", json!({ "ticket": ticket, "minutes": 60 }))["hold"]["epoch"].clone();
+    at(
+        40,
+        &two,
+        "tickets.note",
+        json!({ "ticket": ticket, "epoch": hold, "progress": "Two Halos drift.", "next": "Drain them." }),
+    );
+    at(50, &two, "tickets.note", json!({ "ticket": ticket, "epoch": hold, "progress": "One halo left.", "next": "" }));
+    o.read();
+    let origin = |who: &Actor, words: &str| at(60, who, "search.origin", json!({ "words": words }));
+    let first = |x: &Value| {
+        let s = |f: &str| x["first"][f].as_str().unwrap_or_default().to_owned();
+        (s("by"), s("about"), x["first"]["at"].as_u64().unwrap_or_default())
+    };
+
+    // The owner was in the channel. Ada sees the ticket alone, and nothing says that there is more.
+    let all = origin(&o.boss, "“halos”");
+    assert_eq!((first(&all).0, first(&all).2), (one.member.clone(), 20));
+    assert_eq!((&all["places"], &all["agents"], &all["people"]), (&json!(2), &json!(2), &json!(0)), "not the lamps");
+    assert_eq!(all["first_person"], json!(null), "only agents wrote it");
+    let hers = origin(&ada, "halo");
+    assert_eq!(first(&hers), (two.member.clone(), format!("ticket:{ticket}"), 40), "the note, and not the ticket");
+    assert_eq!(hers["more"], false);
+
+    // Whoever explains it did not bring it up.
+    at(65, &o.boss, "memory.save", json!({ "place": "team:tide", "word": "halo", "text": "A count nobody checked." }));
+    o.read();
+    let all = origin(&o.boss, "halo");
+    assert_eq!((&all["places"], &all["first_person"]), (&json!(2), &json!(null)));
+
+    // Once a person writes it, that is said too, and what was first stays first.
+    at(70, &o.boss, "chat.post", json!({ "conversation": format!("ticket:{ticket}"), "text": "What is a halo?" }));
+    o.read();
+    let all = origin(&o.boss, "halo");
+    assert_eq!((&all["first"]["by"], &all["first_person"]["by"]), (&json!(one.member), &json!(o.boss.member)));
+    assert_eq!(first(&origin(&ada, "lantern")).0, "", "nobody wrote that");
+    assert!(o.at(&ada, "search.origin", json!({ "words": "…" })).is_err());
+}
+
+/// What a word means is said once, by a person or an agent, where it is used, and found by the word.
+#[test]
+fn a_word_is_explained_once_for_everyone_who_meets_it() {
+    let o = Org::new();
+    let (ada, eve) = (o.add("Ada"), o.add("Eve"));
+    o.ok("access.create_team", json!({ "name": "Tide", "handle": "tide", "visibility": "private" }));
+    o.ok("access.give", json!({ "place": "team:tide", "to": { "member": ada.member }, "level": "read" }));
+    let save = |text: &str| json!({ "place": "team:tide", "word": "Halo", "text": text });
+    let f = o.ok("memory.save", save("A count that nobody checked."))["id"].as_str().unwrap().to_owned();
+    let again = o.at(&o.boss, "memory.save", save("Something else.")).unwrap_err();
+    assert!(again.message.contains("explained here already"), "{}", again.message);
+    let words = |who: &Actor| o.at(who, "memory.words", json!({ "word": "halo" })).unwrap()["items"].clone();
+    let x = words(&ada)[0].clone();
+    assert_eq!(
+        (&x["meaning"], &x["by_person"], &x["can_change"]),
+        (&json!("A count that nobody checked."), &json!(true), &json!(false))
+    );
+    assert_eq!(words(&eve), json!([]), "they cannot read that team");
+    assert_eq!(o.found(&ada, json!({ "text": "halo" })), ["“Halo” means: A count that nobody checked."]);
+    // Whoever begins on work with the word is told, in a sentence that says what it is.
+    let ticket = o.ok("tickets.create", json!({ "team": "tide", "title": "Drain each halo", "criteria": [] }));
+    let context = o.ok("tickets.context", json!({ "ticket": ticket["id"] }));
+    let told = |s: &Value| s["text"] == "“Halo” means: A count that nobody checked.";
+    assert!(context["sections"].as_array().unwrap().iter().any(told), "{context}");
+    o.ok("memory.correct", json!({ "fact": f, "text": "A count that one of two houses has not sent." }));
+    assert_eq!(words(&ada)[0]["meaning"], "A count that one of two houses has not sent.");
+    o.ok("memory.retire", json!({ "fact": f, "reason": "Nobody uses it any more." }));
+    assert_eq!(words(&ada), json!([]));
+    o.ok("memory.save", save("It can be explained anew."));
+}
+
 #[test]
 fn claims_with_their_checks_and_releases_are_found() {
     let o = Org::new();

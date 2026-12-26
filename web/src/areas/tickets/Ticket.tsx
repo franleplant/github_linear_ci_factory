@@ -8,6 +8,7 @@ import { fromServer, number, plural, rich, t } from "../../text";
 import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, usePrefs, useTeams } from "../../ui";
 import { SpotCheck } from "../agents/SpotChecks";
 import { Moderate, Order } from "../moderation/parts";
+import { CameBefore } from "./Before";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
 import { Exchange } from "./Outside";
@@ -719,6 +720,7 @@ export function One() {
             <EvidenceOf subject={`ticket:${x.id}`} />
             {d.from_outside && <Exchange ticket={x} from={d.from_outside} />}
             <LatestNote detail={d} mine={mine} />
+            <CameBefore ticket={x.id} latest={d.note?.seq} />
             <WaitsOutside ticket={x} on={d.waits_on} />
             {lists.map(
               ([title, tickets]) =>

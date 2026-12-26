@@ -10,7 +10,7 @@ import { areas, start } from "../areas";
 import { Arrivals } from "../areas/inbox/notify";
 import { type Place, placeOf, places } from "../places";
 import { t } from "../text";
-import { Avatar, Keys, Loaded, Menu, Notice, Page, useCommand } from "../ui";
+import { Avatar, Keys, Loaded, Menu, Notice, Page, WhereFrom, useCommand } from "../ui";
 import { runWhenThere, useKeys } from "../ui/commands";
 import { Waiting } from "../ui/states";
 import { arrive, comeBack, useMyPlace } from "../ui/arrival";
@@ -250,6 +250,7 @@ function SignedIn(p: { me: Member }) {
       <Appearance open={open === "look"} onClose={close} />
       <ForAgents open={open === "agents"} onClose={close} />
       <Arrivals />
+      <WhereFrom />
       <Toasts />
     </div>
   );

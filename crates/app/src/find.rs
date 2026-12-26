@@ -8,7 +8,7 @@ use ::code::advice::Advice;
 use ::code::model::{Repo, RepoState};
 use ::code::releases::Release;
 use ::evidence::model::{Claim, Match};
-use ::find::{Asked, Sources, Stands, Thing};
+use ::find::{Asked, Sources, Stands, Thing, Wrote};
 use ::import::model::Import;
 use ::outgoing::Address;
 use ::pulls::model::Review;
@@ -22,6 +22,7 @@ use tickets::cycles::Cycle;
 use tickets::dashboards::Dashboard;
 use tickets::direction::Direction;
 use tickets::documents::Doc;
+use tickets::memory::Fact;
 use tickets::model::{Category, Note, Ticket};
 use tickets::projects::{Initiative, Project, ProjectState};
 use tickets::proposals::Proposal;
@@ -60,10 +61,11 @@ const KINDS: &[&str] = &[
     "queue",
     "import",
     "outgoing_address",
+    "memory",
 ];
 
 pub fn sources() -> Sources {
-    Sources { kinds: KINDS, touched, thing, question }
+    Sources { kinds: KINDS, touched, thing, wrote, question }
 }
 
 /// Every event about one of them changes it. Comments and reviews are events of what they are on.
@@ -75,6 +77,70 @@ fn touched(h: &Happened) -> Vec<String> {
 fn question(v: &View, subject: &str) -> Result<Option<Asked>, Fault> {
     let Some(id) = subject.strip_prefix("decision:") else { return Ok(None) };
     Ok(v.get::<Decision>(&id.to_owned())?.map(|d| Asked { text: d.question, by: d.asked_by.member }))
+}
+
+/// Each text by itself, where who wrote it and when is known. Anything else is one text.
+fn wrote(v: &View, subject: &str) -> Result<Vec<Wrote>, Fault> {
+    let Some(t) = thing(v, subject)? else { return Ok(vec![]) };
+    let one = |text: String, by: &Author, at: u64| Wrote { text, by: by.member.clone(), at, changed: false };
+    let Some((kind, id)) = subject.split_once(':') else { return Ok(vec![]) };
+    let id = id.to_owned();
+    let mut all = Vec::new();
+    match kind {
+        "ticket" => {
+            let Some(t) = v.get::<Ticket>(&id)? else { return Ok(vec![]) };
+            let begun = lines([t.title, t.description].into_iter().chain(t.criteria.into_iter().map(|c| c.text)));
+            let changed = ["title", "description", "criteria"].iter().any(|f| t.changed.contains_key(*f));
+            all.push(Wrote { changed, ..one(begun, &t.created_by, t.created_at) });
+            for n in v.list::<Note>(&(&t.id,), None, 100)?.items {
+                all.push(one(lines([n.progress, n.findings, n.next]), &n.author, n.at));
+            }
+        }
+        "pull" => {
+            let Some(p) = id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten() else {
+                return Ok(vec![]);
+            };
+            let changed = p.updated_at > p.created_at;
+            all.push(Wrote { changed, ..one(lines([p.title, p.description, p.from.branch]), &p.author, p.created_at) });
+            for r in v.list::<Review>(&(p.id,), None, 200)?.items {
+                all.push(one(r.text, &r.by, r.at));
+            }
+        }
+        "decision" => {
+            let Some(d) = v.get::<Decision>(&id)? else { return Ok(vec![]) };
+            let options = d.options.into_iter().flat_map(|o| [o.label, o.consequence]);
+            all.push(one(lines([d.question].into_iter().chain(options)), &d.asked_by, d.asked_at));
+            if let (Some(by), Some(at)) = (&d.closed_by, d.closed_at) {
+                all.push(one(d.comment, by, at));
+            }
+        }
+        "document" => {
+            let Some(d) = v.get::<Doc>(&id)? else { return Ok(vec![]) };
+            let changed = d.changed_at > d.created_at;
+            all.push(Wrote { changed, ..one(lines([d.title, d.text]), &d.created_by, d.created_at) });
+        }
+        "project" => {
+            let Some(p) = v.get::<Project>(&id)? else { return Ok(vec![]) };
+            let text = lines([p.name, p.goal].into_iter().chain(p.milestones.into_iter().map(|m| m.name)));
+            all.push(Wrote { changed: p.changed_at > p.created_at, ..one(text, &p.created_by, p.created_at) });
+        }
+        "memory" => {
+            let Some(f) = v.get::<Fact>(&id)? else { return Ok(vec![]) };
+            let at = if f.earlier.is_empty() { f.at } else { f.confirmed_at };
+            // Whoever explains a word did not bring it up, so only what they say about it counts.
+            all.push(one(f.text, &f.by, at));
+            all.extend(f.earlier.into_iter().map(|e| one(e.text, &e.by, e.at)));
+        }
+        // A message is changed only by whoever wrote it.
+        _ => {
+            let changed = !matches!(kind, "message" | "claim");
+            let by = t.who.into_iter().next().unwrap_or_default();
+            // Their title is the beginning of their text.
+            let text = if changed { lines([t.title, t.text]) } else { t.text };
+            all.push(Wrote { text, by, at: t.at, changed });
+        }
+    }
+    Ok(all)
 }
 
 fn lines(all: impl IntoIterator<Item = String>) -> String {
@@ -245,6 +311,13 @@ fn further(v: &View, kind: &str, id: &String) -> Result<Option<Thing>, Fault> {
         "import" => {
             v.get::<Import>(id)?.map(|i| named(&i, &i.name, lines(i.address.clone()), vec![i.by.member.clone()], i.at))
         }
+        "memory" => match v.get::<Fact>(id)? {
+            Some(f) if f.readable(v)? => Some(Thing {
+                stands: f.retired.as_ref().map(|_| Stands::Archived),
+                ..named(&f, &f.says(), f.says(), vec![f.by.member.clone()], f.confirmed_at)
+            }),
+            _ => None,
+        },
         "outgoing_address" => v
             .get::<Address>(id)?
             .map(|a| named(&a, &a.name, a.url.clone(), vec![a.authority.member.clone()], a.created)),

@@ -9,6 +9,7 @@ pub mod follow;
 pub mod index;
 pub mod known;
 pub mod ops;
+pub mod origin;
 pub mod suggest;
 pub mod think;
 pub mod trace;
@@ -100,8 +101,21 @@ pub struct Sources {
     pub touched: fn(&Happened) -> Vec<String>,
     /// One of them, for whoever asks. Nothing if it is gone or they cannot see it.
     pub thing: fn(&View, &str) -> Result<Option<Thing>, Fault>,
+    /// What is written in one of them, by whom and when, for whoever asks.
+    pub wrote: fn(&View, &str) -> Result<Vec<Wrote>, Fault>,
     /// What a question asks, and who asked it. Nothing for what is no question.
     pub question: fn(&View, &str) -> Result<Option<Asked>, Fault>,
+}
+
+/// One text in something, from one hand.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wrote {
+    pub text: String,
+    /// The member. Empty if nobody is known to have written it.
+    pub by: String,
+    pub at: u64,
+    /// It was or may have been changed since then, so part of it can be newer, and from someone else.
+    pub changed: bool,
 }
 
 /// A question that someone was asked.
@@ -117,6 +131,7 @@ pub struct Indexed(pub Arc<dyn Index>);
 pub fn register(r: Registry) -> Registry {
     r.query::<ops::Find>()
         .query::<known::Known>()
+        .query::<origin::Origins>()
         .query::<trace::Show>()
         .query::<wish::Show>()
         .query::<wish::FindAstray>()

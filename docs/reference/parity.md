@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-799 views and actions. 746 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+802 views and actions. 750 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -674,11 +674,13 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Accept fact | tickets | `memory_accept` | `plumbline memory accept` |
 | Still holds | tickets | `memory_confirm` | `plumbline memory confirm` |
-| Correct fact | tickets | `memory_correct` | `plumbline memory correct` |
+| Correct fact | everywhere, tickets | `memory_correct` | `plumbline memory correct` |
+| Saved fact | tickets | `memory_get` | `plumbline memory get` |
 | Restore fact | tickets | `memory_restore` | `plumbline memory restore` |
 | Retire fact | tickets | `memory_retire` | `plumbline memory retire` |
-| Remember | tickets | `memory_save` | `plumbline memory save` |
+| Remember | everywhere, tickets | `memory_save` | `plumbline memory save` |
 | Memory | tickets | `memory_search` | `plumbline memory search` |
+| Words explained | everywhere | `memory_words` | `plumbline memory words` |
 
 ## moderation
 
@@ -946,6 +948,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Ask a question | search | `search_ask` | `plumbline search ask` |
 | Search everything | everywhere, search | `search_find` | `plumbline search find` |
 | Already written about it | everywhere | `search_known` | `plumbline search known` |
+| Where words come from | everywhere | `search_origin` | `plumbline search origin` |
 | Your questions | everywhere, search | `search_questions` | `plumbline search questions` |
 | Suggest an action | search | `search_suggest` | `plumbline search suggest` |
 | Suggested action | search | `search_suggestion` | `plumbline search suggestion` |
@@ -1070,7 +1073,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Tickets | tickets, workflows | `tickets_list` | `plumbline tickets list` |
 | Move to another team | tickets | `tickets_move` | `plumbline tickets move` |
 | Write note | tickets | `tickets_note` | `plumbline tickets note` |
-| Notes | Not on screen | `tickets_notes` | `plumbline tickets notes` |
+| Notes | tickets | `tickets_notes` | `plumbline tickets notes` |
 | Get tickets for offline use | Not on screen | `tickets_pull` | `plumbline tickets pull` |
 | Put off | tickets | `tickets_put_off` | `plumbline tickets put-off` |
 | Ready work | tickets | `tickets_ready` | `plumbline tickets ready` |

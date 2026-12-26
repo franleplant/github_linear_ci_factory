@@ -141,6 +141,40 @@ It answers:
 plumbline search known decision:$Q
 ```
 
+## Where words come from
+
+Who wrote a word or a name first, where and when, and whether any person ever wrote it or only agents did. Use it when you meet a word or a rule that you do not know. It goes by what is written in tickets, notes, messages, pull requests, documents and saved facts that you can read, and not by code. What was written less than a minute ago may be missing.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `search_origin` |
+| Command line | `plumbline search origin` |
+| API | `POST /api/v1/ORGANIZATION/search.origin` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `words` | text | A word or a short name, exactly as it is used, such as `cold lane`. One or many of it is the same. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `words` | text | The words as they were looked for: without marks around them, and for one if they were for many. Explain them with `memory.save` under this word. |
+| `first` | {about, title, by, at, text, changed} | Optional. The earliest that you can read. Absent if nothing that you can read has the words. |
+| `first_person` | {about, title, by, at, text, changed} | Optional. The earliest by a person. Absent if only agents wrote it, as far as you can read. |
+| `places` | number | How many tickets, messages and other things have the words, and how many members wrote them. |
+| `people` | number |  |
+| `agents` | number |  |
+| `more` | yes or no | So many have the words that not all were looked at, so there may be an earlier one. |
+
+```sh
+plumbline search origin "amber halo"
+```
+
 ## Your questions
 
 What you asked in the last 90 days. Nobody else sees it.

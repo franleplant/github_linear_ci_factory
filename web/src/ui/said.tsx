@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { org, useAll } from "../api/client";
 import { t } from "../text";
 import { CodeSnippet, Diagram } from "./code";
+import { ExplainedWord, useExplained } from "./origin";
 import { type Kind, Reference, useKinds } from "./things";
 import { Who, WhoByName } from "./who";
 
@@ -49,8 +50,29 @@ export function references(text: string, kinds: Pick<Kind, "kind" | "written">[]
   return out;
 }
 
-/** Turns references in text into links that carry the reference, outside code and other links. */
-function linkReferences(kinds: Kind[], pictures: ReadonlySet<string>) {
+/** One of these words by itself, also as many of it. `undefined` without any. */
+export function wordsIn(words: string[]): RegExp | undefined {
+  const all = words.map((w) => w.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&").replaceAll(/\s+/g, "\\s+"));
+  // The longest first, so that "cold lane" is not cut to "cold".
+  return all.length ? new RegExp(`(?<![\\p{L}\\p{N}])(${all.sort((a, b) => b.length - a.length).join("|")})s?(?![\\p{L}\\p{N}])`, "giu") : undefined;
+}
+
+/** Turns references in text into links that carry the reference, outside code and other links. A word that somebody explained becomes one where it is first used. */
+function linkReferences(kinds: Kind[], pictures: ReadonlySet<string>, explained: string[]) {
+  const words = wordsIn(explained);
+  let met = new Set<string>();
+  const mark = (text: string): Node[] => {
+    const out: Node[] = [];
+    let from = 0;
+    for (const m of words ? text.matchAll(words) : []) {
+      const word = (m[1] ?? "").toLowerCase().replaceAll(/\s+/g, " ");
+      if (met.has(word)) continue;
+      met.add(word);
+      out.push({ type: "text", value: text.slice(from, m.index) }, { type: "link", url: `/word/${encodeURIComponent(word)}`, children: [{ type: "text", value: m[0] }] });
+      from = m.index + m[0].length;
+    }
+    return [...out, { type: "text", value: text.slice(from) }].filter((n) => n.type !== "text" || n.value);
+  };
   const walk = (n: Node): void => {
     if (!n.children || n.type === "link" || n.type === "linkReference") return;
     n.children = n.children.flatMap((c): Node[] => {
@@ -58,8 +80,8 @@ function linkReferences(kinds: Kind[], pictures: ReadonlySet<string>) {
         walk(c);
         return [c];
       }
-      return references(c.value ?? "", kinds, pictures).map((r) => {
-        if ("text" in r) return { type: "text", value: r.text };
+      return references(c.value ?? "", kinds, pictures).flatMap((r) => {
+        if ("text" in r) return mark(r.text);
         const [url, value] =
           "subject" in r
             ? [`/at/${r.subject}`, r.subject]
@@ -68,11 +90,14 @@ function linkReferences(kinds: Kind[], pictures: ReadonlySet<string>) {
               : "member" in r
                 ? [`/member/${r.member}`, `@member:${r.member}`]
                 : [`/emoji/${r.picture}`, `:${r.picture}:`];
-        return { type: "link", url, children: [{ type: "text", value }] };
+        return [{ type: "link", url, children: [{ type: "text", value }] }];
       });
     });
   };
-  return () => (tree: unknown) => walk(tree as Node);
+  return () => (tree: unknown) => {
+    met = new Set();
+    walk(tree as Node);
+  };
 }
 
 /** The object behind an address in this organization, pasted whole, and the part of it that the address leads to, such as a comment. */
@@ -126,6 +151,7 @@ function Address(p: { written: string; children: ReactNode }) {
   const object = pasted(href, kinds);
   if (object) return <Reference {...object} />;
   if (href.startsWith("/member/")) return <Who id={href.slice(8)} />;
+  if (href.startsWith("/word/")) return <ExplainedWord word={decodeURIComponent(href.slice(6))}>{p.children}</ExplainedWord>;
   if (href.startsWith("/emoji/")) return <Emoji of={`:${href.slice(7)}:`} />;
   if (href.startsWith("/who/")) return <WhoByName name={decodeURIComponent(href.slice(5))} />;
   if (href.startsWith("/")) return <Link to={href}>{p.children}</Link>;
@@ -184,7 +210,8 @@ export function Said(p: {
 }) {
   const kinds = useKinds();
   const pictures = [...useEmoji().keys()];
-  const plugins = useMemo(() => [remarkGfm, headings, linkReferences(kinds, new Set(pictures))], [kinds.map((k) => k.kind).join(), pictures.join()]);
+  const explained = [...useExplained().keys()];
+  const plugins = useMemo(() => [remarkGfm, headings, linkReferences(kinds, new Set(pictures), explained)], [kinds.map((k) => k.kind).join(), pictures.join(), explained.join("\n")]);
   return (
     <Around value={p.resolve ? { kinds, resolve: p.resolve } : { kinds }}>
       <div className="said" data-lines={p.lines}>

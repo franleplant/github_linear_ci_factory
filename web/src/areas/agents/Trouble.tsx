@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { SignShown, TroubleKind, TroubleOut } from "../../api/ops.gen";
 import { fromServer, number, plural, t } from "../../text";
-import { By, Facts, FormButton, Loaded, ObjectPage, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time, Who, useKind, useMembers } from "../../ui";
+import { By, CheckField, Facts, FormButton, Loaded, ObjectPage, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time, Who, useKind, useMembers } from "../../ui";
 import { CorrectForGood } from "./Corrections";
 import { PauseAgent } from "./List";
 import { dollars } from "./parts";
@@ -154,12 +154,34 @@ function Shown(p: { of: TroubleOut }) {
     </>
   );
 }
+/** Where a made-up rule lives on after those who follow it were told. */
+function Kept(p: { of: TroubleOut }) {
+  const kept = p.of.kept ?? [];
+  if (kept.length === 0) return null;
+  return (
+    <div className="rule-kept">
+      <StatusMark mark="warn" tone="wait">{t("It is also saved as a fact, so agents that start there later get it too:")}</StatusMark>
+      <ul>
+        {kept.map((k) => (
+          <li key={k.fact}>
+            <Said at={`memory:${k.fact}`} says={k.text} /> <span className="muted small"><Who id={k.by} /></span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Tell(p: { of: TroubleOut }) {
   const x = p.of;
+  const kept = (x.kept ?? []).filter((k) => k.can_retire);
   const quote = x.kind === "invented" ? x.signs.find((s) => s.says)?.says : undefined;
   return (
-    <FormButton op="trouble.settle" primary editing={`trouble:${x.id}`} label={t("Tell them what to do")} submit={t("Send")} input={(form) => ({ trouble: x.id, say: String(form.get("say")) })}>
+    <FormButton op="trouble.settle" primary editing={`trouble:${x.id}`} label={t("Tell them what to do")} submit={t("Send")} input={(form) => ({ trouble: x.id, say: String(form.get("say")), retire: kept.filter((k) => form.get(`retire:${k.fact}`) != null).map((k) => k.fact) })}>
       <TextField name="say" label={kinds[x.kind].end} hint={t("All agents in this get it as a direct message from you.")} rows={3} required defaultValue={quote ? t("This is not a rule, because nobody set it: “{quote}”", { quote }) : ""} />
+      {kept.map((k) => (
+        <CheckField key={k.fact} name={`retire:${k.fact}`} defaultChecked label={t("Also end the saved fact “{text}”", { text: k.text })} hint={t("Otherwise agents that start there later still get it.")} />
+      ))}
     </FormButton>
   );
 }
@@ -172,6 +194,7 @@ export function TroubleInShort(p: { id: string }) {
     <div className="flag-short">
       <p className="muted">{kinds[x.kind].why}</p>
       {x.open && <Tell of={x} />}
+      <Kept of={x} />
       <Section title={t("What happened")} folded note={number(x.signs.length)}>
         <Shown of={x} />
       </Section>
@@ -203,6 +226,7 @@ export function OneTrouble() {
             <p>{kind.why}</p>
             <Section title={t("What shows it")}>
               <Shown of={x} />
+              <Kept of={x} />
               {x.kind === "invented" && <Link to="/agents/rules">{t("See the rules that people agreed to, or propose this one")}</Link>}
               {x.hidden && <p className="muted">{t("Some of it is in places that you cannot read.")}</p>}
             </Section>

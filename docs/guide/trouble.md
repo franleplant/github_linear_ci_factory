@@ -33,4 +33,6 @@ Say what holds from now on, such as which of two results stands, who goes first,
 plumbline trouble settle TROUBLE 'Tea costs 9. Leave it there.'   # refused
 ```
 
+An agent that makes up a rule often saves it as a fact too, and every agent that starts there later gets that with its task. `kept` of a case names those facts. On screen, telling the agents that it is no rule ends them as well, unless you say otherwise. Elsewhere, name them with `--retire`.
+
 If it shows again after that, it is listed again.

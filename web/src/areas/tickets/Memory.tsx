@@ -1,10 +1,29 @@
 // Lasting facts about a team's work, which agents start with (TKT-16).
 import { Brain, Search } from "lucide-react";
 import { useDeferredValue, useState } from "react";
+import { useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Found } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, By, FormButton, Loaded, Notice, Reference, Said, Tag, TextField, Time } from "../../ui";
+import { Act, By, FormButton, Loaded, Notice, Page, Reference, Said, Tag, TextField, Time } from "../../ui";
+
+/** One fact, wherever someone found it. */
+export function OneRemembered() {
+  const { id = "" } = useParams();
+  const read = useRead("memory.get", { fact: id });
+  return (
+    <Loaded read={read}>
+      {(x) => (
+        <Page title={x.word ? t("What “{word}” means", { word: x.word }) : t("Saved fact")} crumbs={[{ name: t("Tickets"), to: "/tickets" }, ...(x.place.startsWith("team:") ? [{ name: t("Memory"), to: `/tickets/${x.place.slice(5)}/memory` }] : [])]}>
+          <p className="muted">{x.retired ? t("Agents no longer get this.") : t("Agents that start on work that this fits get it with their task.")}</p>
+          <ul className="memory">
+            <OneFact fact={x} />
+          </ul>
+        </Page>
+      )}
+    </Loaded>
+  );
+}
 
 export function Remember(p: { team: string }) {
   return (
@@ -26,6 +45,7 @@ function OneFact(p: { fact: Found }) {
   const { retired } = x;
   return (
     <li id={x.id}>
+      {x.word && <strong dir="auto">{x.word}</strong>}
       <Said text={x.text} />
       {retired && (
         <div className="muted small">

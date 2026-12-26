@@ -85,6 +85,23 @@ pub struct TroubleOut {
     pub settled: Option<Settled>,
     /// The agents in it that you can pause, one of which is often enough to end it.
     pub can_pause: Vec<String>,
+    /// Of a rule that nobody set: where agents saved it as a lasting fact, which every agent that starts
+    /// there gets. Only when you read one case.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<KeptRule>,
+}
+/// With what is kept of a made-up rule.
+fn whole(v: &View, t: Trouble) -> Result<Option<TroubleOut>, Fault> {
+    let Some(mut x) = shown(v, t)? else { return Ok(None) };
+    if x.kind == TroubleKind::Invented {
+        // The first that says it is the rule. The others say that they hold back.
+        if let Some(rule) = x.signs.iter().find_map(|s| s.says.as_deref()) {
+            let about = heard::words(rule);
+            let all = (v.service::<Watch>()?.facts)(v)?;
+            x.kept = all.into_iter().filter(|k| heard::alike(&about, &heard::words(&k.text))).collect();
+        }
+    }
+    Ok(Some(x))
 }
 fn shown(v: &View, t: Trouble) -> Result<Option<TroubleOut>, Fault> {
     let manages = v.level(&Scope::org())? >= Level::Manage;
@@ -134,6 +151,7 @@ fn shown(v: &View, t: Trouble) -> Result<Option<TroubleOut>, Fault> {
         agents: t.agents,
         settled: t.settled,
         can_pause,
+        kept: Vec::new(),
     }))
 }
 
@@ -193,7 +211,7 @@ pub fn same_kind(v: &View, id: &str, who: &BTreeSet<String>) -> Result<Option<Ve
 operation!(Get: WhichTrouble => TroubleOut, "trouble.get", "Agents in each other's way, one case", "What shows it, in order, with where to read each part, and what the agents spent since it began.");
 impl Query for Get {
     fn run(v: &View, i: WhichTrouble) -> Result<TroubleOut, Fault> {
-        shown(v, find(v, &i.trouble)?)?.ok_or_else(|| Fault::not_found("such trouble"))
+        whole(v, find(v, &i.trouble)?)?.ok_or_else(|| Fault::not_found("such trouble"))
     }
 }
 
@@ -202,13 +220,19 @@ pub struct SettleTroubleIn {
     pub trouble: String,
     /// What holds from now on. All agents in it are told, in a direct message from you.
     pub say: String,
+    /// The facts from `kept` that no longer hold, with what you say as the reason.
+    #[serde(default)]
+    pub retire: Vec<String>,
 }
 operation!(Settle: SettleTroubleIn => TroubleOut, "trouble.settle", "Tell these agents what to do", "Sends the agents involved a direct message from you, such as which of two results stands or that something is no rule, and ends this. If it shows again, it is listed again.", NEEDS_PERSON);
 impl Command for Settle {
     fn run(tx: &mut Tx, i: SettleTroubleIn) -> Result<TroubleOut, Fault> {
         let mut t = find(tx, &i.trouble)?;
         let gone = || Fault::not_found("such trouble");
-        shown(tx, t.clone())?.ok_or_else(gone)?;
+        let was = whole(tx, t.clone())?.ok_or_else(gone)?;
+        if let Some(f) = i.retire.iter().find(|f| !was.kept.iter().any(|k| k.fact == **f)) {
+            return Err(Fault::invalid(format!("{f} is no saved fact that says this rule. Take them from `kept`.")));
+        }
         if i.say.trim().is_empty() {
             return Err(Fault::invalid("Say what they should do from now on. The agents only know what you write."));
         }
@@ -219,11 +243,14 @@ impl Command for Settle {
             ));
         }
         (tx.service::<Watch>()?.tell)(tx, &t, i.say.trim())?;
+        for f in &i.retire {
+            (tx.service::<Watch>()?.retire)(tx, f, i.say.trim())?;
+        }
         t.settled = Some(Settled { by: tx.actor().author(), at: tx.now() });
         tx.as_system("whether they may was just checked", |tx| {
             tx.put(&t)?;
             tx.emit(&t.place, &format!("trouble:{}", t.id), &Noticed { trouble: t.id.clone() })
         })?;
-        shown(tx, t)?.ok_or_else(gone)
+        whole(tx, t)?.ok_or_else(gone)
     }
 }

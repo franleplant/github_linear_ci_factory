@@ -10,7 +10,7 @@ use ::chat::spot;
 use ::chat::text::references;
 use ::exchanges::{Kind, Line, Talk};
 use ::pulls::Pull;
-use ::trouble::{Act, Did, Named, Piece, Trouble, Watch};
+use ::trouble::{Act, Did, KeptRule, Named, Piece, Trouble, Watch};
 use agents::ops::Agent;
 use agents::work::Session;
 use code::packs::Reader;
@@ -20,6 +20,7 @@ use kernel::*;
 use rulebook::{Kinds, Rule};
 use serde_json::json;
 use std::collections::BTreeSet;
+use tickets::memory::{Fact, Retire, RetireIn};
 use tickets::model::Pull as Closing;
 use workflows::model::{Money, Run, RunState};
 
@@ -27,7 +28,7 @@ use workflows::model::{Money, Run, RunState};
 const MOST: usize = 200;
 
 pub fn watch() -> Watch {
-    Watch { wants, sees, text, named, open, led, rules, cost, undone: crate::freedom::undone, tell }
+    Watch { wants, sees, text, named, open, led, rules, cost, undone: crate::freedom::undone, tell, facts, retire }
 }
 
 fn wants(_: &View, e: &Event) -> Result<bool, Fault> {
@@ -256,6 +257,28 @@ fn cost(v: &View, agents: &BTreeSet<String>, since: u64) -> Result<Option<u64>, 
         sum += v.get::<Money>(&format!("run:{r}"))?.map_or(0, |m| m.spent);
     }
     Ok(Some(sum))
+}
+fn facts(v: &View) -> Result<Vec<KeptRule>, Fault> {
+    const LOOK: usize = 2000;
+    let mut all = Vec::new();
+    for f in v.list::<Fact>(&(), None, LOOK)?.items {
+        if f.retired.is_some() || f.word.is_some() || !is_agent(v, &f.by.member)? || !f.readable(v)? {
+            continue;
+        }
+        let can_retire = v.level(&f.place)? >= Level::Write;
+        all.push(KeptRule {
+            fact: f.id,
+            place: f.place,
+            text: f.text,
+            by: f.by.member,
+            at: f.confirmed_at,
+            can_retire,
+        });
+    }
+    Ok(all)
+}
+fn retire(tx: &mut Tx, fact: &str, why: &str) -> Result<(), Fault> {
+    <Retire as Command>::run(tx, RetireIn { fact: fact.into(), reason: why.chars().take(500).collect() }).map(drop)
 }
 fn tell(tx: &mut Tx, t: &Trouble, say: &str) -> Result<(), Fault> {
     let members = t.agents.iter().cloned().collect();

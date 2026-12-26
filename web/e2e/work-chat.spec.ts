@@ -110,7 +110,7 @@ test("a team talks, turns talk into work, and decides, with an agent beside them
   await expect(says(page, "Found it.")).toContainText("Done");
   await says(page, "Found it.").getByRole("link", { name: /Give every payment a key/ }).first().click();
   await expect(page.getByText("Made from")).toBeVisible();
-  await expect(page.getByRole("link", { name: /What do we do about the two double charges/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /What do we do about the two double charges/ }).first()).toBeVisible();
   await page.screenshot({ path: "../evidence-out/chat-ticket.png" });
   await say(page, "Talk, ticket and decision are one record, whichever end you start from.");
 });

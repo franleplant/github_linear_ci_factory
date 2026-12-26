@@ -4,6 +4,9 @@
 .criteria > li > span:first-child { overflow-wrap: anywhere; min-inline-size: 0; }
 .handover { display: grid; gap: var(--s3); }
 .handover h3 { font-size: var(--small); color: var(--muted); font-weight: 500; }
+.came-before { list-style: none; padding: 0; display: grid; gap: var(--s4); }
+.came-before > li { display: grid; gap: var(--s1); padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); }
+.learned { display: grid; gap: var(--s1); }
 .history { gap: var(--s1); font-size: var(--small); }
 .history > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
 .history time { color: var(--muted); }

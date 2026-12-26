@@ -364,7 +364,7 @@ impl Query for Start {
                 n => format!("{n} days ago"),
             };
             let input = json!({ "places": places, "text": t.title });
-            bag.add(format!("Remembered, confirmed {age}"), f.fact.text, from, "memory.search", input);
+            bag.add(format!("Remembered, confirmed {age}"), f.fact.says(), from, "memory.search", input);
         }
         if found.held_back > 0 {
             bag.leave(

@@ -44,6 +44,18 @@ Q=$(plumbline decisions ask ticket:$CRANE "May the crane lift in strong wind?" '
 plumbline search known decision:$Q
 ```
 
+## Where a word comes from
+
+Agents make up names and rules, and use them as if everybody knew them. This says who wrote one first, where and when, and whether any person ever did or only agents.
+
+```sh
+plumbline search origin "amber halo"
+```
+
+On screen, mark the word in any text and choose Where is this from. Find offers it too, as Where a word comes from.
+
+It goes by what is written in tickets, notes, messages, pull requests, documents and saved facts that you can read. It does not look at code. If a text was changed later, the words can be newer than it is, and that is said beside it. What the word means is kept in [memory](memory.md).
+
 ## Ask a question
 
 Ask in your own words. A model looks for the answer in what you can read, and each statement comes with its sources. What has no source is left out. If the sources do not answer the question, that is the answer.
