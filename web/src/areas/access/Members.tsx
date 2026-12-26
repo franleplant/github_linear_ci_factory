@@ -51,9 +51,9 @@ export function useStanding(): (m: Member) => string {
   const teams = useTeams();
   return (m) => {
     if (m.kind === "person") return roles[m.role];
-    if (!m.sponsor) return t("Has no sponsor, so it can do nothing");
-    if ("member" in m.sponsor) return t("Sponsored by {name}", { name: name(m.sponsor.member) });
-    return t("Sponsored by the {team} team", { team: teams.get(m.sponsor.team) ?? m.sponsor.team });
+    if (!m.sponsor) return t("Nobody answers for it, so it can do nothing");
+    if ("member" in m.sponsor) return t("{name} answers for it", { name: name(m.sponsor.member) });
+    return t("The {team} team answers for it", { team: teams.get(m.sponsor.team) ?? m.sponsor.team });
   };
 }
 
@@ -71,7 +71,7 @@ function AddAgent() {
       <TextField name="name" label={t("Name")} required autoFocus maxLength={100} />
       <TextField name="about" label={t("What it is for")} rows={3} />
       <Picker name="sponsor" label={t("Sponsor")} options={sponsors} placeholder={t("You. Or find someone else, or a team")} />
-      <p className="hint">{t("The sponsor answers for what the agent does. The agent can never do more than its sponsor can.")}</p>
+      <p className="hint">{t("They answer for what the agent does, and it can never do more than they can.")}</p>
     </FormButton>
   );
 }
@@ -185,7 +185,7 @@ function Everyone() {
         const agents = found.filter((m) => m.kind === "agent").toSorted((a, b) => inOrder(a.name, b.name));
         return (
           <>
-            {page.items.length > MANY && <TextField type="search" name="words" label={t("Find a member")} placeholder={t("Name, role or sponsor")} onChange={setWords} />}
+            {page.items.length > MANY && <TextField type="search" name="words" label={t("Find a member")} placeholder={t("Name, role or who answers for it")} onChange={setWords} />}
             {found.length === 0 && (
               <p className="muted" role="status">
                 {t("No member fits. Try fewer or other words.")}

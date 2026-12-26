@@ -50,7 +50,7 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it"
   await page.getByRole("option", { name: /Payments/i }).click();
   await page.getByLabel("What they would do").selectOption("edit");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
-  await expect(page.locator(".access-answer")).toContainText("Not more than the sponsor");
+  await expect(page.locator(".access-answer")).toContainText("Not more than whoever answers for it");
   await expect(page.locator(".access-answer")).toContainText("No");
   await page.screenshot({ path: "../evidence-out/members-explain.png" });
   await say(page, "Paul cannot write there, so Iris cannot either. Once Paul can, it can.");
@@ -65,8 +65,8 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it"
   await page.getByRole("link", { name: "Iris" }).click();
   await expect(page.getByText("This agent is paused")).toBeVisible();
   await say(page, "Someone else can answer for it from now on, and it goes on with what they can do.");
-  await page.getByRole("button", { name: "Become sponsor" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Become sponsor" }).click();
+  await page.getByRole("button", { name: "Answer for agent" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Answer for agent" }).click();
   await expect(page.getByText("This agent is paused")).toHaveCount(0);
   await expect(page.locator("aside")).toContainText("Sam");
 });

@@ -62,7 +62,7 @@ function NewInitiative() {
     <FormButton
       op="initiatives.create"
       icon={<Target aria-hidden="true" />}
-      submit={t("Create initiative")}
+      submit={t("Create goal")}
       input={(form) => ({ name: String(form.get("name")), goal: String(form.get("goal") ?? ""), teams: [String(form.get("team"))], target: String(form.get("target") ?? "") || null })}
     >
       <TextField name="name" label={t("Name")} required autoFocus maxLength={200} />
@@ -262,7 +262,7 @@ function OneInitiative() {
             {x.goal && <Said text={x.goal} />}
             {x.over_by && <p className="ticket-meta muted">{rich("{who} marked it as over", { who: <By key="who" of={x.over_by} /> })}</p>}
             {lane.projects.length > 0 && (
-              <Section title={t("How it stands")}>
+              <Section title={t("Where it stands")}>
                 <HowItStands now={lane.now} over={x.over} />
               </Section>
             )}
@@ -273,7 +273,7 @@ function OneInitiative() {
               </>
             ) : (
               <Notice title={t("No project serves it yet")}>
-                <p>{t("Choose this initiative on a project's page.")}</p>
+                <p>{t("Choose it as the goal on a project's page.")}</p>
               </Notice>
             )}
           </ObjectPage>

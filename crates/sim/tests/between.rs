@@ -494,3 +494,75 @@ fn a_deployment_waits_for_a_person_when_flagged_work_is_in_it() {
     l.ask(&boss, "flags.decide", decide).unwrap();
     assert!(ships(&mut l));
 }
+
+/// EV-4: the tests of an agent's change are tried without it by themselves, once for each version, and only
+/// once nothing has happened for two minutes. Those of a person are not, and a repository can turn it off.
+#[test]
+fn tests_of_an_agent_are_tried_without_its_change_once() {
+    const RESULT: &str = "<testsuite name='cap'><testcase name='never over'/></testsuite>";
+    for (agent, on) in [(true, true), (false, true), (true, false)] {
+        let (mut l, one, _) = lab();
+        let (boss, ada, anyone) = (l.boss.clone(), l.ada.clone(), Actor::nobody("api"));
+        let who = if agent { one } else { ada };
+        let repo = l.repo.clone();
+        let place = format!("repo:{repo}");
+        let hash = kernel::log::sha256_hex(b"key");
+        let machine = l.ask(&boss, "machines.add", json!({ "place": place, "name": "M", "hash": hash })).unwrap();
+        let me = json!({ "machine": machine["id"], "key": "key" });
+        let text = "name = 'Test'\non = [{ event = 'branch.moved' }]\n[[steps]]\nid = 'test'\nrun = 'make test'\n\
+                    check = 'test'\nkeep = [{ path = 'r.xml', format = 'junit' }]\n";
+        let flow = l.ask(&boss, "workflows.save", json!({ "place": place, "text": text })).unwrap()["id"].clone();
+        l.ask(&boss, "workflows.turn_on", json!({ "workflow": flow })).unwrap();
+        if !on {
+            let off = json!({ "repo": repo, "settings": { "tries_without": false }, "reason": "It costs too much." });
+            l.ask(&boss, "evidence.set_policy", off).unwrap();
+        }
+        // Does all there is to do, and says for which commits.
+        let works = |l: &mut Lab, minutes: u64| {
+            l.now += minutes * 60_000;
+            let mut done = Vec::new();
+            loop {
+                for _ in 0..3 {
+                    while world::follow(&l.engine, REALM, l.now).unwrap() {}
+                    l.ring();
+                }
+                let work = l.ask(&anyone, "machines.take", me.clone()).unwrap()["work"].clone();
+                if work.is_null() {
+                    return done;
+                }
+                done.push(work["contents"]["commit"].as_str().unwrap().to_owned());
+                let kept = l.files.put(&mut RESULT.as_bytes()).unwrap();
+                let signed: workflows::runners::SignedIn = serde_json::from_value(me.clone()).unwrap();
+                let a: workflows::engine::Attempt = serde_json::from_value(work["attempt"].clone()).unwrap();
+                let sent = move |tx: &mut kernel::Tx| workflows::kept::keep(tx, &signed, &a, "r.xml", 0, &kept);
+                l.engine.act(REALM, "machines.send", anyone.clone(), l.now, sent).unwrap();
+                let mut end = me.clone();
+                end["attempt"] = work["attempt"].clone();
+                end["ok"] = json!(true);
+                end["by_command"] = json!(false);
+                l.ask(&anyone, "machines.finish", end).unwrap();
+            }
+        };
+        let main = l.push(&boss, "main", &[], &[("cap.js", "a\n")]);
+        works(&mut l, 0);
+        let files = |code: &'static str| [("cap.js", code), ("test/cap.test.js", "test('never over', () => {})\n")];
+        let head = l.push(&who, "pr-1", &[main], &files("b\n"));
+        let claim = l.ask(&who, "evidence.add_claim", json!({ "on": "pull:1", "text": "It is never over" })).unwrap();
+        let link = json!({ "repo": repo, "claim": claim["id"], "check": "JUnit/never over", "reading": "Never over." });
+        l.ask(&who, "evidence.link", link).unwrap();
+        assert_eq!(works(&mut l, 0), [head.to_string()], "the workflow itself");
+        assert_eq!(works(&mut l, 1), Vec::<String>::new(), "not at once");
+        let tried = works(&mut l, 2);
+        assert_eq!(tried.len(), usize::from(agent && on), "{tried:?}");
+        assert_eq!(works(&mut l, 60), Vec::<String>::new(), "once is enough");
+        let idle = l.view(&boss, "pull:1")["claims"][0]["idle"].clone();
+        assert_eq!(idle, if agent && on { json!(true) } else { Value::Null });
+
+        // Two versions soon after each other are one try, of the last.
+        let next = l.push(&who, "pr-1", &[head], &files("c\n"));
+        works(&mut l, 1);
+        l.push(&who, "pr-1", &[next], &files("d\n"));
+        assert_eq!(works(&mut l, 1).len(), 1, "the workflow itself");
+        assert_eq!(works(&mut l, 5).len(), usize::from(agent && on));
+    }
+}

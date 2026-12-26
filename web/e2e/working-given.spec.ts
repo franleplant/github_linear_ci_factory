@@ -73,7 +73,7 @@ test("someone says a goal, an agent proposes the tickets, and another does them"
 
     // A goal without tickets says what comes next, and nothing about how it stands.
     await expect(page.getByRole("heading", { name: "Give back a part of an order" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "How it stands" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Where it stands" })).toHaveCount(0);
     const goal = page.url();
     await page.getByRole("button", { name: "Have an agent propose tickets" }).click();
     await expect(form.getByLabel("What should be true when it is all done")).toHaveValue(GOAL);

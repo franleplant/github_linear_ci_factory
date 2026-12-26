@@ -594,7 +594,7 @@ impl<'a> View<'a> {
                 "It is more than policy lets any agent do there. An administrator can change that under Settings."
                     .into()
             }
-            Some(access::Reason::Sponsor) => "This agent has it, but its sponsor does not.".into(),
+            Some(access::Reason::Sponsor) => "This agent has it, but whoever answers for it does not.".into(),
             Some(access::Reason::AddedBy) => "Whoever added or changed this agent does not have it.".into(),
             Some(access::Reason::Owner) => "The owner of this workflow does not have it.".into(),
             Some(access::Reason::Helps) => "This is help for someone who does not have it.".into(),

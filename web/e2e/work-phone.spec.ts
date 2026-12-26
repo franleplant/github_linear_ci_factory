@@ -53,7 +53,7 @@ test("a person sorts what came in from a phone", async ({ page, request }) => {
 
   // The open tab is in sight, also when it is one of the last.
   await open(page, "tickets/garden/workflow");
-  await expect(tabs.getByRole("link", { name: "Workflow" })).toBeInViewport({ ratio: 0.95 });
+  await expect(tabs.getByRole("link", { name: "Statuses and fields" })).toBeInViewport({ ratio: 0.95 });
 });
 
 const shot = (page: Page, name: string) => page.screenshot({ path: `../evidence-out/phone-${name}.png` });

@@ -83,7 +83,7 @@ impl Command for Pause {
 pub struct ResumeIn {
     pub agent: String,
 }
-operation!(Resume: ResumeIn => Held, "agents.resume", "Let agent go on", "Ends every pause of this agent that someone set by hand. If something else holds it, such as a sponsor who left or an agent that added it, it stays paused, and the answer says so.", NEEDS_PERSON);
+operation!(Resume: ResumeIn => Held, "agents.resume", "Let agent go on", "Ends every pause of this agent that someone set by hand. If something else holds it, such as nobody answering for it or an agent that added it, it stays paused, and the answer says so.", NEEDS_PERSON);
 impl Command for Resume {
     fn run(tx: &mut Tx, i: ResumeIn) -> Result<Held, Fault> {
         let m = allowed(tx, &i.agent)?;

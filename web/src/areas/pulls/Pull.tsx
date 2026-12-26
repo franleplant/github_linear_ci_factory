@@ -49,7 +49,7 @@ function Why(p: { of: Detail["behind"][number] | undefined }) {
 function About(p: { it: string; pull: number }) {
   if (/^(pull|ticket):/.test(p.it)) return <Reference subject={p.it} />;
   if (p.it.startsWith("review-")) return <Link to={tabOf(p.pull, "conversation", `#${p.it}`)}>{t("What they wrote")}</Link>;
-  if (p.it.startsWith("assumption-")) return <Link to={`${home(p.pull)}#${p.it}`}>{t("Read what holds instead")}</Link>;
+  if (p.it.startsWith("assumption-")) return <Link to={`${home(p.pull)}#${p.it}`}>{t("Read the correction")}</Link>;
   return <span className="mono">{p.it}</span>;
 }
 
@@ -106,7 +106,7 @@ function Need(p: { detail: Detail; need: Detail["needed"][number]; me: string | 
         {/* What a reviewer does is at the top of the page. While nobody was asked, that is the next step. */}
         {n.what === "approvals" && pull.reviewers.length === 0 && (writes(p.detail) || pull.author.member === p.me) && <AskReview detail={p.detail} me={p.me} />}
         {/* Nobody accepts it without having seen it: the button is beside the check itself. */}
-        {n.resolve?.op === "evidence.accept_warning" && <Link to={`${home(pull.id)}#weaker`}>{t("See what became weaker")}</Link>}
+        {n.resolve?.op === "evidence.accept_warning" && <Link to={`${home(pull.id)}#weaker`}>{t("See what was weakened")}</Link>}
         {n.resolve && n.resolve.op !== "evidence.accept_warning" && !["pulls.approve", "pulls.ask_review"].includes(n.resolve.op) && <Act op={n.resolve.op as OpName} input={n.resolve.input as Ops[OpName]["input"]} />}
       </div>
     </li>
@@ -289,7 +289,7 @@ function Details(p: { detail: Detail }) {
           [t("From"), <span key="from" className="mono">{x.from.branch}</span>],
           ...(isFinished(x) ? [] : [[t("Merges"), how[method]] as [string, ReactNode]]),
           ...(x.asked_by ? [[t("Asked for by"), <Who key="asked" id={x.asked_by} />] as [string, ReactNode]] : []),
-          ...x.closes.map((c): [string, ReactNode] => [t("Finishes"), <Reference key={c} subject={`ticket:${c}`} />]),
+          ...x.closes.map((c): [string, ReactNode] => [t("Closes"), <Reference key={c} subject={`ticket:${c}`} />]),
           ...x.after.map((a): [string, ReactNode] => [t("Merges after"), <Reference key={a} subject={`pull:${a}`} />]),
           ...(x.reverts ? [[t("Takes back"), <Reference key="reverts" subject={`pull:${x.reverts}`} />] as [string, ReactNode]] : []),
           ...reverted_by.map((r): [string, ReactNode] => [p.detail.taken_back ? t("Taken back by") : t("To be taken back by"), <Reference key={r} subject={`pull:${r}`} />]),
@@ -356,7 +356,7 @@ function First(p: { detail: Detail }) {
       subject={`pull:${p.detail.pull.id}`}
       intent={<Intent detail={p.detail} />}
       people={people}
-      {...(p.detail.pull.reverts == null ? {} : { without: t("This takes an earlier change back, line for line, and claims nothing else.") })}
+      {...(p.detail.pull.reverts == null ? {} : { without: t("This takes an earlier change back, line for line, and makes no other claims.") })}
       rest={
         <>
           <Overlapping about={`pull:${p.detail.pull.id}`} only="settled" />

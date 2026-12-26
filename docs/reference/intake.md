@@ -78,7 +78,7 @@ It takes:
 plumbline intake receive-mail help@shop.example.com ben@example.com "The invoice is wrong" "The sum has one zero too many." core
 ```
 
-## How it stands
+## Where it stands
 
 How something you sent through a public form stands, and what the team said about it. Needs only the code from when you sent it.
 

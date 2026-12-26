@@ -45,7 +45,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Set when access is reviewed | access | `access_set_review_rules` | `plumbline access set-review-rules` |
 | Change role | access | `access_set_role` | `plumbline access set-role` |
 | Set up single sign-on | access | `access_set_single_sign_on` | `plumbline access set-single-sign-on` |
-| Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
+| Answer for agent | access | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Review access now | access | `access_start_review` | `plumbline access start-review` |
 | Team | access | `access_team` | `plumbline access team` |
@@ -460,7 +460,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Evidence behind something | evidence | `evidence_about` | `plumbline evidence about` |
-| Accept match | evidence | `evidence_accept_match` | `plumbline evidence accept-match` |
+| Confirm that it fits | evidence | `evidence_accept_match` | `plumbline evidence accept-match` |
 | Accept report against claim | evidence | `evidence_accept_report` | `plumbline evidence accept-report` |
 | Accept weakened check | evidence, pulls | `evidence_accept_warning` | `plumbline evidence accept-warning` |
 | Add claim | evidence | `evidence_add_claim` | `plumbline evidence add-claim` |
@@ -488,7 +488,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Change evidence settings | evidence | `evidence_set_policy` | `plumbline evidence set-policy` |
 | Stop asking for stronger evidence | evidence | `evidence_stop_asking` | `plumbline evidence stop-asking` |
 | Send evidence | Not on screen | `evidence_submit` | `plumbline evidence submit` |
-| Take back match | evidence | `evidence_take_back_match` | `plumbline evidence take-back-match` |
+| Take back that it fits | evidence | `evidence_take_back_match` | `plumbline evidence take-back-match` |
 | Try the tests without the change | evidence | `evidence_try_without` | `plumbline evidence try-without` |
 | Unlink check from claim | Not on screen | `evidence_unlink` | `plumbline evidence unlink` |
 | Evidence | evidence, pulls | `evidence_view` | `plumbline evidence view` |
@@ -622,9 +622,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| New initiative | plans | `initiatives_create` | `plumbline initiatives create` |
-| Edit initiative | plans | `initiatives_edit` | `plumbline initiatives edit` |
-| Initiative | plans | `initiatives_get` | `plumbline initiatives get` |
+| New goal | plans | `initiatives_create` | `plumbline initiatives create` |
+| Edit goal | plans | `initiatives_edit` | `plumbline initiatives edit` |
+| Goal | plans | `initiatives_get` | `plumbline initiatives get` |
 | Roadmap | plans | `initiatives_roadmap` | `plumbline initiatives roadmap` |
 
 ## insights
@@ -640,7 +640,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Add to message | tickets | `intake_add` | `plumbline intake add` |
 | Public form | tickets | `intake_form` | `plumbline intake form` |
 | Receive email | Not on screen | `intake_receive_mail` | `plumbline intake receive-mail` |
-| How it stands | tickets | `intake_status` | `plumbline intake status` |
+| Where it stands | tickets | `intake_status` | `plumbline intake status` |
 | Send to team | tickets | `intake_submit` | `plumbline intake submit` |
 | Tell submitter | tickets | `intake_tell` | `plumbline intake tell` |
 
@@ -1096,7 +1096,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Agents in each other's way, one case | agents | `trouble_get` | `plumbline trouble get` |
 | Agents in each other's way | agents | `trouble_list` | `plumbline trouble list` |
-| Tell these agents what holds | agents | `trouble_settle` | `plumbline trouble settle` |
+| Tell these agents what to do | agents | `trouble_settle` | `plumbline trouble settle` |
 
 ## usage
 
@@ -1202,7 +1202,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Hand its machine back. Closes the terminal on an agent's machine. The agent is told that you were there, and goes on.
 - Propose an improvement to a workflow. Has a model read what went wrong in the latest runs of a workflow and propose a change to its text. Read it with agents.get_draft. Nothing changes: give the draft to agents.compare_workflow to have it do past runs again beside the version in force, and a person decides then.
 - Judge a task. Says which version did a task better, after reading what both did. That counts instead of how the agents say it went.
-- Let agent go on. Ends every pause of this agent that someone set by hand. If something else holds it, such as a sponsor who left or an agent that added it, it stays paused, and the answer says so.
+- Let agent go on. Ends every pause of this agent that someone set by hand. If something else holds it, such as nobody answering for it or an agent that added it, it stays paused, and the answer says so.
 - Take over its machine. Opens a terminal on the machine that an agent works on now, with its files and its network. The agent waits until you hand it back. Its access is not there, and no secrets are. What is typed and shown is kept in the log of its step.
 - Take over agent. Accepts an agent as it stands. The agents that added or changed it do not count any more, so it no longer pauses with them or spends from their budgets. From then on it can do at most what you can do now.
 - Set which actions need approval. Says which actions of agents and programs wait until a person has approved exactly that action. Only a person who manages the place can do this.
@@ -1249,7 +1249,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Withdraw advisory. Says that an advisory was a mistake, with the reason. It stays readable, and no repository is told to change anything because of it any more. Only a person who manages the repository can do this.
 - Say what you think of it. Says whether you would have accepted work that was picked for a spot check, and why if not. It changes nothing about the work. To take it back, revert it. To have the agent do it differently, correct it for good.
 - Set how much is checked. Has a share of the work that no person looked at picked at random, for a person to look at afterwards. Riskier work is picked at least as often. Give 0 to stop. Only a person can set it. Anyone else can propose it with `rules.propose`.
-- Tell these agents what holds. Sends the agents involved a direct message from you, such as which of two results stands or that something is no rule, and ends this. If it shows again, it is listed again.
+- Tell these agents what to do. Sends the agents involved a direct message from you, such as which of two results stands or that something is no rule, and ends this. If it shows again, it is listed again.
 - Allow secret in workbenches. Lets one person have a secret in their workbenches in a repository. They will be able to read its value, and so will every program that runs there. Takes a person who manages the repository and the secret, signed in themselves.
 - Accept workflow. Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does.
 - Confirm what a policy reserves for a person.

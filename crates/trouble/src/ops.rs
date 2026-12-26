@@ -190,14 +190,14 @@ pub struct SettleTroubleIn {
     /// What holds from now on. All agents in it are told, in a direct message from you.
     pub say: String,
 }
-operation!(Settle: SettleTroubleIn => TroubleOut, "trouble.settle", "Tell these agents what holds", "Sends the agents involved a direct message from you, such as which of two results stands or that something is no rule, and ends this. If it shows again, it is listed again.", NEEDS_PERSON);
+operation!(Settle: SettleTroubleIn => TroubleOut, "trouble.settle", "Tell these agents what to do", "Sends the agents involved a direct message from you, such as which of two results stands or that something is no rule, and ends this. If it shows again, it is listed again.", NEEDS_PERSON);
 impl Command for Settle {
     fn run(tx: &mut Tx, i: SettleTroubleIn) -> Result<TroubleOut, Fault> {
         let mut t = find(tx, &i.trouble)?;
         let gone = || Fault::not_found("such trouble");
         shown(tx, t.clone())?.ok_or_else(gone)?;
         if i.say.trim().is_empty() {
-            return Err(Fault::invalid("Say what holds from now on. The agents only know what you write."));
+            return Err(Fault::invalid("Say what they should do from now on. The agents only know what you write."));
         }
         if !shows(tx, &t)? {
             return Err(Fault::refuse(

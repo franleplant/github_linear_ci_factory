@@ -543,7 +543,7 @@ fn in_the_way(v: &View) -> Result<Vec<Need>, Fault> {
             title: Some(name),
             place: t.place,
             kind: NeedKind::Look,
-            what: "This goes on until someone says what holds.".into(),
+            what: "It goes on until a person tells them what to do.".into(),
             part_of: Some(t.about).filter(|a| a.starts_with("ticket:")).into_iter().collect(),
             said: None,
             work: 0,

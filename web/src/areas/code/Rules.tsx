@@ -68,8 +68,8 @@ function useSentences(): (r: BranchRule) => string[] {
     const review = r.review;
     if (review?.agents === "always") out.push(t("Approvals by agents count."));
     else if (isWithin(review?.agents)) out.push(t("Approvals by agents count for changes that touch nothing but {paths}.", { paths: list(review.agents.within) }));
-    if (review?.same_sponsor) out.push(t("Agents with the same sponsor can approve each other's work."));
-    if (review?.not_by_askers) out.push(t("Approvals by those who asked for the work or sponsor it do not count."));
+    if (review?.same_sponsor) out.push(t("Agents of the same person or team can approve each other's work."));
+    if (review?.not_by_askers) out.push(t("Approvals by those who asked for the work or answer for it do not count."));
     if (review?.keep) out.push(t("Approvals go on counting after new commits."));
     if (review?.threads) out.push(t("Conversations that people started have to be resolved."));
     if (review?.allow_untrusted) out.push(t("A pull request can merge by itself with contents from outside that nobody with write access accepted."));
@@ -343,8 +343,8 @@ function RuleFields(p: { repo: Whose; rule: Rule | undefined; asks: string[] }) 
             ]}
           />
           {isWithin(by) && <TextField name="agent_paths" label={t("Files that agents can approve")} hint={t("Patterns such as docs/**, one on each line")} rows={1} defaultValue={isWithin(review?.agents) ? review.agents.within.join("\n") : ""} required mono />}
-          {by && by !== "never" && <CheckField name="same_sponsor" label={t("Agents with the same sponsor can approve each other's work")} defaultChecked={review?.same_sponsor ?? false} />}
-          <CheckField name="not_by_askers" label={t("Whoever asked for the work or sponsors it cannot approve it")} defaultChecked={review?.not_by_askers ?? false} />
+          {by && by !== "never" && <CheckField name="same_sponsor" label={t("Agents of the same person or team can approve each other's work")} defaultChecked={review?.same_sponsor ?? false} />}
+          <CheckField name="not_by_askers" label={t("Whoever asked for the work or answers for it cannot approve it")} defaultChecked={review?.not_by_askers ?? false} />
           <CheckField name="keep" label={t("Approvals go on counting after new commits")} defaultChecked={review?.keep ?? false} />
           <CheckField name="threads" label={t("Conversations that people started have to be resolved")} defaultChecked={review?.threads ?? false} />
         </Part>

@@ -16,7 +16,7 @@ const areaNames: Record<string, string> = {
   cycles: t("Cycles"),
   emergency: t("Emergency stop"),
   files: t("Files"),
-  initiatives: t("Initiatives"),
+  initiatives: t("Goals"),
   memory: t("Team memory"),
   providers: t("Models"),
   projects: t("Projects"),

@@ -39,7 +39,7 @@ Output that is cut off or damaged, a skipped test, a check that looked at no cas
 
 ### What a test shows about a change
 
-A test can pass and show nothing, because it passes without the change too. If the same test, with the same text, passed on the version before, the page says so by itself. Otherwise anyone who can write has the tests tried without the change (`evidence.try_without`): the step that ran them runs once more on the code from before, with the test files of the change. It runs as a test, so nothing else starts because of it. A claim that rests only on tests that pass there as well does not count as good until someone accepts the match. Tests that stand between the code go with the code, so nothing is said about them.
+A test can pass and show nothing, because it passes without the change too. If the same test, with the same text, passed on the version before, the page says so by itself. Otherwise the tests are tried without the change: by itself for the changes of agents, once for each version on which nothing happened for two minutes, unless the repository's evidence settings turn that off (`tries_without`), and at any time for whoever can write and asks for it (`evidence.try_without`). The step that ran them runs once more on the code from before, with the test files of the change. It runs as a test, so nothing else starts because of it. A claim that rests only on tests that pass there as well does not count as good until someone accepts the match. Tests that stand between the code go with the code, so nothing is said about them.
 
 ### From a workflow
 

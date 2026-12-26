@@ -227,7 +227,7 @@ pub struct WhoIs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
 }
-operation!(Who: Author => WhoIs, "access.who", "Who did this", "The names to show beside something: the member, their sponsor if it is an agent, and the program that acted for them.");
+operation!(Who: Author => WhoIs, "access.who", "Who did this", "The names to show beside something: the member, who answers for it if it is an agent, and the program that acted for them.");
 impl Query for Who {
     fn run(view: &View, i: Author) -> Result<WhoIs, Fault> {
         let m = known(view, &i.member)?;
@@ -292,7 +292,7 @@ pub struct AddMemberIn {
     #[serde(default)]
     pub about: String,
 }
-operation!(AddMember: AddMemberIn => Member, "access.add_member", "Add member", "Creates an agent with a sponsor, or adds a person who will sign in later. To invite a person, use access.invite.");
+operation!(AddMember: AddMemberIn => Member, "access.add_member", "Add member", "Creates an agent that someone answers for, or adds a person who will sign in later. To invite a person, use access.invite.");
 impl Command for AddMember {
     fn run(tx: &mut Tx, i: AddMemberIn) -> Result<Member, Fault> {
         let name = named(&i.name)?;
@@ -337,7 +337,7 @@ fn about(text: String) -> Result<String, Fault> {
 fn check_sponsor(view: &View, agent: &Member) -> Result<(), Fault> {
     if view.is_paused(agent)? {
         return Err(Fault::invalid(
-            "An agent's sponsor has to be a person in the organization, or a team with a person in it.",
+            "Whoever answers for an agent has to be a person in the organization, or a team with a person in it.",
         ));
     }
     Ok(())
@@ -592,12 +592,12 @@ pub struct SetSponsorIn {
     #[serde(default)]
     pub sponsor: Option<Subject>,
 }
-operation!(SetSponsor: SetSponsorIn => Member, "access.set_sponsor", "Become sponsor", "Makes you, another person or a team accountable for an agent. A paused agent continues with whatever its new sponsor can do.", DESTRUCTIVE);
+operation!(SetSponsor: SetSponsorIn => Member, "access.set_sponsor", "Answer for agent", "Has you, another person or a team answer for an agent. A paused agent goes on, with whatever they can do.", DESTRUCTIVE);
 impl Command for SetSponsor {
     fn run(tx: &mut Tx, i: SetSponsorIn) -> Result<Member, Fault> {
         let agent = active(tx, &i.agent)?;
         if !agent.is_agent() {
-            return Err(Fault::invalid("Only agents have a sponsor."));
+            return Err(Fault::invalid("Only for agents does someone else answer."));
         }
         let new = i.sponsor.unwrap_or_else(|| Subject::Member(tx.actor().member.clone()));
         answers_from_now_on(tx, agent, new)
@@ -610,7 +610,7 @@ fn answers_from_now_on(tx: &mut Tx, mut agent: Member, new: Subject) -> Result<M
     };
     if !allowed {
         return Err(forbidden(
-            "Someone who manages members can change an agent's sponsor, and its sponsor can hand it to a team they \
+            "Someone who manages members can change who answers for an agent, and whoever does can hand it to a team they \
                  are in. Any member can take over an agent that is paused. An agent cannot change its own.",
         ));
     }
@@ -632,7 +632,7 @@ pub struct HandOverIn {
 pub struct HandedOver {
     pub agents: Vec<Member>,
 }
-operation!(HandOver: HandOverIn => HandedOver, "access.hand_over", "Hand over agents", "Makes another person or a team accountable for all agents that someone answers for, also after they left. From then on each can do what its new sponsor can, and no more.", DESTRUCTIVE);
+operation!(HandOver: HandOverIn => HandedOver, "access.hand_over", "Hand over agents", "Has another person or a team answer for all agents of someone, also after they left. From then on each can do what they can, and no more.", DESTRUCTIVE);
 impl Command for HandOver {
     fn run(tx: &mut Tx, i: HandOverIn) -> Result<HandedOver, Fault> {
         let from = known(tx, &i.from)?;

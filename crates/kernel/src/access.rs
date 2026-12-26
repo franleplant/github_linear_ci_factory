@@ -1142,7 +1142,7 @@ pub(crate) fn may_run(state: &State, actor: &Actor, operation: &str) -> Result<(
     if let Some(m) = state.get::<Member>(&actor.member)?.filter(Member::is_agent) {
         if has_nobody(state, &m)? {
             return paused(format!(
-                "{} is paused, because nobody is accountable for it. Someone who manages members can become its sponsor.",
+                "{} is paused, because nobody answers for it. Someone who manages members can take that on.",
                 m.name
             ));
         }

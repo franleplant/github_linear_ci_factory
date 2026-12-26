@@ -36,8 +36,8 @@ test("a merge does not finish a ticket until someone accepted what shows that it
   await page.screenshot({ path: "../evidence-out/tickets-evidence.png", fullPage: true });
 
   await page.getByRole("link", { name: /However often parts are given back/ }).click();
-  await page.getByRole("button", { name: "Accept match" }).first().click();
-  await expect(page.getByText("Match accepted")).toBeVisible();
+  await page.getByRole("button", { name: "Confirm that it fits" }).first().click();
+  await expect(page.getByText("Fit confirmed")).toBeVisible();
   await say(page, "Sam compares the words with what was tested, and accepts that they mean the same.");
   await page.goBack();
   await expect(criterion.getByText("Supported, reviewed")).toBeVisible();

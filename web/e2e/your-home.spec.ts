@@ -118,7 +118,7 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await expect(open.getByRole("button")).toHaveCount(0);
   await say(page, "Porter asks Sam for a review. A change is not approved from here, because Sam should look at it first.");
   await boss.use("pulls_merge", { pull: pull.id, head });
-  const landed = page.getByRole("list", { name: "Landed since your last visit" }).getByRole("listitem").filter({ hasText: "Fit the winch to the jetty" });
+  const landed = page.getByRole("list", { name: "Merged since your last visit" }).getByRole("listitem").filter({ hasText: "Fit the winch to the jetty" });
   await expect(landed).toContainText("Your agent's work");
   await landed.scrollIntoViewIfNeeded();
   await say(page, "Once it merged, it is among what landed since Sam last looked.");

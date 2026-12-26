@@ -12,7 +12,7 @@ plumbline access teams
 
 ## Add people and agents
 
-An agent has a sponsor, the person or team accountable for it. That is you, unless you name someone else. An agent can never do more than its sponsor can, and does nothing while it has none.
+A person or a team answers for each agent: you, unless you name someone else. Commands and tools call them its sponsor. An agent can never do more than they can, and does nothing while nobody answers for it.
 
 ```sh
 ADA=$(plumbline access add-member "Ada" agent --about "Fixes what users report" --only id)

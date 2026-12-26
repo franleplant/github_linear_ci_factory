@@ -8,7 +8,7 @@ export const strengths: Record<EvidenceStrength, string> = {
   tested: t("Tested"),
   demonstrated: t("Demonstrated"),
   reviewed: t("Reviewed"),
-  asserted: t("Asserted"),
+  asserted: t("Someone says so"),
 };
 /** Weakest first. */
 export const levels: EvidenceStrength[] = ["reviewed", "demonstrated", "tested", "checked_within_limits", "proved"];
@@ -136,9 +136,9 @@ export function sentences(claims: Standing[], hidden = 0): string[] {
   if (supported === n) said.push(plural(n, { one: "The claim is supported on this version.", other: "All {n} claims are supported on this version." }));
   else if (supported) said.push(plural(supported, { one: "{n} of {all} claims is supported on this version.", other: "{n} of {all} claims are supported on this version." }, { all: number(n) }));
   else if (!failing) said.push(plural(n, { one: "The claim is not supported on this version.", other: "None of the {n} claims is supported on this version." }));
-  if (unread) said.push(n === 1 ? t("Nobody has reviewed yet whether its evidence fits it.") : plural(unread, { one: "For {n} of them, nobody has reviewed yet whether the evidence fits.", other: "For {n} of them, nobody has reviewed yet whether the evidence fits." }));
+  if (unread) said.push(n === 1 ? t("Nobody confirmed yet that its evidence fits.") : plural(unread, { one: "For {n} of them, nobody confirmed yet that the evidence fits.", other: "For {n} of them, nobody confirmed yet that the evidence fits." }));
   if (idle) said.push(n === 1 ? t("Its test passes without the change too, so it shows nothing.") : plural(idle, { one: "{n} is shown only by tests that pass without the change too.", other: "{n} are shown only by tests that pass without the change too." }));
-  if (asserted && asserted < n) said.push(plural(asserted, { one: "Nothing shows {n} of them.", other: "Nothing shows {n} of them." }));
+  if (asserted && asserted < n) said.push(plural(asserted, { one: "{n} has no evidence.", other: "{n} have no evidence." }));
   if (disputed) said.push(plural(disputed, { one: "{n} is disputed.", other: "{n} are disputed." }));
   if (beyond) said.push(beyond);
   return said;

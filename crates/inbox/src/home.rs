@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 
 /// How many are shown. Whoever has more to do than this does not need to see all of it.
 const MOST: usize = 50;
-/// How much of what landed is shown.
+/// How much of what merged is shown.
 const LANDED: usize = 20;
 /// Someone who has not looked for this long comes back to a new visit.
 const AWAY: u64 = 30 * 60_000;
@@ -185,7 +185,7 @@ pub struct AgentNow {
     pub agent: String,
     pub work: Vec<AgentWork>,
 }
-/// Why something that landed is shown to you.
+/// Why something that merged is shown to you.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LandedWhy {
@@ -208,7 +208,7 @@ pub struct AllFinished {
     /// There was more than was looked at.
     pub more: bool,
 }
-/// Something that landed since you last looked.
+/// Something that merged since you last looked.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct LandedThing {
     /// The object, such as `pull:12`.
@@ -232,7 +232,7 @@ pub struct Home {
     /// How many more agents you answer for. Those shown are the ones that do something, as far as
     /// there are any.
     pub more_agents: usize,
-    /// What landed since your last visit and concerns you, the latest first: your work, your
+    /// What merged since your last visit and concerns you, the latest first: your work, your
     /// agents' work, and what you follow.
     pub landed: Vec<LandedThing>,
     /// There may be more than is shown.
@@ -257,7 +257,7 @@ pub struct Desk {
     pub finished: fn(&View, u64) -> Result<AllFinished, Fault>,
 }
 
-operation!(Show: Nothing => Home, "home.show", "Now", "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit.");
+operation!(Show: Nothing => Home, "home.show", "Now", "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what merged since your last visit.");
 impl Query for Show {
     fn run(v: &View, _: Nothing) -> Result<Home, Fault> {
         let me = me(v)?;
@@ -400,7 +400,7 @@ pub struct Looked {
     /// When your last visit was, in milliseconds since 1970.
     pub last_visit: u64,
 }
-operation!(Look: Nothing => Looked, "home.look", "Look at what needs you", "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.");
+operation!(Look: Nothing => Looked, "home.look", "Look at what needs you", "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what merged since the last one is shown.");
 impl Command for Look {
     fn run(tx: &mut Tx, _: Nothing) -> Result<Looked, Fault> {
         let (me, now) = (me(tx)?, tx.now());

@@ -170,7 +170,7 @@ test("J2: a reviewer decides in minutes", { tag: "@film" }, async ({ page, reque
     await say(page, "Ivo reviews a change of more than 2,000 lines. He does not start with the lines.");
     await say(page, "First: what was asked for, and what shows that it is so. Three of four claims have something behind them.");
     const claims = page.getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3 }) });
-    for (const [text, strength] of [[CRITERIA[0], "Demonstrated"], [CRITERIA[1], "Tested"], [CRITERIA[2], "Tested"], [LAST, "Asserted"]] as [string, string][]) await expect(claims.filter({ hasText: text }).first()).toContainText(strength);
+    for (const [text, strength] of [[CRITERIA[0], "Demonstrated"], [CRITERIA[1], "Tested"], [CRITERIA[2], "Tested"], [LAST, "No evidence"]] as [string, string][]) await expect(claims.filter({ hasText: text }).first()).toContainText(strength);
     await page.getByRole("button", { name: "Play both" }).first().click();
     await say(page, "Before, there were two teas and no search. Now two half words find a tea.");
     if (filming) await page.waitForTimeout(3000);

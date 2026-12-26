@@ -33,8 +33,7 @@ export function Headline(p: { standing: ClaimStanding; plain?: boolean; /** Its 
   const s = p.standing;
   return (
     <span className="headline">
-      <Strength strength={s.strength} failing={s.failing} plain={p.plain} />
-      {s.strength === "asserted" && !s.failing && <span className="muted">{t("Nothing shows this")}</span>}
+      {s.strength === "asserted" && !s.failing ? <span className="muted">{t("No evidence")}</span> : <Strength strength={s.strength} failing={s.failing} plain={p.plain} />}
       {p.idle ? (
         <span className="muted" data-tone="wait">
           {t("Passes without the change")}
@@ -42,7 +41,7 @@ export function Headline(p: { standing: ClaimStanding; plain?: boolean; /** Its 
       ) : p.trying ? (
         <span className="muted">{t("Being tried")}</span>
       ) : (
-        s.supported && !s.matched && <span className="muted">{t("Nobody checked that it fits")}</span>
+        s.supported && !s.matched && <span className="muted">{t("Nobody confirmed that it fits")}</span>
       )}
     </span>
   );

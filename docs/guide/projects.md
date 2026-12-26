@@ -67,4 +67,4 @@ plumbline projects edit $NEXT --state cancelled
 plumbline projects list --over
 ```
 
-Several projects can serve one larger goal. See [Initiatives and the roadmap](initiatives.md).
+Several projects can serve one goal. See [Goals and the roadmap](initiatives.md).

@@ -121,7 +121,7 @@ test("an agent proposes a change, a person judges it, and it merges by itself", 
   await expect(row).toContainText("Needs 1 more approval");
   await shot(page, "list");
   await page.getByRole("link", { name: "Keep one line for each thing in the cart" }).click();
-  await expect(page.getByRole("heading", { name: "Intent" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What it is for" })).toBeVisible();
   await say(page, "First comes what it is for. At the side is what it still needs, and from whom.");
   await expect(page.locator("#needed")).toContainText("Needs 1 more approval");
   await shot(page, "evidence");
@@ -446,7 +446,7 @@ test("the evidence a reviewer had seen is kept, and what counts since is told ap
   await say(page, "A pull request opens on what it claims, and on what shows that this is true. One claim fails.");
   // Evidence comes first, with what the pull request itself knows around it, each once.
   await expect(page.getByText("1 of 6 claims is failing on this version.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Intent" })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "What it is for" })).toHaveCount(1);
   await expect(page.getByText("Customers often return one thing out of several.")).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "From people" })).toHaveCount(0);
 
@@ -457,7 +457,7 @@ test("the evidence a reviewer had seen is kept, and what counts since is told ap
   await expect(page.getByRole("heading", { name: "From people" })).toHaveCount(1);
   // The order of EV-1, now that someone wrote something.
   const parts = page.locator(".evidence > section > header, .evidence > section > h2, .evidence > details > summary");
-  await expect(parts).toHaveText([/became weaker/, /^Intent/, /^Claims/, /^Before and after/, /^Critical code/, /^Impact/, /^From people/, /^Everything else/]);
+  await expect(parts).toHaveText([/checks? weakened/, /^What it is for/, /^Claims/, /^Before and after/, /^Critical code/, /^Impact/, /^From people/, /^Everything else/]);
   const review = page.getByRole("article", { name: "Review" }).first();
   await expect(review.getByText(/items of evidence counted then/)).toBeVisible();
   await expect(review.getByText(/that did not then/)).toHaveCount(0);

@@ -168,7 +168,7 @@ fn project_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
 fn initiative_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
     let Some(i) = v.get::<Initiative>(&id.to_owned())? else { return Ok(None) };
     let state = if i.over { ("Over", Tone::Done) } else { ("Active", Tone::Active) };
-    Ok(plain(format!("initiative:{id}"), "Initiative", i.name, state, format!("/plans/i/{id}")))
+    Ok(plain(format!("initiative:{id}"), "Goal", i.name, state, format!("/plans/i/{id}")))
 }
 fn cycle_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
     let Some(c) = v.get::<Cycle>(&id.to_owned())? else { return Ok(None) };

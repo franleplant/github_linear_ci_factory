@@ -31,7 +31,7 @@ impl Strength {
             Strength::Tested => "Tested",
             Strength::Demonstrated => "Demonstrated",
             Strength::Reviewed => "Reviewed",
-            Strength::Asserted => "Asserted",
+            Strength::Asserted => "Someone says so",
         }
     }
 }
@@ -491,6 +491,10 @@ pub struct Settings {
     /// Someone who did not make the change has to accept each weakened check before it merges.
     #[serde(default = "yes")]
     pub warnings_accepted: bool,
+    /// The tests that an agent's claims rest on are tried without its change by themselves, once for each
+    /// version on which nothing happens for two minutes.
+    #[serde(default = "yes")]
+    pub tries_without: bool,
     /// How long evidence that justified no merge is kept. For good, if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_days: Option<u32>,
@@ -502,6 +506,7 @@ impl Default for Settings {
             retries_count: true,
             matches_accepted: false,
             warnings_accepted: true,
+            tries_without: true,
             keep_days: None,
         }
     }

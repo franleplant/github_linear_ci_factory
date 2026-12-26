@@ -42,7 +42,7 @@ test("whoever comes back sees on one screen what happened without them", { tag: 
   await goal.getByText("1 ticket finished").click();
   await expect(goal.getByRole("link", { name: "Polish the lens" })).toBeVisible();
   await expect(goal).toContainText("6 still open");
-  const alone = page.getByRole("list", { name: "Went out with no person involved" }).getByRole("listitem").filter({ hasText: "Make the lens shine" });
+  const alone = page.getByRole("list", { name: "Merged or deployed without a person" }).getByRole("listitem").filter({ hasText: "Make the lens shine" });
   await expect(alone).toContainText("Keeper");
   await say(page, "Sam was away. This one screen tells what happened in between.");
   await say(page, "A question ran out of time, so its default was taken. A goal came closer. One change merged and no person had a hand in it.");

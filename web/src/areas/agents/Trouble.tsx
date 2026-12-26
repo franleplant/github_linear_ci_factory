@@ -10,39 +10,39 @@ import { dollars } from "./parts";
 
 const kinds: Record<TroubleKind, { name: string; why: string; end: string }> = {
   undone: {
-    name: t("Undo each other's changes"),
+    name: t("Agents undo each other's changes"),
     why: t("The same lines were changed, changed back, and changed again. Each merge looks fine by itself, but together they are no progress."),
     end: t("Say which of the two stands."),
   },
   fruitless: {
-    name: t("Write a lot, and nothing comes of it"),
+    name: t("Agents write a lot, and nothing comes of it"),
     why: t("No ticket, pull request or decision was made from what they wrote."),
     end: t("Say what they should do now, or that they can stop."),
   },
   circle: {
-    name: t("Wait for each other"),
+    name: t("Agents wait for each other"),
     why: t("Each says that it waits for the next, so none of them goes on."),
     end: t("Say who goes first."),
   },
   nothing: {
-    name: t("Waits for something that will not come"),
+    name: t("An agent waits for something that will not come"),
     why: t("What it says it waits for does not exist, or has ended already."),
     end: t("Say what it should do instead."),
   },
   twice: {
-    name: t("Do the same work twice"),
+    name: t("Agents do the same work twice"),
     why: t("Each has an open pull request for the same ticket."),
     end: t("Say whose goes on, and that the other can close its own."),
   },
   spending: {
-    name: t("Fails at the same thing again and again"),
+    name: t("An agent fails at the same thing again and again"),
     why: t("Its last runs about this all failed, and it goes on spending."),
     end: t("Say what it should do differently, or that it should leave this."),
   },
   invented: {
-    name: t("Follow a rule that nobody set"),
-    why: t("An agent said this, and others hold to it. No rule in force and no message of a person asks for it, as far as Plumbline can tell, and it refuses nothing because of it."),
-    end: t("Say that it is no rule, or what holds instead."),
+    name: t("Agents follow a rule that nobody set"),
+    why: t("An agent said this, and others follow it. As far as Plumbline can tell, no person asked for it. Nothing is refused because of it."),
+    end: t("Say that it is no rule, or which rule there is instead."),
   },
 };
 
@@ -157,7 +157,7 @@ function Tell(p: { of: TroubleOut }) {
   const x = p.of;
   const quote = x.kind === "invented" ? x.signs.find((s) => s.says)?.says : undefined;
   return (
-    <FormButton op="trouble.settle" primary editing={`trouble:${x.id}`} label={t("Tell them what holds")} submit={t("Send")} input={(form) => ({ trouble: x.id, say: String(form.get("say")) })}>
+    <FormButton op="trouble.settle" primary editing={`trouble:${x.id}`} label={t("Tell them what to do")} submit={t("Send")} input={(form) => ({ trouble: x.id, say: String(form.get("say")) })}>
       <TextField name="say" label={kinds[x.kind].end} hint={t("All agents in this get it as a direct message from you.")} rows={3} required defaultValue={quote ? t("This is not a rule, because nobody set it: “{quote}”", { quote }) : ""} />
     </FormButton>
   );

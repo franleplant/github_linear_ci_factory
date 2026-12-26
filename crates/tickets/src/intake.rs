@@ -264,7 +264,7 @@ pub struct Follow {
     pub progress: Progress,
     pub said: Vec<Told>,
 }
-operation!(Status: CodeIn => Follow, "intake.status", "How it stands", "How something you sent through a public form stands, and what the team said about it. Needs only the code from when you sent it.");
+operation!(Status: CodeIn => Follow, "intake.status", "Where it stands", "How something you sent through a public form stands, and what the team said about it. Needs only the code from when you sent it.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct CodeIn {
     pub code: String,
