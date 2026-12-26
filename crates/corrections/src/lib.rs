@@ -21,9 +21,11 @@ macro_rules! operation {
 mod against;
 mod model;
 mod ops;
+mod told;
 
 pub use model::*;
 pub use ops::*;
+pub use told::*;
 
 use kernel::*;
 
@@ -34,6 +36,9 @@ pub fn register(r: Registry) -> Registry {
         .command::<Keep>()
         .command::<Change>()
         .command::<Retire>()
+        .query::<Mine>()
+        .command::<Heard>()
         .event::<CorrectionChanged>()
+        .event::<CorrectionHeard>()
         .follower("corrections", ops::wants, ops::hear)
 }

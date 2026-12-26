@@ -73,6 +73,8 @@ pub struct StartIn {
     pub limit: Option<usize>,
 }
 
+/// The text of what a person said, and what it is kept in.
+type Told = (String, String);
 /// What other areas know that whoever begins has to know. Filled in by `crates/app`.
 #[derive(Clone, Copy)]
 pub struct Beyond {
@@ -80,6 +82,8 @@ pub struct Beyond {
     pub repository: fn(&View, &str) -> Result<Option<Place>, Fault>,
     /// What reviewers asked for on an open pull request, and nothing answers yet.
     pub asked: fn(&View, &Pull) -> Result<Vec<Asked>, Fault>,
+    /// What people said that every agent of the reader's teams does, and where that is kept.
+    pub told: fn(&View) -> Result<Vec<Told>, Fault>,
 }
 pub struct Place {
     pub name: String,
@@ -204,6 +208,12 @@ impl Query for Start {
                 text += "\nIt can be done only once evidence supports each of these.";
             }
             bag.add("Acceptance criteria".into(), text, here(&t.id), "tickets.get", me());
+        }
+
+        // It counts like their own instructions, so it comes before what helps to understand.
+        for (from, text) in (beyond.told)(v)? {
+            let title = "A person said that every agent of your team does this".into();
+            bag.add(title, text, from, "corrections.mine", json!({}));
         }
 
         if let Some(p) = t.project.as_ref().map(|p| v.get::<Project>(p)).transpose()?.flatten() {

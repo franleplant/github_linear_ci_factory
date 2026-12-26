@@ -177,6 +177,19 @@ fn find(v: &View, id: &str) -> Result<Trouble, Fault> {
     let t = v.as_system(WHY, |v| v.get::<Trouble>(&id.to_owned()))?;
     t.ok_or_else(|| Fault::not_found("such trouble"))
 }
+/// One case, if there is something of it for the actor to see.
+pub fn one(v: &View, id: &str) -> Result<Option<TroubleOut>, Fault> {
+    let t = v.as_system(WHY, |v| v.get::<Trouble>(&id.to_owned()))?;
+    Ok(t.map(|t| shown(v, t)).transpose()?.flatten())
+}
+/// When these agents got in each other's way in the same manner.
+pub fn same_kind(v: &View, id: &str, who: &BTreeSet<String>) -> Result<Option<Vec<u64>>, Fault> {
+    let Some(t) = v.get::<Trouble>(&id.to_owned())? else { return Ok(None) };
+    let all = v.by::<Trouble>("last", &(), None, 300)?.items;
+    let same = all.iter().filter(|x| x.kind == t.kind && x.agents.iter().any(|a| who.contains(a)));
+    // Each time that shows it, as one case goes on while it does.
+    Ok(Some(same.flat_map(|x| x.signs.iter().map(|s| s.at)).collect()))
+}
 operation!(Get: WhichTrouble => TroubleOut, "trouble.get", "Agents in each other's way, one case", "What shows it, in order, with where to read each part, and what the agents spent since it began.");
 impl Query for Get {
     fn run(v: &View, i: WhichTrouble) -> Result<TroubleOut, Fault> {

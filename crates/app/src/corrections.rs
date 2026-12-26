@@ -4,8 +4,9 @@ use crate::exchanges::is_agent;
 use ::chat::model::Message;
 use ::code::model::{HEADS, Ref, Repo};
 use ::code::ops::edit::{Edit, EditIn, FileEdit};
-use ::corrections::{Choice, Correction, Kept, KeptAt, Places, Standing, Start, Work};
+use ::corrections::{Choice, Correction, Kept, KeptAt, Places, Standing, Start, Work, agents_of};
 use ::pulls::Pull;
+use ::trouble::{self as trouble, TroubleKind};
 use agents::definition::Definition;
 use agents::hands::{Library, NAMES};
 use agents::memory;
@@ -20,7 +21,7 @@ use std::collections::BTreeSet;
 use workflows::model::Run;
 
 pub fn places() -> Places {
-    Places { work, choices, keep, change, stands, start }
+    Places { work, choices, keep, change, stands, like, start }
 }
 
 fn work(v: &View, about: &str) -> Result<Option<Work>, Fault> {
@@ -52,6 +53,15 @@ fn work(v: &View, about: &str) -> Result<Option<Work>, Fault> {
             Some(m) if is_agent(v, &m.by)? => Some(Work { agent: m.by, place: m.place, run: None }),
             _ => None,
         },
+        "flag" => agents::flags::whose(v, id)?.map(|(agent, place, run)| Work { agent, place, run }),
+        "trouble" => match trouble::one(v, id)? {
+            Some(t) => {
+                // Of a rule that nobody set, whoever announced it. Otherwise whoever did it last.
+                let sign = if t.kind == TroubleKind::Invented { t.signs.first() } else { t.signs.last() };
+                sign.map(|s| Work { agent: s.sign.agent.clone(), place: t.place.clone(), run: s.sign.run.clone() })
+            }
+            None => None,
+        },
         _ => None,
     };
     Ok(match found {
@@ -65,17 +75,34 @@ fn choices(v: &View, c: &Correction) -> Result<Vec<Choice>, Fault> {
     let only = BTreeSet::from([c.agent.clone()]);
     if let (Some(m), Some(a)) = (v.get::<Member>(&c.agent)?, v.get::<Agent>(&c.agent)?) {
         if a.definition.memory {
-            all.push(Choice { at: KeptAt::Memory, reaches: only.clone(), may: memory::may_teach(v, &c.agent)? });
+            all.push(Choice {
+                at: KeptAt::Memory,
+                team: None,
+                reaches: only.clone(),
+                may: memory::may_teach(v, &c.agent)?,
+            });
         }
-        all.push(Choice { at: KeptAt::Instructions, reaches: only, may: may_change(v, &m)? });
+        all.push(Choice { at: KeptAt::Instructions, team: None, reaches: only, may: may_change(v, &m)? });
+    }
+    let teams = v.teams_of(&c.agent)?.into_iter().map(|team| (KeptAt::Team, Some(team)));
+    for (at, team) in teams.chain([(KeptAt::Everyone, None)]) {
+        let place = place_of(team.as_deref());
+        if v.level(&place)? >= Level::Read {
+            let (reaches, may) = (agents_of(v, &at, team.as_deref())?, v.level(&place)? >= Level::Manage);
+            all.push(Choice { at, team, reaches, may });
+        }
     }
     if let Some(repo) = c.place.0.strip_prefix("repo:") {
         let known = v.service::<Library>()?.0.read(v, repo, None)?;
         let path = known.first().map_or(NAMES[0], |(g, _)| g.path.as_str());
         let at = KeptAt::Guidance { repo: repo.into(), path: path.into() };
-        all.push(Choice { at, reaches: readers(v, &c.place)?, may: v.level(&c.place)? >= Level::Write });
+        all.push(Choice { at, team: None, reaches: readers(v, &c.place)?, may: v.level(&c.place)? >= Level::Write });
     }
     Ok(all)
+}
+/// Where someone decides for all agents that it reaches.
+fn place_of(team: Option<&str>) -> Scope {
+    team.map_or_else(Scope::org, Scope::team)
 }
 /// The agents that can read a place, and so its guidance.
 fn readers(v: &View, place: &Scope) -> Result<BTreeSet<String>, Fault> {
@@ -88,7 +115,7 @@ fn readers(v: &View, place: &Scope) -> Result<BTreeSet<String>, Fault> {
     Ok(all)
 }
 
-fn keep(tx: &mut Tx, c: &Correction, at: &KeptAt) -> Result<Option<String>, Fault> {
+fn keep(tx: &mut Tx, c: &Correction, at: &KeptAt, team: Option<&str>) -> Result<Option<String>, Fault> {
     match at {
         KeptAt::Memory => memory::teach(tx, &c.agent, None, Some(&c.text), &c.place, c.run.as_deref()).map(|()| None),
         KeptAt::Instructions => instruct(tx, c, None, Some(&c.text)).map(|()| None),
@@ -98,6 +125,15 @@ fn keep(tx: &mut Tx, c: &Correction, at: &KeptAt) -> Result<Option<String>, Faul
             }
             guide(tx, c, repo, path, None, Some(&c.text)).map(Some)
         }
+        KeptAt::Team => {
+            // Only teams of whoever was corrected were shown as a choice.
+            let team = team.ok_or_else(|| Fault::invalid("Say which team, as its choice does."))?;
+            if !tx.is_in_team(&c.agent, team)? {
+                return Err(Fault::not_found("such team of this agent"));
+            }
+            tx.require(&Scope::team(team), Level::Manage).map(|()| None)
+        }
+        KeptAt::Everyone => tx.require(&Scope::org(), Level::Manage).map(|()| None),
         KeptAt::Rule { proposal } => match tx.get::<Proposal>(proposal)? {
             Some(p) if !matches!(p.state, ProposalState::Declined | ProposalState::Dropped) => Ok(None),
             Some(_) => Err(Fault::conflict("This rule was declined or dropped. Propose another.")),
@@ -110,6 +146,8 @@ fn change(tx: &mut Tx, c: &Correction, k: &Kept, new: Option<&str>) -> Result<Op
         KeptAt::Memory => memory::teach(tx, &c.agent, Some(&c.text), new, &c.place, c.run.as_deref()).map(|()| None),
         KeptAt::Instructions => instruct(tx, c, Some(&c.text), new).map(|()| None),
         KeptAt::Guidance { repo, path } => guide(tx, c, repo, path, Some(&c.text), new).map(Some),
+        // Its text is only here.
+        KeptAt::Team | KeptAt::Everyone => tx.require(&place_of(k.team.as_deref()), Level::Manage).map(|()| None),
         KeptAt::Rule { .. } => match new {
             Some(_) => Err(Fault::conflict("This is kept as a rule. Change the rule, which says what counts.")),
             None => Err(Fault::conflict("This is kept as a rule. End the rule, and this ends with it.")),
@@ -211,12 +249,38 @@ fn stands(v: &View, c: &Correction, k: &Kept) -> Result<Standing, Fault> {
                 _ => Standing::Gone,
             }
         }
+        KeptAt::Team => {
+            let place = place_of(k.team.as_deref());
+            is(v.get::<kernel::access::Place>(&place.0)?.is_some())
+        }
+        KeptAt::Everyone => Standing::Holds,
         KeptAt::Rule { proposal } => match v.get::<Proposal>(proposal)?.map(|p| p.state) {
             Some(ProposalState::Open) => Standing::Waits,
             Some(ProposalState::Agreed) => Standing::Holds,
             _ => Standing::Gone,
         },
     })
+}
+
+/// When these agents did the same again, for what Plumbline watches for by itself.
+fn like(v: &View, c: &Correction, who: &BTreeSet<String>) -> Result<Option<Vec<u64>>, Fault> {
+    match c.about.split_once(':') {
+        Some(("flag", id)) => agents::flags::same_kind(v, id, who),
+        Some(("trouble", id)) => trouble::same_kind(v, id, who),
+        _ => Ok(None),
+    }
+}
+/// What holds for an agent because of its teams, for the start of its task.
+pub fn for_teams(v: &View, agent: &str) -> Result<Vec<String>, Fault> {
+    Ok(::corrections::for_agent(v, agent)?.into_iter().map(|c| c.text).collect())
+}
+/// The same for whoever begins on a ticket, with where each comes from.
+pub fn for_reader(v: &View) -> Result<Vec<(String, String)>, Fault> {
+    let me = &v.actor().member;
+    if !is_agent(v, me)? {
+        return Ok(vec![]);
+    }
+    Ok(::corrections::for_agent(v, me)?.into_iter().map(|c| (c.subject(), c.text)).collect())
 }
 
 fn start(v: &View, e: &Event) -> Result<Option<Start>, Fault> {

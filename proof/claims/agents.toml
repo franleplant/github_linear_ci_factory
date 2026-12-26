@@ -978,6 +978,42 @@ check = "only_people_correct_and_only_those_who_can_read_the_work_see_it"
 limits = "One private repository, and the operations that list, show and propose corrections."
 
 [[claim]]
+supports = ["FAC-32"]
+claim = "A correction that someone who manages a team keeps for it is for every agent in it and in the teams inside, and for no other. Who was told is on record, and a change of it or its end is told as well."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/corrections.rs"
+check = "a_correction_for_a_team_reaches_all_its_agents_and_says_who_heard_it"
+limits = "Two teams, one agent that Plumbline runs and two that work elsewhere. That an agent was told is known, not that it follows. One that never does anything here again is never told."
+
+[[claim]]
+supports = ["FAC-32", "FAC-4"]
+claim = "An agent that works elsewhere hears a correction for its team with the next answer that it gets over MCP, whatever it asked for, and again with each ticket that it takes."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/mcp.rs"
+check = "agents_at_work_hear_a_correction_with_the_next_thing_they_do"
+limits = "One agent and both versions of the protocol. A client can leave out what the answer says. Programs that use the API or the command line have to ask for corrections themselves."
+
+[[claim]]
+supports = ["FAC-30", "FAC-32"]
+claim = "Several flags that the same is true of are decided about at once, or none of them is. A correction about a flag says how often agents that it is for were flagged for the same in the week before and since."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/corrections.rs"
+check = "a_mistake_that_several_agents_repeat_is_settled_once_and_counted_from_then_on"
+limits = "Three agents and one kind of flag. Fewer flags do not show that the correction is the reason. The last 500 flags are counted."
+
+[[claim]]
+supports = ["FAC-30", "FAC-32"]
+claim = "In the browser, the same mistake of several agents is one line, is corrected once for their team, and the page of the correction says who heard it and that it happened again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/many-at-hand.spec.ts"
+check = "a mistake that several agents repeat is corrected once for their team, and each of them hears it"
+limits = "One team of four agents, which are scripts and no models."
+
+[[claim]]
 supports = ["FAC-33"]
 claim = "Work that ended without a person having looked at it is picked by the share for its risk. Whoever took no part is asked, whoever took part may look only when nobody else can, and what they find is shown next to how much nobody looked at."
 level = "tested"

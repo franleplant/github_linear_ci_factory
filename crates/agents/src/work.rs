@@ -625,7 +625,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
     } else {
         system(&m, &g.definition, &doing)
     };
-    system += &(guides + &memory);
+    system += &(guides + &hands::for_teams(tx, &m.id)? + &memory);
     if s.rehearses {
         system += compare::ABOUT;
     }

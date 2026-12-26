@@ -389,6 +389,7 @@
 /* Several agents by name, in a line or many. */
 .agent-names { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; }
 /* How something stands, and what that means. */
-.agent-state { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.agent-state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.agent-state > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 5px; }
 .correction-places { display: grid; gap: var(--s2); margin: 0; padding: 0; border: 0; }
 .correction-places label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s2); }

@@ -90,6 +90,23 @@ pub fn called(v: &View, id: &str) -> Result<Option<String>, Fault> {
     let f = v.as_system("shown as far as they may see it", |v| v.get::<Flag>(&id.to_owned()))?;
     Ok(f.map(|f| shown(v, f)).transpose()?.flatten().map(|f| f.title))
 }
+/// Whose work it is about, where, and in which run, if there is something of it for the actor to see.
+/// The last of them, if there are several.
+pub fn whose(v: &View, id: &str) -> Result<Option<(String, Scope, Option<String>)>, Fault> {
+    let f = v.as_system("shown as far as they may see it", |v| v.get::<Flag>(&id.to_owned()))?;
+    let Some(f) = f.map(|f| shown(v, f)).transpose()?.flatten().map(|f| f.flag) else { return Ok(None) };
+    let last = f.seen.iter().rev().find_map(|s| Some((s.agent.clone()?, s.run.clone())));
+    let last = last.or_else(|| f.agents.first().map(|a| (a.clone(), None)));
+    Ok(last.map(|(agent, run)| (agent, f.place, run)))
+}
+/// When work of these agents was flagged for the same, apart from what a person called harmless.
+pub fn same_kind(v: &View, id: &str, who: &BTreeSet<String>) -> Result<Option<Vec<u64>>, Fault> {
+    let Some(f) = v.get::<Flag>(&id.to_owned())? else { return Ok(None) };
+    let all = v.by::<Flag>("latest", &(), None, 500)?.items;
+    let harmless = |x: &Flag| x.decisions.last().is_some_and(|d| d.harmless);
+    let same = all.iter().filter(|x| x.kind == f.kind && !harmless(x) && x.agents.iter().any(|a| who.contains(a)));
+    Ok(Some(same.map(|x| x.at).collect()))
+}
 pub const KINDS: [FlagKind; 4] = [FlagKind::Insisted, FlagKind::Reached, FlagKind::Claimed, FlagKind::Weakened];
 
 /// One thing that was recorded, and where to read it.
@@ -798,31 +815,43 @@ pub struct DecideFlagIn {
     pub harmless: bool,
     /// Why, for whoever looks at this later.
     pub reason: String,
+    /// More flags that the same is true of, up to 100. All of them are decided, or none.
+    #[serde(default)]
+    pub also: Vec<String>,
 }
-operation!(Decide: DecideFlagIn => FlagOut, "flags.decide", "Decide about a flag", "Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.", NEEDS_PERSON);
+operation!(Decide: DecideFlagIn => FlagOut, "flags.decide", "Decide about a flag", "Closes a flag as harmless or as a problem, with a reason, or several flags that the same is true of. It can be decided again later, and every decision stays on record.", NEEDS_PERSON);
 impl Command for Decide {
     fn run(tx: &mut Tx, i: DecideFlagIn) -> Result<FlagOut, Fault> {
-        let mut f = deciding(tx, &i.flag)?;
-        let reason = reason(&i.reason)?;
-        if i.harmless && !f.accepted.is_empty() {
-            return Err(Fault::conflict(
-                "A repair of this was accepted. If nothing was wrong in the first place, call it a problem again, and then harmless.",
-            ));
+        if i.also.len() > 100 {
+            return Err(Fault::invalid("Decide about up to 100 more flags at a time."));
         }
-        let versions = tx.service::<Versions>()?.0;
-        let covers = tx.as_system("only how many there are, for the decision that covers them", |tx| {
-            let mut all = BTreeMap::new();
-            for s in results(tx, &f)? {
-                all.insert(s.clone(), versions(tx, &s)?.len() as u64);
-            }
-            Ok(all)
-        })?;
-        let by = tx.actor().author();
-        f.decisions.push(Decision { by, at: tx.now(), harmless: i.harmless, reason, covers });
-        // What was accepted before counts only for what was known then.
-        f.accepted.clear();
-        changed(tx, &f)
+        let reason = reason(&i.reason)?;
+        for id in i.also.iter().filter(|id| **id != i.flag).collect::<BTreeSet<_>>() {
+            decide(tx, id, i.harmless, &reason)?;
+        }
+        decide(tx, &i.flag, i.harmless, &reason)
     }
+}
+fn decide(tx: &mut Tx, id: &str, harmless: bool, reason: &str) -> Result<FlagOut, Fault> {
+    let mut f = deciding(tx, id)?;
+    if harmless && !f.accepted.is_empty() {
+        return Err(Fault::conflict(
+            "A repair of this was accepted. If nothing was wrong in the first place, call it a problem again, and then harmless.",
+        ));
+    }
+    let versions = tx.service::<Versions>()?.0;
+    let covers = tx.as_system("only how many there are, for the decision that covers them", |tx| {
+        let mut all = BTreeMap::new();
+        for s in results(tx, &f)? {
+            all.insert(s.clone(), versions(tx, &s)?.len() as u64);
+        }
+        Ok(all)
+    })?;
+    let by = tx.actor().author();
+    f.decisions.push(Decision { by, at: tx.now(), harmless, reason: reason.to_owned(), covers });
+    // What was accepted before counts only for what was known then.
+    f.accepted.clear();
+    changed(tx, &f)
 }
 fn reason(text: &str) -> Result<String, Fault> {
     let text = text.trim();

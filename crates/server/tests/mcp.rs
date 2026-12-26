@@ -471,3 +471,53 @@ fn base64(text: &str) -> String {
     use base64::Engine as _;
     base64::engine::general_purpose::STANDARD.encode(text)
 }
+
+/// What a person said for all agents of a team comes with the next thing that an agent of it does,
+/// whatever that is, and then only with the tickets it takes.
+#[tokio::test(flavor = "multi_thread")]
+async fn agents_at_work_hear_a_correction_with_the_next_thing_they_do() {
+    let s = Side::new().await;
+    let members = act(&s, "access.members", json!({})).await;
+    let id =
+        |name: &str| members["items"].as_array().unwrap().iter().find(|m| m["name"] == name).unwrap()["id"].clone();
+    act(&s, "access.add_to_team", json!({ "team": "core", "member": id("agent") })).await;
+    let uses = async |who: &str, version: &str, tool: &str, input: Value| {
+        let params = json!({ "name": tool, "arguments": input });
+        s.mcp(who, version, "tools/call", params).await["result"].clone()
+    };
+    let direct = uses("agent", OLD, "chat_open_direct", json!({ "members": [id("Owner")] })).await;
+    let direct = format!("channel:{}", direct["structuredContent"]["id"].as_str().unwrap());
+    let said = uses("agent", OLD, "chat_post", json!({ "conversation": direct, "text": "Done." })).await;
+    let about = format!("message:{}", said["structuredContent"]["message"]["id"].as_str().unwrap());
+    let text = "Name the test that shows it.";
+    // Only a person at a screen agrees to one.
+    let owner = id("Owner").as_str().unwrap().to_owned();
+    let decides = |op: &str, input: Value, now: u64| {
+        let actor = kernel::Actor { in_person: true, ..kernel::Actor::member(&owner, "web") };
+        let request = kernel::Request { actor, op: op.into(), input, key: None, expect: None, preview: false };
+        s.engine.run("r", request, now).unwrap().output
+    };
+    let c = decides("corrections.propose", json!({ "about": about, "text": text }), 2000);
+    let keep = json!({ "correction": c["id"], "at": "team", "team": "core", "text": text });
+    decides("corrections.keep", keep, 2000);
+    let t = ticket(&s, "Count the coins").await;
+
+    let look = json!({ "ticket": t });
+    assert!(uses("owner", OLD, "tickets_get", look.clone()).await["structuredContent"]["_from_a_person"].is_null());
+    let first = uses("agent", OLD, "tickets_get", look.clone()).await;
+    assert_eq!(first["structuredContent"]["_from_a_person"]["from_now_on"], json!([text]));
+    // Some clients show only the text.
+    assert!(first["content"][0]["text"].as_str().unwrap().contains(text), "{first}");
+    assert!(uses("agent", NEW, "tickets_get", look.clone()).await["structuredContent"]["_from_a_person"].is_null());
+    let which = json!({ "correction": c["id"] });
+    let reach = act(&s, "corrections.get", which).await["reach"].clone();
+    assert!(reach["told"].as_array().unwrap().contains(&id("agent")), "{reach}");
+    // It may be another program by now, which does not remember.
+    let taken = uses("agent", OLD, "tickets_claim", look.clone()).await;
+    assert_eq!(taken["structuredContent"]["_from_a_person"]["from_now_on"], json!([text]));
+
+    decides("corrections.retire", json!({ "correction": c["id"], "why": "The page asks for it now." }), 3000);
+    let last = uses("agent", OLD, "tickets_get", look.clone()).await;
+    assert_eq!(last["structuredContent"]["_from_a_person"]["no_longer"], json!([text]));
+    assert!(uses("agent", OLD, "tickets_get", look).await["structuredContent"]["_from_a_person"].is_null());
+}
