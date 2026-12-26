@@ -2060,6 +2060,7 @@ Someone commented on a pull request.
 | `repo` | text |  |
 | `thread` | text |  |
 | `by_person` | yes or no |  |
+| `with_review` | yes or no |  |
 
 
 ## pull.created

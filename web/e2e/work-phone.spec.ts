@@ -194,8 +194,10 @@ test("a person comments on one line from a phone, and approves and merges the ch
   await expect(file.getByText("For more lines, use Comment on lines.")).toBeVisible();
   await shot(page, "line");
   await fits(page, "a comment on a line");
-  await file.getByRole("button", { name: "Comment", exact: true }).tap();
-  const said = file.getByRole("article", { name: "Comment" });
+  await file.getByRole("button", { name: "Add to your review" }).tap();
+  // It would go out with the review, and does not have to wait for that.
+  await page.getByRole("button", { name: "Send them now" }).tap();
+  const said = file.getByRole("article", { name: "Comment", exact: true });
   await expect(said).toContainText("Do the shops know?");
   const { threads } = await ola.use("pulls_threads", { pull: pull.id });
   expect(threads[0].on).toMatchObject({ path: "prices.txt", side: "after", from: 1, to: 1 });

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDefinition, Member, Ops, Scope } from "../../api/ops.gen";
-import { plural, t } from "../../text";
+import { fromServer, plural, t } from "../../text";
 import { Act, By, Facts, FormButton, Loaded, MessageButton, Notice, ObjectPage, Questions, Row, Rows, Said, Section, SelectField, Side, StatusMark, SteerButton, Steered, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
 import { DidLately } from "../activity/Activity";
 import { DoingNow, WorkOf } from "./AtWork";
@@ -97,6 +97,18 @@ function NoPlace(p: { page: AgentPage; d: AgentDefinition }) {
           {t("Choose where it works")}
         </Link>
       )}
+    </Notice>
+  );
+}
+
+/** Whoever gives it work would otherwise learn this from a run that failed. */
+function NoModel(p: { why: string }) {
+  return (
+    <Notice title={t("It cannot work now")}>
+      <p>{fromServer(p.why)}</p>
+      <Link className="button" to="/agents/models">
+        {t("Look at the connected models")}
+      </Link>
     </Notice>
   );
 }
@@ -295,6 +307,7 @@ export function OneAgent() {
             {version !== undefined && <Notice title={t("This is an earlier version")}>{t("The agent works by the latest one. To go back to this one, edit the agent and save this text again.")}</Notice>}
             {version === undefined && <Holds page={x} />}
             {version === undefined && <UsedUp page={x} />}
+            {version === undefined && x.member.active && x.no_model && <NoModel why={x.no_model} />}
             {version === undefined && x.member.active && d && <NoPlace page={x} d={d} />}
             {x.member.active && <Steered of={`agent:${id}`} />}
             {version === undefined && <FlagsOf agent={id} />}

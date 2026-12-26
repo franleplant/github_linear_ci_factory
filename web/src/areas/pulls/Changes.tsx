@@ -3,10 +3,12 @@ import { Check, ChevronDown, Columns2, Rows2 } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useAct, useRead } from "../../api/client";
-import type { Changed, Line, MovedLines, Ops, TouchedCode } from "../../api/ops.gen";
+import type { Changed, KeptComment, Line, MovedLines, Ops, TouchedCode } from "../../api/ops.gen";
 import { number, plural, t } from "../../text";
 import { ChangedLines, type ChangedRange, Counts, Loaded, Menu, Notice, Reference, Repeated, StatusMark, Tag, setPrefs, useCommand, usePrefs } from "../../ui";
 import { CommentOnLines, type Comments, StartComment, Suggestions, ThreadBox, useComments } from "./Comments";
+import { KeptBox, useKeptComments } from "./Unsent";
+import { judged } from "./Yours";
 import { kinds, tabOf } from "./state";
 import type { Detail } from "./types";
 
@@ -45,7 +47,7 @@ function movesOf(moved: MovedLines[], file: Changed) {
   return at;
 }
 
-function Lines(p: { detail: Detail; file: Changed; since: number | undefined; moved: MovedLines[]; comments: Comments }) {
+function Lines(p: { detail: Detail; file: Changed; since: number | undefined; moved: MovedLines[]; comments: Comments; kept: KeptComment[]; forReview: boolean }) {
   const { pull } = p.detail;
   const { split, ignoreSpace } = usePrefs();
   const read = useRead("pulls.diff", { pull: pull.id, path: p.file.path, ...(p.since ? { since: p.since } : {}), ...(ignoreSpace ? { ignore_space: true } : {}) });
@@ -87,16 +89,22 @@ function Lines(p: { detail: Detail; file: Changed; since: number | undefined; mo
         if (!d.parts) return <p className="nothing">{t("Not text, or too large to compare here.")}</p>;
         if (d.parts.length === 0)
           return <p className="nothing">{ignoreSpace ? t("Only spaces changed.") : p.file.moved_from ? t("Moved without changes.") : t("The lines are the same. Only whether it can be run changed.")}</p>;
+        // As the file was, compared with an earlier version, is not what the lines were counted in.
+        const fits = (c: KeptComment, l: Line) => c.on.head === pull.head && !(p.since && c.on.side === "before") && l[c.on.side] === c.on.to;
         const under = (l: Line): ReactNode => {
           const threads = p.comments.on(p.file.path, l);
+          const kept = p.kept.filter((c) => fits(c, l));
           const last = writing && here && l[here.side] === here.to;
-          if (threads.length === 0 && !last) return undefined;
+          if (threads.length + kept.length === 0 && !last) return undefined;
           return (
             <>
               {threads.map((x) => (
                 <ThreadBox key={x.id} pull={pull} thread={x} comments={p.comments} />
               ))}
-              {last && <StartComment pull={pull} path={p.file.path} range={here} text={texts(here, d)} onDone={() => setWriting(false)} />}
+              {kept.map((c) => (
+                <KeptBox key={c.id} pull={pull} comment={c} />
+              ))}
+              {last && <StartComment pull={pull} path={p.file.path} range={here} text={texts(here, d)} forReview={p.forReview} onDone={() => setWriting(false)} />}
             </>
           );
         };
@@ -120,6 +128,11 @@ function Lines(p: { detail: Detail; file: Changed; since: number | undefined; mo
             {p.comments.elsewhere(p.file.path, d.parts).map((x) => (
               <ThreadBox key={x.id} pull={pull} thread={x} comments={p.comments} away />
             ))}
+            {p.kept
+              .filter((c) => !d.parts?.some((part) => part.some((l) => fits(c, l))))
+              .map((c) => (
+                <KeptBox key={c.id} pull={pull} comment={c} away />
+              ))}
           </div>
         );
       }}
@@ -155,7 +168,7 @@ function CriticalNotes(p: { critical: TouchedCode[] }) {
   );
 }
 
-function OneFile(p: { detail: Detail; file: Changed; since: number | undefined; moved: MovedLines[]; comments: Comments; first: boolean; viewed: boolean; onViewed: (yes: boolean) => void; repo: string | undefined }) {
+function OneFile(p: { detail: Detail; file: Changed; since: number | undefined; moved: MovedLines[]; comments: Comments; kept: KeptComment[]; forReview: boolean; first: boolean; viewed: boolean; onViewed: (yes: boolean) => void; repo: string | undefined }) {
   const { file, viewed } = p;
   const { hash } = useLocation();
   const wanted = decodeURIComponent(hash.slice(1));
@@ -177,6 +190,7 @@ function OneFile(p: { detail: Detail; file: Changed; since: number | undefined; 
         {file.moved_from && <Tag>{t("Moved")}</Tag>}
         {file.critical.length > 0 && <Tag tone="wait">{t("Critical")}</Tag>}
         {said > 0 && <Tag tone="active">{plural(said, { one: "{n} open comment", other: "{n} open comments" })}</Tag>}
+        {p.kept.length > 0 && <Tag tone="wait">{t("{n} not sent yet", { n: p.kept.length })}</Tag>}
         <Counts added={file.lines_added} removed={file.lines_removed} />
       </summary>
       <CriticalNotes critical={file.critical} />
@@ -195,7 +209,7 @@ function OneFile(p: { detail: Detail; file: Changed; since: number | undefined; 
         {/* R opens the one of the file someone is at. */}
         {open && !p.since && (
           <Repeated value={true}>
-            <CommentOnLines pull={p.detail.pull} path={file.path} deleted={!file.after} />
+            <CommentOnLines pull={p.detail.pull} path={file.path} deleted={!file.after} forReview={p.forReview} />
           </Repeated>
         )}
         {p.repo && file.after && (
@@ -204,7 +218,7 @@ function OneFile(p: { detail: Detail; file: Changed; since: number | undefined; 
           </Link>
         )}
       </div>
-      {open && <Lines detail={p.detail} file={file} since={p.since} moved={p.moved} comments={p.comments} />}
+      {open && <Lines detail={p.detail} file={file} since={p.since} moved={p.moved} comments={p.comments} kept={p.kept} forReview={p.forReview} />}
     </details>
   );
 }
@@ -329,6 +343,8 @@ function Files(p: { detail: Detail; me: string | undefined; out: Out; since: num
   const pull = p.detail.pull;
   const { byPath } = usePrefs();
   const comments = useComments(pull, p.since);
+  const kept = useKeptComments(pull.id);
+  const forReview = pull.state === "open" && p.me !== undefined && pull.author.member !== p.me && !judged(p.detail, p.me);
   const marks = useRead("pulls.viewed", { pull: pull.id }).data?.files ?? [];
   const mark = useAct("pulls.mark_viewed");
   const repo = useRead("code.repository", { repo: pull.repo }).data?.name;
@@ -352,6 +368,8 @@ function Files(p: { detail: Detail; me: string | undefined; out: Out; since: num
       since={p.since}
       moved={moved}
       comments={comments}
+      kept={kept.filter((c) => c.on.path === f.path)}
+      forReview={forReview}
       first={first}
       viewed={isViewed(f)}
       repo={repo}

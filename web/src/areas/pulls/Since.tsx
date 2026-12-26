@@ -8,10 +8,10 @@ import { WhyOne } from "./Runs";
 import { home } from "./state";
 import type { Detail } from "./types";
 
-/** What merged after a change and touches the same files, or uses what it changed. */
-function useBuiltOn(pull: number, wanted = true) {
-  const found = useRead("evidence.view", { on: `pull:${pull}` }, wanted).data?.impact.obstacles.find((o) => o.what === "later_changes");
-  return found?.found === "found" ? found.changes : [];
+/** What came after a change and touches the same files, or uses what it changed: merged, or still open. */
+function useBuiltOn(pull: number): { later: string[]; open: string[] } {
+  const found = useRead("evidence.view", { on: `pull:${pull}` }).data?.impact.obstacles.find((o) => o.what === "later_changes");
+  return found?.found === "found" ? { later: found.changes, open: found.open ?? [] } : { later: [], open: [] };
 }
 const Things = (p: { of: string[] }) => (
   <ul className="about">
@@ -23,23 +23,33 @@ const Things = (p: { of: string[] }) => (
 
 /** On the page of a change that merged, folded: few come for it, and whoever takes it back is told anyway. */
 export function BuiltOn(p: { pull: number }) {
-  const later = useBuiltOn(p.pull);
-  if (later.length === 0) return null;
+  const { later, open } = useBuiltOn(p.pull);
+  if (later.length + open.length === 0) return null;
   return (
-    <Section title={t("Built on it since")} folded note={number(later.length)}>
-      <Things of={later} />
+    <Section title={t("Built on it since")} folded note={open.length > 0 ? t("{n}, of which {open} still open", { n: later.length + open.length, open: open.length }) : number(later.length)}>
+      <Things of={[...open, ...later]} />
     </Section>
   );
 }
 
 /** On the page of what takes a change back: what stays, and was written with that change there. */
 export function StaysWithout(p: { reverts: number }) {
-  const later = useBuiltOn(p.reverts);
-  if (later.length === 0) return null;
+  const { later, open } = useBuiltOn(p.reverts);
+  if (later.length + open.length === 0) return null;
   return (
     <Section title={t("Look at these as well")}>
-      <p className="muted">{t("They were built on what this takes back, and they stay.")}</p>
-      <Things of={later} />
+      {later.length > 0 && (
+        <>
+          <p className="muted">{t("They were built on what this takes back, and they stay.")}</p>
+          <Things of={later} />
+        </>
+      )}
+      {open.length > 0 && (
+        <>
+          <p className="muted">{t("These are still open and have what this takes back in them. They may no longer fit.")}</p>
+          <Things of={open} />
+        </>
+      )}
     </Section>
   );
 }
@@ -61,7 +71,7 @@ export function Revert(p: { pull: number }) {
 }
 /** Only read once someone is about to do it. */
 function Before(p: { pull: number }) {
-  const later = useBuiltOn(p.pull);
+  const { later, open } = useBuiltOn(p.pull);
   return (
     <>
       <p className="muted">{t("This opens a pull request that takes back what this one did, and nothing that came after it.")}</p>
@@ -69,6 +79,12 @@ function Before(p: { pull: number }) {
         <>
           <p>{plural(later.length, { one: "One later change was built on it, and stays:", other: "{n} later changes were built on it, and stay:" })}</p>
           <Things of={later} />
+        </>
+      )}
+      {open.length > 0 && (
+        <>
+          <p>{plural(open.length, { one: "One open pull request has it in it, and may no longer fit:", other: "{n} open pull requests have it in them, and may no longer fit:" })}</p>
+          <Things of={open} />
         </>
       )}
     </>

@@ -19,6 +19,7 @@ import { HandOver } from "./Requests";
 import { AskReview, Reviewers } from "./Reviewers";
 import { FailedUnasked, Runs, WhyFailed } from "./Runs";
 import { BuiltOn, FailsSince, Revert, StaysWithout } from "./Since";
+import { NotSent, useKeptComments } from "./Unsent";
 import { SayUnsure, Settle } from "./Unsure";
 import { WhyMerged } from "./WhyMerged";
 import { NextReview, OwnReview, judged } from "./Yours";
@@ -127,16 +128,21 @@ function leads(d: Detail, me: string | undefined, reading: boolean): "review" | 
 function Review(p: { detail: Detail; me: string | undefined }) {
   const { pull } = p.detail;
   const ready = p.detail.needed.length === 0;
+  const kept = useKeptComments(pull.id).length;
+  const along = kept > 0 && <p>{plural(kept, { one: "Your {n} comment on lines goes with it.", other: "Your {n} comments on lines go with it." })}</p>;
+  const input = (form: FormData) => ({ pull: pull.id, head: pull.head, text: String(form.get("text")), with_kept: true });
   const seen = plural(pull.versions, { one: "This is about version {n}, the only one so far.", other: "This is about version {n}, the latest one." });
   return (
     <>
-      <FormButton op="pulls.request_changes" input={(form) => ({ pull: pull.id, head: pull.head, text: String(form.get("text")) })}>
+      <FormButton op="pulls.request_changes" input={input}>
         <p className="muted">{seen}</p>
-        <TextField name="text" label={t("What has to change")} required autoFocus rows={5} />
+        {along}
+        <TextField name="text" label={t("What has to change")} required={kept === 0} autoFocus rows={5} />
       </FormButton>
-      <FormButton op="pulls.approve" primary={!ready} input={(form) => ({ pull: pull.id, head: pull.head, text: String(form.get("text")) })}>
+      <FormButton op="pulls.approve" primary={!ready} input={input}>
         <BeforeApproving subject={`pull:${pull.id}`} />
         <p className="muted">{seen}</p>
+        {along}
         {p.detail.access === "read" && <p>{t("It does not count toward the rules, because you cannot write in this repository. Others see it all the same.")}</p>}
         <TextField name="text" label={t("Anything to say with it")} autoFocus rows={3} />
       </FormButton>
@@ -175,7 +181,7 @@ function Actions(p: { detail: Detail; me: string | undefined; reading: boolean }
   if (next === "review") return <Review detail={d} me={me} />;
   return (
     <>
-      {me && judged(d, me) && <NextReview after={x.id} me={me} primary={next === undefined} />}
+      {me && judged(d, me) && <NextReview after={x.id} primary={next === undefined} />}
       {next === "merge" && <MergeNow detail={d} />}
     </>
   );
@@ -196,7 +202,7 @@ function MoreActions(p: { detail: Detail; me: string | undefined; reading: boole
       {x.state === "open" && writes(d) && (x.auto ? <Act {...auto(false)} label={t("Do not merge by itself")} /> : d.needed.length > 0 && <Act {...auto(true)} done={t("It merges once nothing is missing")} undo={() => auto(false)} />)}
       {mine && <EditPull detail={d} />}
       {open && (
-        <FormButton op="pulls.remark" icon={<MessageSquare aria-hidden="true" />} input={(form) => ({ pull: x.id, head: x.head, text: String(form.get("text")) })}>
+        <FormButton op="pulls.remark" icon={<MessageSquare aria-hidden="true" />} input={(form) => ({ pull: x.id, head: x.head, text: String(form.get("text")), with_kept: true })}>
           <TextField name="text" label={t("What you think of it")} required autoFocus rows={5} />
         </FormButton>
       )}
@@ -452,6 +458,7 @@ export function OnePull() {
           >
             <Order on={`pull:${d.pull.id}`} by={d.pull.author.member} mine={d.pull.author.member === me} hidden={d.pull.hidden} />
             <OwnReview detail={d} me={me} />
+            <NotSent pull={x} />
             {tab !== "code" && <Warnings detail={d} />}
             {tab === "evidence" && !isFinished(x) && <Overlapping about={`pull:${id}`} only="open" />}
             {x.state === "merged" && tab === "evidence" && <SpotCheck subject={`pull:${id}`} />}

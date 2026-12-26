@@ -3877,6 +3877,19 @@ export type KeptAt = "memory" | "instructions" | {
   proposal: string;
 };
 };
+/** A comment that waits for the review it goes with. */
+export type KeptComment = {
+  /** Names it when you drop it. */
+  id: number;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** The lines it is about. */
+  on: ChangedLinesAt;
+  /** Markdown. It can be left out beside a suggestion. */
+  text?: string;
+  /** What those lines should be instead. It can be applied with one action. */
+  suggestion?: string | null;
+};
 /** What a change does, for rules that ask for evidence of some changes only. */
 export type KindOfChange = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost" | "critical_code";
 export type Label = {
@@ -4098,6 +4111,10 @@ export type Listed = {
   approvals: number;
   /** How its evidence stands. What it waits for is on the pull request. */
   stands?: EvidenceInShort | null;
+  /** How much there is to read. Absent if that is not known. */
+  size?: PullSize | null;
+  /** With `waiting`: since when it waits for your review, in milliseconds since 1970. */
+  asked_at?: number | null;
 };
 /** A way of looking at tickets that someone keeps. */
 export type ListedView = {
@@ -5764,6 +5781,13 @@ export type PullRequest = {
   hidden?: Hidden | null;
 };
 export type PullRequestState = "draft" | "open" | "merged" | "closed" | "queued";
+/** How much a pull request changes, as someone who reads it sees it. */
+export type PullSize = {
+  files: number;
+  /** Lines, without those in files that programs write. */
+  added: number;
+  removed: number;
+};
 export type PullState = "draft" | "open" | "queued" | "merged" | "closed";
 export type PullTemplate = {
   /** What to give as `template`: the name of the file without its ending. */
@@ -5824,6 +5848,8 @@ export type PullVersion = {
   why: VersionWhy;
   /** Milliseconds since 1970. */
   at: number;
+  /** How much there is to read. Absent for versions from before this was counted. */
+  size?: PullSize | null;
 };
 /** At `at`, in characters of the text before the edit, takes out `remove` characters and puts in `insert`. */
 export type Put = {
@@ -6491,6 +6517,8 @@ export type RevertObstacle = {
   places: (RevertPlace)[];
   /** Pull requests that depend on it, such as `pull:12`, as far as you can see them. */
   changes: (string)[];
+  /** Open pull requests that were begun with this change in place and change the same files. */
+  open?: (string)[];
 };
 export type RevertObstacleKind = "stored_data" | "sent_outside" | "later_changes";
 /** A line that shows it. */
@@ -6510,6 +6538,8 @@ export type Review = {
   in_person: boolean;
   verdict: Verdict;
   text: string;
+  /** How many comments on lines went with it. */
+  comments?: number;
   origin: Origin;
   version: number;
   head: Oid;
@@ -6544,6 +6574,15 @@ export type ReviewEntry = {
   by?: Author | null;
   at?: number | null;
   why?: string | null;
+};
+/** What a review says about some of the lines. */
+export type ReviewLineComment = {
+  /** The lines it is about. */
+  on: ChangedLinesAt;
+  /** Markdown. It can be left out beside a suggestion. */
+  text?: string;
+  /** What those lines should be instead. It can be applied with one action. */
+  suggestion?: string | null;
 };
 export type ReviewOutcome = "kept" | "ended" | "lapsed" | "unanswered" | "gone";
 /** Which approvals count, and what else has to be settled in review (PR-5, PR-6, PR-11). */
@@ -10412,6 +10451,8 @@ export interface Ops {
   holds: (AgentHold)[];
   /** Something it had to do did not fit in what it may cost, so its work waits. */
   used_up?: UsedUp | null;
+  /** Why it cannot think now, such as that no connected provider has its model. Absent if it can. */
+  no_model?: string | null;
   /** You can pause it and let it go on. */
   can_pause: boolean;
   /** Which agents added or changed it, and what it added or changed itself. */
@@ -19018,7 +19059,12 @@ export interface Ops {
   pull: number;
   /** The last commit you looked at. What you say is about that version, whatever was pushed since. */
   head: Oid;
+  /** It can be left out when you approve, or when `comments` say it all. */
   text?: string;
+  /** Comments on lines that go with it. The author hears of all of it at once. */
+  comments?: (ReviewLineComment)[];
+  /** Also sends what you kept with `pulls.keep_comment`. */
+  with_kept?: boolean;
 }; output: {
   pull: PullRequest;
   /** How many tickets and pull requests it is linked to that you cannot see. */
@@ -19384,6 +19430,15 @@ export interface Ops {
   /** Not all changed lines are here. */
   cut: boolean;
 } };
+  /** Takes away a comment that you kept for your review and have not sent, or all of them. */
+  "pulls.drop_comment": { input: {
+  pull: number;
+  /** The comment, as `pulls.kept_comments` names it. All of them, if left out. */
+  comment?: number | null;
+}; output: {
+  /** In the order in which you wrote them. */
+  comments: (KeptComment)[];
+} };
   /** Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits. */
   "pulls.edit": { input: {
   pull: number;
@@ -19518,7 +19573,29 @@ export interface Ops {
   /** Continue before this log position, from the last one you saw. */
   before?: number | null;
 }; output: (Happened)[] };
-  /** Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer. */
+  /** Keeps a comment on lines until you review the pull request. Only you see it until then. Send it with your review by saying `with_kept`. */
+  "pulls.keep_comment": { input: {
+  pull: number;
+  /** The lines it is about. */
+  on: ChangedLinesAt;
+  /** Markdown. It can be left out beside a suggestion. */
+  text?: string;
+  /** What those lines should be instead. It can be applied with one action. */
+  suggestion?: string | null;
+  /** One that you kept before, which this takes the place of. */
+  instead_of?: number | null;
+}; output: {
+  /** In the order in which you wrote them. */
+  comments: (KeptComment)[];
+} };
+  /** The comments on a pull request that you keep for your review and have not sent. Nobody else sees them. */
+  "pulls.kept_comments": { input: {
+  pull: number;
+}; output: {
+  /** In the order in which you wrote them. */
+  comments: (KeptComment)[];
+} };
+  /** Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer, or ask for those that wait for your own review. */
   "pulls.list": { input: {
   /** Only this repository. */
   repo?: string | null;
@@ -19526,6 +19603,8 @@ export interface Ops {
   author?: string | null;
   /** Only those this member or team was asked to review. */
   reviewer?: Subject | null;
+  /** Only those that wait for your own review: asked of you, or of a team you are in while nobody in it has answered. They come all at once, the one that waited longest first. */
+  waiting?: boolean;
   /** Merged and closed ones instead of open ones. */
   finished?: boolean;
   after?: string | null;
@@ -19677,7 +19756,12 @@ export interface Ops {
   pull: number;
   /** The last commit you looked at. What you say is about that version, whatever was pushed since. */
   head: Oid;
+  /** It can be left out when you approve, or when `comments` say it all. */
   text?: string;
+  /** Comments on lines that go with it. The author hears of all of it at once. */
+  comments?: (ReviewLineComment)[];
+  /** Also sends what you kept with `pulls.keep_comment`. */
+  with_kept?: boolean;
 }; output: {
   pull: PullRequest;
   /** How many tickets and pull requests it is linked to that you cannot see. */
@@ -19810,7 +19894,12 @@ export interface Ops {
   pull: number;
   /** The last commit you looked at. What you say is about that version, whatever was pushed since. */
   head: Oid;
+  /** It can be left out when you approve, or when `comments` say it all. */
   text?: string;
+  /** Comments on lines that go with it. The author hears of all of it at once. */
+  comments?: (ReviewLineComment)[];
+  /** Also sends what you kept with `pulls.keep_comment`. */
+  with_kept?: boolean;
 }; output: {
   pull: PullRequest;
   /** How many tickets and pull requests it is linked to that you cannot see. */
@@ -26196,7 +26285,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.accept_content": { title: "Accept commits from outside", about: "Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
   "pulls.accept_rules": { title: "Accept change to rules", about: "Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
   "pulls.apply_suggestions": { title: "Apply suggestion", about: "Changes the lines as suggested, in one commit on the pull request's branch, and settles those comments.", query: false, destructive: false, needs: ["pull","head","threads"], fields: {"pull":"json","head":"text","threads":"texts"} },
-  "pulls.approve": { title: "Approve", about: "Says that a version of a pull request should merge. It counts if you have write access and did not work on it yourself, unless the branch's rules say otherwise.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
+  "pulls.approve": { title: "Approve", about: "Says that a version of a pull request should merge. It counts if you have write access and did not work on it yourself, unless the branch's rules say otherwise.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text","comments":"json","with_kept":"flag"} },
   "pulls.ask_review": { title: "Ask for review", about: "Asks members or teams to review a pull request, or to look again after changes. Can also take a request back.", query: false, destructive: false, needs: ["pull","who"], fields: {"pull":"json","who":"json","take_back":"flag"} },
   "pulls.auto_merge": { title: "Merge when ready", about: "Merges a pull request, or adds it to the merge queue, as soon as nothing is missing any more. New commits do not stop it.", query: false, destructive: false, needs: ["pull","on"], fields: {"pull":"json","on":"flag"} },
   "pulls.branches": { title: "What became of branches", about: "Which pull request each branch of a repository was last proposed with, and which branches are done: all that is on them has merged, and nothing open builds on them.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
@@ -26209,20 +26298,23 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.conflicts": { title: "Conflicts", about: "What a pull request and its target branch both changed in ways that do not go together, and which merged pull requests that comes from.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.create": { title: "New pull request", about: "Proposes the commits of a branch for another branch. Say what was asked and what changes, or link the ticket.", query: false, destructive: false, needs: ["repo","branch","title"], fields: {"repo":"text","branch":"text","from_repo":"text","into":"text","title":"text","description":"text","closes":"texts","after":"json","draft":"flag","unsure":"json","template":"text"} },
   "pulls.diff": { title: "Changed lines", about: "The lines of one file that a pull request changes, or only what changed since one of its versions.", query: true, destructive: false, needs: ["pull","path"], fields: {"pull":"json","since":"json","path":"text","around":"json","ignore_space":"flag"} },
+  "pulls.drop_comment": { title: "Drop a kept comment", about: "Takes away a comment that you kept for your review and have not sent, or all of them.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","comment":"json"} },
   "pulls.edit": { title: "Edit pull request", about: "Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","title":"text","description":"text","into":"text","closes":"texts","after":"json","template":"text"} },
   "pulls.get": { title: "Pull request", about: "One pull request: what it is for, its reviews, and everything it still needs before it can merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.hand_over": { title: "Ask an agent", about: "Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.", query: false, destructive: false, needs: ["pull","to","about"], fields: {"pull":"json","to":"text","about":"json","note":"text"} },
   "pulls.history": { title: "History", about: "Everything that happened to a pull request, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json","before":"json"} },
-  "pulls.list": { title: "Pull requests", about: "Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer.", query: true, destructive: false, needs: [], fields: {"repo":"text","author":"text","reviewer":"json","finished":"flag","after":"text"} },
+  "pulls.keep_comment": { title: "Keep for your review", about: "Keeps a comment on lines until you review the pull request. Only you see it until then. Send it with your review by saying `with_kept`.", query: false, destructive: false, needs: ["pull","on"], fields: {"pull":"json","on":"json","text":"text","suggestion":"text","instead_of":"json"} },
+  "pulls.kept_comments": { title: "Comments you kept", about: "The comments on a pull request that you keep for your review and have not sent. Nobody else sees them.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.list": { title: "Pull requests", about: "Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer, or ask for those that wait for your own review.", query: true, destructive: false, needs: [], fields: {"repo":"text","author":"text","reviewer":"json","waiting":"flag","finished":"flag","after":"text"} },
   "pulls.mark_viewed": { title: "Mark as viewed", about: "Notes for yourself that you have looked at a file as it is now. The mark goes when the file changes.", query: false, destructive: false, needs: ["pull","path","viewed"], fields: {"pull":"json","path":"text","id":"text","viewed":"flag"} },
   "pulls.merge": { title: "Merge", about: "Merges a pull request into its branch, if nothing is missing any more. Where the branch has a merge queue, add it to that instead.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text","bypass":"text"} },
   "pulls.promote_comment": { title: "Show to everyone", about: "Puts a comment by a program or agent among those of people, with your name on it.", query: false, destructive: false, needs: ["pull","thread","on"], fields: {"pull":"json","thread":"text","on":"flag"} },
   "pulls.ready": { title: "Mark ready", about: "Says that a draft is ready for review.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
-  "pulls.remark": { title: "Review without a verdict", about: "Says what you think of a version without approving it or asking for changes.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
+  "pulls.remark": { title: "Review without a verdict", about: "Says what you think of a version without approving it or asking for changes.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text","comments":"json","with_kept":"flag"} },
   "pulls.remove_unattended": { title: "Remove policy for merging without a person", about: "Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: true, needs: ["repo","id","reason"], fields: {"repo":"text","id":"text","reason":"text"} },
   "pulls.reopen": { title: "Reopen", about: "Opens a closed pull request again, with whatever its branch has now.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.reopen_thread": { title: "Reopen", about: "Says that a comment is not settled after all.", query: false, destructive: false, needs: ["pull","thread"], fields: {"pull":"json","thread":"text"} },
-  "pulls.request_changes": { title: "Request changes", about: "Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
+  "pulls.request_changes": { title: "Request changes", about: "Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text","comments":"json","with_kept":"flag"} },
   "pulls.requests": { title: "Requests to agents", about: "What agents were asked to settle on a pull request, and what came of it.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.resolve_thread": { title: "Resolve", about: "Says that a comment and its replies are settled.", query: false, destructive: false, needs: ["pull","thread"], fields: {"pull":"json","thread":"text"} },
   "pulls.revert": { title: "Revert", about: "Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text","closes":"texts"} },

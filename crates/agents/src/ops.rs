@@ -505,6 +505,9 @@ pub struct AgentPage {
     /// Something it had to do did not fit in what it may cost, so its work waits.
     #[serde(default)]
     pub used_up: Option<UsedUp>,
+    /// Why it cannot think now, such as that no connected provider has its model. Absent if it can.
+    #[serde(default)]
+    pub no_model: Option<String>,
     /// You can pause it and let it go on.
     pub can_pause: bool,
     /// Which agents added or changed it, and what it added or changed itself.
@@ -538,6 +541,10 @@ impl Query for Get {
         Ok(AgentPage {
             at,
             used_up: used_up(v, &m.id)?,
+            no_model: match &agent {
+                Some(a) => work::choose(v, &a.definition)?.err(),
+                None => None,
+            },
             paused: v.is_paused(&m)?,
             holds: v.holds(&m.id)?,
             can_pause: crate::pause::may_pause(v, &m)?,

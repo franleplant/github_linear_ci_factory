@@ -190,6 +190,7 @@ pub fn save(tx: &mut Tx, id: Option<u64>, b: &Beginning, a: Arriving) -> Result<
         gate::keep(tx, &repo, &p.kept_as("head"), Some(head))?;
         let base = crate::files::base(tx, &s, &p)?;
         tx.put(&Version {
+            size: crate::files::size(&s, base, head)?,
             pull: p.id,
             repo: p.repo.clone(),
             number: p.versions,
@@ -245,6 +246,7 @@ pub fn save_review(tx: &mut Tx, id: Option<u64>, b: &Beginning, a: ArrivingRevie
         verdict: a.verdict,
         origin: tx.origin(&p.scope(), &[&a.text], old.as_ref().map(|o| &o.origin))?,
         text: a.text,
+        comments: old.as_ref().map_or(0, |o| o.comments),
         version,
         head,
         evidence: vec![],

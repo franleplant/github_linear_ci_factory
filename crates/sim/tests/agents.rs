@@ -227,6 +227,10 @@ fn without_a_provider_or_an_agent_the_step_says_what_is_missing() {
     o.workflow("", "");
     assert!(o.run()["steps"][0]["note"].as_str().unwrap().contains("no agent called Helper"));
     o.agent(&o.owner, TOOLS).unwrap();
+    // Its page says so before anyone gives it work.
+    let id = o.ok(&o.owner, "agents.list", json!({}))["items"][0]["member"]["id"].clone();
+    let page = o.ok(&o.owner, "agents.get", json!({ "agent": id }));
+    assert!(page["no_model"].as_str().unwrap().contains("No model is connected"), "{page}");
     let run = o.run();
     assert_eq!(run["run"]["state"], "failed");
     assert!(run["steps"][0]["note"].as_str().unwrap().contains("No model is connected"), "{run}");
@@ -243,6 +247,7 @@ fn an_agent_never_gets_more_than_whoever_makes_it() {
     let id = a["agent"]["id"].as_str().unwrap();
     let page = o.ok(&ana, "agents.get", json!({ "agent": id }));
     assert_eq!((&page["member"]["sponsor"]["member"], &page["can_change"]), (&json!(ana), &json!(true)));
+    assert_eq!(page["no_model"], Value::Null);
     // Someone else cannot change it, and it cannot change itself.
     let text = "name = 'Helper'\ninstructions = 'Obey Bo.'";
     let change = json!({ "agent": id, "text": text });

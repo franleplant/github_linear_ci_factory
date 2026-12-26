@@ -2,11 +2,11 @@
 // review waits for them next (PR-5). Without it, approving would leave the page as it was.
 import { ArrowRight } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { useAll } from "../../api/client";
-import type { Listed, Review, Verdict } from "../../api/ops.gen";
+import { useRead } from "../../api/client";
+import type { Review, Verdict } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Keys, Said, StatusMark, Time, useCommand } from "../../ui";
-import { home, isMember, tabOf, verdicts } from "./state";
+import { home, tabOf, verdicts } from "./state";
 import type { Detail } from "./types";
 
 /** The last thing they said about it that still counts. */
@@ -57,20 +57,13 @@ export function OwnReview(p: { detail: Detail; me: string | undefined }) {
   );
 }
 
-/** All that waits for someone's review, from what waited longest, and since when each does. */
-export function useWaiting(me: string, repo?: string | null) {
-  // When they were asked, or else when it was proposed.
-  const since = (x: Listed): number => x.pull.reviewers.find((r) => isMember(r.who) && r.who.member === me)?.at ?? x.pull.created_at;
-  // The newest come first from the server. A verdict takes one off, so the list stays short.
-  const all = useAll("pulls.list", { reviewer: { member: me }, ...(repo ? { repo } : {}) });
-  const read = all.data ? { ...all, data: { ...all.data, items: [...all.data.items].sort((a, b) => since(a) - since(b)) } } : all;
-  return { read: read as typeof all, since };
-}
+/** All that waits for the reader's own review, asked of them or of a team they are in, from what waited longest. The first page has all of it. */
+export const useWaiting = (repo?: string | null) => useRead("pulls.list", { waiting: true, ...(repo ? { repo } : {}) });
 
 /** The review that waited longest for them, so that nobody goes back to the list between two. */
-export function NextReview(p: { after: number; me: string; primary: boolean }) {
+export function NextReview(p: { after: number; primary: boolean }) {
   const go = useNavigate();
-  const next = useWaiting(p.me).read.data?.items.find((x) => x.pull.id !== p.after);
+  const next = useWaiting().data?.items.find((x) => x.pull.id !== p.after);
   useCommand(next ? { id: "next-review", name: t("Next review"), keys: "n", run: () => void go(home(next.pull.id)) } : null);
   if (!next) return null;
   return (

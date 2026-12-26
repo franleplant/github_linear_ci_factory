@@ -243,6 +243,9 @@ a.row-main:focus-visible { outline: none; }
 .page > * { min-inline-size: 0; }
 /* What it is about shows once its parts are there, so that none of them pushes another down. See settled.ts. */
 .page[data-settling] > :not(header, .tabs) { opacity: 0; }
+/* It grows with what is in it, so here that takes no room yet. */
+.dialog-body[data-settling] { min-block-size: 40vh; }
+.dialog-body[data-settling] > * { display: none; }
 .page > .folded { --between: var(--s4); }
 .page:not([data-wide="true"]) > :not(header, .tabs) { max-inline-size: 1180px; }
 .page > .notice:not(.boxed, :has(.rows)) { max-inline-size: 60ch; }
@@ -480,8 +483,8 @@ html:has(.overlay .dialog) { scroll-padding-block: 0; }
   .pull-rows.few > .row:has(> .pull-repo) { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 112px) minmax(190px, 300px) 180px; }
   .pull-rows.few.plain-state > .row { grid-template-columns: 40px minmax(0, 1fr) minmax(190px, 300px); }
   .pull-rows.few.plain-state > .row:has(> .pull-repo) { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 112px) minmax(190px, 300px); }
-  .pull-rows.few.aged.plain-state > .row { grid-template-columns: 40px minmax(0, 1fr) minmax(190px, 300px) 48px; }
-  .pull-rows.few.aged.plain-state > .row:has(> .pull-repo) { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 112px) minmax(190px, 300px) 48px; }
+  .pull-rows.few.aged.plain-state > .row { grid-template-columns: 40px minmax(0, 1fr) minmax(190px, 300px) 84px 48px; }
+  .pull-rows.few.aged.plain-state > .row:has(> .pull-repo) { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 112px) minmax(190px, 300px) 84px 48px; }
 }
 .ticket-title { grid-column: title; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); min-inline-size: 0; }
 .ticket-title > .row-main { flex: 0 1 auto; min-inline-size: 0; }
@@ -526,15 +529,21 @@ html:has(.overlay .dialog) { scroll-padding-block: 0; }
   .pull-by .tag { flex: none; max-inline-size: 60%; }
 }
 .pull-age { text-align: end; white-space: nowrap; }
+@media (min-width: 1001px) {
+  .pull-rows.aged:not(.few) > .row { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 112px) minmax(190px, 300px) 180px 84px 48px; }
+}
+.pull-size { font-size: var(--small); text-align: end; white-space: nowrap; }
 @media (max-width: 1000px) {
   .pull-rows > .row { grid-template-columns: auto auto auto minmax(0, 1fr) auto; gap: 2px var(--s2); padding-block: 9px; font-size: var(--small); }
   .pull-rows > .row > * { margin: 0; }
   .pull-rows > .row + .row::before { content: ""; }
   .pull-title { grid-column: 1 / 5; grid-row: 1; font-size: var(--body); }
   .pull-age { grid-column: 5; grid-row: 1; align-self: start; padding-block-start: 2px; }
+  .pull-size { grid-column: 5; grid-row: 3; }
   .pull-rows .row > .mono:first-child { grid-column: 1; grid-row: 2; }
   .pull-rows .row > .status { grid-column: 3 / -1; grid-row: 2; }
   .pull-rows .row > .pull-by { grid-column: 1 / -1; grid-row: 3; }
+  .pull-rows.aged .row > .pull-by { grid-column-end: 5; }
   .pull-rows .row > .pull-repo { grid-column: 2; grid-row: 2; max-inline-size: 14ch; }
 }
 .ticket-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }

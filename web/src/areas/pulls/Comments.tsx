@@ -3,7 +3,7 @@ import { MessageSquarePlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useLocation } from "react-router";
 import { useAct, useRead } from "../../api/client";
-import type { Line, MessageShown, PullRequest, PullThreadView } from "../../api/ops.gen";
+import type { KeptComment, Line, MessageShown, PullRequest, PullThreadView } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { By, Act, Anchored, CodeSnippet, type ChangedRange, Form, FormButton, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time } from "../../ui";
 import { HandOver } from "./Requests";
@@ -167,27 +167,31 @@ export function ThreadBox(p: { pull: PullRequest; thread: PullThreadView; commen
   );
 }
 
-/** Written under the lines it is about. */
-export function StartComment(p: { pull: PullRequest; path: string; range: ChangedRange; text: string; onDone: () => void }) {
+/** What someone says about lines goes out with their review while they still have to give it, and at once otherwise. */
+const saying = (forReview: boolean) =>
+  forReview ? { op: "pulls.keep_comment" as const, submit: t("Add to your review") } : { op: "pulls.comment" as const, submit: t("Comment") };
+
+/** Written under the lines it is about. `instead`: it takes the place of one that was not sent. */
+export function StartComment(p: { pull: PullRequest; path: string; range: ChangedRange; text: string; forReview: boolean; instead?: KeptComment; onDone: () => void }) {
   const { from, to, side } = p.range;
-  const [suggesting, setSuggesting] = useState(false);
+  const [suggesting, setSuggesting] = useState(p.instead?.suggestion != null);
   // There is no Shift on a phone.
   const finger = matchMedia("(pointer: coarse)").matches;
   return (
     <Form
-      op="pulls.comment"
-      submit={t("Comment")}
+      {...saying(p.forReview)}
       input={(form) => ({
         pull: p.pull.id,
         text: String(form.get("text")),
-        on: { path: p.path, side, from, to, head: p.pull.head },
+        on: p.instead?.on ?? { path: p.path, side, from, to, head: p.pull.head },
+        ...(p.instead ? { instead_of: p.instead.id } : {}),
         ...(suggesting ? { suggestion: ended(String(form.get("suggestion"))) } : {}),
       })}
       onCancel={p.onDone}
       onDone={p.onDone}
     >
       <p className="muted small">{from !== to ? t("About lines {from} to {to}.", { from, to }) : finger ? t("About line {n}. For more lines, use Comment on lines.", { n: from }) : t("About line {n}. Press another number with Shift for more lines.", { n: from })}</p>
-      <TextField name="text" label={t("Comment")} autoFocus rows={3} required={!suggesting} />
+      <TextField name="text" label={t("Comment")} autoFocus rows={3} required={!suggesting} defaultValue={p.instead?.text ?? ""} />
       {suggesting ? (
         <TextField name="suggestion" label={t("What should be there instead")} mono rows={Math.min(12, to - from + 2)} defaultValue={p.text} />
       ) : (
@@ -204,12 +208,11 @@ export function StartComment(p: { pull: PullRequest; path: string; range: Change
 const ended = (s: string): string => s.replace(/\r\n/g, "\n");
 
 /** The same from the keyboard: the lines are given as numbers. */
-export function CommentOnLines(p: { pull: PullRequest; path: string; deleted: boolean }) {
+export function CommentOnLines(p: { pull: PullRequest; path: string; deleted: boolean; forReview: boolean }) {
   return (
     <FormButton
-      op="pulls.comment"
+      {...saying(p.forReview)}
       label={t("Comment on lines")}
-      submit={t("Comment")}
       icon={<MessageSquarePlus aria-hidden="true" />}
       input={(form) => {
         const from = Number(form.get("from"));

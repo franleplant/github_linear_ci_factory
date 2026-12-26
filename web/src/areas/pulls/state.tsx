@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import type { FileKind, Listed, Needed, NeededFrom, PullRequest, Subject, Verdict } from "../../api/ops.gen";
 import { plainly, useAll } from "../../api/client";
 import { number, plural, t } from "../../text";
-import { By, type Mark, Rows, Shows, StatusMark, Tag, Time, type Tone, Who, WishMark, holdsUp, shows, useBrief, usePrefs } from "../../ui";
+import { By, Counts, type Mark, Rows, Shows, StatusMark, Tag, Time, type Tone, Who, WishMark, holdsUp, shows, useBrief, usePrefs } from "../../ui";
 import type { Detail } from "./types";
 
 export const home = (id: number): string => `/pulls/${id}`;
@@ -143,13 +143,13 @@ export function PullsByWait(p: { label: string; items: Listed[] }) {
 }
 
 /** Pull requests in columns that line up: where each is, what it is, and who it is from. `said`: where they stand is above them. */
-export function PullRows(p: { label: string; items: Listed[]; repo?: boolean; said?: boolean; /** They wait for whoever looks since then, so that needs no other word. */ since?: (x: Listed) => number }) {
+export function PullRows(p: { label: string; items: Listed[]; repo?: boolean; said?: boolean; /** They wait for whoever looks, so that needs no other word, and how long they wait and how much there is to read does. */ waiting?: boolean }) {
   const briefs = useBriefs(p.items.map((x) => x.pull));
   const { full } = usePrefs();
   // Which repository it is in says something only where there are several.
   const repo = p.repo ?? (full || new Set(p.items.map((x) => x.repo_name)).size > 1);
   return (
-    <Rows label={p.label} className={full ? "pull-rows" : `pull-rows few${p.said || p.since ? " plain-state" : ""}${p.since ? " aged" : ""}`}>
+    <Rows label={p.label} className={full ? "pull-rows" : `pull-rows few${p.said || p.waiting ? " plain-state" : ""}${p.waiting ? " aged" : ""}`}>
       {p.items.map((x, i) => {
         const { pull, repo_name, approvals, changes_requested } = x;
         return (
@@ -164,7 +164,7 @@ export function PullRows(p: { label: string; items: Listed[]; repo?: boolean; sa
               {/* Good evidence is what everyone expects, so a short list says only where it is not. */}
               {briefs[i] && (full || (pull.state === "open" && pull.reverts == null && !holdsUp(briefs[i]))) && <Shows brief={briefs[i]} />}
               {full && pull.state === "open" && approvals > 0 && <Tag tone="good">{plural(approvals, { one: "{n} approval", other: "{n} approvals" })}</Tag>}
-              {p.since && pull.versions > 1 && <Tag>{t("Version {n}", { n: pull.versions })}</Tag>}
+              {p.waiting && pull.versions > 1 && <Tag>{t("Version {n}", { n: pull.versions })}</Tag>}
               {pull.state === "open" && changes_requested && <Tag tone="bad">{t("Changes requested")}</Tag>}
               {full && pull.state !== "closed" && <WishMark subject={`pull:${pull.id}`} />}
               {full && pull.auto && !isFinished(pull) && <Tag tone="active">{t("Merges when ready")}</Tag>}
@@ -174,10 +174,11 @@ export function PullRows(p: { label: string; items: Listed[]; repo?: boolean; sa
               {/* The run it came from is on its page. Here it would leave no room for the name. */}
               {full ? <By of={{ ...pull.author, run: null }} /> : <Who id={pull.author.member} />}
             </span>
-            {!p.said && (full || !p.since) && <PullMark pull={pull} waits first={!full} />}
-            {(full || p.since) && (
+            {!p.said && (full || !p.waiting) && <PullMark pull={pull} waits first={!full} />}
+            {p.waiting && <span className="pull-size">{x.size && <Counts added={x.size.added} removed={x.size.removed} />}</span>}
+            {(full || p.waiting) && (
               <span className="pull-age muted">
-                <Time at={p.since?.(x) ?? pull.closed_at ?? pull.created_at} style="age" />
+                <Time at={x.asked_at ?? pull.closed_at ?? pull.created_at} style="age" />
               </span>
             )}
           </li>

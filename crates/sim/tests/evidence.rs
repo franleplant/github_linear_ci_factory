@@ -1010,6 +1010,22 @@ fn what_stands_in_the_way_of_taking_it_back_follows_what_comes_later() {
     l.ask(&boss, "pulls.merge", json!({ "pull": 1, "head": head })).unwrap();
     assert_eq!(later(&mut l).1, "nothing_later");
     let tip = l.tip("main").unwrap();
+    // One that is still open was begun with it, and another was not.
+    let changed = format!("{CODE}// More.\n");
+    let mut begun = vec![];
+    for (branch, on) in [("with-it", tip), ("without-it", main)] {
+        l.push(&ada, branch, &[on], &[("README.md", "Shop\n"), ("src/cap.rs", &changed), ("src/proofs.rs", PROOF)]);
+        let new = json!({ "repo": repo, "branch": branch, "title": branch, "description": "Why." });
+        begun.push(l.ask(&ada, "pulls.create", new).unwrap()["pull"]["id"].clone());
+    }
+    while l.engine.ring(sim::lab::REALM, "overlap.compare", l.now).unwrap() {}
+    let found = l.view(&ada, "pull:1")["impact"]["obstacles"][2].clone();
+    assert_eq!((&found["found"], &found["because"]), (&json!("found"), &json!("built_on")));
+    assert_eq!((&found["changes"], &found["open"]), (&json!([]), &json!([format!("pull:{}", begun[0])])));
+    for p in &begun {
+        l.ask(&ada, "pulls.close", json!({ "pull": p })).unwrap();
+    }
+    while l.engine.ring(sim::lab::REALM, "overlap.compare", l.now).unwrap() {}
     let uses = "fn sell() -> u32 {\n    cap(7)\n}\n";
     let files = [("README.md", "Shop\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF), ("src/sell.rs", uses)];
     l.push(&boss, "main", &[tip], &files);

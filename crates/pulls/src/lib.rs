@@ -31,6 +31,7 @@ pub mod count;
 pub mod doubts;
 pub mod files;
 pub mod hand;
+pub mod kept;
 pub mod life;
 pub mod model;
 mod named;
@@ -59,6 +60,7 @@ pub fn register(r: Registry) -> Registry {
         revert::register,
         hand::register,
         reviewers::register,
+        kept::register,
         viewed::register,
         files::register,
         unattended::register,

@@ -52,6 +52,26 @@ pub fn links() -> Links {
             };
             Ok(::pulls::revert::later(v, &p, paths)?.iter().map(Pull::subject).collect())
         },
+        open_on: |v, c, paths| {
+            let Some(p) = pull(&c.subject).map(|id| v.get::<Pull>(&id)).transpose()?.flatten() else {
+                return Ok(vec![]);
+            };
+            let mut found = std::collections::BTreeSet::new();
+            for path in paths {
+                for u in v.by::<tickets::overlap::Underway>("file", &(&p.repo, path), None, 50)?.items {
+                    found.extend(pull(&u.id));
+                }
+            }
+            let mut on_it = Vec::new();
+            for id in found {
+                if let Some(o) = v.get::<Pull>(&id)?
+                    && ::pulls::revert::has_in_it(v, &o, &p)?
+                {
+                    on_it.push(o.subject());
+                }
+            }
+            Ok(on_it)
+        },
         addressing: |v, ticket| {
             let all = v.by::<tickets::model::Pull>("closes", &(ticket,), None, usize::MAX)?.items;
             let all = all.into_iter().filter(|p| p.counts && p.state != tickets::model::PullState::Closed);

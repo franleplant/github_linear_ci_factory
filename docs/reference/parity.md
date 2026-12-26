@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-794 views and actions. 743 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+797 views and actions. 746 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -818,10 +818,13 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Conflicts | pulls | `pulls_conflicts` | `plumbline pulls conflicts` |
 | New pull request | pulls | `pulls_create` | `plumbline pulls create` |
 | Changed lines | pulls | `pulls_diff` | `plumbline pulls diff` |
+| Drop a kept comment | pulls | `pulls_drop_comment` | `plumbline pulls drop-comment` |
 | Edit pull request | pulls | `pulls_edit` | `plumbline pulls edit` |
 | Pull request | agents, everywhere, pulls, queue | `pulls_get` | `plumbline pulls get` |
 | Ask an agent | pulls | `pulls_hand_over` | `plumbline pulls hand-over` |
 | History | pulls | `pulls_history` | `plumbline pulls history` |
+| Keep for your review | pulls | `pulls_keep_comment` | `plumbline pulls keep-comment` |
+| Comments you kept | pulls | `pulls_kept_comments` | `plumbline pulls kept-comments` |
 | Pull requests | code, evidence, pulls, queue, tickets | `pulls_list` | `plumbline pulls list` |
 | Mark as viewed | pulls | `pulls_mark_viewed` | `plumbline pulls mark-viewed` |
 | Merge | pulls | `pulls_merge` | `plumbline pulls merge` |

@@ -12,7 +12,7 @@ use ::fleet::steer::SteerKind;
 use ::inbox::home::{
     Action, AgentNow, AgentWork, AllFinished, Desk, Finished, GivenBefore, Need, NeedFor, NeedKind, SameQuestion,
 };
-use ::pulls::model::{Review, Verdict};
+use ::pulls::model::Verdict;
 use ::pulls::ready::{Asking, Waits, standing};
 use ::pulls::{Pull, State};
 use kernel::*;
@@ -68,7 +68,7 @@ fn action(op: &str, input: Value) -> Action {
 
 fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     let me = v.actor().member.clone();
-    let mut all = reviews(v, &me, teams)?;
+    let mut all = reviews(v, &me)?;
     all.extend(decisions(v, &me)?);
     all.extend(conversations(v)?);
     let known: BTreeSet<String> = all.iter().map(|n| n.about.clone()).collect();
@@ -1188,54 +1188,37 @@ fn open(v: &View, ids: impl IntoIterator<Item = String>) -> Result<Vec<Ticket>, 
 }
 
 /// Reviews that were asked of them, or of a team they are in, and that they have not given since.
-fn reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
+fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
     let mut all = Vec::new();
-    let mut seen = BTreeSet::new();
-    for (kind, id) in [("member", me)].into_iter().chain(teams.iter().map(|t| ("team", t.as_str()))) {
-        for p in v.by::<Pull>("reviewer", &(kind, id), None, MOST)?.items {
-            let asked = p.reviewers.iter().find(|a| a.who.parts() == (kind, id)).map_or(0, |a| a.at);
-            if p.state != State::Open || p.is_author(me) || !seen.insert(p.id) {
-                continue;
-            }
-            // By them, or by anyone in the team that was asked.
-            let mut is_given = false;
-            let mut asked_for = false;
-            for r in v.list::<Review>(&(p.id,), None, usize::MAX)?.items.into_iter().filter(|r| r.at >= asked) {
-                // Whoever was asked by name is taken off the list once they answer.
-                is_given |= kind == "team" && (r.by.member == me || v.is_in_team(&r.by.member, id)?);
-            }
-            if let Some(r) = v.list::<Review>(&(p.id,), None, usize::MAX)?.items.iter().rfind(|r| r.by.member == me) {
-                asked_for = r.verdict == Verdict::RequestChanges;
-            }
-            if is_given {
-                continue;
-            }
-            let what = match kind {
-                _ if asked_for => "It has changed since you asked for changes.",
-                "member" => "You were asked to review this pull request.",
-                _ => "Your team was asked to review this pull request.",
-            };
-            let work = open(v, p.closes.clone())?.len() as u64;
-            all.push(Need {
-                serves: None,
-                about: p.subject(),
-                place: p.scope(),
-                kind: NeedKind::Review,
-                what: what.into(),
-                part_of: part_of(v, &p.closes)?,
-                said: None,
-                holds_up: vec![p.author.member],
-                work,
-                urgent: false,
-                due: None,
-                since: asked,
-                // Nobody should approve what they have not looked at.
-                actions: vec![],
-                same: vec![],
-                others: vec![],
-                title: Some(p.title),
-            });
-        }
+    for w in ::pulls::ops::waiting_for(v, me)? {
+        let p = w.pull;
+        let given = ::pulls::count::reviews(v, p.id)?;
+        let asked_for = given.iter().rfind(|r| r.by.member == me).is_some_and(|r| r.verdict == Verdict::RequestChanges);
+        let what = match w.by_name {
+            _ if asked_for => "It has changed since you asked for changes.",
+            true => "You were asked to review this pull request.",
+            false => "Your team was asked to review this pull request.",
+        };
+        let work = open(v, p.closes.clone())?.len() as u64;
+        all.push(Need {
+            serves: None,
+            about: p.subject(),
+            place: p.scope(),
+            kind: NeedKind::Review,
+            what: what.into(),
+            part_of: part_of(v, &p.closes)?,
+            said: None,
+            holds_up: vec![p.author.member],
+            work,
+            urgent: false,
+            due: None,
+            since: w.since,
+            // Nobody should approve what they have not looked at.
+            actions: vec![],
+            same: vec![],
+            others: vec![],
+            title: Some(p.title),
+        });
     }
     Ok(all)
 }

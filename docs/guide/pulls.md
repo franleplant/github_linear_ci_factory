@@ -137,6 +137,12 @@ Nobody can approve what they worked on themselves.
 plumbline pulls approve $PULL $HEAD   # refused
 ```
 
+Reviews that wait for you are one list, the one that waited longest first: those asked of you, and those asked of a team you are in that nobody in it has given yet. Each says how much there is to read.
+
+```sh
+plumbline pulls list --waiting
+```
+
 ## Comment on lines
 
 A comment can be about some lines, and suggest what they should be instead. It stays with the lines when the code around them moves.
@@ -145,6 +151,19 @@ A comment can be about some lines, and suggest what they should be instead. It s
 THREAD=$(PLUMBLINE_TOKEN=$SECRET plumbline pulls comment $PULL --text "Ten is what others ask." --on "{\"path\": \"prices.toml\", \"side\": \"after\", \"from\": 4, \"to\": 4, \"head\": \"$HEAD\"}" --suggestion "cake = 10" --only id)
 plumbline pulls threads $PULL
 ```
+
+When you review, keep comments as you read and send them all with your verdict. The author then hears of everything once. Until then only you see them, wherever you go on.
+
+```sh
+LINE="{\"path\": \"prices.toml\", \"side\": \"after\", \"from\": 4, \"to\": 4, \"head\": \"$HEAD\"}"
+KEPT=$(PLUMBLINE_TOKEN=$SECRET plumbline pulls keep-comment $PULL --on "$LINE" --text "Who asked for this?" --only comments.0.id)
+PLUMBLINE_TOKEN=$SECRET plumbline pulls drop-comment $PULL --comment $KEPT
+PLUMBLINE_TOKEN=$SECRET plumbline pulls keep-comment $PULL --on "$LINE" --text "Is this with tax?"
+PLUMBLINE_TOKEN=$SECRET plumbline pulls kept-comments $PULL
+PLUMBLINE_TOKEN=$SECRET plumbline pulls remark $PULL $HEAD --with-kept
+```
+
+Whoever has read everything already, such as an agent, can give all of it at once with `--comments`.
 
 To reply, write in the conversation of the comment with `plumbline chat post`.
 

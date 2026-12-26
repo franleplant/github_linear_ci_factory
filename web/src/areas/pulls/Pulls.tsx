@@ -30,10 +30,9 @@ function NewButton() {
   );
 }
 
-/** What waits for someone's review. Whoever waited longest comes first, so all of it is read. */
-function Waiting(p: { asked: Asked; me: string; empty: ReactNode }) {
-  const { read, since } = useWaiting(p.me, p.asked.repo);
-  return <Loaded read={read}>{(r) => (r.items.length > 0 ? <PullRows label={t("Pull requests")} items={r.items} since={since} /> : p.empty)}</Loaded>;
+/** What waits for someone's review. Whoever waited longest comes first. */
+function Waiting(p: { repo: string | null; empty: ReactNode }) {
+  return <Loaded read={useWaiting(p.repo)}>{(r) => (r.items.length > 0 ? <PullRows label={t("Pull requests")} items={r.items} waiting /> : p.empty)}</Loaded>;
 }
 
 /** One page of a list, and the next once it is asked for. */
@@ -66,7 +65,6 @@ function List(p: { view: View }) {
     ...(repo ? { repo } : {}),
     ...(view === "finished" ? { finished: true } : {}),
     ...(view === "yours" ? { author: me ?? "" } : {}),
-    ...(view === "review" ? { reviewer: { member: me ?? "" } } : {}),
   };
   const at = (v: string) => `/pulls/${v}${repo ? `?repo=${encodeURIComponent(repo)}` : ""}`;
   const empty = (
@@ -98,7 +96,7 @@ function List(p: { view: View }) {
       }
       tabs={<Tabs label={t("Which pull requests")} at={at(view)} tabs={(Object.keys(views) as View[]).map((v) => ({ to: at(v), name: views[v].name }))} />}
     >
-      {view === "review" ? me && <Waiting asked={asked} me={me} empty={empty} /> : (me || view !== "yours") && <Some key={JSON.stringify(asked)} asked={asked} first empty={empty} />}
+      {view === "review" ? <Waiting repo={repo} empty={empty} /> : (me || view !== "yours") && <Some key={JSON.stringify(asked)} asked={asked} first empty={empty} />}
     </Page>
   );
 }
