@@ -1584,7 +1584,7 @@ fn what_tests_print_is_evidence_without_a_report() {
     assert_eq!((&t["name"], &t["ended"], &t["new"]), (&json!("ships free from 50"), &json!("passed"), &json!(true)));
     assert_eq!((&t["path"], &t["line"], &t["without"]), (&json!("test/cart.test.js"), &json!(2), &Value::Null));
     link(&mut l, &ada, &c, t["check"].as_str().unwrap());
-    assert_eq!(says(&mut l, &c).0, true);
+    assert!(says(&mut l, &c).0);
     let page = l.view(&ben, "pull:1");
     assert_eq!(page["tests"][0]["claims"], json!([c]));
     assert_eq!(page["claims"][0]["support"][0]["result"]["says"]["path"], "test/cart.test.js");
