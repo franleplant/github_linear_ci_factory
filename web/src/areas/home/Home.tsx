@@ -1,13 +1,14 @@
 // What needs someone now (NAV-2). The server decides the order: what may be going
 // wrong, then what people wait for, then agents, then other work, then the rest, each by how long. The one that is open
 // is beside the list, with everything it takes to settle it.
-import { ChevronLeft, ChevronRight, CircleHelp } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleHelp, MessageSquare } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router";
 import { useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, SameQuestion } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
 import { Act, AskedFor, By, Day, InShort, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, Written, useBrief, useCommand, useGlance, useKind, useMembers, useNames, usePrefs } from "../../ui";
+import { Reply } from "../chat/Reply";
 import { Badge as InboxBadge } from "../inbox/Badge";
 import { Away, CaughtUp } from "./Away";
 import { Line } from "./Line";
@@ -26,6 +27,9 @@ type Held = keyof ReturnType<typeof headings>;
 const keyOf = (n: Need): string => `${n.kind}-${n.about}`;
 const wide = () => matchMedia("(min-width: 1001px)").matches;
 
+/** Read up to a message, and not one message by itself: that is so where everything is said to them. */
+const isDirect = (n: Need): boolean => n.kind === "conversation" && n.about.startsWith("channel:") && n.actions.some((a) => a.op === "chat.mark_read" && (a.input as Ops["chat.mark_read"]["input"]).upto != null);
+
 /** One thing that needs someone. It opens beside the list, or on a phone in place of it. */
 function NeedRow(p: { need: Need; here: boolean; twin: boolean; onAgain: () => void }) {
   const { need } = p;
@@ -35,12 +39,17 @@ function NeedRow(p: { need: Need; here: boolean; twin: boolean; onAgain: () => v
   const { full } = usePrefs();
   // In one line, without anything in it to press.
   const said = need.said?.replace(/@member:([\w-]+)/g, (_, m: string) => name(m)).replace(/^- /gm, "· ").replace(/\s+/g, " ");
+  // Where something was said is not yet what was said, so that is there as well, with who said it.
+  const by = need.said_by ? name(need.said_by.member) : "";
+  const mine = `@member:${useRead("access.me", {}).data?.id}`;
+  const words = need.kind === "conversation" ? (need.said?.startsWith(mine) ? said?.slice(name(mine.slice(8)).length).replace(/^[\s,:]+/, "") : said) : undefined;
   const place = useGlance(p.twin ? need.place : "").data?.title;
   const to = `?need=${encodeURIComponent(keyOf(need))}`;
-  const Icon = kind?.icon ?? CircleHelp;
+  const direct = isDirect(need);
+  const Icon = direct ? MessageSquare : (kind?.icon ?? CircleHelp);
   return (
     <li className="row home-row">
-      <Icon aria-label={kind?.name} className="home-kind" />
+      <Icon aria-label={direct ? t("Direct message") : kind?.name} className="home-kind" />
       <Link
         className="row-main"
         to={to}
@@ -71,7 +80,12 @@ function NeedRow(p: { need: Need; here: boolean; twin: boolean; onAgain: () => v
         {p.twin && place && <span>{rich("in {place}", { place: <bdi key="place">{place}</bdi> })}</span>}
         {full && need.kind !== "request" && <WishMark subject={need.about} />}
       </span>
-      {full && said && (
+      {words && (
+        <span className="home-brief muted">
+          {by && by !== need.title ? rich("{who}: {words}", { who: <bdi key="w">{by}</bdi>, words: <bdi key="s">{words}</bdi> }) : <bdi>{words}</bdi>}
+        </span>
+      )}
+      {full && said && !words && (
         <span className="home-brief" dir="auto">
           {said}
         </span>
@@ -256,6 +270,20 @@ function Evidence(p: { of: string }) {
   );
 }
 
+/** What someone said to them is answered here. That settles it, and only it: what else is new in the channel stays so. */
+function Answering(p: { need: Need }) {
+  const { need } = p;
+  const start = useStart();
+  const inputOf = <O extends OpName>(op: O) => need.actions.find((a) => a.op === op)?.input as Ops[O]["input"];
+  const read = inputOf("chat.mark_read");
+  return (
+    <Reply conversation={inputOf("chat.post").conversation} className="home-answer" actions="home-do" onSent={() => void start("chat.mark_read", read).catch(() => undefined)}>
+      <Act op="chat.mark_read" input={read} />
+      <Open about={need.about} />
+    </Reply>
+  );
+}
+
 /** What needs someone, with all it takes to settle it. */
 function NeedOpen(p: { need: Need; at: number; all: Need[] }) {
   const { need, at, all } = p;
@@ -273,7 +301,7 @@ function NeedOpen(p: { need: Need; at: number; all: Need[] }) {
         <Link className="icon-button home-back" to="." aria-label={t("Back to the list")}>
           <ChevronLeft aria-hidden="true" />
         </Link>
-        {kind && <span>{kind.name}</span>}
+        {kind && <span>{isDirect(need) ? t("Direct message") : kind.name}</span>}
         <Time at={need.since} />
         {need.urgent && (
           <StatusMark mark="warn" tone="bad">
@@ -319,6 +347,7 @@ function NeedOpen(p: { need: Need; at: number; all: Need[] }) {
       {need.kind === "look" && <Preview subject={need.about} />}
       {need.said && (
         <blockquote className="home-said">
+          {need.said_by && <By of={{ ...need.said_by, run: null }} />}
           <Said text={need.said} />
         </blockquote>
       )}
@@ -328,6 +357,8 @@ function NeedOpen(p: { need: Need; at: number; all: Need[] }) {
       {chooses && <InShort subject={need.about} />}
       {chooses ? (
         <Options need={need} />
+      ) : need.kind === "conversation" && need.actions.some((a) => a.op === "chat.post") ? (
+        <Answering need={need} />
       ) : (
         <div className="home-do">
           {/* The server says which operation it is, and has checked that it takes this. */}
@@ -426,7 +457,7 @@ function Needs(p: { groups: Group[]; more: number; open: Need | undefined }) {
     if (before.current !== key && document.activeElement === document.body && wide()) box.current?.querySelector<HTMLElement>("[aria-current]")?.focus();
     before.current = key;
   }, [key]);
-  const enter = () => document.querySelector<HTMLElement>(".home-open :is(input:checked, .home-do .button)")?.focus();
+  const enter = () => document.querySelector<HTMLElement>(".home-open :is(input:checked, textarea, .home-do .button)")?.focus();
   return (
     <div ref={box} className="home-needs">
       {p.groups.map((g) => (

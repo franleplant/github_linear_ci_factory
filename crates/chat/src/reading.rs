@@ -399,6 +399,9 @@ pub struct ToYou {
     pub place: Scope,
     /// What it is called, for them.
     pub name: String,
+    /// Whether it was sent to them, and not said where others talk.
+    pub direct: bool,
+    pub can_write: bool,
     /// The oldest first, with what was said.
     pub alerts: Vec<(Alert, Message)>,
 }
@@ -422,11 +425,13 @@ pub fn to_you<O: Objects>(v: &View) -> Result<Vec<ToYou>, Fault> {
     let mut found = Vec::new();
     for (conversation, alerts) in by_place {
         let Ok(s) = spot::spot::<O>(v, v.actor(), &conversation) else { continue };
+        let about = about(v, &s)?;
         let name = match (&s.root, &s.channel) {
             (None, None) => O::card(v, &s.id)?.map_or(s.id.clone(), |c| c.title),
-            _ => about(v, &s)?.name,
+            _ => about.name,
         };
-        found.push(ToYou { conversation, place: s.place, name, alerts });
+        let direct = !s.is_thread() && s.channel.as_ref().is_some_and(|c| c.kind == ChannelKind::Direct);
+        found.push(ToYou { conversation, place: s.place, name, direct, can_write: about.can_write, alerts });
     }
     Ok(found)
 }
@@ -505,9 +510,83 @@ pub struct UnreadIn {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Unread {
     pub about: About,
-    /// The first 20 you have not seen.
+    /// At most 20 that you have not seen, in the order they were written. Where there are more, what is for you
+    /// comes before what other people wrote, and that before what agents wrote.
     pub messages: Vec<Shown>,
+    /// All that you have not seen.
     pub count: u64,
+    /// Which of `messages` name you, or were sent to you.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub for_you: Vec<String>,
+    /// Which of `messages` agents wrote for nobody in particular, so that they can wait. The newest reply in a
+    /// thread is not one of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aside: Vec<String>,
+    /// How many there are like those in `aside`, with those that are not in `messages`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub from_agents: u64,
+}
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+/// What is new in one conversation, with what matters most where not everything fits.
+fn pile<O: Objects>(v: &View, my: &str, s: &Spot, upto: u64, no_bots: bool) -> Result<Unread, Fault> {
+    const LOOKED_AT: usize = 200;
+    const SHOWN: usize = 20;
+    let about = about(v, s)?;
+    let is_new = |m: &Message| m.deleted_by.is_none() && m.by != my && !(no_bots && m.automatic);
+    let mut new = from_number(v, &s.id, upto + 1, about.last, LOOKED_AT)?;
+    // Beyond those that are looked at one by one, some may have been deleted or be their own.
+    let beyond = match new.last() {
+        Some(m) if new.len() == LOOKED_AT => about.last.saturating_sub(m.n),
+        _ => 0,
+    };
+    let seen: BTreeSet<u64> = new.iter().map(|m| m.n).collect();
+    new.retain(is_new);
+    let count = new.len() as u64 + beyond;
+    let alerts = v.as_system("the actor's own", |v| v.by::<Alert>("unread", &(my, &s.id), None, LOOKED_AT))?.items;
+    let mut for_you = BTreeSet::new();
+    for a in alerts.into_iter().filter(|a| a.deliver_at <= v.now()) {
+        for_you.insert(a.n);
+        // What is for them is there however much was written before it.
+        if a.n > upto && !seen.contains(&a.n) {
+            new.extend(spot::message(v, &a.message).ok().filter(is_new));
+        }
+    }
+    let direct = s.channel.as_ref().is_some_and(|c| c.kind == ChannelKind::Direct);
+    let talk = !s.is_thread() && s.channel.is_some();
+    // The newest reply mostly says how it stands, so it is not put aside.
+    let newest = if talk { None } else { new.iter().map(|m| m.n).max() };
+    let mut agents: BTreeMap<String, bool> = BTreeMap::new();
+    let mut sorted = Vec::new();
+    for m in new {
+        let agent = match agents.get(&m.by) {
+            Some(a) => *a,
+            None => *agents.entry(m.by.clone()).or_insert(author(v, &m.by)?.kind == MemberKind::Agent),
+        };
+        let tier = match () {
+            () if for_you.contains(&m.n) || m.urgent || m.decision.is_some() => 0,
+            () if !agent || direct || newest == Some(m.n) => 1,
+            () => 2,
+        };
+        sorted.push((tier, m));
+    }
+    let from_agents = sorted.iter().filter(|(tier, _)| *tier == 2).count() as u64;
+    sorted.sort_by_key(|(tier, m)| (*tier, m.n));
+    sorted.truncate(SHOWN);
+    sorted.sort_by_key(|(_, m)| m.n);
+    let which = |fits: &dyn Fn(u8, &Message) -> bool| {
+        sorted.iter().filter(|(tier, m)| fits(*tier, m)).map(|(_, m)| m.id.clone()).collect::<Vec<_>>()
+    };
+    Ok(Unread {
+        for_you: which(&|_, m| for_you.contains(&m.n)),
+        aside: which(&|tier, _| tier == 2),
+        from_agents,
+        count,
+        messages: sorted.into_iter().map(|(_, m)| show::<O>(v, m)).collect::<Result<_, _>>()?,
+        about,
+    })
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct UnreadOut {
@@ -530,14 +609,9 @@ impl<O: Objects> Query for AllUnread<O> {
         waiting.extend(threads::<O>(v, &my)?.into_iter().map(|(s, _, upto)| (s, upto, false)));
         let mut conversations = Vec::new();
         for (s, upto, no_bots) in waiting.into_iter().take(50) {
-            let about = about(v, &s)?;
-            let new = from_number(v, &s.id, upto + 1, about.last, 200)?;
-            let new: Vec<Message> =
-                new.into_iter().filter(|m| m.deleted_by.is_none() && m.by != my && !(no_bots && m.automatic)).collect();
-            let count = new.len() as u64;
-            let messages = new.into_iter().take(20).map(|m| show::<O>(v, m)).collect::<Result<_, _>>()?;
-            if count > 0 {
-                conversations.push(Unread { about, messages, count });
+            let new = pile::<O>(v, &my, &s, upto, no_bots)?;
+            if !new.messages.is_empty() {
+                conversations.push(new);
             }
         }
         Ok(UnreadOut { conversations })
@@ -556,6 +630,8 @@ pub enum Worth {
     Pinned,
     Discussed,
     Question,
+    /// A person wrote it, where agents wrote most.
+    FromPerson,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Highlight {
@@ -579,6 +655,7 @@ pub struct CatchUpOut {
     pub since: u64,
     pub messages: u64,
     pub from_people: u64,
+    /// Who wrote, people before agents. At most 20.
     pub by: Vec<Writer>,
     /// Objects that were linked, most often first.
     pub objects: Vec<String>,
@@ -608,6 +685,9 @@ impl<O: Objects> Query for CatchUp<O> {
             .filter(|a| matches!(a.why, Why::Mention | Why::Decision | Why::Answer))
             .map(|a| a.n)
             .collect();
+        let from_people = new.iter().filter(|m| !m.automatic).count();
+        // What people say is easily missed among what agents report.
+        let drowned = from_people * 2 < new.len();
         let mut by = Vec::new();
         let mut objects: BTreeMap<&String, u64> = BTreeMap::new();
         let mut worth = Vec::new();
@@ -628,14 +708,15 @@ impl<O: Objects> Query for CatchUp<O> {
             let replies = line(v, &m.thread())?.map_or(0, |c| c.count);
             let reactions = v.list::<Reaction>(&(&m.id,), None, 20)?.items.len() as u64;
             let why = match decision {
-                _ if mentioned.contains(&m.n) => Worth::MentionsYou,
                 Some(Outcome::Open) => Worth::OpenDecision,
                 Some(Outcome::Answered | Outcome::Expired) => Worth::Decided,
+                _ if mentioned.contains(&m.n) => Worth::MentionsYou,
                 _ if !m.became.is_empty() => Worth::BecameWork,
                 _ if m.urgent => Worth::Urgent,
                 _ if m.pinned => Worth::Pinned,
                 _ if replies + reactions >= 3 => Worth::Discussed,
                 _ if !m.automatic && replies == 0 && m.text.trim_end().ends_with(['?', '？', '؟']) => Worth::Question,
+                _ if !m.automatic && drowned => Worth::FromPerson,
                 _ => continue,
             };
             worth.push((why, std::cmp::Reverse(replies + reactions), m));
@@ -659,8 +740,13 @@ impl<O: Objects> Query for CatchUp<O> {
         Ok(CatchUpOut {
             since,
             messages: new.len() as u64,
-            from_people: new.iter().filter(|m| !m.automatic).count() as u64,
-            by: by.iter().take(20).map(|b| author(v, b)).collect::<Result<_, _>>()?,
+            from_people: from_people as u64,
+            by: {
+                let mut by = by.iter().map(|b| author(v, b)).collect::<Result<Vec<_>, _>>()?;
+                by.sort_by_key(|w| w.kind == MemberKind::Agent);
+                by.truncate(20);
+                by
+            },
             objects: seen,
             highlights,
             not_looked_at: from - since - 1,

@@ -5013,6 +5013,8 @@ export type Need = {
   part_of?: (string)[];
   /** The beginning of what someone wrote to you, where that is what needs you. */
   said?: string | null;
+  /** Who wrote that to you, where it was said in a conversation. */
+  said_by?: Author | null;
   /** The members who cannot go on until you did it. */
   holds_up: (string)[];
   /** How many tickets and other pieces of work wait for it. */
@@ -8750,9 +8752,16 @@ export type Unproven = {
 };
 export type Unread = {
   about: About;
-  /** The first 20 you have not seen. */
+  /** At most 20 that you have not seen, in the order they were written. Where there are more, what is for you comes before what other people wrote, and that before what agents wrote. */
   messages: (MessageShown)[];
+  /** All that you have not seen. */
   count: number;
+  /** Which of `messages` name you, or were sent to you. */
+  for_you?: (string)[];
+  /** Which of `messages` agents wrote for nobody in particular, so that they can wait. The newest reply in a thread is not one of them. */
+  aside?: (string)[];
+  /** How many there are like those in `aside`, with those that are not in `messages`. */
+  from_agents?: number;
 };
 /** A test that passed and failed on the same contents (CI-8). */
 export type UnreliableTest = {
@@ -9474,7 +9483,7 @@ export type WorkingProgram = {
   version: number;
 };
 /** Why a message is worth reading first. */
-export type Worth = "mentions_you" | "open_decision" | "decided" | "became_work" | "urgent" | "pinned" | "discussed" | "question";
+export type Worth = "mentions_you" | "open_decision" | "decided" | "became_work" | "urgent" | "pinned" | "discussed" | "question" | "from_person";
 /** What a step of a test would have done. */
 export type WouldDo = {
   /** As in the workflow, with its values filled in. Values that only a step that was not done could give stay as they are written. */
@@ -11274,6 +11283,7 @@ export interface Ops {
   since: number;
   messages: number;
   from_people: number;
+  /** Who wrote, people before agents. At most 20. */
   by: (Writer)[];
   /** Objects that were linked, most often first. */
   objects: (string)[];
@@ -11661,6 +11671,8 @@ export interface Ops {
   conversation: string;
   /** The number of the message. The newest, if left out. */
   upto?: number | null;
+  /** Instead, the identifier of one message in it that was said to you. What else is new stays unread. */
+  message?: string | null;
 }; output: Record<string, never> };
   /** Makes a message, and everything after it, unread for you again. */
   "chat.mark_unread": { input: {
@@ -26281,7 +26293,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "chat.linked": { title: "Mentioned in", about: "Messages you can read that link to an object, show its discussion, or that it was made from, newest first.", query: true, destructive: false, needs: ["object"], fields: {"object":"text","after":"text"} },
   "chat.make_document": { title: "Make a document", about: "Creates a document from a message, or from its whole thread, for a team to go on writing in. The document links back, and the message links to it. What was written is copied, so everyone who can see the team can then read it.", query: false, destructive: false, needs: ["message","team"], fields: {"message":"text","team":"text","title":"text","with_thread":"flag"} },
   "chat.make_ticket": { title: "Make a ticket", about: "Creates a ticket from a message, or from its whole thread. The ticket links back, and the message shows how the ticket is doing. What was written is copied, so everyone who can see the team can then read it.", query: false, destructive: false, needs: ["message","team"], fields: {"message":"text","team":"text","title":"text","with_thread":"flag"} },
-  "chat.mark_read": { title: "Mark as read", about: "Says that you have read a conversation up to a message. It never goes backwards, so several devices can say it in any order.", query: false, destructive: false, needs: ["conversation"], fields: {"conversation":"text","upto":"json"} },
+  "chat.mark_read": { title: "Mark as read", about: "Says that you have read a conversation up to a message. It never goes backwards, so several devices can say it in any order.", query: false, destructive: false, needs: ["conversation"], fields: {"conversation":"text","upto":"json","message":"text"} },
   "chat.mark_unread": { title: "Mark as unread", about: "Makes a message, and everything after it, unread for you again.", query: false, destructive: false, needs: ["message"], fields: {"message":"text"} },
   "chat.mentions": { title: "Mentions", about: "Messages that mention you or were sent to you directly, newest first. Those held back while you are off are left out.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "chat.mute_channel": { title: "Mute channel", about: "Chooses what you hear from a channel. Messages that mention you by name still reach you.", query: false, destructive: false, needs: ["channel","muted","bots_muted"], fields: {"channel":"text","muted":"flag","bots_muted":"flag"} },

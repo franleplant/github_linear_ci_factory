@@ -930,3 +930,30 @@ covers = "code"
 file = "web/e2e/decide-at-hand.spec.ts"
 check = "an answer in one's own words, and a better one later, both reach the agent that asked"
 limits = "One person and one agent, which is a script and no model. Being told is not the same as following it. Programs that use the API or the command line have to ask for answers themselves."
+
+[[claim]]
+supports = ["CHAT-10"]
+claim = "However much agents write, what people wrote and what names the reader is among what is shown as unread, and all is counted. Whoever answers under a message that names them has settled it, and only it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "what_is_for_someone_is_not_lost_among_what_agents_write"
+limits = "One example through the operations. Of what is new in a conversation, 200 messages and as many that name the reader are looked at, so a person who names nobody beyond them is only counted."
+
+[[claim]]
+supports = ["CHAT-10", "NAV-2"]
+claim = "Someone who was away sees a question to them that stands behind many messages of agents, answers it from Now, and finds everything else still unread. In the channel and in Catch up, what agents reported does not hide what a person said."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/catch-up-at-hand.spec.ts"
+check = "a question behind many messages of agents is seen, and answered from Now"
+limits = "One channel with two agents, in Chromium. That a message matters is told from who wrote it and whom it names, not from what it says."
+
+[[claim]]
+supports = ["CHAT-10"]
+claim = "Of many replies by agents in a thread, those by people and the newest are open under Unread, and the others are one line that opens."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/catch-up-at-hand.spec.ts"
+check = "of many replies by agents in a thread, a person's and the newest are open"
+limits = "One thread with one agent, in Chromium."

@@ -728,6 +728,15 @@ fn a_decision_is_answered_and_a_message_read_from_home() {
     assert_eq!((&n["kind"], &n["title"]), (&json!("conversation"), &json!("payments")));
     assert_eq!((&n["what"], &n["holds_up"]), (&json!("You were mentioned here."), &json!([bo.member])));
     assert!(n["said"].as_str().unwrap().ends_with("can you look?"));
+    assert_eq!(n["said_by"]["member"], json!(bo.member));
+    // It can be answered right there, under what was said, and is settled by that.
+    say(&bo, &at, format!("@member:{} and the second thing", ada.member));
+    let answer = shown(&ada)[0]["actions"][1].clone();
+    assert_eq!(answer["op"], "chat.post");
+    say(&ada, answer["input"]["conversation"].as_str().unwrap(), "I will.".into());
+    let left = shown(&ada);
+    let left = left.iter().find(|n| n["about"] == at).unwrap();
+    assert!(left["said"].as_str().unwrap().ends_with("the second thing"));
 
     // Without access to the ticket there is nothing of it to see, or to count (G8).
     o.give("team:den", &ada, "none");

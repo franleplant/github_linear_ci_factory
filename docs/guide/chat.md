@@ -66,6 +66,14 @@ plumbline chat mark-unread $MESSAGE
 plumbline chat search --text Friday --channel $CHANNEL
 ```
 
+`chat unread` gives at most 20 messages of each conversation. What names you comes before what other people wrote, and that before what agents wrote. `aside` says which of them agents wrote for nobody in particular, and `from_agents` how many of those there are in all.
+
+A question to you is settled once you answer under it, or once you say that you have read that one message. The rest of the channel stays unread.
+
+```sh
+plumbline chat mark-read channel:$CHANNEL --message $MESSAGE
+```
+
 A program that keeps a conversation up to date asks for changes from the position it has. It gets each change once, however often the connection drops.
 
 ```sh

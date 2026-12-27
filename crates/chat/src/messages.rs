@@ -377,6 +377,8 @@ pub fn post<O: Objects>(tx: &mut Tx, who: &Actor, conversation: &str, new: New) 
         if !root.by.is_empty() && root.by != who.member {
             follow(tx, &root.by, &s.id, None)?;
         }
+        // Whoever answers under what was said to them has read it.
+        settle(tx, &who.member, &root)?;
         if new.in_channel_too {
             let above = spot::spot::<O>(tx, who, &root.conversation)?;
             let copy = Message {
@@ -760,6 +762,18 @@ impl<O: Objects> Query for Pinned<O> {
     }
 }
 
+/// Something that was said to them is settled, whatever else is new there.
+fn settle(tx: &mut Tx, my: &str, m: &Message) -> Result<(), Fault> {
+    let key = (my.to_owned(), m.conversation.clone(), m.n);
+    if let Some(mut a) = tx.as_system("their own", |tx| tx.get::<Alert>(&key))?.filter(|a| !a.read) {
+        a.read = true;
+        save(tx, &a)?;
+        let e = ReadingChanged { conversation: m.conversation.clone() };
+        tx.emit(&Scope::member(my), &format!("member:{my}"), &e)?;
+    }
+    Ok(())
+}
+
 fn mark(tx: &mut Tx, my: &str, s: &Spot, upto: u64) -> Result<(), Fault> {
     let key = (my.to_owned(), s.id.clone());
     let mut r = tx.as_system("their own", |tx| tx.get::<Reading>(&key))?.unwrap_or(Reading {
@@ -768,12 +782,15 @@ fn mark(tx: &mut Tx, my: &str, s: &Spot, upto: u64) -> Result<(), Fault> {
         upto: 0,
         follows: None,
     });
+    // What was answered before all of it was read stays settled, unless they take that back.
+    let back = upto < r.upto;
     r.upto = upto;
     save(tx, &r)?;
     let all = tx.as_system("the actor's own", |tx| tx.list::<Alert>(&(my, &s.id), None, usize::MAX))?;
     for mut a in all.items {
-        if a.read != (a.n <= upto) {
-            a.read = a.n <= upto;
+        let read = a.n <= upto || (a.read && !back);
+        if a.read != read {
+            a.read = read;
             save(tx, &a)?;
         }
     }
@@ -788,11 +805,22 @@ pub struct MarkReadIn {
     /// The number of the message. The newest, if left out.
     #[serde(default)]
     pub upto: Option<u64>,
+    /// Instead, the identifier of one message in it that was said to you. What else is new stays unread.
+    #[serde(default)]
+    pub message: Option<String>,
 }
 impl<O: Objects> Command for MarkRead<O> {
     fn run(tx: &mut Tx, i: MarkReadIn) -> Result<Nothing, Fault> {
         let my = me(tx)?;
         let s = spot::spot::<O>(tx, tx.actor(), &i.conversation)?;
+        if let Some(id) = i.message {
+            let m = spot::message(tx, &id)?;
+            if m.conversation != s.id {
+                return Err(Fault::invalid("This message is in another conversation. Name the one that it is in."));
+            }
+            settle(tx, &my, &m)?;
+            return Ok(Nothing {});
+        }
         let last = line(tx, &s.id)?.map_or(0, |c| c.last);
         let upto = i.upto.unwrap_or(last).min(last);
         let before = own::<Reading>(tx, &(my.clone(), s.id.clone()))?.map_or(0, |r| r.upto);
