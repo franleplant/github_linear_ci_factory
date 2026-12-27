@@ -1332,3 +1332,13 @@ test("a new repository begins with what another one has, and says so first", { t
   await say(page, "And the same labels for its tickets.");
   await look(page);
 });
+
+test("where nothing was pushed yet, there is nothing to compare, and the page says so", async ({ page, request }) => {
+  await Agent.owner(request).use("code_create", { name: "blank-slate" });
+  await signIn(page);
+  await open(page, "code/blank-slate/branches");
+  await expect(page.getByText("No branches yet")).toBeVisible();
+  await expect(page.locator("#main").getByRole("link", { name: "Compare" })).toHaveCount(0);
+  await open(page, "code/blank-slate/compare");
+  await expect(page.getByText("No commits yet")).toBeVisible();
+});

@@ -162,6 +162,14 @@ export function Comparison(p: { repo: RepoView }) {
   const other = useRead("code.branches", { repo: repo.id, starting: from }, !repo.empty);
   const both = one.data?.items.some((b) => b.name === to) && other.data?.items.some((b) => b.name === from);
   const proposes = both && (read.data?.ahead ?? 0) > 0 && repo.state === "active";
+  if (repo.empty)
+    return (
+      <RepoPage repo={repo} at="branches">
+        <Notice title={t("No commits yet")}>
+          <p>{t("Once something is pushed, its versions can be compared here.")}</p>
+        </Notice>
+      </RepoPage>
+    );
   return (
     <RepoPage
       repo={repo}
