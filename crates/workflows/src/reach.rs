@@ -126,7 +126,9 @@ impl Query for Reached {
             // Of several pull requests, the one that is furthest behind says how far it is, and of those
             // that are live the last one says since when.
             match places.iter_mut().find(|p| p.place == new.place && p.target == new.target) {
-                Some(old) if (new.state, new.at.map(std::cmp::Reverse)) < (old.state, old.at.map(std::cmp::Reverse)) => {
+                Some(old)
+                    if (new.state, new.at.map(std::cmp::Reverse)) < (old.state, old.at.map(std::cmp::Reverse)) =>
+                {
                     *old = new;
                 }
                 Some(_) => {}

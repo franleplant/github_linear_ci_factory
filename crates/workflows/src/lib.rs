@@ -4,7 +4,6 @@
 //! `triggers` what starts them. Other areas use [`checks`], [`start`], [`stop`], [`decided`] and
 //! the events in `model`.
 
-pub mod reach;
 pub mod authors;
 pub mod components;
 pub mod definition;
@@ -31,6 +30,7 @@ pub mod person;
 pub mod proofs;
 mod publishing;
 pub mod quick;
+pub mod reach;
 pub mod reported;
 pub mod results;
 mod reuse;

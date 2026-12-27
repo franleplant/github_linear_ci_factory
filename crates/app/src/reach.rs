@@ -78,4 +78,3 @@ pub fn on_deployment(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         Ok(())
     })
 }
-

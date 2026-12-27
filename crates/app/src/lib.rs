@@ -168,7 +168,10 @@ pub fn registry() -> Registry {
     let r = queue::connect(r);
     let r = ::queue::register(r);
     let r = security::register(r);
-    let r = workflows::register(r).reaction(reach::on_deployment).reaction(bridges::on_event).timer(bridges::MENTIONED, bridges::begin);
+    let r = workflows::register(r)
+        .reaction(reach::on_deployment)
+        .reaction(bridges::on_event)
+        .timer(bridges::MENTIONED, bridges::begin);
     let r = convert::register(r);
     let r = r.timer(bridges::WANTED, bridges::supply);
     let r = r.timer(bridges::GIVEN, bridges::take_up).timer(bridges::TO_PLAN, bridges::plan);
