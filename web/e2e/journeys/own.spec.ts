@@ -204,7 +204,7 @@ test("Plumbline carries its own development", { tag: "@film" }, async ({ page, r
     await page.screenshot({ path: "../evidence-out/own-merged.png", fullPage: true });
     // The change itself, to look at. The first time, it went from there into this repository.
     git("fetch", "-q", there, "main");
-    const made = git("diff", start, "FETCH_HEAD");
+    const made = git("diff", "--full-index", start, "FETCH_HEAD");
     expect(`${made}\n`).toBe(readFileSync(join(import.meta.dirname, "own.patch"), "utf8"));
     mkdirSync(join(ours, "evidence-out"), { recursive: true });
     writeFileSync(join(ours, "evidence-out/own-change.patch"), `${made}\n`);

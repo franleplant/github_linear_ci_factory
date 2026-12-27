@@ -1,5 +1,5 @@
 diff --git a/web/check/cron.test.ts b/web/check/cron.test.ts
-index 109dab17..a6e7f2a7 100644
+index 109dab17db1777b4d67c28f5009560eaa4a5c650..a6e7f2a7a594f1310afd4434c88aed910397b5ae 100644
 --- a/web/check/cron.test.ts
 +++ b/web/check/cron.test.ts
 @@ -18,5 +18,11 @@ test("Sunday has two numbers and is one day", () => {
@@ -16,7 +16,7 @@ index 109dab17..a6e7f2a7 100644
 +  assert.equal(readSchedule("0 9 * * someday"), undefined);
  });
 diff --git a/web/src/areas/workflows/cron.ts b/web/src/areas/workflows/cron.ts
-index 3ff0d499..40b8cee8 100644
+index 3ff0d499db0e2c63e42035fa56b384de9d78c52b..40b8cee8c3c20e3e5e9a4b7e96baae38288dee74 100644
 --- a/web/src/areas/workflows/cron.ts
 +++ b/web/src/areas/workflows/cron.ts
 @@ -15,6 +15,9 @@ function values(field: string, from: number, to: number): number[] | undefined {
