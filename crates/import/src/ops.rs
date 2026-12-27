@@ -85,6 +85,9 @@ pub struct ImportSource {
     pub asks: Vec<Asks>,
     /// What to write in `within`, to import only a part.
     pub within: String,
+    /// The page of that service where one gets the key or the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub there: Option<String>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -119,7 +122,7 @@ impl Query for Sources {
                     What::Release,
                 ],
                 how: if from == Service::GitHub {
-                    "Make a personal access token on GitHub, under Settings, Developer settings. It only has to read these repositories: contents, `issues`, pull requests and metadata."
+                    "Make a personal access token on GitHub, under Settings, Developer settings. It only has to read `Contents`, `Issues`, `Pull requests` and `Metadata` of these repositories."
                 } else {
                     "Make a personal access token on GitLab, under Preferences, Access tokens. It needs read_api and read_repository."
                 }
@@ -127,6 +130,11 @@ impl Query for Sources {
                 files: vec![],
                 asks: vec![Asks::Within, Asks::Key, Asks::Address],
                 within: "The repositories, such as acme/shop.".into(),
+                there: Some(if from == Service::GitHub {
+                    "https://github.com/settings/personal-access-tokens/new?name=Plumbline&contents=read&issues=read&pull_requests=read"
+                } else {
+                    "https://gitlab.com/-/user_settings/personal_access_tokens?name=Plumbline&scopes=read_api,read_repository"
+                }.into()),
             },
             Service::Linear => ImportSource {
                 from,
@@ -136,6 +144,7 @@ impl Query for Sources {
                 files: vec![],
                 asks: vec![Asks::Key, Asks::Within],
                 within: "Keys of teams in Linear, such as ENG. One team at a time keeps its cycles apart.".into(),
+                there: Some("https://linear.app/settings/account/security".into()),
             },
             Service::Jira => ImportSource {
                 from,
@@ -146,6 +155,7 @@ impl Query for Sources {
                 files: vec![],
                 asks: vec![Asks::Address, Asks::User, Asks::Key, Asks::Within],
                 within: "Keys of projects in Jira, such as SHOP.".into(),
+                there: Some("https://id.atlassian.com/manage-profile/security/api-tokens".into()),
             },
             Service::Slack => ImportSource {
                 asks: vec![Asks::File],
@@ -156,6 +166,7 @@ impl Query for Sources {
                 how: "Export everything in Slack, under Settings, Import/Export Data, and choose the ZIP file it gives you."
                     .into(),
                 files: vec![".zip".into()],
+                there: Some("https://slack.com/help/articles/201658943-Export-your-workspace-data".into()),
             },
             Service::Beads => ImportSource {
                 asks: vec![Asks::File],
@@ -165,6 +176,7 @@ impl Query for Sources {
                 brings: vec![What::Ticket, What::Comment, What::Link],
                 how: "Run `bd export -o issues.jsonl` in the project, and choose that file.".into(),
                 files: vec![".jsonl".into()],
+                there: None,
             },
         }
         };
@@ -179,6 +191,9 @@ pub struct StartImport {
     /// The team that gets the tickets. Not needed for what brings none, such as Slack.
     #[serde(default)]
     pub team: Option<String>,
+    /// Makes a team with this name for the tickets, if you give no `team`.
+    #[serde(default)]
+    pub new_team: Option<String>,
     /// A file you uploaded, such as the export of Beads.
     #[serde(default)]
     pub file: Option<String>,
@@ -202,10 +217,13 @@ impl Command for Start {
     fn run(tx: &mut Tx, i: StartImport) -> Result<Import, Fault> {
         admin(tx)?;
         let given = |s: Option<String>| s.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
-        let team = given(i.team).filter(|_| i.from != Service::Slack);
+        let mut team = given(i.team).filter(|_| i.from != Service::Slack);
+        let new_team = given(i.new_team).filter(|_| i.from != Service::Slack && team.is_none());
         match &team {
             Some(t) if tx.get::<Place>(&Scope::team(t).0)?.is_none() => return Err(Fault::not_found("such team")),
-            None if i.from != Service::Slack => return Err(Fault::invalid("Say which team gets the tickets.")),
+            None if i.from != Service::Slack && new_team.is_none() => {
+                return Err(Fault::invalid("Say which team gets the tickets, or give a name for a new one."));
+            }
             _ => {}
         }
         let (mut file, mut called) = (None, i.from.name().to_owned());
@@ -260,6 +278,9 @@ impl Command for Start {
         if tx.get::<Place>(&place().0)?.is_none() {
             let p = Place { scope: place(), name: "Imports".into(), visibility: Visibility::Private };
             tx.as_system("the first import, by someone who may", |tx| tx.put(&p))?;
+        }
+        if let Some(name) = new_team {
+            team = Some(tx.service::<Targets>()?.0.team(tx, &name)?);
         }
         let mut new = Import {
             id: tx.new_id(),
@@ -535,7 +556,7 @@ impl Command for Stop {
             State::Writing => enter(tx, &mut i, State::Stopped)?,
             // Nothing is here yet, so there is nothing to go on with.
             State::Reading | State::Ready => {
-                i.problem = Some("Someone stopped it before it wrote anything. Repeat it to read again.".into());
+                i.problem = Some("Someone stopped it before it wrote anything. Try again to read it once more.".into());
                 enter(tx, &mut i, State::Failed)?;
             }
             _ => {}

@@ -66,7 +66,6 @@ test("a team brings its tickets, and goes on using both for a while", { tag: "@f
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await expect(page.getByText("Imported", { exact: true }).first()).toBeVisible();
   const import_ = page.url();
-  await page.getByRole("link", { name: "What was found" }).click();
   await look(page);
 
   const found = await owner.use("tickets_list", { team: "bakery" });
@@ -90,7 +89,7 @@ test("a team brings its tickets, and goes on using both for a while", { tag: "@f
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await expect(page.getByText("Imported", { exact: true }).first()).toBeVisible();
   const tickets = page.getByRole("row", { name: /^Tickets/ });
-  await expect(tickets).toHaveText("Tickets4110");
+  await expect(tickets).toHaveText("Tickets411");
   await say(page, "One ticket is new and one changed. Nothing was added twice.");
 
   await page.getByRole("link", { name: /^Conflicts/ }).click();

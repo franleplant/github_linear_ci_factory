@@ -3,14 +3,17 @@
 //! by an agent that is made for it, one step after the other. A server that stops in the middle
 //! goes on where it was: each step has a key, so none happens twice.
 
+use ::pulls::Pull;
 use admin::start::{Changed, Has, Look, Sample, State};
 use agents::providers::Provider;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use code::Repo;
+use import::model::{Arrived, Import};
 use kernel::*;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use workflows::model::{Status, Workflow};
 
 const README: &str = include_str!("cafe/before/README.md");
 const PAGE: &str = include_str!("cafe/before/index.html");
@@ -29,14 +32,87 @@ pub fn look() -> Look {
     Look(|v, sample| {
         let of_sample = sample.and_then(|s| s.made.get("repo"));
         let repos = v.list::<Repo>(&(), None, 20)?.items;
+        let theirs = repos.into_iter().find(|r| Some(&r.id) != of_sample);
+        let members = v.list::<Member>(&(), None, 200)?.items;
+        let (builder, run) = builder(v)?.unzip();
+        let pulls = v.by::<Pull>("all", &(false,), None, 50)?.items;
+        let agents: Vec<&str> = members.iter().filter(|m| m.is_agent()).map(|m| m.id.as_str()).collect();
+        let merged = merged_here(v, &agents)?;
         Ok(Has {
             team: v.list::<Place>(&(), None, 200)?.items.iter().any(|p| p.scope.0.starts_with("team:")),
-            repository: repos.iter().any(|r| Some(&r.id) != of_sample),
+            repository: theirs.is_some(),
             provider: !v.list::<Provider>(&(), None, 1)?.items.is_empty(),
-            agent: v.list::<Member>(&(), None, 200)?.items.iter().any(|m| m.active && m.is_agent()),
-            merged: !v.by::<::pulls::model::Pull>("merged", &(), None, 1)?.items.is_empty(),
+            agent: members.iter().any(|m| m.active && m.is_agent()),
+            merged: merged.is_some(),
+            merged_from_agent: merged == Some(true),
+            others: members.iter().any(|m| m.active && !m.is_agent() && m.id != v.actor().member),
+            code: theirs.map(|r| r.id),
+            to_accept: to_accept(v)?,
+            checks: checks(v)?,
+            machine: started(v)?,
+            builder,
+            run: run.flatten(),
+            pull: pulls
+                .iter()
+                .find(|p| Some(&p.repo) != of_sample && agents.contains(&&*p.author.member))
+                .map(|p| p.id),
         })
     })
+}
+/// Whether a change was merged that was not merged elsewhere already when an import brought it, and if
+/// so, whether an agent made one of them.
+fn merged_here(v: &View, agents: &[&str]) -> Result<Option<bool>, Fault> {
+    let mut any = None;
+    for p in v.by::<Pull>("merged", &(), None, 200)?.items {
+        let from = v.by::<Arrived>("subject", &(p.subject(),), None, 1)?.items.pop();
+        if from.is_none_or(|a| a.theirs["state"] != "merged") {
+            if agents.contains(&&*p.author.member) {
+                return Ok(Some(true));
+            }
+            any = Some(false);
+        }
+    }
+    Ok(any)
+}
+/// An import that is done and brought code that nobody accepted.
+fn to_accept(v: &View) -> Result<Option<String>, Fault> {
+    let all = v.by::<Import>("newest", &(), None, 50)?.items;
+    let waits = |i: &Import| {
+        let code = i.counts.get(&import::item::What::Repository).is_some_and(|c| c.found > 0);
+        code && i.state == import::model::State::Done && !i.accepted.as_ref().is_some_and(|a| a.code)
+    };
+    Ok(all.into_iter().find(waits).map(|i| i.id))
+}
+/// What a workflow does that is on.
+fn is_on(v: &View, w: &Workflow) -> Result<Option<workflows::definition::Definition>, Fault> {
+    if w.status != Status::On {
+        return Ok(None);
+    }
+    Ok(v.get::<workflows::model::Version>(&(w.id.clone(), w.version))?.map(|x| x.definition))
+}
+/// Whether commands run by themselves for a repository.
+fn checks(v: &View) -> Result<bool, Fault> {
+    for w in v.list::<Workflow>(&(), None, 200)?.items {
+        if w.place.0.starts_with("repo:") && is_on(v, &w)?.is_some_and(|d| d.steps.iter().any(|s| s.run.is_some())) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+/// Whether any machine that they can see was started.
+pub(crate) fn started(v: &View) -> Result<bool, Fault> {
+    Ok(v.list::<workflows::runners::Machine>(&(), None, 200)?.items.iter().any(|m| m.is.is_some()))
+}
+/// The agent that begins when it is given a ticket, and the last run in which it did.
+fn builder(v: &View) -> Result<Option<(String, Option<String>)>, Fault> {
+    for w in v.by::<Workflow>("listens", &("ticket.assigned",), None, 50)?.items {
+        let agent = is_on(v, &w)?.and_then(|d| d.steps.into_iter().find_map(|s| s.agent.map(|a| a.agent)));
+        if let Some(agent) = agent.filter(|_| w.of_agent.is_none()) {
+            let run = v.by::<workflows::model::Run>("workflow", &(&w.id,), None, 1)?.items.pop();
+            return Ok(Some((agent, run.map(|r| r.id))));
+        }
+    }
+    Ok(None)
 }
 
 #[derive(Clone, Copy, PartialEq)]

@@ -3105,8 +3105,26 @@ export type FirstUseHas = {
   /** A model provider, which agents that work here need. */
   provider: boolean;
   agent: boolean;
-  /** Any change was merged, also in the sample. */
+  /** Any change was merged here, also in the sample. Those that an import brought do not count. */
   merged: boolean;
+  /** An agent made one of the changes that were merged here, also in the sample. */
+  merged_from_agent?: boolean;
+  /** Somebody besides whoever asks. */
+  others?: boolean;
+  /** A repository besides the one of the sample, by its id. */
+  code?: string | null;
+  /** An import that brought code which nobody accepted, so agents that read it can change nothing. */
+  to_accept?: string | null;
+  /** A workflow is on that belongs to a repository, so changes there are tested. */
+  checks?: boolean;
+  /** A machine is attached, and its runner program was started. Without one nothing is tested, and no agent touches code. */
+  machine?: boolean;
+  /** The agent that begins when it is given a ticket. */
+  builder?: string | null;
+  /** The newest run of the workflow in which that agent works. */
+  run?: string | null;
+  /** The newest open pull request by an agent. */
+  pull?: number | null;
 };
 export type FlagAccepted = {
   by: string;
@@ -3761,6 +3779,8 @@ export type ImportSource = {
   asks: (ImportAsks)[];
   /** What to write in `within`, to import only a part. */
   within: string;
+  /** The page of that service where one gets the key or the file. */
+  there?: string | null;
 };
 export type ImportState = "writing" | "done" | "failed" | "reading" | "ready" | "stopped";
 /** Another import that brought some of the same. */
@@ -17166,6 +17186,8 @@ export interface Ops {
   from: Service;
   /** The team that gets the tickets. Not needed for what brings none, such as Slack. */
   team?: string | null;
+  /** Makes a team with this name for the tickets, if you give no `team`. */
+  new_team?: string | null;
   /** A file you uploaded, such as the export of Beads. */
   file?: string | null;
   /** Where the service is, such as `https://shop.atlassian.net`. */
@@ -26516,7 +26538,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "imports.repeat": { title: "Repeat import", about: "Reads the other service again, to bring in what is new or changed. Nothing is added twice, and what was changed here stays.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","file":"text","key":"text"} },
   "imports.settle_conflict": { title: "Settle conflict", about: "Decides whether a field that changed on both sides stays as it is here or becomes what it is there.", query: false, destructive: false, needs: ["import","key","field","take"], fields: {"import":"text","key":"text","field":"text","take":"text"} },
   "imports.sources": { title: "Import sources", about: "Services that Plumbline can import from, what it brings from each, and how to start.", query: true, destructive: false, needs: [], fields: {} },
-  "imports.start": { title: "Read import", about: "Reads everything there is in another service, for you to look at. Nothing is written until imports.begin.", query: false, destructive: false, needs: ["from"], fields: {"from":"text","team":"text","file":"text","address":"text","user":"text","key":"text","within":"texts","name":"text"} },
+  "imports.start": { title: "Read import", about: "Reads everything there is in another service, for you to look at. Nothing is written until imports.begin.", query: false, destructive: false, needs: ["from"], fields: {"from":"text","team":"text","new_team":"text","file":"text","address":"text","user":"text","key":"text","within":"texts","name":"text"} },
   "imports.stop": { title: "Stop import", about: "Stops an import where it is. What it wrote stays, and imports.begin goes on from there.", query: false, destructive: false, needs: ["import"], fields: {"import":"text"} },
   "inbox.add_device": { title: "Alert me in this browser", about: "Alerts you in a browser or on a phone while Plumbline is closed, about what you chose for the browser in the notification settings. The browser gives the address and the keys. Adding the same one again renews it.", query: false, destructive: false, needs: ["name","address","key","secret"], fields: {"name":"text","address":"text","key":"text","secret":"text","whole":"flag"} },
   "inbox.arrived": { title: "What just arrived", about: "What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.", query: true, destructive: false, needs: [], fields: {"after":"json"} },

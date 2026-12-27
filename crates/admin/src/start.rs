@@ -52,7 +52,7 @@ impl Sample {
 }
 
 /// What the organization has already, as far as whoever asks can see.
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "FirstUseHas")]
 pub struct Has {
     pub team: bool,
@@ -61,8 +61,36 @@ pub struct Has {
     /// A model provider, which agents that work here need.
     pub provider: bool,
     pub agent: bool,
-    /// Any change was merged, also in the sample.
+    /// Any change was merged here, also in the sample. Those that an import brought do not count.
     pub merged: bool,
+    /// An agent made one of the changes that were merged here, also in the sample.
+    #[serde(default)]
+    pub merged_from_agent: bool,
+    /// Somebody besides whoever asks.
+    #[serde(default)]
+    pub others: bool,
+    /// A repository besides the one of the sample, by its id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// An import that brought code which nobody accepted, so agents that read it can change nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_accept: Option<String>,
+    /// A workflow is on that belongs to a repository, so changes there are tested.
+    #[serde(default)]
+    pub checks: bool,
+    /// A machine is attached, and its runner program was started. Without one nothing is tested, and
+    /// no agent touches code.
+    #[serde(default)]
+    pub machine: bool,
+    /// The agent that begins when it is given a ticket.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builder: Option<String>,
+    /// The newest run of the workflow in which that agent works.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    /// The newest open pull request by an agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pull: Option<u64>,
 }
 /// Given by the app.
 pub struct Look(pub fn(&View, sample: Option<&Sample>) -> Result<Has, Fault>);

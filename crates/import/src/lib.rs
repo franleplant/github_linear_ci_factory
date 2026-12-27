@@ -49,6 +49,8 @@ pub trait Target: Send + Sync {
     /// The item in the words of the area it goes to, field by field. A refusal says why it cannot
     /// come along.
     fn map(&self, tx: &mut Tx, to: &write::Into, item: &Item) -> Result<Value, Fault>;
+    /// Makes a team with this name for what is imported, and says what its address has.
+    fn team(&self, tx: &mut Tx, name: &str) -> Result<String, Fault>;
     /// What was made of an item before, in the same fields. Nothing if it is gone.
     fn now(&self, v: &View, what: What, subject: &str) -> Result<Option<Value>, Fault>;
     /// Makes it, or changes what was made before. Gives what it is called here, such as `ticket:k3f9`.

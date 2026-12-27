@@ -83,7 +83,9 @@ impl Read<'_> {
                     Err(_) => Err(Trouble::Never(TOO_MUCH.into())),
                 }
             }
-            401 => Err(Trouble::Never("GitLab does not accept this key. Make a new one there and start again.".into())),
+            401 => Err(Trouble::Never(
+                "GitLab does not accept this key. Make a new one there and try again with it.".into(),
+            )),
             404 => Err(Trouble::Never(format!(
                 "This key does not see a project {} on GitLab. Check the path, and what the key may read.",
                 self.path

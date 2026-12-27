@@ -51,5 +51,5 @@ when_untrusted = []
 id = "repair"
 name = "Find what it depends on"
 minutes = 180
-agent = { agent = "<<steady>>", task = "A test in step {{ event.data.step }} of run {{ event.data.run }} passed and failed on the same code of the repository <<repo.id>>. Repair it." }
+agent = { agent = "<<steady>>", task = "A test in step {{ event.data.step }} of run {{ event.data.run }} passed and failed on the same code of the repository <<repo.name>>. Repair it." }
 '''

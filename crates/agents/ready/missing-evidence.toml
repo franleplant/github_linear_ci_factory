@@ -57,5 +57,5 @@ when_untrusted = []
 id = "prove"
 name = "Find out whether it holds"
 minutes = 180
-agent = { agent = "<<prover>>", task = "Supply the evidence that is missing in the repository <<repo.id>> for: {{ event.subject }} {{ inputs.claim }}" }
+agent = { agent = "<<prover>>", task = "Supply the evidence that is missing in the repository <<repo.name>> for: {{ event.subject }} {{ inputs.claim }}" }
 '''

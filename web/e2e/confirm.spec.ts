@@ -9,10 +9,9 @@ test("an agent asks for what only a person may do, and the person sees it and co
   await page.goto("/account");
   await say(page, "Noor owns an organization, and has an agent set up single sign-on for it.");
   await signUp(page, "Noor Haddad", "noor@tern.example");
-  await page.getByRole("button", { name: "New organization" }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Tern Works");
   await page.getByRole("button", { name: "Create organization" }).click();
-  await expect(page.getByRole("link", { name: "Tern Works" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
   const token = randomBytes(32).toString("hex");
   const hash = createHash("sha256").update(token).digest("hex");
   expect((await page.request.post("/api/v1/tern-works/access.add_token", { data: { name: "Setup agent", hash } })).ok()).toBe(true);

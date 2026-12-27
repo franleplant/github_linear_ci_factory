@@ -90,6 +90,7 @@ fn the_sample_has_something_real_in_each_area_and_goes_away_again() {
         // It can be merged, as any other, which is the first merged change.
         l.ask("pulls.merge", json!({ "pull": pull, "head": p["pull"]["head"] })).unwrap();
         assert_eq!(l.state()["has"]["merged"], true);
+        assert_eq!(l.state()["has"]["merged_from_agent"], true);
         let t = l.ask("tickets.get", json!({ "ticket": made["ticket"] })).unwrap();
         assert_eq!(t["ticket"]["category"], "done", "{t}");
 
@@ -107,6 +108,51 @@ fn the_sample_has_something_real_in_each_area_and_goes_away_again() {
         l.work(falls);
         assert_eq!(l.state()["sample"]["state"], "ready");
     }
+}
+
+/// What First steps ticks off is what was really done here, and not what came with an import or a sample.
+#[test]
+fn an_empty_organization_has_taken_no_step_and_each_step_shows() {
+    let mut l = New::found();
+    let has = l.state()["has"].clone();
+    for done in ["repository", "provider", "agent", "merged", "machine", "checks", "others"] {
+        assert_ne!(has[done], json!(true), "{done}: {has}");
+    }
+    for there in ["code", "to_accept", "builder", "run", "pull"] {
+        assert_eq!(has[there], Value::Null, "{there}: {has}");
+    }
+    let repo = l.ask("code.create", json!({ "name": "shop" })).unwrap()["id"].as_str().unwrap().to_owned();
+    l.ask("access.add_member", json!({ "name": "Ada", "kind": "person" })).unwrap();
+    let mut places = json!({ "ready_made": "ticket-to-pull", "team": "team:core", "repo": format!("repo:{repo}") });
+    let has = l.state()["has"].clone();
+    assert_eq!((&has["others"], &has["code"], &has["builder"]), (&json!(true), &json!(repo), &Value::Null), "{has}");
+    // An agent that nothing gives work to is not one that builds.
+    l.ask("agents.add_ready_made", places.clone()).unwrap();
+    assert_eq!(l.state()["has"]["builder"], Value::Null);
+    places["turn_on"] = json!(true);
+    let added = l.ask("agents.add_ready_made", places).unwrap();
+    assert_eq!(l.state()["has"]["builder"], added["agents"][0]["id"]);
+}
+
+/// Work that waits because no machine was ever attached comes to whoever can attach one.
+#[test]
+fn work_that_waits_for_the_first_machine_is_on_now() {
+    let mut l = New::found();
+    let text = "name = 'Look'\non = [{ by_hand = true }]\n[[steps]]\nid = 'look'\nrun = 'true'\n";
+    let w = l.ask("workflows.save", json!({ "place": "team:core", "text": text, "on": true })).unwrap();
+    let waits = |l: &mut New| l.ask("home.show", json!({})).unwrap()["needs"].to_string().contains("none is attached");
+    assert!(!waits(&mut l), "nothing waits yet");
+    l.ask("workflows.start", json!({ "workflow": w["id"] })).unwrap();
+    while world::follow(&l.engine, "r", l.now).unwrap() {}
+    for kind in l.engine.registry().timers.keys() {
+        while l.engine.ring("r", kind, l.now + 1).unwrap() {}
+    }
+    assert!(waits(&mut l), "{}", l.ask("home.show", json!({})).unwrap());
+    let owner = l.me.clone();
+    let ada = l.ask("access.add_member", json!({ "name": "Ada", "kind": "person" })).unwrap();
+    l.me = Actor::member(ada["id"].as_str().unwrap(), "web");
+    assert!(!waits(&mut l), "Ada can attach none");
+    l.me = owner;
 }
 
 /// Only who manages the organization makes one, and no agent does it in someone's name.

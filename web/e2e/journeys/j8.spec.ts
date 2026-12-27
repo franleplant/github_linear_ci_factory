@@ -28,11 +28,12 @@ test("J8: a team moves in", { tag: "@film" }, async ({ page, request, browser })
     await page.getByRole("button", { name: "New import" }).click();
     const form = page.getByRole("dialog");
     await form.getByLabel("From").selectOption({ label: "GitHub" });
-    await form.getByLabel("Address").fill(address);
+    await form.locator("summary", { hasText: "Name and address" }).click();
+    await form.getByRole("textbox", { name: /^Address/ }).fill(address);
     await form.getByLabel("Key", { exact: true }).fill(KEY);
-    await form.getByLabel("Only these").fill(REPO);
+    await form.getByLabel("Repositories").fill(REPO);
     await form.getByLabel("Into the team").selectOption({ label: "Harbour" });
-    await form.getByLabel(/^Name/).fill("Harbour's GitHub");
+    await form.getByRole("textbox", { name: /^Name/ }).fill("Harbour's GitHub");
     await form.getByRole("button", { name: "Read import" }).click();
 
     await ready();
@@ -111,9 +112,8 @@ test("J8: a team moves in", { tag: "@film" }, async ({ page, request, browser })
     await say(page, "The tests become a workflow. A job for a Mac cannot run here, and the page says so.");
     await look(page);
     await page.getByRole("button", { name: "Add 1 workflow on a branch" }).click();
-    await expect(page).toHaveURL(/compare/);
+    await expect(page).toHaveURL(/pulls\/new/);
     await say(page, "Sam proposes it like any other change.");
-    await page.getByRole("link", { name: "Open pull request" }).click();
     await page.getByLabel(/^What was asked/).fill("The tests that ran on GitHub Actions run here, on the team's own machine.");
     await page.getByRole("button", { name: /^(Create|Open) pull request/ }).click();
     await expect(page).toHaveURL(/\/pulls\/\d+/);

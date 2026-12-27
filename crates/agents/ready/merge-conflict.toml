@@ -49,5 +49,5 @@ when_untrusted = []
 [[steps]]
 id = "merge"
 name = "Bring both together"
-agent = { agent = "<<merger>>", task = "If {{ event.subject }} in the repository <<repo.id>> conflicts with its target branch, resolve that." }
+agent = { agent = "<<merger>>", task = "If {{ event.subject }} in the repository <<repo.name>> conflicts with its target branch, resolve that." }
 '''

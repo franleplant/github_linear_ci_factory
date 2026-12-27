@@ -46,5 +46,5 @@ when_untrusted = []
 [[steps]]
 id = "write"
 name = "Correct what is no longer true"
-agent = { agent = "<<writer>>", task = "{{ event.subject }} merged into the repository <<repo.id>>. If <<writer.name>> opened it, do nothing. Otherwise correct the documentation where it is no longer true." }
+agent = { agent = "<<writer>>", task = "{{ event.subject }} merged into the repository <<repo.name>>. If <<writer.name>> opened it, do nothing. Otherwise correct the documentation where it is no longer true." }
 '''

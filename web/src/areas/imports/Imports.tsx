@@ -1,7 +1,7 @@
 // Bringing in what the organization has in other services: read it, look at it, then import it (ADM-4, ADM-6).
 import { ArrowLeftRight, Paperclip, Pause, Play, Plus, RefreshCw } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
-import { Link, Route, Routes, useNavigate, useParams } from "react-router";
+import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router";
 import { Refused, upload, useRead } from "../../api/client";
 import type { Import, ImportAsks, ImportSource, ImportedPerson, ImportedWhat, OpName, Ops } from "../../api/ops.gen";
 import { plural, t } from "../../text";
@@ -13,6 +13,7 @@ import { Act,
   Notice,
   ObjectPage,
   Page,
+  Part,
   Reference,
   RefusalText,
   Row,
@@ -28,6 +29,7 @@ import { Act,
   useSubjects,
   useTeams,
 } from "../../ui";
+import { Invite } from "../access/Invite";
 import { ImportState, inStep } from "./state";
 import "./imports.css";
 
@@ -83,11 +85,25 @@ const given = (form: FormData, name: string): string | null => String(form.get(n
 /** What the other service calls a thing is between backticks. */
 const named = (text: string): ReactNode[] => text.split("`").map((x, n) => (n % 2 ? <code key={n}>{x}</code> : x));
 
+/** How one gets the key or the file there, and the page for it. */
+function How(p: { of: ImportSource }) {
+  return (
+    <>
+      {named(t(p.of.how))}{" "}
+      {p.of.there && (
+        <a href={p.of.there} target="_blank" rel="noreferrer">
+          {t("Open {name}", { name: p.of.name })}
+        </a>
+      )}
+    </>
+  );
+}
+
 /** One thing that a service needs before it can be read. */
 function Asked(p: { what: ImportAsks; of: ImportSource }) {
   switch (p.what) {
     case "file":
-      return <FileField label={t("File")} hint={named(t(p.of.how))} accept={p.of.files} />;
+      return <FileField label={t("File")} hint={<How of={p.of} />} accept={p.of.files} />;
     case "address":
       return p.of.from === "jira" ? (
         <TextField name="address" label={t("Address")} placeholder={t("https://shop.atlassian.net")} required />
@@ -97,28 +113,34 @@ function Asked(p: { what: ImportAsks; of: ImportSource }) {
     case "user":
       return <TextField name="user" label={t("Email address of the account there")} type="email" required />;
     case "key":
-      return <TextField name="key" label={t("Key")} hint={named(t(p.of.how))} type="password" autoComplete="off" required />;
+      return <TextField name="key" label={t("Key")} hint={<How of={p.of} />} type="password" autoComplete="off" required />;
     case "within":
-      return <TextField name="within" label={t("Only these")} hint={t(p.of.within)} required={p.of.brings.includes("repository")} />;
+      return <TextField name="within" label={p.of.brings.includes("repository") ? t("Repositories") : t("Only these")} hint={t(p.of.within)} required={p.of.brings.includes("repository")} />;
   }
 }
 
 function NewImport() {
   const go = useNavigate();
+  const [params] = useSearchParams();
   const teams = useTeams();
+  const name = useRead("access.organization", {}).data?.name ?? "";
   const sources = useRead("imports.sources", {});
   const all = sources.data?.sources ?? [];
-  const [chosen, setChosen] = useState<string>();
+  const [chosen, setChosen] = useState<string | undefined>(params.get("from") ?? undefined);
   const source = all.find((s) => s.from === chosen) ?? all[0];
+  // Few have it on servers of their own. For Jira it is always needed.
+  const seldom = source?.from !== "jira" && source?.asks.includes("address");
   return (
     <FormButton
       op="imports.start"
       primary
+      begun={params.has("from")}
       icon={<Plus aria-hidden="true" />}
       label={t("New import")}
       input={(form) => ({
         from: String(form.get("from")) as Ops["imports.start"]["input"]["from"],
         team: given(form, "team"),
+        new_team: given(form, "new_team"),
         file: given(form, "file"),
         address: given(form, "address"),
         user: given(form, "user"),
@@ -129,10 +151,18 @@ function NewImport() {
       onDone={(i) => void go(`/imports/${i.id}`)}
     >
       <p className="muted">{t("This only reads. You see what it found before anything is written.")}</p>
-      <SelectField name="from" label={t("From")} options={all.map((s) => ({ value: s.from, name: s.name }))} onChange={setChosen} />
-      {source?.asks.map((a) => <Asked key={`${source.from} ${a}`} what={a} of={source} />)}
-      {source?.brings.includes("ticket") && <SelectField name="team" label={t("Into the team")} options={[...teams].map(([value, name]) => ({ value, name }))} />}
-      <TextField name="name" label={t("Name")} hint={t("The name of the file or the service, if you leave this empty.")} maxLength={200} />
+      <SelectField key={all.length} name="from" label={t("From")} defaultValue={source?.from ?? ""} options={all.map((s) => ({ value: s.from, name: s.name }))} onChange={setChosen} />
+      {source?.asks.filter((a) => !(seldom && a === "address")).map((a) => <Asked key={`${source.from} ${a}`} what={a} of={source} />)}
+      {source?.brings.includes("ticket") &&
+        (teams.size > 0 ? (
+          <SelectField name="team" label={t("Into the team")} options={[...teams].map(([value, name]) => ({ value, name }))} />
+        ) : (
+          <TextField key={name} name="new_team" label={t("Into a new team")} hint={t("Tickets belong to a team. You can add others later.")} defaultValue={name} required maxLength={100} />
+        ))}
+      <Part title={seldom ? t("Name and address") : t("Name")} now={t("As usual")}>
+        <TextField name="name" label={t("Name")} hint={t("The name of the file or the service, if you leave this empty.")} maxLength={200} />
+        {source && seldom && <Asked key={source.from} what="address" of={source} />}
+      </Part>
     </FormButton>
   );
 }
@@ -208,6 +238,9 @@ function Counts(p: { of: Import }) {
   const all = Object.entries(p.of.counts) as [ImportedWhat, Import["counts"][ImportedWhat]][];
   if (all.length === 0) return null;
   const written = p.of.state !== "ready" && p.of.state !== "reading";
+  // Most of the time nothing changed and nothing was left out, and then nobody has to read that.
+  const [changed, left] = [all.some(([, c]) => c?.changed), all.some(([, c]) => c?.left_out)];
+  const there: Partial<Record<ImportedWhat, string>> = { channel: "/chat/browse", repository: "/code", project: "/plans/projects", ticket: `/tickets/${p.of.team}`, pull: "/pulls" };
   return (
     <table className="import-counts">
       <thead>
@@ -217,8 +250,8 @@ function Counts(p: { of: Import }) {
           {written && (
             <>
               <th scope="col">{t("New here")}</th>
-              <th scope="col">{t("Changed here")}</th>
-              <th scope="col">{t("Left out")}</th>
+              {changed && <th scope="col">{t("Changed here")}</th>}
+              {left && <th scope="col">{t("Left out")}</th>}
             </>
           )}
         </tr>
@@ -226,13 +259,13 @@ function Counts(p: { of: Import }) {
       <tbody>
         {all.map(([what, c]) => (
           <tr key={what}>
-            <th scope="row">{whats[what]}</th>
+            <th scope="row">{written && there[what] ? <Link className="finger" to={there[what]}>{whats[what]}</Link> : whats[what]}</th>
             <td>{c?.found}</td>
             {written && (
               <>
                 <td>{c?.made}</td>
-                <td>{c?.changed}</td>
-                <td>{c?.left_out}</td>
+                {changed && <td>{c?.changed}</td>}
+                {left && <td>{c?.left_out}</td>}
               </>
             )}
           </tr>
@@ -242,21 +275,25 @@ function Counts(p: { of: Import }) {
   );
 }
 
-function PersonRow(p: { of: ImportedPerson }) {
+function PersonRow(p: { of: ImportedPerson; team: string }) {
   const k = p.of;
+  // The first page is enough: it only says that someone was asked already.
+  const asked = useRead("access.invitations", {}).data?.items.some((i) => i.email && i.email === k.email);
   const members = useSubjects({ agents: true }).filter((o) => o.value.startsWith("member:"));
-  const how = k.matched === "email" ? t("By email address") : k.matched === "chosen" ? t("Chosen by someone") : t("Not a member here");
+  const how = k.matched === "email" ? t("By email address") : k.matched === "chosen" ? t("Chosen by someone") : undefined;
   return (
     <Row
       title={k.name}
       meta={
-        <>
-          {k.email && k.email !== k.name && <span className="muted">{k.email}</span>}
-          <span className="muted">{how}</span>
-        </>
+        <span className="run-meta">
+          {k.email && k.email !== k.name && <span>{k.email}</span>}
+          {how && <span>{how}</span>}
+        </span>
       }
-      status={k.member ? <Who id={k.member} /> : <StatusMark mark="empty">{t("Nobody")}</StatusMark>}
+      status={k.member ? <Who id={k.member} /> : <StatusMark mark={asked ? "half" : "empty"}>{asked ? t("Invited") : t("Not a member here")}</StatusMark>}
       actions={
+        <>
+        {!k.member && !asked && k.email && <Invite email={k.email} name={k.name} team={p.team} />}
         <FormButton
           op="imports.match_person"
           label={k.member ? t("Change") : t("Match")}
@@ -268,6 +305,7 @@ function PersonRow(p: { of: ImportedPerson }) {
         >
           <SelectField name="member" label={t("Who is {name} here?", { name: k.name })} defaultValue={k.member ? `member:${k.member}` : ""} options={[{ value: "", name: t("Nobody here") }, ...members]} />
         </FormButton>
+        </>
       }
     />
   );
@@ -281,7 +319,7 @@ function Detail(p: { of: Import; tab: string }) {
   if (p.tab === "people")
     return (
       <Pages op="imports.people" of={i} label={t("People")} none={t("Nobody was found in it.")}>
-        {(k) => <PersonRow key={k.key} of={k} />}
+        {(k) => <PersonRow key={k.key} of={k} team={i.team} />}
       </Pages>
     );
   if (p.tab === "missed")
@@ -353,7 +391,8 @@ function Actions(p: { of: Import }) {
         <FormButton
           op="imports.repeat"
           icon={<RefreshCw aria-hidden="true" />}
-          label={t("Repeat")}
+          label={i.state === "failed" ? t("Try again") : t("Repeat")}
+          primary={i.state === "failed"}
           submit={t("Read again")}
           input={(form) => ({ ...input, file: given(form, "file"), key: given(form, "key") })}
         >
@@ -416,9 +455,9 @@ function Acceptance(p: { of: Import }) {
     );
   return (
     <Section title={t("Trust")}>
-      <p>{t("Agents treat what was imported as written by outsiders, until someone accepts it. Code is accepted only with all of it.")}</p>
+      <p>{t("Agents treat what was imported as written by outsiders. One that reads it can change nothing after that, so its work ends there, until someone accepts it. Code is accepted only with all of it.")}</p>
       <div className="actions">
-        <Act op="imports.accept" input={{ import: i.id }} label={t("Accept all of it")} />
+        <Act op="imports.accept" input={{ import: i.id }} label={t("Accept all of it")} primary />
         <Act op="imports.accept" input={{ import: i.id, only_members: true }} label={t("Accept only what members wrote")} />
       </div>
     </Section>
@@ -431,7 +470,11 @@ function One() {
   const conflicts = useRead("imports.conflicts", { import: id });
   return (
     <Loaded read={read}>
-      {(i) => (
+      {(i) => {
+        // What was read is kept only until it is written.
+        const shown = i.state !== "done" && !inStep(i) && (i.state !== "failed" || Object.keys(i.counts).length > 0);
+        const at = !shown && tab === "people" ? "" : tab;
+        return (
         <ObjectPage
           subject={`import:${i.id}`}
           title={i.name}
@@ -470,24 +513,32 @@ function One() {
               <progress max={i.total} value={i.written} aria-label={t("Imported so far")} /> <span className="tabular muted">{t("{n} of {all}", { n: i.written, all: i.total })}</span>
             </p>
           )}
+          {i.state === "ready" && i.from === "slack" && i.missed > 0 && (
+            <div className="notice boxed" role="status">
+              <strong>{t("Not every conversation can come along yet")}</strong>
+              <p>{t("A private one comes only if everyone in it is a member here. Invite them under People, and repeat the import once they have joined.")}</p>
+            </div>
+          )}
+          {!(i.accepted && i.accepted.round === i.round) && <Acceptance of={i} />}
           {!inStep(i) && <Counts of={i} />}
           <InStep of={i} />
-          <Acceptance of={i} />
+          {i.accepted?.round === i.round && <Acceptance of={i} />}
           <Section title={t("Look closer")}>
             <Tabs
               label={t("Look closer")}
-              at={tab ? `/imports/${i.id}/${tab}` : `/imports/${i.id}`}
+              at={at ? `/imports/${i.id}/${at}` : `/imports/${i.id}`}
               tabs={[
-                { to: `/imports/${i.id}`, name: t("What was found") },
-                { to: `/imports/${i.id}/people`, name: t("People") },
+                ...(shown ? [{ to: `/imports/${i.id}`, name: t("What was found") }] : []),
+                { to: shown ? `/imports/${i.id}/people` : `/imports/${i.id}`, name: t("People") },
                 { to: `/imports/${i.id}/missed`, name: t("Not imported"), count: i.missed },
                 { to: `/imports/${i.id}/conflicts`, name: t("Conflicts"), count: conflicts.data?.items.length },
               ]}
             />
-            <Detail key={inStep(i) ? tab : `${tab}:${i.round}:${i.state}`} of={i} tab={tab} />
+            <Detail key={inStep(i) ? tab : `${tab}:${i.round}:${i.state}`} of={i} tab={shown ? tab : tab || "people"} />
           </Section>
         </ObjectPage>
-      )}
+        );
+      }}
     </Loaded>
   );
 }

@@ -55,5 +55,5 @@ when_untrusted = []
 id = "update"
 name = "Update"
 minutes = 180
-agent = { agent = "<<updater>>", task = "Bring the dependencies of the repository <<repo.id>> up to date." }
+agent = { agent = "<<updater>>", task = "Bring the dependencies of the repository <<repo.name>> up to date." }
 '''

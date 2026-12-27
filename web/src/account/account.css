@@ -18,3 +18,4 @@
 .personal .row > .lucide { color: var(--muted); }
 /* A dialog has its own heading. */
 .dialog > header ~ .dialog-body .step > h1 { display: none; }
+.first-organization form { padding: 0; max-inline-size: 30rem; }

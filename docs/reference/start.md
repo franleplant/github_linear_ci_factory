@@ -19,7 +19,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `has` | {team, repository, provider, agent, merged} |  |
+| `has` | {team, repository, provider, agent, merged, merged_from_agent, others, code, to_accept, checks, machine, builder, run, pull} |  |
 | `sample` | {state, by, at, step, made, in_person} | Optional. |
 | `yours` | yes or no | Whether you can make a sample project, and remove it. |
 

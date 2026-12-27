@@ -1,11 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Building2, KeyRound, Laptop, Mail, Plus } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { auth, useRead } from "../api/client";
 import type { Ops } from "../api/ops.gen";
 import { fullTime, list, t } from "../text";
-import { Act, Dialog, FormButton, Loaded, Notice, Page, Row, Rows, Section, StatusMark, Tabs, Tag, TextField, Time } from "../ui";
+import { Act, Dialog, Form, FormButton, Loaded, Notice, Page, Part, Row, Rows, Section, StatusMark, Tabs, Tag, TextField, Time } from "../ui";
 import { useSecret, writtenSecret } from "../ui/secret";
 import { KeepCode } from "./Enter";
 import { CodeField, NewPasswordStep } from "./password";
@@ -72,23 +72,44 @@ const handleFrom = (name: string): string =>
     .replace(/^[^a-z]+|-+$/g, "")
     .slice(0, 40);
 
+/** What it is called. Its address comes from that, and few want another. */
+function NameOrganization() {
+  const [name, setName] = useState("");
+  return (
+    <>
+      <TextField name="name" label={t("Name")} hint={t("Such as that of your company or team.")} required autoFocus maxLength={100} onChange={setName} />
+      <Part title={t("Name in addresses")} now={handleFrom(name) || t("Made from the name")}>
+        <TextField name="handle" label={t("Name in addresses")} hint={t("Lower-case letters, digits and dashes. Made from the name if you leave it out. It cannot be changed.")} pattern="[a-z][a-z0-9\-]{0,39}" mono />
+      </Part>
+    </>
+  );
+}
+
 export function Organizations(p: Mine) {
   const all = useRead("account.organizations", {});
   const working = all.data?.waiting.some((w) => !w.refused) ?? false;
   useAgain(600, working);
-  const create = (
-    <FormButton
-      op="account.create_organization"
-      primary
-      icon={<Plus aria-hidden="true" />}
-      submit={t("Create organization")}
-      input={(form) => {
-        const name = String(form.get("name"));
-        return { name, handle: String(form.get("handle")).trim() || handleFrom(name) };
-      }}
-    >
-      <TextField name="name" label={t("Name")} required autoFocus maxLength={100} />
-      <TextField name="handle" label={t("Name in addresses")} hint={t("Lower-case letters, digits and dashes. Made from the name if you leave it out. It cannot be changed.")} pattern="[a-z][a-z0-9\-]{0,39}" mono />
+  // Whoever creates one wants to be in it as soon as it is there.
+  const wanted = useRef("");
+  const [made, setMade] = useState("");
+  const there = made !== "" && (all.data?.organizations.some((o) => o.org === made) ?? false);
+  useEffect(() => {
+    if (there) location.assign(`/${encodeURIComponent(made)}/`);
+  }, [there, made]);
+  const form = {
+    op: "account.create_organization" as const,
+    submit: t("Create organization"),
+    input: (form: FormData) => {
+      const name = String(form.get("name"));
+      wanted.current = String(form.get("handle")).trim() || handleFrom(name);
+      return { name, handle: wanted.current };
+    },
+    onDone: () => setMade(wanted.current),
+  };
+  const none = all.data !== undefined && all.data.organizations.length + all.data.waiting.length === 0;
+  const create = !none && made === "" && (
+    <FormButton {...form} primary icon={<Plus aria-hidden="true" />}>
+      <NameOrganization />
     </FormButton>
   );
   return (
@@ -97,9 +118,13 @@ export function Organizations(p: Mine) {
         read={all}
         empty={(v) =>
           v.organizations.length + v.waiting.length === 0 && (
-            <Notice title={t("You are in no organization yet")}>
-              <p>{t("Create one for your team or for yourself, or open the invitation someone sent you.")}</p>
-            </Notice>
+            <section className="first-organization" aria-label={t("Create your organization")}>
+              <h2>{t("Create your organization")}</h2>
+              <p className="muted">{t("For your team or for yourself. If someone invited you, open the link in their invitation instead.")}</p>
+              <Form {...form}>
+                <NameOrganization />
+              </Form>
+            </section>
           )
         }
       >
