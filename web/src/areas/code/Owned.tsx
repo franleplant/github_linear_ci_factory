@@ -4,7 +4,7 @@ import { Link, useLocation } from "react-router";
 import { useRead } from "../../api/client";
 import type { CriticalCode, CriticalMark, Problem, RepoView, Subject } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { CodeSnippet, Loaded, StatusMark, Tag, Who, rangeHash } from "../../ui";
+import { CodeSnippet, Loaded, StatusMark, Tag, Who, rangeHash, usePrefs } from "../../ui";
 import * as links from "./links";
 
 export function Owner(p: { who: Subject }) {
@@ -43,12 +43,16 @@ function Problems(p: { repo: RepoView; file: string; problems: Problem[] }) {
 
 /** A part of the page that has nothing in it yet. Its heading is above, so this is no heading of its own. */
 function Unwritten(p: { title: string; example: string; children: string }) {
+  const { full } = usePrefs();
   return (
     <div className="unwritten">
       <p>
         {p.title} <span className="muted">{p.children}</span>
       </p>
-      <CodeSnippet language="sh" text={p.example} />
+      <details open={full}>
+        <summary>{t("An example")}</summary>
+        <CodeSnippet language="sh" text={p.example} />
+      </details>
     </div>
   );
 }

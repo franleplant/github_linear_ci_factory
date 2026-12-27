@@ -31,6 +31,7 @@ import {
   toast,
   useMembers,
   useSecret,
+  usePrefs,
 } from "../../ui";
 
 function General() {
@@ -247,27 +248,37 @@ function Entry(p: { entry: AuditEntry }) {
   // What Plumbline did by itself has no operation with a title. What happened then says it all.
   const op = x.operation in ops ? t(ops[x.operation as keyof typeof ops].title) : "";
   const about = [...new Set(x.events.map((e) => (e as { subject?: string }).subject ?? "").filter(Boolean))];
+  const { full } = usePrefs();
+  const happened = x.events.map((e, i) => (
+    <p key={`${e.kind} ${i}`} className="muted small">
+      {t(events[e.kind] ?? e.kind)}
+    </p>
+  ));
   return (
     <li className="audit-entry">
       <span className="muted small">
         <Time at={x.at} />
       </span>
       <div>
-        <p className="audit-by">
+        <div className="audit-by">
           {x.by.member ? <Who id={x.by.member} /> : <span className="who">{t("Plumbline")}</span>}
-          <strong>{op}</strong>
-        </p>
-        {x.events.map((e, i) => (
-          <p key={`${e.kind} ${i}`} className="muted small">
-            {t(events[e.kind] ?? e.kind)}
-          </p>
-        ))}
+          {op ? (
+            <details open={full}>
+              <summary>{op}</summary>
+              {happened}
+              <p className="muted small">
+                {t("Asked for by")} <span className="mono">{x.route}</span>
+              </p>
+            </details>
+          ) : (
+            <div>{happened}</div>
+          )}
+        </div>
         <p className="audit-about">
           {about.map((s) => (
             <Reference key={s} subject={s} />
           ))}
           {x.by.client && <Program member={x.by.member} client={x.by.client} />}
-          <span className="mono muted">{x.route}</span>
         </p>
       </div>
     </li>

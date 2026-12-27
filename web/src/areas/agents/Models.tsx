@@ -83,7 +83,7 @@ function Uses(p: { providers: Provider[]; can: boolean }) {
               <li key={u.what}>
                 <div>
                   <strong>{fromServer(u.title)}</strong>
-                  <p className="small muted">{u.on ? t("Sends to {providers}: {what}", { providers: list(u.to.map(name)), what: fromServer(u.sends) }) : t("Sends nothing. When it is on, it sends: {what}", { what: fromServer(u.sends) })}</p>
+                  <p className="small muted">{u.on ? t("Sends to {providers}: {what}", { providers: list(u.to.map(name)), what: fromServer(u.sends) }) : t("Would send: {what}", { what: fromServer(u.sends) })}</p>
                 </div>
                 {u.on ? <StatusMark mark="done" tone="good">{t("On")}</StatusMark> : <StatusMark mark="empty">{t("Off")}</StatusMark>}
                 {p.can && <Act op="providers.set_use" input={{ use: u.what, on: !u.on }} label={u.on ? t("Turn off") : t("Turn on")} of={fromServer(u.title)} />}

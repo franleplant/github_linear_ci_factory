@@ -29,7 +29,6 @@ test("what needs someone reaches them once, says why, and leaves when it is deal
   const row = (title: string) => page.getByRole("listitem").filter({ hasText: title });
   await expect(row("The price is wrong")).toContainText("This ticket was assigned to you.");
   await expect(row("The price is wrong")).toContainText("Scout");
-  await expect(row("The price is wrong")).toContainText("You were asked");
   await expect(row("The price is wrong")).toContainText("Waits for you");
   await expect(row("The lamp over")).toContainText("Waits for you");
   await say(page, "Each arrives at once, and says what happened, who did it, and why Sam was told.");

@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { type Refused, useAct, useAll, useRead } from "../../api/client";
 import type { WorkingHours } from "../../api/ops.gen";
 import { fullTime, moment, plural, rich, t } from "../../text";
-import { Act, Asked, Avatar, By, CheckField, Dialog, Emoji, Form, FormButton, Loaded, Notice, Page, Picker, RefusalText, Section, SelectField, TextField, toast, useMembers, useNames, useNow } from "../../ui";
+import { Act, Asked, Avatar, By, CheckField, Dialog, Emoji, Form, FormButton, Loaded, Page, Picker, RefusalText, Section, SelectField, TextField, toast, useMembers, useNames, useNow, usePrefs } from "../../ui";
 import { EmojiPicker } from "./Message";
 import { SharedChannels } from "./Sharing";
 import { useMe } from "./talk";
@@ -117,22 +117,25 @@ function Quiet() {
               }}
             >
               <CheckField name="use" label={t("Only during my working hours")} hint={t("What is sent at other times waits until you are back.")} defaultChecked={Boolean(s.hours)} />
-              <fieldset className="chat-days">
-                <legend>{t("Days")}</legend>
-                {days().map((name, i) => (
-                  <label key={i}>
-                    <input type="checkbox" name="day" value={i + 1} defaultChecked={h.days.includes(i + 1)} /> {name}
-                  </label>
-                ))}
-              </fieldset>
-              <div className="hours">
-                <div className="field">
-                  <label htmlFor="hours-from">{t("From")}</label>
-                  <input id="hours-from" type="time" name="from" defaultValue={time(h.from)} required />
-                </div>
-                <div className="field">
-                  <label htmlFor="hours-to">{t("To")}</label>
-                  <input id="hours-to" type="time" name="to" defaultValue={time(h.to)} required />
+              {/* Only there while the box above is ticked. */}
+              <div className="chat-hours">
+                <fieldset className="chat-days">
+                  <legend>{t("Days")}</legend>
+                  {days().map((name, i) => (
+                    <label key={i}>
+                      <input type="checkbox" name="day" value={i + 1} defaultChecked={h.days.includes(i + 1)} /> {name}
+                    </label>
+                  ))}
+                </fieldset>
+                <div className="hours">
+                  <div className="field">
+                    <label htmlFor="hours-from">{t("From")}</label>
+                    <input id="hours-from" type="time" name="from" defaultValue={time(h.from)} required />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="hours-to">{t("To")}</label>
+                    <input id="hours-to" type="time" name="to" defaultValue={time(h.to)} required />
+                  </div>
                 </div>
               </div>
               <SelectField
@@ -162,6 +165,7 @@ async function base64(file: File): Promise<string> {
 function OwnEmoji() {
   const read = useAll("chat.emoji", {});
   const add = useAct("chat.add_emoji");
+  const { full } = usePrefs();
   const file = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<Refused | null>(null);
   return (
@@ -180,29 +184,32 @@ function OwnEmoji() {
           </ul>
         )}
       </Loaded>
-      <form
-        className="add-emoji"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const form = e.currentTarget;
-          const picture = file.current?.files?.[0];
-          if (!picture) return;
-          setProblem(null);
-          add.mutate(
-            { name: String(new FormData(form).get("name")).replaceAll(":", "").trim(), base64: await base64(picture) },
-            { onSuccess: () => form.reset(), onError: setProblem },
-          );
-        }}
-      >
-        <TextField name="name" label={t("Name")} required maxLength={40} mono />
-        <div className="field">
-          <label htmlFor="emoji-file">{t("Picture")}</label>
-          <input id="emoji-file" ref={file} type="file" accept="image/png,image/gif,image/webp,image/jpeg" required />
-        </div>
-        <button type="submit" className="button" aria-busy={add.isPending}>
-          {t("Add emoji")}
-        </button>
-      </form>
+      <details open={full}>
+        <summary>{t("Add one")}</summary>
+        <form
+          className="add-emoji"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            const picture = file.current?.files?.[0];
+            if (!picture) return;
+            setProblem(null);
+            add.mutate(
+              { name: String(new FormData(form).get("name")).replaceAll(":", "").trim(), base64: await base64(picture) },
+              { onSuccess: () => form.reset(), onError: setProblem },
+            );
+          }}
+        >
+          <TextField name="name" label={t("Name")} required maxLength={40} mono />
+          <div className="field">
+            <label htmlFor="emoji-file">{t("Picture")}</label>
+            <input id="emoji-file" ref={file} type="file" accept="image/png,image/gif,image/webp,image/jpeg" required />
+          </div>
+          <button type="submit" className="button" aria-busy={add.isPending}>
+            {t("Add emoji")}
+          </button>
+        </form>
+      </details>
       <RefusalText error={problem} />
     </Section>
   );
@@ -291,13 +298,14 @@ function Groups() {
 function Retention() {
   const read = useRead("chat.retention", {});
   const [open, setOpen] = useState<{ public: number | null; private: number | null; direct: number | null } | null>(null);
+  const kept = Object.values(read.data ?? {}).filter((n) => typeof n === "number" && n > 0);
   const kinds = [
     ["public", t("Public channels")],
     ["private", t("Private channels")],
     ["direct", t("Direct messages")],
   ] as const;
   return (
-    <Section title={t("How long messages are kept")}>
+    <Section title={t("How long messages are kept")} folded note={read.data && (kept.length > 0 ? t("some are removed") : t("for good"))}>
       <p className="muted small">{t("Older messages are removed for good. Discussions of tickets, pull requests and runs are kept as long as those are.")}</p>
       <Loaded read={read}>
         {(r) => (
@@ -338,9 +346,7 @@ export function ChatSettings() {
       <OwnEmoji />
       <SharedChannels />
       <Retention />
-      <Notice title={t("Channels have their own settings")}>
-        <p>{t("Open a channel and choose its number of members to change its name, who is in it, and what you hear from it.")}</p>
-      </Notice>
+      <p className="muted">{t("To change a channel, open it and choose its number of members.")}</p>
     </Page>
   );
 }

@@ -161,9 +161,10 @@ function TypesAndFields(p: { flow: Flow }) {
 /** What a new ticket of each type starts with, and what has to be filled in (TKT-18). */
 function TypeTemplates(p: { flow: Flow }) {
   const { flow } = p;
+  const begun = flow.types.filter((k) => k.description || (k.criteria ?? []).length + requiredNames(flow, k).length > 0).length;
   const fields = [...requirable, ...flow.fields.map((f): [string, string] => [`fields.${f.id}`, f.name])];
   return (
-    <Section title={t("What each type starts with")}>
+    <Section title={t("What each type starts with")} folded note={begun === 0 ? t("nothing yet") : t("{n} of {all} set up", { n: begun, all: flow.types.length })}>
       <p className="muted">{t("A new ticket starts with this text, and cannot be created before what is required is filled in. From outside it can, and waits in triage until someone does.")}</p>
       <ul className="type-templates">
         {flow.types.map((k) => {

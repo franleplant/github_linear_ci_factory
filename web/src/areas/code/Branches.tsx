@@ -1,9 +1,9 @@
-import { GitBranch, GitCompare, Tag as TagIcon } from "lucide-react";
-import { Link } from "react-router";
-import { useAll, useRead } from "../../api/client";
+import { GitBranch, GitCompare, Tag as TagIcon, Trash2 } from "lucide-react";
+import { Link, useNavigate } from "react-router";
+import { type Refused, useAll, useRead, useStart } from "../../api/client";
 import type { Author, Branch, ProposedBranch, RepoView } from "../../api/ops.gen";
 import { number, plural, t } from "../../text";
-import { Act, By, Loaded, Notice, Reference, Row, Rows, Section, Tag, Time } from "../../ui";
+import { Act, By, Loaded, Menu, Notice, Reference, Row, Rows, Section, Tag, Time, toast } from "../../ui";
 import { RepoPage, short } from "./parts";
 import { SignedBy } from "./Signing";
 import * as links from "./links";
@@ -75,6 +75,15 @@ function Listed(p: { repo: RepoView; branches: Branch[] }) {
 }
 function OneBranch(p: { repo: RepoView; branch: Branch; pull: ProposedBranch | undefined; writes: boolean }) {
   const { repo, branch: x } = p;
+  const go = useNavigate();
+  const start = useStart();
+  const problem = (e: Refused) => toast({ text: e.refusal.message, problem: true });
+  // It can be undone from the message, which puts the branch back at the same commit.
+  const remove = () =>
+    void start("code.push", { repo: repo.id, moves: [gone(x)] }).then(
+      () => toast({ text: t("Branch deleted"), undo: () => void start("code.push", { repo: repo.id, moves: [back(x)] }).catch(problem) }),
+      problem,
+    );
   return (
     <Row
       lead={<GitBranch aria-hidden="true" />}
@@ -92,12 +101,13 @@ function OneBranch(p: { repo: RepoView; branch: Branch; pull: ProposedBranch | u
       ]}
       actions={
         !x.default && (
-          <>
-            <Link className="button" to={links.compare(repo.name, repo.default_branch, x.name)}>
-              {t("Compare")}
-            </Link>
-            {p.writes && <Act op="code.push" label={t("Delete")} done={t("Branch deleted")} input={{ repo: repo.id, moves: [gone(x)] }} undo={() => ({ op: "code.push", input: { repo: repo.id, moves: [back(x)] } })} />}
-          </>
+          <Menu
+            label={t("What to do with {name}", { name: x.name })}
+            choices={[
+              { name: t("Compare"), icon: <GitCompare aria-hidden="true" />, run: () => void go(links.compare(repo.name, repo.default_branch, x.name)) },
+              ...(p.writes ? [{ name: t("Delete"), icon: <Trash2 aria-hidden="true" />, run: remove }] : []),
+            ]}
+          />
         )
       }
     />

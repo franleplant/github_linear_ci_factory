@@ -1,5 +1,5 @@
 import { Plus, X } from "lucide-react";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Decision, DecisionOut, MessageShown, Need, Silence } from "../../api/ops.gen";
@@ -28,8 +28,15 @@ export function DecisionInShort(p: { id: string }) {
 }
 
 /** A question with its options, answered where people talk (CHAT-9). */
+/**
+ * Questions that several asked in the same words, by the decision. On a page with all of them only the
+ * first is there with its answers, and the others are one line each.
+ */
+export const Repeats = createContext<Map<string, { first: string; need: Need }>>(new Map());
+
+/** `alone`: on a page of its own, where nothing is folded. */
 export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
-  const { decision: d, can_answer, closed_by, asked_by } = p.out;
+  const { decision: d, can_answer, closed_by, asked_by, waits_for } = p.out;
   const answer = useAct("decisions.answer");
   const [comment, setComment] = useState("");
   const [again, setAgain] = useState(false);
@@ -43,6 +50,9 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
   const there = useLocation().pathname.includes("/agents/approval/");
   // Where people talk, what is settled is its question and its answer. The rest waits for a click.
   const settled = !open && !p.alone && !full;
+  // Whoever answers needs the question, the answers, and what it is for. The rest waits for a click too.
+  const short = open && !p.alone && !full;
+  const onlyMe = !d.taken && !d.handed?.length && waits_for.length === 1 && waits_for[0]?.id === me;
   const about = d.about.filter((o) => (o !== approval || !there) && o !== p.out.for.ticket);
   const options = (
     <ol className="choices-of">
@@ -89,9 +99,10 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
         {open && d.deadline && <span className="muted small">{rich("Ends {time}", { time: <Time key="t" at={d.deadline} /> })}</span>}
         {d.needs_person && <Tag>{t("A person decides")}</Tag>}
       </header>
-      {p.alone ? <Said text={d.question} /> : <div className="question"><Said text={d.question} /></div>}
+      <div className="question"><Said text={d.question} /></div>
       {open && approval && !there && <InShort subject={approval} />}
-      {open && !approval && <Known out={p.out} />}
+      {open && !approval && <Before out={p.out} />}
+      {open && !approval && !short && <Looked out={p.out} />}
       {!settled && options}
       {open && can_answer && (
         <div className="own-words">
@@ -113,7 +124,7 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
       )}
       <RefusalText error={answer.error} />
       {open && d.deadline && <p className="muted small">{silence(d.on_silence, d.options)}</p>}
-      {open && <Holding out={p.out} />}
+      {open && !(short && onlyMe) && <Holding out={p.out} />}
       {!open && (
         <p className="muted small">
           {p.out.settled_by ? <SettledBy out={p.out} /> : closed_by && d.closed_at ? rich("{who}, {time}", { who: <bdi key="w">{closed_by.name}</bdi>, time: <Time key="t" at={d.closed_at} /> }) : d.closed_at && <Time at={d.closed_at} />}
@@ -128,9 +139,26 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
       )}
       {!open && !d.replaced_by && d.hears && <Told decision={d} />}
       {open && <Written question={`decision:${d.id}`} />}
-      {!settled && <AskedFor of={p.out.for} />}
+      {short && p.out.for.ticket && (
+        <p className="small became">
+          <span className="muted">{t("For")}</span>
+          <Reference subject={p.out.for.ticket} />
+        </p>
+      )}
+      {!settled && !short && <AskedFor of={p.out.for} />}
       {p.out.offer && <OfferStanding offer={p.out.offer} />}
-      {!settled && links}
+      {!settled && !short && links}
+      {short && (
+        <details>
+          <summary>{can_answer && onlyMe ? t("Its goal, or hand it over") : t("Its goal, and what is known")}</summary>
+          <div className="decision-more">
+            <AskedFor of={{ ...p.out.for, ticket: null }} />
+            {links}
+            {!approval && <Looked out={p.out} />}
+            {onlyMe && <Holding out={p.out} />}
+          </div>
+        </details>
+      )}
       {settled && (
         <details>
           <summary>{t("What else was possible, and for what")}</summary>
@@ -202,12 +230,10 @@ function ChangeAnswer(p: { decision: Decision; onClose: () => void }) {
     </Form>
   );
 }
-/** What is known already: where whoever asks looked, and what a person answered to nearly the same question. */
-function Known(p: { out: DecisionOut }) {
-  const { decision: d, decided_before: before = [], asked_by } = p.out;
-  const looked = d.looked_up ?? [];
-  const silent = looked.length === 0 && asked_by.kind === "agent";
-  if (!silent && looked.length + before.length === 0) return null;
+/** What a person answered to nearly the same question. It is always shown, because it can settle this one. */
+function Before(p: { out: DecisionOut }) {
+  const before = p.out.decided_before ?? [];
+  if (before.length === 0) return null;
   return (
     <div className="decision-known small">
       {before.map((b) => (
@@ -216,7 +242,16 @@ function Known(p: { out: DecisionOut }) {
           {b.comment && <bdi className="comment">{b.comment}</bdi>} <Link to={`/at/${b.about}`}>{t("That question")}</Link>
         </p>
       ))}
-      {looked.length > 0 && (
+    </div>
+  );
+}
+/** Where whoever asks looked for the answer first. */
+function Looked(p: { out: DecisionOut }) {
+  const looked = p.out.decision.looked_up ?? [];
+  if (looked.length === 0 && p.out.asked_by.kind !== "agent") return null;
+  return (
+    <div className="decision-known looked small">
+      {looked.length > 0 ? (
         <details open={looked.length < 3}>
           <summary>{t("Where it looked first")}</summary>
           <ul>
@@ -227,8 +262,9 @@ function Known(p: { out: DecisionOut }) {
             ))}
           </ul>
         </details>
+      ) : (
+        <p className="muted">{t("It did not say where it looked for the answer first.")}</p>
       )}
-      {silent && <p className="muted">{t("It did not say where it looked for the answer first.")}</p>}
     </div>
   );
 }
@@ -248,7 +284,33 @@ function Option(p: { option: Decision["options"][number]; recommended: boolean; 
 }
 export function DecisionCard(p: { id: string }) {
   const read = useRead("decisions.get", { decision: p.id });
-  return <Loaded read={read}>{(out) => <DecisionBody out={out} />}</Loaded>;
+  const repeat = useContext(Repeats).get(p.id);
+  return (
+    <Loaded read={read}>
+      {(out) =>
+        repeat && repeat.first !== p.id && out.decision.state === "open" ? (
+          <p className="decision-again">
+            <Link to={`/at/decision:${p.id}`} dir="auto">{out.decision.question}</Link> <span className="muted small">{t("The same question as above")}</span>
+          </p>
+        ) : (
+          <>
+            <DecisionBody out={out} />
+            {repeat && out.decision.state === "open" && <Together need={repeat.need} />}
+          </>
+        )
+      }
+    </Loaded>
+  );
+}
+/** One answer settles the same question for all who asked it. */
+function Together(p: { need: Need }) {
+  const { same } = p.need;
+  if (!same) return null;
+  return (
+    <p className="small">
+      {plural(same.length - 1, { one: "One more asks the same.", other: "{n} more ask the same." })} <Link to={`/home?need=${encodeURIComponent(`decision-${p.need.about}`)}`}>{t("Answer them together")}</Link>
+    </p>
+  );
 }
 
 const HOUR = 3_600_000;
@@ -329,7 +391,7 @@ export function AskDecision(p: { conversation: string; from?: MessageShown; inst
 }
 
 /** A decision's own page, which its permanent address leads to. */
-export function DecisionRow(p: { out: DecisionOut; alike?: Need | undefined }) {
+export function DecisionRow(p: { out: DecisionOut; alike?: Need | undefined; alone?: boolean }) {
   const d = p.out.decision;
   return (
     <li className="decision-row">
@@ -337,13 +399,8 @@ export function DecisionRow(p: { out: DecisionOut; alike?: Need | undefined }) {
         <By of={d.asked_by} />
         <Time at={d.asked_at} />
       </p>
-      <DecisionBody out={p.out} />
-      {p.alike?.same && (
-        <p className="small">
-          {plural(p.alike.same.length - 1, { one: "One more asks the same.", other: "{n} more ask the same." })}{" "}
-          <Link to={`/home?need=${encodeURIComponent(`decision-${p.alike.about}`)}`}>{t("Answer them together")}</Link>
-        </p>
-      )}
+      <DecisionBody out={p.out} alone={p.alone ?? false} />
+      {p.alike && <Together need={p.alike} />}
     </li>
   );
 }

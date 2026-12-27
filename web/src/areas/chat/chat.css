@@ -284,3 +284,6 @@ div.choice { border-color: transparent; padding-inline: 0; min-block-size: 0; pa
 
 /* What a channel is for, how many are in it and when someone last wrote. */
 .channel-about { display: inline-flex; flex-wrap: wrap; gap: 0 var(--s4); }
+.decision-again { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); margin: 0; }
+.chat-hours { display: grid; gap: var(--s4); }
+.form:has([name="use"]:not(:checked)) > .chat-hours { display: none; }

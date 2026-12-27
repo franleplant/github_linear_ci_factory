@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, nowIn, useAct, useActNow, useAll, useRead, useStart } from "../../api/client";
 import { type LinkKind, type Ops, type Project, type RelationKind } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
-import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, usePrefs, useTeams } from "../../ui";
+import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Rarely, Reference, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, usePrefs, useTeams } from "../../ui";
 import { SpotCheck } from "../agents/SpotChecks";
 import { Moderate, Order } from "../moderation/parts";
 import { CameBefore } from "./Before";
@@ -638,19 +638,21 @@ export function One() {
                 {!isClosed(x.category) && <Link className="button" to={`/tickets/t/${x.id}/context`}><BookOpen aria-hidden="true" />{t("What an agent starts with")}</Link>}
                 {!isClosed(x.category) && <AddLink ticket={x} />}
                 {!isClosed(x.category) && <CopyBranch ticket={x} />}
-                <MoveAway ticket={x} epoch={mine} />
                 {!isClosed(x.category) && <AskForTickets team={x.team} ticket={x} />}
-                <FormButton
-                  op="templates.save_ticket"
-                  icon={<CopyPlus aria-hidden="true" />}
-                  submit={t("Save")}
-                  input={(form) => ({ ticket: x.id, name: String(form.get("name")) })}
-                  onDone={(made) => void go(`/tickets/template/${made.id}`)}
-                >
-                  <p className="muted">{t("It keeps this ticket, its parts and the links among them, to create again later.")}</p>
-                  <TextField name="name" label={t("Name")} required autoFocus maxLength={200} defaultValue={x.title} />
-                </FormButton>
-                <Moderate on={`ticket:${d.ticket.id}`} by={d.ticket.created_by.member} mine={d.ticket.created_by.member === me.data?.id} hidden={d.ticket.hidden} />
+                <Rarely>
+                  <MoveAway ticket={x} epoch={mine} />
+                  <FormButton
+                    op="templates.save_ticket"
+                    icon={<CopyPlus aria-hidden="true" />}
+                    submit={t("Save")}
+                    input={(form) => ({ ticket: x.id, name: String(form.get("name")) })}
+                    onDone={(made) => void go(`/tickets/template/${made.id}`)}
+                  >
+                    <p className="muted">{t("It keeps this ticket, its parts and the links among them, to create again later.")}</p>
+                    <TextField name="name" label={t("Name")} required autoFocus maxLength={200} defaultValue={x.title} />
+                  </FormButton>
+                  <Moderate on={`ticket:${d.ticket.id}`} by={d.ticket.created_by.member} mine={d.ticket.created_by.member === me.data?.id} hidden={d.ticket.hidden} />
+                </Rarely>
               </>
             }
             needs={

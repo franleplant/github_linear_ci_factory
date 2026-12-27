@@ -1,6 +1,6 @@
 import type { EvidenceBatch } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Row, StatusMark, Tag, Time } from "../../ui";
+import { Row, StatusMark, Time } from "../../ui";
 
 /** How everything went that one tool reported. */
 export function BatchStatus(p: { of: EvidenceBatch }) {
@@ -32,13 +32,7 @@ export function BatchRow(p: { of: EvidenceBatch; repo: string; same?: boolean })
           )}
         </>
       }
-      status={
-        <>
-          {"reported" in b.source && <Tag>{t("Reported")}</Tag>}
-          {b.kept_for && <Tag>{t("Kept for good")}</Tag>}
-          <BatchStatus of={b} />
-        </>
-      }
+      status={<BatchStatus of={b} />}
     />
   );
 }
