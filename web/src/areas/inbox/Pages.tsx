@@ -14,7 +14,7 @@ const at = (view: string) => (view === "open" ? "/inbox" : `/inbox/${view}`);
 
 function View() {
   const { view = "open" } = useParams();
-  const open = useRead("inbox.count", {}).data?.open;
+  const open = useRead("inbox.count", {}).data?.rows;
   const views: [string, string][] = [
     ["open", t("Open")],
     ["later", t("Put off")],

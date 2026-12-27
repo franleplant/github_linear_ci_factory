@@ -31,12 +31,15 @@ fn share(l: &mut Lab, low: u8, medium: u8, high: u8) {
 }
 /// An agent changes some code and merges that itself.
 fn merge(l: &mut Lab, who: &Actor, n: u64) {
+    merge_as(l, who, n, &format!("{n}\n"));
+}
+fn merge_as(l: &mut Lab, who: &Actor, n: u64, text: &str) {
     let boss = l.boss.clone();
     let at = match l.tip("main") {
         Some(at) => at,
         None => l.push(&boss, "main", &[], &[("a.rs", "0\n")]),
     };
-    let head = l.push(who, &format!("pr-{n}"), &[at], &[("a.rs", &format!("{n}\n"))]);
+    let head = l.push(who, &format!("pr-{n}"), &[at], &[("a.rs", text)]);
     l.ask(who, "pulls.merge", json!({ "pull": n, "head": head })).unwrap();
     follow(l);
 }
@@ -122,6 +125,49 @@ fn whoever_took_no_part_is_asked_to_look_at_work_that_nobody_saw() {
         all["counts"],
         json!({ "unseen": 2, "picked": 2, "looked": 2, "accepted": 1, "too_few": true, "cut": false })
     );
+}
+
+/// A day with many agents picks many. They hold nobody up, so they are one line on Now, and changes that
+/// undo each other are not there a second time as work that nobody asked for.
+#[test]
+fn what_was_picked_and_what_undoes_each_other_are_one_line_each() {
+    let mut l = lab();
+    let boss = l.boss.clone();
+    let bots = [l.member("One", "agent", "write"), l.member("Two", "agent", "write")];
+    let cat = l.member("Cat", "person", "write");
+    for gone in [l.ada.clone(), l.ben.clone()] {
+        l.ask(&person(&boss), "access.remove_member", json!({ "member": gone.member })).unwrap();
+    }
+    share(&mut l, 100, 100, 100);
+    let needs = |l: &mut Lab, who: &Actor, says: &str| -> Vec<Value> {
+        let all = l.ask(who, "home.show", json!({})).unwrap()["needs"].as_array().unwrap().clone();
+        all.into_iter().filter(|n| n["what"].as_str().unwrap().contains(says)).collect()
+    };
+    merge(&mut l, &bots[0], 1);
+    let one = needs(&mut l, &cat, "spot check");
+    assert_eq!((one.len(), &one[0]["about"], one[0].get("others")), (1, &json!("pull:1"), None));
+    assert_eq!(needs(&mut l, &boss, "Nobody asked").len(), 1);
+    // The second takes back what the first did, again and again.
+    for n in 2..=6 {
+        l.now += 1;
+        merge_as(&mut l, &bots[(n as usize + 1) % 2], n, if n % 2 == 0 { "0\n" } else { "1\n" });
+    }
+    let all = needs(&mut l, &cat, "No person looked at these");
+    assert_eq!((all.len(), &all[0]["about"]), (1, &json!("pull:1")), "the oldest first");
+    let others: Vec<_> = (2..=6).map(|n| json!(format!("pull:{n}"))).collect();
+    assert_eq!(
+        (&all[0]["others"], &all[0]["title"]),
+        (&json!(others), &json!("6 finished pieces of work to spot-check"))
+    );
+    assert_eq!(l.ask(&cat, "home.count", json!({})).unwrap()["needs"], 1);
+    // The line about the trouble leads to each of its changes.
+    let trouble = needs(&mut l, &boss, "until a person tells them");
+    assert_eq!(trouble.len(), 1, "{trouble:?}");
+    assert_eq!(needs(&mut l, &boss, "Nobody asked"), Vec::<Value>::new());
+    // Once that is settled, nobody asked for them all the same.
+    let id = trouble[0]["about"].as_str().unwrap().strip_prefix("trouble:").unwrap().to_owned();
+    l.ask(&person(&boss), "trouble.settle", json!({ "trouble": id, "say": "The first stands." })).unwrap();
+    assert_eq!(needs(&mut l, &boss, "Nobody asked").len(), 2, "one for each agent");
 }
 
 /// Everyone who has the public key can check that the server picked by its rule and nothing else.

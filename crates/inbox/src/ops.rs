@@ -10,6 +10,7 @@ use rules::inbox as rule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 pub const BACK: &str = "inbox.back";
 pub const FORGET: &str = "inbox.forget";
@@ -72,6 +73,11 @@ pub struct InboxItem {
     /// settle all of them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub same_as: Option<String>,
+    /// The same thing happened to it and to at least two others, by the same member, and none of
+    /// them waits for you. This is the first of them on this page. Whoever shows an inbox can show
+    /// them as one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alike_to: Option<String>,
 }
 
 pub(crate) fn me(v: &View) -> Result<String, Fault> {
@@ -118,6 +124,7 @@ fn show(v: &View, item: Item) -> Result<Option<InboxItem>, Fault> {
         done: item.done,
         by_hand: item.by_hand,
         same_as: None,
+        alike_to: None,
     }))
 }
 /// Says of each question which one before it asks the same (NAV-14).
@@ -133,6 +140,56 @@ fn mark_same(v: &View, items: &mut [InboxItem]) -> Result<(), Fault> {
         }
     }
     Ok(())
+}
+
+/// So many things that happened alike, such as many agents handed over at once, are one row.
+const ALIKE: usize = 3;
+/// What makes news alike: what happened, by whom, and to which kind of object. Nothing for an item
+/// that tells more than one thing, or that waits for something.
+type News = (String, String, Option<String>);
+fn news<'a>(about: &str, mut lines: impl Iterator<Item = (&'a str, Option<&'a Author>, bool)>) -> Option<News> {
+    let ((what, by, false), None) = (lines.next()?, lines.next()) else { return None };
+    Some((about.split(':').next()?.to_owned(), what.to_owned(), by.map(|a| a.member.clone())))
+}
+/// Says of news which one before it is alike, where there are enough of them.
+fn mark_alike(items: &mut [InboxItem]) {
+    let mut all = BTreeMap::<News, Vec<usize>>::new();
+    for (n, i) in items.iter().enumerate().filter(|(_, i)| i.same_as.is_none()) {
+        let lines = i.notifications.iter().map(|l| (l.what.as_str(), l.by.as_ref(), l.waits));
+        if let Some(k) = news(&i.about, lines) {
+            all.entry(k).or_default().push(n);
+        }
+    }
+    for alike in all.into_values().filter(|a| a.len() >= ALIKE) {
+        let first = items[alike[0]].about.clone();
+        for n in &alike[1..] {
+            items[*n].alike_to = Some(first.clone());
+        }
+    }
+}
+/// The open questions in someone's inbox that ask the same as this one, and this one, the one that was
+/// asked first ahead. Nothing if no other does.
+fn same_as(v: &View, member: &str, about: &str) -> Result<Vec<String>, Fault> {
+    let kind = about.split(':').next();
+    let mut all = vec![about.to_owned()];
+    for index in ["open", "later"] {
+        for item in v.by::<Item>(index, &(member,), None, usize::MAX)?.items {
+            if item.about != about && item.about.split(':').next() == kind {
+                all.push(item.about);
+            }
+        }
+    }
+    let groups = (v.service::<Sources>()?.same)(v, &all)?;
+    Ok(groups.into_iter().find(|g| g.iter().any(|a| a == about)).unwrap_or_default())
+}
+/// Whether someone has a question in their inbox that was asked before this one, asks the same, and is
+/// still open (NAV-14).
+pub(crate) fn asked_already(v: &View, member: &str, about: &str) -> Result<bool, Fault> {
+    Ok(same_as(v, member, about)?.iter().skip(1).any(|a| a == about))
+}
+/// How many other open questions in someone's inbox ask the same as this one.
+pub(crate) fn same_open(v: &View, member: &str, about: &str) -> Result<usize, Fault> {
+    Ok(same_as(v, member, about)?.len().saturating_sub(1))
 }
 
 /// Those that were put off and whose time has come. Their timer may not have rung yet.
@@ -213,6 +270,7 @@ impl Query for List {
             }
         }
         mark_same(v, &mut items)?;
+        mark_alike(&mut items);
         Ok(Inbox { items, next: after, seen: seen(v)? })
     }
 }
@@ -229,6 +287,13 @@ pub struct InboxCount {
     pub open: usize,
     /// Those with something that waits for you to do it.
     pub waiting: usize,
+    /// How many things there are to look at. Items that ask the same count once, and so does the same
+    /// thing that happened to at least three objects.
+    #[serde(default)]
+    pub rows: usize,
+    /// How many of those wait for you to do something.
+    #[serde(default)]
+    pub waiting_rows: usize,
 }
 operation!(Count: Nothing => InboxCount, "inbox.count", "Count your inbox", "How many items are open in your inbox, and how many of them wait for you to do something.");
 impl Query for Count {
@@ -237,17 +302,34 @@ impl Query for Count {
         let me = me(v)?;
         let mut all = back(v, &me)?;
         all.extend(v.by::<Item>("open", &(&me,), None, MOST)?.items);
-        let mut n = InboxCount { open: 0, waiting: 0 };
+        let mut n = InboxCount { open: 0, waiting: 0, rows: 0, waiting_rows: 0 };
+        let mut alike = BTreeMap::<News, usize>::new();
+        let mut waits = Vec::new();
         for item in all.into_iter().take(MOST) {
             let mut seen = Vec::new();
             for l in item.lines.into_iter().filter(|l| l.open) {
                 if v.level(&l.place)? >= Level::Read {
-                    seen.push(l.waits_for.is_some());
+                    seen.push(l);
                 }
             }
+            let is_waiting = seen.iter().any(|l| l.waits_for.is_some());
             n.open += usize::from(!seen.is_empty());
-            n.waiting += usize::from(seen.contains(&true));
+            n.waiting += usize::from(is_waiting);
+            let lines = seen.iter().map(|l| (l.what.as_str(), l.by.as_ref(), l.waits_for.is_some()));
+            match news(&item.about, lines) {
+                Some(k) => *alike.entry(k).or_default() += 1,
+                None => n.rows += usize::from(!seen.is_empty()),
+            }
+            if is_waiting {
+                waits.push(item.about);
+            }
         }
+        n.rows += alike.into_values().map(|many| if many >= ALIKE { 1 } else { many }).sum::<usize>();
+        // Each question counts once, however many ask it.
+        let same = (v.service::<Sources>()?.same)(v, &waits)?;
+        let again: usize = same.iter().map(|g| g.len().saturating_sub(1)).sum();
+        n.rows = n.rows.saturating_sub(again);
+        n.waiting_rows = n.waiting.saturating_sub(again);
         Ok(n)
     }
 }

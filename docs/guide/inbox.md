@@ -18,9 +18,11 @@ plumbline inbox count
 plumbline inbox list
 ```
 
-There is one item for each object, however much happens to it. Each line says what happened, who did it, and why you were told.
+There is one item for each object, however much happens to it. In the count, `rows` says how many things there are to look at: several that ask you the same count once, and so does the same news about many objects. Each line says what happened, who did it, and why you were told.
 
 What is said to you in Talk is one item for each conversation, and leaves once you have read it. A decision that names you is there until someone answers it. In your quiet times both still arrive here, but no email or browser notification calls you to them until those are over.
+
+If several agents ask you the same, you get an email or a browser notification for the first of them, until it is answered. The others wait beside it in your inbox and on Now.
 
 A deployment that waits for approval is there for those who can approve it. If one that you started fails, is paused, refused or rolled back, you hear of it.
 
@@ -77,6 +79,8 @@ plumbline inbox choose --routes '[{"kind": "request", "source": "agent", "routes
 plumbline inbox choose --summary '{"hour": 7, "zone": "Europe/Lisbon"}'
 plumbline inbox choose --reset
 ```
+
+The summary begins with what waits for you. Then it says what happened to what is yours, and to what you follow. The same news about many objects is one line.
 
 The summary can come on Mondays only, and begin with what happened without you: what waits for you, what was decided, how your goals moved, what merged or was deployed with no person involved, flags, and what was spent. It then comes even if nothing else is in it, unless nothing happened at all.
 

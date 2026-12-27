@@ -150,8 +150,49 @@ fn email_and_the_daily_summary_reach_the_mailbox_of_whoever_chose_them() {
     // The summary comes once, a day later at the most.
     let got = o.letters(25 * 60 * MINUTE);
     assert_eq!(got.len(), 2, "{got:?}");
-    assert!(got[1].1 == "Your day in r" && got[1].2.contains("The door sticks"), "{got:?}");
+    assert!(got[1].1 == "Your day in r: 2 things wait for you" && got[1].2.contains("The door sticks"), "{got:?}");
     assert_eq!(o.letters(47 * 60 * MINUTE).len(), 2, "sent once");
+    std::fs::remove_dir_all(&o.folder).unwrap();
+}
+
+/// NAV-14: the same question from several calls its reader once, until it is answered.
+#[test]
+fn a_question_that_several_ask_is_mailed_once() {
+    let o = Org::new("same");
+    let ask = |who: usize, at: u64, question: &str| {
+        let bot =
+            o.ask(&o.boss, o.start, "access.add_member", json!({ "name": format!("Bot {who}"), "kind": "agent" }));
+        let bot = Actor::member(bot["id"].as_str().unwrap(), "agent");
+        let to = json!({ "place": "team:core", "to": { "member": bot.member }, "level": "write" });
+        o.ask(&o.boss, o.start, "access.give", to);
+        let t = json!({ "team": "core", "title": format!("Part {who}"), "unrelated": true });
+        let t = o.ask(&o.boss, o.start, "tickets.create", t)["id"].as_str().unwrap().to_owned();
+        let options = json!([{ "label": "Yes" }, { "label": "No" }]);
+        let conversation = format!("ticket:{t}");
+        let input =
+            json!({ "conversation": conversation, "question": question, "options": options, "ask": [o.ana.member] });
+        o.ask(&bot, o.start + at, "decisions.ask", input)["id"].clone()
+    };
+    // An email leaves a few minutes after the inbox has it.
+    let letters = |at: u64| {
+        o.letters(at);
+        o.letters(at + 5 * MINUTE)
+    };
+    let first = ask(1, 0, "May we pay?");
+    let second = ask(2, MINUTE, "May we pay?");
+    let got = letters(2 * MINUTE);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(got[0].1 == "May we pay?" && got[0].2.contains("- 1 more asks the same."), "{got:?}");
+    let third = ask(3, 20 * MINUTE, "may we  pay?");
+    assert_eq!(letters(21 * MINUTE).len(), 1, "they were called to it already");
+    ask(4, 30 * MINUTE, "May we stop?");
+    assert_eq!(letters(31 * MINUTE).len(), 2, "another question");
+    // Once all are answered, whoever asks again is heard again.
+    let all = json!({ "decisions": [first, second, third], "option": 0 });
+    o.ask(&o.ana, o.start + 40 * MINUTE, "decisions.answer_together", all);
+    assert_eq!(letters(41 * MINUTE).len(), 2);
+    ask(5, 50 * MINUTE, "May we pay?");
+    assert_eq!(letters(51 * MINUTE).len(), 3);
     std::fs::remove_dir_all(&o.folder).unwrap();
 }
 
@@ -175,7 +216,7 @@ fn what_happened_without_someone_reaches_their_mailbox_every_day_or_every_monday
     let got = o.letters(2 * DAY);
     assert_eq!(got.len(), 1, "{got:?}");
     let (to, subject, body) = &got[0];
-    assert_eq!((to.as_str(), subject.as_str()), ("ana@example.com", "Your day in r"));
+    assert_eq!((to.as_str(), subject.as_str()), ("ana@example.com", "Your day in r: 1 thing waits for you"));
     assert!(body.starts_with("Waits for you now\n- Ask Ana about it: "), "{body}");
     assert!(body.contains(&format!("https://plumbline.example/r/at/ticket:{t}")), "{body}");
     assert!(body.contains("https://plumbline.example/r/home/away") && !body.contains("What reached you"), "{body}");
@@ -186,7 +227,7 @@ fn what_happened_without_someone_reaches_their_mailbox_every_day_or_every_monday
     assert_eq!((next / DAY % 7, next % DAY), (4, 8 * 60 * MINUTE));
     assert_eq!(o.letters(next - 1 - o.start).len(), 2);
     let got = o.letters(next - o.start);
-    assert!(got.len() == 3 && got[2].1 == "Your week in r", "{got:?}");
+    assert!(got.len() == 3 && got[2].1 == "Your week in r: 1 thing waits for you", "{got:?}");
     let after = next - o.start + 7 * DAY;
     assert_eq!((o.letters(after - 1).len(), o.letters(after).len()), (3, 4));
 

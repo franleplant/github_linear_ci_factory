@@ -170,6 +170,8 @@ It answers:
 |---|---|---|
 | `open` | number |  |
 | `waiting` | number | Those with something that waits for you to do it. |
+| `rows` | number | Optional. How many things there are to look at. Items that ask the same count once, and so does the same thing that happened to at least three objects. |
+| `waiting_rows` | number | Optional. How many of those wait for you to do something. |
 
 ```sh
 plumbline inbox count
@@ -319,7 +321,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {about, title, notifications, part, at, until, done, by_hand, same_as} | Newest first. Those put off: soonest first. |
+| `items` | list of {about, title, notifications, part, at, until, done, by_hand, same_as, alike_to} | Newest first. Those put off: soonest first. |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 | `seen` | number | Pass it on when clearing, so that what arrives after you read this is not cleared with it. |
 
