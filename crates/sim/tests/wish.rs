@@ -344,8 +344,14 @@ fn what_a_workflow_asks_about_two_things_is_answered_one_by_one_with_what_was_fo
         c["notes"].as_array().unwrap().iter().map(self::text).collect::<Vec<_>>()
     };
     let when = |w: &str| text.replace("name = 'Pay'\n", &format!("name = 'Pay'\nwhen = \"{w}\"\n"));
-    assert_eq!(checked(text), ["Pay goes on whatever the answer to Someone agrees is. Say under which answer it runs."]);
-    assert!(checked(&when("steps.sure.output.answer == 'Yes'"))[0].contains("waits for the answer Yes, which nobody can give"));
+    assert_eq!(
+        checked(text),
+        ["Pay goes on whatever the answer to Someone agrees is. Say under which answer it runs."]
+    );
+    assert!(
+        checked(&when("steps.sure.output.answer == 'Yes'"))[0]
+            .contains("waits for the answer Yes, which nobody can give")
+    );
     assert!(checked(&when("steps.sure.output == 'Pay'"))[0].starts_with("Pay never runs"));
     let right = when("steps.sure.output.answer == 'Pay'");
     assert!(checked(&right).is_empty());
@@ -381,6 +387,12 @@ fn what_a_workflow_asks_about_two_things_is_answered_one_by_one_with_what_was_fo
     o.boss("decisions.answer", json!({ "decision": of(&tickets[0]), "option": 0 }));
     o.settle();
     let all = o.boss("tickets.list", json!({ "team": "core" }));
-    let paid: Vec<_> = all["items"].as_array().unwrap().iter().map(|t| self::text(&t["title"])).filter(|t| t.starts_with("Pay for")).collect();
+    let paid: Vec<_> = all["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| self::text(&t["title"]))
+        .filter(|t| t.starts_with("Pay for"))
+        .collect();
     assert_eq!(paid, [format!("Pay for {}", tickets[0])]);
 }

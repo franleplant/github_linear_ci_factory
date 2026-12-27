@@ -199,15 +199,28 @@ fn unanswered(d: &Definition) -> Vec<String> {
         for (at, s) in d.steps.iter().enumerate() {
             let when = s.when.as_deref().and_then(|w| expr::parse(w).ok());
             for other in when.iter().flat_map(|e| compared(e, &answer)).filter(|o| !options.contains(o)) {
-                all.push(format!("{} waits for the answer {other}, which nobody can give to {}. Choose one of its answers.", named(s), named(ask)));
+                all.push(format!(
+                    "{} waits for the answer {other}, which nobody can give to {}. Choose one of its answers.",
+                    named(s),
+                    named(ask)
+                ));
             }
             if when.iter().any(|e| !compared(e, &output).is_empty()) {
-                all.push(format!("{} never runs, because it compares all that {} gives with a text. Compare {} with it.", named(s), named(ask), answer.join(".")));
+                all.push(format!(
+                    "{} never runs, because it compares all that {} gives with a text. Compare {} with it.",
+                    named(s),
+                    named(ask),
+                    answer.join(".")
+                ));
             }
             // Whoever reads the answer in any other way knows that there is one.
             let reads = serde_json::to_string(s).is_ok_and(|text| text.contains(&output.join(".")));
             if !s.cleanup && !reads && d.needs(at).contains(&ask.id) && s.workflow.is_none() {
-                all.push(format!("{} goes on whatever the answer to {} is. Say under which answer it runs.", named(s), named(ask)));
+                all.push(format!(
+                    "{} goes on whatever the answer to {} is. Say under which answer it runs.",
+                    named(s),
+                    named(ask)
+                ));
             }
         }
     }

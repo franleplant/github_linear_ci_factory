@@ -101,6 +101,9 @@ act = { op = "chat.post", input = { conversation = "channel:${channel}", text = 
     await expect(page.getByRole("button", { name: /^Someone agrees/ })).toBeVisible();
     await context.close();
   } finally {
+    // Nothing of other scripts may be given a model that is gone.
+    for (const w of (await boss.use("workflows_list", { place: "team:kettle-care" })).items) await boss.use("workflows_pause", { workflow: w.id });
+    for (const x of (await boss.use("providers_list", {})).items.filter((x: { name: string }) => x.name === "Kettle models")) await boss.use("providers_disconnect", { provider: x.id });
     mind.stop();
   }
 });
