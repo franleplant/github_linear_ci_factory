@@ -16,6 +16,7 @@ export { Given } from "./given";
 export { More, Row, Rows, Tabs } from "./list";
 export { type Choice, Menu } from "./menu";
 export { Anchored, AskedFor, type Crumb, Facts, Nowhere, ObjectPage, Page, Rarely, Rest, Section, Side, copyLink } from "./page";
+export { SeenEnd, useInView } from "./seen";
 export { Save, SaveDialog, Unsave } from "./save";
 export { Written } from "./written";
 export { type Screen, screen } from "./screen";

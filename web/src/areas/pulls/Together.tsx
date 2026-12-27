@@ -1,48 +1,17 @@
 // The small and routine reviews one below the other, each with its lines, to decide about them there.
 // Nothing is approved with the others that was not on screen to its end.
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { type Refused, useRead, useStart } from "../../api/client";
 import type { Changed, EvidenceBrief, Listed, Verdict } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, ChangedLines, Counts, Dialog, FormButton, Keys, Loaded, Notice, Page, Repeated, Said, Shows, StatusMark, Tag, TextField, Who, toast, useCommand } from "../../ui";
+import { Act, ChangedLines, Counts, Dialog, FormButton, Keys, Loaded, Notice, Page, Repeated, Said, SeenEnd, Shows, StatusMark, Tag, TextField, Who, toast, useCommand, useInView } from "../../ui";
 import { piles, sawCode, useSitting } from "./Sitting";
 import { NextReview } from "./Yours";
 import { home, verdicts } from "./state";
 
 /** As many as someone reads in one go. The next ones come after them. */
 const MOST = 20;
-/** How long its last line has to be in view, in milliseconds. Whoever only scrolls past has not seen it. */
-const LOOK = 600;
-
-/** How much of the page the bar at its end can cover, and on a phone the menu below that. */
-const covered = () => (matchMedia("(max-width: 720px)").matches ? 130 : 70);
-/** Whether it is in view, or `margin` pixels away from it. */
-function useInView(of: RefObject<HTMLElement | null>, margin: number): boolean {
-  const [inside, setInside] = useState(false);
-  useEffect(() => {
-    if (!of.current) return;
-    const watch = new IntersectionObserver((all) => setInside(all.at(-1)?.isIntersecting ?? false), { rootMargin: `${margin > 0 ? margin : 0}px 0px ${margin}px` });
-    watch.observe(of.current);
-    return () => watch.disconnect();
-  }, [of, margin]);
-  return inside;
-}
-
-/** Its last line. Tells once it was in view for a moment. */
-function End(p: { onSeen: () => void }) {
-  const line = useRef<HTMLSpanElement>(null);
-  const inside = useInView(line, -covered());
-  const seen = useRef(p.onSeen);
-  seen.current = p.onSeen;
-  useEffect(() => {
-    if (!inside) return;
-    const timer = setTimeout(() => document.visibilityState === "visible" && seen.current(), LOOK);
-    return () => clearTimeout(timer);
-  }, [inside]);
-  return <span ref={line} className="together-end" />;
-}
-
 function OneFile(p: { pull: number; file: Changed; onShown: () => void }) {
   const { file } = p;
   const read = useRead("pulls.diff", { pull: p.pull, path: file.path });
@@ -92,7 +61,7 @@ function Lines(p: { pull: number; onSeen: (head: string) => void; children: (hea
             {out.files.map((f) => (
               <OneFile key={`${out.head}/${f.path}`} pull={p.pull} file={f} onShown={() => setShown((now) => [...now, `${out.head}/${f.path}`])} />
             ))}
-            {whole && <End key={out.head} onSeen={() => p.onSeen(out.head)} />}
+            {whole && <SeenEnd key={out.head} onSeen={() => p.onSeen(out.head)} />}
             {p.children(out.head)}
           </>
         );

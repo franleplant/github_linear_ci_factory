@@ -642,6 +642,13 @@ export type AskStep = {
   /** The step fails if nobody answers in time. No answer is never an approval. */
   hours?: number | null;
 };
+/** What several questions have in common that can be looked through together. */
+export type AskedAlike = {
+  /** The same for questions of the same step of a workflow, or of the same agent, with the same options in the same place. What each is about differs, so each has an answer of its own. */
+  key: string;
+  /** The workflow that asks, such as `workflow:x7k2`. Absent if an agent or a person asks by themselves. */
+  workflow?: string | null;
+};
 /** What a question was, without its answer. */
 export type AskedBefore = {
   id: string;
@@ -5050,6 +5057,8 @@ export type Need = {
   same?: (SameQuestion)[];
   /** Other objects that need just the same from you, for the same reason. They are not listed again. */
   others?: (string)[];
+  /** Look through this question together with the others that have the same key here. */
+  alike?: AskedAlike | null;
 };
 /** Something you can do about it right there. */
 export type NeedAction = {

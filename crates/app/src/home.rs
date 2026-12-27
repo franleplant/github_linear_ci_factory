@@ -10,7 +10,8 @@ use ::chat::model::{Decision, Message, Outcome, Why};
 use ::chat::text::excerpt;
 use ::fleet::steer::SteerKind;
 use ::inbox::home::{
-    Action, AgentNow, AgentWork, AllFinished, Desk, Finished, GivenBefore, Need, NeedFor, NeedKind, SameQuestion,
+    Action, AgentNow, AgentWork, AllFinished, AskedAlike, Desk, Finished, GivenBefore, Need, NeedFor, NeedKind,
+    SameQuestion,
 };
 use ::pulls::model::Verdict;
 use ::pulls::ready::{Asking, Waits, standing};
@@ -156,6 +157,7 @@ fn broken_down(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
         });
     }
     Ok(all)
@@ -222,6 +224,7 @@ fn unfinished(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
         });
     }
     Ok(all)
@@ -263,6 +266,7 @@ fn customers(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
             part_of: vec![],
         });
     }
@@ -362,7 +366,7 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
         part_of: if one { part_of(v, &tickets)? } else { vec![] },
         said,
         said_by,
-        work: open(v, tickets)?.len() as u64,
+        work: waiting(v, tickets, same)?,
         serves: Some(serves(v, same)?),
         holds_up: holds_up.into_iter().collect(),
         urgent: day.is_some_and(|day| day <= dates::of(v.now())),
@@ -372,7 +376,33 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
         own_words: ::chat::decisions::takes_own_words(first),
         same: each.collect(),
         others: vec![],
+        alike: if one { alike(first)? } else { None },
     })
+}
+/// What goes with other questions of its kind. One that approves something, that a person has to confirm or
+/// that carries something out is looked at by itself.
+fn alike(d: &Decision) -> Result<Option<AskedAlike>, Fault> {
+    if d.needs_person || d.options.iter().any(|o| o.approves || o.does.is_some()) {
+        return Ok(None);
+    }
+    // Of a step that asks about each of several things, the number of the thing is no difference.
+    let step = d.step.as_deref().map(|s| s.split('/').next().unwrap_or_default());
+    let asker = match (&d.workflow, step) {
+        (Some(w), Some(s)) => json!([w, s]),
+        _ => json!(d.asked_by.member),
+    };
+    let options: Vec<_> = d.options.iter().map(|o| (&o.label, &o.consequence)).collect();
+    let all = serde_json::to_vec(&json!([asker, d.place, options, d.recommended]))?;
+    Ok(Some(AskedAlike {
+        key: kernel::log::sha256_hex(&all)[..12].to_owned(),
+        workflow: d.workflow.as_ref().filter(|_| step.is_some()).map(|w| format!("workflow:{w}")),
+    }))
+}
+/// How much stands still until it is answered: open tickets, and runs that are about no ticket.
+fn waiting(v: &View, tickets: Vec<String>, same: &[Decision]) -> Result<u64, Fault> {
+    let runs: BTreeSet<&String> = same.iter().filter(|d| d.step.is_some()).filter_map(|d| d.run.as_ref()).collect();
+    let known = open(v, tickets)?.len();
+    Ok(known.max(runs.len()) as u64)
 }
 
 /// What questions that are one are for: what they have in common, and all that waits for the answer.
@@ -430,6 +460,7 @@ fn checks(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         own_words: false,
         same: vec![],
         others: all[1..].iter().map(|c| c.subject.clone()).collect(),
+        alike: None,
     }])
 }
 /// Work that a client of theirs sent here (FAC-38). They read it before it goes on.
@@ -453,6 +484,7 @@ fn moved(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         own_words: false,
         same: vec![],
         others: vec![],
+        alike: None,
     };
     Ok(::moves::waiting(v, me)?.into_iter().map(need).collect())
 }
@@ -492,6 +524,7 @@ fn passed_on(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
         }
     };
     Ok(::assistants::waiting(v, me)?.into_iter().map(need).collect())
@@ -521,6 +554,7 @@ fn freedom(v: &View) -> Result<Vec<Need>, Fault> {
         own_words: false,
         same: vec![],
         others: vec![],
+        alike: None,
     };
     Ok(::freedom::waiting(v, MOST)?.into_iter().map(need).collect())
 }
@@ -553,6 +587,7 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
         own_words: false,
         same: vec![],
         others: vec![],
+        alike: None,
     };
     Ok(open.into_iter().filter(|f| f.can_decide).map(need).collect())
 }
@@ -597,6 +632,7 @@ fn in_the_way(v: &View) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
         }
     };
     Ok(open.into_iter().map(need).collect())
@@ -666,6 +702,7 @@ fn stuck_goals(v: &View, me: &str, known: &[Need]) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
         });
     }
     Ok(all)
@@ -727,6 +764,7 @@ fn stuck_queues(v: &View) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
         });
     }
     Ok(all)
@@ -770,6 +808,7 @@ fn steering(v: &View) -> Result<Vec<Need>, Fault> {
                 own_words: false,
                 same: vec![],
                 others: vec![],
+                alike: None,
                 holds_up: vec![s.by.member.clone()],
                 urgent: s.kind != SteerKind::Priority,
                 due: None,
@@ -809,6 +848,7 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
         });
     }
     for r in all.rules.into_iter().filter(|r| r.to_confirm && r.can_change) {
@@ -836,6 +876,7 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
         });
     }
     Ok(needs)
@@ -875,6 +916,7 @@ fn directions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
         }
     };
     Ok(tickets::direction::for_reader(v)?.into_iter().map(need).collect())
@@ -946,6 +988,7 @@ fn conversations(v: &View) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
         });
     }
     Ok(all)
@@ -981,6 +1024,7 @@ fn deployments(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
         });
     }
     Ok(all)
@@ -1027,6 +1071,7 @@ fn failures(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
         }
     };
     Ok(deploy::in_trouble(v)?.into_iter().map(need).collect())
@@ -1079,6 +1124,7 @@ fn failing_main(v: &View) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
         });
     }
     Ok(all)
@@ -1112,6 +1158,7 @@ fn no_machine(v: &View) -> Result<Option<Need>, Fault> {
         own_words: false,
         same: vec![],
         others: vec![],
+        alike: None,
     }))
 }
 
@@ -1152,6 +1199,7 @@ fn failing_own(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
         });
     }
     Ok(all)
@@ -1239,6 +1287,7 @@ fn meeting(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: pulls.keys().skip(1).map(|p| format!("pull:{p}")).collect(),
+            alike: None,
         });
     }
     Ok(all)
@@ -1285,6 +1334,7 @@ fn twice(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![o.other.subject],
+            alike: None,
         });
     }
     Ok(all)
@@ -1322,6 +1372,7 @@ fn done_already(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![o.other.subject],
+            alike: None,
         });
     }
     Ok(all)
@@ -1399,6 +1450,7 @@ fn astray(v: &View, me: &str, teams: &[String], known: &BTreeSet<String>) -> Res
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
         });
     }
     Ok(all)
@@ -1445,6 +1497,7 @@ fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             own_words: false,
             same: vec![],
             others: vec![],
+            alike: None,
             title: Some(p.title),
         });
     }
@@ -1492,6 +1545,7 @@ fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
                     own_words: false,
                     same: vec![],
                     others: vec![],
+                    alike: None,
                     title: Some(p.title),
                 });
             }
@@ -1551,6 +1605,7 @@ fn late_reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
         own_words: false,
         same: vec![],
         others: late[1..].iter().map(|(_, p)| p.subject()).collect(),
+        alike: None,
     }])
 }
 
@@ -1656,6 +1711,7 @@ fn own(v: &View, me: &str, p: Pull) -> Result<Need, Fault> {
         own_words: false,
         same: vec![],
         others: vec![],
+        alike: None,
         title: Some(p.title),
     })
 }
@@ -1715,6 +1771,7 @@ fn ticket(v: &View, me: &str, t: Ticket) -> Result<Option<Need>, Fault> {
         own_words: false,
         same: vec![],
         others: vec![],
+        alike: None,
         title: Some(t.title),
     }))
 }

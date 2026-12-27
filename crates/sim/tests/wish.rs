@@ -378,6 +378,10 @@ fn what_a_workflow_asks_about_two_things_is_answered_one_by_one_with_what_was_fo
     have.sort();
     assert_eq!(have, want);
     assert!(asked.iter().all(|n| n.get("same").is_none() && n["said_by"]["member"].is_string()), "{asked:?}");
+    // They can be looked through together, and a run waits for each.
+    assert_eq!(asked[0]["alike"], asked[1]["alike"]);
+    assert_eq!(asked[0]["alike"]["workflow"], format!("workflow:{}", self::text(&w["id"])));
+    assert!(asked.iter().all(|n| n["work"] == 1), "{asked:?}");
     let ids: Vec<String> = asked.iter().map(|n| self::text(&n["about"]).replace("decision:", "")).collect();
     let both = o.try_as(&o.owner, "decisions.answer_together", json!({ "decisions": ids, "option": 0 }));
     assert!(both.unwrap_err().contains("Answer each by itself"));

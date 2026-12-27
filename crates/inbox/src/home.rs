@@ -109,6 +109,16 @@ pub struct SameQuestion {
     /// Milliseconds since 1970.
     pub since: u64,
 }
+/// What several questions have in common that can be looked through together.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AskedAlike {
+    /// The same for questions of the same step of a workflow, or of the same agent, with the same options in the
+    /// same place. What each is about differs, so each has an answer of its own.
+    pub key: String,
+    /// The workflow that asks, such as `workflow:x7k2`. Absent if an agent or a person asks by themselves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
+}
 /// Something that needs you.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Need {
@@ -156,6 +166,9 @@ pub struct Need {
     /// Other objects that need just the same from you, for the same reason. They are not listed again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub others: Vec<String>,
+    /// Look through this question together with the others that have the same key here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alike: Option<AskedAlike>,
 }
 /// Something an agent is doing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -478,6 +491,7 @@ fn asked(v: &View, me: &str, said: &[&str], needs: &mut Vec<Need>) -> Result<(),
                     own_words: false,
                     same: vec![],
                     others: vec![],
+                    alike: None,
                 });
                 break;
             }
