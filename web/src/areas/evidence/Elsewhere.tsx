@@ -28,7 +28,7 @@ export function EvidenceElsewhere(p: { subject: string }) {
   // Its criteria and its pull requests stand above, so one line is enough until someone wants to know more.
   const all = changes.flatMap((c) => c.claims);
   return (
-    <Section title={t("Evidence")} folded={ticket || deployed !== false} note={ticket ? all.length > 0 && summary(all) : deployed}>
+    <Section title={t("Evidence")} folded={ticket || (deployed !== false && (changes.length > FEW || claiming === 0))} note={ticket ? all.length > 0 && summary(all) : (changes.length > FEW || claiming === 0) && deployed}>
       {reports.length > 0 && (
         <Rows label={t("What its tools said")}>
           {reports.map((b) => (
