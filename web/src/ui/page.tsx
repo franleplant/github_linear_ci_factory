@@ -140,7 +140,11 @@ function Connected(p: { subject: string }) {
 function useGone(title: RefObject<HTMLHeadingElement | null>): boolean {
   const [gone, setGone] = useState(false);
   useEffect(() => {
-    const seen = new IntersectionObserver(([e]) => e && setGone(!e.isIntersecting && e.boundingClientRect.top < 0));
+    const seen = new IntersectionObserver((all) => {
+      // Several can come at once when the page was busy, the newest last.
+      const e = all.at(-1);
+      if (e) setGone(!e.isIntersecting && e.boundingClientRect.top < 0);
+    });
     if (title.current) seen.observe(title.current);
     return () => seen.disconnect();
   }, [title]);

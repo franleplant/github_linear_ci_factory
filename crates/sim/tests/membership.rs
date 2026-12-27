@@ -301,6 +301,62 @@ fn the_audit_log_finds_what_was_done_and_hides_private_channels() {
     assert!(o.no(&o.add("Bo", "person", "member"), "access.audit", json!({})).contains("manage access"));
 }
 
+/// Someone who has read far back would otherwise read all of it again with each thing that happens.
+#[test]
+fn what_is_new_in_the_audit_log_leaves_its_older_pages_as_they_are() {
+    let o = Org::new();
+    let many = |from: u64, to: u64| {
+        for i in from..to {
+            if i % 40 == 0 {
+                o.ok(
+                    &o.owner,
+                    "access.create_team",
+                    json!({ "name": format!("Team {i}"), "handle": format!("t{i}"), "visibility": "organization" }),
+                );
+            } else {
+                o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": "T" }));
+            }
+        }
+    };
+    let pages = || {
+        let (mut all, mut before) = (Vec::new(), Value::Null);
+        loop {
+            let page = o.ok(&o.owner, "access.audit", json!({ "before": before, "limit": 1000 }));
+            assert_eq!(page["intact"], true);
+            before = page["next"].clone();
+            all.push(page);
+            if before.is_null() {
+                return all;
+            }
+        }
+    };
+    let seqs = |pages: &[Value]| {
+        pages
+            .iter()
+            .flat_map(|p| p["entries"].as_array().unwrap())
+            .map(|e| e["seq"].as_u64().unwrap())
+            .collect::<Vec<_>>()
+    };
+    let teams = |pages: &[Value]| {
+        pages
+            .iter()
+            .flat_map(|p| p["entries"].as_array().unwrap())
+            .filter(|e| e["operation"] == "access.create_team")
+            .count()
+    };
+    many(0, 5000);
+    let before = pages();
+    assert!(before.len() > 1, "there is something to read back to");
+    many(5000, 5081);
+    let after = pages();
+    assert_eq!(after[1..], before[1..]);
+    assert_eq!((teams(&before), teams(&after)), (126, 129), "with the one that was there");
+    assert!(seqs(&after).windows(2).all(|w| w[0] > w[1]), "newest first, none twice");
+    // Also after the newest page moved on.
+    many(5081, 7100);
+    assert_eq!(teams(&pages()), 179);
+}
+
 /// The owner cannot see into a private channel, and the audit log does not tell them either.
 #[test]
 fn ordinary_events_in_a_sealed_place_are_counted_and_not_shown() {

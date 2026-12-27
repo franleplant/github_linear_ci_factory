@@ -114,6 +114,15 @@ test("the audit log and a team's tickets are read back to their beginning, and s
   const made = ["Air the loft", "Beat the rugs", "Clean the flue", "Dust the rafters", "Empty the bins", "Fix the latch", "Grease the hinge"];
   for (const title of made) await boss.use("tickets_create", { team: "rowan", title });
   await signIn(page);
+  // As if the page were busy all the time. The browser then says in one go that something was out of sight, and that it has come into sight.
+  await page.addInitScript(() => {
+    const Real = window.IntersectionObserver;
+    window.IntersectionObserver = class extends Real {
+      constructor(said: IntersectionObserverCallback, how?: IntersectionObserverInit) {
+        super((seen, me) => said([...seen.map((e) => ({ boundingClientRect: e.boundingClientRect, target: e.target, isIntersecting: !e.isIntersecting }) as IntersectionObserverEntry), ...seen], me), how);
+      }
+    };
+  });
   // As if there were many times as much: the server gives a small part at a time, whatever the page asks for.
   let part = 0;
   for (const op of ["access.audit", "tickets.list"])
@@ -126,10 +135,11 @@ test("the audit log and a team's tickets are read back to their beginning, and s
         if (!document.querySelector(list)) document.body.dataset.gone = "yes";
       }).observe(document.body, { childList: true, subtree: true });
     }, list);
+    // Each part takes a scroll, and the audit log of all scripts together has about 20 of them.
     await expect(async () => {
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0, { timeout: 200 });
-    }).toPass({ timeout: 20_000 });
+    }).toPass({ timeout: 20_000, intervals: [100] });
     expect(await page.evaluate(() => document.body.dataset.gone)).toBeUndefined();
   };
 
@@ -145,6 +155,9 @@ test("the audit log and a team's tickets are read back to their beginning, and s
   await open(page, "organization/audit");
   await toTheEnd("#main .audit");
   await expect(page.locator("#main .audit > li")).toHaveCount(whole.length);
+  // Something new comes on top, and the rest stays.
+  await boss.use("access_create_team", { name: "Rowan too", handle: "rowan-too", visibility: "organization" });
+  await expect(page.locator("#main .audit > li")).toHaveCount(whole.length + 1);
 
   part = 3;
   await open(page, "tickets/rowan/open");
