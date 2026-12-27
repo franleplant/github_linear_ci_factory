@@ -213,7 +213,7 @@ function Changes(p: { whose?: "agents" | "people"; by?: string }) {
       }
     >
       {() => (
-        <ol className={p.by ? "told by-one" : "told"} aria-label={t("Activity")}>
+        <ol className={p.by ? "told names-only by-one" : "told names-only"} aria-label={t("Activity")}>
           <Stretch asked={asked} deep={deep} onMore={() => setDeep(deep + 1)} />
         </ol>
       )}
@@ -228,7 +228,7 @@ export function DidLately(p: { member: string }) {
   if (!read.data || (read.data.changes.length === 0 && !read.data.earlier)) return null;
   return (
     <Section title={t("What it did")} actions={<Link to={`/activity/by/${p.member}`}>{t("All of it")}</Link>}>
-      <ol className="told by-one" aria-label={t("What it did")}>
+      <ol className="told names-only by-one" aria-label={t("What it did")}>
         <Stretch asked={asked} />
       </ol>
     </Section>

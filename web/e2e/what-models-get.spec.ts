@@ -42,7 +42,7 @@ test("someone decides what a model provider gets, and sees what each part sends"
 
     await say(page, "Sam wants no questions sent for now, so answers are off. What is off sends nothing.");
     await look(page);
-    await expect(answers).toContainText("Sends nothing");
+    await expect(answers).toContainText("Off");
     await expect(owner.use("search_ask", { question })).rejects.toThrow(/turn this on under Agents, Models/);
     expect(asked).toBe(0);
 
@@ -55,7 +55,7 @@ test("someone decides what a model provider gets, and sees what each part sends"
 
     await say(page, "And one press stops it again, also for a question that is on its way.");
     await answers.getByRole("button", { name: /^Turn off/ }).click();
-    await expect(answers).toContainText("Sends nothing");
+    await expect(answers).toContainText("Off");
     const last = asked;
     await expect(owner.use("search_ask", { question })).rejects.toThrow(/turn this on/);
     expect(asked).toBe(last);

@@ -34,7 +34,7 @@ test("a person sees that an agent kept trying what it was refused, holds its wor
     await page.getByRole("button", { name: `Join ${org}` }).click();
     await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
     await open(page, "agents/flags");
-    const watched = page.locator("section").filter({ has: page.getByRole("heading", { name: "What is watched for" }) });
+    const watched = page.locator("details.folded").filter({ has: page.getByRole("heading", { name: "What is watched for" }) });
     await expect(watched.getByText("Nothing is held.")).toBeVisible();
     await expect(page.getByText("Whether the work itself is any good, or does what was asked.")).toBeVisible();
     await say(page, "Plumbline compares what agents do with what is usual. The page also says what nobody watches for.");

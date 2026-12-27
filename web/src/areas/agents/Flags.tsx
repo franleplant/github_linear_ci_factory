@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlagKind, FlagOut, FlagPolicy, Seen, WishAstray } from "../../api/ops.gen";
-import { fromServer, plural, t } from "../../text";
+import { fromServer, number, plural, t } from "../../text";
 import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, ObjectPage, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tag, TextField, Time, Who, useKind } from "../../ui";
 import { AreaPage } from "./AreaPage";
 import { CorrectForGood } from "./Corrections";
@@ -289,6 +289,7 @@ function PolicyForm(p: { policy: FlagPolicy }) {
   );
 }
 
+const watched = (on: number, all: number): string => (on === all ? t("all {n}", { n: all }) : t("{on} of {n}, the others are turned off", { on, n: all }));
 function Watched() {
   const read = useRead("flags.watched", {});
   return (
@@ -297,7 +298,7 @@ function Watched() {
         const last = x.changes.at(-1);
         return (
           <>
-            <Section title={t("What is watched for")} actions={x.can_change && <PolicyForm key={x.changes.length} policy={x.policy} />}>
+            <Section title={t("What is watched for")} folded note={watched(x.kinds.filter((k) => k.on).length, x.kinds.length)} actions={x.can_change && <PolicyForm key={x.changes.length} policy={x.policy} />}>
               <div className="table-room" tabIndex={0} role="region" aria-label={t("What is watched for")}>
                 <table className="models">
                   <thead>
@@ -334,7 +335,7 @@ function Watched() {
                 </div>
               )}
             </Section>
-            <Section title={t("What nobody watches for")}>
+            <Section title={t("What nobody watches for")} folded note={number(x.not_watched.length)}>
               <ul>
                 {x.not_watched.map((n) => (
                   <li key={n}>{fromServer(n)}</li>

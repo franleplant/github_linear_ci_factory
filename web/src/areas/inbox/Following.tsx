@@ -20,7 +20,7 @@ function One(p: { state: FollowState }) {
       lead={<Kind aria-label={path ? t("Path in a repository") : kind?.name} />}
       title={state.title ?? state.subject}
       {...(state.title && to ? { to } : {})}
-      meta={state.title ? (state.chosen ? t("You chose this") : t("You took part")) : t("You cannot see this any more")}
+      meta={state.title ? (state.chosen && t("You chose this")) : t("You cannot see this any more")}
       actions={
         <Menu
           label={t("What you hear of {what}", { what: state.title ?? state.subject })}
@@ -28,7 +28,8 @@ function One(p: { state: FollowState }) {
           button={
             <>
               <Icon aria-hidden="true" />
-              {word}
+              {/* On this page that is said by the bell, and only what is different is worth a word. */}
+              {state.following === "on" ? <span className="unseen">{word}</span> : word}
               <bdi className="unseen">{state.title ?? state.subject}</bdi>
             </>
           }
@@ -46,7 +47,7 @@ function PageOf(p: { after: string | null; last: boolean; onMore: (next: string)
       {(page) => (
         <>
           {page.items.length > 0 ? (
-            <Rows label={t("What you follow")}>
+            <Rows label={t("What you follow")} className="followed">
               {page.items.map((s) => (
                 <One key={s.subject} state={s} />
               ))}

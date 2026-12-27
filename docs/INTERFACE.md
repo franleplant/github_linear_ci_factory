@@ -31,7 +31,7 @@ All of it is in `web/src/ui/tokens.css`, by name. The check fails on raw colors 
 | **Space** | `--s1` to `--s7`. Close together means belongs together. Separate with space first, then a hairline, and with a box only for something that can be picked up and moved. |
 | **Density** | Rows are 36 px and controls 30 px with a mouse, 52 and 44 with a finger. Use `--row` and `--control`, and that happens by itself. |
 | **Motion** | `--quick` for a change of color, `--settle` for something that arrives. Only to show where a thing came from or that it changed. Always inside `prefers-reduced-motion: no-preference`. |
-| **People and agents** | People are round and agents are square, everywhere (`Avatar`, `Who`). |
+| **People and agents** | People are round and agents are square, everywhere (`Avatar`, `Who`). In a list the square says it alone, and the word is read out only. On the page of one thing and in messages the word is shown too, with who answers for the agent. |
 | **Icons** | `lucide-react`, 16 px, beside a word. Alone only in an `icon-button` with a label. |
 
 **Strength is a word and five small ticks, not color.** The stronger the evidence, the more ticks are filled (`Strength` in the evidence area). Green would say "good", and a strong proof that a claim is false is not good.
@@ -86,6 +86,7 @@ For each part of a page, ask what someone does differently because they saw it. 
 |---|---|---|
 | `ObjectPage` | title, state, `needs`, `actions`, and what it is | `more` and `side`, behind Details. `Follow`, Save, Copy link and connections are there by themselves. |
 | `Page` | title, the one or two `actions` that people come for, the list | `more`, behind the button with three dots |
+| `Rarely`, within `more` | nothing | what most never do with such an object, such as saving it as a template |
 | `Tabs` | the two to five that people open every day | the others, with `rare: true`, behind More |
 | `Section` | what the page is about | with `folded`, what answers a question that few have. Its heading stays, and `note` says how much is in it. |
 | `Part` | in a form: nothing | the fields that few change. Its line says how they are now, and it opens by itself when one of them is wrong. |

@@ -87,7 +87,8 @@ test("a project is pushed with git, then read, explained and compared on screen"
   await page.getByRole("link", { name: "Branches" }).click();
   await expect(page.getByRole("link", { name: "retry" })).toBeVisible();
   await say(page, "Comparing shows what the branch adds to main.");
-  await page.locator(".row", { hasText: "retry" }).getByRole("link", { name: "Compare" }).click();
+  await page.locator(".row", { hasText: "retry" }).getByRole("button", { name: "What to do with retry" }).click();
+  await page.getByRole("menuitem", { name: "Compare" }).click();
   await expect(page.getByText("1 commit is only on retry.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Open pull request" })).toHaveAttribute("href", /\/pulls\/new\?repo=payments&branch=retry$/);
   await expect(page.locator('[data-change="added"]').first()).toBeVisible();

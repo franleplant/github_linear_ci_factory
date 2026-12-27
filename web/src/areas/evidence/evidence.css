@@ -228,3 +228,5 @@
 .evidence-stopping ul { list-style: none; margin: var(--s2) 0 0; padding: 0; display: grid; gap: var(--s3); }
 .evidence-stopping li { display: grid; gap: var(--s1); justify-items: start; }
 .evidence-stopping p { margin: 0; overflow-wrap: anywhere; }
+.evidence-only { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); margin-inline-start: auto; }
+.page .evidence-version[data-only="true"] > header { background: none; }

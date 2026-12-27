@@ -575,3 +575,12 @@ covers = "code"
 file = "web/e2e/steady.spec.ts"
 check = "a page stays where it is when a part of it comes late"
 limits = "Chromium only, five kinds of page, and answers that are up to 80 ms apart, with another visit where the machine was too busy. A part that takes longer than four tenths of a second can still move what is below it. Columns are checked in one list."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "Where many agents ask the same or work on the same, a page shows one question with its answers and one line for each of the others, three pieces of similar work and how many more there are, and one line for each kind of notice. The rest opens with one click."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/less-at-hand.spec.ts"
+check = "the same thing from many agents takes the room of one, and the rest is a click away"
+limits = "Six agents, which are scripts. Questions count as the same only in the same words. Whether what is folded is what people do not need at first was judged by reading the pages, and by no new person."

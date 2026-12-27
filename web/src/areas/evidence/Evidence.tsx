@@ -5,7 +5,7 @@ import { fileUrl, useAll, useRead } from "../../api/client";
 import type { ClaimPoint, ClaimStanding, EvidenceBatch, Ops, RepositoryEvidence } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { Act, By, CheckField, Facts, Form, FormButton, Loaded, More, Notice, ObjectPage, Page, Picker, Reference, Row, Rows, Section, Side, StatusMark, Tabs, Tag, TextField, Time, type Crumb, toast, useMembers, Who } from "../../ui";
-import { BatchRow } from "./Batch";
+import { BatchRow, BatchStatus } from "./Batch";
 import { Custom } from "./Custom";
 import { Claim, From } from "./Claim";
 import { Snippet } from "./lines";
@@ -389,20 +389,30 @@ function ResultsPart(p: { repo: string; after: string | undefined; last: boolean
 function Version(p: { repo: string; commit: string; said: EvidenceBatch[] }) {
   const bad = (b: EvidenceBatch): number => (b.failed ? 0 : b.undecided ? 1 : 2);
   const [newest] = p.said;
+  // What only one tool said fits beside the name of the version.
+  const more = p.said.length > 1;
   return (
-    <section className="grouped evidence-version">
+    <section className="grouped evidence-version" data-only={!more}>
       <header>
         <h2>
           <Reference subject={`commit:${p.repo}/${p.commit}`} />
         </h2>
         <span className="mono muted">{p.commit.slice(0, 7)}</span>
         {newest && <span className="muted small"><Time at={newest.at} /></span>}
+        {newest && !more && (
+          <span className="evidence-only small">
+            <Link to={`/evidence/r/${p.repo}/results/${newest.id}`}>{plural(newest.results, { one: "{n} result of {tool}", other: "{n} results of {tool}" }, { tool: newest.tool })}</Link>
+            <BatchStatus of={newest} />
+          </span>
+        )}
       </header>
-      <Rows label={t("Results for {commit}", { commit: p.commit.slice(0, 7) })}>
-        {[...p.said].sort((a, b) => bad(a) - bad(b)).map((b) => (
-          <BatchRow key={b.id} of={b} repo={p.repo} same />
-        ))}
-      </Rows>
+      {more && (
+        <Rows label={t("Results for {commit}", { commit: p.commit.slice(0, 7) })}>
+          {[...p.said].sort((a, b) => bad(a) - bad(b)).map((b) => (
+            <BatchRow key={b.id} of={b} repo={p.repo} same />
+          ))}
+        </Rows>
+      )}
     </section>
   );
 }
