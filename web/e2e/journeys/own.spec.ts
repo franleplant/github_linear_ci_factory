@@ -36,7 +36,6 @@ test("Plumbline carries its own development", { tag: "@film" }, async ({ page, r
   await page.getByRole("button", { name: "New import" }).click();
   const form = page.getByRole("dialog");
   await form.getByLabel("From").selectOption({ label: "GitHub" });
-  await form.locator("summary", { hasText: "Name and address" }).click();
   if (address) await form.getByRole("textbox", { name: /^Address/ }).fill(address);
   await form.getByLabel("Key", { exact: true }).fill(real ?? copy?.key ?? "");
   await form.getByLabel("Repositories").fill(OURS);
