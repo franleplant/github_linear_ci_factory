@@ -34,6 +34,8 @@ export type ActProps<O extends OpName> = {
   suggestion?: string | undefined;
   /** What to say when it is done, where the page does not show that by itself. */
   done?: string;
+  /** A page that the message that it is done leads to, such as the one of what it made. */
+  leads?: (output: Ops[O]["output"]) => { to: string; label?: string } | undefined;
   /** What to say before it is done, if it is not simply final. */
   asks?: string;
   /**
@@ -124,7 +126,9 @@ export function Act<O extends OpName>(p: ActProps<O>) {
             text: p.done ?? t("{action}: done", { action: name }),
             undo: () => void start(undo.op, undo.input).catch((e: Refused) => toast({ text: e.refusal.message, problem: true })),
           });
-        else if (p.done) toast({ text: p.done });
+        else if (p.done) {
+          toast({ text: p.done, ...p.leads?.(output) });
+        }
         p.onDone?.(output);
       },
       onError: (e) => {

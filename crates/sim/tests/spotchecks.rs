@@ -90,14 +90,32 @@ fn whoever_took_no_part_is_asked_to_look_at_work_that_nobody_saw() {
     let need = needs.as_array().unwrap().iter().find(|n| n["about"] == "pull:3").unwrap();
     let title = l.ask(&cat, "pulls.get", json!({ "pull": 3 })).unwrap()["pull"]["title"].clone();
     assert!(title.is_string() && need["title"] == title, "{need}");
+    // Both answers are on its page, with what there is to judge by.
+    assert_eq!(need["actions"], json!([]));
+    // What merged and nobody asked for cannot be closed any more. It can be taken back.
+    let needs = l.ask(&boss, "home.show", json!({})).unwrap()["needs"].clone();
+    let merged = |n: &&Value| n["what"].as_str().unwrap().contains("it merged without a person.");
+    let unasked = needs.as_array().unwrap().iter().find(merged).expect("on Now");
+    let ops: Vec<_> = unasked["actions"].as_array().unwrap().iter().map(|a| a["op"].clone()).collect();
+    assert_eq!(ops, ["wish.want", "pulls.revert"]);
+    // Pressed once, it is no longer asked, although the change that takes it back waits for a review.
+    let (about, press) = (unasked["about"].clone(), unasked["actions"][1]["input"].clone());
+    let back = l.ask(&person(&boss), "pulls.revert", press).unwrap()["pull"]["id"].clone();
+    let asked = |l: &mut Lab| {
+        let needs = l.ask(&boss, "home.show", json!({})).unwrap()["needs"].clone();
+        needs.as_array().unwrap().iter().any(|n| n["about"] == about && merged(&n))
+    };
+    assert!(!asked(&mut l));
+    l.ask(&boss, "pulls.close", json!({ "pull": back })).unwrap();
+    assert!(asked(&mut l), "nobody takes it back any more");
     l.ask(&person(&cat), "spotchecks.look", look(&theirs, false, " ")).unwrap_err();
     l.ask(&person(&cat), "spotchecks.look", look(&theirs, false, "It loses the zero.")).unwrap();
     l.ask(&person(&cat), "spotchecks.look", look(&theirs, true, "")).unwrap_err();
 
     // What a person merged was seen.
     let at = l.tip("main").unwrap();
-    let head = l.push(&bot, "pr-4", &[at], &[("a.rs", "4\n")]);
-    l.ask(&cat, "pulls.merge", json!({ "pull": 4, "head": head })).unwrap();
+    let head = l.push(&bot, "pr-5", &[at], &[("a.rs", "4\n")]);
+    l.ask(&cat, "pulls.merge", json!({ "pull": 5, "head": head })).unwrap();
     follow(&l);
     let all = list(&mut l, &cat, "done");
     assert_eq!(

@@ -138,6 +138,10 @@ pub struct Need {
     /// What settles it or takes it a step further, the likeliest first. Empty if you have to look
     /// at it before you can decide, as with a review.
     pub actions: Vec<Action>,
+    /// The question can also be answered in your own words, if none of its options fits: give the input of any
+    /// of the `actions` with `own_words`, and with how many options there are as its `option`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own_words: bool,
     /// Everyone who asks this, if several ask the same. The actions answer all of them. To answer one
     /// separately, leave its decision out of the input.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -449,6 +453,7 @@ fn asked(v: &View, me: &str, said: &[&str], needs: &mut Vec<Need>) -> Result<(),
                     due: None,
                     since: l.at,
                     actions: vec![],
+                    own_words: false,
                     same: vec![],
                     others: vec![],
                 });

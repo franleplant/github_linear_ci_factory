@@ -5,7 +5,7 @@ Everything that can be done with decisions. [The guide](../guide/decisions.md) e
 
 ## Answer
 
-Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.
+Chooses an option of an open decision, or answers in your own words. Only the first answer counts. To decide differently later, use `decisions.change`.
 
 | Through | Call |
 |---|---|
@@ -20,6 +20,7 @@ It takes:
 | `decision` | text |  |
 | `option` | number | Counted from 0. |
 | `comment` | text | Optional. Why, for whoever reads it later. |
+| `own_words` | text | Optional. If none of the options fits: the answer in your own words, up to 200 characters. It becomes one more option, so `option` is then their number, such as 2 where there are two. |
 
 It answers:
 
@@ -27,7 +28,7 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `question` | text |  |
-| `options` | list of {label, consequence, approves, does} |  |
+| `options` | list of {label, consequence, approves, own_words, does} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
 | `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
@@ -55,8 +56,12 @@ It answers:
 | `closed_by` | {member, client, run} | Optional. |
 | `closed_at` | number | Optional. |
 | `comment` | text | Optional. |
+| `replaced_by` | text | Optional. The decision that replaces this one, because someone asked again or changed the answer. |
+| `hears` | text | Optional. The member who waits to be told how it ended: an agent that works elsewhere, or whoever asked first if this changes an answer. |
+| `heard_at` | number | Optional. When they were told, in milliseconds since 1970. |
 
 ```sh
+FIRST=$(plumbline decisions answer $WHERE 2 --own-words "On both, if it stays under 200 euros" --only id)
 plumbline decisions answer $ASKED 0 --comment "The shops cannot replace their signs this year"
 ```
 
@@ -77,21 +82,44 @@ It takes:
 | `decisions` | list of text | 1 to 100 open decisions. Leave out any that should have another answer. |
 | `option` | number | Counted from 0. |
 | `comment` | text | Optional. Why, for whoever reads it later. |
+| `own_words` | text | Optional. If none of the options fits: the answer in your own words. `option` is then the number of options. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `answered` | list of {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment} |  |
-| `over` | list of {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment} | Those that were over already, so this answer does not count for them. |
+| `answered` | list of {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment, replaced_by, hears, heard_at} |  |
+| `over` | list of {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment, replaced_by, hears, heard_at} | Those that were over already, so this answer does not count for them. |
 
 ```sh
 plumbline decisions answer-together --option 0 --decisions $ONE --decisions $TWO
 ```
 
+## Answers to you
+
+How the questions ended that you asked, as far as you have not said that you read it. Over MCP they come by themselves with whatever you do next, once.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `decisions_answers` |
+| Command line | `plumbline decisions answers` |
+| API | `POST /api/v1/ORGANIZATION/decisions.answers` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {decision, question, answer, own_words, why, answered_by, instead_of, about} |  |
+
+```sh
+plumbline decisions answers
+```
+
 ## Ask for a decision
 
-Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.
+Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time. Go on with what does not depend on it. An agent is told the answer with the next thing it does here over MCP, or finds it with `decisions.answers`.
 
 | Through | Call |
 |---|---|
@@ -105,7 +133,7 @@ It takes:
 |---|---|---|
 | `conversation` | text | Where to ask: `channel:…`, `thread:…`, or the object it is about, such as `ticket:k3f9`. |
 | `question` | text |  |
-| `options` | list of {label, consequence, approves, does} | 2 to 9 options. |
+| `options` | list of {label, consequence, approves, own_words, does} | 2 to 9 options. |
 | `recommended` | number | Optional. The option you would take, counted from 0. |
 | `looked_up` | list of text | Optional. Where you looked for the answer first, and what it said, one sentence each. An object such as `ticket:k3f9` becomes a link. An agent should always say this. |
 | `ask` | list of text | Optional. Members who should answer. With nobody named, anyone with write access can. |
@@ -122,7 +150,7 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `question` | text |  |
-| `options` | list of {label, consequence, approves, does} |  |
+| `options` | list of {label, consequence, approves, own_words, does} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
 | `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
@@ -150,11 +178,75 @@ It answers:
 | `closed_by` | {member, client, run} | Optional. |
 | `closed_at` | number | Optional. |
 | `comment` | text | Optional. |
+| `replaced_by` | text | Optional. The decision that replaces this one, because someone asked again or changed the answer. |
+| `hears` | text | Optional. The member who waits to be told how it ended: an agent that works elsewhere, or whoever asked first if this changes an answer. |
+| `heard_at` | number | Optional. When they were told, in milliseconds since 1970. |
 
 ```sh
 OPEN=$(plumbline decisions ask ticket:$TICKET "Which hinge?" '[{"label": "Brass"}, {"label": "Steel"}]' --only id)
 TWO=$(plumbline decisions ask ticket:$TICKET "May I order paint?" '[{"label": "Yes"}, {"label": "No"}]' --only id)
 ONE=$(plumbline decisions ask ticket:$TICKET "May I order paint?" '[{"label": "Yes"}, {"label": "No"}]' --only id)
+```
+
+## Change the answer
+
+Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back.
+
+| Through | Call |
+|---|---|
+| MCP | `decisions_change` |
+| Command line | `plumbline decisions change` |
+| API | `POST /api/v1/ORGANIZATION/decisions.change` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `option` | number | Counted from 0. |
+| `comment` | text | Optional. Why, for whoever reads it later. |
+| `own_words` | text | Optional. If none of the options fits: the answer in your own words, up to 200 characters. It becomes one more option, so `option` is then their number, such as 2 where there are two. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `question` | text |  |
+| `options` | list of {label, consequence, approves, own_words, does} |  |
+| `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
+| `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
+| `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
+| `told` | list of text | Optional. Whom it waits on although anyone who can write may answer. |
+| `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
+| `deadline` | number | Optional. |
+| `on_silence` | stop\|wait\|{take} |  |
+| `asked_by` | {member, client, run} |  |
+| `asked_at` | number |  |
+| `conversation` | text |  |
+| `message` | text |  |
+| `place` | text |  |
+| `about` | list of text | What the answer affects: a ticket, a pull request, a run. |
+| `run` | text | Optional. The run and step that wait for it. |
+| `step` | text | Optional. |
+| `workflow` | text | Optional. The workflow of the run that asked. |
+| `instead_of` | text | Optional. An earlier decision that this one replaces. |
+| `asked_again` | yes or no | Optional. A person asked again what was settled before, so only a person settles it now. |
+| `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
+| `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
+| `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
+| `handed` | list of {from, to, why, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
+| `state` | open\|answered\|withdrawn\|expired |  |
+| `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
+| `closed_by` | {member, client, run} | Optional. |
+| `closed_at` | number | Optional. |
+| `comment` | text | Optional. |
+| `replaced_by` | text | Optional. The decision that replaces this one, because someone asked again or changed the answer. |
+| `hears` | text | Optional. The member who waits to be told how it ended: an agent that works elsewhere, or whoever asked first if this changes an answer. |
+| `heard_at` | number | Optional. When they were told, in milliseconds since 1970. |
+
+```sh
+plumbline decisions change $FIRST 0 --comment "The bags cost too much"
 ```
 
 ## End a standing answer
@@ -214,8 +306,9 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `decision` | {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment} |  |
+| `decision` | {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment, replaced_by, hears, heard_at} |  |
 | `can_answer` | yes or no | Whether you can answer it now. |
+| `can_change` | yes or no | Optional. Whether you can decide it differently, with `decisions.change`. |
 | `asked_by` | {id, name, kind} |  |
 | `closed_by` | {id, name, kind} | Optional. |
 | `for` | {ticket, within, goal, waits} | What it is for, and what waits for an answer. |
@@ -250,7 +343,7 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `question` | text |  |
-| `options` | list of {label, consequence, approves, does} |  |
+| `options` | list of {label, consequence, approves, own_words, does} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
 | `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
@@ -278,6 +371,9 @@ It answers:
 | `closed_by` | {member, client, run} | Optional. |
 | `closed_at` | number | Optional. |
 | `comment` | text | Optional. |
+| `replaced_by` | text | Optional. The decision that replaces this one, because someone asked again or changed the answer. |
+| `hears` | text | Optional. The member who waits to be told how it ended: an agent that works elsewhere, or whoever asked first if this changes an answer. |
+| `heard_at` | number | Optional. When they were told, in milliseconds since 1970. |
 
 ```sh
 plumbline decisions give-back $OPEN
@@ -307,7 +403,7 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `question` | text |  |
-| `options` | list of {label, consequence, approves, does} |  |
+| `options` | list of {label, consequence, approves, own_words, does} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
 | `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
@@ -335,9 +431,38 @@ It answers:
 | `closed_by` | {member, client, run} | Optional. |
 | `closed_at` | number | Optional. |
 | `comment` | text | Optional. |
+| `replaced_by` | text | Optional. The decision that replaces this one, because someone asked again or changed the answer. |
+| `hears` | text | Optional. The member who waits to be told how it ended: an agent that works elsewhere, or whoever asked first if this changes an answer. |
+| `heard_at` | number | Optional. When they were told, in milliseconds since 1970. |
 
 ```sh
 plumbline decisions hand-over $OPEN $ZOE --why "Zoe chose the last ones"
+```
+
+## Say which answers you read
+
+Says that you read these answers of `decisions.answers`, so that whoever answered sees that you know. Over MCP this happens by itself.
+
+| Through | Call |
+|---|---|
+| MCP | `decisions_heard` |
+| Command line | `plumbline decisions heard` |
+| API | `POST /api/v1/ORGANIZATION/decisions.heard` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `decisions` | list of text | Those of `decisions.answers` that you read. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {decision, question, answer, own_words, why, answered_by, instead_of, about} |  |
+
+```sh
+plumbline decisions heard --decisions $FIRST
 ```
 
 ## Decisions
@@ -368,7 +493,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {decision, can_answer, asked_by, closed_by, for, waits_for, decided_before, settled_by, offer} |  |
+| `items` | list of {decision, can_answer, can_change, asked_by, closed_by, for, waits_for, decided_before, settled_by, offer} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -547,7 +672,7 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `question` | text |  |
-| `options` | list of {label, consequence, approves, does} |  |
+| `options` | list of {label, consequence, approves, own_words, does} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
 | `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
@@ -575,6 +700,9 @@ It answers:
 | `closed_by` | {member, client, run} | Optional. |
 | `closed_at` | number | Optional. |
 | `comment` | text | Optional. |
+| `replaced_by` | text | Optional. The decision that replaces this one, because someone asked again or changed the answer. |
+| `hears` | text | Optional. The member who waits to be told how it ended: an agent that works elsewhere, or whoever asked first if this changes an answer. |
+| `heard_at` | number | Optional. When they were told, in milliseconds since 1970. |
 
 ```sh
 plumbline decisions take $OPEN
@@ -602,7 +730,7 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `question` | text |  |
-| `options` | list of {label, consequence, approves, does} |  |
+| `options` | list of {label, consequence, approves, own_words, does} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
 | `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
@@ -630,6 +758,9 @@ It answers:
 | `closed_by` | {member, client, run} | Optional. |
 | `closed_at` | number | Optional. |
 | `comment` | text | Optional. |
+| `replaced_by` | text | Optional. The decision that replaces this one, because someone asked again or changed the answer. |
+| `hears` | text | Optional. The member who waits to be told how it ended: an agent that works elsewhere, or whoever asked first if this changes an answer. |
+| `heard_at` | number | Optional. When they were told, in milliseconds since 1970. |
 
 ```sh
 plumbline decisions withdraw $AGAIN

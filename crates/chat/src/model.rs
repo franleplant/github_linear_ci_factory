@@ -645,6 +645,9 @@ pub struct PollChoice {
     /// Choosing it approves something. It then cannot be what happens when nobody answers.
     #[serde(default)]
     pub approves: bool,
+    /// Whoever answered said this in their own words, because none of the others fit.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own_words: bool,
     /// What would be done if it is chosen, exactly. Plumbline tries it without keeping anything, and
     /// shows whoever decides what it touches. Only a question that says this can be settled by a
     /// standing answer.
@@ -784,6 +787,16 @@ pub struct Decision {
     pub closed_at: Option<u64>,
     #[serde(default)]
     pub comment: String,
+    /// The decision that replaces this one, because someone asked again or changed the answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced_by: Option<String>,
+    /// The member who waits to be told how it ended: an agent that works elsewhere, or whoever asked first
+    /// if this changes an answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hears: Option<String>,
+    /// When they were told, in milliseconds since 1970.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard_at: Option<u64>,
 }
 impl Decision {
     pub fn subject(&self) -> String {
@@ -834,6 +847,10 @@ impl Record for Decision {
         if let (Outcome::Answered, Some(by), None) = (self.state, &self.closed_by, &self.settled) {
             let when = newest(self.closed_at.unwrap_or_default());
             all.extend(self.would.iter().map(|w| index("like", (&by.member, &w.operation, when))));
+        }
+        let ended = matches!(self.state, Outcome::Answered | Outcome::Expired);
+        if let (true, Some(m), None) = (ended, &self.hears, self.heard_at) {
+            all.push(index("untold", (m, self.closed_at.unwrap_or_default())));
         }
         if open {
             if let Some(run) = &self.run {
@@ -890,6 +907,7 @@ events! {
     MessagesExpired "message.expired" "Messages reached the end of the time they are kept, and were removed." { conversation: String, upto: u64 }
     DecisionAsked "decision.asked" "A decision was asked for." { decision: String, about: Vec<String>, ask: Vec<String>, run: Option<String> }
     DecisionAnswered "decision.answered" "A decision was made by choosing an option." { decision: String, about: Vec<String>, option: usize, run: Option<String>, step: Option<String>, standing: Option<String> }
+    DecisionHeard "decision.heard" "Whoever asked was told how a decision ended." { decision: String }
     DecisionTaken "decision.taken" "Someone said that they will answer a decision, or gave it back." { decision: String, by: Option<String> }
     DecisionHanded "decision.handed" "A decision was handed to someone else to answer, or moved on to them because nobody took it." { decision: String, from: Option<String>, to: String }
     StandInChanged "decision.stand_in" "Someone chose who answers what they are asked for a while, or ended that." { member: String, to: Option<String> }

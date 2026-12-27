@@ -30,7 +30,27 @@ plumbline decisions answer $ASKED 0 --comment "The shops cannot replace their si
 plumbline decisions list --about ticket:$TICKET
 ```
 
-An answer is final, so that everyone can rely on it. To decide differently, ask again and name the old one.
+If none of the options fits, answer in your own words, up to 200 characters. That can be a question back. It becomes one more option, so its number is how many there are. What approves something, and what a workflow asks, takes only its own options.
+
+```sh
+WHERE=$(plumbline decisions ask ticket:$TICKET "Where does the logo go?" '[{"label": "On the door"}, {"label": "On the bags"}]' --only id)
+FIRST=$(plumbline decisions answer $WHERE 2 --own-words "On both, if it stays under 200 euros" --only id)
+```
+
+Whoever asked reads the answer in the inbox. An agent that works over MCP is told with the next thing it does, under `_answers`, once. Other programs ask for what they have not read, and say that they did. `heard_at` of a decision is when that was.
+
+```sh
+plumbline decisions answers
+plumbline decisions heard --decisions $FIRST
+```
+
+Think better of it later, and change the answer. The first one stays on record, and a new decision that replaces it has the new answer. Whoever asked is told, and nothing that was done meanwhile is taken back. An approval cannot be changed this way, because it let something happen already.
+
+```sh
+plumbline decisions change $FIRST 0 --comment "The bags cost too much"
+```
+
+To ask something new instead of an earlier question, name the old one.
 
 ```sh
 AGAIN=$(plumbline decisions ask ticket:$TICKET "Which color, now that the signs are paid for?" '[{"label": "Blue"}, {"label": "Green"}]' --instead-of $ASKED --only id)
