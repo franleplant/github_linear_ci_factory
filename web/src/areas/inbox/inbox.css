@@ -5,7 +5,8 @@
 .inbox-kind { flex: none; inline-size: 16px; block-size: 16px; margin-block-start: 3px; color: var(--muted); }
 .inbox-main { flex: 1; min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; justify-items: start; }
 .inbox-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s3); }
-.inbox-title .row-main { flex: 0 1 auto; min-inline-size: 0; }
+/* As high as a pointer needs, because what is said below can have a link of its own. */
+.inbox-title .row-main { flex: 0 1 auto; min-inline-size: 0; padding-block: 3px 2px; margin-block: -3px -2px; }
 .inbox-lines { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); max-inline-size: 100%; gap: 1px; color: var(--muted); font-size: var(--small); }
 .inbox-lines > li:first-child { color: var(--text); }
 .inbox-said { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); }
