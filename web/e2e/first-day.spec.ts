@@ -81,6 +81,8 @@ test("someone new gets from the invitation to a merged change", async ({ page, r
   // The ticket knows, and Now has it as the next step.
   await noor.goto(ticket);
   await expect(noor.getByRole("heading", { name: "Pushed, and without a pull request" })).toBeVisible();
+  // A page stays unseen until all of it is there.
+  await expect(noor.locator(".page[data-settling]")).toHaveCount(0);
   await noor.screenshot({ path: "../evidence-out/first-day-pushed.png" });
   await open(noor, "home");
   await expect(noor.getByRole("button", { name: /^Open pull request/ })).toBeVisible();

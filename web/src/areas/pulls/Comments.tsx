@@ -5,7 +5,7 @@ import { useLocation } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import type { KeptComment, Line, MessageShown, PullRequest, PullThreadView } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { By, Act, Anchored, CodeSnippet, type ChangedRange, Form, FormButton, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time } from "../../ui";
+import { By, Act, Anchored, CodeSnippet, NamesLead, type ChangedRange, Form, FormButton, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time } from "../../ui";
 import { HandOver } from "./Requests";
 import { isFinished } from "./state";
 
@@ -129,7 +129,9 @@ export function ThreadBox(p: { pull: PullRequest; thread: PullThreadView; commen
     <Anchored subject={`pull:${pull.id}`} part={partOf(x.id)} label={t("comment")}>
       <article className="thread" data-program={!x.by_person} aria-label={t("Comment")}>
         <p className="pulls-byline">
-          <By of={x.by} />
+          <NamesLead value>
+            <By of={x.by} />
+          </NamesLead>
           <Time at={x.at} />
           {x.resolved && <StatusMark mark="done">{t("Settled")}</StatusMark>}
           {p.away && <Tag>{x.now ? t("On lines that are not shown") : t("On lines that changed since")}</Tag>}

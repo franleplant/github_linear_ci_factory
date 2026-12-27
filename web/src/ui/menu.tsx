@@ -3,6 +3,7 @@ import { type ReactNode, useId, useState } from "react";
 import { Autocomplete, Button, Input, Menu as Items, MenuItem, MenuTrigger, Popover, SearchField, useFilter } from "react-aria-components";
 import { t } from "../text";
 import { useCommand } from "./commands";
+import { NamesLead } from "./who";
 
 export type Choice = { name: string; icon?: ReactNode; note?: string; chosen?: boolean; run: () => void };
 
@@ -34,7 +35,7 @@ export function Menu(p: { label?: string; button?: ReactNode; className?: string
   return (
     <MenuTrigger isOpen={open} onOpenChange={setOpen}>
       <Button excludeFromTabOrder={p.offTab ?? false} className={p.className ?? (p.button ? "button" : "icon-button")} {...(p.keys ? { "aria-keyshortcuts": p.keys } : {})} {...(p.button ? {} : { "aria-label": name })} {...(p.button && p.label ? { "aria-describedby": `${id}-what` } : {})}>
-        {p.button ?? <Ellipsis aria-hidden="true" />}
+        <NamesLead value={false}>{p.button ?? <Ellipsis aria-hidden="true" />}</NamesLead>
       </Button>
       {p.button && p.label && (
         <span id={`${id}-what`} hidden>

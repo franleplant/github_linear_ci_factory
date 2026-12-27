@@ -62,6 +62,8 @@ fn work(v: &View, about: &str) -> Result<Option<Work>, Fault> {
             }
             None => None,
         },
+        // Said on its page, about nothing in particular that it did. Everyone here can read that page.
+        "agent" if is_agent(v, id)? => Some(Work { agent: id.to_owned(), place: Scope::org(), run: None }),
         _ => None,
     };
     Ok(match found {
@@ -74,7 +76,9 @@ fn choices(v: &View, c: &Correction) -> Result<Vec<Choice>, Fault> {
     let mut all = Vec::new();
     let only = BTreeSet::from([c.agent.clone()]);
     if let (Some(m), Some(a)) = (v.get::<Member>(&c.agent)?, v.get::<Agent>(&c.agent)?) {
-        if a.definition.memory {
+        // Memory is given only where all readers can read what it came from. What was said about the agent
+        // itself came from no place of work, and has to reach all of its work.
+        if a.definition.memory && !c.about.starts_with("agent:") {
             all.push(Choice {
                 at: KeptAt::Memory,
                 team: None,

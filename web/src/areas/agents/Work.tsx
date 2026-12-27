@@ -6,7 +6,7 @@ import { Suspense, useRef, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
 import { type AgentWork, type OpName, type StepRun, type ToolResult, type TranscriptEntry, ops } from "../../api/ops.gen";
 import { duration, fromServer, number, plural, rich, t } from "../../text";
-import { Act, By, Copyable, Facts, Form, FormButton, Loaded, OutcomeOf, Reference, Rows, RunMark, Said, SelectField, StatusMark, Tag, TextField, Time, Who, useAreas, useNow, usePrefs } from "../../ui";
+import { Act, By, Copyable, Facts, Form, FormButton, Loaded, NamesLead, OutcomeOf, Reference, Rows, RunMark, Said, SelectField, StatusMark, Tag, TextField, Time, Who, useAreas, useNow, usePrefs } from "../../ui";
 import { useSettled } from "../../ui/settled";
 import { CorrectionsOfRun } from "./Corrections";
 import { FlagRow } from "./Flags";
@@ -339,7 +339,9 @@ export function AgentStep(p: Which & { unsure?: boolean }) {
         return (
           <div className="agent-work">
             <div className="at-work">
-              <Who id={work.agent} />
+              <NamesLead value>
+                <Who id={work.agent} />
+              </NamesLead>
               {working && (
                 <span className="now" role="status">
                   <ArrowRight aria-hidden="true" className="flip" />
@@ -464,7 +466,7 @@ function RunParts(p: { run: string }) {
             </div>
             {run.note && <p className="muted">{fromServer(run.note)}</p>}
             {flags.length > 0 && (
-              <Rows label={t("Odd behavior")}>
+              <Rows label={t("Odd behavior")} cells={3}>
                 {flags.map((f) => (
                   <FlagRow key={f.id} flag={f} />
                 ))}

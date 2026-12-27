@@ -393,6 +393,24 @@ check = "a person sees what came of an agent's changes, and what a merged one co
 limits = "A stand-in model with made-up prices, in Chrome, in one week. The page of a workflow has a film of its own."
 
 [[claim]]
+supports = ["ACC-5", "FAC-21", "FAC-22", "FAC-32"]
+claim = "The name of an agent on its pull request leads to its page. Without another press that shows what it is for, whom it works for, what it does now and what came of its work, also on a phone. What it may do and correcting it for good are one press away."
+level = "tested"
+covers = "code"
+file = "web/e2e/one-agent.spec.ts"
+check = "the name of an agent on its pull request leads to what it is for, what came of its work and correcting it"
+limits = "One agent that works in a program of its own, with three pull requests, in Chromium and an emulated phone. What tasks said and cost is checked by simulation. Whether people understand the page in ten seconds was judged by looking, not measured."
+
+[[claim]]
+supports = ["FAC-32"]
+claim = "A person can correct an agent without naming a piece of its work, its next run is told, and no agent can correct one for good."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/corrections.rs"
+check = "an_agent_is_corrected_without_naming_a_piece_of_its_work"
+limits = "One history, with a model that plays a script. Not whether a real model keeps to it."
+
+[[claim]]
 supports = ["FAC-23"]
 claim = "A better version is named only if at least 10 tasks count and it won clearly more of those on which the two differ, and the order in which they are given makes no difference."
 level = "proved"

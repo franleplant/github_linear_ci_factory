@@ -997,6 +997,12 @@ fn two_versions_are_compared_on_past_tasks_without_changing_anything() {
     o.ok(&o.owner, "workflows.turn_on", json!({ "workflow": after["id"] }));
     let titles = o.titles();
     let quality = o.ok(&o.owner, "agents.quality", json!({ "agent": agent }));
+    // Its page lists its tasks with what it said came of each.
+    let lately = || o.ok(&o.owner, "fleet.roster", json!({ "agent": agent }))["agents"][0]["lately"].clone();
+    let before = lately();
+    assert_eq!(before.as_array().unwrap().len(), 12, "{before}");
+    assert_eq!(before[0]["became"], "done", "{before}");
+    assert!(before[0]["said"].is_string() && before[0]["cost"].as_u64().unwrap() > 0, "{before}");
     let compare = |more: Value| {
         let mut input = json!({ "agent": agent, "first": 1, "second": 2 });
         input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -1029,6 +1035,7 @@ fn two_versions_are_compared_on_past_tasks_without_changing_anything() {
     assert_eq!((&all["totals"][0]["partly"], &all["totals"][1]["done"]), (&json!(12), &json!(12)));
 
     // Nothing of it was kept, counted as work, or noticed by another workflow.
+    assert_eq!(lately(), before);
     assert_eq!(o.titles(), titles);
     assert_eq!(o.ok(&o.owner, "agents.quality", json!({ "agent": agent }))["total"], quality["total"]);
     assert_eq!(o.ok(&o.owner, "runs.list", json!({ "workflow": after["id"] }))["items"], json!([]));

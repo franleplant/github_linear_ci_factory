@@ -114,6 +114,7 @@ input[type="range"]::-moz-range-thumb { inline-size: 12px; block-size: 12px; bor
 .folded > summary:hover { background: var(--hover); }
 .folded > summary > h2 { font-weight: 500; }
 .folded > section { padding-block: var(--s2) var(--s5); }
+.folded > section > h3 { margin-block-start: var(--s4); }
 /* What an object waits on, before anything else about it. */
 .asked-about { list-style: none; padding: 0; display: grid; gap: var(--s2); }
 .asked-about li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding: var(--s3) var(--s4); border: 1px solid var(--rim); border-radius: var(--radius); }
@@ -166,6 +167,8 @@ section > .notice > strong { font-size: var(--body); }
 
 .by { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); vertical-align: bottom; }
 .who { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; max-inline-size: 100%; vertical-align: bottom; }
+.who-page { display: inline-flex; align-items: center; gap: 6px; min-inline-size: 0; color: inherit; text-decoration: none; }
+.who-page:hover bdi { text-decoration: underline; text-underline-offset: 3px; }
 .who > .tag { white-space: normal; overflow-wrap: anywhere; }
 .avatar { display: inline-grid; place-items: center; flex: none; inline-size: 18px; block-size: 18px; border-radius: 50%; font-size: 0.625rem; font-weight: 500; line-height: 1; background: var(--muted); color: var(--bg); }
 .avatar[data-kind="agent"] { border-radius: 5px; background: light-dark(#e3e3de, #373734); color: var(--muted); }
@@ -302,7 +305,7 @@ summary::marker { font-size: 0.72em; color: var(--muted); }
 .side-block h2 { font-weight: 600; }
 .connected { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s1); }
 /* One that stands by itself is large enough for a finger. In running text it follows the line. */
-.finger a.reference, .connected > .reference { min-block-size: 24px; }
+.finger a.reference, .link.finger, .connected > .reference { min-block-size: 24px; }
 @media (pointer: coarse) { a.reference { min-block-size: 24px; } }
 .fact-list { display: grid; gap: var(--s2); }
 .fact-list > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s2); }

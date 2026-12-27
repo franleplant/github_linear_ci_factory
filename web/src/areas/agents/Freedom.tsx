@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { FreedomPolicy, FreedomRisk, FreedomRow, FreedomTally } from "../../api/ops.gen";
 import { fromServer, number, plural, t } from "../../text";
-import { By, FormButton, Loaded, Reference, Section, StatusMark, TextField, Time, usePlaces } from "../../ui";
+import { By, FormButton, Loaded, Reference, StatusMark, TextField, Time, usePlaces } from "../../ui";
 
 const kinds: Record<FreedomRow["work"], Record<FreedomRisk, string>> = {
   change: { low: t("Changes with a low risk"), medium: t("Changes with a medium risk"), high: t("Changes with a high risk") },
@@ -86,14 +86,19 @@ function Advice(p: { row: FreedomRow; enough: number }) {
   return <>{t("The record speaks for leaving it as it is")}</>;
 }
 
+/** Too much freedom is something to act on, so this shows while the rest is folded. */
+export function FreedomWarns(p: { agent: string }) {
+  const rows = useRead("freedom.show", { agent: p.agent }).data?.rows;
+  return rows?.some((r) => r.says === "less" && r.alone) ? <StatusMark mark="warn" tone="bad">{t("The record speaks for less")}</StatusMark> : null;
+}
+/** What it may do without anyone looking, beside how that went. A part of what it may do. */
 export function Freedom(p: { agent: string }) {
   const read = useRead("freedom.show", { agent: p.agent });
   const places = usePlaces();
   const name = (place: string) => places.find((x) => x.value === place)?.name ?? place.slice(place.indexOf(":") + 1);
-  // Too much freedom is something to act on, so it shows while the rest is folded.
-  const warns = read.data?.rows.some((r) => r.says === "less" && r.alone);
   return (
-    <Section title={t("What it may do alone")} folded note={warns && <StatusMark mark="warn" tone="bad">{t("The record speaks for less")}</StatusMark>}>
+    <>
+      <h3>{t("Without a person")}</h3>
       <Loaded read={read}>
         {(x) =>
           x.rows.length === 0 ? (
@@ -156,6 +161,6 @@ export function Freedom(p: { agent: string }) {
           )
         }
       </Loaded>
-    </Section>
+    </>
   );
 }

@@ -1,10 +1,10 @@
 // Everything that happens, as it happens, with who did it and how (MCP-5).
 import { type ReactNode, useRef, useState } from "react";
-import { Link, Route, Routes, useLocation, useParams } from "react-router";
+import { Route, Routes, useLocation, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import { type ActivityChange as Change, type Happened, type Ops } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Loaded, More, Notice, Page, Reference, Section, Tabs, Tag, Through, Time, usePrefs } from "../../ui";
+import { Loaded, More, Notice, Page, Reference, Tabs, Tag, Through, Time, usePrefs } from "../../ui";
 import { type Kind, useKind, useKinds } from "../../ui/things";
 import { about, agentsIn, claimed, kinds, line } from "./lines";
 import { OneWork, WorkList } from "./Work";
@@ -203,7 +203,7 @@ function Changes(p: { whose?: "agents" | "people"; by?: string }) {
           <Notice title={t("Nothing here")}>
             <p>
               {p.by
-                ? t("Nothing they did that you can see is on record.")
+                ? t("Nothing they changed that you can see is on record. What an agent did as a task is on its own page.")
                 : p.whose === "agents"
                 ? t("No agent has done anything yet. Add one under Members, and what it does appears here at once.")
                 : t("Nothing has happened yet. What people and agents do appears here at once.")}
@@ -221,19 +221,6 @@ function Changes(p: { whose?: "agents" | "people"; by?: string }) {
   );
 }
 
-/** The last things that one of them did, on their own page, and the way to all of it. */
-export function DidLately(p: { member: string }) {
-  const asked: Asked = { kinds, limit: 12, by: p.member };
-  const read = useRead("activity.list", asked);
-  if (!read.data || (read.data.changes.length === 0 && !read.data.earlier)) return null;
-  return (
-    <Section title={t("What it did")} actions={<Link to={`/activity/by/${p.member}`}>{t("All of it")}</Link>}>
-      <ol className="told names-only by-one" aria-label={t("What it did")}>
-        <Stretch asked={asked} />
-      </ol>
-    </Section>
-  );
-}
 /** Everything that one person or agent did, for whoever has to know what they touched. */
 function By() {
   const { member = "" } = useParams();

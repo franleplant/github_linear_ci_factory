@@ -2,7 +2,7 @@
 import { useRead } from "../../api/client";
 import type { Became, Quality as Counted } from "../../api/ops.gen";
 import { duration, number, plural, shortDate, t } from "../../text";
-import { Loaded, type Mark, Reference, Section, StatusMark, type Tone } from "../../ui";
+import { Loaded, type Mark, Reference, Section, StatusMark, type Tone, usePrefs } from "../../ui";
 import { dollars } from "./parts";
 
 const became: Record<Became, [string, Mark, Tone | undefined]> = {
@@ -41,10 +41,25 @@ function Weeks(p: { weeks: { until: number; quality: Counted }[] }) {
   );
 }
 
-export function Quality(p: { workflow: string } | { agent: string }) {
-  const read = useRead("agents.quality", p);
+/** Of an agent, `inside` the part of its page that lists the work itself. */
+export function Quality(p: ({ workflow: string } | { agent: string }) & { inside?: boolean }) {
+  const { inside, ...of } = p;
+  const read = useRead("agents.quality", of);
+  const { full } = usePrefs();
+  const numbers = <Numbers read={read} />;
+  if (!inside) return <Section title={t("What came of its work")}>{numbers}</Section>;
+  // Nobody opens a table of nothing.
+  if (!read.data || (all(read.data.total) === 0 && !full)) return null;
   return (
-    <Section title={t("What came of its work")}>
+    <details open={full}>
+      <summary>{t("In numbers, week by week")}</summary>
+      {numbers}
+    </details>
+  );
+}
+function Numbers(p: { read: ReturnType<typeof useRead<"agents.quality">> }) {
+  const { read } = p;
+  return (
       <Loaded read={read} empty={(x) => all(x.total) === 0 && <p className="muted">{t("It has made no changes to code in the last 12 weeks. Once it does, this shows how many were merged, and what one cost.")}</p>}>
         {(x) => {
           const numbers: [string, string][] = [
@@ -116,6 +131,5 @@ export function Quality(p: { workflow: string } | { agent: string }) {
           );
         }}
       </Loaded>
-    </Section>
   );
 }

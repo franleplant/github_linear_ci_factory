@@ -6779,6 +6779,21 @@ export type Rhythm = {
 };
 };
 export type RoleName = "owner" | "admin" | "member" | "guest" | "outsider";
+/** What became of a piece of work. */
+export type RosterBecame = "merged" | "open" | "reverted" | "dropped" | "done" | "partly" | "failed" | "stopped";
+/** A piece of work of an agent, and what came of it. */
+export type RosterDid = {
+  /** The pull request, the ticket or the run, such as `pull:12`. */
+  about: string;
+  title: string;
+  became: RosterBecame;
+  /** What the agent said came of its task, in its own words. */
+  said?: string | null;
+  /** What the task cost, in millionths of a dollar. */
+  cost?: number | null;
+  /** When it ended, or began if it goes on. Milliseconds since 1970. */
+  at: number;
+};
 export type RosterLast = {
   /** Milliseconds since 1970. */
   at: number;
@@ -6833,6 +6848,8 @@ export type Rostered = {
   cost?: number | null;
   record: RosterRecord;
   notes: (RosterNote)[];
+  /** Its latest work in the last 28 days and what came of it, the newest first. Only if you ask for one `agent`. */
+  lately?: (RosterDid)[];
 };
 /** One row of what someone can choose. */
 export type RouteShown = {
@@ -13787,7 +13804,7 @@ export interface Ops {
 } };
   /** Says what an agent should do from now on, because of something it did. Answers with where that can be kept and which agents it would reach there. Nothing changes until someone who may change that place agrees with corrections.keep. */
   "corrections.propose": { input: {
-  /** The work that you correct, such as `pull:12`, `run:k3f9` or `message:k3f9`, or odd behavior, such as `flag:k3f9` or `trouble:k3f9`. */
+  /** The work that you correct, such as `pull:12`, `run:k3f9` or `message:k3f9`, or odd behavior, such as `flag:k3f9` or `trouble:k3f9`. `agent:k3f9` is the agent itself, whatever it did. */
   about: string;
   /** What should hold from now on, exactly as the agent should read it. */
   text: string;
@@ -16615,6 +16632,8 @@ export interface Ops {
   /** Only agents that this member answers for. */
   sponsor?: string | null;
   state?: RosterState | null;
+  /** Only this agent, also if it is retired, with its latest work and what came of it. */
+  agent?: string | null;
 }; output: {
   /** By name. */
   agents: (Rostered)[];
@@ -26564,7 +26583,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "fleet.open_work": { title: "Open work", about: "What an agent has open: tickets, pull requests, tasks, questions, and workflows it answers for, with what becomes of each if the agent is retired.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "fleet.resume": { title: "Resume agent work", about: "Ends a pause of the work of many agents. Only what that pause stopped goes on. What a budget or someone else stopped stays as it is.", query: false, destructive: false, needs: ["steering"], fields: {"steering":"text"} },
   "fleet.retire": { title: "Retire agent", about: "Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members.", query: false, destructive: true, needs: ["agent","why"], fields: {"agent":"text","why":"text","to":"text"} },
-  "fleet.roster": { title: "All agents", about: "Every agent there is, wherever it runs: what it is for, who answers for it, what it is doing now, what it did last, what it cost, and what came of its work. It points out agents that do the same, that do nothing, or that cost much, and who answers for more agents than they keep up with.", query: true, destructive: false, needs: [], fields: {"team":"text","sponsor":"text","state":"text"} },
+  "fleet.roster": { title: "All agents", about: "Every agent there is, wherever it runs: what it is for, who answers for it, what it is doing now, what it did last, what it cost, and what came of its work. It points out agents that do the same, that do nothing, or that cost much, and who answers for more agents than they keep up with.", query: true, destructive: false, needs: [], fields: {"team":"text","sponsor":"text","state":"text","agent":"text"} },
   "fleet.steer": { title: "Steer agent work", about: "Pauses, stops or reprioritizes all agent work for a goal, project, team, repository or agent at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Work of people is left alone.", query: false, destructive: true, needs: ["of","kind","why"], fields: {"of":"text","kind":"text","why":"text","until":"json","priority":"json"} },
   "fleet.steering": { title: "Steering", about: "One action that steered the work of many agents: what it was, why, where it takes effect, and which agents have not said since where they stand.", query: true, destructive: false, needs: ["steering"], fields: {"steering":"text"} },
   "fleet.steerings": { title: "Steered work", about: "Pauses of the work of many agents that hold now, what waits for someone to agree, and what was done lately.", query: true, destructive: false, needs: [], fields: {"of":"text"} },

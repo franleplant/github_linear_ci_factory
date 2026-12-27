@@ -184,15 +184,17 @@ It takes:
 | `team` | text | Optional. Only agents in this team, or that it answers for. |
 | `sponsor` | text | Optional. Only agents that this member answers for. |
 | `state` | working\|waiting\|silent\|idle\|paused\|unknown | Optional. |
+| `agent` | text | Optional. Only this agent, also if it is retired, with its latest work and what came of it. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `agents` | list of {member, purpose, teams, outside, state, work, more, last, cost, record, notes} | By name. |
+| `agents` | list of {member, purpose, teams, outside, state, work, more, last, cost, record, notes, lately} | By name. |
 | `behind` | list of {sponsor, agents, waiting} | People and teams who answer for more agents than they keep up with. |
 
 ```sh
+plumbline fleet roster --agent $SCOUT
 plumbline fleet roster --state waiting
 plumbline fleet roster
 ```

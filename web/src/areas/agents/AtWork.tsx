@@ -215,9 +215,11 @@ export function DoingNow(p: { work: AgentDoing[] | undefined; outside: boolean }
 /** On the page of one agent. */
 export function WorkOf(p: { agent: string }) {
   const read = useRead("home.agents", { agent: p.agent });
+  // The state under its name says so already.
+  if (read.data?.agents.length === 0) return null;
   return (
     <Section title={t("What it is doing now")}>
-      <Loaded read={read} empty={(x) => x.agents.length === 0 && <p className="muted">{t("It has no open work that you can see.")}</p>}>
+      <Loaded read={read}>
         {(x) => (
           <Rows label={t("What it is doing now")}>
             {x.agents.flatMap(({ agent, work }) => work.map((w) => <Line key={w.about} doing={{ agent, work: w }} noted />))}

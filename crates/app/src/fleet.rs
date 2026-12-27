@@ -7,18 +7,18 @@ use ::chat::decisions;
 use ::chat::model::{Decision, Message, Outcome};
 use ::chat::text::excerpt;
 use ::fleet::retire::{Left, LeftHow};
-use ::fleet::{Areas, Known, Last, PERIOD, Record, Waits, Work};
+use ::fleet::{Areas, Became, Did, Known, Last, PERIOD, Record, Waits, Work};
 use ::pulls::{Pull, State};
 use agents::flags::{self, FlagsIn};
 use agents::ops::Agent;
 use agents::quality::{QualityIn, Results};
-use agents::work::Session;
+use agents::work::{How, Outcome as Said, Session};
 use kernel::access::Grant;
 use kernel::*;
 use std::collections::BTreeSet;
 use tickets::model::{Category, Moved, Note, Ticket};
 use workflows::engine;
-use workflows::model::{Run, StepRun, StepState, Workflow};
+use workflows::model::{Run, RunState, StepRun, StepState, Workflow};
 
 /// How many of each kind are looked at.
 const MOST: usize = 200;
@@ -28,7 +28,7 @@ const TASKS: usize = 20;
 const BEGINNING: usize = 200;
 
 pub fn areas() -> Areas {
-    Areas { known, waits, open, stopped, hand_over }
+    Areas { known, lately, waits, open, stopped, hand_over }
 }
 
 fn known(v: &View, m: &Member, from: u64) -> Result<Known, Fault> {
@@ -71,10 +71,9 @@ fn known(v: &View, m: &Member, from: u64) -> Result<Known, Fault> {
         if ended < from {
             continue;
         }
-        let taken_back = v.by::<Pull>("reverts", &(p.id,), None, MOST)?.items.iter().any(|r| r.landed.is_some());
-        match p.state {
-            State::Merged if taken_back => record.reverted += 1,
-            State::Merged => record.merged += 1,
+        match became(v, &p)? {
+            Became::Reverted => record.reverted += 1,
+            Became::Merged => record.merged += 1,
             _ => record.abandoned += 1,
         }
     }
@@ -109,6 +108,70 @@ fn known(v: &View, m: &Member, from: u64) -> Result<Known, Fault> {
         cost,
         record,
     })
+}
+
+fn became(v: &View, p: &Pull) -> Result<Became, Fault> {
+    let taken_back =
+        || Ok::<_, Fault>(v.by::<Pull>("reverts", &(p.id,), None, MOST)?.items.iter().any(|r| r.landed.is_some()));
+    Ok(match p.state {
+        s if !s.is_finished() => Became::Open,
+        State::Merged if taken_back()? => Became::Reverted,
+        State::Merged => Became::Merged,
+        _ => Became::Dropped,
+    })
+}
+
+/// What someone who opens the page of an agent wants to know first. A ticket that one of its pull
+/// requests closes is not listed beside that.
+fn lately(v: &View, m: &Member, from: u64) -> Result<Vec<Did>, Fault> {
+    let mut all = Vec::new();
+    let mut by_pull = BTreeSet::new();
+    for over in [false, true] {
+        for p in v.by::<Pull>("author", &(&m.id, over), None, MOST)?.items {
+            by_pull.extend(p.closes.iter().filter(|_| p.links_count).cloned());
+            let at = p.landed.as_ref().map(|l| l.at).or(p.closed_at).unwrap_or(p.created_at);
+            let became = became(v, &p)?;
+            all.push(Did { about: p.subject(), title: p.title, became, said: None, cost: None, at });
+        }
+    }
+    for t in v.by::<Ticket>("assignee", &(&m.id, true), None, MOST)?.items {
+        let Some(at) = t.closed_at.filter(|_| !by_pull.contains(&t.id)) else { continue };
+        let became = if t.category == Category::Done { Became::Done } else { Became::Dropped };
+        all.push(Did { about: format!("ticket:{}", t.id), title: t.title, became, said: None, cost: None, at });
+    }
+    let sessions = v.as_system("each is shown as far as they may see its run, below", |v| {
+        v.by::<Session>("agent", &(&m.id,), None, MOST)
+    })?;
+    for s in sessions.items {
+        let Some(r) = v.get::<Run>(&s.run)?.filter(|r| !r.rehearsal) else { continue };
+        if !v.may_know_run(&r.id)? {
+            continue;
+        }
+        let said = if s.ended_at.is_some() { said(v, &s)? } else { None };
+        let became = match (&said, r.state) {
+            (_, RunState::Cancelled | RunState::Cancelling) => Became::Stopped,
+            (Some(o), _) if o.outcome == How::Done => Became::Done,
+            (Some(o), _) if o.outcome == How::Partly => Became::Partly,
+            (Some(_), _) => Became::Failed,
+            (None, state) if state.is_final() => Became::Failed,
+            (None, _) => Became::Open,
+        };
+        all.push(Did {
+            about: format!("run:{}", r.id),
+            title: r.name,
+            became,
+            said: said.map(|o| excerpt(&o.summary, BEGINNING)).filter(|s| !s.is_empty()),
+            cost: Some(s.cost.saturating_add(s.lent)),
+            at: s.ended_at.unwrap_or(s.started_at),
+        });
+    }
+    all.retain(|d| d.at >= from || d.became == Became::Open);
+    all.sort_by(|a, b| (b.at, &a.about).cmp(&(a.at, &b.about)));
+    Ok(all)
+}
+fn said(v: &View, s: &Session) -> Result<Option<Said>, Fault> {
+    let step = v.get::<StepRun>(&(s.run.clone(), s.at, s.item))?;
+    Ok(step.and_then(|x| serde_json::from_value(x.output).ok()))
 }
 
 /// The tasks it works on, with what it is at for those who may see that.

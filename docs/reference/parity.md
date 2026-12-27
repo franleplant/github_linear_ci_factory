@@ -45,13 +45,13 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Set when access is reviewed | access | `access_set_review_rules` | `plumbline access set-review-rules` |
 | Change role | access | `access_set_role` | `plumbline access set-role` |
 | Set up single sign-on | access | `access_set_single_sign_on` | `plumbline access set-single-sign-on` |
-| Answer for agent | access | `access_set_sponsor` | `plumbline access set-sponsor` |
+| Answer for agent | access, agents | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Review access now | access | `access_start_review` | `plumbline access start-review` |
 | Team | access | `access_team` | `plumbline access team` |
 | Teams | access, agents, chat, code, everywhere, evidence, home, outgoing, plans, programs, pulls, start, tickets, workflows | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
-| Who did this | access, everywhere | `access_who` | `plumbline access who` |
+| Who did this | access, everywhere, tickets | `access_who` | `plumbline access who` |
 | Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
 
 ## account

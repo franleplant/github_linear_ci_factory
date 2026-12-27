@@ -440,6 +440,14 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
   );
 }
 
+/** Every push comes through Git, so only another program is worth a word. */
+function PushedBy(p: { of: NonNullable<Detail["branches"]>[number]["by"] }) {
+  const { member, client, run } = p.of;
+  const who = useRead("access.who", { member, client: client ?? null }, !!client);
+  const git = who.isPending || who.data?.client === t("Git");
+  return <By of={client && git ? { member, ...(run && { run }) } : p.of} />;
+}
+
 /** The way from a ticket that someone works on to its pull request: what to call the branch, and once it is pushed, what comes next. */
 function ItsBranch(p: { detail: Detail }) {
   const { branches = [], pulls, ticket } = p.detail;
@@ -457,7 +465,7 @@ function ItsBranch(p: { detail: Detail }) {
               status={<Reference subject={`repo:${b.repo}`} plain />}
               meta={
                 <>
-                  <By of={b.by} />
+                  <PushedBy of={b.by} />
                   <Time at={b.at} style="age" />
                 </>
               }
