@@ -106,6 +106,9 @@ act = { op = "tickets.create", input = { team = "lantern-shop", title = "Pay for
     await bar.getByRole("button", { name: "Pay it back for the 5 seen" }).click();
     await expect(bar).toContainText("6 of 6 chosen");
     await each.filter({ hasText: "Lantern flickers" }).getByRole("radio", { name: "Do not pay" }).check();
+    // On a phone they open in place of the list, and what was chosen is still chosen.
+    await page.setViewportSize({ width: 390, height: 700 });
+    await row.getByRole("link").click();
     await bar.getByRole("button", { name: "Give 6 answers" }).click();
     await expect(page.getByText("Answered: 2 × Do not pay, 4 × Pay it back")).toBeVisible();
     await expect(row).toHaveCount(0);

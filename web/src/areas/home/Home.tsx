@@ -455,7 +455,7 @@ function NeedMore(p: { need: Need; brief: boolean }) {
             <dd>
               {/* Those who ask the same are listed above. */}
               {!need.same && need.holds_up.map((m) => <Who key={m} id={m} />)}
-              {need.work > 0 && <span>{plural(need.work, { one: "{n} piece of work waits for it", other: "{n} pieces of work wait for it" })}</span>}
+              {need.work > 0 && <span>{(need.alike?.workflow ? plural(need.work, { one: "{n} piece of work waits for it", other: "{n} pieces of work wait for it" }) : plural(need.work, { one: "{n} ticket waits for it", other: "{n} tickets wait for it" }))}</span>}
             </dd>
           </dl>
         )}
