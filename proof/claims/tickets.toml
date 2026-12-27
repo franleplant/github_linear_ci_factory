@@ -1306,3 +1306,39 @@ covers = "code"
 file = "web/e2e/apart-at-hand.spec.ts"
 check = "whoever leads agents says which of two changes goes first, and keeps one of two that do the same"
 limits = "Four agents played by a script, in Chromium. An agent that works elsewhere hears of it when it asks for its inbox or for what needs it. Only titles that are nearly the same are brought to a person."
+
+[[claim]]
+supports = ["PLAN-11"]
+claim = "Whoever read a document is shown who changed it since and from which version on. A person can say that a version is right, and it stops counting as checked once the text changes. An agent cannot say so."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/documents.rs"
+check = "a_reader_is_shown_what_others_changed_since_and_a_person_stands_for_a_version"
+limits = "One document, one agent and two people. A reader more than 2,000 edits behind is told only of the last 2,000."
+
+[[claim]]
+supports = ["PLAN-11", "NAV-3"]
+claim = "A person hears in the inbox when an agent changes a document they began or said is right, once for an hour of work."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "a_person_hears_when_an_agent_changes_what_they_wrote_or_said_is_right"
+limits = "Only whoever began a document or checked it last hears of it, not others who wrote parts of it."
+
+[[claim]]
+supports = ["PLAN-11"]
+claim = "Each place where two versions of a document differ is shown under its heading, and taking all of them back gives the earlier text exactly."
+level = "tested"
+covers = "code"
+file = "web/check/hunks.test.ts"
+check = "whatever changed, taking back every place gives the earlier text"
+limits = "3,000 made-up pairs of short texts, taken back from the last place to the first, in the browser's own code. The server's edits are checked by a claim of their own."
+
+[[claim]]
+supports = ["PLAN-11", "NAV-1"]
+claim = "On a phone, someone sees what an agent changed in their document, puts one place back, keeps the other, and says that it is right."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/trust-at-hand.spec.ts"
+check = "an agent changes what a person wrote, and the person puts one place back"
+limits = "One document with two changes, in Chromium with an emulated phone."

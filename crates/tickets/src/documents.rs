@@ -8,6 +8,7 @@
 use crate::model::Ticket;
 use crate::ops::Changed;
 use crate::remarks::DocComment;
+use crate::trust::{self, Checked};
 use crate::{operation, projects};
 use kernel::op::RefusalCode;
 use kernel::record::index;
@@ -48,6 +49,9 @@ pub struct Doc {
     pub changed_at: u64,
     /// Since when it is put away.
     pub archived_at: Option<u64>,
+    /// The last person who said that it is right, and which version they meant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked: Option<Checked>,
     pub origin: Origin,
 }
 impl Record for Doc {
@@ -135,6 +139,7 @@ crate::events! {
     DocArchived "document.archived" "A document was put away, or brought back." { document: String, archived: bool }
     DocCommented "document.commented" "Someone commented on a document or replied to a comment." { document: String, comment: String }
     DocResolved "document.comment_resolved" "A comment on a document was settled, or opened again." { document: String, comment: String, resolved: bool }
+    DocChecked "document.checked" "A person said that a document is right as it is, or took that back." { document: String, version: u64, right: bool }
 }
 impl Doc {
     pub fn subject(&self) -> String {
@@ -324,9 +329,11 @@ impl Command for Create {
             changed_by: me,
             changed_at: tx.now(),
             archived_at: None,
+            checked: None,
         };
         tx.put(&d)?;
         keep(tx, &d)?;
+        trust::has_read(tx, &d, 0)?;
         tx.emit(&d.place, &d.subject(), &DocCreated { document: d.id.clone() })?;
         Ok(d)
     }
@@ -345,6 +352,13 @@ pub struct DocDetail {
     /// Oldest first.
     pub comments: Vec<DocComment>,
     pub can_write: bool,
+    /// A person began it or said that it is right. Otherwise agents alone wrote it, as far as is
+    /// known.
+    #[serde(default)]
+    pub by_person: bool,
+    /// What others changed since you read it, if you had read it before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub news: Option<trust::News>,
 }
 impl Query for Get {
     fn run(v: &View, i: WhichDoc) -> Result<DocDetail, Fault> {
@@ -353,6 +367,8 @@ impl Query for Get {
         Ok(DocDetail {
             place_name: name.unwrap_or_else(|| document.place.0.clone()),
             comments: v.by::<DocComment>("document", &(&document.id,), None, usize::MAX)?.items,
+            news: trust::news(v, &document)?,
+            by_person: trust::by_person(v, &document)?,
             can_write: document.archived_at.is_none() && v.level(&document.place)? >= Level::Write,
             document,
         })
@@ -369,11 +385,37 @@ pub struct DocBrief {
     pub changed_at: u64,
     pub open_comments: u32,
     pub archived: bool,
+    /// A person began it or said that it is right. The others were written by agents alone, as far
+    /// as is known.
+    #[serde(default)]
+    pub by_person: bool,
+    /// You read it, or began it.
+    #[serde(default)]
+    pub read: bool,
+    /// Others changed it since you read it.
+    #[serde(default)]
+    pub changed_since_read: bool,
+    /// The last person who said that it is right. It holds for the text as it is now only if
+    /// `still_checked`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked: Option<Checked>,
+    #[serde(default)]
+    pub still_checked: bool,
 }
 fn brief(v: &View, d: Doc) -> Result<DocBrief, Fault> {
     let comments = v.by::<DocComment>("document", &(&d.id,), None, usize::MAX)?.items;
     let open = comments.iter().filter(|c| c.resolved.is_none()).count();
+    let read = trust::read_by_me(v, &d.id)?;
+    let changed_since_read = match &read {
+        Some(r) => !trust::by_others(v, &d, r.version, 1)?.is_empty(),
+        None => false,
+    };
     Ok(DocBrief {
+        by_person: trust::by_person(v, &d)?,
+        read: read.is_some(),
+        changed_since_read,
+        still_checked: d.checked.as_ref().is_some_and(|c| c.version == d.version),
+        checked: d.checked,
         id: d.id,
         title: d.title,
         place: d.place,
@@ -624,11 +666,13 @@ impl Command for MakeTicket {
         tx.require(&Scope::team(&team), Level::Write)?;
         let first = said.lines().map(plain).find(|l| !l.is_empty()).unwrap_or_default();
         let title = i.title.unwrap_or_else(|| first.chars().take(200).collect());
+        // A passage that says no more than the title is not said twice.
+        let more = if plain(said.trim()) == title.trim() { String::new() } else { format!("{}\n\n", said.trim()) };
         let new = crate::ops::CreateIn {
             team: team.clone(),
             title,
             set: crate::ops::Fields {
-                description: Some(format!("{}\n\nFrom {}", said.trim(), d.subject())),
+                description: Some(format!("{more}From {}", d.subject())),
                 project: project.filter(|p| projects::check(tx, &team, p).is_ok()),
                 ..crate::ops::Fields::default()
             },

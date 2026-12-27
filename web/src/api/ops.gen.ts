@@ -1400,6 +1400,13 @@ export type CheckWarning = {
   after?: string | null;
   accepted?: SaidAbout | null;
 };
+/** A person who said that a document is right. */
+export type Checked = {
+  by: Author;
+  at: number;
+  /** The version of the text they meant. */
+  version: number;
+};
 export type CheckedVersion = {
   commit: string;
   /** `failed` if any failed, `running` if any has not ended, and `passed` if all did. `none` if nothing checked it. */
@@ -2487,6 +2494,8 @@ export type Doc = {
   changed_at: number;
   /** Since when it is put away. */
   archived_at?: number | null;
+  /** The last person who said that it is right, and which version they meant. */
+  checked?: Checked | null;
   origin: Origin;
 };
 /** A document in a list. */
@@ -2498,6 +2507,15 @@ export type DocBrief = {
   changed_at: number;
   open_comments: number;
   archived: boolean;
+  /** A person began it or said that it is right. The others were written by agents alone, as far as is known. */
+  by_person?: boolean;
+  /** You read it, or began it. */
+  read?: boolean;
+  /** Others changed it since you read it. */
+  changed_since_read?: boolean;
+  /** The last person who said that it is right. It holds for the text as it is now only if `still_checked`. */
+  checked?: Checked | null;
+  still_checked?: boolean;
 };
 export type DocComment = {
   id: string;
@@ -5171,6 +5189,17 @@ export type NewTicket = {
   backlog?: boolean;
   blocked_by?: (string)[];
   parent?: string | null;
+};
+/** What others changed since someone read a document. */
+export type News = {
+  /** The version they had read. `documents.compare` from here shows what is different. */
+  from: number;
+  /** When they had read it. */
+  read_at: number;
+  /** Whoever changed it, latest first. */
+  by: (Author)[];
+  /** When it was changed last. */
+  at: number;
 };
 export type NewsState = "sent" | "draft" | "dropped";
 export type NotAllowedStep = {
@@ -8291,7 +8320,7 @@ export type There = {
   keep_days?: number | null;
 };
 /** How something stands: still open, or how it ended. */
-export type ThingStands = "open" | "merged" | "closed" | "done" | "cancelled" | "answered" | "expired" | "withdrawn" | "refused" | "succeeded" | "failed" | "live" | "replaced" | "rolled_back" | "archived" | "duplicate";
+export type ThingStands = "open" | "merged" | "closed" | "done" | "cancelled" | "answered" | "expired" | "withdrawn" | "refused" | "succeeded" | "failed" | "live" | "replaced" | "rolled_back" | "archived" | "duplicate" | "checked";
 export type ThreadInfo = {
   /** Read it with `chat.read`. */
   conversation: string;
@@ -15507,6 +15536,33 @@ export interface Ops {
   /** `false` brings it back. */
   archived: boolean;
 }; output: Record<string, never> };
+  /** Says that a document is right as it is now, with your name. Readers and agents see it, and see when the text was changed afterwards. Only a person who can write there can say so. */
+  "documents.check": { input: {
+  document: string;
+  /** The version of the text you have read. */
+  version: number;
+  /** `false` takes back what was said before. */
+  right: boolean;
+}; output: {
+  id: string;
+  /** The team or project it belongs to, such as `team:core`. Its readers can read it. */
+  place: Scope;
+  title: string;
+  /** Markdown. A reference such as `#k3f9a`, `pull:12` or `@name` is shown as a link with its current title and state. */
+  text: string;
+  /** How many edits its text has had. */
+  version: number;
+  marks: (Marked)[];
+  created_by: Author;
+  created_at: number;
+  changed_by: Author;
+  changed_at: number;
+  /** Since when it is put away. */
+  archived_at?: number | null;
+  /** The last person who said that it is right, and which version they meant. */
+  checked?: Checked | null;
+  origin: Origin;
+} };
   /** Comments on a passage of a document, or on all of it if you give no passage. Everyone who can read the document can comment. */
   "documents.comment": { input: {
   document: string;
@@ -15562,6 +15618,8 @@ export interface Ops {
   changed_at: number;
   /** Since when it is put away. */
   archived_at?: number | null;
+  /** The last person who said that it is right, and which version they meant. */
+  checked?: Checked | null;
   origin: Origin;
 } };
   /** Changes the title, or replaces passages you quote. Works while others write in it: only what you quote is changed, and comments stay on their words. */
@@ -15590,6 +15648,8 @@ export interface Ops {
   changed_at: number;
   /** Since when it is put away. */
   archived_at?: number | null;
+  /** The last person who said that it is right, and which version they meant. */
+  checked?: Checked | null;
   origin: Origin;
 } };
   /** The text of a document, its comments, and whether you can write in it. */
@@ -15602,6 +15662,10 @@ export interface Ops {
   /** Oldest first. */
   comments: (DocComment)[];
   can_write: boolean;
+  /** A person began it or said that it is right. Otherwise agents alone wrote it, as far as is known. */
+  by_person?: boolean;
+  /** What others changed since you read it, if you had read it before. */
+  news?: News | null;
 } };
   /** Who wrote in a document and when, latest first. Edits by one person without a long pause are one entry. */
   "documents.history": { input: {
@@ -15714,6 +15778,12 @@ export interface Ops {
   /** Someone who manages the place hid what it says (ADM-13). */
   hidden?: Hidden | null;
 } };
+  /** Keeps which version of a document you have read, so that you are shown what others change after it. Only you see this. */
+  "documents.mark_read": { input: {
+  document: string;
+  /** The version of the text you have read. */
+  version: number;
+}; output: Record<string, never> };
   /** Answers a comment on a document. If it was settled, it is open again. */
   "documents.reply": { input: {
   comment: string;
@@ -15769,6 +15839,8 @@ export interface Ops {
   changed_at: number;
   /** Since when it is put away. */
   archived_at?: number | null;
+  /** The last person who said that it is right, and which version they meant. */
+  checked?: Checked | null;
   origin: Origin;
 } };
   /** The edits of a document's text after a version, in order, to bring a copy up to date. */
@@ -26650,6 +26722,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "docs.read": { title: "Read documentation", about: "One page of the documentation, as Markdown. The names are in the list of pages.", query: true, destructive: false, needs: ["page"], fields: {"page":"text"} },
   "docs.search": { title: "Search documentation", about: "Finds the sections of the documentation that contain all the given words.", query: true, destructive: false, needs: ["words"], fields: {"words":"text"} },
   "documents.archive": { title: "Put document away", about: "Takes a document out of the lists, or brings it back. Nobody can write in it meanwhile, and links to it still work.", query: false, destructive: false, needs: ["document","archived"], fields: {"document":"text","archived":"flag"} },
+  "documents.check": { title: "Say document is right", about: "Says that a document is right as it is now, with your name. Readers and agents see it, and see when the text was changed afterwards. Only a person who can write there can say so.", query: false, destructive: false, needs: ["document","version","right"], fields: {"document":"text","version":"json","right":"flag"} },
   "documents.comment": { title: "Comment on document", about: "Comments on a passage of a document, or on all of it if you give no passage. Everyone who can read the document can comment.", query: false, destructive: false, needs: ["document","text"], fields: {"document":"text","quote":"text","version":"json","from":"json","to":"json","text":"text"} },
   "documents.compare": { title: "Compare versions", about: "What was written and what was taken out between two versions of a document.", query: true, destructive: false, needs: ["document","from"], fields: {"document":"text","from":"json","to":"json"} },
   "documents.create": { title: "New document", about: "Creates a document for a team or a project, such as a specification. Everyone who can write there can write in it, at the same time.", query: false, destructive: false, needs: ["title"], fields: {"title":"text","team":"text","project":"text","text":"text"} },
@@ -26658,6 +26731,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "documents.history": { title: "History of document", about: "Who wrote in a document and when, latest first. Edits by one person without a long pause are one entry.", query: true, destructive: false, needs: ["document"], fields: {"document":"text","before":"json"} },
   "documents.list": { title: "Documents", about: "Documents you can read, the one changed last first: all of them, or those of a team, of a project, or that mention an object.", query: true, destructive: false, needs: [], fields: {"team":"text","project":"text","about":"text","archived":"flag","after":"text"} },
   "documents.make_ticket": { title: "New ticket from passage", about: "Creates a ticket from a passage of a document. The passage becomes its description, and the document gets a link to the ticket behind it.", query: false, destructive: false, needs: ["document"], fields: {"document":"text","quote":"text","version":"json","from":"json","to":"json","title":"text","team":"text"} },
+  "documents.mark_read": { title: "Mark document as read", about: "Keeps which version of a document you have read, so that you are shown what others change after it. Only you see this.", query: false, destructive: false, needs: ["document","version"], fields: {"document":"text","version":"json"} },
   "documents.reply": { title: "Reply to comment", about: "Answers a comment on a document. If it was settled, it is open again.", query: false, destructive: false, needs: ["comment","text"], fields: {"comment":"text","text":"text"} },
   "documents.resolve": { title: "Settle comment", about: "Puts a comment aside once it is dealt with, or opens it again. Whoever wrote it and everyone who can write in the document can do this.", query: false, destructive: false, needs: ["comment","resolved"], fields: {"comment":"text","resolved":"flag"} },
   "documents.restore": { title: "Go back to version", about: "Makes the text of a document what it was at an earlier version. This is a new edit, so nothing is lost, and it can be taken back the same way.", query: false, destructive: false, needs: ["document","version"], fields: {"document":"text","version":"json"} },
@@ -27237,6 +27311,7 @@ export const events: Record<string, string> = {
   "direction.proposed": "Someone wants to change a goal, stop work on it, or take it up again. Nothing happens until a person agrees.",
   "document.archived": "A document was put away, or brought back.",
   "document.changed": "The text of a document changed. While someone types, this comes several times a minute.",
+  "document.checked": "A person said that a document is right as it is, or took that back.",
   "document.comment_resolved": "A comment on a document was settled, or opened again.",
   "document.commented": "Someone commented on a document or replied to a comment.",
   "document.created": "A document was created.",

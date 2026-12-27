@@ -24,6 +24,45 @@ It takes:
 plumbline documents archive $DOC true
 ```
 
+## Say document is right
+
+Says that a document is right as it is now, with your name. Readers and agents see it, and see when the text was changed afterwards. Only a person who can write there can say so.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `documents_check` |
+| Command line | `plumbline documents check` |
+| API | `POST /api/v1/ORGANIZATION/documents.check` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `document` | text |  |
+| `version` | number | The version of the text you have read. |
+| `right` | yes or no | `false` takes back what was said before. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `place` | text | The team or project it belongs to, such as `team:core`. Its readers can read it. |
+| `title` | text |  |
+| `text` | text | Markdown. A reference such as `#k3f9a`, `pull:12` or `@name` is shown as a link with its current title and state. |
+| `version` | number | How many edits its text has had. |
+| `marks` | list of {comment, from, to} |  |
+| `created_by` | {member, client, run} |  |
+| `created_at` | number |  |
+| `changed_by` | {member, client, run} |  |
+| `changed_at` | number |  |
+| `archived_at` | number | Optional. Since when it is put away. |
+| `checked` | {by, at, version} | Optional. The last person who said that it is right, and which version they meant. |
+| `origin` | {hash, untrusted} |  |
+
+
 ## Comment on document
 
 Comments on a passage of a document, or on all of it if you give no passage. Everyone who can read the document can comment.
@@ -122,6 +161,7 @@ It answers:
 | `changed_by` | {member, client, run} |  |
 | `changed_at` | number |  |
 | `archived_at` | number | Optional. Since when it is put away. |
+| `checked` | {by, at, version} | Optional. The last person who said that it is right, and which version they meant. |
 | `origin` | {hash, untrusted} |  |
 
 ```sh
@@ -163,6 +203,7 @@ It answers:
 | `changed_by` | {member, client, run} |  |
 | `changed_at` | number |  |
 | `archived_at` | number | Optional. Since when it is put away. |
+| `checked` | {by, at, version} | Optional. The last person who said that it is right, and which version they meant. |
 | `origin` | {hash, untrusted} |  |
 
 ```sh
@@ -193,10 +234,12 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `document` | {id, place, title, text, version, marks, created_by, created_at, changed_by, changed_at, archived_at, origin} |  |
+| `document` | {id, place, title, text, version, marks, created_by, created_at, changed_by, changed_at, archived_at, checked, origin} |  |
 | `place_name` | text | The place it belongs to, by name. |
 | `comments` | list of {id, document, place, quote, by, at, text, replies, resolved, origin} | Oldest first. |
 | `can_write` | yes or no |  |
+| `by_person` | yes or no | Optional. A person began it or said that it is right. Otherwise agents alone wrote it, as far as is known. |
+| `news` | {from, read_at, by, at} | Optional. What others changed since you read it, if you had read it before. |
 
 ```sh
 VERSION=$(plumbline documents get $DOC --only document.version)
@@ -259,7 +302,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, title, place, changed_by, changed_at, open_comments, archived} |  |
+| `items` | list of {id, title, place, changed_by, changed_at, open_comments, archived, by_person, read, changed_since_read, checked, still_checked} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -341,6 +384,29 @@ It answers:
 
 ```sh
 plumbline documents make-ticket $DOC --quote "In December we open every day."
+```
+
+## Mark document as read
+
+Keeps which version of a document you have read, so that you are shown what others change after it. Only you see this.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `documents_mark_read` |
+| Command line | `plumbline documents mark-read` |
+| API | `POST /api/v1/ORGANIZATION/documents.mark_read` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `document` | text |  |
+| `version` | number | The version of the text you have read. |
+
+```sh
+plumbline documents mark-read $DOC 3
 ```
 
 ## Reply to comment
@@ -447,6 +513,7 @@ It answers:
 | `changed_by` | {member, client, run} |  |
 | `changed_at` | number |  |
 | `archived_at` | number | Optional. Since when it is put away. |
+| `checked` | {by, at, version} | Optional. The last person who said that it is right, and which version they meant. |
 | `origin` | {hash, untrusted} |  |
 
 ```sh

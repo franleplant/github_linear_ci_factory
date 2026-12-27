@@ -36,6 +36,7 @@ pub mod targets;
 pub mod templates;
 pub mod temporary;
 pub mod triage;
+pub mod trust;
 pub mod versions;
 pub mod views;
 pub mod work;
@@ -167,6 +168,8 @@ pub fn register(r: Registry) -> Registry {
         .command::<remarks::Comment>()
         .command::<remarks::Reply>()
         .command::<remarks::Resolve>()
+        .command::<trust::MarkRead>()
+        .command::<trust::Check>()
         .timer("tickets.target", targets::ring)
         .timer("tickets.recurring", recurring::ring)
         .effect(intake::MAIL, |_, _, _| Ok(()))

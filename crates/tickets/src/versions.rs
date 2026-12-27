@@ -83,13 +83,40 @@ fn after(runs: Vec<Stretch>, puts: &[Put]) -> Vec<Stretch> {
     }
     done
 }
+/// The same runs as few as can be: words that were taken out and written again at the same place
+/// stayed, whoever did it. Between words, so that nobody reads half of one.
+fn settled(runs: Vec<Stretch>) -> Vec<Stretch> {
+    fn close(done: &mut Vec<Stretch>, old: &mut String, new: &mut String) {
+        let words = |s: &str| s.split_inclusive(char::is_whitespace).map(str::to_owned).collect::<Vec<_>>();
+        let (a, b) = (words(&std::mem::take(old)), words(&std::mem::take(new)));
+        let begin = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+        let end = a[begin..].iter().rev().zip(b[begin..].iter().rev()).take_while(|(x, y)| x == y).count();
+        push(done, Fate::Same, &a[..begin].concat());
+        push(done, Fate::Removed, &a[begin..a.len() - end].concat());
+        push(done, Fate::Added, &b[begin..b.len() - end].concat());
+        push(done, Fate::Same, &a[a.len() - end..].concat());
+    }
+    let (mut done, mut old, mut new) = (Vec::new(), String::new(), String::new());
+    for r in runs {
+        match r.fate {
+            Fate::Removed => old.push_str(&r.text),
+            Fate::Added => new.push_str(&r.text),
+            Fate::Same => {
+                close(&mut done, &mut old, &mut new);
+                push(&mut done, Fate::Same, &r.text);
+            }
+        }
+    }
+    close(&mut done, &mut old, &mut new);
+    done
+}
 fn compared(v: &View, d: &Doc, from: u64, to: u64) -> Result<Vec<Stretch>, Fault> {
     let old = at(v, d, from)?;
     let start = vec![Stretch { fate: Fate::Same, text: old.clone() }];
     if to.saturating_sub(from) > FAR {
-        return Ok(after(start, &documents::between(&old, &at(v, d, to)?)));
+        return Ok(settled(after(start, &documents::between(&old, &at(v, d, to)?))));
     }
-    Ok(documents::edits(v, d, from, to)?.iter().fold(start, |runs, e| after(runs, &e.puts)))
+    Ok(settled(documents::edits(v, d, from, to)?.iter().fold(start, |runs, e| after(runs, &e.puts))))
 }
 /// The edit that takes back everything these runs show.
 fn back(runs: &[Stretch]) -> Vec<Put> {
@@ -232,6 +259,25 @@ mod tests {
     fn only(runs: &[Stretch], not: Fate) -> String {
         runs.iter().filter(|r| r.fate != not).map(|r| r.text.as_str()).collect()
     }
+    #[test]
+    fn what_was_taken_out_and_written_again_stayed() {
+        let run = |fate, text: &str| Stretch { fate, text: text.into() };
+        let runs = vec![
+            run(Fate::Same, "It takes "),
+            run(Fate::Removed, "a week."),
+            run(Fate::Added, "a week."),
+            run(Fate::Same, " Give back "),
+            run(Fate::Removed, "up to 50 euros"),
+            run(Fate::Added, "up to 100 euros"),
+        ];
+        let shown = [
+            run(Fate::Same, "It takes a week. Give back up to "),
+            run(Fate::Removed, "50 "),
+            run(Fate::Added, "100 "),
+            run(Fate::Same, "euros"),
+        ];
+        assert_eq!(settled(runs), shown);
+    }
     proptest! {
         /// Whatever was edited, the runs hold both texts, and taking them back gives the old one.
         #[test]
@@ -246,6 +292,7 @@ mod tests {
                 text = documents::applied(&text, &edit);
                 runs = after(runs, &edit);
             }
+            let runs = settled(runs);
             prop_assert_eq!(&only(&runs, Fate::Removed), &text);
             prop_assert_eq!(&only(&runs, Fate::Added), &old);
             let edit = back(&runs);

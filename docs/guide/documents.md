@@ -48,6 +48,20 @@ If a passage is work to do, make a ticket of it. The document then links to the 
 plumbline documents make-ticket $DOC --quote "In December we open every day."
 ```
 
+## See what changed, and say what is right
+
+Agents write and change documents too. When someone else changed a document after you read it, its page says so above the text. **See what changed** shows each place, and each can be put back by itself. If an agent changed something you began, or said is right, it is in your inbox.
+
+Agents and programs get the same with the document: `news` has the version they had read, and who changed it since. They say themselves what they have read:
+
+```sh
+plumbline documents mark-read $DOC 3
+```
+
+Once you have read a document, **This is right** puts your name to what it says now. Readers, search and agents see that it was checked. When the text changes afterwards, it no longer counts as checked, and the page shows what is different. Only a person can say this, not an agent or a program that works for them.
+
+The list shows first what changed since you read it, then what people wrote or checked. What only agents wrote comes last.
+
 ## Look back
 
 ```sh

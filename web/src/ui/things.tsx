@@ -121,7 +121,7 @@ export function useGlance(subject: string) {
 }
 
 /** A link to an object by its name, with its title and state. Says so if the reader cannot see it. Until that is known, it is marked as loading. */
-export function Reference(p: { subject: string; part?: string; plain?: boolean }) {
+export function Reference(p: { subject: string; part?: string; plain?: boolean; /** What stands before it. A title that says the same is not said twice. */ said?: string }) {
   const { kind, id } = useKind(p.subject);
   const { data, isError, isPending } = useGlance(p.subject);
   if (!kind) return <span className="mono">{p.subject}</span>;
@@ -137,7 +137,13 @@ export function Reference(p: { subject: string; part?: string; plain?: boolean }
   return (
     <Link className="reference" to={kind.to(id) + (p.part ? `#${p.part}` : "")} data-state={isPending ? "loading" : undefined}>
       <kind.icon aria-label={kind.name} />
-      <span dir="auto">{data?.title ?? id}</span>
+      {data && p.said?.includes(data.title) ? (
+        <span className="mono" aria-label={data.title}>
+          {id}
+        </span>
+      ) : (
+        <span dir="auto">{data?.title ?? id}</span>
+      )}
       {!p.plain && data?.status}
     </Link>
   );

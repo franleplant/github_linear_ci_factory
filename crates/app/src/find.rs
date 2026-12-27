@@ -188,7 +188,11 @@ fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
             place: d.place,
             text: d.text,
             who: vec![d.created_by.member, d.changed_by.member],
-            stands: Some(if d.archived_at.is_some() { Stands::Archived } else { Stands::Open }),
+            stands: Some(match &d.checked {
+                _ if d.archived_at.is_some() => Stands::Archived,
+                Some(c) if c.version == d.version => Stands::Checked,
+                _ => Stands::Open,
+            }),
             at: d.changed_at,
             title: d.title,
         }),

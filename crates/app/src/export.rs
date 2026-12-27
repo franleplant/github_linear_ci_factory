@@ -134,6 +134,7 @@ fn work() -> Vec<Kind> {
         "documents" t::documents::Doc, "created_by", "Documents as they are now.";
         "document-edits" t::documents::DocEdit, "by", "Changes of documents.";
         "document-comments" t::remarks::DocComment, "by", "Comments on documents.";
+        "document-reads" t::trust::DocRead, "member", "Which version of a document each person read last.";
         "facts" t::memory::Fact, "by", "What was kept to be remembered.";
         "guidance" t::context::Guidance, "", "What agents are told about how to work.";
         "ticket-views" t::views::SavedView, "owner", "Lists of tickets that someone saved.";

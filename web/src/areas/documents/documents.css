@@ -2,7 +2,7 @@
 .paper { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); max-inline-size: 76ch; }
 .paper .tools { position: sticky; inset-block-start: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding-block: var(--s2); border-block-end: 1px solid var(--line); background: var(--bg); }
 .paper .with-selection { display: flex; gap: 2px; margin-inline-start: var(--s2); }
-.paper .saving { margin-inline-start: auto; font-size: var(--small); }
+.paper .saving { display: flex; align-items: center; margin-inline-start: auto; font-size: var(--small); }
 .paper .cm-editor { min-block-size: 45vh; }
 .paper .cm-editor.cm-focused { outline: none; }
 /* A line beside the text shows that typing goes there. A frame around a whole page would be too much. */
@@ -59,7 +59,7 @@
 .quote { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--small); text-align: start; }
 button.quote { cursor: pointer; }
 blockquote.quote { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); -webkit-line-clamp: 6; white-space: pre-wrap; }
-.to-history { display: inline-flex; align-items: center; gap: var(--s1); }
+.to-history, .to-comments { display: inline-flex; align-items: center; gap: var(--s1); }
 
 .versions { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: var(--s6); align-items: start; }
 .versions nav ul { padding: 0; list-style: none; }
@@ -71,3 +71,14 @@ blockquote.quote { padding-inline-start: var(--s3); border-inline-start: 2px sol
 @media (max-width: 720px) { .versions { grid-template-columns: minmax(0, 1fr); gap: var(--s5); } .paper .cm-editor .cm-content { font-size: 1rem; } }
 /* What is in a long text stays beside it, however far down one reads. */
 @media (min-width: 1101px) { .object .columns > aside:has(.contents) { position: sticky; inset-block-start: 0; align-self: start; block-size: 100dvh; overflow-y: auto; padding-block-end: var(--s5); } }
+.to-comments { min-block-size: 24px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline var(--rim); text-underline-offset: 3px; cursor: pointer; }
+/* What others changed: one line, and each place on asking. */
+.since { display: grid; gap: var(--s4); max-inline-size: 76ch; margin-block-end: calc(-1 * var(--s4)); }
+.since-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
+.changed-places { display: grid; gap: var(--s4); padding: 0; list-style: none; }
+.changed-places > li { display: grid; justify-items: start; gap: var(--s1); padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); }
+/* On a phone what can be done with a selection takes the place of the other tools, so they stay one row. */
+@media (max-width: 720px) { .paper .tools { flex-wrap: nowrap; } .paper .tools:has(.with-selection) > .icon-button { display: none; } .paper .tools:has(.with-selection) .with-selection { margin-inline-start: 0; } .paper .tools .saving .status > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } }
+.last-change { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s1); }
+/* The square says that it is an agent, and its page for whom. */
+:is(.last-change, .since-line) .tag { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }

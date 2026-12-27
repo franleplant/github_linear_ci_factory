@@ -81,6 +81,7 @@ export const said: Record<string, string | null> = {
   "direction.carried_out": t("The direction of its project changed, and it was told what that means"),
   "direction.dropped": t("{who} dropped the change of direction"),
   "direction.proposed": t("{who} wants to change where it is going. Nothing happens until a person agrees"),
+  "document.checked": t("{who} said whether it is right as it is"),
   "document.changed": t("{who} wrote in it"),
   "document.commented": t("{who} commented"),
   "document.created": t("{who} began it"),
