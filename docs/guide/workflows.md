@@ -123,7 +123,7 @@ plumbline workflows list --place team:core
 
 ## Try it without doing it
 
-This shows what a workflow would do for something that happened, or for a made-up event. Each step only says what it would do and cost. The attempts are kept apart from its runs.
+This shows what a workflow would do for something that happened, or for a made-up event. Each step only says what it would do and cost. Nobody is asked a question: the test goes on as if the answer were the one it recommends, or else its first, so you see what comes after. The attempts are kept apart from its runs.
 
 ```sh
 plumbline workflows past $FLOW
