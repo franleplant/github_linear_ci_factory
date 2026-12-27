@@ -856,3 +856,39 @@ covers = "code"
 file = "crates/sim/tests/between.rs"
 check = "tests_of_an_agent_are_tried_without_its_change_once"
 limits = "One test in one step of one workflow. If the workflow is off, or the step is given a secret, nothing is tried and nothing is said about it."
+
+[[claim]]
+supports = ["EV-19"]
+claim = "What Node's test runner, Vitest, Jest, Mocha, Playwright, pytest, unittest, go test, cargo test and RSpec print is read as test results without a report: each test where the program names it, each file otherwise, with what a failed test said."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/printed.rs"
+check = "programs_that_name_each_test_are_read_test_by_test"
+limits = "Output of one version of each program, with its usual settings. Another version, a plugin or settings of a project can print something that is not recognized, and then nothing is said."
+
+[[claim]]
+supports = ["EV-19"]
+claim = "Printed output that stops before the closing lines of its program is not read, and if the command failed without a failed test, no pass counts."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/printed.rs"
+check = "what_stops_early_or_fails_without_a_reason_never_counts_as_a_pass"
+limits = "Eleven outputs cut at one place, and six texts that only look like results. A program that prints the same lines on purpose is believed, as with a report."
+
+[[claim]]
+supports = ["EV-4", "EV-13", "EV-19"]
+claim = "A change shows the tests that it adds or alters and how they ended, from a step that keeps no report, without anyone linking them to a claim. One that is linked supports its claim, and all can be tried without the change."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "what_tests_print_is_evidence_without_a_report"
+limits = "One change with one test in JavaScript. A test is matched with the code by its name and file. For the root of a Rust program, for Rust's folder of tests and for the root of a Go module, output does not name the file, so it counts there only if no other test has its name. At most 100 are listed, and a log over 4 MB is not read."
+
+[[claim]]
+supports = ["EV-13", "EV-26"]
+claim = "In a repository with only the workflow that was proposed, someone sees on a pull request which tests it brings and how they ended, says with one press which of them shows a claim, takes that back, and sees which tests notice that the change is missing. A failed one is named without opening a log."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/plain-at-hand.spec.ts"
+check = "a change shows the tests that it brings although nobody set up a report"
+limits = "One repository with Node's own test runner, in Chromium. Whether a test fits its claim is for a reader to judge: buttons are ordered by the words that a test shares with the claim."

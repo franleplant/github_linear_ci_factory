@@ -351,6 +351,20 @@ function NoEvidence(p: { intent: ReactNode; people: ReactNode; rest: ReactNode }
     </>
   );
 }
+/** Checks ran, and what they printed names no test, which looks the same as if there were none. */
+function Silent(p: { pull: number }) {
+  const checks = useRead("pulls.checks", { pull: p.pull }).data?.checks ?? [];
+  const ended = checks.filter((c) => c.state !== "waiting");
+  if (ended.length === 0) return null;
+  return (
+    <Section title={t("Tests")}>
+      <p className="muted">
+        {plural(ended.length, { one: "{n} check ended, and nothing that it printed says which tests ran.", other: "{n} checks ended, and nothing that they printed says which tests ran." })}{" "}
+        <Link to="/help/guide/tests">{t("How to show each test here")}</Link>
+      </p>
+    </Section>
+  );
+}
 function First(p: { detail: Detail }) {
   const Shown = useAreas().find((a) => a.change)?.change ?? NoEvidence;
   const people = usePeople(p.detail);
@@ -362,6 +376,7 @@ function First(p: { detail: Detail }) {
       subject={`pull:${p.detail.pull.id}`}
       intent={<Intent detail={p.detail} />}
       people={people}
+      silent={<Silent pull={p.detail.pull.id} />}
       {...(p.detail.pull.reverts == null ? {} : { without: t("This takes an earlier change back, line for line, and makes no other claims.") })}
       rest={
         <>

@@ -1,0 +1,19 @@
+test_a (test_x.T.test_a) ... ok
+test_b (test_x.T.test_b)
+Says b ... FAIL
+test_c (test_x.T.test_c) ... skipped 'no'
+
+======================================================================
+FAIL: test_b (test_x.T.test_b)
+Says b
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/w/r43/ut/test_x.py", line 6, in test_b
+    self.assertEqual(1,2)
+    ~~~~~~~~~~~~~~~~^^^^^
+AssertionError: 1 != 2
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.001s
+
+FAILED (failures=1, skipped=1)

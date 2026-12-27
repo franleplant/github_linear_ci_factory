@@ -1819,3 +1819,12 @@ covers = "code"
 file = "web/check/moments.test.ts"
 check = "a condition that someone wrote is kept as it is"
 limits = "The nine choices there are, each with and without a value. Conditions with brackets or with either-or are shown as written."
+
+[[claim]]
+supports = ["CI-7", "CI-8"]
+claim = "A run names its failed tests with what they said, and a test that failed and passed on the same contents is found, also if the step keeps no report."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_test_that_fails_is_named_without_a_report"
+limits = "One test in the output of Node's test runner. Programs that name only files can only have files compared. Times are known only from a report."

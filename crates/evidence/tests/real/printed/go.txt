@@ -1,0 +1,8 @@
+--- FAIL: TestShip (0.00s)
+    --- FAIL: TestShip/free_from_50 (0.00s)
+        cart_test.go:4: hi
+        cart_test.go:4: want 0, got 5
+FAIL
+FAIL	example.com/shop/cart	0.004s
+?   	example.com/shop/empty	[no test files]
+FAIL

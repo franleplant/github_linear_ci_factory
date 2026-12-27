@@ -6,6 +6,7 @@
 
 use crate::engine::{Attempt, Doing};
 use crate::in_code::Repositories;
+use crate::kept::Artifact;
 use crate::model::*;
 use crate::ops::{operation, workflow};
 use files::store::Files;
@@ -31,6 +32,8 @@ const DAY: u64 = 86_400_000;
 /// The largest file that is read, and the most tests in one.
 const LARGEST: usize = 32 << 20;
 const TESTS: usize = 50_000;
+/// What stands for all tests of a program that names none of them.
+const ALL: &str = "all tests";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -259,6 +262,39 @@ pub(crate) fn kept(tx: &mut Tx, doing: &Doing, a: &Attempt, step: &str, name: &s
         return Ok(());
     }
     let Ok(cases) = junit(&files.read(hash)?) else { return Ok(()) };
+    add(tx, doing, a, step, name, &cases)
+}
+
+/// Finds what test programs said in the log of a step. `crates/app` fills it in, as evidence knows
+/// the programs.
+pub struct Reads(pub fn(&str) -> Vec<Case>);
+/// Formats in which a step keeps what its tests did.
+const REPORTS: [&str; 4] = ["junit", "cargo_test", "go_test", "evidence"];
+/// What a command printed, if it kept no report of its tests, so that this is all there is to know
+/// about them.
+pub fn unreported(v: &View, doing: &Doing, i: usize) -> Result<Option<String>, Fault> {
+    let s = &doing.steps[i];
+    if doing.step(i)?.run.is_none() {
+        return Ok(None);
+    }
+    let kept = v.list::<Artifact>(&(&s.run, s.at, s.item), None, usize::MAX)?.items;
+    let is_report = |a: &Artifact| a.format.as_deref().is_some_and(|f| REPORTS.contains(&f));
+    if kept.iter().any(|a| a.attempt == s.attempt && is_report(a)) {
+        return Ok(None);
+    }
+    crate::logs::whole(v, &Attempt { run: s.run.clone(), at: s.at, item: s.item, attempt: s.attempt })
+}
+/// A command ended. If it kept no report, what it printed says what its tests did.
+pub(crate) fn printed(tx: &mut Tx, doing: &Doing, a: &Attempt, i: usize) -> Result<(), Fault> {
+    let Some(text) = unreported(tx, doing, i)? else { return Ok(()) };
+    let cases = (tx.service::<Reads>()?.0)(&text);
+    if cases.is_empty() {
+        return Ok(());
+    }
+    add(tx, doing, a, &doing.steps[i].id, "log", &cases)
+}
+fn add(tx: &mut Tx, doing: &Doing, a: &Attempt, step: &str, name: &str, cases: &[Case]) -> Result<(), Fault> {
+    let files = tx.service::<Files>()?.clone();
     let count = |o| cases.iter().filter(|c| c.outcome == o).count() as u64;
     let run = &doing.run;
     let suite = Suite {
@@ -271,7 +307,7 @@ pub(crate) fn kept(tx: &mut Tx, doing: &Doing, a: &Attempt, step: &str, name: &s
         workflow: run.workflow.clone(),
         step: step.to_owned(),
         contents: run.contents.clone(),
-        hash: files.put(&mut serde_json::to_vec(&cases)?.as_slice())?.hash,
+        hash: files.put(&mut serde_json::to_vec(cases)?.as_slice())?.hash,
         passed: count(TestOutcome::Passed),
         failed: count(TestOutcome::Failed),
         skipped: count(TestOutcome::Skipped),
@@ -282,7 +318,7 @@ pub(crate) fn kept(tx: &mut Tx, doing: &Doing, a: &Attempt, step: &str, name: &s
     tx.put(&suite)?;
     // A test may try a text that nobody uses, so it says nothing about how reliable they are.
     if let Some(c) = run.contents.as_ref().filter(|_| run.trial.is_none()) {
-        compare(tx, doing, &suite, &cases, c)?;
+        compare(tx, doing, &suite, cases, c)?;
     }
     Ok(())
 }
@@ -388,6 +424,11 @@ pub(crate) fn repeated(v: &View, run: &Run, s: &StepRun) -> Result<Repeated, Fau
         }
     }
     let (mut failed, mut missing) = (0, 0);
+    // What a program printed can name only the file of a test that passes.
+    let file_passed = |test: &str| {
+        let above = test.match_indices(" > ").map(|(n, _)| &test[..n]);
+        above.chain([ALL]).any(|f| done.get(f).is_some_and(|r| r.iter().all(|(_, o)| *o == TestOutcome::Passed)))
+    };
     for c in &asked {
         // Without a seed any result of the test counts.
         let mut of = done.get(&c.test).into_iter().flatten().filter(|(s, _)| c.seed.is_none() || *s == c.seed);
@@ -398,6 +439,7 @@ pub(crate) fn repeated(v: &View, run: &Run, s: &StepRun) -> Result<Repeated, Fau
         {
             Some((_, TestOutcome::Failed)) => failed += 1,
             Some(_) => {}
+            None if c.seed.is_none() && file_passed(&c.test) => {}
             None => missing += 1,
         }
     }

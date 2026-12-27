@@ -1468,7 +1468,7 @@ fn only_what_ran_here_is_tried_without_the_change() {
     let (mut l, _, _) = lab();
     let ada = l.ada.clone();
     let tried = l.ask(&ada, "evidence.try_without", json!({ "on": "pull:1" }));
-    assert!(refused(tried).contains("Link a test to a claim first"));
+    assert!(refused(tried).contains("Add a test, or link one to a claim"));
 }
 
 /// EV-3: whoever claims the same twice still makes one claim, so that solid work does not look half shown.
@@ -1508,4 +1508,131 @@ fn a_change_shows_only_what_was_made_for_it() {
     link(&mut l, &ada, &here, "film/Paying");
     assert_eq!(l.view(&ada, "pull:1")["scenes"].as_array().unwrap().len(), 1);
     let _ = head;
+}
+
+/// Does the next step as a machine would: writes what it printed to the log, and ends it.
+fn work(l: &mut Lab, printed: &str, ok: bool) -> Value {
+    l.ring();
+    let api = Actor::nobody("api");
+    let machine = match l.ask(&l.boss.clone(), "machines.list", json!({})).unwrap()["items"][0]["machine"]["id"]
+        .as_str()
+    {
+        Some(id) => id.to_owned(),
+        None => {
+            let hash = kernel::log::sha256_hex(b"key");
+            let m =
+                l.ask(&l.boss.clone(), "machines.add", json!({ "place": "org", "name": "M", "hash": hash })).unwrap();
+            m["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let me = json!({ "machine": machine, "key": "key" });
+    let with = |more: Value| {
+        let mut all = me.clone();
+        all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        all
+    };
+    let work = l.ask(&api, "machines.take", with(json!({ "doing": [] }))).unwrap()["work"].clone();
+    let a = work["attempt"].clone();
+    assert!(a.is_object(), "there is a step to do");
+    for (n, part) in printed.split_inclusive('\n').enumerate() {
+        l.ask(&api, "machines.say", with(json!({ "attempt": a, "part": n, "text": part }))).unwrap();
+    }
+    let done = with(json!({ "attempt": a, "ok": ok, "by_command": true, "note": "exit 1" }));
+    assert_eq!(l.ask(&api, "machines.finish", done).unwrap()["counted"], true);
+    l.ring();
+    a
+}
+const TESTS: &str =
+    "import { test } from \"node:test\";\ntest(\"ships free from 50\", () => ok(shipping(50) === 0));\n";
+const FREE: &str = "\u{2714} adds up (0.9ms)\n\u{2714} ships free from 50 (0.5ms)\n\u{2139} tests 2\n\u{2139} pass 2\n";
+const PAID: &str = "\u{2714} adds up (0.9ms)\n\u{2716} ships free from 50 (0.5ms)\n\u{2139} tests 2\n\u{2139} pass 1\n\n\u{2716} failing tests:\n\n\u{2716} ships free from 50 (0.5ms)\n  5 is not 0\n";
+/// A repository whose checks keep no report, with a change that brings a test.
+fn plain(keep: &str) -> (Lab, String, Oid) {
+    let mut l = Lab::new(Arc::new(MemStore::default()));
+    let (boss, ada) = (l.boss.clone(), l.ada.clone());
+    let text = format!(
+        "name = \"Check\"\non = [{{ event = \"branch.moved\" }}]\n[[steps]]\nid = \"t\"\nrun = \"npm test\"\ncheck = \"tests\"\n{keep}"
+    );
+    let main = l.push(&boss, "main", &[], &[("cart.js", "export const shipping = () => 5;\n")]);
+    let place = format!("repo:{}", l.repo);
+    let w = l.ask(&boss, "workflows.save", json!({ "place": place, "text": text })).unwrap();
+    let w = w["id"].as_str().unwrap().to_owned();
+    l.ask(&boss, "workflows.turn_on", json!({ "workflow": w })).unwrap();
+    let head = l.push(
+        &ada,
+        "pr-1",
+        &[main],
+        &[("cart.js", "export const shipping = (n) => (n >= 50 ? 0 : 5);\n"), ("test/cart.test.js", TESTS)],
+    );
+    l.ring();
+    (l, w, head)
+}
+
+/// EV-13, EV-19, CI-7: tests are evidence although nobody asked for a report of them, the change shows
+/// those that it brings, and one that is linked shows its claim.
+#[test]
+fn what_tests_print_is_evidence_without_a_report() {
+    let (mut l, ..) = plain("");
+    let (ada, ben) = (l.ada.clone(), l.ben.clone());
+    let c = claim(&mut l, &ada, "An order of 50 ships free");
+    let a = work(&mut l, FREE, true);
+    let page = l.view(&ben, "pull:1");
+    assert_eq!(page["other_count"], 2, "{page}");
+    let tests = page["tests"].as_array().unwrap();
+    assert_eq!(tests.len(), 1, "only what the change brings: {tests:?}");
+    let t = &tests[0];
+    assert_eq!((&t["name"], &t["ended"], &t["new"]), (&json!("ships free from 50"), &json!("passed"), &json!(true)));
+    assert_eq!((&t["path"], &t["line"], &t["without"]), (&json!("test/cart.test.js"), &json!(2), &Value::Null));
+    link(&mut l, &ada, &c, t["check"].as_str().unwrap());
+    assert_eq!(says(&mut l, &c).0, true);
+    let page = l.view(&ben, "pull:1");
+    assert_eq!(page["tests"][0]["claims"], json!([c]));
+    assert_eq!(page["claims"][0]["support"][0]["result"]["says"]["path"], "test/cart.test.js");
+    // The run names each test as well.
+    let r = l.ask(&ben, "tests.results", json!({ "run": a["run"] })).unwrap();
+    assert_eq!((&r["passed"], &r["failed"]), (&json!(2), &json!(0)), "{r}");
+
+    // Anyone who can write has it tried without the change, linked or not.
+    let tried = l.ask(&ben, "evidence.try_without", json!({ "on": "pull:1" })).unwrap();
+    assert_eq!((&tried["state"], &l.view(&ben, "pull:1")["trying"]), (&json!("going"), &json!(true)));
+    work(&mut l, PAID, false);
+    assert_eq!(l.view(&ben, "pull:1")["trying"], Value::Null);
+    assert_eq!(l.view(&ben, "pull:1")["tests"][0]["without"], "fails");
+}
+
+/// CI-7, CI-8: a failed test is named with what it said, and one that passes the next time is unreliable.
+#[test]
+fn a_test_that_fails_is_named_without_a_report() {
+    let (mut l, w, _) = plain("");
+    let ben = l.ben.clone();
+    let a = work(&mut l, PAID, false);
+    let page = l.view(&ben, "pull:1");
+    assert_eq!(page["tests"][0]["ended"], "failed");
+    let r = l.ask(&ben, "tests.results", json!({ "run": a["run"] })).unwrap();
+    assert!(r.to_string().contains("5 is not 0"), "{r}");
+    l.ask(&l.boss.clone(), "runs.rerun", json!({ "run": a["run"] })).unwrap();
+    work(&mut l, FREE, true);
+    let place = format!("repo:{}", l.repo);
+    let all = l.ask(&l.boss.clone(), "tests.unreliable", json!({ "place": place })).unwrap();
+    assert_eq!(
+        (&all["items"][0]["test"], &all["items"][0]["workflow"]),
+        (&json!("ships free from 50"), &json!(w)),
+        "{all}"
+    );
+}
+
+/// EV-19: a report that the step keeps is what counts, and output that stops early or was cut says nothing.
+#[test]
+fn a_log_never_says_more_than_it_can() {
+    let (mut l, ..) = plain("keep = [{ path = \"r.xml\", format = \"junit\" }]\n");
+    let ben = l.ben.clone();
+    // It was to keep a report, and did not get to it.
+    work(&mut l, &FREE[..FREE.len() / 2], false);
+    assert_eq!(l.view(&ben, "pull:1")["other_count"], 0);
+
+    // The tests passed, and the command failed for another reason.
+    let (mut l, ..) = plain("");
+    work(&mut l, FREE, false);
+    let page = l.view(&ben, "pull:1");
+    assert_eq!(page["tests"][0]["ended"], "undecided", "{page}");
 }

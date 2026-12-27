@@ -15,6 +15,7 @@ against what we remember of them. Lists of samples and findings were shortened. 
 | `go*` | Go, rapid | The same |
 | `stryker.json` | Stryker | A function with one weak test |
 | `film.json` | `scripts/record.sh` | One of our own films |
+| `printed/*` | Node 22, Vitest 5, Jest, Mocha, Playwright 1.65, pytest 9, unittest, Go 1.27, RSpec | A cart with one test that fails and one that is skipped, printed as each does by itself in a workflow (`CI=true`), and with each test named (`-v`) |
 | `ruff.sarif` | Ruff | A file with several problems |
 
 The texts that keep a failing case were tried by hand: Hypothesis 6 and fast-check 5 each failed on

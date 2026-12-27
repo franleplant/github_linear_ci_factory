@@ -316,8 +316,25 @@ fn node(f: &Folder) -> Option<Way> {
         w.cache = vec![("npm", vec!["/root/.npm"])];
         "npm run"
     };
-    w.commands.extend(wanted.iter().map(|s| format!("{run} {s}")));
+    // These name only files unless they are asked, and then nobody sees which tests ran.
+    let test = package["scripts"]["test"].as_str().unwrap_or_default();
+    let each =
+        names_each(test).map_or(String::new(), |f| format!("{}{f}", if run == "npm run" { " -- " } else { " " }));
+    w.commands.extend(wanted.iter().map(|s| format!("{run} {s}{}", if *s == "test" { each.as_str() } else { "" })));
     Some(w)
+}
+/// What to add to a script so that its test program names each test, if it is one that needs that.
+fn names_each(script: &str) -> Option<&'static str> {
+    // Only what comes last gets what is added.
+    let last = script.rsplit(['&', '|', ';']).next()?;
+    let mut words = last.split_whitespace().skip_while(|w| w.contains('=') || *w == "npx" || *w == "cross-env");
+    match words.next()? {
+        "vitest" if !last.contains("--reporter") => Some("--reporter=verbose"),
+        "jest" if !["--verbose", "--reporters", "--json", "--silent"].iter().any(|f| last.contains(f)) => {
+            Some("--verbose")
+        }
+        _ => None,
+    }
 }
 fn rust(f: &Folder) -> Option<Way> {
     let mut w = Way::new("docker.io/library/rust:1", &["index.crates.io", "static.crates.io"]);
@@ -345,7 +362,7 @@ fn go(f: &Folder) -> Option<Way> {
         format!("docker.io/library/golang:{}", version.unwrap_or_else(|| "1".into())),
         &["proxy.golang.org", "sum.golang.org"],
     );
-    w.run(&["go vet ./...", "go test ./..."]);
+    w.run(&["go vet ./...", "go test -v ./..."]);
     w.key = vec![if f.has("go.sum") { "go.sum" } else { "go.mod" }];
     w.cache = vec![("go", vec!["/go/pkg/mod", "/root/.cache/go-build"])];
     Some(w)
@@ -625,7 +642,7 @@ mod tests {
             ("tools/package.json", r#"{"scripts":{"test":"echo \"Error: no test specified\" && exit 1"}}"#),
         ]);
         let steps: Vec<_> = p.parts.iter().map(|s| (s.step.as_str(), s.commands.join("; "))).collect();
-        assert_eq!(steps[0], ("web-node", "npm ci; npm run build; npm run test".into()));
+        assert_eq!(steps[0], ("web-node", "npm ci; npm run build; npm run test -- --reporter=verbose".into()));
         assert_eq!(steps[1].0, "rust");
         assert!(steps[1].1.ends_with("cargo fmt --all --check; cargo test --workspace --locked"));
         assert_eq!((steps.len(), &p.parts[0].image[..]), (2, "docker.io/library/node:22.1"));
@@ -645,6 +662,18 @@ mod tests {
         assert!(node.image.contains("node") && node.reach.iter().any(|r| r.contains("npmjs")), "{node:?}");
         assert!(!node.reach.iter().any(|r| r.contains("golang")), "{node:?}");
         assert_eq!(suits(&[("README.md", "")]), None);
+    }
+    #[test]
+    fn a_proposal_asks_the_test_program_to_name_each_test() {
+        let last = |files: &[(&str, &str)]| made(files).parts[0].commands.last().unwrap().clone();
+        let node = |test: &str, lock: &str| {
+            let package = format!(r#"{{"scripts":{{"test":"{test}"}}}}"#);
+            last(&[("package.json", &package), (lock, "")])
+        };
+        assert_eq!(node("jest", "package-lock.json"), "npm run test -- --verbose");
+        assert_eq!(node("vitest run", "pnpm-lock.yaml"), "pnpm run test --reporter=verbose");
+        assert_eq!(node("node --test", "package-lock.json"), "npm run test");
+        assert_eq!(last(&[("go.mod", "module x\n\ngo 1.24\n")]), "go test -v ./...");
     }
     #[test]
     fn a_makefile_is_used_only_if_nothing_else_says_how() {

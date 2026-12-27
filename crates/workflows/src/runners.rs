@@ -731,6 +731,7 @@ impl Command for Finish {
             let hidden = crate::secrets::hidden(tx, &doing, at, &i.output.to_string())?;
             let output = serde_json::from_str(&hidden).unwrap_or(Value::String(hidden));
             let note = crate::secrets::hidden(tx, &doing, at, &i.note)?;
+            crate::results::printed(tx, &doing, a, at)?;
             // Failing tests that someone set aside for now do not fail the step, if nothing else did.
             let aside = if i.ok || !i.by_command {
                 None

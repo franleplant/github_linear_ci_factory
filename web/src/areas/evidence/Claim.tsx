@@ -1,11 +1,12 @@
 import { ChevronRight, FlaskConical, MessageSquareWarning, PenLine, Play, Scale, ShieldCheck, Signature, Trash2, Undo2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
-import type { Author, ClaimSource, ClaimSupport, JudgedClaim, OtherEvidence } from "../../api/ops.gen";
+import type { Author, ChangeTest, ClaimSource, ClaimSupport, JudgedClaim, OtherEvidence } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { Act, Anchored, By, CheckField, Dialog, Form, Menu, Picker, Reference, SelectField, StatusMark, Tag, TextField, Time, type Choice, useMembers, usePrefs, Who } from "../../ui";
 import { Bounds, Carried, Failure, ResultLine, Statement, checkNames } from "./Result";
 import { Headline } from "./strength";
+import { nearest, spoken } from "./Tests";
 import { levels, named, strengths, whyNot } from "./words";
 
 /** Who a claim comes from, which decides who can take it away (EV-3). */
@@ -242,7 +243,7 @@ function Within(p: { name: string | undefined; limits: string[] }) {
 }
 
 /** A claim: what it says, how it stands, and what shows it (EV-3 to EV-7, EV-26). */
-export function Claim(p: About & { here: string; /** On a page of its own, which already has the claim as its title. */ alone?: boolean; /** What can be said about it as long as nothing shows it. */ settle?: ReactNode }) {
+export function Claim(p: About & { here: string; /** On a page of its own, which already has the claim as its title. */ alone?: boolean; /** What can be said about it as long as nothing shows it. */ settle?: ReactNode; /** The tests that the change brings along. */ tests?: ChangeTest[] }) {
   const { claim, standing, state, reviews } = p.of;
   const [asking, setAsking] = useState<Asking>();
   const [first, ...rest] = [...p.of.support].sort((a, b) => worth(b) - worth(a));
@@ -275,6 +276,8 @@ export function Claim(p: About & { here: string; /** On a page of its own, which
   const how = best && (
     <Within name={standing.matched ? undefined : (best.recording?.scene ?? named(best.check).name)} limits={best.limits ?? []} />
   );
+  // More than a few are found by name, with "Link a check".
+  const near = p.on.startsWith("pull:") ? nearest(p.tests ?? [], claim).slice(0, 3) : [];
   const stands = standing.failing ? "failing" : standing.supported ? "supported" : "open";
   return (
     <li className="claim" data-how={stands}>
@@ -333,7 +336,23 @@ export function Claim(p: About & { here: string; /** On a page of its own, which
           ) : (
             reviews.length === 0 && (
               <div className="bare-claim">
-                <p className="muted">{t("Nothing shows this yet. It is only said.")}</p>
+                <p className="muted">{near.length > 0 ? t("Nothing is linked to this yet. Does a test of this change show it?") : t("Nothing shows this yet. It is only said.")}</p>
+                {near.length > 0 && (
+                  <ul className="near" aria-label={t("Tests of this change")}>
+                    {near.map((x) => (
+                      <li key={x.check}>
+                        <Act
+                          op="evidence.link"
+                          input={{ repo: p.repo, claim: claim.id, check: x.check, reading: spoken(x) }}
+                          label={x.name ?? x.path}
+                          icon={ShieldCheck}
+                          done={t("Linked. Someone who did not make the change confirms that it fits")}
+                          undo={() => ({ op: "evidence.unlink", input: { repo: p.repo, claim: claim.id, check: x.check } })}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {p.settle ?? (
                   <>
                     <button type="button" className="button" onClick={() => setAsking("link")}>

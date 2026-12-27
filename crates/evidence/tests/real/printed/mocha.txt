@@ -1,0 +1,30 @@
+
+
+  [32m✔[39m top
+  cart
+    [32m✔[39m adds up
+    shipping
+      1) is free from 50
+      - islands
+      [32m✔[39m slow (60ms)
+
+
+  3 passing (66ms)
+  1 pending
+  1 failing
+
+  1) cart
+       shipping
+         is free from 50:
+
+      AssertionError [ERR_ASSERTION]: 5 == 0
+      + expected - actual
+
+      -5
+      +0
+      
+      at Context.<anonymous> (m/a.js:3:103)
+      at process.processImmediate (node:internal/timers:484:21)
+
+
+

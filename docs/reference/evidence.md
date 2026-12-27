@@ -967,7 +967,7 @@ plumbline evidence take-back-match shop $CLAIM "$CHECK"
 
 ## Try the tests without the change
 
-Runs the tests that a pull request's claims rest on once more, on the code as it was before. A test that passes there too does not show that the change did anything. The answer comes with `evidence.view`, as `without` beside each check.
+Runs the tests that a pull request brings along, and those that its claims rest on, once more, on the code as it was before. A test that passes there too does not show that the change did anything. The answer comes with `evidence.view`, as `without` beside each check.
 
 | Through | Call |
 |---|---|
@@ -1056,6 +1056,8 @@ It answers:
 | `critical` | {shown, lines_not_shown, files_not_shown, others, hidden} |  |
 | `impact` | {effects, obstacles, revert, affected} |  |
 | `asked` | list of {rule, paths, kinds, at_least, before_and_after, met, missing, only_match} | What the branch's rules ask of the evidence. |
+| `tests` | list of {evidence, check, name, path, line, ended, new, without, claims} | Optional. Tests that the change adds or alters, and that ran on this version, whether or not anyone linked them to a claim. Those that failed come first, and at most 100. |
+| `trying` | yes or no | Optional. Tests of this version are being tried on the code from before the change. |
 | `other` | list of {id, check, kind, ended, strength, current, reported} | Failed ones first, and at most 300. |
 | `other_count` | number |  |
 | `files` | number |  |

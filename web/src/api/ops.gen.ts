@@ -1114,6 +1114,24 @@ export type ChangeOfPart = {
 /** How much can go wrong with a change, as far as what it touches tells. */
 export type ChangeRisk = "low" | "medium" | "high";
 export type ChangeSide = "before" | "after";
+/** A test that a change adds or alters, and what it said (EV-13, EV-19). */
+export type ChangeTest = {
+  /** Its result, as evidence by its identifier. */
+  evidence: string;
+  /** The tool and what it calls the test, for linking it to a claim. */
+  check: string;
+  /** What it is called in the code. Absent if the program named only the file. */
+  name?: string | null;
+  path: string;
+  line?: number | null;
+  ended: CheckEnded;
+  /** The change adds it. Otherwise it alters it. */
+  new: boolean;
+  /** What it says on the code from before the change, if that is known. */
+  without?: WithoutTheChange | null;
+  /** The claims it is linked to. */
+  claims?: (string)[];
+};
 /** A file that differs between two versions. */
 export type Changed = {
   path: string;
@@ -16041,7 +16059,7 @@ export interface Ops {
   origin: Origin;
   accepted?: AcceptedMatch | null;
 } };
-  /** Runs the tests that a pull request's claims rest on once more, on the code as it was before. A test that passes there too does not show that the change did anything. The answer comes with `evidence.view`, as `without` beside each check. */
+  /** Runs the tests that a pull request brings along, and those that its claims rest on, once more, on the code as it was before. A test that passes there too does not show that the change did anything. The answer comes with `evidence.view`, as `without` beside each check. */
   "evidence.try_without": { input: {
   /** The pull request, such as `pull:12`. */
   on: string;
@@ -16089,6 +16107,10 @@ export interface Ops {
   impact: ChangeImpact;
   /** What the branch's rules ask of the evidence. */
   asked: (EvidenceAsked)[];
+  /** Tests that the change adds or alters, and that ran on this version, whether or not anyone linked them to a claim. Those that failed come first, and at most 100. */
+  tests?: (ChangeTest)[];
+  /** Tests of this version are being tried on the code from before the change. */
+  trying?: boolean;
   /** Failed ones first, and at most 300. */
   other: (OtherEvidence)[];
   other_count: number;
@@ -26481,7 +26503,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.stop_asking": { title: "Stop asking for stronger evidence", about: "Takes back that stronger evidence is asked for. For whoever asked, or someone who manages the repository. An agent that works on it already goes on until its run is stopped.", query: false, destructive: false, needs: ["repo","claim"], fields: {"repo":"text","claim":"text"} },
   "evidence.submit": { title: "Send evidence", about: "Sends in what a tool printed about one version of the code. It is shown as reported, and only counts if the repository accepts reports from you.", query: false, destructive: false, needs: ["repo","commit","format","files"], fields: {"repo":"text","commit":"text","format":"text","files":"texts","from":"text","link":"text"} },
   "evidence.take_back_match": { title: "Take back that it fits", about: "Takes back that a check matches a claim, whoever accepted it. The check stays linked, and someone can compare the two again.", query: false, destructive: false, needs: ["repo","claim","check"], fields: {"repo":"text","claim":"text","check":"text"} },
-  "evidence.try_without": { title: "Try the tests without the change", about: "Runs the tests that a pull request's claims rest on once more, on the code as it was before. A test that passes there too does not show that the change did anything. The answer comes with `evidence.view`, as `without` beside each check.", query: false, destructive: false, needs: ["on"], fields: {"on":"text"} },
+  "evidence.try_without": { title: "Try the tests without the change", about: "Runs the tests that a pull request brings along, and those that its claims rest on, once more, on the code as it was before. A test that passes there too does not show that the change did anything. The answer comes with `evidence.view`, as `without` beside each check.", query: false, destructive: false, needs: ["on"], fields: {"on":"text"} },
   "evidence.unlink": { title: "Unlink check from claim", about: "Says that a check is not evidence for a claim after all. The check and its results stay.", query: false, destructive: false, needs: ["repo","claim","check"], fields: {"repo":"text","claim":"text","check":"text"} },
   "evidence.view": { title: "Evidence", about: "What a change claims and what shows that it holds: warnings, claims with their evidence, before and after, the code most worth reading, and what else it may affect.", query: true, destructive: false, needs: ["on"], fields: {"on":"text"} },
   "evidence.withdraw_claim": { title: "Withdraw claim", about: "Stops counting a claim, with a reason that stays on record. For whoever it came from, or someone who manages the repository.", query: false, destructive: false, needs: ["repo","claim","why"], fields: {"repo":"text","claim":"text","why":"text","undo":"flag"} },

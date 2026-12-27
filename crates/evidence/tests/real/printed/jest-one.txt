@@ -1,0 +1,13 @@
+  console.log
+    hi
+
+      at Object.log (other.test.js:1:33)
+
+PASS j/other.test.js
+  ✓ other works (16 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       1 passed, 1 total
+Snapshots:   0 total
+Time:        0.189 s, estimated 1 s
+Ran all test suites matching other.

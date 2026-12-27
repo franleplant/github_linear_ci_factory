@@ -1523,7 +1523,7 @@ fn unshown(v: &View, me: &str, p: &Pull) -> Result<Option<String>, Fault> {
     } else if s.asserted > 0 {
         let (n, has) = (of(s.asserted), has(s.asserted));
         Some(format!(
-            "{n} {has} nothing that shows it on this version. Link a check that does with evidence.link, or say why there is none with evidence.not_shown, before someone reviews it."
+            "{n} {has} nothing that shows it on this version. Link a check that does with evidence.link (evidence.view lists the tests of your change), or say why there is none with evidence.not_shown, before someone reviews it."
         ))
     } else if s.idle > 0 {
         Some(format!(

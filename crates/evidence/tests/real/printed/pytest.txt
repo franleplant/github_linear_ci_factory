@@ -1,0 +1,23 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.1.1, pluggy-1.6.0
+rootdir: /tmp/w/r43/py
+plugins: anyio-4.15.1
+collected 7 items
+
+test_cart.py ..F.sx                                                      [ 85%]
+tests/test_other.py .                                                    [100%]
+
+=================================== FAILURES ===================================
+________________________________ test_count[2] _________________________________
+
+n = 2
+
+    @pytest.mark.parametrize("n",[1,2])
+>   def test_count(n): assert n<2
+                       ^^^^^^^^^^
+E   assert 2 < 2
+
+test_cart.py:4: AssertionError
+=========================== short test summary info ============================
+FAILED test_cart.py::test_count[2] - assert 2 < 2
+============== 1 failed, 4 passed, 1 skipped, 1 xfailed in 0.04s ===============
