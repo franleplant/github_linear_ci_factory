@@ -188,7 +188,7 @@
 .together-file .code { border: 1px solid var(--line); border-radius: var(--radius); }
 .together-one .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-block-start: var(--s1); }
 .together-end { display: block; block-size: 1px; }
-.together-settled { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); color: var(--muted); }
+.together-settled { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); color: var(--muted); }
 .together-settled > a { min-inline-size: 0; overflow-wrap: anywhere; }
 .together-names { display: grid; gap: var(--s1); padding: 0; list-style: none; max-block-size: 50dvh; overflow-y: auto; }
 @media (pointer: coarse) { .together-keys { display: none; } }
