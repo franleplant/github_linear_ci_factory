@@ -29,7 +29,7 @@ pub const TURN: &str = "workflows.deploy";
 const WHY: &str = "deployments go by the target's policy, which was checked when each was asked for";
 const MINUTE: u64 = 60_000;
 /// How many deployments to one target are looked through for the one that brought something.
-const LOOK_BACK: usize = 200;
+pub(crate) const LOOK_BACK: usize = 200;
 
 pub(crate) fn register(r: Registry) -> Registry {
     r.command::<SetTarget>()
@@ -105,8 +105,18 @@ impl Record for Target {
         self.place.clone()
     }
 }
+impl Deployment {
+    /// Someone refused it or took it back, or a newer one took its place: nothing broke.
+    pub(crate) fn was_decided(&self) -> bool {
+        match self.state {
+            DeploymentState::Rejected | DeploymentState::Withdrawn => true,
+            DeploymentState::RolledBack => self.taken_back_by.is_some(),
+            _ => false,
+        }
+    }
+}
 impl Target {
-    fn is_production(&self) -> bool {
+    pub(crate) fn is_production(&self) -> bool {
         self.policy.production.unwrap_or(self.name == "production")
     }
 }
@@ -126,6 +136,12 @@ pub struct Deployment {
     /// Why it went back, or did not finish.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reason: String,
+    /// Someone said that it goes to everyone without waiting between its parts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hurried: bool,
+    /// Whoever took it back by hand. Absent if it went back by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken_back_by: Option<Author>,
     /// The run and the step that asked for it.
     pub run: String,
     pub at: u64,
@@ -341,6 +357,8 @@ pub(crate) fn ask(tx: &mut Tx, doing: &Doing, i: usize, d: &Deploy) -> Result<Re
         place: t.place.clone(),
         target: t.name.clone(),
         state: DeploymentState::Waiting,
+        hurried: false,
+        taken_back_by: None,
         note: String::new(),
         reason: String::new(),
         run: run.id.clone(),
@@ -597,7 +615,10 @@ impl Site {
         let step = engine::version(tx, &d.workflow, d.version)?.definition.steps;
         let step = usize::try_from(d.at).ok().and_then(|at| step.into_iter().nth(at)).and_then(|s| s.deploy);
         let deploy = step.unwrap_or_default();
-        let between = tx.now() + deploy.minutes * MINUTE;
+        // Whoever is in a hurry does not wait between the parts. Once everyone has it, it is watched for as long
+        // as it always is.
+        let is_last = d.done + 1 >= d.parts.len() as u64;
+        let between = (!d.hurried || is_last).then(|| tx.now() + deploy.minutes * MINUTE);
         match (d.next, ok) {
             (Phase::Back, _) => {
                 let note =
@@ -623,8 +644,11 @@ impl Site {
                 Self::tell(tx, d, false)
             }
             (Phase::Part, true) if deploy.healthy.is_some() => {
-                (d.next, d.not_before) = (Phase::Health, Some(between));
-                d.note = format!("{} minutes until the health check.", deploy.minutes);
+                (d.next, d.not_before) = (Phase::Health, between);
+                d.note = match between {
+                    Some(_) => format!("{} minutes until the health check.", deploy.minutes),
+                    None => String::new(),
+                };
                 went_on(tx, d)
             }
             (_, true) => {
@@ -633,7 +657,7 @@ impl Site {
                     return self.finish(tx, d);
                 }
                 let waited = d.next == Phase::Health;
-                (d.next, d.not_before) = (Phase::Part, (!waited).then_some(between));
+                (d.next, d.not_before) = (Phase::Part, between.filter(|_| !waited));
                 let out = d.parts[usize::try_from(d.done - 1).unwrap_or(0)];
                 d.note = format!("{out}% is out{}.", if waited { " and healthy" } else { "" });
                 went_on(tx, d)
@@ -717,10 +741,19 @@ fn on_turn(tx: &mut Tx, p: &Value) -> Result<(), Fault> {
         let mut d = load(tx, &part.deployment)?;
         // One that was given up on ends too, and no longer matters.
         if d.doing.as_ref() == Some(&run.id) {
-            s.part_ended(tx, &mut d, run.state == RunState::Succeeded, &run.note)?;
+            let ok = run.state == RunState::Succeeded;
+            let why = if ok { String::new() } else { what_failed(tx, &run)? };
+            s.part_ended(tx, &mut d, ok, &why)?;
         }
     }
     s.go(tx)
+}
+
+/// What the step that failed said, which tells more than its name does.
+fn what_failed(v: &View, run: &Run) -> Result<String, Fault> {
+    let steps = v.list::<StepRun>(&(&run.id,), None, usize::MAX)?.items;
+    let said = steps.into_iter().filter(|s| s.state == StepState::Failed).map(|s| s.note).find(|n| !n.is_empty());
+    Ok(said.unwrap_or_else(|| run.note.clone()))
 }
 
 /// Whether this run may be given what belongs to a target (WF-17).
@@ -1172,7 +1205,7 @@ impl Command for Promote {
     fn run(tx: &mut Tx, i: WhichDeployment) -> Result<Deployment, Fault> {
         change(tx, &i.deployment, manage, |tx, _, d| {
             let done = usize::try_from(d.done).unwrap_or(usize::MAX);
-            let waits = d.doing.is_none() && d.next == Phase::Part && d.not_before.is_some();
+            let waits = d.doing.is_none() && d.not_before.is_some();
             if d.state != DeploymentState::InProgress || (done + 1 >= d.parts.len() && !waits) {
                 return Err(cannot("promoted", d));
             }
@@ -1182,9 +1215,7 @@ impl Command for Promote {
             if d.parts.last() != Some(&100) {
                 d.parts.push(100);
             }
-            if d.next == Phase::Part {
-                d.not_before = None;
-            }
+            (d.not_before, d.hurried) = (None, true);
             went_on(tx, d)
         })
     }
@@ -1210,6 +1241,7 @@ impl Command for RollBack {
                     "There is no earlier version to go back to. Deploy a repaired one instead.",
                 ));
             }
+            d.taken_back_by = Some(tx.actor().author());
             if s.back(tx, d, &why)? { Ok(()) } else { Err(cannot("rolled back", d)) }
         })
     }

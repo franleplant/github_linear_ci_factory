@@ -34,6 +34,8 @@ It answers:
 | `state` | in_progress\|paused\|live\|rolling_back\|rolled_back\|failed\|waiting\|approval\|replaced\|rejected\|withdrawn |  |
 | `note` | text | Optional. In words, what it waits for or why it ended. |
 | `reason` | text | Optional. Why it went back, or did not finish. |
+| `hurried` | yes or no | Optional. Someone said that it goes to everyone without waiting between its parts. |
+| `taken_back_by` | {member, client, run} | Optional. Whoever took it back by hand. Absent if it went back by itself. |
 | `run` | text | The run and the step that asked for it. |
 | `at` | number |  |
 | `step` | text |  |
@@ -85,10 +87,10 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `deployment` | {id, place, target, state, note, reason, run, at, step, workflow, version, name, contents, asked_by, parts, done, next, not_before, doing, runs, urgent, approvals, previous, created_at, created_seq, began_at, live_at, ended_at, failed_at, given} |  |
-| `previous` | {id, place, target, state, note, reason, run, at, step, workflow, version, name, contents, asked_by, parts, done, next, not_before, doing, runs, urgent, approvals, previous, created_at, created_seq, began_at, live_at, ended_at, failed_at, given} | Optional. What it would go back to. |
+| `deployment` | {id, place, target, state, note, reason, hurried, taken_back_by, run, at, step, workflow, version, name, contents, asked_by, parts, done, next, not_before, doing, runs, urgent, approvals, previous, created_at, created_seq, began_at, live_at, ended_at, failed_at, given} |  |
+| `previous` | {id, place, target, state, note, reason, hurried, taken_back_by, run, at, step, workflow, version, name, contents, asked_by, parts, done, next, not_before, doing, runs, urgent, approvals, previous, created_at, created_seq, began_at, live_at, ended_at, failed_at, given} | Optional. What it would go back to. |
 | `commits` | list of text | The commits that it brings, newest first, since the version that was live before. Empty for those who cannot read the code. |
-| `brings` | list of {pull, tickets} | The pull requests those commits came from, and the tickets that they closed. |
+| `brings` | list of {pull, tickets, title, by, is_risky, because, wanted} | The pull requests those commits came from, and the tickets that they closed. |
 | `undoes` | list of text | Commits of the live version that it does not have, so that it would undo them. |
 | `approvals_needed` | number |  |
 | `can_approve` | yes or no |  |
@@ -121,7 +123,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, place, target, state, note, reason, run, at, step, workflow, version, name, contents, asked_by, parts, done, next, not_before, doing, runs, urgent, approvals, previous, created_at, created_seq, began_at, live_at, ended_at, failed_at, given} |  |
+| `items` | list of {id, place, target, state, note, reason, hurried, taken_back_by, run, at, step, workflow, version, name, contents, asked_by, parts, done, next, not_before, doing, runs, urgent, approvals, previous, created_at, created_seq, began_at, live_at, ended_at, failed_at, given} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -157,6 +159,8 @@ It answers:
 | `state` | in_progress\|paused\|live\|rolling_back\|rolled_back\|failed\|waiting\|approval\|replaced\|rejected\|withdrawn |  |
 | `note` | text | Optional. In words, what it waits for or why it ended. |
 | `reason` | text | Optional. Why it went back, or did not finish. |
+| `hurried` | yes or no | Optional. Someone said that it goes to everyone without waiting between its parts. |
+| `taken_back_by` | {member, client, run} | Optional. Whoever took it back by hand. Absent if it went back by itself. |
 | `run` | text | The run and the step that asked for it. |
 | `at` | number |  |
 | `step` | text |  |
@@ -212,6 +216,8 @@ It answers:
 | `state` | in_progress\|paused\|live\|rolling_back\|rolled_back\|failed\|waiting\|approval\|replaced\|rejected\|withdrawn |  |
 | `note` | text | Optional. In words, what it waits for or why it ended. |
 | `reason` | text | Optional. Why it went back, or did not finish. |
+| `hurried` | yes or no | Optional. Someone said that it goes to everyone without waiting between its parts. |
+| `taken_back_by` | {member, client, run} | Optional. Whoever took it back by hand. Absent if it went back by itself. |
 | `run` | text | The run and the step that asked for it. |
 | `at` | number |  |
 | `step` | text |  |
@@ -268,6 +274,8 @@ It answers:
 | `state` | in_progress\|paused\|live\|rolling_back\|rolled_back\|failed\|waiting\|approval\|replaced\|rejected\|withdrawn |  |
 | `note` | text | Optional. In words, what it waits for or why it ended. |
 | `reason` | text | Optional. Why it went back, or did not finish. |
+| `hurried` | yes or no | Optional. Someone said that it goes to everyone without waiting between its parts. |
+| `taken_back_by` | {member, client, run} | Optional. Whoever took it back by hand. Absent if it went back by itself. |
 | `run` | text | The run and the step that asked for it. |
 | `at` | number |  |
 | `step` | text |  |
@@ -295,6 +303,36 @@ It answers:
 
 ```sh
 plumbline deployments put-first $URGENT "It repairs the checkout."
+```
+
+## Where it is live
+
+Whether a merged pull request, or what closed a ticket, runs in production yet, and which deployment brought it there.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `deployments_reach` |
+| Command line | `plumbline deployments reach` |
+| API | `POST /api/v1/ORGANIZATION/deployments.reach` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `about` | text | A pull request or a ticket, such as `pull:12` or `ticket:k3f9`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `places` | list of {place, target, state, deployment, at} | Where people depend on the code that it changed. Empty if it is not merged, or if that code is deployed nowhere that counts as production. |
+
+```sh
+plumbline deployments reach ticket:$DONE
 ```
 
 ## Report health
@@ -325,6 +363,8 @@ It answers:
 | `state` | in_progress\|paused\|live\|rolling_back\|rolled_back\|failed\|waiting\|approval\|replaced\|rejected\|withdrawn |  |
 | `note` | text | Optional. In words, what it waits for or why it ended. |
 | `reason` | text | Optional. Why it went back, or did not finish. |
+| `hurried` | yes or no | Optional. Someone said that it goes to everyone without waiting between its parts. |
+| `taken_back_by` | {member, client, run} | Optional. Whoever took it back by hand. Absent if it went back by itself. |
 | `run` | text | The run and the step that asked for it. |
 | `at` | number |  |
 | `step` | text |  |
@@ -380,6 +420,8 @@ It answers:
 | `state` | in_progress\|paused\|live\|rolling_back\|rolled_back\|failed\|waiting\|approval\|replaced\|rejected\|withdrawn |  |
 | `note` | text | Optional. In words, what it waits for or why it ended. |
 | `reason` | text | Optional. Why it went back, or did not finish. |
+| `hurried` | yes or no | Optional. Someone said that it goes to everyone without waiting between its parts. |
+| `taken_back_by` | {member, client, run} | Optional. Whoever took it back by hand. Absent if it went back by itself. |
 | `run` | text | The run and the step that asked for it. |
 | `at` | number |  |
 | `step` | text |  |
@@ -436,6 +478,8 @@ It answers:
 | `state` | in_progress\|paused\|live\|rolling_back\|rolled_back\|failed\|waiting\|approval\|replaced\|rejected\|withdrawn |  |
 | `note` | text | Optional. In words, what it waits for or why it ended. |
 | `reason` | text | Optional. Why it went back, or did not finish. |
+| `hurried` | yes or no | Optional. Someone said that it goes to everyone without waiting between its parts. |
+| `taken_back_by` | {member, client, run} | Optional. Whoever took it back by hand. Absent if it went back by itself. |
 | `run` | text | The run and the step that asked for it. |
 | `at` | number |  |
 | `step` | text |  |
@@ -491,6 +535,8 @@ It answers:
 | `state` | in_progress\|paused\|live\|rolling_back\|rolled_back\|failed\|waiting\|approval\|replaced\|rejected\|withdrawn |  |
 | `note` | text | Optional. In words, what it waits for or why it ended. |
 | `reason` | text | Optional. Why it went back, or did not finish. |
+| `hurried` | yes or no | Optional. Someone said that it goes to everyone without waiting between its parts. |
+| `taken_back_by` | {member, client, run} | Optional. Whoever took it back by hand. Absent if it went back by itself. |
 | `run` | text | The run and the step that asked for it. |
 | `at` | number |  |
 | `step` | text |  |

@@ -314,3 +314,7 @@
 .workflows-flags { list-style: none; padding: 0; display: grid; gap: var(--s4); }
 :is(.workflows-flags, .workflows-report) h3 { font-size: var(--body); font-weight: 500; margin-block-end: var(--s1); }
 .workflows-report + .workflows-report { margin-block-start: var(--s4); }
+
+/* What a deployment brings. */
+.brings-why { flex-basis: 100%; color: var(--warn); }
+.brings + h3 { margin-block-start: var(--s4); }

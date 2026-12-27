@@ -2337,6 +2337,10 @@ export type Deployment = {
   note?: string;
   /** Why it went back, or did not finish. */
   reason?: string;
+  /** Someone said that it goes to everyone without waiting between its parts. */
+  hurried?: boolean;
+  /** Whoever took it back by hand. Absent if it went back by itself. */
+  taken_back_by?: Author | null;
   /** The run and the step that asked for it. */
   run: string;
   at: number;
@@ -2385,6 +2389,15 @@ export type DeploymentPull = {
   pull: string;
   /** The tickets that it closed. */
   tickets: (string)[];
+  title?: string;
+  /** Whoever wrote it. */
+  by?: Author | null;
+  /** It touches code that the repository marks as critical, or that decides what runs by itself. */
+  is_risky?: boolean;
+  /** What it touches there, and why that is critical if the repository says so. */
+  because?: (DeploymentTouches)[];
+  /** How many customers asked for what it does. */
+  wanted?: number;
 };
 export type DeploymentRun = {
   run: string;
@@ -2392,6 +2405,12 @@ export type DeploymentRun = {
   percent: number;
 };
 export type DeploymentState = "in_progress" | "paused" | "live" | "rolling_back" | "rolled_back" | "failed" | "waiting" | "approval" | "replaced" | "rejected" | "withdrawn";
+/** A critical file that a pull request touches. */
+export type DeploymentTouches = {
+  path: string;
+  /** In the words of the repository. */
+  reason?: string | null;
+};
 export type Device = {
   device: string;
   /** What the browser says it is. */
@@ -6420,6 +6439,16 @@ export type ReachChange = {
   before: LevelName;
   after: LevelName;
 };
+export type ReachPlace = {
+  place: Scope;
+  target: string;
+  state: ReachState;
+  /** The deployment that brought it, or that is to. */
+  deployment?: string | null;
+  /** Since when it is live there. */
+  at?: number | null;
+};
+export type ReachState = "live" | "not_yet" | "on_its_way";
 /** One place that something reaches. */
 export type Reached = {
   place: Scope;
@@ -14845,6 +14874,10 @@ export interface Ops {
   note?: string;
   /** Why it went back, or did not finish. */
   reason?: string;
+  /** Someone said that it goes to everyone without waiting between its parts. */
+  hurried?: boolean;
+  /** Whoever took it back by hand. Absent if it went back by itself. */
+  taken_back_by?: Author | null;
   /** The run and the step that asked for it. */
   run: string;
   at: number;
@@ -14920,6 +14953,10 @@ export interface Ops {
   note?: string;
   /** Why it went back, or did not finish. */
   reason?: string;
+  /** Someone said that it goes to everyone without waiting between its parts. */
+  hurried?: boolean;
+  /** Whoever took it back by hand. Absent if it went back by itself. */
+  taken_back_by?: Author | null;
   /** The run and the step that asked for it. */
   run: string;
   at: number;
@@ -14968,6 +15005,10 @@ export interface Ops {
   note?: string;
   /** Why it went back, or did not finish. */
   reason?: string;
+  /** Someone said that it goes to everyone without waiting between its parts. */
+  hurried?: boolean;
+  /** Whoever took it back by hand. Absent if it went back by itself. */
+  taken_back_by?: Author | null;
   /** The run and the step that asked for it. */
   run: string;
   at: number;
@@ -15017,6 +15058,10 @@ export interface Ops {
   note?: string;
   /** Why it went back, or did not finish. */
   reason?: string;
+  /** Someone said that it goes to everyone without waiting between its parts. */
+  hurried?: boolean;
+  /** Whoever took it back by hand. Absent if it went back by itself. */
+  taken_back_by?: Author | null;
   /** The run and the step that asked for it. */
   run: string;
   at: number;
@@ -15053,6 +15098,14 @@ export interface Ops {
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
+  /** Whether a merged pull request, or what closed a ticket, runs in production yet, and which deployment brought it there. */
+  "deployments.reach": { input: {
+  /** A pull request or a ticket, such as `pull:12` or `ticket:k3f9`. */
+  about: string;
+}; output: {
+  /** Where people depend on the code that it changed. Empty if it is not merged, or if that code is deployed nowhere that counts as production. */
+  places: (ReachPlace)[];
+} };
   /** Tells a deployment that is on its way or live whether it is healthy, for services that watch it. If it is not, it is paused or rolled back, as its workflow says. */
   "deployments.report": { input: {
   deployment: string;
@@ -15068,6 +15121,10 @@ export interface Ops {
   note?: string;
   /** Why it went back, or did not finish. */
   reason?: string;
+  /** Someone said that it goes to everyone without waiting between its parts. */
+  hurried?: boolean;
+  /** Whoever took it back by hand. Absent if it went back by itself. */
+  taken_back_by?: Author | null;
   /** The run and the step that asked for it. */
   run: string;
   at: number;
@@ -15116,6 +15173,10 @@ export interface Ops {
   note?: string;
   /** Why it went back, or did not finish. */
   reason?: string;
+  /** Someone said that it goes to everyone without waiting between its parts. */
+  hurried?: boolean;
+  /** Whoever took it back by hand. Absent if it went back by itself. */
+  taken_back_by?: Author | null;
   /** The run and the step that asked for it. */
   run: string;
   at: number;
@@ -15165,6 +15226,10 @@ export interface Ops {
   note?: string;
   /** Why it went back, or did not finish. */
   reason?: string;
+  /** Someone said that it goes to everyone without waiting between its parts. */
+  hurried?: boolean;
+  /** Whoever took it back by hand. Absent if it went back by itself. */
+  taken_back_by?: Author | null;
   /** The run and the step that asked for it. */
   run: string;
   at: number;
@@ -15213,6 +15278,10 @@ export interface Ops {
   note?: string;
   /** Why it went back, or did not finish. */
   reason?: string;
+  /** Someone said that it goes to everyone without waiting between its parts. */
+  hurried?: boolean;
+  /** Whoever took it back by hand. Absent if it went back by itself. */
+  taken_back_by?: Author | null;
   /** The run and the step that asked for it. */
   run: string;
   at: number;
@@ -26566,6 +26635,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "deployments.pause": { title: "Pause deployment", about: "Stops a deployment from going further. The part that has begun is finished.", query: false, destructive: false, needs: ["deployment","why"], fields: {"deployment":"text","why":"text"} },
   "deployments.promote": { title: "Promote deployment", about: "Goes on to everyone now, without the parts and the waiting between.", query: false, destructive: false, needs: ["deployment"], fields: {"deployment":"text"} },
   "deployments.put_first": { title: "Put deployment first", about: "Puts an urgent deployment ahead of the others that wait. One that waits for approval steps back in line.", query: false, destructive: false, needs: ["deployment","why"], fields: {"deployment":"text","why":"text"} },
+  "deployments.reach": { title: "Where it is live", about: "Whether a merged pull request, or what closed a ticket, runs in production yet, and which deployment brought it there.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
   "deployments.report": { title: "Report health", about: "Tells a deployment that is on its way or live whether it is healthy, for services that watch it. If it is not, it is paused or rolled back, as its workflow says.", query: false, destructive: false, needs: ["deployment","healthy"], fields: {"deployment":"text","healthy":"flag","note":"text"} },
   "deployments.resume": { title: "Resume deployment", about: "Lets a paused deployment go on. If it was paused because something failed, that is tried again.", query: false, destructive: false, needs: ["deployment"], fields: {"deployment":"text"} },
   "deployments.roll_back": { title: "Roll back deployment", about: "Restores the version that was live before this deployment.", query: false, destructive: false, needs: ["deployment","why"], fields: {"deployment":"text","why":"text"} },

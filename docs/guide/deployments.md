@@ -36,7 +36,16 @@ DEPLOYMENT=$(plumbline deployments list team:core production --only items.0.id)
 plumbline deployments get $DEPLOYMENT
 ```
 
-The answer has the commits and tickets that it brings, and the version it would go back to.
+The answer has the changes and tickets that it brings, and the version it would go back to. Changes that touch critical code come first, with why it is critical, and each says how many customers wait for it.
+
+To see it from the other side, ask where a merged pull request, or what closed a ticket, is live:
+
+```sh
+DONE=$(plumbline tickets create core "Say hello" --unrelated --only id)
+plumbline deployments reach ticket:$DONE
+```
+
+Only targets that count as [production](#say-what-counts-as-production) are named. Nothing is named before something merged.
 
 ## Do the work on a machine
 
@@ -61,6 +70,8 @@ plumbline deployments promote $DEPLOYMENT
 ATTEMPT=$(plumbline machines take $MACHINE $KEY --only work.attempt)
 plumbline machines finish $MACHINE $KEY "$ATTEMPT" true
 ```
+
+To promote it means that it goes to everyone without waiting between the parts. If its health is to be checked, that happens right away, and once more some time after everyone has it.
 
 ## Tell whether it is healthy
 

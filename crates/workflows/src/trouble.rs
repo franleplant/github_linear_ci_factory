@@ -2,6 +2,7 @@
 //! (WF-12). A problem is one step that fails, wherever the workflow is about branches on one branch. It
 //! begins with the first run in which that step fails, and ends with the first in which it succeeds.
 
+use crate::deploy::Deployment;
 use crate::model::*;
 use crate::ops::{operation, workflow};
 use kernel::record::index;
@@ -69,9 +70,16 @@ pub(crate) fn run_ended(tx: &mut Tx, run: &Run, steps: &[StepRun], fatal: impl F
         return Ok(());
     }
     let on = on(run);
-    let mut found: BTreeMap<&str, bool> = BTreeMap::new();
+    let (mut found, mut decided) = (BTreeMap::<&str, bool>::new(), false);
     // The one that stands for several fails if one of them does.
     for s in steps.iter().filter(|s| s.item == 0 && fatal(s.at)) {
+        // What someone decided about a deployment does not say that the workflow is broken.
+        if let Some(d) = &s.deployment
+            && tx.get::<Deployment>(d)?.is_some_and(|d| d.was_decided())
+        {
+            decided = true;
+            continue;
+        }
         match s.state {
             StepState::Failed => found.insert(&s.id, false),
             StepState::Succeeded => found.insert(&s.id, true),
@@ -80,7 +88,7 @@ pub(crate) fn run_ended(tx: &mut Tx, run: &Run, steps: &[StepRun], fatal: impl F
     }
     let failed = run.state == RunState::Failed;
     // Neither step nor reason: it took too long, or cost too much.
-    found.insert("", !failed || found.values().any(|good| !good));
+    found.insert("", !failed || decided || found.values().any(|good| !good));
     for (step, good) in found {
         let key = (run.workflow.clone(), on.clone(), step.to_owned());
         let old = tx.get::<Trouble>(&key)?;

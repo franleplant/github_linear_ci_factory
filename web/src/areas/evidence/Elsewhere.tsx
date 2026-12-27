@@ -22,10 +22,13 @@ export function EvidenceElsewhere(p: { subject: string }) {
   const reports = data?.reports ?? [];
   if (changes.length + reports.length === 0) return null;
   const ticket = p.subject.startsWith("ticket:");
+  // Its page lists what it brings, so here it is enough to know how much of that says what it should do.
+  const claiming = changes.filter((c) => c.claims.length > 0).length;
+  const deployed = p.subject.startsWith("deployment:") && t("{n} of {all} changes say what they should do", { n: claiming, all: changes.length });
   // Its criteria and its pull requests stand above, so one line is enough until someone wants to know more.
   const all = changes.flatMap((c) => c.claims);
   return (
-    <Section title={t("Evidence")} folded={ticket} note={ticket && all.length > 0 && summary(all)}>
+    <Section title={t("Evidence")} folded={ticket || (deployed !== false && (changes.length > FEW || claiming === 0))} note={ticket ? all.length > 0 && summary(all) : (changes.length > FEW || claiming === 0) && deployed}>
       {reports.length > 0 && (
         <Rows label={t("What its tools said")}>
           {reports.map((b) => (

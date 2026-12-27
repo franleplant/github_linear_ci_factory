@@ -710,3 +710,6 @@ li.trace-short > .status { color: var(--muted); }
 .told-already blockquote { margin: 2px 0 0; padding-inline-start: var(--s3); border-inline-start: 2px solid var(--edge); font-size: var(--small); overflow-wrap: anywhere; }
 .told-already mark { background: none; color: inherit; font-weight: 600; }
 .confirm-fields { display: grid; gap: var(--s4); }
+
+/* Where merged work runs already. */
+.reaches { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); }

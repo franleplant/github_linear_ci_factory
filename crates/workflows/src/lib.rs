@@ -30,6 +30,7 @@ pub mod person;
 pub mod proofs;
 mod publishing;
 pub mod quick;
+pub mod reach;
 pub mod reported;
 pub mod results;
 mod reuse;
@@ -63,7 +64,7 @@ pub fn register(r: Registry) -> Registry {
     let r = made::register(r);
     let r = in_code::register(r);
     let r = results::register(r);
-    let r = deploy::register(r);
+    let r = reach::register(deploy::register(r));
     let r = doors::register(r);
     let r = workbenches::register(r);
     let r = entrusted::register(r);
