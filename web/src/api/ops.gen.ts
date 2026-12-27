@@ -2125,6 +2125,10 @@ export type Decision = {
   step?: string | null;
   /** The workflow of the run that asked. */
   workflow?: string | null;
+  /** What that run is about, such as `ticket:k3f9`. Questions about different things are answered one by one. */
+  case?: string | null;
+  /** What the steps before it found out, to be read before answering. */
+  found?: (DecisionFinding)[];
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
   /** A person asked again what was settled before, so only a person settles it now. */
@@ -2156,6 +2160,15 @@ export type DecisionDoes = {
   operation: string;
   /** What it is given each time. 1 to 100. */
   inputs: (unknown)[];
+};
+/** What a step of a workflow found out before a person is asked. */
+export type DecisionFinding = {
+  /** What the step is called. */
+  step: string;
+  /** The agent that did the step. */
+  by?: Author | null;
+  /** In its words, at most 1,500 characters. The rest is in the run. */
+  text: string;
 };
 /** A question went from one person to another (NAV-14). */
 export type DecisionHanded = {
@@ -5060,6 +5073,8 @@ export type NeedFor = {
   within?: string | null;
   /** What that is meant to achieve, in the words someone wrote. */
   goal?: string | null;
+  /** What the run that asks is about, where that is no ticket, such as `pull:12`. */
+  case?: string | null;
   /** What cannot go on without an answer: tickets, and the run that asked. */
   waits?: (string)[];
 };
@@ -14217,6 +14232,10 @@ export interface Ops {
   step?: string | null;
   /** The workflow of the run that asked. */
   workflow?: string | null;
+  /** What that run is about, such as `ticket:k3f9`. Questions about different things are answered one by one. */
+  case?: string | null;
+  /** What the steps before it found out, to be read before answering. */
+  found?: (DecisionFinding)[];
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
   /** A person asked again what was settled before, so only a person settles it now. */
@@ -14314,6 +14333,10 @@ export interface Ops {
   step?: string | null;
   /** The workflow of the run that asked. */
   workflow?: string | null;
+  /** What that run is about, such as `ticket:k3f9`. Questions about different things are answered one by one. */
+  case?: string | null;
+  /** What the steps before it found out, to be read before answering. */
+  found?: (DecisionFinding)[];
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
   /** A person asked again what was settled before, so only a person settles it now. */
@@ -14376,6 +14399,10 @@ export interface Ops {
   step?: string | null;
   /** The workflow of the run that asked. */
   workflow?: string | null;
+  /** What that run is about, such as `ticket:k3f9`. Questions about different things are answered one by one. */
+  case?: string | null;
+  /** What the steps before it found out, to be read before answering. */
+  found?: (DecisionFinding)[];
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
   /** A person asked again what was settled before, so only a person settles it now. */
@@ -14475,6 +14502,10 @@ export interface Ops {
   step?: string | null;
   /** The workflow of the run that asked. */
   workflow?: string | null;
+  /** What that run is about, such as `ticket:k3f9`. Questions about different things are answered one by one. */
+  case?: string | null;
+  /** What the steps before it found out, to be read before answering. */
+  found?: (DecisionFinding)[];
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
   /** A person asked again what was settled before, so only a person settles it now. */
@@ -14535,6 +14566,10 @@ export interface Ops {
   step?: string | null;
   /** The workflow of the run that asked. */
   workflow?: string | null;
+  /** What that run is about, such as `ticket:k3f9`. Questions about different things are answered one by one. */
+  case?: string | null;
+  /** What the steps before it found out, to be read before answering. */
+  found?: (DecisionFinding)[];
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
   /** A person asked again what was settled before, so only a person settles it now. */
@@ -14696,6 +14731,10 @@ export interface Ops {
   step?: string | null;
   /** The workflow of the run that asked. */
   workflow?: string | null;
+  /** What that run is about, such as `ticket:k3f9`. Questions about different things are answered one by one. */
+  case?: string | null;
+  /** What the steps before it found out, to be read before answering. */
+  found?: (DecisionFinding)[];
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
   /** A person asked again what was settled before, so only a person settles it now. */
@@ -14752,6 +14791,10 @@ export interface Ops {
   step?: string | null;
   /** The workflow of the run that asked. */
   workflow?: string | null;
+  /** What that run is about, such as `ticket:k3f9`. Questions about different things are answered one by one. */
+  case?: string | null;
+  /** What the steps before it found out, to be read before answering. */
+  found?: (DecisionFinding)[];
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
   /** A person asked again what was settled before, so only a person settles it now. */

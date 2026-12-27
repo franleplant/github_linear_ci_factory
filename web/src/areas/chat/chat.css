@@ -287,3 +287,5 @@ div.choice { border-color: transparent; padding-inline: 0; min-block-size: 0; pa
 .decision-again { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); margin: 0; }
 .chat-hours { display: grid; gap: var(--s4); }
 .form:has([name="use"]:not(:checked)) > .chat-hours { display: none; }
+/* What was found out before a question, in the words of whoever found it. */
+.decision-found { display: grid; gap: var(--s1); margin: 0; padding-inline-start: var(--s3); border-inline-start: 2px solid var(--edge); overflow-wrap: anywhere; }

@@ -47,7 +47,10 @@ function NeedRow(p: { need: Need; here: boolean; twin: boolean; onAgain: () => v
   const by = need.said_by ? name(need.said_by.member) : "";
   const mine = `@member:${useRead("access.me", {}).data?.id}`;
   const words = need.kind === "conversation" ? (need.said?.startsWith(mine) ? said?.slice(name(mine.slice(8)).length).replace(/^[\s,:]+/, "") : said) : undefined;
-  const place = useGlance(p.twin ? need.place : "").data?.title;
+  // Two that read alike are told apart by what they are about, or by where they were asked.
+  const of = p.twin && !need.same ? (need.for?.ticket ?? need.for?.case ?? "") : "";
+  const about = useGlance(of).data?.title;
+  const place = useGlance(p.twin && !of ? need.place : "").data?.title;
   const to = `?need=${encodeURIComponent(keyOf(need))}`;
   const direct = isDirect(need);
   const Icon = direct ? MessageSquare : (kind?.icon ?? CircleHelp);
@@ -80,7 +83,7 @@ function NeedRow(p: { need: Need; here: boolean; twin: boolean; onAgain: () => v
           </StatusMark>
         )}
         {!full && !need.same ? null : need.same ? <span>{plural(need.same.length, { one: "{n} asks this", other: "{n} ask the same" })}</span> : <span dir="auto">{fromServer(need.what)}</span>}
-        {/* Two that read alike are told apart by where they were asked. */}
+        {about && <bdi>{about}</bdi>}
         {p.twin && place && <span>{rich("in {place}", { place: <bdi key="place">{place}</bdi> })}</span>}
         {full && need.kind !== "request" && <WishMark subject={need.about} />}
       </span>
@@ -349,14 +352,14 @@ function NeedOpen(p: { need: Need; at: number; all: Need[] }) {
         </ul>
       )}
       {need.kind === "look" && <Preview subject={need.about} />}
+      {/* Those who ask the same are listed below, each with what it is about. */}
+      {need.for && <AskedFor of={need.same?.length ? { ...need.for, waits: [] } : need.for} />}
       {need.said && (
         <blockquote className="home-said">
           {need.said_by && <By of={{ ...need.said_by, run: null }} />}
           <Said text={need.said} />
         </blockquote>
       )}
-      {/* Those who ask the same are listed below, each with what it is about. */}
-      {need.for && <AskedFor of={need.same?.length ? { ...need.for, waits: [] } : need.for} />}
       {/* What is agreed to is read before it is agreed to. */}
       {chooses && <InShort subject={need.about} />}
       {chooses ? (

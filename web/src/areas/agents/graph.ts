@@ -1,6 +1,7 @@
 // A workflow's steps as a graph: what comes after what, where each is drawn, and how a change to
 // the drawing changes the steps. Nothing here shows anything, so `web/check` can test it.
 import type { Scope, StepKind, WorkflowDefinition, WorkflowStep } from "../../api/ops.gen";
+import { goesOn, readAnswer, reworded, under, writeAnswer } from "./answers.ts";
 
 export type Step = WorkflowStep;
 type Known = { step: Step; needs: string[] };
@@ -68,16 +69,26 @@ export function insertAfter(steps: Step[], after: string | undefined, step: Step
   const at = after === undefined ? 0 : all.findIndex((k) => k.step.id === after) + 1;
   const moved = all.map((k) => {
     if (k.step.cleanup) return k;
-    if (after === undefined) return k.needs.length === 0 ? { ...k, needs: [step.id] } : k;
-    return k.needs.includes(after) ? { ...k, needs: k.needs.map((n) => (n === after ? step.id : n)) } : k;
+    // A question that comes between decides whether what follows it happens.
+    const next = (needs: string[]) => ({ step: under(k.step, step.id, goesOn(step)), needs });
+    if (after === undefined) return k.needs.length === 0 ? next([step.id]) : k;
+    return k.needs.includes(after) ? next(k.needs.map((n) => (n === after ? step.id : n))) : k;
   });
-  return settled([...moved.slice(0, at), { step, needs: after === undefined ? [] : [after] }, ...moved.slice(at)]);
+  const asks = all.find((k) => k.step.id === after)?.step;
+  const put = asks ? under(step, asks.id, goesOn(asks)) : step;
+  return settled([...moved.slice(0, at), { step: put, needs: after === undefined ? [] : [after] }, ...moved.slice(at)]);
 }
 /** Adds a step that starts when `beside` does. */
 export function insertBeside(steps: Step[], beside: string, step: Step): Step[] {
   const all = known(steps);
   const at = all.findIndex((k) => k.step.id === beside);
-  return settled([...all.slice(0, at + 1), { step, needs: all[at]?.needs ?? [] }, ...all.slice(at + 1)]);
+  // Beside what follows one answer stands what follows another.
+  let put = step;
+  for (const asks of all.filter((k) => k.step.ask && all[at]?.needs.includes(k.step.id)).map((k) => k.step)) {
+    const taken = all.filter((k) => k.needs.includes(asks.id)).map((k) => readAnswer(k.step.when, asks.id).answer);
+    put = under(put, asks.id, asks.ask?.options.find((o) => !taken.includes(o)) ?? readAnswer(all[at]?.step.when, asks.id).answer);
+  }
+  return settled([...all.slice(0, at + 1), { step: put, needs: all[at]?.needs ?? [] }, ...all.slice(at + 1)]);
 }
 /** What waited for a removed step waits for what that one waited for. */
 export function remove(steps: Step[], id: string): Step[] {
@@ -86,7 +97,9 @@ export function remove(steps: Step[], id: string): Step[] {
   if (!gone) return steps;
   const left = all.filter((k) => k !== gone);
   const without = (needs: string[]) => [...new Set(needs.flatMap((n) => (n === id ? gone.needs : [n])))];
-  return settled(left.map((k) => ({ needs: without(k.needs), step: k.step.take?.includes(id) ? { ...k.step, take: k.step.take.filter((x) => x !== id) } : k.step })));
+  // Nobody can answer a question that is gone.
+  const free = (s: Step): Step => (gone.step.ask && readAnswer(s.when, id).answer !== undefined ? { ...s, when: writeAnswer(s.when, id, undefined) } : s);
+  return settled(left.map((k) => ({ needs: without(k.needs), step: free(k.step.take?.includes(id) ? { ...k.step, take: k.step.take.filter((x) => x !== id) } : k.step) })));
 }
 /** Everything that has to end before a step can start, directly or not. */
 export function before(steps: Step[], id: string): Set<string> {
@@ -115,7 +128,8 @@ export function change(steps: Step[], id: string, to: Step): Step[] {
     const { needs: _, ...rest } = to;
     return settled([...known(left), { step: rest as Step, needs: to.cleanup ? [] : ends }]);
   }
-  return steps.map((s) => (s.id === id ? to : s));
+  const next = steps.map((s) => (s.id === id ? to : s));
+  return was ? reworded(next, was, to) : next;
 }
 
 /** Gives a step another short name, wherever it is used. */

@@ -96,3 +96,32 @@ test("a step that becomes cleanup leaves the line, and comes back at its end", (
   assert.deepEqual(says(swept), { a: [], c: ["a"], b: [] });
   assert.deepEqual(says(change(swept, "b", step("b"))), { a: [], c: ["a"], b: ["c"] });
 });
+
+const asks = (id: string, options = ["Yes", "No"]): Step => ({ id, ask: { question: "Do it?", options } });
+const when = (steps: Step[]) => Object.fromEntries(steps.map((s) => [s.id, s.when ?? undefined]));
+
+test("what follows a question happens under one answer, however the two came together", () => {
+  const yes = "steps.q.output.answer == 'Yes'";
+  assert.deepEqual(when(insertAfter([asks("q")], "q", step("x"))), { q: undefined, x: yes });
+  assert.deepEqual(when(insertAfter([step("a"), step("b"), step("c")], "a", asks("q"))), { a: undefined, q: undefined, b: yes, c: undefined });
+  assert.deepEqual(when(insertAfter([step("a", { when: "event.data.x" })], undefined, asks("q"))), { q: undefined, a: `${yes} && event.data.x` });
+  // Beside it is the other answer, and after both are taken the same one again.
+  const two = insertBeside(insertAfter([asks("q")], "q", step("x")), "x", step("y"));
+  assert.deepEqual(when(two), { q: undefined, x: yes, y: "steps.q.output.answer == 'No'" });
+  assert.equal(when(insertBeside(two, "x", step("z"))).z, yes);
+  // Someone's own condition about the answer stays.
+  const own = step("x", { when: "steps.q.output.answer != 'No'" });
+  assert.deepEqual(insertAfter([asks("q")], "q", own)[1], own);
+  // Nobody can answer a question that is gone.
+  assert.deepEqual(remove(insertAfter([asks("q")], "q", step("x")), "q"), [step("x", { when: null })]);
+});
+
+test("an answer that is typed anew stays the one that leads on, letter by letter", () => {
+  let steps = insertAfter([{ ...asks("q"), ask: { question: "Do it?", options: ["Yes", "No"], recommend: "Yes" } }], "q", step("x"));
+  for (const first of ["Ye", "Y", undefined, "P", "Pa", "Pay", "Don't stop"]) {
+    const q = steps[0] as Step;
+    steps = change(steps, "q", { ...q, ask: { question: "Do it?", recommend: q.ask?.recommend ?? null, options: [...(first ? [first] : []), "No"] } });
+  }
+  assert.equal(steps[0]?.ask?.recommend, "Don't stop");
+  assert.equal(steps[1]?.when, `steps.q.output.answer == "Don't stop"`);
+});

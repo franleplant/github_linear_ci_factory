@@ -1828,3 +1828,21 @@ covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "a_test_that_fails_is_named_without_a_report"
 limits = "One test in the output of Node's test runner. Programs that name only files can only have files compared. Times are known only from a report."
+
+[[claim]]
+supports = ["WF-3", "WF-4", "WF-5", "WF-19", "NAV-14"]
+claim = "In the browser, someone who writes no code puts a question into a workflow that is on. What follows it waits for the first answer by itself, and still does after that answer is worded anew. The page says before saving what changes, that it is in force at once, and that runs under way go on as they began. Two tickets ask separately on Now, each with what the agent found, and one answer lets only its own run go on. Why a third started nothing, and what the version changed, is said in words."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/change-at-hand.spec.ts"
+check = "a workflow that is on is changed without code, and each case is agreed to by itself"
+limits = "One workflow of three steps, with a script in place of the model. Only the choices that the form offers are said in words: other conditions are shown as they are written. No person who is new to Plumbline has tried it."
+
+[[claim]]
+supports = ["WF-3", "NAV-14"]
+claim = "What a workflow asks about two tickets is two questions, each with what the agent before it found out. They cannot be answered together, a no goes no further, and a yes goes on for its own ticket only. Checking a workflow says where a step ignores the answer before it, or waits for one that nobody can give."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/wish.rs"
+check = "what_a_workflow_asks_about_two_things_is_answered_one_by_one_with_what_was_found"
+limits = "Two tickets, one agent and one question. Only what an agent sums up is shown, up to 1,500 characters, and not what commands printed. Questions about the same ticket with the same findings are still put together, and a person is called once for several that read alike."

@@ -370,10 +370,11 @@ export function Facts(p: { facts: [string, ReactNode][]; named?: boolean }) {
 }
 
 /** The ticket and goal that a question is for, and what waits for an answer (FAC-8). Nothing if nothing is known. */
-export function AskedFor(p: { of: { ticket?: string | null; within?: string | null; goal?: string | null; waits?: string[] } }) {
+export function AskedFor(p: { of: { ticket?: string | null; case?: string | null; within?: string | null; goal?: string | null; waits?: string[] } }) {
   const { ticket, within, goal } = p.of;
   const waits = (p.of.waits ?? []).filter((w) => w !== ticket);
   const facts: [string, ReactNode][] = [];
+  if (!ticket && p.of.case) facts.push([t("About"), <Reference key="case" subject={p.of.case} />]);
   if (ticket) facts.push([t("Asked for"), <Reference key="ticket" subject={ticket} />]);
   if (goal)
     facts.push([

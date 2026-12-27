@@ -342,6 +342,16 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
         then: options.iter().map(|&i| d.options[i].consequence.clone()).collect(),
         since: d.asked_at,
     });
+    // What an agent found for it is read before it is agreed to.
+    let said = match first.found.as_slice() {
+        [] => None,
+        [one] => Some(one.text.clone()),
+        all => Some(all.iter().map(|f| format!("**{}**\n\n{}", f.step, f.text)).collect::<Vec<_>>().join("\n\n")),
+    };
+    let said_by = match first.found.as_slice() {
+        [one] => one.by.clone(),
+        _ => None,
+    };
     Ok(Need {
         about: first.subject(),
         title: Some(excerpt(&first.question, BEGINNING)),
@@ -350,8 +360,8 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
         what: what.into(),
         // Of several, each says it by itself.
         part_of: if one { part_of(v, &tickets)? } else { vec![] },
-        said: None,
-        said_by: None,
+        said,
+        said_by,
         work: open(v, tickets)?.len() as u64,
         serves: Some(serves(v, same)?),
         holds_up: holds_up.into_iter().collect(),
@@ -371,10 +381,15 @@ fn serves(v: &View, same: &[Decision]) -> Result<NeedFor, Fault> {
     let common =
         |of: fn(&Serves) -> &Option<String>| of(&all[0]).clone().filter(|_| all.iter().all(|s| of(s) == of(&all[0])));
     let waits: BTreeSet<String> = all.iter().flat_map(|s| s.waits.iter().cloned()).collect();
+    // A run that is about itself says no more than the question.
+    let case = same[0].case.clone().filter(|c| {
+        !["ticket:", "run:"].iter().any(|own| c.starts_with(own)) && same.iter().all(|d| d.case.as_ref() == Some(c))
+    });
     Ok(NeedFor {
         ticket: common(|s| &s.ticket),
         within: common(|s| &s.within),
         goal: common(|s| &s.goal),
+        case,
         waits: waits.into_iter().collect(),
     })
 }
