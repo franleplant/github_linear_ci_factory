@@ -181,7 +181,8 @@ export function More(p: { next: string | null | undefined; busy?: boolean; onMor
   latest.current = p.onMore;
   useEffect(() => {
     if (!ref.current || !p.next || p.busy) return;
-    const watch = new IntersectionObserver((seen) => seen[0]?.isIntersecting && latest.current(), { rootMargin: "400px" });
+    // Several can come at once when the page was busy, the newest last.
+    const watch = new IntersectionObserver((seen) => seen.at(-1)?.isIntersecting && latest.current(), { rootMargin: "400px" });
     watch.observe(ref.current);
     return () => watch.disconnect();
   }, [p.next, p.busy]);
