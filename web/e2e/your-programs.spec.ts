@@ -3,8 +3,11 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, look, say, test } from "./film";
-import { org, signInHere } from "./product";
+import { Agent, org, signInHere } from "./product";
 import { fits } from "./views";
+
+// Other scripts may have made it already.
+test.beforeAll(async ({ request }) => void (await Agent.owner(request).use("access_create_team", { name: "Core", handle: "core" }).catch(() => undefined)));
 
 test("a person connects a program with less access than their own, and disconnects it", { tag: "@film" }, async ({ page, request, baseURL }) => {
   const mark = randomBytes(3).toString("hex");

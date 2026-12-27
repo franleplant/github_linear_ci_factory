@@ -388,7 +388,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Answer | agents, chat | `decisions_answer` | `plumbline decisions answer` |
+| Answer | agents, chat, home | `decisions_answer` | `plumbline decisions answer` |
 | Answer together | Not on screen | `decisions_answer_together` | `plumbline decisions answer-together` |
 | Answers to you | Not on screen | `decisions_answers` | `plumbline decisions answers` |
 | Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |

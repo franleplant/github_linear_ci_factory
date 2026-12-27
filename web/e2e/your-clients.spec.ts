@@ -10,7 +10,10 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./film";
-import { org, signIn } from "./product";
+import { Agent, org, signIn } from "./product";
+
+// Other scripts may have made it already.
+test.beforeAll(async ({ request }) => void (await Agent.owner(request).use("access_create_team", { name: "Core", handle: "core" }).catch(() => undefined)));
 
 const address = (base: string | undefined, areas = "") => new URL(`/mcp/${org}${areas}`, base);
 
