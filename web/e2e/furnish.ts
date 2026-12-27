@@ -46,6 +46,10 @@ export async function furnish(request: APIRequestContext): Promise<string[]> {
   const second = await open("red");
   await boss.use("pulls_merge", { pull: first.id, head: first.head });
 
+  const fact = await boss.use("memory_save", { place: `team:${TEAM}`, text: "The oil comes by boat on Mondays." });
+  // Everyone can ask about this repository, which another script made.
+  await boss.use("questions_ask", { repo: "kite", title: "How long is the string?", text: "It is for the lighthouse." });
+
   // A model that does half of what it is asked, so that there is something to improve.
   const mind = new Mind(() => ({ uses: [["finish", { outcome: "partly", summary: "The oil is gone.", not_done: ["The lamp"] }]] }));
   const provider = await boss.use("providers_connect", { kind: "compatible", name: "Models for the skerry", address: await mind.start(), uses: ["agents", "drafts", "suggestions"], models: [{ name: "lamp-large", context: 1_000_000, output: 4000, costs: { input: 3, output: 15 } }] });
@@ -72,6 +76,11 @@ export async function furnish(request: APIRequestContext): Promise<string[]> {
       "code/~search?q=lamp",
       "workflows/origin",
       `workflows/convert?in=repo:${code.id}`,
+      `tickets/fact/${fact.id}`,
+      // Only some repositories are looked at, because most are alike. Of these two, other scripts left what
+      // the rest do not have: questions from outside, and an advisory.
+      "code/kite",
+      "code/signalbox",
     ];
   } finally {
     await boss.use("providers_disconnect", { provider: provider.id });

@@ -52,7 +52,7 @@ export function useExplained(): Map<string, Explained> {
 export function ExplainedWord(p: { word: string; children: ReactNode }) {
   const meaning = useExplained().get(p.word.toLowerCase())?.meaning;
   return (
-    <button type="button" className="explained-word" title={meaning} aria-haspopup="dialog" onClick={() => askOrigin(p.word)}>
+    <button type="button" className="explained-word" dir="auto" title={meaning} aria-haspopup="dialog" onClick={() => askOrigin(p.word)}>
       {p.children}
     </button>
   );

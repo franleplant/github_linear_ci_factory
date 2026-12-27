@@ -60,9 +60,13 @@ test("every view fits a phone and the narrowest screen, with room for fingers", 
 /** What someone can press or fill in here, by name, also behind the buttons that open a menu. */
 async function offers(page: Page): Promise<Set<string>> {
   // What can be unfolded, and what a list only fetches when someone gets to its end.
-  await page.evaluate(() => {
-    for (const d of document.querySelectorAll<HTMLDetailsElement>("#main details")) d.open = true;
-  });
+  const unfold = () =>
+    page.evaluate(() => {
+      const closed = document.querySelectorAll<HTMLDetailsElement>("#main details:not([open])");
+      for (const d of closed) d.open = true;
+      return closed.length;
+    });
+  await unfold();
   // Activity and the audit log have no end, and each stretch asks for hundreds of things. What they offer is there at the start.
   const rounds = (await page.locator("#main :is(.told, .audit)").count()) > 0 ? 1 : 20;
   for (let last = 0, i = 0; i < rounds; i++) {
@@ -82,7 +86,8 @@ async function offers(page: Page): Promise<Set<string>> {
     const more = page.locator('#main button[aria-busy="true"], #main [data-state="loading"]');
     // All checks here ask as one person, and together sometimes for more than one may, so a page waits its turn.
     await expect(more).toHaveCount(0, { timeout: 60_000 });
-    if (tall === last) break;
+    // What only came once it was in sight can have closed parts of its own.
+    if ((await unfold()) === 0 && tall === last) break;
     last = tall;
   }
   // What did not load offers less, which says nothing about the size of the screen.

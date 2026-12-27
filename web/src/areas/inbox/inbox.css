@@ -54,5 +54,6 @@
   .inbox-ways .inbox-way > th > .small { display: block; margin-inline-start: 0; }
   .followed > .row { grid-template-columns: auto minmax(0, 1fr) auto; }
   .followed > .row > .row-end { grid-column: 3; grid-row: 1; }
+  .followed .row-actions > .inline-choice { min-inline-size: 44px; justify-content: flex-end; }
 }
 @media (max-width: 340px) { .inbox-ways thead th { padding-inline: 0; } }

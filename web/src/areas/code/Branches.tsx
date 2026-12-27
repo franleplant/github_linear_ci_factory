@@ -123,10 +123,12 @@ export function Branches(p: { repo: RepoView; tags?: boolean }) {
       repo={repo}
       at="branches"
       actions={
-        <Link className="button" to={links.compare(repo.name)}>
-          <GitCompare aria-hidden="true" />
-          {t("Compare")}
-        </Link>
+        !repo.empty && (
+          <Link className="button" to={links.compare(repo.name)}>
+            <GitCompare aria-hidden="true" />
+            {t("Compare")}
+          </Link>
+        )
       }
     >
       <div className="code-choose" role="group" aria-label={t("What to list")}>
