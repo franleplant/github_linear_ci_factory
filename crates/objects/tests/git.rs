@@ -471,6 +471,43 @@ fn a_file_added_in_two_ways_is_there_where_the_lines_crossed() {
     assert_eq!(ours.conflicts.iter().map(|c| c.why).collect::<Vec<_>>(), [merge::Why::DeletedByUs]);
 }
 
+/// Two lines of work that crossed where one had moved a file that both changed. What they have in
+/// common is that file with both versions marked. One side is rid of it, and the other has a longer
+/// one elsewhere, which is just under half the same because of what the marks say.
+#[test]
+fn what_is_marked_where_lines_crossed_is_what_git_marks() {
+    let repo = Repo::new();
+    let commit = |mark: u8, from: &[u8], change: &str| {
+        let from: String =
+            from.iter().enumerate().map(|(i, m)| format!("{} :{m}\n", if i == 0 { "from" } else { "merge" })).collect();
+        format!(
+            "commit refs/heads/x{mark}\nmark :{mark}\ncommitter A <a@x> {mark} +0000\ndata 1\nx\n{from}deleteall\n{change}\n"
+        )
+    };
+    let file = |path: &str, lines: &[usize]| {
+        let text: String = lines.iter().map(|n| format!("line {n} {}\n", "x".repeat(n % 7))).collect();
+        format!("M 100644 inline {path}\ndata {}\n{text}\n", text.len())
+    };
+    let all = [
+        commit(1, &[], &file("lib.txt", &[3, 2, 1, 0])),
+        commit(2, &[1], &file("lib.txt", &[4, 6, 5, 3, 2, 1, 0])),
+        commit(3, &[1], &file("a.txt", &[2, 1, 0])),
+        commit(4, &[3, 2], &file("b.txt", &[11, 12])),
+        commit(5, &[2, 3], &file("lib.txt", &[4, 6, 18, 17, 5, 16, 15, 14, 13, 3, 2, 1, 0])),
+    ];
+    repo.git(&["fast-import", "--quiet"], all.concat().as_bytes());
+    let at = |b: &str| repo.lines(&["rev-parse", b])[0].parse::<Oid>().unwrap();
+    let (a, b) = (at("x4"), at("x5"));
+    let s = Packed(repo.packed());
+    assert_eq!(walk::merge_bases(&s, a, b).unwrap().len(), 2);
+    let theirs = String::from_utf8(repo.git(&["merge-tree", "--write-tree", "x5", "x4"], b"")).unwrap();
+    for (a, b) in [(a, b), (b, a)] {
+        let ours = merge::commits(&s, a, b).unwrap();
+        assert!(ours.conflicts.is_empty(), "{:?}", ours.conflicts);
+        assert_eq!(ours.tree.to_string(), theirs.trim());
+    }
+}
+
 /// One side moves a file. The other does the same, and then makes a new file where it was. Git takes
 /// the new one for a change to the moved file, and leaves it out without a word.
 #[test]

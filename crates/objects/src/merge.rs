@@ -49,6 +49,8 @@ pub struct Conflict {
     /// The file piece by piece, if it is about lines. For [`Why::Kind`], what its lines come to when
     /// only whether it can be run is in question. For [`Why::InTheWay`], both files, if they are text.
     pub parts: Vec<Part>,
+    /// Where our side and theirs have it, if one of them moved it.
+    pub moved: Option<[String; 2]>,
 }
 
 #[derive(Clone, Debug)]
@@ -122,9 +124,11 @@ pub fn settled(parts: &[Part]) -> Option<Vec<u8>> {
     }
     Some(all)
 }
-/// The text with both sides of what is open, marked as Git marks it.
-pub fn marked(parts: &[Part], ours: &str, theirs: &str) -> Vec<u8> {
+/// The text with both sides of what is open, marked as Git marks it. `width` is how long the marks
+/// are, usually 7.
+pub fn marked(parts: &[Part], ours: &str, theirs: &str, width: usize) -> Vec<u8> {
     let mut all = Vec::new();
+    let mark = |with: &str| with.repeat(width);
     let line = |all: &mut Vec<u8>, l: String| {
         if all.last().is_some_and(|b| *b != b'\n') {
             all.push(b'\n');
@@ -135,11 +139,11 @@ pub fn marked(parts: &[Part], ours: &str, theirs: &str) -> Vec<u8> {
         match p {
             Part::Settled(s) => all.extend(s),
             Part::Open { ours: o, theirs: t, .. } => {
-                line(&mut all, format!("<<<<<<< {ours}\n"));
+                line(&mut all, format!("{} {ours}\n", mark("<")));
                 all.extend(o);
-                line(&mut all, "=======\n".into());
+                line(&mut all, mark("=") + "\n");
                 all.extend(t);
-                line(&mut all, format!(">>>>>>> {theirs}\n"));
+                line(&mut all, format!("{} {theirs}\n", mark(">")));
             }
         }
     }
@@ -249,7 +253,7 @@ const LARGEST: u64 = 8 << 20;
 /// Merges two versions of one file that both changed.
 fn file<S: Source + ?Sized>(s: &With<S>, path: &Path, f: Three) -> Result<std::result::Result<What, Conflict>> {
     let refuse = |why: Why, parts: Vec<Part>| {
-        Ok(Err(Conflict { path: named(path), why, base: f.base, ours: f.ours, theirs: f.theirs, parts }))
+        Ok(Err(Conflict { path: named(path), why, base: f.base, ours: f.ours, theirs: f.theirs, parts, moved: None }))
     };
     let (Some(o), Some(t)) = (f.ours, f.theirs) else {
         return refuse(if f.ours.is_none() { Why::DeletedByUs } else { Why::DeletedByThem }, vec![]);
@@ -321,7 +325,8 @@ fn folders<S: Source + ?Sized>(s: &With<S>, base: Oid, ours: Oid, theirs: Oid) -
             let now = Three { base: f.base, ours: o.map(|m| m.1).or(f.ours), theirs: t.map(|m| m.1).or(f.theirs) };
             let refuse = |path: &Path, why| {
                 let Three { base, ours, theirs } = now;
-                Conflict { path: named(path), why, base, ours, theirs, parts: vec![] }
+                let at = |m: Option<&(Path, What)>| named(m.map_or(&from, |m| &m.0));
+                Conflict { path: named(path), why, base, ours, theirs, parts: vec![], moved: Some([at(o), at(t)]) }
             };
             let to = match (o, t) {
                 (Some((a, _)), Some((b, _))) if a != b => {
@@ -350,13 +355,13 @@ fn folders<S: Source + ?Sized>(s: &With<S>, base: Oid, ours: Oid, theirs: Oid) -
                     Ok((_, id)) => vec![Part::Settled(s.blob(id)?)],
                     Err(c) => c.parts,
                 };
-                conflicts.push(Conflict { ours, theirs, parts: both, ..refuse(&to, Why::InTheWay) });
+                conflicts.push(Conflict { ours, theirs, parts: both, moved: None, ..refuse(&to, Why::InTheWay) });
                 continue;
             }
-            take.insert(from, None);
+            take.insert(from.clone(), None);
             match merged {
                 Ok(w) => drop(take.insert(to, Some(w))),
-                Err(c) => conflicts.push(c),
+                Err(c) => conflicts.push(Conflict { moved: refuse(&from, c.why).moved, ..c }),
             }
         }
     }
@@ -375,7 +380,15 @@ fn folders<S: Source + ?Sized>(s: &With<S>, base: Oid, ours: Oid, theirs: Oid) -
     for path in in_the_way {
         let at = |t: Oid| Ok::<_, crate::Damaged>(walk::at_path(s, t, &named(&path))?.map(|e| (e.mode, e.id)));
         let (base, ours, theirs) = (at(base)?, at(ours)?, at(theirs)?);
-        conflicts.push(Conflict { path: named(&path), why: Why::InTheWay, base, ours, theirs, parts: vec![] });
+        conflicts.push(Conflict {
+            path: named(&path),
+            why: Why::InTheWay,
+            base,
+            ours,
+            theirs,
+            parts: vec![],
+            moved: None,
+        });
     }
     conflicts.sort_by(|a, b| a.path.cmp(&b.path));
     Ok((tree, conflicts))
@@ -449,26 +462,36 @@ pub fn trees(s: &(impl Source + ?Sized), base: Oid, ours: Oid, theirs: Oid) -> R
 /// Merges two commits, from where their histories parted.
 pub fn commits(s: &(impl Source + ?Sized), ours: Oid, theirs: Oid) -> Result<Merged> {
     let s = With::over(s);
-    let base = common(&s, ours, theirs)?;
+    let base = common(&s, ours, theirs, 1)?;
     let (tree, conflicts) = folders(&s, base, s.commit(ours)?.tree, s.commit(theirs)?.tree)?;
     Ok(Merged { tree, conflicts, made: s.made() })
 }
+/// What Git calls the two sides while it merges the places where histories parted.
+const ONE: &str = "Temporary merge branch 1";
+const TWO: &str = "Temporary merge branch 2";
 /// The folder that two commits both come from. Where they parted in several places, those are
 /// merged first, with what is open left marked in them, so that touching it again is a conflict.
-fn common<S: Source + ?Sized>(s: &With<S>, a: Oid, b: Oid) -> Result<Oid> {
+/// The marks are those of Git to the letter: how much a file has in common with another, and so
+/// whether it counts as moved, depends on them. `depth` says how many times this was asked for a
+/// place where histories parted, as they get longer with it.
+fn common<S: Source + ?Sized>(s: &With<S>, a: Oid, b: Oid, depth: usize) -> Result<Oid> {
     let mut bases = walk::merge_bases(s, a, b)?.into_iter();
     let Some(first) = bases.next() else { return Ok(s.make(Object::from_tree(vec![]))) };
     let mut tree = s.commit(first)?.tree;
     let mut so_far = first;
     for next in bases {
         // Each is further back than the two it is asked for, so this comes to an end.
-        let under = common(s, so_far, next)?;
+        let under = common(s, so_far, next, depth + 1)?;
         let (merged, conflicts) = folders(s, under, tree, s.commit(next)?.tree)?;
         let mut marks = BTreeMap::new();
         for c in conflicts {
             let what = match (c.why, c.ours) {
                 (Why::Lines | Why::Kind | Why::InTheWay, o) if !c.parts.is_empty() => {
-                    let id = s.make(Object::new(Kind::Blob, marked(&c.parts, "ours", "theirs")));
+                    let [ours, theirs] = match &c.moved {
+                        Some([o, t]) => [format!("{ONE}:{o}"), format!("{TWO}:{t}")],
+                        None => [ONE.into(), TWO.into()],
+                    };
+                    let id = s.make(Object::new(Kind::Blob, marked(&c.parts, &ours, &theirs, 7 + 2 * depth)));
                     Some((o.map_or(Mode::File, |o| o.0), id))
                 }
                 // Neither side is what they have in common, but what both started from is.
