@@ -1,6 +1,6 @@
 // Everything that can be done on the page now, for the command menu and the keyboard (NAV-7).
 // `Act` adds itself, so an action on screen is always in the menu too.
-import { createContext, type ReactNode, useContext, useEffect, useRef, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import type { OpName } from "../api/ops.gen";
 import { prefs } from "./prefs";
 
@@ -38,7 +38,8 @@ export function useCommand(c: Command | null): void {
   latest.current = c;
   const repeated = useContext(Repeated);
   const { id, name, keys, also } = c ?? {};
-  useEffect(() => {
+  // Together with what is on screen, and not a moment later: a letter must never answer what was there before.
+  useLayoutEffect(() => {
     if (!id || !name || repeated) return;
     const mine: Command = { id, name, keys, also, icon: latest.current?.icon, ...(c?.request ? { request: c.request } : {}), ...(c?.named ? { named: c.named } : {}), run: (words) => latest.current?.run(words) };
     commands = [...commands, mine];

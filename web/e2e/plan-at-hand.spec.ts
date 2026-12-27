@@ -77,6 +77,30 @@ test("whoever plans answers what arrived, changes several and narrows a list wit
   await expect(bar).toContainText("1 chosen");
 });
 
+test("a letter answers the one that the keys just came to, however fast they follow", async ({ page, request }) => {
+  const sam = Agent.owner(request);
+  await sam.use("access_create_team", { name: "Slipway", handle: "slipway", visibility: "organization" });
+  await sam.use("access_create_team", { name: "Drydock", handle: "drydock" });
+  const pim = await Agent.join(request, "Pim", "drydock");
+  const names = ["Grease the rails", "Test the winch", "Order new chain", "Sweep the shed"];
+  for (const title of names) await pim.use("tickets_create", { team: "slipway", title, description: "Before the spring.", unrelated: true });
+  await signIn(page);
+  await open(page, "tickets/slipway/triage");
+  await expect(page.getByRole("article").getByRole("heading", { name: "Grease the rails" })).toBeVisible();
+  // Three keys, one right after the other, without waiting for the page to follow.
+  await page.evaluate(async () => {
+    for (const key of ["j", "j", "a"]) {
+      (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      await new Promise((go) => setTimeout(go));
+    }
+  });
+  await expect(page.getByRole("list", { name: "Triage" }).locator(":scope > li")).toHaveCount(3);
+  await expect(page.getByRole("article").getByRole("heading", { name: "Sweep the shed" })).toBeVisible();
+  const left = await page.getByRole("list", { name: "Triage" }).getByRole("link").allTextContents();
+  expect(left).toEqual(["Grease the rails", "Test the winch", "Sweep the shed"]);
+  await expect(page).toHaveURL(/ticket=/);
+});
+
 test("a menu with many choices is searched by typing", async ({ page, request }) => {
   const sam = Agent.owner(request);
   await sam.use("access_create_team", { name: "Quay", handle: "quay" }).catch(() => undefined);
