@@ -918,7 +918,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {pull, repo_name, changes_requested, approvals, stands, size, asked_at} |  |
+| `items` | list of {pull, repo_name, changes_requested, approvals, stands, size, weight, asked_at} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -2020,7 +2020,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `versions` | list of {pull, repo, number, head, base, by, why, at, size} | Oldest first. |
+| `versions` | list of {pull, repo, number, head, base, by, why, at, size, weight} | Oldest first. |
 
 ```sh
 plumbline pulls versions $PULL

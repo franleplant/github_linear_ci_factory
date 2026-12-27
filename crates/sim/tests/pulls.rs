@@ -1527,6 +1527,41 @@ fn what_waits_for_ones_own_review_counts_teams_and_comes_oldest_first() {
     assert_eq!(page["items"][0]["size"], json!({ "files": 2, "added": 2, "removed": 1 }));
 }
 
+/// Lists say how careful a look each change needs, and why. A change cannot take that away itself.
+#[test]
+fn whoever_reviews_many_is_told_which_need_a_careful_look() {
+    let o = Org::new();
+    let ada = o.add("Ada", "person", Some("write"));
+    let bo = o.add("Bo", "person", Some("read"));
+    let marks = (".forge/critical", "money/** -- moves money\n");
+    let main = o.push(&o.boss, "main", Some(o.main), &[o.main], &[marks, ("money/a", "1\n")]);
+    let mut made = vec![];
+    for (branch, files) in [
+        ("guide", vec![marks, ("money/a", "1\n"), ("docs/guide.md", "Hello.\n")]),
+        ("list", vec![marks, ("money/a", "1\n"), ("src/list.rs", "fn list() {}\n"), ("docs/list.md", "Lists.\n")]),
+        ("pay", vec![marks, ("money/a", "2\n"), ("money/b", "2\n")]),
+        ("unmark", vec![("money/a", "3\n")]),
+    ] {
+        o.push(&ada, branch, None, &[main], &files);
+        let p = o.open(&ada, branch, "main");
+        o.ok(&ada, "pulls.ask_review", json!({ "pull": p, "who": [{ "member": bo.member }] }));
+        made.push(p);
+    }
+    let weights = || {
+        let page = o.ok(&bo, "pulls.list", json!({ "waiting": true }));
+        page["items"].as_array().unwrap().iter().map(|x| x["weight"].clone()).collect::<Vec<_>>()
+    };
+    let money = json!({ "path": "money/a", "reason": "moves money" });
+    let now = weights();
+    assert_eq!(now[0], json!({ "risk": "low", "because": [] }));
+    assert_eq!(now[1], json!({ "risk": "medium", "because": [] }));
+    assert_eq!(now[2], json!({ "risk": "high", "because": [money] }));
+    assert_eq!(now[3], json!({ "risk": "high", "because": [money, { "path": ".forge/critical", "reason": null }] }));
+    // What someone adds later is looked at again.
+    o.push(&ada, "guide", Some(o.head(made[0])), &[o.head(made[0])], &[marks, ("money/a", "1\n"), ("money/c", "3\n")]);
+    assert_eq!(weights()[0]["risk"], "high");
+}
+
 #[test]
 fn files_count_as_viewed_until_they_change_and_only_for_whoever_viewed_them() {
     let o = Org::new();

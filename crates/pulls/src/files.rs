@@ -197,7 +197,7 @@ fn touched(v: &View, s: &Reader, p: &Pull, c: &Compared) -> Result<BTreeMap<Stri
     Ok(out)
 }
 /// Where the target branch is. After the pull request merged, where it was before that.
-fn onto(v: &View, p: &Pull) -> Result<Option<Oid>, Fault> {
+pub(crate) fn onto(v: &View, p: &Pull) -> Result<Option<Oid>, Fault> {
     match &p.landed {
         Some(l) => Ok(Some(l.before)),
         None => change::tip(v, &change::repo(v, &p.repo)?, &p.into),

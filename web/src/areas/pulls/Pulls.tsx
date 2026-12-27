@@ -4,12 +4,13 @@ import { type ReactNode, useState } from "react";
 import { Link, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { Listed, Ops } from "../../api/ops.gen";
-import { plural, rich, t } from "../../text";
+import { number, plural, rich, t } from "../../text";
 import { By, CheckField, Form, Loaded, Menu, More, Notice, Page, Picker, Reference, Section, SelectField, Tabs, TextField, ThingsField, Time, useGlance } from "../../ui";
 import { OnePull } from "./Pull";
 import { Conflicts } from "./Conflicts";
 import { PullRows, PullsByWait, home } from "./state";
-import { useWaiting } from "./Yours";
+import { type Pile, piles, useSitting } from "./Sitting";
+import { Together } from "./Together";
 import "./pulls.css";
 
 type Asked = Ops["pulls.list"]["input"];
@@ -30,9 +31,38 @@ function NewButton() {
   );
 }
 
-/** What waits for someone's review. Whoever waited longest comes first. */
+/** What waits for someone's review: first what needs a careful look, and last what is quickly read. In each, whoever waited longest comes first. */
 function Waiting(p: { repo: string | null; empty: ReactNode }) {
-  return <Loaded read={useWaiting(p.repo)}>{(r) => (r.items.length > 0 ? <PullRows label={t("Pull requests")} items={r.items} waiting /> : p.empty)}</Loaded>;
+  const { read, known, by, all } = useSitting(p.repo);
+  return (
+    <Loaded read={read}>
+      {() => {
+        if (all.length === 0) return p.empty;
+        // Until it is certain what each needs, nothing is shown that would move a moment later.
+        if (!known) return null;
+        const several = by.careful.length + by.small.length > 0;
+        if (all.length < 4 || !several) return <PullRows label={t("Pull requests")} items={all} waiting />;
+        const repo = new Set(all.map((x) => x.repo_name)).size > 1;
+        return (Object.keys(piles) as Pile[]).map(
+          (pile) =>
+            by[pile].length > 0 && (
+              <section key={pile} className="grouped">
+                <header>
+                  <h2>{piles[pile]}</h2>
+                  <span className="muted">{number(by[pile].length)}</span>
+                  {pile === "small" && by.small.length > 1 && (
+                    <Link className="button pulls-together" to={`/pulls/review/together${p.repo ? `?repo=${encodeURIComponent(p.repo)}` : ""}`}>
+                      {t("Review together")}
+                    </Link>
+                  )}
+                </header>
+                <PullRows label={piles[pile]} items={by[pile]} repo={repo} waiting />
+              </section>
+            ),
+        );
+      }}
+    </Loaded>
+  );
 }
 
 /** One page of a list, and the next once it is asked for. */
@@ -310,6 +340,7 @@ export function Pulls() {
     <Routes>
       <Route path="new" element={<New />} />
       <Route path=":view" element={<Named />} />
+      <Route path="review/together" element={<Together />} />
       <Route path=":view/conflicts" element={<Conflicts />} />
       <Route path=":view/:tab" element={<OnePull />} />
       <Route path="*" element={<List view="open" />} />

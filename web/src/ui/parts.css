@@ -565,6 +565,10 @@ html:has(.overlay .dialog) { scroll-padding-block: 0; }
   .pull-rows .row > .pull-by { grid-column: 1 / -1; grid-row: 3; }
   .pull-rows.aged .row > .pull-by { grid-column-end: 5; }
   .pull-rows .row > .pull-repo { grid-column: 2; grid-row: 2; max-inline-size: 14ch; }
+  /* What waits for the reader says no state, so its number stands beside whose it is. */
+  .pull-rows.few.aged .row > .mono:first-child { grid-row: 3; }
+  .pull-rows.few.aged .row > .pull-by { grid-column-start: 2; }
+  .pull-rows.few.aged .row > .pull-repo { grid-column: 1 / 5; max-inline-size: none; }
 }
 .ticket-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
 .chosen { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
@@ -695,6 +699,8 @@ li.trace-short > .status { color: var(--muted); }
 
 /* What to do with everything that is chosen in a list. */
 .bulk { position: sticky; inset-block-end: var(--s4); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); inline-size: fit-content; max-inline-size: 100%; padding: var(--s2) var(--s3); border: 1px solid var(--edge); border-radius: var(--radius-large); background: var(--raised); box-shadow: var(--lift); }
+/* Above the menu at the bottom of a phone. */
+@media (max-width: 720px) { .bulk { inset-block-end: calc(68px + env(safe-area-inset-bottom)); } }
 .bulk > strong { padding-inline-end: var(--s2); }
 
 /* What is already written about a question. */

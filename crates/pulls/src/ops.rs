@@ -406,6 +406,9 @@ pub struct Listed {
     pub stands: Option<InShort>,
     /// How much there is to read. Absent if that is not known.
     pub size: Option<Size>,
+    /// How careful a look it needs, and why. Absent if that is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight: Option<Weight>,
     /// With `waiting`: since when it waits for your review, in milliseconds since 1970.
     pub asked_at: Option<u64>,
 }
@@ -470,12 +473,22 @@ impl Query for List {
             let all = count::reviews(v, pull.id)?;
             let now = count::latest(&all);
             let answered = |r: &Review| r.answered || r.head != pull.head;
+            let last = v.get::<Version>(&(pull.id, pull.versions))?;
+            let weight = match &last {
+                // From before this was kept when commits arrive.
+                Some(Version { weight: None, base, head, .. }) if i.waiting => {
+                    let onto = crate::files::onto(v, &pull)?;
+                    crate::unattended::weigh(&change::repo(v, &pull.repo)?.reader(v)?, onto, *base, *head)?
+                }
+                last => last.as_ref().and_then(|x| x.weight.clone()),
+            };
             items.push(Listed {
+                weight,
                 stands: (others(v)?.stands)(v, &pull)?,
                 repo_name: change::repo(v, &pull.repo)?.name,
                 changes_requested: now.iter().any(|r| r.verdict == Verdict::RequestChanges && !answered(r)),
                 approvals: now.iter().filter(|r| r.verdict == Verdict::Approve).count() as u32,
-                size: match v.get::<Version>(&(pull.id, pull.versions))? {
+                size: match last {
                     // From before this was counted when commits arrive.
                     Some(Version { size: None, base, head, .. }) if i.waiting => {
                         crate::files::size(&change::repo(v, &pull.repo)?.reader(v)?, base, head)?

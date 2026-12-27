@@ -10,6 +10,7 @@ import { fromServer, number, plural, rich, t } from "../../text";
 import { Act, AskedFor, By, Day, InShort, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, Written, useBrief, useCommand, useGlance, useKind, useMembers, useNames, usePrefs } from "../../ui";
 import { FreeToTake } from "../tickets/FreeToTake";
 import { Reply } from "../chat/Reply";
+import { useSitting } from "../pulls/Sitting";
 import { Badge as InboxBadge } from "../inbox/Badge";
 import { Away, CaughtUp } from "./Away";
 import { Line } from "./Line";
@@ -23,6 +24,8 @@ const headings = () => ({
   nobody: t("Yours, and holding nobody up"),
 });
 type Screen = Ops["home.show"]["output"];
+/** As many reviews as are listed here. */
+const REVIEWS = 5;
 type Held = keyof ReturnType<typeof headings>;
 
 const keyOf = (n: Need): string => `${n.kind}-${n.about}`;
@@ -475,6 +478,24 @@ function Needs(p: { groups: Group[]; more: number; open: Need | undefined }) {
   );
 }
 
+/** Leads to all reviews once there are more than a few, and says how many need a careful look. */
+function MoreReviews() {
+  const { by, all, known } = useSitting();
+  if (!known) return null;
+  return (
+    <p className="home-reviews">
+      <Link className="button" to="/pulls/review">
+        {plural(all.length, { one: "Go through all {n} reviews", other: "Go through all {n} reviews" })}
+      </Link>
+      {by.careful.length > 0 && (
+        <StatusMark mark="warn" tone="wait">
+          {plural(by.careful.length, { one: "{n} needs a careful look", other: "{n} need a careful look" })}
+        </StatusMark>
+      )}
+    </p>
+  );
+}
+
 function Agent(p: { now: AgentNow }) {
   return (
     <li className="home-agent">
@@ -617,7 +638,10 @@ function Now() {
 function Shown(p: { home: Screen }) {
   const { home } = p;
   const name = useRead("access.organization", {}).data?.name;
-  const groups = useGroups(home.needs);
+  const wanted = useSearchParams()[0].get("need");
+  // Many reviews have a page of their own, which says how careful a look each needs.
+  const beyond = home.needs.filter((n) => n.kind === "review").slice(REVIEWS);
+  const groups = useGroups(beyond.length > 1 ? home.needs.filter((n) => keyOf(n) === wanted || !beyond.includes(n)) : home.needs);
   const all = groups.flatMap((g) => g.needs);
   const { need, at, asked } = useOpen(all);
   const shown = asked && need ? keyOf(need) : undefined;
@@ -635,6 +659,7 @@ function Shown(p: { home: Screen }) {
       <div className="home-list" onClickCapture={() => (list.current = scrollY)}>
         {!home.first_visit && <CaughtUp since={home.last_visit} />}
         <Needs groups={groups} more={home.more} open={need} />
+        {beyond.length > 1 && <MoreReviews />}
         {home.landed.length > 0 && <Landed home={home} />}
         {home.agents.length > 0 && <Agents home={home} />}
       </div>

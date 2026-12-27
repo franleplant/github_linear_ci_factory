@@ -2,10 +2,10 @@
 // review waits for them next (PR-5). Without it, approving would leave the page as it was.
 import { ArrowRight } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { useRead } from "../../api/client";
 import type { Review, Verdict } from "../../api/ops.gen";
-import { t } from "../../text";
+import { plural, t } from "../../text";
 import { Keys, Said, StatusMark, Time, useCommand } from "../../ui";
+import { useSitting } from "./Sitting";
 import { home, tabOf, verdicts } from "./state";
 import type { Detail } from "./types";
 
@@ -32,8 +32,10 @@ export function OwnReview(p: { detail: Detail; me: string | undefined }) {
   const { pull, access } = p.detail;
   const since = Number(useSearchParams()[0].get("since"));
   const own = ownReview(p.detail, p.me);
+  const sitting = useSitting(null, own !== undefined);
   if (!own || pull.state !== "open") return null;
   const old = own.version < pull.versions;
+  const last = !old && sitting.known && sitting.all.length === 0;
   const { mark, tone } = verdicts[own.verdict];
   return (
     <div className="pulls-own" role="status">
@@ -43,6 +45,7 @@ export function OwnReview(p: { detail: Detail; me: string | undefined }) {
       </span>
       {own.verdict === "request_changes" && own.text && <Said text={own.text} />}
       {!old && own.verdict === "approve" && access === "read" && <span className="muted">{t("It does not count toward the rules, because you cannot write in this repository.")}</span>}
+      {last && <span className="muted">{t("Nothing else waits for your review.")}</span>}
       {old &&
         (since === own.version ? (
           <Link className="button" to={tabOf(pull.id, "code")}>
@@ -57,18 +60,16 @@ export function OwnReview(p: { detail: Detail; me: string | undefined }) {
   );
 }
 
-/** All that waits for the reader's own review, asked of them or of a team they are in, from what waited longest. The first page has all of it. */
-export const useWaiting = (repo?: string | null) => useRead("pulls.list", { waiting: true, ...(repo ? { repo } : {}) });
-
-/** The review that waited longest for them, so that nobody goes back to the list between two. */
+/** The next review in the order of the list, so that nobody goes back to it between two, and how many there are. */
 export function NextReview(p: { after: number; primary: boolean }) {
   const go = useNavigate();
-  const next = useWaiting().data?.items.find((x) => x.pull.id !== p.after);
+  const left = useSitting().all.filter((x) => x.pull.id !== p.after);
+  const [next] = left;
   useCommand(next ? { id: "next-review", name: t("Next review"), keys: "n", run: () => void go(home(next.pull.id)) } : null);
   if (!next) return null;
   return (
     <Link className={p.primary ? "button primary" : "button"} to={home(next.pull.id)} title={next.pull.title} aria-keyshortcuts="n">
-      {t("Next review")} {p.primary ? <Keys keys="n" seen /> : <ArrowRight className="flip" aria-hidden="true" />}
+      {t("Next review")} <span className="next-left">{plural(left.length, { one: "{n} left", other: "{n} left" })}</span> {p.primary ? <Keys keys="n" seen /> : <ArrowRight className="flip" aria-hidden="true" />}
     </Link>
   );
 }

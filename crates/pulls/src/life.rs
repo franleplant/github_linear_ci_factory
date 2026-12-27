@@ -176,6 +176,7 @@ pub(crate) fn take_up(tx: &mut Tx, p: &mut Pull, head: Oid, why: Why) -> Result<
     };
     tx.put(&Version {
         size: crate::files::size(&s, base, head)?,
+        weight: crate::unattended::weigh(&s, onto, base, head)?,
         pull: p.id,
         repo: p.repo.clone(),
         number: p.versions,

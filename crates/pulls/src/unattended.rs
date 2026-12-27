@@ -214,6 +214,8 @@ struct Touched {
     medium: Vec<String>,
     high: Vec<String>,
     rules: Vec<String>,
+    /// Why what is critical in it is so, each reason once with the first path that has it.
+    critical: Vec<Risky>,
 }
 ///
 /// Critical code makes it a high risk. The target branch, at `onto`, says what is critical, so that a
@@ -222,9 +224,15 @@ fn touched(s: &impl Source, onto: Oid, from: Oid, to: Oid) -> Result<Touched, Fa
     let tree = |c: Oid| Ok::<_, Fault>(s.commit(c).map_err(code::packs::fault)?.tree);
     let critical = critical::read(s, onto)?;
     let mut high = BTreeSet::new();
+    let mut why: Vec<Risky> = vec![];
     if !critical.marks.is_empty() {
         let changes = diff::trees(s, Some(tree(from)?), Some(tree(to)?)).map_err(code::packs::fault)?;
-        high.extend(critical.touched(s, &changes)?.into_iter().map(|c| c.path));
+        for c in critical.touched(s, &changes)? {
+            if why.iter().all(|w| w.reason.as_ref() != Some(&c.reason)) {
+                why.push(Risky { path: c.path.clone(), reason: Some(c.reason) });
+            }
+            high.insert(c.path);
+        }
     }
     let all = browse::changes(s, Some(tree(from)?), tree(to)?)?;
     let mut t = Touched {
@@ -235,6 +243,7 @@ fn touched(s: &impl Source, onto: Oid, from: Oid, to: Oid) -> Result<Touched, Fa
         medium: vec![],
         high: high.into_iter().collect(),
         rules: vec![],
+        critical: why,
     };
     for f in all.files {
         let one = f.lines_added.zip(f.lines_removed).map(|(a, r)| u64::from(a) + u64::from(r));
@@ -260,6 +269,25 @@ impl Touched {
             (true, true) => rule::Risk::Low,
         }
     }
+}
+
+impl From<rule::Risk> for Risk {
+    fn from(r: rule::Risk) -> Self {
+        match r {
+            rule::Risk::Low => Risk::Low,
+            rule::Risk::Medium => Risk::Medium,
+            rule::Risk::High => Risk::High,
+        }
+    }
+}
+/// How careful a look the commits from `from` to `to` need, on their way into a branch at `onto`.
+pub(crate) fn weigh(s: &impl Source, onto: Option<Oid>, from: Option<Oid>, to: Oid) -> Result<Option<Weight>, Fault> {
+    const FEW: usize = 3;
+    let (Some(onto), Some(from)) = (onto, from) else { return Ok(None) };
+    let t = touched(s, onto, from, to)?;
+    let risk = t.risk().into();
+    let rules = t.rules.into_iter().map(|path| Risky { path, reason: None });
+    Ok(Some(Weight { risk, because: t.critical.into_iter().chain(rules).take(FEW).collect() }))
 }
 
 /// Why a policy does not cover a pull request. It does if there is no reason. Call it as the
@@ -400,11 +428,7 @@ fn of_pull(v: &View, p: &Pull) -> Result<Option<Touched>, Fault> {
 pub fn risk_of(v: &View, p: &Pull) -> Result<Option<Risk>, Fault> {
     let Some(l) = &p.landed else { return Ok(None) };
     let s = change::repo(v, &p.repo)?.reader(v)?;
-    Ok(Some(match touched(&s, l.before, l.before, l.commit)?.risk() {
-        rule::Risk::Low => Risk::Low,
-        rule::Risk::Medium => Risk::Medium,
-        rule::Risk::High => Risk::High,
-    }))
+    Ok(Some(touched(&s, l.before, l.before, l.commit)?.risk().into()))
 }
 
 /// The policy that lets this merge by itself, if one does. Call it as the system.
