@@ -318,9 +318,9 @@ for (let part = 0; part < parts; part++) {
         });
         await visit(page, path);
       };
-      // The page More reads nothing itself, nor does a search for nothing. What was read there is for the
-      // menu, which is on every page.
-      if (reads.length === 0 || path === "more" || path === "code/~search") continue;
+      // The page More reads nothing itself, nor does a search for nothing, or a guide. What was read there is
+      // for the menu, which is on every page.
+      if (reads.length === 0 || path === "more" || path === "code/~search" || path.startsWith("help/guide/")) continue;
       await failing(reads, "never");
       await expect.soft(page.locator('#main [data-state="loading"]').first(), `${path} loading`).toBeVisible();
       for (const f of failures) {
