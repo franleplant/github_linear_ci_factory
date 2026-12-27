@@ -559,7 +559,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/your-inbox.spec.ts"
 check = "what happened alike to many is one row, and is cleared as one"
-limits = "Four agents, in one browser. Only what is on the same page of 50 is put together, and the number beside the inbox still counts each."
+limits = "Four agents, in one browser. Only what is on the same page of 100 is put together, and the number beside the inbox looks at the newest 100."
 
 [[claim]]
 supports = ["NAV-2", "NAV-15"]
@@ -569,3 +569,48 @@ covers = "code"
 file = "crates/sim/tests/spotchecks.rs"
 check = "whoever_took_no_part_is_asked_to_look_at_work_that_nobody_saw"
 limits = "One agent and one change. Where later changes build on the same lines, taking it back is refused with the change that has to go first, and Now does not know that before."
+
+[[claim]]
+supports = ["NAV-3"]
+claim = "The number beside the inbox says how many things there are to look at: the same question from several counts once, and so does the same news about three or more objects. What waits is never put together with news."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "what_happened_alike_to_many_counts_once"
+limits = "News about agents that someone answers for from now on, and one ticket. It looks at the newest 100 items."
+
+[[claim]]
+supports = ["NAV-4", "NAV-14"]
+claim = "Someone gets one email for a question that several agents ask, which says how many more ask it. Once it is answered, whoever asks it again reaches them again."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/notice_mail.rs"
+check = "a_question_that_several_ask_is_mailed_once"
+limits = "Questions are the same if their words, options and place are. The same thing asked in other words is mailed again. The browser and phones follow the same rule, which this does not try."
+
+[[claim]]
+supports = ["NAV-4"]
+claim = "The daily summary begins with what waits for its reader and says in its subject how many things do. Then comes what is theirs, then what they follow, and the same news about many objects is one line."
+level = "tested"
+covers = "code"
+file = "crates/server/src/notices.rs"
+check = "a_summary_begins_with_what_waits_and_says_the_same_of_many_once"
+limits = "One letter made for the test. It names five of many, and the others only by their number. More than 500 notices of a day are counted and not told."
+
+[[claim]]
+supports = ["NAV-2", "FAC-33", "FAC-37"]
+claim = "All work that was picked for a spot check by one person is one line on Now, and changes that undo each other are there once, and not again as work that nobody asked for."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/spotchecks.rs"
+check = "what_was_picked_and_what_undoes_each_other_are_one_line_each"
+limits = "Six changes of two agents to one file."
+
+[[claim]]
+supports = ["NAV-2", "NAV-3", "FAC-33"]
+claim = "On the page, three spot checks are one line that leads to each of them, a question that three agents ask is one row of the inbox, and the numbers beside Now and the inbox count these lines."
+level = "tested"
+covers = "code"
+file = "web/e2e/told-at-hand.spec.ts"
+check = "many things of one kind are one line, and the numbers count lines"
+limits = "One person and three agents, in one browser at one size."

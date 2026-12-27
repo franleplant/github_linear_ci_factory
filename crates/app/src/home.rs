@@ -110,8 +110,8 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(late_reviews(v, &me, teams)?);
     all.extend(stuck_goals(v, &me, &all)?);
     // Whatever needs them anyway is there once, and marked.
-    let known: BTreeSet<String> = all.iter().map(|n| n.about.clone()).collect();
-    all.extend(astray(v, &me, teams)?.into_iter().filter(|n| !known.contains(&n.about)));
+    let known = all.iter().flat_map(|n| n.others.iter().chain([&n.about])).cloned().collect();
+    all.extend(astray(v, &me, teams, &known)?);
     // Nobody knows a thing by its number.
     for n in all.iter_mut().filter(|n| n.title.is_none()) {
         n.title = crate::inbox::title(v, &n.about)?;
@@ -375,16 +375,28 @@ fn serves(v: &View, same: &[Decision]) -> Result<NeedFor, Fault> {
     })
 }
 
-/// Work that nobody looked at, picked for them (FAC-33).
+/// Work that nobody looked at, picked for them (FAC-33). It holds nothing up, so all of it is one line,
+/// the oldest first.
 fn checks(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
-    let need = |c: ::spotchecks::Check| Need {
+    let mut all = ::spotchecks::asked(v, me, MOST)?;
+    all.sort_by(|a, b| (a.at, &a.subject).cmp(&(b.at, &b.subject)));
+    let Some(c) = all.first() else { return Ok(vec![]) };
+    let (title, what) = match all.len() {
+        1 => (
+            None,
+            "No person looked at this before it was done. It was picked for a spot check: would you have accepted it?",
+        ),
+        n => (
+            Some(format!("{n} finished pieces of work to spot-check")),
+            "No person looked at these before they were done. Open each, and say whether you would have accepted it.",
+        ),
+    };
+    Ok(vec![Need {
         about: c.subject.clone(),
-        title: None,
+        title,
         place: c.place.clone(),
         kind: NeedKind::Request,
-        what:
-            "No person looked at this before it was done. It was picked for a spot check: would you have accepted it?"
-                .into(),
+        what: what.into(),
         said: None,
         work: 0,
         part_of: vec![],
@@ -397,9 +409,8 @@ fn checks(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         actions: vec![],
         own_words: false,
         same: vec![],
-        others: vec![],
-    };
-    Ok(::spotchecks::asked(v, me, MOST)?.into_iter().map(need).collect())
+        others: all[1..].iter().map(|c| c.subject.clone()).collect(),
+    }])
 }
 /// Work that a client of theirs sent here (FAC-38). They read it before it goes on.
 fn moved(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
@@ -564,6 +575,13 @@ fn in_the_way(v: &View) -> Result<Vec<Need>, Fault> {
         }
     };
     Ok(open.into_iter().map(need).collect())
+}
+
+/// The changes in which agents undo each other's work now, as far as whoever asks is told of it.
+fn undone(v: &View) -> Result<BTreeSet<String>, Fault> {
+    let open = <::trouble::List as Query>::run(v, ::trouble::TroublesIn { ended: false })?.items;
+    let open = open.into_iter().filter(|t| t.kind == ::trouble::TroubleKind::Undone);
+    Ok(open.flat_map(|t| t.signs).map(|s| s.sign.on).collect())
 }
 
 /// Goals they lead on which nothing happens, though nobody said that they rest. What they are asked
@@ -1249,9 +1267,12 @@ fn done_already(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
 
 /// Work of agents they answer for that nobody asked for, or that is for something that is over or was
 /// changed. It goes on until someone says what is to become of it.
-fn astray(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
+fn astray(v: &View, me: &str, teams: &[String], known: &BTreeSet<String>) -> Result<Vec<Need>, Fault> {
     let mut all = Vec::new();
     let mut astray = ::find::wish::astray(v, Some((me, teams)))?;
+    // Changes that undo each other are there as one line already, which leads to each of them.
+    let undone = undone(v)?;
+    astray.retain(|w| !known.contains(&w.about) && !undone.contains(&w.about));
     // Someone is taking it back already. It is here again if they give that up.
     let mut going_back = BTreeSet::new();
     for w in astray.iter().filter(|w| w.merged) {

@@ -131,8 +131,9 @@ export class Machine {
     const sent = await fetch(`${base}/machines/${org}/files?${which}`, { method: "POST", headers, body: text });
     if (!sent.ok) throw new Error(await sent.text());
   }
-  /** Does all the work there is until none waits. */
+  /** Does all the work there is until none waits. The first may still be on its way, a moment after a push. */
   async workOff(): Promise<void> {
+    await this.work();
     await this.workUntil(async () => !(await this.boss.use("machines_waiting", this.me)).work);
   }
   /** Does all the work there is until something is so. `after` runs after each step. */

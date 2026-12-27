@@ -175,6 +175,8 @@ test("what happened alike to many is one row, and is cleared as one", async ({ p
   const theirs = rows.filter({ hasText: "You answer for this agent now." });
   await expect(theirs).toHaveCount(1);
   await expect(theirs).toContainText("Shelf counter 4");
+  // The number beside it says how many things there are, and not how many agents.
+  await expect(page.getByTitle("1 thing in your inbox").first()).toBeVisible();
   await theirs.getByRole("button", { name: "3 more like this" }).click();
   for (const n of [1, 2, 3]) await expect(theirs.getByRole("link", { name: `Shelf counter ${n}` })).toBeVisible();
   await page.screenshot({ path: "../evidence-out/inbox-alike.png" });

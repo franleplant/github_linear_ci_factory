@@ -26,6 +26,8 @@ const GATHER: u64 = 3 * 60_000;
 const FRESH: u64 = 10 * 60_000;
 /// The most that one email lists. It says how many more there are.
 const LISTED: usize = 100;
+/// The same for a summary, which says of many that the same happened to them in one line.
+const SUMMED: usize = 500;
 const DAY: u64 = 24 * 60 * 60_000;
 const KINDS: [Kind; 5] = [Kind::Decision, Kind::Request, Kind::Mention, Kind::Outcome, Kind::News];
 const SOURCES: [Source; 3] = [Source::Person, Source::Agent, Source::Plumbline];
@@ -210,6 +212,11 @@ pub(crate) fn send(
 ) -> Result<Routes, Fault> {
     let mut by = chosen(tx, member)?.of(line.kind, source);
     by.browser &= quiet_until <= tx.now();
+    // They were called to this question once, and one answer is enough for all who ask it. Their inbox
+    // has each of them.
+    if line.kind == Kind::Decision && by.app && crate::ops::asked_already(tx, member, about)? {
+        by = Routes { app: true, browser: false, email: false, summary: false };
+    }
     let Routes { app, browser, email, summary } = by;
     // An agent has no browser and no mailbox.
     let is_person = tx.get::<Member>(&member.to_owned())?.is_some_and(|m| m.is_active_person());
@@ -309,8 +316,9 @@ pub fn go(tx: &mut Tx, which: &Value) -> Result<(), Fault> {
             .collect();
         let since = since.filter(|_| is_summary);
         if !lines.is_empty() || since.is_some() {
-            let more = lines.len().saturating_sub(LISTED);
-            lines.truncate(LISTED);
+            let most = if is_summary { SUMMED } else { LISTED };
+            let more = lines.len().saturating_sub(most);
+            lines.truncate(most);
             let letter = Letter {
                 member: member.clone(),
                 summary: is_summary,
@@ -362,6 +370,12 @@ pub struct Paragraph {
     pub title: Option<String>,
     /// Newest first: what happened, and how often.
     pub what: Vec<(String, u64)>,
+    /// It waits for them to do something.
+    pub waits: bool,
+    /// They are told because it is theirs or because they were meant, and not only because they follow it.
+    pub theirs: bool,
+    /// So many more questions in their inbox ask the same.
+    pub same: usize,
 }
 /// What an email says, for the account it goes to.
 #[derive(Clone, Debug, PartialEq)]
@@ -376,6 +390,8 @@ pub struct Written {
     pub away: Option<AwayOut>,
     /// What everyone who is named in `away` is called.
     pub names: BTreeMap<String, String>,
+    /// How many things in their inbox wait for them, in this email or not.
+    pub waiting: usize,
 }
 /// Writes an email with what its reader can read now. Nothing if there is nothing left to say
 /// (G8).
@@ -394,10 +410,17 @@ pub fn write(engine: &Engine, realm: &str, letter: &Value, now: u64) -> Result<O
                 Some(i) => i,
                 None => {
                     let title = (v.service::<crate::Sources>()?.title)(v, object)?;
-                    about.push(Paragraph { about: object.clone(), title, what: vec![] });
+                    let same = match line.kind {
+                        Kind::Decision => crate::ops::same_open(v, &letter.member, object)?,
+                        _ => 0,
+                    };
+                    let (about_it, what) = (object.clone(), vec![]);
+                    about.push(Paragraph { about: about_it, title, what, waits: false, theirs: false, same });
                     about.len() - 1
                 }
             };
+            about[known].waits |= line.waits_for.is_some();
+            about[known].theirs |= !matches!(line.why, Why::Follows(_));
             let what = &mut about[known].what;
             match what.iter_mut().find(|(w, _)| *w == line.what) {
                 Some((_, times)) => *times += 1,
@@ -420,6 +443,7 @@ pub fn write(engine: &Engine, realm: &str, letter: &Value, now: u64) -> Result<O
             weekly: letter.weekly,
             away,
             names,
+            waiting: <crate::ops::Count as Query>::run(v, crate::ops::Nothing {})?.waiting_rows,
         }))
     })?;
     Ok(written)

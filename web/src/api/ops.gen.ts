@@ -3861,6 +3861,8 @@ export type InboxItem = {
   by_hand: boolean;
   /** It asks the same question as this object, which comes before it on this page. One answer can settle all of them. */
   same_as?: string | null;
+  /** The same thing happened to it and to at least two others, by the same member, and none of them waits for you. This is the first of them on this page. Whoever shows an inbox can show them as one. */
+  alike_to?: string | null;
 };
 export type InboxPart = "open" | "later" | "done";
 /** A merged pull request. */
@@ -17402,6 +17404,10 @@ export interface Ops {
   open: number;
   /** Those with something that waits for you to do it. */
   waiting: number;
+  /** How many things there are to look at. Items that ask the same count once, and so does the same thing that happened to at least three objects. */
+  rows?: number;
+  /** How many of those wait for you to do something. */
+  waiting_rows?: number;
 } };
   /** The browsers and phones that alert you while Plumbline is closed, about what you chose for the browser in the notification settings. */
   "inbox.devices": { input: Record<string, never>; output: {

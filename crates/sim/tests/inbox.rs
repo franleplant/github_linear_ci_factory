@@ -98,7 +98,8 @@ fn a_request_clears_itself_once_it_is_dealt_with_elsewhere() {
     let item = o.part(&ada, "open").remove(0);
     assert_eq!((&item["title"], &item["notifications"][0]["why"]), (&json!("Fix it"), &json!("asked")));
     assert_eq!(item["notifications"][0]["by"]["member"], o.boss.member.as_str());
-    assert_eq!(o.ok(&ada, "inbox.count", json!({})), json!({ "open": 1, "waiting": 1 }));
+    let one = json!({ "open": 1, "waiting": 1, "rows": 1, "waiting_rows": 1 });
+    assert_eq!(o.ok(&ada, "inbox.count", json!({})), one);
 
     // She begins on it, on another page.
     o.ok(&ada, "tickets.claim", json!({ "ticket": t }));
@@ -354,6 +355,31 @@ fn clearing_and_putting_off_never_hide_what_was_not_seen() {
 }
 
 /// What someone has to do, in order: the object, what kind it is, and who waits.
+/// Many agents that someone answers for from now on are one thing to know, and not one each.
+#[test]
+fn what_happened_alike_to_many_counts_once() {
+    let o = Org::new();
+    let ada = o.add("Ada", "person");
+    o.give("team:core", &ada, "write");
+    let rows = |n: usize| {
+        for i in 0..n {
+            let bot = o.add(&format!("Bot {i}"), "agent");
+            let to = json!({ "agent": bot.member, "sponsor": { "member": ada.member } });
+            o.ok(&o.boss, "access.set_sponsor", to);
+        }
+        o.sort();
+        let of: Vec<Value> = o.part(&ada, "open").iter().map(|i| i["alike_to"].clone()).collect();
+        let count = o.ok(&ada, "inbox.count", json!({}));
+        (of.iter().filter(|a| a.is_null()).count(), count["open"].clone(), count["rows"].clone())
+    };
+    assert_eq!(rows(2), (2, json!(2), json!(2)), "two are not many");
+    assert_eq!(rows(3), (1, json!(5), json!(1)));
+    // What waits is never put with news.
+    let t = o.ticket(json!({}));
+    o.ok(&o.boss, "tickets.update", json!({ "ticket": t, "assignee": ada.member }));
+    assert_eq!(rows(0), (2, json!(6), json!(2)));
+}
+
 fn needs(o: &Org, who: &Actor) -> Vec<(String, String, Vec<String>)> {
     o.sort();
     let home = o.ok(who, "home.show", json!({}));
@@ -1471,6 +1497,10 @@ fn the_same_question_from_several_is_one_and_one_answer_settles_it() {
     let others: Vec<_> = inbox.iter().filter(|i| i["same_as"] == first["about"]).map(|i| i["about"].clone()).collect();
     assert_eq!(others, [&same[1], &same[0]].map(|d| json!(format!("decision:{d}"))));
     assert_eq!(inbox.iter().filter(|i| i.get("same_as").is_some()).count(), 2);
+    // The number beside it counts them once.
+    let count = o.ok(&ada, "inbox.count", json!({}));
+    let (each, once) = (json!(inbox.len()), json!(inbox.len() - 2));
+    assert_eq!((&count["open"], &count["rows"], &count["waiting_rows"]), (&each, &once, &once));
 
     // Only those who were asked can answer, and only what is the same.
     let answer = |who: &Actor, ids: &[&String]| {

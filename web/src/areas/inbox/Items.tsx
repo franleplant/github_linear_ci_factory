@@ -23,23 +23,14 @@ function Said(p: { n: Notification; about: string }) {
 }
 
 const SHOWN = 3;
-/** So many things that happened alike, such as many agents handed over at once, are one row. */
-const ALIKE = 3;
-/** The same for all that happened alike: one thing, that waits for nothing, by the same member, to objects of one kind. */
-function news(i: InboxItem): string | undefined {
-  const [n, more] = i.notifications;
-  return n && !more && !n.waits && !i.same_as ? JSON.stringify([i.about.split(":")[0], n.what, n.by?.member]) : undefined;
-}
 /** Which row each item is on that has none of its own: the question it repeats, or the first of those that happened alike. */
 function rows(items: InboxItem[]): Map<string, string> {
+  const here = new Set(items.map((i) => i.about));
   const on = new Map<string, string>();
-  const alike = new Map<string, InboxItem[]>();
   for (const i of items) {
-    if (i.same_as && items.some((x) => x.about === i.same_as)) on.set(i.about, i.same_as);
-    const key = news(i);
-    if (key) alike.set(key, [...(alike.get(key) ?? []), i]);
+    const first = i.same_as ?? i.alike_to;
+    if (first && here.has(first)) on.set(i.about, first);
   }
-  for (const [first, ...others] of alike.values()) if (first && others.length + 1 >= ALIKE) for (const o of others) on.set(o.about, first.about);
   return on;
 }
 
@@ -228,7 +219,7 @@ function Nothing(p: { part: InboxPart; filtered: boolean }) {
 
 /** One page of a part. Its `seen` goes with what is cleared, so nothing unseen is cleared with it. */
 function PageOf(p: { part: InboxPart; kind: NoticeKind | undefined; after: string | null; first: boolean; last: boolean; onMore: (next: string) => void }) {
-  const read = useRead("inbox.list", { part: p.part, kind: p.kind ?? null, after: p.after });
+  const read = useRead("inbox.list", { part: p.part, kind: p.kind ?? null, after: p.after, limit: 100 });
   const start = useStart();
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const [here, setHere] = useState<string>();
