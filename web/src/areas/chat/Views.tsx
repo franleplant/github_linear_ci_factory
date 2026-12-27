@@ -2,7 +2,7 @@ import { CheckCheck, MessageSquare, Search } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { call, useAll, useGathered, useRead } from "../../api/client";
-import type { About, Card, DecisionOut, MessageFound, Has, MessageShown, Unread as Pile, Worth } from "../../api/ops.gen";
+import type { About, Card, DecisionOut, MessageFound, Has, MessageShown, Unread as Pile, Worth, Writer } from "../../api/ops.gen";
 import { fullTime, list, plural, rich, t } from "../../text";
 import { EVERYONE, Act, Loaded, Notice, Page, Section, Tabs, Tag, Time, useGlance, useNames, usePrefs, Reference, Waiting } from "../../ui";
 import { DecisionRow, Repeats } from "./Decision";
@@ -106,30 +106,38 @@ const Excerpts = (p: { about: About; of: MessageShown[]; mine?: ReadonlySet<stri
     ))}
   </ul>
 );
+/** Where a message is, for a list of messages from many places. What is in nobody else's company says no place. */
+function usePlaces() {
+  const all = useRead("chat.overview", {}).data;
+  return ({ message: m, place_name }: MessageFound): { place?: string } => {
+    if (place_name === m.author.name) return {};
+    const channel = all?.channels.some((c) => c.channel.id === m.channel);
+    const place = channel ? `#${place_name}` : place_name;
+    return { place: channel && m.conversation.startsWith("thread:") ? t("a thread in {place}", { place }) : place };
+  };
+}
 const fromAgents = (n: number) => plural(n, { one: "{n} message from an agent", other: "{n} messages from agents" });
 
 /**
- * What people wrote, and what is for the reader, comes first. What agents said to each other in a
- * channel is one line for each channel, and opens (CHAT-10).
+ * What people wrote, and what is for the reader, comes first. What agents wrote for nobody in particular
+ * is one line for each conversation, and opens (CHAT-10). The server says which that is.
  */
 function Piles(p: { piles: Pile[] }) {
   const { full } = usePrefs();
-  const mentions = useRead("chat.mentions", {});
-  const mine = new Set((mentions.data?.items ?? []).map((x) => x.found.message.id));
-  const forMe = (m: MessageShown) => m.author.kind !== "agent" || m.urgent || m.decision != null || mine.has(m.id);
+  const mine = new Set(p.piles.flatMap((x) => x.for_you ?? []));
   const sorted = p.piles.map((x) => {
-    const talk = x.about.id.startsWith("channel:") && x.about.channel?.kind !== "direct";
-    return { x, first: x.messages.filter((m) => !talk || forMe(m)), others: x.messages.filter((m) => talk && !forMe(m)) };
+    const aside = new Set(x.aside);
+    return { x, first: x.messages.filter((m) => !aside.has(m.id)), others: x.messages.filter((m) => aside.has(m.id)), agents: x.from_agents ?? 0 };
   });
   // What was written to the reader comes first, then where they are named and threads they are in, then the rest.
   const rank = (s: (typeof sorted)[number]) => (s.x.about.channel?.kind === "direct" ? 0 : s.x.about.id.startsWith("thread:") || s.first.some((m) => mine.has(m.id)) ? 1 : 2);
   const people = sorted.filter((s) => s.first.length > 0).sort((a, b) => rank(a) - rank(b));
   const between = sorted.filter((s) => s.first.length === 0);
   const read = (x: Pile) => <Act op="chat.mark_read" input={{ conversation: x.about.id, upto: x.about.last }} />;
-  const left = (x: Pile) =>
-    x.count > x.messages.length && (
+  const left = (x: Pile, n: number) =>
+    n > 0 && (
       <Link className="small" to={conversationPath(x.about)}>
-        {plural(x.count - x.messages.length, { one: "{n} more in the conversation", other: "{n} more in the conversation" })}
+        {plural(n, { one: "{n} more in the conversation", other: "{n} more in the conversation" })}
       </Link>
     );
   const name = (x: Pile) => (
@@ -137,11 +145,9 @@ function Piles(p: { piles: Pile[] }) {
       <PlaceName about={x.about} />
     </Link>
   );
-  // They decide what comes first, so without them everything would change places in a moment.
-  if (mentions.isPending) return <Waiting />;
   return (
     <WithCards messages={[...people, ...between].flatMap(({ first, others }) => [...first, ...others])}>
-      {people.map(({ x, first, others }) => (
+      {people.map(({ x, first, others, agents }) => (
           <section key={x.about.id} className="pile">
             <header>
               <h2>
@@ -150,19 +156,20 @@ function Piles(p: { piles: Pile[] }) {
               {read(x)}
             </header>
             <Excerpts about={x.about} of={first} {...(x.about.channel?.kind === "direct" ? {} : { mine })} />
-            {others.length > 0 && (
+            {agents > 0 && (
               <details open={full}>
-                <summary>{fromAgents(others.length)}</summary>
+                <summary>{fromAgents(agents)}</summary>
                 <Excerpts about={x.about} of={others} />
+                {left(x, agents - others.length)}
               </details>
             )}
-            {left(x)}
+            {left(x, x.count - first.length - agents)}
           </section>
         ))}
       {between.length > 0 && (
         <Section title={t("Only agents wrote here")}>
           <ul className="between">
-            {between.map(({ x, others }) => (
+            {between.map(({ x, others, agents }) => (
               <li key={x.about.id} className="pile">
                 <header>
                   <h3>{name(x)}</h3>
@@ -171,7 +178,7 @@ function Piles(p: { piles: Pile[] }) {
                 <details open={full}>
                   <summary>{fromAgents(x.count)}</summary>
                   <Excerpts about={x.about} of={others} />
-                  {left(x)}
+                  {left(x, agents - others.length)}
                 </details>
               </li>
             ))}
@@ -254,6 +261,7 @@ const why = {
   not_sent: t("Could not be sent"),
 };
 export function Mentions() {
+  const placed = usePlaces();
   const { read, more } = useMore("chat.mentions", {}, (after) => call("chat.mentions", { after }));
   return (
     <Page title={t("Mentions")}>
@@ -272,7 +280,7 @@ export function Mentions() {
             <h2 className="unseen">{t("Messages")}</h2>
             <ul className="excerpts">
               {r.items.map(({ alert, found }) => (
-                <Excerpt key={found.message.id} m={found.message} place={found.place_name} note={<Tag {...(alert.why === "mention" || alert.why === "decision" ? { tone: "active" as const } : {})}>{why[alert.why]}</Tag>} />
+                <Excerpt key={found.message.id} m={found.message} {...placed(found)} note={<Tag {...(alert.why === "mention" || alert.why === "decision" ? { tone: "active" as const } : {})}>{why[alert.why]}</Tag>} />
               ))}
             </ul>
             <MoreButton next={r.next} onMore={more} />
@@ -302,6 +310,7 @@ export function SearchMessages() {
   };
   const members = useAll("access.members", EVERYONE);
   const channels = useRead("chat.overview", {});
+  const placed = usePlaces();
   const day = (k: string, end: boolean) => (get(k) ? new Date(`${get(k)}T${end ? "23:59:59.999" : "00:00:00"}`).getTime() : null);
   const input = { text: get("q"), by: get("by") || null, channel: get("in") || null, has: (get("has") || null) as Has | null, from: day("from", false), to: day("to", true) };
   const asked = ["q", "by", "in", "has", "from", "to"].some((k) => get(k) !== "");
@@ -373,7 +382,7 @@ export function SearchMessages() {
               <h2 className="unseen">{t("Messages")}</h2>
               <ul className="excerpts">
                 {r.items.map((f) => (
-                  <Excerpt key={f.message.id} m={f.message} place={f.place_name} />
+                  <Excerpt key={f.message.id} m={f.message} {...placed(f)} />
                 ))}
               </ul>
               <MoreButton next={r.next} onMore={more} />
@@ -573,6 +582,7 @@ const worth: Record<Worth, string> = {
   pinned: t("Pinned"),
   discussed: t("Much discussed"),
   question: t("A question"),
+  from_person: t("From a person"),
 };
 const SINCE: [string, number][] = [
   [t("Your last visit"), 0],
@@ -580,6 +590,7 @@ const SINCE: [string, number][] = [
   [t("A week"), 7],
   [t("A month"), 30],
 ];
+const people = (by: Writer[]) => by.filter((w) => w.kind !== "agent").map((w) => w.name);
 /** What happened since someone was last here. Only links to what people really wrote (CHAT-10). */
 export function CatchUp(p: { conversation: string }) {
   const [days, setDays] = useState(0);
@@ -613,10 +624,20 @@ export function CatchUp(p: { conversation: string }) {
       >
         {(c) => (
           <>
+            {/* Who of the people wrote is worth a name. Ten agents by name would hide them. */}
             <p>
-              {plural(c.messages, { one: "{n} message", other: "{n} messages" })}
-              {c.by.length > 0 && <> {rich("from {names}", { names: <bdi key="n">{list(c.by.map((b) => b.name))}</bdi> })}</>}
-              {c.messages > c.from_people && <span className="muted"> {plural(c.messages - c.from_people, { one: "({n} by agents and workflows)", other: "({n} by agents and workflows)" })}</span>}
+              {c.from_people > 0 && (
+                <>
+                  {plural(c.from_people, { one: "{n} message", other: "{n} messages" })}
+                  {people(c.by).length > 0 && <> {rich("from {names}", { names: <bdi key="n">{list(people(c.by))}</bdi> })}</>}
+                </>
+              )}
+              {c.messages > c.from_people && (
+                <span className="muted">
+                  {c.from_people > 0 && ", "}
+                  {plural(c.messages - c.from_people, { one: "{n} from an agent or workflow", other: "{n} from agents and workflows" })}
+                </span>
+              )}
             </p>
             {c.objects.length > 0 && (
               <div className="about-what">
@@ -636,7 +657,7 @@ export function CatchUp(p: { conversation: string }) {
                       {h.message.author.kind === "agent" && <Tag>{t("Agent")}</Tag>}
                       <Time at={h.message.at} />
                     </span>
-                    <span dir="auto">{h.excerpt}</span>
+                    <span dir="auto">{h.excerpt.replace(/@member:([\w-]+)/g, (_, m: string) => name(m))}</span>
                   </button>
                 </li>
               ))}

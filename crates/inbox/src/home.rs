@@ -121,6 +121,9 @@ pub struct Need {
     /// The beginning of what someone wrote to you, where that is what needs you.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<String>,
+    /// Who wrote that to you, where it was said in a conversation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_by: Option<Author>,
     /// The members who cannot go on until you did it.
     pub holds_up: Vec<String>,
     /// How many tickets and other pieces of work wait for it.
@@ -447,6 +450,7 @@ fn asked(v: &View, me: &str, said: &[&str], needs: &mut Vec<Need>) -> Result<(),
                     what: l.what,
                     part_of: vec![],
                     said: None,
+                    said_by: None,
                     holds_up: l.by.map(|b| b.member).into_iter().filter(|m| m != me).collect(),
                     work: 0,
                     urgent: false,

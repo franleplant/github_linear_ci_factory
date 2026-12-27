@@ -691,6 +691,78 @@ fn what_is_unread_is_counted_and_catching_up_shows_what_matters() {
     assert_eq!(lines(&ben)["unread"], 1);
 }
 
+/// What people wrote and what is for the reader is there, however much agents wrote around it.
+#[test]
+fn what_is_for_someone_is_not_lost_among_what_agents_write() {
+    let o = Org::new();
+    let (ada, ben, eve) = (o.person("Ada"), o.person("Ben"), o.person("Eve"));
+    let bot = o.agent("Scout", &o.owner);
+    let c = o.channel(&ada, "general", &[&ben, &eve, &bot]);
+    let root = o.post(&ben, &c, "Which stations are empty?");
+    let reports = |n: usize, at: &str| {
+        for i in 0..n {
+            o.post(&bot, at, &format!("Checked {i}"));
+        }
+    };
+    let pile = |who: &str, id: &str| {
+        let all = o.ask(who, "chat.unread", json!({}))["conversations"].clone();
+        let one = all.as_array().unwrap().iter().find(|p| p["about"]["id"] == id).cloned();
+        one.unwrap_or(json!(null))
+    };
+    let texts = |p: &Value, only: Option<&str>| {
+        let all = p["messages"].as_array().unwrap().iter();
+        let named = |m: &&Value| only.is_none_or(|k| p[k].as_array().is_some_and(|a| a.contains(&m["id"])));
+        all.filter(named).map(|m| m["text"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    reports(30, &c);
+    o.post(&eve, &c, "The insurance ends on the 31st");
+    reports(30, &c);
+    let asked = o.post(&ada, &c, "@ben how many slips do we need?");
+    reports(3, &c);
+    let new = pile(&ben, &c);
+    assert_eq!((&new["count"], &new["from_agents"]), (&json!(65), &json!(63)));
+    let shown = texts(&new, None);
+    assert_eq!((shown.len(), shown[0].as_str()), (20, "Checked 0"));
+    assert_eq!(shown[18..], ["The insurance ends on the 31st", "@ben how many slips do we need?"]);
+    assert_eq!(texts(&new, Some("for_you")), ["@ben how many slips do we need?"]);
+    assert_eq!(texts(&new, Some("aside")).len(), 18);
+    // Nor is it lost beyond what is looked at one by one, and all are counted.
+    let far = o.channel(&ada, "far", &[&ben, &bot]);
+    reports(210, &far);
+    o.post(&ada, &far, "@ben and this?");
+    let new = pile(&ben, &far);
+    assert_eq!((&new["count"], texts(&new, Some("for_you"))), (&json!(211), vec!["@ben and this?".to_owned()]));
+
+    // Catching up names what people wrote too, and people before agents.
+    let up = o.ask(&ben, "chat.catch_up", json!({ "conversation": c, "since": 1 }));
+    let why: Vec<_> = up["highlights"].as_array().unwrap().iter().map(|h| h["why"].as_str().unwrap()).collect();
+    assert_eq!(why, ["from_person", "mentions_you"]);
+    let by: Vec<_> = up["by"].as_array().unwrap().iter().map(|w| w["name"].as_str().unwrap()).collect();
+    assert_eq!(by, ["Eve", "Ada", "Scout"]);
+
+    // In a thread, the newest reply of an agent stays in sight, and those before it wait.
+    let t = format!("thread:{}", id(&root));
+    reports(9, &t);
+    let new = pile(&ben, &t);
+    assert_eq!((texts(&new, None).len(), texts(&new, Some("aside")).len(), &new["from_agents"]), (9, 8, &json!(8)));
+
+    // Whoever answers under a question has settled it. What else is new there stays so.
+    let mentions = || o.ask(&ben, "chat.overview", json!({}))["mentions"].clone();
+    assert_eq!(mentions(), json!(2));
+    o.post(&ben, &format!("thread:{}", id(&asked)), "Two hundred");
+    assert_eq!((mentions(), &pile(&ben, &c)["count"]), (json!(1), &json!(65)));
+    // Reading some of it does not bring the question back. Marking it as unread does.
+    o.ask(&ben, "chat.mark_read", json!({ "conversation": c, "upto": 5 }));
+    assert_eq!((mentions(), &pile(&ben, &c)["for_you"]), (json!(1), &json!(null)));
+    let first = o.ask(&ada, "chat.read", json!({ "conversation": c, "block": 0 }))["messages"][1].clone();
+    o.ask(&ben, "chat.mark_unread", json!({ "message": first["id"] }));
+    assert_eq!(mentions(), json!(2));
+    o.ask(&ben, "chat.mark_read", json!({ "conversation": c, "message": asked["id"] }));
+    assert_eq!(mentions(), json!(1));
+    let other = json!({ "conversation": far, "message": asked["id"] });
+    assert!(o.refused(&ben, "chat.mark_read", other).contains("in another conversation"));
+}
+
 #[test]
 fn quiet_people_are_left_alone_until_they_are_back() {
     let o = Org::new();

@@ -26,7 +26,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What is held up | access | `access_held_up` | `plumbline access held-up` |
 | Invitations | access, imports | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
-| Who am I | access, agents, chat, code, everywhere, exports, plans, pulls, tickets, workflows | `access_me` | `plumbline access me` |
+| Who am I | access, agents, chat, code, everywhere, exports, home, plans, pulls, tickets, workflows | `access_me` | `plumbline access me` |
 | Member | access, activity, agents | `access_member` | `plumbline access member` |
 | Members | access, chat, documents, everywhere | `access_members` | `plumbline access members` |
 | Organization | access, everywhere, imports | `access_organization` | `plumbline access organization` |
@@ -191,7 +191,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Mentioned in | chat | `chat_linked` | `plumbline chat linked` |
 | Make a document | chat | `chat_make_document` | `plumbline chat make-document` |
 | Make a ticket | chat | `chat_make_ticket` | `plumbline chat make-ticket` |
-| Mark as read | chat | `chat_mark_read` | `plumbline chat mark-read` |
+| Mark as read | chat, home | `chat_mark_read` | `plumbline chat mark-read` |
 | Mark as unread | chat | `chat_mark_unread` | `plumbline chat mark-unread` |
 | Mentions | chat | `chat_mentions` | `plumbline chat mentions` |
 | Mute channel | chat | `chat_mute_channel` | `plumbline chat mute-channel` |
@@ -200,7 +200,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Chat | chat | `chat_overview` | `plumbline chat overview` |
 | Pin | chat | `chat_pin` | `plumbline chat pin` |
 | Pinned | chat | `chat_pinned` | `plumbline chat pinned` |
-| Send | agents, chat, pulls | `chat_post` | `plumbline chat post` |
+| Send | agents, chat, home, pulls | `chat_post` | `plumbline chat post` |
 | Previews | chat | `chat_previews` | `plumbline chat previews` |
 | React | chat | `chat_react` | `plumbline chat react` |
 | Conversation | chat, pulls | `chat_read` | `plumbline chat read` |

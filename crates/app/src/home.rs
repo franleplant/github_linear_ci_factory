@@ -145,6 +145,7 @@ fn broken_down(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             what: "The tickets for this goal are proposed. They are created once you say so.".into(),
             part_of: p.ticket.iter().map(|t| format!("ticket:{t}")).collect(),
             said: Some(said.join("\n")),
+            said_by: None,
             work: 0,
             holds_up: vec![writer],
             urgent: false,
@@ -209,6 +210,7 @@ fn unfinished(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             kind: NeedKind::Look,
             what,
             said,
+            said_by: None,
             part_of: goals.into_iter().filter(|g| !g.starts_with("ticket:")).collect(),
             work: 0,
             serves: None,
@@ -250,7 +252,8 @@ fn customers(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             kind: NeedKind::Request,
             what: "What this customer asked for is done, and a message to them waits.".into(),
             // The whole letter: nobody should send what they have not read.
-            said: Some(if n.text.len() <= WHOLE_LETTER { n.text } else { excerpt(&n.text, WHOLE_LETTER) }),
+            said: Some(letter(&n.text)),
+            said_by: None,
             work: 0,
             holds_up: vec![],
             urgent: false,
@@ -348,6 +351,7 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
         // Of several, each says it by itself.
         part_of: if one { part_of(v, &tickets)? } else { vec![] },
         said: None,
+        said_by: None,
         work: open(v, tickets)?.len() as u64,
         serves: Some(serves(v, same)?),
         holds_up: holds_up.into_iter().collect(),
@@ -398,6 +402,7 @@ fn checks(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         kind: NeedKind::Request,
         what: what.into(),
         said: None,
+        said_by: None,
         work: 0,
         part_of: vec![],
         serves: None,
@@ -421,6 +426,7 @@ fn moved(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         kind: NeedKind::Request,
         what: "Your client sent this from your own machine. Read it first. Nothing starts before you accept it.".into(),
         said: Some(excerpt(&o.moved.work.next, BEGINNING)).filter(|s| !s.is_empty()),
+        said_by: None,
         work: 0,
         part_of: vec![],
         serves: None,
@@ -454,6 +460,7 @@ fn passed_on(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             kind: NeedKind::Request,
             what: "Your agent wants to send exactly this. Others can read it there.".into(),
             said: Some(h.text.clone()),
+            said_by: None,
             work: 0,
             part_of: vec![],
             serves: None,
@@ -486,6 +493,7 @@ fn freedom(v: &View) -> Result<Vec<Need>, Fault> {
             None => "It changed since a person let it work alone. Is that still all right?".into(),
         },
         said: None,
+        said_by: None,
         work: 0,
         part_of: vec![],
         serves: None,
@@ -519,6 +527,7 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
         .into(),
         part_of: vec![],
         said: None,
+        said_by: None,
         work: 0,
         serves: None,
         holds_up: if f.holds { f.flag.agents.into_iter().collect() } else { vec![] },
@@ -562,6 +571,7 @@ fn in_the_way(v: &View) -> Result<Vec<Need>, Fault> {
             what: "It goes on until a person tells them what to do.".into(),
             part_of: Some(t.about).filter(|a| a.starts_with("ticket:")).into_iter().collect(),
             said: None,
+            said_by: None,
             work: 0,
             serves: None,
             holds_up: vec![],
@@ -629,6 +639,7 @@ fn stuck_goals(v: &View, me: &str, known: &[Need]) -> Result<Vec<Need>, Fault> {
             kind: NeedKind::Look,
             what: what.into(),
             said,
+            said_by: None,
             part_of: vec![],
             work: 0,
             serves: None,
@@ -690,6 +701,7 @@ fn stuck_queues(v: &View) -> Result<Vec<Need>, Fault> {
             what: format!("The branch asks for {}, and nothing runs that. What waits for it leaves the queue when its time is over.", checks.join(", ")),
             part_of: vec![],
             said: None,
+            said_by: None,
             work: 0,
             serves: None,
             holds_up: vec![],
@@ -733,6 +745,7 @@ fn steering(v: &View) -> Result<Vec<Need>, Fault> {
                 }
                 .into(),
                 said: None,
+                said_by: None,
                 serves: None,
                 work: 0,
                 part_of: Some(s.of.clone())
@@ -770,6 +783,7 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             // What it asks for, so that nobody agrees to a rule that they have not read.
             part_of: vec![],
             said: Some(format!("{}\n\n{}", p.reads.says.join(" "), excerpt(&p.proposal.reason, BEGINNING))),
+            said_by: None,
             work: 0,
             serves: None,
             holds_up: Some(p.proposal.by.member).into_iter().filter(|m| m != me).collect(),
@@ -794,6 +808,7 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             .into(),
             part_of: vec![],
             said: None,
+            said_by: None,
             kind: NeedKind::Request,
             work: 0,
             serves: None,
@@ -834,6 +849,7 @@ fn directions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             }
             .into(),
             said: Some(excerpt(&o.direction.why, BEGINNING)),
+            said_by: None,
             work: o.tickets.iter().filter(|t| t.done.is_none() && !t.ticket.category.is_closed()).count() as u64,
             holds_up: Some(o.direction.by.member).into_iter().filter(|m| m != me).collect(),
             urgent: false,
@@ -849,22 +865,44 @@ fn directions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
     Ok(tickets::direction::for_reader(v)?.into_iter().map(need).collect())
 }
 
+/// What someone wrote, whole unless it is very long.
+fn letter(text: &str) -> String {
+    if text.len() <= WHOLE_LETTER { text.to_owned() } else { excerpt(text, WHOLE_LETTER) }
+}
+/// How many messages of a direct conversation are shown at once.
+const PARTS: usize = 5;
+
 /// Conversations where something was said to them that they have not read. What is unread but was
 /// not meant for them in particular can wait until they open Talk.
 fn conversations(v: &View) -> Result<Vec<Need>, Fault> {
     let mut all = Vec::new();
     for c in ::chat::reading::to_you::<crate::objects::Product>(v)? {
-        let ((Some((first, said)), Some((last, _))), whys) =
-            ((c.alerts.first(), c.alerts.last()), c.alerts.iter().map(|(a, _)| a.why).collect::<Vec<_>>())
-        else {
-            continue;
+        let Some((first, said)) = c.alerts.first() else { continue };
+        // What was sent to them is read as a letter in several parts. Elsewhere each is a matter of its own.
+        let parts = if c.direct { &c.alerts[..c.alerts.len().min(PARTS)] } else { &c.alerts[..1] };
+        let last = parts.last().map_or(first, |(a, _)| a);
+        let words: Vec<String> = parts.iter().map(|(_, m)| letter(&m.text)).filter(|s| !s.is_empty()).collect();
+        // Only what is shown here counts as read, and not what else is new in the channel.
+        let read = match c.direct {
+            true => json!({ "conversation": c.conversation, "upto": last.n }),
+            false => json!({ "conversation": c.conversation, "message": first.message }),
         };
-        let what = match () {
-            () if whys.contains(&Why::Mention) => "You were mentioned here.",
-            () if whys.contains(&Why::Direct) => "Someone wrote to you.",
-            () if whys.contains(&Why::NotSent) => "A message you scheduled could not be sent.",
-            () if whys.contains(&Why::Group) => "A team or group you are in was mentioned here.",
-            () => "Everyone here was mentioned.",
+        let mut actions = vec![action("chat.mark_read", read)];
+        if c.can_write && first.why != Why::NotSent {
+            // In a channel the answer goes under what was said.
+            let to = match c.conversation.starts_with("channel:") && !c.direct {
+                true => format!("thread:{}", first.message),
+                false => c.conversation.clone(),
+            };
+            let label = Some("Answer".to_owned());
+            actions.push(Action { label, ..action("chat.post", json!({ "conversation": to, "text": "" })) });
+        }
+        let what = match first.why {
+            Why::Mention => "You were mentioned here.",
+            Why::Direct => "Someone wrote to you.",
+            Why::NotSent => "A message you scheduled could not be sent.",
+            Why::Group => "A team or group you are in was mentioned here.",
+            _ => "Everyone here was mentioned.",
         };
         // A person who says something to them by name waits for an answer. An agent or a program that
         // cannot go on without one asks for a decision.
@@ -881,14 +919,15 @@ fn conversations(v: &View) -> Result<Vec<Need>, Fault> {
             kind: NeedKind::Conversation,
             what: what.into(),
             part_of: vec![],
-            said: Some(excerpt(&said.text, BEGINNING)).filter(|s| !s.is_empty()),
+            said: Some(words.join("\n\n")).filter(|s| !s.is_empty()),
+            said_by: Some(Author { member: said.by.clone(), client: said.client.clone(), run: said.run.clone() }),
             holds_up: holds_up.into_iter().collect(),
             work: 0,
             serves: None,
             urgent: c.alerts.iter().any(|(_, m)| m.urgent),
             due: None,
             since: first.at,
-            actions: vec![action("chat.mark_read", json!({ "conversation": c.conversation, "upto": last.n }))],
+            actions,
             own_words: false,
             same: vec![],
             others: vec![],
@@ -916,6 +955,7 @@ fn deployments(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             what: "This deployment waits for someone to approve it.".into(),
             part_of: vec![],
             said: Some(excerpt(&brings.join(", "), BEGINNING)).filter(|s| !s.is_empty()),
+            said_by: None,
             work: 0,
             serves: None,
             holds_up: Some(d.asked_by.member.clone()).into_iter().filter(|m| !m.is_empty() && m != me).collect(),
@@ -961,6 +1001,7 @@ fn failures(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             }
             .into(),
             said: Some(excerpt(&d.note, BEGINNING)).filter(|s| !s.is_empty()),
+            said_by: None,
             work: 0,
             serves: None,
             holds_up: Some(d.asked_by.member).into_iter().filter(|m| !m.is_empty() && m != me).collect(),
@@ -1011,6 +1052,7 @@ fn failing_main(v: &View) -> Result<Vec<Need>, Fault> {
             what: began.into(),
             part_of: vec![],
             said: None,
+            said_by: None,
             work: 0,
             serves: None,
             holds_up: vec![],
@@ -1044,6 +1086,7 @@ fn no_machine(v: &View) -> Result<Option<Need>, Fault> {
         what: said.into(),
         part_of: vec![],
         said: None,
+        said_by: None,
         work: 0,
         serves: None,
         holds_up: vec![],
@@ -1083,6 +1126,7 @@ fn failing_own(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             what: "You answer for it. This is its last run.".into(),
             part_of: vec![],
             said: Some(excerpt(&failed, BEGINNING)).filter(|s| !s.is_empty()),
+            said_by: None,
             work: 0,
             serves: None,
             holds_up: vec![],
@@ -1169,6 +1213,7 @@ fn meeting(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             .into(),
             part_of: vec![],
             said: None,
+            said_by: None,
             work: 0,
             serves: None,
             holds_up: vec![],
@@ -1214,6 +1259,7 @@ fn twice(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             what: "This is a guess from their titles. If it is the same, keep one, and the other is closed as its duplicate.".into(),
             part_of: vec![],
             said: None,
+            said_by: None,
             work: 0,
             serves: None,
             holds_up: vec![],
@@ -1247,6 +1293,7 @@ fn done_already(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
                 .into(),
             part_of: vec![],
             said: None,
+            said_by: None,
             work: 0,
             serves: None,
             holds_up: vec![],
@@ -1325,6 +1372,7 @@ fn astray(v: &View, me: &str, teams: &[String], known: &BTreeSet<String>) -> Res
             kind: NeedKind::Request,
             what,
             said: None,
+            said_by: None,
             part_of: vec![],
             work: 0,
             serves: None,
@@ -1371,6 +1419,7 @@ fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             what: what.into(),
             part_of: part_of(v, &p.closes)?,
             said: None,
+            said_by: None,
             holds_up: vec![p.author.member],
             work,
             urgent: false,
@@ -1416,6 +1465,7 @@ fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
                     what: what.into(),
                     part_of: part_of(v, &p.closes)?,
                     said: None,
+                    said_by: None,
                     work: open(v, p.closes)?.len() as u64,
                     holds_up: vec![p.author.member],
                     serves: None,
@@ -1473,6 +1523,7 @@ fn late_reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
         kind,
         what: what.into(),
         said: None,
+        said_by: None,
         part_of,
         work: open(v, tickets)?.len() as u64,
         serves: None,
@@ -1579,6 +1630,7 @@ fn own(v: &View, me: &str, p: Pull) -> Result<Need, Fault> {
         what,
         part_of: part_of(v, &p.closes)?,
         said: None,
+        said_by: None,
         work: open(v, p.closes)?.len() as u64,
         serves: None,
         holds_up: p.asked_by.into_iter().filter(|m| m != me).collect(),
@@ -1622,6 +1674,7 @@ fn ticket(v: &View, me: &str, t: Ticket) -> Result<Option<Need>, Fault> {
         what: what.into(),
         part_of: goal.into_iter().collect(),
         said: None,
+        said_by: None,
         holds_up: waiting.into_iter().collect(),
         work: after.len() as u64,
         serves: None,

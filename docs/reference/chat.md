@@ -142,7 +142,7 @@ It answers:
 | `since` | number |  |
 | `messages` | number |  |
 | `from_people` | number |  |
-| `by` | list of {id, name, kind} |  |
+| `by` | list of {id, name, kind} | Who wrote, people before agents. At most 20. |
 | `objects` | list of text | Objects that were linked, most often first. |
 | `highlights` | list of {why, message, excerpt} | The messages that matter most, in the order they were written. |
 | `not_looked_at` | number | Older messages that were not looked at, because there are too many. |
@@ -890,8 +890,10 @@ It takes:
 |---|---|---|
 | `conversation` | text |  |
 | `upto` | number | Optional. The number of the message. The newest, if left out. |
+| `message` | text | Optional. Instead, the identifier of one message in it that was said to you. What else is new stays unread. |
 
 ```sh
+plumbline chat mark-read channel:$CHANNEL --message $MESSAGE
 plumbline chat mark-read channel:$CHANNEL
 ```
 
@@ -1772,7 +1774,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `conversations` | list of {about, messages, count} |  |
+| `conversations` | list of {about, messages, count, for_you, aside, from_agents} |  |
 
 ```sh
 plumbline chat unread

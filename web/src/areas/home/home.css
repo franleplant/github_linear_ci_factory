@@ -53,6 +53,9 @@
 .home-askers li > span { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
 .home-do + .folded { margin-block-start: var(--s4); }
 .home-do { display: flex; flex-wrap: wrap; align-items: start; gap: var(--s2); margin-block-start: var(--s3); }
+.home-answer { display: grid; gap: var(--s2); }
+.home-answer textarea { min-block-size: calc(var(--control) + 4px); resize: none; }
+.home-answer > .home-do { margin-block-start: 0; }
 .home-holds { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s4); margin: var(--s4) 0 0; padding-block-start: var(--s3); border-block-start: 1px solid var(--line); font-size: var(--small); }
 .home-holds dt { color: var(--muted); }
 .home-holds dd { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: 0; }

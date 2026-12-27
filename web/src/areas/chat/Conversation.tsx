@@ -1,4 +1,4 @@
-import { ArrowDown, RotateCw } from "lucide-react";
+import { ArrowDown, Bot, RotateCw } from "lucide-react";
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { call, useRead } from "../../api/client";
@@ -15,6 +15,8 @@ import { day, sameVoice } from "./parts";
 const folds = (m: MessageShown): boolean => posted(m) || (m.automatic && m.author.kind === "agent" && !m.progress);
 /** How many posts of one automation in a row are shown before the earlier ones fold (CHAT-14). */
 const FOLD = 3;
+/** From how many posts of agents in a row the earlier ones fold, whoever of them wrote, and also when they are new. */
+const MANY = 8;
 
 function dayName(at: number): string {
   const today = new Date();
@@ -33,21 +35,33 @@ function Lines(p: { messages: MessageShown[]; place: Place; newFrom: number | nu
   const folding = useMemo(() => {
     const hidden = new Map<string, string>();
     const count = new Map<string, number>();
+    const several = new Set<string>();
+    // Nothing that asks for an answer, is talked about or names them disappears.
+    const stays = (m: MessageShown) => Boolean(m.decision || m.thread || m.urgent || m.n === p.here || (p.me && m.text.includes(`@member:${p.me}`)));
     for (let i = 0; i < p.messages.length; ) {
       const first = p.messages[i] as MessageShown;
       let end = i + 1;
       while (folds(first) && end < p.messages.length && folds(p.messages[end] as MessageShown) && p.messages[end]?.by === first.by && p.messages[end]?.client === first.client) end++;
+      // Reports of many agents, one after another, hide what people say as much as those of one.
+      let far = i;
+      for (let m = first; far < p.messages.length; m = p.messages[++far] as MessageShown) if (!folds(m) || m.author.kind !== "agent" || stays(m) || day(m.at) !== day(first.at) || (far > i && m.n === p.newFrom)) break;
+      if (far - i >= MANY) {
+        for (const m of p.messages.slice(i, far - FOLD)) hidden.set(m.id, first.id);
+        count.set(first.id, far - FOLD - i);
+        several.add(first.id);
+        i = far;
+        continue;
+      }
       if (end - i > FOLD)
         for (const m of p.messages.slice(i, end - FOLD + 1)) {
-          // Nothing that asks for an answer or that is talked about disappears.
-          if (m.decision || m.thread || m.n === p.here || (p.newFrom !== null && m.n >= p.newFrom)) continue;
+          if (stays(m) || (p.newFrom !== null && m.n >= p.newFrom)) continue;
           hidden.set(m.id, first.id);
           count.set(first.id, (count.get(first.id) ?? 0) + 1);
         }
       i = end;
     }
-    return { hidden, count };
-  }, [p.messages, p.here, p.newFrom]);
+    return { hidden, count, several };
+  }, [p.messages, p.here, p.newFrom, p.me]);
   let above: MessageShown | undefined;
   return p.messages.map((m) => {
     const newDay = !above || day(above.at) !== day(m.at);
@@ -71,9 +85,9 @@ function Lines(p: { messages: MessageShown[]; place: Place; newFrom: number | nu
           </p>
         )}
         {folded && n > 0 && fold && (
-          <button type="button" className="chat-fold" onClick={() => setUnfolded(new Set([...unfolded, fold]))}>
-            <Avatar member={m.author} />
-            {plural(n, { one: "Show {n} earlier post by {name}", other: "Show {n} earlier posts by {name}" }, { name: m.author.name })}
+          <button type="button" className="chat-fold" data-n={m.n} onClick={() => setUnfolded(new Set([...unfolded, fold]))}>
+            {folding.several.has(fold) ? <Bot aria-hidden="true" /> : <Avatar member={m.author} />}
+            {folding.several.has(fold) ? plural(n, { one: "Show {n} earlier message from an agent", other: "Show {n} earlier messages from agents" }) : plural(n, { one: "Show {n} earlier post by {name}", other: "Show {n} earlier posts by {name}" }, { name: m.author.name })}
           </button>
         )}
         {!folded && <Message m={m} place={p.place} head={head} here={p.here === m.n} tab={m === last} />}
