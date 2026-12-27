@@ -83,12 +83,11 @@ act = { op = "chat.post", input = { conversation = "channel:${channel}", text = 
     const details = page.getByRole("complementary", { name: "Details" });
     await details.getByLabel("Name", { exact: true }).fill("Ask Nora");
     await details.getByLabel("Question", { exact: true }).fill("Is this right? ");
-    await details.getByText("Values you can use").click();
-    await say(page, "What the agent finds goes into the question. The values that she can use are listed, so nothing has to be known by heart.");
-    await details.getByRole("button", { name: "steps.look.output.summary" }).click();
+    await say(page, "What the agent finds goes into the question. What she can put in is listed by name, so nothing has to be known by heart.");
+    await details.getByRole("group", { name: "Put in" }).getByRole("button", { name: "What Look for an earlier answer reported" }).click();
     await expect(details.getByLabel("Question", { exact: true })).toHaveValue("Is this right? {{ steps.look.output.summary }}");
     await expect(page.getByText("No mistakes")).toBeVisible();
-    await expect(drawing.getByRole("button", { name: /^Tell the help desk/ })).toContainText("Comes after ask");
+    await expect(drawing.getByRole("button", { name: /^Tell the help desk/ })).toContainText("Comes after Ask Nora.");
     await say(page, "The last step waits for the answer now. The drawing shows that by itself.");
     await page.getByRole("button", { name: "Save workflow" }).click();
     await expect(page.getByRole("button", { name: "Turn on" })).toBeVisible();
