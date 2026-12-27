@@ -30,7 +30,7 @@ export const BY_PERSON = "event.by == 'person'";
 export type Read = { id: MomentId; value: string; byPerson: boolean; rest: string };
 
 /** The parts of a condition that all have to hold, or the whole of it where that is not certain. */
-const parts = (when: string): string[] => (/\|\||\(/.test(when) ? [when.trim()] : when.split("&&").map((x) => x.trim())).filter(Boolean);
+export const parts = (when: string): string[] => (/\|\||\(/.test(when) ? [when.trim()] : when.split("&&").map((x) => x.trim())).filter(Boolean);
 const quote = (s: string) => `'${s.replaceAll("'", "")}'`;
 
 /** Which of these a trigger is, with what else its condition asks for. */
@@ -58,4 +58,21 @@ export function writeMoment(x: WorkflowTrigger, to: Partial<Read> & { id: Moment
   const shape: Shape = shapes[id];
   const all = [...parts(shape.when ?? ""), ...(value && shape.value ? [`${shape.value[0]}${quote(value)}${shape.value[1]}`] : []), ...(byPerson ? [BY_PERSON] : []), ...(rest.trim() ? [rest] : [])];
   return { ...x, event: shape.event, when: all.length ? all.join(" && ") : null };
+}
+
+/** Of a condition that did not hold, which choice it was, what it asked for and what was there instead. */
+export function readWhy(why: string): { id: MomentId; wanted: string; found: string[] } | undefined {
+  for (const [id, shape] of Object.entries(shapes) as [MomentId, Shape][]) {
+    const [before, after] = shape.value ?? [];
+    if (before === undefined || after === undefined || !why.startsWith(`${before}'`)) continue;
+    const at = why.indexOf(`'${after} does not hold: `);
+    if (at < 0) continue;
+    try {
+      const found: unknown = JSON.parse(why.slice(why.indexOf(" is ", at) + 4));
+      return { id, wanted: why.slice(before.length + 1, at), found: [found].flat().map(String) };
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
 }

@@ -26,6 +26,9 @@ struct Kind {
     /// Where it is asked, and what kinds of things the answer affects.
     place: Scope,
     affects: BTreeSet<String>,
+    /// For a step of a run: what the run is about and what was found out for it. A yes to one refund is no
+    /// yes to another, however alike they are asked.
+    case: (Option<String>, Vec<String>),
 }
 fn plain(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
@@ -39,10 +42,18 @@ fn kind(d: &Decision) -> Option<Kind> {
         does: d.options.iter().map(|o| o.does.as_ref().map(|x| x.operation.clone())).collect(),
         place: d.place.clone(),
         affects: d.about.iter().map(|a| a.split(':').next().unwrap_or_default().to_owned()).collect(),
+        case: (d.case.clone(), d.found.iter().map(|f| f.text.clone()).collect()),
     })
 }
 /// Puts those together that are the same question, the one that was asked first ahead.
 pub fn together(all: Vec<Decision>) -> Vec<Vec<Decision>> {
+    grouped(all, kind)
+}
+/// The same without looking at what each run is about: enough to call someone once, and not to answer for all.
+pub fn sounding_alike(all: Vec<Decision>) -> Vec<Vec<Decision>> {
+    grouped(all, |d| kind(d).map(|k| Kind { case: Default::default(), ..k }))
+}
+fn grouped(all: Vec<Decision>, kind: fn(&Decision) -> Option<Kind>) -> Vec<Vec<Decision>> {
     let (mut same, mut groups) = (BTreeMap::<Kind, Vec<Decision>>::new(), Vec::new());
     for d in all {
         match kind(&d) {

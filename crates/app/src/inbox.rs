@@ -33,7 +33,7 @@ use workflows::deploy::{self, Deployment};
 use workflows::model::{DeploymentState, Run, RunState, Workflow};
 
 pub fn sources() -> Sources {
-    Sources { hear, title, is_over, same, around, paths }
+    Sources { hear, title, is_over, same, sounds_same, around, paths }
 }
 
 pub(crate) fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
@@ -98,12 +98,22 @@ fn is_over(v: &View, subject: &str) -> Result<bool, Fault> {
 }
 
 fn same(v: &View, all: &[String]) -> Result<Vec<Vec<String>>, Fault> {
+    alike(v, all, ::chat::alike::together)
+}
+fn sounds_same(v: &View, all: &[String]) -> Result<Vec<Vec<String>>, Fault> {
+    alike(v, all, ::chat::alike::sounding_alike)
+}
+fn alike(
+    v: &View,
+    all: &[String],
+    together: fn(Vec<Decision>) -> Vec<Vec<Decision>>,
+) -> Result<Vec<Vec<String>>, Fault> {
     let mut open = Vec::new();
     for id in all.iter().filter_map(|a| a.strip_prefix("decision:")) {
         open.extend(v.get::<Decision>(&id.to_owned())?.filter(|d| d.state == Outcome::Open));
     }
     let named = |g: Vec<Decision>| g.into_iter().map(|d| format!("decision:{}", d.id)).collect();
-    Ok(::chat::alike::together(open).into_iter().filter(|g| g.len() > 1).map(named).collect())
+    Ok(together(open).into_iter().filter(|g| g.len() > 1).map(named).collect())
 }
 
 fn around(v: &View, subject: &str) -> Result<Vec<String>, Fault> {

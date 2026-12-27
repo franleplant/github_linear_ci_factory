@@ -19,6 +19,8 @@ pub struct Sources {
     /// Which of these objects are the same question, each group of them together, the one that was
     /// asked first ahead.
     pub same: fn(&View, &[String]) -> Result<Groups, Fault>,
+    /// The same, for those that only read alike and each want an answer of their own.
+    pub sounds_same: fn(&View, &[String]) -> Result<Groups, Fault>,
     /// What an object is in, from small to large: a ticket's project, a run's workflow. Its
     /// repository is known already.
     pub around: fn(&View, &str) -> Result<Vec<String>, Fault>,

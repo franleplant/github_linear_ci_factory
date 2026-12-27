@@ -6,9 +6,10 @@ pub(crate) mod mentions;
 mod wanted;
 
 use crate::objects::Product;
-use chat::decisions::{self, AskIn};
-use chat::model::{Decision, Outcome, PollChoice, Silence};
-use kernel::{Event, Fault, Tx};
+use chat::decisions::{self, AskIn, ByStep};
+use chat::model::{Decision, Finding, Outcome, PollChoice, Silence};
+use kernel::{Author, Event, Fault, Tx};
+use std::collections::BTreeSet;
 use workflows::engine::{Attempt, Doing, asked, cannot_ask, decided};
 use workflows::expr;
 use workflows::model::{RunState, StepState, run_subject};
@@ -64,6 +65,8 @@ fn step_asks(tx: &mut Tx, a: &Attempt) -> Result<(), Fault> {
         Ok(q) => q.as_str().map_or_else(|| q.to_string(), str::to_owned),
         Err(why) => return cannot_ask(tx, a, &why),
     };
+    let case = case(&doing);
+    let found = found(&doing, usize::try_from(a.at).unwrap_or(usize::MAX), &ask.question);
     let input = AskIn {
         conversation: run_subject(&a.run),
         question: expr::cut(&question, 1999),
@@ -92,11 +95,57 @@ fn step_asks(tx: &mut Tx, a: &Attempt) -> Result<(), Fault> {
     // With nobody named, whoever started it hears of it, or whoever answers for the workflow.
     let hears = doing.run.cause.author.clone().map(|a| a.member).unwrap_or_else(|| doing.workflow.owner.clone());
     let tell = if input.ask.is_empty() { vec![hears] } else { Vec::new() };
-    match decisions::ask::<Product>(tx, &who, input, Some(step_name(&step.id, a.item)), &tell) {
+    let by = ByStep { name: step_name(&step.id, a.item), case, found };
+    match decisions::ask::<Product>(tx, &who, input, Some(by), &tell) {
         Ok(d) => asked(tx, a, &d.id),
         Err(Fault::Refused(r)) => cannot_ask(tx, a, &r.message),
         Err(broken) => Err(broken),
     }
+}
+
+/// What a run is about, if two runs of the workflow can be about different things.
+fn case(doing: &Doing) -> Option<String> {
+    let run = &doing.run;
+    match run.cause.event["subject"].as_str() {
+        Some(subject) => Some(subject.to_owned()),
+        // What it was given is told apart by nothing else.
+        None => (!run.inputs.is_empty()).then(|| run_subject(&run.id)),
+    }
+}
+/// How much of what a step found is shown to whoever is asked.
+const FOUND: usize = 1500;
+/// What the agents before a question found out, those nearest to it. Whoever agrees to something has to
+/// know what it is, also where the question does not say so.
+fn found(doing: &Doing, asks: usize, question: &str) -> Vec<Finding> {
+    let mut near = doing.d.needs(asks);
+    let mut seen = BTreeSet::new();
+    let mut all = Vec::new();
+    while all.is_empty() && !near.is_empty() {
+        let mut further = Vec::new();
+        for id in near {
+            let Some(at) = doing.d.steps.iter().position(|s| s.id == id).filter(|_| seen.insert(id.clone())) else {
+                continue;
+            };
+            let step = &doing.d.steps[at];
+            let said = step.agent.as_ref().and_then(|agent| {
+                let i = doing.find(at as u64, 0)?;
+                let text = doing.steps[i].output["summary"].as_str()?.trim();
+                Some((agent.agent.clone(), expr::cut(text, FOUND))).filter(|(_, text)| !text.is_empty())
+            });
+            match said {
+                // The question says it already.
+                Some(_) if question.contains(&format!("steps.{id}.output")) => {}
+                Some((by, text)) => all.push(Finding {
+                    step: if step.name.is_empty() { id } else { step.name.clone() },
+                    by: Some(Author { member: by, client: None, run: Some(doing.run.id.clone()) }),
+                    text,
+                }),
+                None => further.extend(doing.d.needs(at)),
+            }
+        }
+        near = further;
+    }
+    all
 }
 
 /// Tells the run that asked.

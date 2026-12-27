@@ -328,3 +328,71 @@ fn a_part_that_someone_cannot_read_is_said_and_not_shown() {
     assert!(o.astray(&ana).is_empty());
     assert_eq!(o.wish(&o.owner, &part)["end"], "person");
 }
+
+/// A workflow asks the same about two tickets. Each is a question of its own, with what the agent found
+/// for it, because a yes to one is no yes to the other.
+#[test]
+fn what_a_workflow_asks_about_two_things_is_answered_one_by_one_with_what_was_found() {
+    let o = Org::new();
+    let text = "name = 'Refunds'\non = [{ event = 'ticket.labelled', when = \"'refund' in event.about.new_labels\" }]\nmay = { write = ['team:core'] }\n\
+        [[steps]]\nid = 'look'\nname = 'Find what was paid'\nagent = { agent = 'Maker', task = 'Look at {{ event.subject }}.' }\n\
+        [[steps]]\nid = 'sure'\nname = 'Someone agrees'\nask = { question = 'Pay this back?', options = ['Pay', 'Keep'] }\n\
+        [[steps]]\nid = 'pay'\nname = 'Pay'\nact = { op = 'tickets.create', input = { team = 'core', title = 'Pay for {{ event.subject }}' } }\n";
+    let checked = |text: &str| {
+        let c = o.boss("workflows.check", json!({ "place": "team:core", "text": text }));
+        assert_eq!(c["problems"], json!([]), "{c}");
+        c["notes"].as_array().unwrap().iter().map(self::text).collect::<Vec<_>>()
+    };
+    let when = |w: &str| text.replace("name = 'Pay'\n", &format!("name = 'Pay'\nwhen = \"{w}\"\n"));
+    assert_eq!(
+        checked(text),
+        ["Pay goes on whatever the answer to Someone agrees is. Say under which answer it runs."]
+    );
+    assert!(
+        checked(&when("steps.sure.output.answer == 'Yes'"))[0]
+            .contains("waits for the answer Yes, which nobody can give")
+    );
+    assert!(checked(&when("steps.sure.output == 'Pay'"))[0].starts_with("Pay never runs"));
+    let right = when("steps.sure.output.answer == 'Pay'");
+    assert!(checked(&right).is_empty());
+
+    let w = o.boss("workflows.save", json!({ "place": "team:core", "text": right }));
+    o.boss("workflows.turn_on", json!({ "workflow": w["id"] }));
+    let found = ["Paid 30 euros on May 2.", "Paid 900 euros, and got it back already."];
+    let says = |s: &str| vec![("finish", json!({ "outcome": "done", "summary": s, "produced": [] }))];
+    let tickets = [0, 1].map(|n| {
+        o.script.says(vec![says(found[n])]);
+        let t = o.ticket(&o.owner, ["A cup broke", "A lamp broke"][n], json!({ "labels": ["refund"] }));
+        o.settle();
+        t
+    });
+    let needs = || {
+        let all = o.boss("home.show", json!({}))["needs"].as_array().unwrap().clone();
+        all.into_iter().filter(|n| n["title"] == "Pay this back?").collect::<Vec<_>>()
+    };
+    let asked = needs();
+    let about: Vec<_> = asked.iter().map(|n| (self::text(&n["for"]["ticket"]), self::text(&n["said"]))).collect();
+    let mut want: Vec<_> = tickets.iter().cloned().zip(found.map(str::to_owned)).collect();
+    let mut have = about.clone();
+    want.sort();
+    have.sort();
+    assert_eq!(have, want);
+    assert!(asked.iter().all(|n| n.get("same").is_none() && n["said_by"]["member"].is_string()), "{asked:?}");
+    let ids: Vec<String> = asked.iter().map(|n| self::text(&n["about"]).replace("decision:", "")).collect();
+    let both = o.try_as(&o.owner, "decisions.answer_together", json!({ "decisions": ids, "option": 0 }));
+    assert!(both.unwrap_err().contains("Answer each by itself"));
+    // A no goes no further, and a yes goes on for its own ticket only.
+    let of = |ticket: &str| ids[about.iter().position(|(t, _)| t == ticket).unwrap()].clone();
+    o.boss("decisions.answer", json!({ "decision": of(&tickets[1]), "option": 1 }));
+    o.boss("decisions.answer", json!({ "decision": of(&tickets[0]), "option": 0 }));
+    o.settle();
+    let all = o.boss("tickets.list", json!({ "team": "core" }));
+    let paid: Vec<_> = all["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| self::text(&t["title"]))
+        .filter(|t| t.starts_with("Pay for"))
+        .collect();
+    assert_eq!(paid, [format!("Pay for {}", tickets[0])]);
+}

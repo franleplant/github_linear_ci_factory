@@ -5,6 +5,7 @@ import { useAll, useRead } from "../../api/client";
 import type { Scope, StepAfter, WorkflowDefinition, WorkflowInput, WorkflowLimits, WorkflowPermissions, WorkflowProblem } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Action, Tells, Usable, isMessage } from "./Acts";
+import { readAnswer, writeAnswer } from "./answers";
 import { type Selected, kinds } from "./Canvas";
 import { Amount, Anything, Choose, Line, Pairs, Several, Tick } from "./fields";
 import { type Step, canWaitFor, freeId, kindOf, needsOf, rename, setNeeds } from "./graph";
@@ -144,6 +145,22 @@ function Inputs(p: { inputs: WorkflowInput[]; onChange: (inputs: WorkflowInput[]
   );
 }
 
+/** Under which answer to a question before it a step runs. */
+function UnderAnswer(p: { step: Step; steps: Step[]; needs: string[]; onStep: (s: Step) => void }) {
+  const { step: s } = p;
+  return p.steps
+    .filter((q) => q.ask && (p.needs.includes(q.id) || readAnswer(s.when, q.id).answer !== undefined))
+    .map((q) => (
+      <Choose
+        key={q.id}
+        label={t("Only if the answer to {question} is", { question: q.name || q.id })}
+        value={readAnswer(s.when, q.id).answer ?? ""}
+        options={[...(q.ask?.options ?? []).map((o) => ({ value: o, name: o })), { value: "", name: t("Any answer") }]}
+        onChange={(answer) => p.onStep({ ...s, when: writeAnswer(s.when, q.id, answer || undefined) })}
+      />
+    ));
+}
+
 function OfStep(p: Props & { step: Step; put: (text: string) => void }) {
   const { definition: d, step: s } = p;
   const steps = d.steps ?? [];
@@ -151,7 +168,7 @@ function OfStep(p: Props & { step: Step; put: (text: string) => void }) {
   const kind = kindOf(s);
   const wrong = p.problems.filter((x) => x.step === at);
   const problem = (field: string) => (p.calm ? undefined : wrong.find((x) => x.field === field)?.message);
-  const shown = new Set(["name", "id", "needs", "when", "agent.agent", "agent.task", "run", "uses", "deploy.to", "deploy.parts", "deploy.healthy", "preview.port", "preview.hours", "ask.question", "ask.options", "act.op", "call.url", "wait.minutes", "wait.event", "workflow.id"]);
+  const shown = new Set(["name", "id", "needs", "when", "agent.agent", "agent.task", "run", "uses", "deploy.to", "deploy.parts", "deploy.healthy", "preview.port", "preview.hours", "ask.question", "ask.options", "ask.recommend", "act.op", "call.url", "wait.minutes", "wait.event", "workflow.id"]);
   const needs = needsOf(steps, at);
   // One that waits for this step already cannot be waited for, so it is no choice.
   const others = steps.filter((x) => x.id !== s.id && !x.cleanup && (needs.includes(x.id) || canWaitFor(steps, s.id, x.id)));
@@ -174,6 +191,7 @@ function OfStep(p: Props & { step: Step; put: (text: string) => void }) {
       <Line label={t("Name")} value={s.name ?? ""} placeholder={s.id} problem={problem("name")} onChange={(name) => p.onStep({ ...s, name })} />
       <What {...p} kind={kind} problem={problem} />
       <Usable definition={d} step={s} put={p.put} />
+      {!s.cleanup && <UnderAnswer step={s} steps={steps} needs={needs} onStep={p.onStep} />}
       {!s.cleanup && others.length > 0 && (
         <fieldset className="one">
           <legend>{t("Comes after")}</legend>
@@ -346,6 +364,13 @@ function What(p: Props & { step: Step; kind: ReturnType<typeof kindOf>; problem:
       <>
         <Line label={t("Question")} rows={2} required value={ask.question} problem={problem("ask.question")} onChange={(question) => onStep({ ...s, ask: { ...ask, question } })} />
         <Several label={t("Answers to choose from")} value={ask.options} problem={problem("ask.options")} onChange={(options) => onStep({ ...s, ask: { ...ask, options } })} />
+        <Choose
+          label={t("Recommended")}
+          value={ask.recommend ?? ""}
+          options={[{ value: "", name: t("None") }, ...ask.options.map((o) => ({ value: o, name: o }))]}
+          problem={problem("ask.recommend")}
+          onChange={(recommend) => onStep({ ...s, ask: { ...ask, recommend: orNone(recommend) } })}
+        />
         <Amount label={t("Give up after hours")} least={1} hint={t("No answer is never a yes.")} value={ask.hours} onChange={(hours) => onStep({ ...s, ask: { ...ask, hours } })} problem={problem("ask.hours")} />
       </>
     );

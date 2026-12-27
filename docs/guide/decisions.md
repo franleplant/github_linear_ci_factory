@@ -88,7 +88,7 @@ TWO=$(plumbline decisions ask ticket:$TICKET "May I order paint?" '[{"label": "Y
 plumbline decisions answer-together --option 0 --decisions $ONE --decisions $TWO
 ```
 
-Leave one out to answer it separately. A question that approves something, or that needs a person to confirm who they are, is never put together with others.
+What a workflow asks about two different things, such as two tickets, stays two questions, each with what its run found out under `found`. Leave one out to answer it separately. A question that approves something, or that needs a person to confirm who they are, is never put together with others.
 
 ## In a workflow
 
