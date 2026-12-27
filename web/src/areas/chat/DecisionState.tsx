@@ -12,6 +12,8 @@ export function DecisionState(p: { decision: Decision }) {
         {t("Waits for an answer")}
       </StatusMark>
     );
+  // What was decided first and does not hold any more is no longer a decision to go by.
+  if (d.state === "answered" && d.replaced_by) return <StatusMark mark="crossed">{rich("Decided at first: {option}", { option: <bdi key="o">{chosen}</bdi> })}</StatusMark>;
   if (d.state === "answered")
     return (
       <StatusMark mark="done" tone="good">

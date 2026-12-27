@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-802 views and actions. 750 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+805 views and actions. 751 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -390,11 +390,14 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Answer | agents, chat | `decisions_answer` | `plumbline decisions answer` |
 | Answer together | Not on screen | `decisions_answer_together` | `plumbline decisions answer-together` |
+| Answers to you | Not on screen | `decisions_answers` | `plumbline decisions answers` |
 | Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |
+| Change the answer | chat | `decisions_change` | `plumbline decisions change` |
 | End a standing answer | chat | `decisions_end_standing` | `plumbline decisions end-standing` |
 | Decision | agents, chat | `decisions_get` | `plumbline decisions get` |
 | Give back | chat | `decisions_give_back` | `plumbline decisions give-back` |
 | Hand over | chat | `decisions_hand_over` | `plumbline decisions hand-over` |
+| Say which answers you read | Not on screen | `decisions_heard` | `plumbline decisions heard` |
 | Decisions | chat, tickets | `decisions_list` | `plumbline decisions list` |
 | How much it asks | everywhere | `decisions_questions` | `plumbline decisions questions` |
 | Set a standing answer | chat | `decisions_set_standing` | `plumbline decisions set-standing` |
@@ -841,7 +844,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Request changes | pulls | `pulls_request_changes` | `plumbline pulls request-changes` |
 | Requests to agents | pulls | `pulls_requests` | `plumbline pulls requests` |
 | Resolve | pulls | `pulls_resolve_thread` | `plumbline pulls resolve-thread` |
-| Revert | pulls | `pulls_revert` | `plumbline pulls revert` |
+| Revert | home, pulls | `pulls_revert` | `plumbline pulls revert` |
 | Say what you were unsure of | pulls | `pulls_say_unsure` | `plumbline pulls say-unsure` |
 | Set review aside | pulls | `pulls_set_aside_review` | `plumbline pulls set-aside-review` |
 | Share reviews in a team | pulls | `pulls_set_team_reviews` | `plumbline pulls set-team-reviews` |

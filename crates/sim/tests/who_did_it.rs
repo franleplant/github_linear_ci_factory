@@ -57,6 +57,8 @@ const MEANS_SOMETHING_ELSE: &[(&str, &str)] = &[
     ("Member.created_by", "Decides what an agent may do to agents it made. The program is in the log."),
     ("LandedThing.by", "Whose work it is, and not who did something."),
     ("WishAstray.by", "As above."),
+    ("Decision.replaced_by", "The decision that replaces it."),
+    ("AnswerToYou.answered_by", "A name to read. The decision beside it says who, and through what."),
     ("Branch.decided_by", "A code host."),
     ("Brought.author", "What a commit says, which nobody checks."),
     ("Check.reported_by", "The outside service."),

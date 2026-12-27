@@ -514,6 +514,23 @@ export type AnswerSource = {
 export type AnswerState = "answered" | "looking" | "not_in_sources" | {
   failed: string;
 };
+/** How a question of yours ended. */
+export type AnswerToYou = {
+  decision: string;
+  question: string;
+  /** The option that holds now. Absent if nobody answered in time and nothing was to be taken then. */
+  answer?: string | null;
+  /** They said this themselves, because none of your options fit. It can be a question to you. */
+  own_words?: boolean;
+  /** What they added. */
+  why?: string;
+  /** The name of whoever answered. Absent if nobody did. */
+  answered_by?: string | null;
+  /** You were given this answer before, and it no longer holds. */
+  instead_of?: string | null;
+  /** What it is about, such as `ticket:k3f9`. */
+  about: (string)[];
+};
 export type AnsweringFor = {
   agent: Writer;
   /** The name of the person or team. */
@@ -2108,6 +2125,12 @@ export type Decision = {
   closed_by?: Author | null;
   closed_at?: number | null;
   comment?: string;
+  /** The decision that replaces this one, because someone asked again or changed the answer. */
+  replaced_by?: string | null;
+  /** The member who waits to be told how it ended: an agent that works elsewhere, or whoever asked first if this changes an answer. */
+  hears?: string | null;
+  /** When they were told, in milliseconds since 1970. */
+  heard_at?: number | null;
 };
 /** One operation, done once with each of these inputs. */
 export type DecisionDoes = {
@@ -2128,6 +2151,8 @@ export type DecisionOut = {
   decision: Decision;
   /** Whether you can answer it now. */
   can_answer: boolean;
+  /** Whether you can decide it differently, with `decisions.change`. */
+  can_change?: boolean;
   asked_by: Writer;
   closed_by?: Writer | null;
   /** What it is for, and what waits for an answer. */
@@ -4962,6 +4987,8 @@ export type Need = {
   since: number;
   /** What settles it or takes it a step further, the likeliest first. Empty if you have to look at it before you can decide, as with a review. */
   actions: (NeedAction)[];
+  /** The question can also be answered in your own words, if none of its options fits: give the input of any of the `actions` with `own_words`, and with how many options there are as its `option`. */
+  own_words?: boolean;
   /** Everyone who asks this, if several ask the same. The actions answer all of them. To answer one separately, leave its decision out of the input. */
   same?: (SameQuestion)[];
   /** Other objects that need just the same from you, for the same reason. They are not listed again. */
@@ -5495,6 +5522,8 @@ export type PollChoice = {
   consequence?: string;
   /** Choosing it approves something. It then cannot be what happens when nobody answers. */
   approves?: boolean;
+  /** Whoever answered said this in their own words, because none of the others fit. */
+  own_words?: boolean;
   /** What would be done if it is chosen, exactly. Plumbline tries it without keeping anything, and shows whoever decides what it touches. Only a question that says this can be settled by a standing answer. */
   does?: DecisionDoes | null;
 };
@@ -14057,13 +14086,15 @@ export interface Ops {
   /** To be sent with a change, so that nothing newer is overwritten. */
   version: number;
 } };
-  /** Chooses an option of an open decision. Only the first answer counts, and it cannot be changed. */
+  /** Chooses an option of an open decision, or answers in your own words. Only the first answer counts. To decide differently later, use `decisions.change`. */
   "decisions.answer": { input: {
   decision: string;
   /** Counted from 0. */
   option: number;
   /** Why, for whoever reads it later. */
   comment?: string;
+  /** If none of the options fits: the answer in your own words, up to 200 characters. It becomes one more option, so `option` is then their number, such as 2 where there are two. */
+  own_words?: string | null;
 }; output: {
   id: string;
   question: string;
@@ -14110,6 +14141,12 @@ export interface Ops {
   closed_by?: Author | null;
   closed_at?: number | null;
   comment?: string;
+  /** The decision that replaces this one, because someone asked again or changed the answer. */
+  replaced_by?: string | null;
+  /** The member who waits to be told how it ended: an agent that works elsewhere, or whoever asked first if this changes an answer. */
+  hears?: string | null;
+  /** When they were told, in milliseconds since 1970. */
+  heard_at?: number | null;
 } };
   /** Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself. */
   "decisions.answer_together": { input: {
@@ -14119,12 +14156,18 @@ export interface Ops {
   option: number;
   /** Why, for whoever reads it later. */
   comment?: string;
+  /** If none of the options fits: the answer in your own words. `option` is then the number of options. */
+  own_words?: string | null;
 }; output: {
   answered: (Decision)[];
   /** Those that were over already, so this answer does not count for them. */
   over: (Decision)[];
 } };
-  /** Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time. */
+  /** How the questions ended that you asked, as far as you have not said that you read it. Over MCP they come by themselves with whatever you do next, once. */
+  "decisions.answers": { input: Record<string, never>; output: {
+  items: (AnswerToYou)[];
+} };
+  /** Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time. Go on with what does not depend on it. An agent is told the answer with the next thing it does here over MCP, or finds it with `decisions.answers`. */
   "decisions.ask": { input: {
   /** Where to ask: `channel:…`, `thread:…`, or the object it is about, such as `ticket:k3f9`. */
   conversation: string;
@@ -14195,6 +14238,74 @@ export interface Ops {
   closed_by?: Author | null;
   closed_at?: number | null;
   comment?: string;
+  /** The decision that replaces this one, because someone asked again or changed the answer. */
+  replaced_by?: string | null;
+  /** The member who waits to be told how it ended: an agent that works elsewhere, or whoever asked first if this changes an answer. */
+  hears?: string | null;
+  /** When they were told, in milliseconds since 1970. */
+  heard_at?: number | null;
+} };
+  /** Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back. */
+  "decisions.change": { input: {
+  decision: string;
+  /** Counted from 0. */
+  option: number;
+  /** Why, for whoever reads it later. */
+  comment?: string;
+  /** If none of the options fits: the answer in your own words, up to 200 characters. It becomes one more option, so `option` is then their number, such as 2 where there are two. */
+  own_words?: string | null;
+}; output: {
+  id: string;
+  question: string;
+  options: (PollChoice)[];
+  /** The option that whoever asks would take, counted from 0. */
+  recommended?: number | null;
+  /** What whoever asks looked at first, in their words. */
+  looked_up?: (string)[];
+  /** Who should answer. With nobody named, anyone with write access. */
+  ask: (string)[];
+  /** Whom it waits on although anyone who can write may answer. */
+  told?: (string)[];
+  /** Only a person can answer it, with their own sign-in. */
+  needs_person: boolean;
+  deadline?: number | null;
+  on_silence: Silence;
+  asked_by: Author;
+  asked_at: number;
+  conversation: string;
+  message: string;
+  place: Scope;
+  /** What the answer affects: a ticket, a pull request, a run. */
+  about: (string)[];
+  /** The run and step that wait for it. */
+  run?: string | null;
+  step?: string | null;
+  /** The workflow of the run that asked. */
+  workflow?: string | null;
+  /** An earlier decision that this one replaces. */
+  instead_of?: string | null;
+  /** A person asked again what was settled before, so only a person settles it now. */
+  asked_again?: boolean;
+  /** What the options would do, for those that say so. */
+  would?: (DecisionWould)[];
+  /** It was settled by a standing answer, and nobody was asked. */
+  settled?: DecisionSettled | null;
+  /** Who said that they will answer it. The others are not reminded of it any more. */
+  taken?: string | null;
+  /** How it came to whoever has it now, if not by being asked. Oldest first. */
+  handed?: (DecisionHanded)[];
+  state: Outcome;
+  /** The option that was chosen, or taken when nobody answered. */
+  chosen?: number | null;
+  closed_by?: Author | null;
+  closed_at?: number | null;
+  comment?: string;
+  /** The decision that replaces this one, because someone asked again or changed the answer. */
+  replaced_by?: string | null;
+  /** The member who waits to be told how it ended: an agent that works elsewhere, or whoever asked first if this changes an answer. */
+  hears?: string | null;
+  /** When they were told, in milliseconds since 1970. */
+  heard_at?: number | null;
 } };
   /** Asks people again from now on, also in runs that it already let go on: what they have not done yet, they ask again. What was done stays. */
   "decisions.end_standing": { input: {
@@ -14224,6 +14335,8 @@ export interface Ops {
   decision: Decision;
   /** Whether you can answer it now. */
   can_answer: boolean;
+  /** Whether you can decide it differently, with `decisions.change`. */
+  can_change?: boolean;
   asked_by: Writer;
   closed_by?: Writer | null;
   /** What it is for, and what waits for an answer. */
@@ -14286,6 +14399,12 @@ export interface Ops {
   closed_by?: Author | null;
   closed_at?: number | null;
   comment?: string;
+  /** The decision that replaces this one, because someone asked again or changed the answer. */
+  replaced_by?: string | null;
+  /** The member who waits to be told how it ended: an agent that works elsewhere, or whoever asked first if this changes an answer. */
+  hears?: string | null;
+  /** When they were told, in milliseconds since 1970. */
+  heard_at?: number | null;
 } };
   /** Hands an open decision that waits for you to another person, who has to be able to write where it was asked. Whoever asked sees who has it now. */
   "decisions.hand_over": { input: {
@@ -14340,6 +14459,19 @@ export interface Ops {
   closed_by?: Author | null;
   closed_at?: number | null;
   comment?: string;
+  /** The decision that replaces this one, because someone asked again or changed the answer. */
+  replaced_by?: string | null;
+  /** The member who waits to be told how it ended: an agent that works elsewhere, or whoever asked first if this changes an answer. */
+  hears?: string | null;
+  /** When they were told, in milliseconds since 1970. */
+  heard_at?: number | null;
+} };
+  /** Says that you read these answers of `decisions.answers`, so that whoever answered sees that you know. Over MCP this happens by itself. */
+  "decisions.heard": { input: {
+  /** Those of `decisions.answers` that you read. */
+  decisions: (string)[];
+}; output: {
+  items: (AnswerToYou)[];
 } };
   /** Decisions you can see, newest first: those still open, those waiting on you, or those about an object. */
   "decisions.list": { input: {
@@ -14488,6 +14620,12 @@ export interface Ops {
   closed_by?: Author | null;
   closed_at?: number | null;
   comment?: string;
+  /** The decision that replaces this one, because someone asked again or changed the answer. */
+  replaced_by?: string | null;
+  /** The member who waits to be told how it ended: an agent that works elsewhere, or whoever asked first if this changes an answer. */
+  hears?: string | null;
+  /** When they were told, in milliseconds since 1970. */
+  heard_at?: number | null;
 } };
   /** Closes a decision you asked for that is no longer needed. */
   "decisions.withdraw": { input: {
@@ -14538,6 +14676,12 @@ export interface Ops {
   closed_by?: Author | null;
   closed_at?: number | null;
   comment?: string;
+  /** The decision that replaces this one, because someone asked again or changed the answer. */
+  replaced_by?: string | null;
+  /** The member who waits to be told how it ended: an agent that works elsewhere, or whoever asked first if this changes an answer. */
+  hears?: string | null;
+  /** When they were told, in milliseconds since 1970. */
+  heard_at?: number | null;
 } };
   /** Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in. */
   "deployments.approve": { input: {
@@ -26234,13 +26378,16 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "dashboards.list": { title: "Dashboards", about: "Pages of numbers and lists: your own, and those shared with a place that you can see.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "dashboards.remove": { title: "Remove dashboard", about: "Removes a page of numbers for everyone who sees it. What it shows stays as it is.", query: false, destructive: true, needs: ["dashboard"], fields: {"dashboard":"text"} },
   "dashboards.save": { title: "Save dashboard", about: "Puts chosen numbers and lists on one page, for yourself or for everyone who can see a place. Each reader sees only what they may read. Only whoever made it, or someone who manages the place, can change it.", query: false, destructive: false, needs: ["name","tiles"], fields: {"dashboard":"text","name":"text","share_with":"text","tiles":"json"} },
-  "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text"} },
-  "decisions.answer_together": { title: "Answer together", about: "Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.", query: false, destructive: false, needs: ["decisions","option"], fields: {"decisions":"texts","option":"json","comment":"text"} },
-  "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","looked_up":"texts","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
+  "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision, or answers in your own words. Only the first answer counts. To decide differently later, use `decisions.change`.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text","own_words":"text"} },
+  "decisions.answer_together": { title: "Answer together", about: "Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.", query: false, destructive: false, needs: ["decisions","option"], fields: {"decisions":"texts","option":"json","comment":"text","own_words":"text"} },
+  "decisions.answers": { title: "Answers to you", about: "How the questions ended that you asked, as far as you have not said that you read it. Over MCP they come by themselves with whatever you do next, once.", query: true, destructive: false, needs: [], fields: {} },
+  "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time. Go on with what does not depend on it. An agent is told the answer with the next thing it does here over MCP, or finds it with `decisions.answers`.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","looked_up":"texts","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
+  "decisions.change": { title: "Change the answer", about: "Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text","own_words":"text"} },
   "decisions.end_standing": { title: "End a standing answer", about: "Asks people again from now on, also in runs that it already let go on: what they have not done yet, they ask again. What was done stays.", query: false, destructive: false, needs: ["id","reason"], fields: {"id":"text","reason":"text"} },
   "decisions.get": { title: "Decision", about: "A decision, its options, the ticket and goal it is for, what waits for it, and how it ended.", query: true, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "decisions.give_back": { title: "Give back", about: "Gives back a decision that you took, so that it waits for everyone who was asked again.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "decisions.hand_over": { title: "Hand over", about: "Hands an open decision that waits for you to another person, who has to be able to write where it was asked. Whoever asked sees who has it now.", query: false, destructive: false, needs: ["decision","to"], fields: {"decision":"text","to":"text","why":"text"} },
+  "decisions.heard": { title: "Say which answers you read", about: "Says that you read these answers of `decisions.answers`, so that whoever answered sees that you know. Over MCP this happens by itself.", query: false, destructive: false, needs: ["decisions"], fields: {"decisions":"texts"} },
   "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","standing":"text","by":"text","closed":"flag","text":"text","after":"text"} },
   "decisions.questions": { title: "How much it asks", about: "How many questions an agent or a workflow asked in the last 12 weeks, how long they waited, and how often the answer was the one it had recommended. Only questions that you can read are counted. To see them, use decisions.list.", query: true, destructive: false, needs: ["by"], fields: {"by":"text"} },
   "decisions.set_standing": { title: "Set a standing answer", about: "Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.", query: false, destructive: false, needs: ["operation","places","most","until","reason"], fields: {"id":"text","operation":"text","places":"texts","most":"json","until":"json","reason":"text"} },
@@ -26843,6 +26990,7 @@ export const events: Record<string, string> = {
   "decision.asked": "A decision was asked for.",
   "decision.expired": "Nobody answered a decision in time, and what was announced for that case applies.",
   "decision.handed": "A decision was handed to someone else to answer, or moved on to them because nobody took it.",
+  "decision.heard": "Whoever asked was told how a decision ended.",
   "decision.stand_in": "Someone chose who answers what they are asked for a while, or ended that.",
   "decision.taken": "Someone said that they will answer a decision, or gave it back.",
   "decision.withdrawn": "A decision is no longer needed.",

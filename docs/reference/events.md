@@ -927,6 +927,15 @@ A decision was handed to someone else to answer, or moved on to them because nob
 | `to` | text |  |
 
 
+## decision.heard
+
+Whoever asked was told how a decision ended.
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+
+
 ## decision.stand_in
 
 Someone chose who answers what they are asked for a while, or ended that.

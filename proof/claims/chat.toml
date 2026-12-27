@@ -650,11 +650,11 @@ completes = true
 
 [[claim]]
 supports = ["LIFE-6", "CHAT-9"]
-claim = "In the browser, whoever thinks better of a decision asks again. The new one leads to the old one, whose answer stays as it was given."
+claim = "In the browser, whoever thinks better of a decision changes it. The new one leads to the old one, whose answer stays as it was given."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/work-messages.spec.ts"
-check = "whoever thinks better of a decision asks again, and the old answer stays"
+check = "whoever thinks better of a decision changes it, and the old answer stays"
 limits = "One story. The old decision does not say that it was asked again."
 
 
@@ -912,3 +912,21 @@ covers = "code"
 file = "web/e2e/talk-at-hand.spec.ts"
 check = "whoever comes from another chat writes, answers and makes a ticket without a click too many"
 limits = "One person and one agent, in Chromium with a mouse. On a screen that is touched, the box waits to be tapped, and no script tries that."
+
+[[claim]]
+supports = ["LIFE-6", "CHAT-9"]
+claim = "A question can be answered in one's own words, unless it approves something, needs a person to confirm it or comes from a workflow. An answer is changed by a new decision that replaces the first one, by someone who could have answered it, and whoever asked is told only what holds now."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "an_answer_can_be_ones_own_words_and_be_changed_later"
+limits = "One agent and one question of each kind. What was done after the first answer is not taken back, and nothing says what that was. The answer to several questions at once is changed one question at a time."
+
+[[claim]]
+supports = ["FAC-8", "CHAT-9", "NAV-2"]
+claim = "From Now, a person answers in their own words and changes that later. The agent that asked over MCP hears each answer once, with the next thing that it does, and the decision says that it was told."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/decide-at-hand.spec.ts"
+check = "an answer in one's own words, and a better one later, both reach the agent that asked"
+limits = "One person and one agent, which is a script and no model. Being told is not the same as following it. Programs that use the API or the command line have to ask for answers themselves."

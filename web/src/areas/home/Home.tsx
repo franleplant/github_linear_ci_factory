@@ -89,20 +89,25 @@ function Options(p: { need: Need }) {
   const [apart, setApart] = useState<string[]>([]);
   const same = p.need.same ?? [];
   const box = useRef<HTMLDivElement>(null);
-  const chosen = actions[at];
+  const [words, setWords] = useState("");
+  // None of the options may fit, so the last choice is what someone writes.
+  const other = p.need.own_words && actions[0] ? { ...actions[0], label: words.trim(), then: null, input: { ...(actions[0].input as object), option: actions.length, own_words: words.trim() } } : undefined;
+  const writes = other !== undefined && at === actions.length;
+  const chosen = writes ? other : actions[at];
   if (!chosen) return null;
   // Where an answer means something else for each of them, that is read before it is given.
   const differs = !chosen.then && same.some((s) => s.then[at]);
   const askers = same.length > 0 && <Askers same={same} option={at} says={differs} apart={apart} onApart={setApart} />;
   const choose = (i: number) => {
     setAt(i);
-    box.current?.querySelectorAll("input")[i]?.focus();
+    // What to write in has the focus once it is there.
+    if (i < actions.length) box.current?.querySelectorAll("input")[i]?.focus();
   };
   return (
     <div
       ref={box}
       onKeyDown={(e) => {
-        if (e.key !== "Enter" || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement) || e.target.type !== "radio") return;
+        if (e.key !== "Enter" || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement) || e.target.type === "checkbox") return;
         e.preventDefault();
         box.current?.querySelector<HTMLElement>(".home-do .button")?.click();
       }}
@@ -111,10 +116,17 @@ function Options(p: { need: Need }) {
         {actions.map((a: NeedAction, i) => (
           <Option key={JSON.stringify(a.input)} action={a} n={i + 1} chosen={i === at} onChoose={() => choose(i)} />
         ))}
+        {other && <Own n={actions.length + 1} chosen={writes} words={words} onWords={setWords} onChoose={() => choose(actions.length)} />}
       </ul>
       {differs && askers}
       <div className="home-do">
-        {(same.length === 0 || apart.length < same.length) && <Act op={chosen.op as OpName} input={without(chosen.input, apart) as Ops[OpName]["input"]} of={chosen.label ?? ""} done={t("Answered: {option}", { option: chosen.label ?? "" })} primary />}
+        {writes && !words.trim() ? (
+          <button type="button" className="button primary" aria-disabled>
+            {t("Answer")}
+          </button>
+        ) : (
+          (same.length === 0 || apart.length < same.length) && <Act op={chosen.op as OpName} input={without(chosen.input, apart) as Ops[OpName]["input"]} of={chosen.label ?? ""} done={t("Answered: {option}", { option: chosen.label ?? "" })} leads={(one) => (one && "id" in one ? { to: `/chat/d/${one.id}`, label: t("Change") } : undefined)} primary />
+        )}
         <Open about={p.need.about} />
       </div>
       {!differs && askers}
@@ -202,6 +214,22 @@ function Option(p: { action: NeedAction; n: number; chosen: boolean; onChoose: (
           </>
         )}
       </p>
+    </li>
+  );
+}
+
+/** An answer that whoever asked did not think of, or a question back. */
+function Own(p: { n: number; chosen: boolean; words: string; onWords: (words: string) => void; onChoose: () => void }) {
+  const keys = p.n < 10 ? String(p.n) : undefined;
+  useCommand({ id: `choose:${p.n}`, name: t("Something else"), ...(keys ? { keys } : {}), run: p.onChoose });
+  return (
+    <li role="none">
+      <label>
+        <input type="radio" name="option" checked={p.chosen} onChange={p.onChoose} />
+        <span className="name">{t("Something else")}</span>
+        {keys && <Keys keys={keys} />}
+      </label>
+      {p.chosen && <input type="text" className="home-own" autoFocus aria-label={t("Your answer")} placeholder={t("Your answer, or a question back")} dir="auto" maxLength={200} required value={p.words} onChange={(e) => p.onWords(e.currentTarget.value)} />}
     </li>
   );
 }
@@ -305,7 +333,7 @@ function NeedOpen(p: { need: Need; at: number; all: Need[] }) {
           {/* The server says which operation it is, and has checked that it takes this. */}
           {!review &&
             need.actions.map((a: NeedAction, i) => (
-              <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} primary={i === 0} {...(a.label ? { label: fromServer(a.label) } : {})} {...(a.then ? { asks: fromServer(a.then) } : {})} done={need.kind === "look" ? t("Settled. Whoever works on it is told.") : t("Done: {what}", { what: need.title ?? id })} />
+              <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} primary={i === 0} {...(a.label ? { label: fromServer(a.label) } : {})} {...(a.then ? { asks: fromServer(a.then) } : {})} done={a.op === "pulls.revert" ? t("A new pull request takes it back, once it is merged.") : need.kind === "look" ? t("Settled. Whoever works on it is told.") : t("Done: {what}", { what: need.title ?? id })} leads={(out) => (a.op === "pulls.revert" ? { to: `/at/pull:${(out as Ops["pulls.revert"]["output"]).pull.id}` } : undefined)} />
             ))}
           {/* What has all it takes on this page needs no other. */}
           {(kind?.preview && !full) || several ? null : <Open about={need.about} {...(review ? { label: t("Review") } : kind?.preview ? { label: t("See each step") } : {})} primary={review || need.actions.length === 0} />}
@@ -323,9 +351,10 @@ function NeedMore(p: { need: Need; brief: boolean }) {
   const { need } = p;
   const { kind } = useKind(need.about);
   const { full } = usePrefs();
+  const brief = p.brief && kind?.brief !== undefined;
   const [open, setOpen] = useState(full);
   const waits = (need.holds_up.length > 0 && !need.same) || need.work > 0;
-  if (!waits && !p.brief) return null;
+  if (!waits && !brief && !kind?.preview) return null;
   return (
     <details className="folded" open={full} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
@@ -343,7 +372,7 @@ function NeedMore(p: { need: Need; brief: boolean }) {
             </dd>
           </dl>
         )}
-        {p.brief && open && <InShort subject={need.about} />}
+        {brief && open && <InShort subject={need.about} />}
       </div>
     </details>
   );

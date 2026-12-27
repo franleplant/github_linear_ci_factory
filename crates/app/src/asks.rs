@@ -33,5 +33,11 @@ fn ended(tx: &mut Tx, id: &str) -> Result<(), Fault> {
         (_, Some(option)) => Ended::Chosen { option, comment: "", in_time: false },
         (_, None) => Ended::Silence { stop: d.on_silence == chat::model::Silence::Stop },
     };
-    people::answered(tx, id, &how)
+    people::answered(tx, id, &how)?;
+    // Someone changed an earlier answer, and the agent that got that one may still be at work.
+    let (Some(old), Some(option)) = (&d.instead_of, chosen.filter(|_| d.hears.is_some())) else { return Ok(()) };
+    match tx.get::<Decision>(old)?.and_then(|o| o.run) {
+        Some(run) => people::changed(tx, &run, id, &d.question, option, &d.comment),
+        None => Ok(()),
+    }
 }

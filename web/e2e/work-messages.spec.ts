@@ -109,7 +109,7 @@ test("a message holds pictures, videos, files and the organization's own emoji, 
   await say(page, "And this one waits until tomorrow at nine.");
 });
 
-test("whoever thinks better of a decision asks again, and the old answer stays", async ({ page, request }) => {
+test("whoever thinks better of a decision changes it, and the old answer stays", async ({ page, request }) => {
   const sam = Agent.owner(request);
   const { id: channel } = await sam.use("chat_create_channel", { name: "opening-hours", purpose: "When we are there" });
   await sam.use("decisions_ask", { conversation: `channel:${channel}`, question: "Do we open on Sundays?", options: [{ label: "Yes" }, { label: "No", consequence: "Customers wait until Monday" }] });
@@ -118,17 +118,15 @@ test("whoever thinks better of a decision asks again, and the old answer stays",
   const cards = page.getByRole("group", { name: "Decision" });
   await cards.getByRole("button", { name: /^No/ }).click();
   await expect(cards).toContainText("Decided: No");
-  await cards.getByRole("button", { name: "Ask again" }).click();
-  const form = page.getByRole("dialog", { name: "Ask again" });
-  // What was asked before is there to change.
-  await expect(form.getByLabel("Option 2", { exact: true })).toHaveValue("No");
-  await form.getByLabel("Question").fill("Do we open on Sundays in December?");
-  await form.getByRole("button", { name: "Ask", exact: true }).click();
+  await cards.getByRole("button", { name: "Change the answer" }).click();
+  const form = page.getByRole("dialog", { name: "Change the answer" });
+  await form.getByRole("radio", { name: "Something else" }).check();
+  await form.getByLabel("Your answer").fill("Only in December");
+  await form.getByLabel("Why").fill("People buy presents then");
+  await form.getByRole("button", { name: "Change the answer" }).click();
   await expect(cards).toHaveCount(2);
-  await expect(cards.first()).toContainText("Decided: No");
-  await expect(cards.last()).toContainText("Waits for an answer");
+  await expect(cards.first()).toContainText("Decided at first: No");
+  await expect(cards.first()).toContainText("This no longer holds.");
+  await expect(cards.last()).toContainText("Decided: Only in December");
   await expect(cards.last().getByRole("link", { name: /Do we open on Sundays\?/ })).toBeVisible();
-  await cards.last().getByRole("button", { name: /^Yes/ }).click();
-  await expect(cards.last()).toContainText("Decided: Yes");
-  await expect(cards.first()).toContainText("Decided: No");
 });

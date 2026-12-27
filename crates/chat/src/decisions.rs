@@ -110,8 +110,10 @@ pub fn ask<O: Objects>(
         return Err(Fault::invalid("What it is about is up to 20 objects, each written like ticket:k3f9."));
     }
     let (mut asked_again, mut by_person) = (false, None);
+    let mut earlier = None;
     if let Some(old) = &i.instead_of {
         let old = spot::decision(tx, old)?.ok_or_else(|| Fault::not_found("such earlier decision"))?;
+        earlier = Some(old.clone());
         by_person = (author(tx, &who.member)?.kind == MemberKind::Person).then_some(old.would);
         asked_again = old.asked_again || by_person.is_some();
     }
@@ -130,6 +132,8 @@ pub fn ask<O: Objects>(
     };
     let settled = standing::settles::<O>(tx, &question_is)?;
     let id = tx.new_id();
+    // An agent with a run here is told there.
+    let elsewhere = who.run.is_none() && settled.is_none() && author(tx, &who.member)?.kind == MemberKind::Agent;
     // Nobody has to look at what is settled already.
     let hear = if settled.is_some() { Vec::new() } else { [&i.ask, tell].concat() };
     let new = New { text: question.clone(), decision: Some(id.clone()), tell: hear, ..New::default() };
@@ -174,8 +178,15 @@ pub fn ask<O: Objects>(
         closed_by: None,
         closed_at: None,
         comment: String::new(),
+        replaced_by: None,
+        hears: elsewhere.then(|| who.member.clone()),
+        heard_at: None,
     };
     save(tx, &d)?;
+    if let Some(mut old) = earlier {
+        old.replaced_by = Some(d.id.clone());
+        save(tx, &old)?;
+    }
     if let Some(due) = d.deadline {
         tx.at(DEADLINE, &d.place, json!({ "decision": d.id }), due)?;
     }
@@ -198,7 +209,7 @@ pub fn ask<O: Objects>(
     Ok(d)
 }
 
-operation!(Ask: AskIn => Decision, "decisions.ask", "Ask for a decision", "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.");
+operation!(Ask: AskIn => Decision, "decisions.ask", "Ask for a decision", "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time. Go on with what does not depend on it. An agent is told the answer with the next thing it does here over MCP, or finds it with `decisions.answers`.");
 impl<O: Objects> Command for Ask<O> {
     fn run(tx: &mut Tx, i: AskIn) -> Result<Decision, Fault> {
         me(tx)?;
@@ -244,11 +255,10 @@ pub(crate) fn over(v: &View, d: &Decision) -> Result<Fault, Fault> {
         Outcome::Expired => "The deadline passed, so this can no longer be answered.".into(),
         _ => "This was withdrawn, because it is no longer needed.".into(),
     };
-    Ok(Fault::conflict(format!("{how} To change it, ask a new decision that replaces this one."))
-        .with(json!({ "decision": d })))
+    Ok(Fault::conflict(format!("{how} To decide differently, use decisions.change.")).with(json!({ "decision": d })))
 }
 
-operation!(Answer: AnswerIn => Decision, "decisions.answer", "Answer", "Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.");
+operation!(Answer: AnswerIn => Decision, "decisions.answer", "Answer", "Chooses an option of an open decision, or answers in your own words. Only the first answer counts. To decide differently later, use `decisions.change`.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AnswerIn {
     pub decision: String,
@@ -257,35 +267,225 @@ pub struct AnswerIn {
     /// Why, for whoever reads it later.
     #[serde(default)]
     pub comment: String,
+    /// If none of the options fits: the answer in your own words, up to 200 characters. It becomes one more
+    /// option, so `option` is then their number, such as 2 where there are two.
+    #[serde(default)]
+    pub own_words: Option<String>,
+}
+/// A workflow only knows how to go on from its own options, and an approval is of what is written.
+pub fn takes_own_words(d: &Decision) -> bool {
+    d.step.is_none() && !d.needs_person && !d.options.iter().any(|o| o.approves)
+}
+/// Adds what they said themselves to the options, unless the question can only take one of its own.
+pub(crate) fn add_own(d: &mut Decision, option: usize, words: Option<&str>) -> Result<(), Fault> {
+    let Some(words) = words.map(str::trim).filter(|w| !w.is_empty()) else { return Ok(()) };
+    if !takes_own_words(d) {
+        return Err(Fault::invalid(match d.step {
+            Some(_) => "A workflow asks this, and it only knows how to go on from its own options. Choose one of them.",
+            None => {
+                "This approves something exactly as it is written, or needs a person to confirm it. Choose one of its options, and say more in the comment."
+            }
+        }));
+    }
+    if words.chars().count() > 200 {
+        return Err(Fault::invalid("Say it in at most 200 characters, and the rest in the comment."));
+    }
+    if option != d.options.len() {
+        return Err(Fault::invalid(format!(
+            "Your own words are one more option, so its number is {}.",
+            d.options.len()
+        )));
+    }
+    d.options.push(PollChoice {
+        label: words.to_owned(),
+        consequence: String::new(),
+        approves: false,
+        own_words: true,
+        does: None,
+    });
+    Ok(())
 }
 impl<O: Objects> Command for Answer<O> {
     fn run(tx: &mut Tx, i: AnswerIn) -> Result<Decision, Fault> {
         me(tx)?;
-        let mut d = decision(tx, &i.decision)?;
-        let who = answerer(tx, &d)?;
-        match rule::answer(d.rule(), d.deadline, tx.now(), d.options.len(), i.option, d.needs_person, who) {
-            Ok(_) => {}
-            Err(Refused::Closed) => return Err(over(tx, &d)?),
-            Err(Refused::NoSuchOption) => {
-                return Err(Fault::invalid(format!("Choose an option from 0 to {}.", d.options.len() - 1)));
-            }
-            Err(Refused::NotAsked) => {
-                return Err(Fault::refuse(
-                    RefusalCode::Forbidden,
-                    "This was asked of others by name, so only they can answer.",
-                ));
-            }
-            Err(Refused::NeedsWrite) => spot::needs(tx, tx.actor(), &d.place, Level::Write)?,
-            Err(Refused::NeedsPerson) => return Err(Fault::needs_person()),
+        let d = decision(tx, &i.decision)?;
+        give::<O>(tx, d, i.option, i.own_words.as_deref(), &i.comment)
+    }
+}
+/// Answers an open one as the actor, if they may.
+fn give<O: Objects>(
+    tx: &mut Tx,
+    mut d: Decision,
+    option: usize,
+    own_words: Option<&str>,
+    comment: &str,
+) -> Result<Decision, Fault> {
+    if rule::at(d.rule(), d.deadline, tx.now()) == rule::State::Open {
+        add_own(&mut d, option, own_words)?;
+    }
+    let who = answerer(tx, &d)?;
+    match rule::answer(d.rule(), d.deadline, tx.now(), d.options.len(), option, d.needs_person, who) {
+        Ok(_) => {}
+        Err(Refused::Closed) => return Err(over(tx, &d)?),
+        Err(Refused::NoSuchOption) => {
+            return Err(Fault::invalid(format!("Choose an option from 0 to {}.", d.options.len() - 1)));
         }
-        if i.comment.chars().count() > 2000 {
-            return Err(Fault::invalid("A comment has at most 2000 characters."));
+        Err(Refused::NotAsked) => {
+            return Err(Fault::refuse(
+                RefusalCode::Forbidden,
+                "This was asked of others by name, so only they can answer.",
+            ));
         }
-        (d.state, d.chosen, d.comment) = (Outcome::Answered, Some(i.option), i.comment.trim().to_owned());
-        (d.closed_by, d.closed_at) = (Some(tx.actor().author()), Some(tx.now()));
-        standing::allowed_by_hand::<O>(tx, &d, i.option)?;
-        answered(tx, &d, i.option)?;
-        Ok(d)
+        Err(Refused::NeedsWrite) => spot::needs(tx, tx.actor(), &d.place, Level::Write)?,
+        Err(Refused::NeedsPerson) => return Err(Fault::needs_person()),
+    }
+    if comment.chars().count() > 2000 {
+        return Err(Fault::invalid("A comment has at most 2000 characters."));
+    }
+    (d.state, d.chosen, d.comment) = (Outcome::Answered, Some(option), comment.trim().to_owned());
+    (d.closed_by, d.closed_at) = (Some(tx.actor().author()), Some(tx.now()));
+    standing::allowed_by_hand::<O>(tx, &d, option)?;
+    answered(tx, &d, option)?;
+    Ok(d)
+}
+
+operation!(Change: AnswerIn => Decision, "decisions.change", "Change the answer", "Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back.");
+impl<O: Objects> Command for Change<O> {
+    fn run(tx: &mut Tx, i: AnswerIn) -> Result<Decision, Fault> {
+        let my = me(tx)?;
+        let old = decision(tx, &i.decision)?.at(tx.now());
+        may_change(&old)?;
+        // Whoever answers now has to be able to answer the first one, had it stayed open.
+        let mut as_open = Decision { state: Outcome::Open, deadline: None, chosen: None, ..old.clone() };
+        let who = answerer(tx, &as_open)?;
+        add_own(&mut as_open, i.option, i.own_words.as_deref())?;
+        if rule::answer(rule::State::Open, None, tx.now(), as_open.options.len(), i.option, false, who).is_err() {
+            return Err(Fault::invalid(format!(
+                "Only someone who could have answered this can change it, and to an option from 0 to {}.",
+                old.options.len() - 1
+            )));
+        }
+        if old.chosen == Some(i.option) && old.comment == i.comment.trim() {
+            return Err(Fault::conflict("That is the answer already."));
+        }
+        let hears = old.hears.clone().unwrap_or_else(|| old.asked_by.member.clone());
+        let input = AskIn {
+            conversation: old.conversation.clone(),
+            question: old.question.clone(),
+            options: old.options.clone(),
+            recommended: old.recommended,
+            ask: vec![my],
+            about: old.about.clone(),
+            instead_of: Some(old.id.clone()),
+            ..AskIn::default()
+        };
+        let by = tx.actor().clone();
+        let mut new = ask::<O>(tx, &by, input, None, &[])?;
+        // Whoever asked is told only what holds now.
+        if let Some(mut old) = spot::decision(tx, &old.id)?.filter(|d| d.hears.is_some() && d.heard_at.is_none()) {
+            old.hears = None;
+            save(tx, &old)?;
+        }
+        new.hears = Some(hears).filter(|m| *m != by.member);
+        give::<O>(tx, new, i.option, i.own_words.as_deref(), &i.comment)
+    }
+}
+/// Whether an answer can still be replaced in one step.
+fn may_change(d: &Decision) -> Result<(), Fault> {
+    let why = match d.state {
+        Outcome::Open => "Nobody has answered this yet. Answer it with decisions.answer.",
+        Outcome::Withdrawn => "This was withdrawn, so there is no answer to change.",
+        _ if d.replaced_by.is_some() => {
+            let new = d.replaced_by.as_deref().unwrap_or_default();
+            return Err(Fault::conflict("Another decision replaces this one already. Change that one.")
+                .with(json!({ "decision": new })));
+        }
+        _ if !takes_own_words(d) => {
+            "This let something happen exactly once, or a workflow went on from it, so it cannot be changed afterwards. Look at what came of it, and take that back."
+        }
+        _ => return Ok(()),
+    };
+    Err(Fault::conflict(why))
+}
+
+/// How a question of yours ended.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AnswerToYou {
+    pub decision: String,
+    pub question: String,
+    /// The option that holds now. Absent if nobody answered in time and nothing was to be taken then.
+    pub answer: Option<String>,
+    /// They said this themselves, because none of your options fit. It can be a question to you.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own_words: bool,
+    /// What they added.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub why: String,
+    /// The name of whoever answered. Absent if nobody did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_by: Option<String>,
+    /// You were given this answer before, and it no longer holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instead_of: Option<String>,
+    /// What it is about, such as `ticket:k3f9`.
+    pub about: Vec<String>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct AnswersToYou {
+    pub items: Vec<AnswerToYou>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct NoInput {}
+fn untold(v: &View, my: &str) -> Result<Vec<Decision>, Fault> {
+    let mut all = Vec::new();
+    for d in v.by::<Decision>("untold", &(my,), None, 50)?.items {
+        if matches!(d.state, Outcome::Answered | Outcome::Expired) && spot::reads(v, &d)? {
+            all.push(d);
+        }
+    }
+    Ok(all)
+}
+operation!(Answers: NoInput => AnswersToYou, "decisions.answers", "Answers to you", "How the questions ended that you asked, as far as you have not said that you read it. Over MCP they come by themselves with whatever you do next, once.");
+impl<O: Objects> Query for Answers<O> {
+    fn run(v: &View, _: NoInput) -> Result<AnswersToYou, Fault> {
+        let label = |d: &Decision| d.chosen.and_then(|c| d.options.get(c)).cloned();
+        let mut items = Vec::new();
+        for d in untold(v, &me(v)?)? {
+            let before = match &d.instead_of {
+                Some(old) if d.asked_by.member != v.actor().member => spot::decision(v, old)?.and_then(|o| label(&o)),
+                _ => None,
+            };
+            let chosen = label(&d);
+            items.push(AnswerToYou {
+                answered_by: d.closed_by.as_ref().map(|c| author(v, &c.member)).transpose()?.map(|w| w.name),
+                own_words: chosen.as_ref().is_some_and(|o| o.own_words),
+                answer: chosen.map(|o| o.label),
+                instead_of: before.map(|o| o.label),
+                decision: d.id,
+                question: d.question,
+                why: d.comment,
+                about: d.about,
+            });
+        }
+        Ok(AnswersToYou { items })
+    }
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct HeardAnswersIn {
+    /// Those of `decisions.answers` that you read.
+    pub decisions: Vec<String>,
+}
+operation!(HeardAnswers: HeardAnswersIn => AnswersToYou, "decisions.heard", "Say which answers you read", "Says that you read these answers of `decisions.answers`, so that whoever answered sees that you know. Over MCP this happens by itself.");
+impl<O: Objects> Command for HeardAnswers<O> {
+    fn run(tx: &mut Tx, i: HeardAnswersIn) -> Result<AnswersToYou, Fault> {
+        let my = me(tx)?;
+        let mine = untold(tx, &my)?;
+        for mut d in mine.into_iter().filter(|d| i.decisions.contains(&d.id)) {
+            d.heard_at = Some(tx.now());
+            save(tx, &d)?;
+            tx.emit(&d.place, &d.subject(), &DecisionHeard { decision: d.id.clone() })?;
+        }
+        <Answers<O> as Query>::run(tx, NoInput {})
     }
 }
 fn answered(tx: &mut Tx, d: &Decision, option: usize) -> Result<(), Fault> {
@@ -400,6 +600,9 @@ pub struct DecisionOut {
     pub decision: Decision,
     /// Whether you can answer it now.
     pub can_answer: bool,
+    /// Whether you can decide it differently, with `decisions.change`.
+    #[serde(default)]
+    pub can_change: bool,
     pub asked_by: crate::reading::Writer,
     pub closed_by: Option<crate::reading::Writer>,
     /// What it is for, and what waits for an answer.
@@ -426,6 +629,8 @@ fn out<O: Objects>(v: &View, d: Decision) -> Result<DecisionOut, Fault> {
         offer: standing::offer::<O>(v, &d)?,
         decided_before: Vec::new(),
         can_answer: may_answer(v, &d)?,
+        can_change: may_change(&d).is_ok()
+            && may_answer(v, &Decision { state: Outcome::Open, deadline: None, ..d.clone() })?,
         asked_by: author(v, &d.asked_by.member)?,
         closed_by: d.closed_by.as_ref().map(|c| author(v, &c.member)).transpose()?,
         serves: O::serves(v, &d)?,
