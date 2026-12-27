@@ -7,6 +7,13 @@ use serde::{Deserialize, Serialize};
 /// How many records are read for one page, so that a rare filter still answers quickly.
 const READ: u64 = 2000;
 
+/// The oldest record of the page that ends before `end`. Always at a multiple of `READ`, so that the
+/// pages behind the newest stay what they are while the log grows, and nobody has to read them again.
+/// The newest goes one further back, because it would often be nearly empty otherwise.
+fn oldest(end: u64, newest: bool) -> u64 {
+    ((end - 1) / READ).saturating_sub(u64::from(newest)) * READ
+}
+
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AuditIn {
     /// A person or agent who did it, or for whom it was done.
@@ -68,7 +75,7 @@ impl Query for Audit {
         let limit = i.limit.unwrap_or(100).clamp(1, 1000);
         let end = i.before.unwrap_or(u64::MAX).clamp(1, view.position()? + 1);
         // One more than is shown, so that each page is checked against the next.
-        let start = end.saturating_sub(READ + 1);
+        let start = oldest(end, i.before.is_none()).saturating_sub(2);
         let records = view.log(start, usize::try_from(end - 1 - start).unwrap_or(0))?;
         let intact = is_intact(&records) && (start > 0 || records.first().is_none_or(|r| r.previous.is_empty()));
         let skip = usize::from(start > 0);
