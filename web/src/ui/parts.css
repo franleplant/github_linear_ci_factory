@@ -305,7 +305,7 @@ summary::marker { font-size: 0.72em; color: var(--muted); }
 .side-block h2 { font-weight: 600; }
 .connected { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s1); }
 /* One that stands by itself is large enough for a finger. In running text it follows the line. */
-.finger a.reference, .connected > .reference { min-block-size: 24px; }
+.finger a.reference, .link.finger, .connected > .reference { min-block-size: 24px; }
 @media (pointer: coarse) { a.reference { min-block-size: 24px; } }
 .fact-list { display: grid; gap: var(--s2); }
 .fact-list > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s2); }
