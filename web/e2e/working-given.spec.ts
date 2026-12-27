@@ -1,7 +1,8 @@
 import { expect, look, say, test } from "./film";
 import { Code } from "./machine";
 import { type Line, Mind } from "./mind";
-import { Agent, inPerson, open, signIn } from "./product";
+import { member } from "./person";
+import { Agent, asSam, inPerson, open, signIn } from "./product";
 
 // What people find at first, with everything that waits for a click still waiting.
 test.use({ full: false });
@@ -16,7 +17,7 @@ const LEFT = "Thank them for the answer";
 const use = (operation: string, input: object): [string, object] => ["use", { operation, input }];
 const finish = (summary: string): Line => ({ uses: [["finish", { outcome: "done", summary }]] });
 
-test("someone says a goal, an agent proposes the tickets, and another does them", { tag: "@film" }, async ({ page, request }) => {
+test("someone says a goal, an agent proposes the tickets, and another does them", { tag: "@film" }, async ({ page, request, browser }) => {
   const boss = Agent.owner(request);
   await boss.use("access_create_team", { name: "Giveback", handle: "giveback", visibility: "organization" });
   const code = await Code.create(boss, "returns-desk", { "refund.sh": "echo all of it\n" });
@@ -52,12 +53,18 @@ test("someone says a goal, an agent proposes the tickets, and another does them"
   try {
     provider = await boss.use("providers_connect", { kind: "compatible", name: "Models for giving back", address: await mind.start(), models: [{ name: "giveback-large", context: 100_000, output: 4000, costs: { input: 3, output: 15 } }] });
     const agent = async (name: string, about: string, tools: string) => boss.use("agents_save", { text: `name = "${name}"\nabout = "${about}"\nmodel = "giveback-large"\ninstructions = "Keep it small."\ntools = [${tools}]\nmay = { write = ["team:giveback", "repo:${code.id}"] }\nlimits = { dollars = 1 }` });
-    await agent("Pathfinder", "Breaks goals into tickets", '"proposals.*", "tickets.get"');
+    const finder = await agent("Pathfinder", "Breaks goals into tickets", '"proposals.*", "tickets.get"');
     const mender = await agent("Mender", "Does what a ticket asks for", '"tickets.*", "pulls.*"');
 
     await signIn(page);
+    const sams = await page.context().cookies();
+    // Other scripts leave Sam more than Now lists. Gwen has nothing else to do.
+    const gwen = await member(browser, "Gwen Ives");
+    for (const place of ["team:giveback", `repo:${code.id}`]) await boss.use("access_give", { place, to: { member: gwen.id }, level: "manage" });
+    for (const { agent } of [finder, mender]) await asSam(request, "access_set_sponsor", { agent: agent.id, sponsor: { member: gwen.id } });
+    await page.context().addCookies(gwen.cookies);
     await open(page, "plans");
-    await say(page, "Sam wants something, and writes it down as a goal. The tickets are for the agents to find.");
+    await say(page, "Gwen wants something, and writes it down as a goal. The tickets are for the agents to find.");
     await page.getByRole("button", { name: "New project" }).click();
     const form = page.getByRole("dialog");
     await form.getByLabel("Name").fill("Give back a part of an order");
@@ -95,14 +102,14 @@ test("someone says a goal, an agent proposes the tickets, and another does them"
     const question = page.getByRole("link", { name: /Three things for the price of two/ }).first();
     await expect(question).toBeVisible({ timeout: 30_000 });
     await question.click();
-    await say(page, "It asks before it guesses. The question comes to Sam.");
+    await say(page, "It asks before it guesses. The question comes to Gwen.");
     await page.screenshot({ path: "../evidence-out/given-question.png" });
     await page.getByRole("radio", { name: /A third of what was paid/ }).check();
     await page.getByRole("button", { name: /^Answer/ }).click();
 
     const change = page.getByRole("link", { name: /Give back the price of one thing/ }).first();
     await expect(change).toBeVisible({ timeout: 30_000 });
-    await say(page, "It went on with the answer. Now its change is here, and all it needs is Sam.");
+    await say(page, "It went on with the answer. Now its change is here, and all it needs is Gwen.");
     await change.click();
     const { items } = await boss.use("tickets_list", { team: "giveback" });
     const second = items.find((x: { title: string }) => x.title === "Say it on the receipt").id;
@@ -152,6 +159,7 @@ test("someone says a goal, an agent proposes the tickets, and another does them"
     await open(page, `tickets/t/${fourth}`);
     await expect(page.getByText("The agent could not start")).toBeVisible({ timeout: 30_000 });
     await page.screenshot({ path: "../evidence-out/given-not.png" });
+    await page.context().addCookies(sams);
     await inPerson(page, "agents_resume", { agent: mender.agent.id });
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByText("Done", { exact: true }).first()).toBeVisible({ timeout: 30_000 });

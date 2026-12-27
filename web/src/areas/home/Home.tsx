@@ -3,11 +3,11 @@
 // is beside the list, with everything it takes to settle it.
 import { ChevronLeft, ChevronRight, CircleHelp, MessageSquare } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, Route, Routes, useSearchParams } from "react-router";
 import { org, useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, SameQuestion } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
-import { Act, AskedFor, By, Day, InShort, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, Written, useBrief, useCommand, useGlance, useKind, useMembers, useNames, usePrefs } from "../../ui";
+import { Act, AskedFor, By, Day, InShort, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, Written, useBeside, useBrief, useCommand, useGlance, useKind, useMembers, useNames, useOpenBeside, usePrefs } from "../../ui";
 import { FreeToTake } from "../tickets/FreeToTake";
 import { Reply } from "../chat/Reply";
 import { useSitting } from "../pulls/Sitting";
@@ -40,7 +40,7 @@ const isDirect = (n: Need): boolean => n.kind === "conversation" && n.about.star
 function NeedRow(p: { need: Item; here: boolean; twin: boolean; onAgain: () => void }) {
   const { need } = p;
   const { kind, id } = useKind(need.about);
-  const go = useNavigate();
+  const open = useOpenBeside("need");
   const name = useNames();
   const { full } = usePrefs();
   // In one line, without anything in it to press.
@@ -64,7 +64,7 @@ function NeedRow(p: { need: Item; here: boolean; twin: boolean; onAgain: () => v
         to={to}
         aria-current={p.here || undefined}
         // Going down the list with the keyboard opens each one, where there is room beside it.
-        onFocus={() => wide() && !p.here && void go(to, { replace: true })}
+        onFocus={() => wide() && !p.here && open(keyOf(need))}
         onClick={(e) => {
           if (!wide() || !p.here || e.metaKey || e.ctrlKey) return;
           e.preventDefault();
@@ -484,8 +484,8 @@ function useGroups(needs: Item[]): Group[] {
  * else than what they were reading. Once it is settled, the one that took its place opens.
  */
 function useOpen(needs: Item[]): { need: Item | undefined; at: number; asked: boolean } {
-  const [query, setQuery] = useSearchParams();
-  const asked = query.get("need");
+  const [, setQuery] = useSearchParams();
+  const asked = useBeside("need");
   const last = useRef<{ key: string; index: number; asked: string | null } | null>(null);
   const key = last.current?.asked === asked ? last.current.key : asked;
   let index = needs.findIndex((n) => keyOf(n) === key);
@@ -690,7 +690,7 @@ function Now() {
 function Shown(p: { home: Screen }) {
   const { home } = p;
   const name = useRead("access.organization", {}).data?.name;
-  const wanted = useSearchParams()[0].get("need");
+  const wanted = useBeside("need");
   // Many reviews have a page of their own, which says how careful a look each needs.
   const beyond = home.needs.filter((n) => n.kind === "review").slice(REVIEWS);
   const groups = useGroups(gather(beyond.length > 1 ? home.needs.filter((n) => keyOf(n) === wanted || !beyond.includes(n)) : home.needs));

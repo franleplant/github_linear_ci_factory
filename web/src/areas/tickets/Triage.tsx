@@ -2,11 +2,11 @@
 // beside the list, and one letter answers it and opens the next.
 import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { Alike, Brief, Suggested } from "../../api/ops.gen";
 import { list, plural, rich, t } from "../../text";
-import { Act, By, FormButton, Loaded, Notice, Reference, Repeated, Rows, Said, Tag, TextField, Time, Who } from "../../ui";
+import { Act, By, FormButton, Loaded, Notice, Reference, Repeated, Rows, Said, Tag, TextField, Time, useBeside, useOpenBeside, Who } from "../../ui";
 import { isFree } from "../../ui/arrival";
 import { priorities, useFlow } from "./state";
 
@@ -87,11 +87,10 @@ export function Suggestions(p: { ticket: string; team: string; labels: string[] 
 const wide = () => matchMedia("(min-width: 1001px)").matches;
 
 function TriageRow(p: { ticket: Brief; here: boolean }) {
-  const go = useNavigate();
-  const to = `?ticket=${p.ticket.id}`;
+  const open = useOpenBeside("ticket");
   return (
     <li className="row triage-row">
-      <Link className="row-main" to={to} aria-current={p.here || undefined} onFocus={() => wide() && !p.here && void go(to, { replace: true })}>
+      <Link className="row-main" to={`?ticket=${p.ticket.id}`} aria-current={p.here || undefined} onFocus={() => wide() && !p.here && open(p.ticket.id)}>
         <span className="name" dir="auto">
           {p.ticket.title}
         </span>
@@ -143,8 +142,7 @@ function TriageOpen(p: { ticket: Brief; writes: boolean; accept: string; later: 
 /** The one that is open stays while others arrive. Once it is settled, the one that took its place opens. */
 function InTriage(p: { team: string; tickets: Brief[]; onSettled: (id: string) => void }) {
   const { tickets } = p;
-  const [query] = useSearchParams();
-  const asked = query.get("ticket");
+  const asked = useBeside("ticket");
   const flow = useFlow(p.team);
   const first = (category: string): string => flow?.statuses.find((s) => s.category === category)?.id ?? category;
   const writes = useAll("access.teams", {}).data?.items.some((x) => x.scope === `team:${p.team}` && x.access !== "read") ?? false;

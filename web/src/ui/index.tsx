@@ -6,6 +6,7 @@ export { Through } from "./through";
 export { LevelSelect, PlaceAccess, SubjectName, TakenAway, keyOf, levelOptions, levels, subjectFrom, useSubjects, useTeams, visibilities } from "./access";
 export { Act, type ActProps } from "./act";
 export { ChangedLines, type ChangedRange, Code, CodeSnippet, Counts, Diagram, type LineRange, rangeHash, rangeIn } from "./code";
+export { useBeside, useOpenBeside } from "./beside";
 export { type Command, Keys, Repeated, useCommand } from "./commands";
 export { Dialog } from "./dialog";
 export { Follow, canFollow, followWord, useFollowChoices } from "./follow";
