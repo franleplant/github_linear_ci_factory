@@ -14,6 +14,7 @@ use crate::page::diff;
 use crate::source::{What, is_test_file};
 use crate::standing::{self, Pool};
 use crate::statement;
+use crate::tests_of;
 use files::store::{Files, Kept};
 use kernel::record::index;
 use kernel::*;
@@ -146,7 +147,7 @@ pub struct TryIn {
     /// The pull request, such as `pull:12`.
     pub on: String,
 }
-operation!(Try: TryIn => Tried, "evidence.try_without", "Try the tests without the change", "Runs the tests that a pull request's claims rest on once more, on the code as it was before. A test that passes there too does not show that the change did anything. The answer comes with `evidence.view`, as `without` beside each check.");
+operation!(Try: TryIn => Tried, "evidence.try_without", "Try the tests without the change", "Runs the tests that a pull request brings along, and those that its claims rest on, once more, on the code as it was before. A test that passes there too does not show that the change did anything. The answer comes with `evidence.view`, as `without` beside each check.");
 impl Command for Try {
     fn run(tx: &mut Tx, i: TryIn) -> Result<Tried, Fault> {
         let c = change(tx, &i.on)?;
@@ -191,12 +192,17 @@ fn begin(tx: &mut Tx, c: &Change, once: bool) -> Result<Tried, Fault> {
     let of_change = claims.iter().filter(|c| !matches!(c.claim.from, Basis::Repository { .. }));
     let rests = of_change.flat_map(|c| &c.support).filter(|s| s.counts);
     let ran = rests.filter_map(|s| Some((s.without, s.result.as_ref()?)));
+    let files = diff(&pool)?;
+    let of_tests = tests_of::steps(&pool, &files)?;
+    let of_tests = of_tests.iter().map(|(w, run, step)| (*w, run.as_str(), step.as_str()));
     let steps: BTreeSet<(bool, &str, &str)> = ran
         .filter(|(_, r)| r.item.recording.is_none())
         .filter_map(|(w, r)| match &r.source {
             Provenance::Run(m) => Some((w.is_some(), m.run.as_str(), m.step.as_str())),
             Provenance::Reported { .. } => None,
         })
+        // Also the tests that it brings along, as nobody has to have linked them.
+        .chain(of_tests)
         .filter(|(_, _, step)| !tried.contains(*step))
         .collect();
     // What is not known yet comes first.
@@ -207,11 +213,10 @@ fn begin(tx: &mut Tx, c: &Change, once: bool) -> Result<Tried, Fault> {
         }
         None => {
             return Err(Fault::conflict(
-                "No claim here rests on a test that ran in a workflow, so there is nothing to try. Link a test to a claim first.",
+                "No test of this change ran in a workflow, and no claim rests on one, so there is nothing to try. Add a test, or link one to a claim.",
             ));
         }
     };
-    let files = diff(&pool)?;
     let mixed = files.iter().any(is_mixed);
     let new = (links(tx)?.without)(tx, c, &run, &step)?;
     let t = Tried {
@@ -242,7 +247,8 @@ fn by_run(v: &View, run: &str) -> Result<Option<Tried>, Fault> {
 /// What a step kept, with how to read it.
 pub type Output = (Format, Vec<(String, Kept)>);
 /// A step of a run ended. If the run tries tests without a change, this is the answer.
-pub fn ended(tx: &mut Tx, run: &str, step: &str, exit: Exit, all: &[Output]) -> Result<(), Fault> {
+/// `printed` is what was read from its log, if it kept no results.
+pub fn ended(tx: &mut Tx, run: &str, step: &str, exit: Exit, all: &[Output], printed: &[Report]) -> Result<(), Fault> {
     let Some(mut t) = by_run(tx, run)?.filter(|t| t.step == step) else { return Ok(()) };
     for (format, files) in all {
         let store = tx.service::<Files>()?;
@@ -254,6 +260,9 @@ pub fn ended(tx: &mut Tx, run: &str, step: &str, exit: Exit, all: &[Output]) -> 
         let handed: Vec<Handed> = files.iter().zip(&bytes).map(|((name, _), b)| Handed { name, bytes: b }).collect();
         let report = format::read(*format, &handed, exit);
         t.reports.push(store.put(&mut serde_json::to_vec(&report)?.as_slice())?.hash);
+    }
+    for report in printed {
+        t.reports.push(tx.service::<Files>()?.put(&mut serde_json::to_vec(report)?.as_slice())?.hash);
     }
     settle(tx, t, TryState::Done)
 }

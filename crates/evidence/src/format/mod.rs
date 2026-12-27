@@ -9,6 +9,7 @@ mod coverage;
 mod kani;
 mod lean;
 mod open;
+pub mod printed;
 mod scans;
 mod tests;
 mod tlc;
@@ -432,14 +433,16 @@ pub fn read(format: Format, files: &[Handed], exit: Exit) -> Report {
         Ok(r) => r,
         Err(why) => unreadable(format, &why),
     };
-    // A command that fails for a reason its output does not show leaves the rest in doubt.
-    let explained = report.items.iter().any(|i| i.ended != Ended::Passed);
-    if exit == Exit::Failure && !explained {
-        for i in &mut report.items {
-            i.doubt("The command failed, and its output does not say why.");
-        }
+    if report.items.iter().all(|i| i.ended == Ended::Passed) {
+        doubt_all(&mut report, exit);
     }
     report
+}
+/// A command that fails for a reason its output does not show leaves the rest in doubt.
+fn doubt_all(report: &mut Report, exit: Exit) {
+    if exit == Exit::Failure {
+        report.items.iter_mut().for_each(|i| i.doubt("The command failed, and its output does not say why."));
+    }
 }
 
 fn unreadable(format: Format, why: &str) -> Report {

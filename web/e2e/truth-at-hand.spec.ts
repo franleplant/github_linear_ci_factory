@@ -63,7 +63,7 @@ test("a test that passes without the change is told from one that notices, and b
 
   // Both look equally well tested, until someone tries the tests without the change.
   await signIn(page);
-  const claims = page.locator("#claims").getByRole("listitem");
+  const claims = page.locator("#claims .claims > li");
   const look = async (pull: number) => {
     await open(page, `pulls/${pull}`);
     await expect(claims).toHaveCount(1);

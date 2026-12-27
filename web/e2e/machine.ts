@@ -131,6 +131,10 @@ export class Machine {
     const sent = await fetch(`${base}/machines/${org}/files?${which}`, { method: "POST", headers, body: text });
     if (!sent.ok) throw new Error(await sent.text());
   }
+  /** Does all the work there is until none waits. */
+  async workOff(): Promise<void> {
+    await this.workUntil(async () => !(await this.boss.use("machines_waiting", this.me)).work);
+  }
   /** Does all the work there is until something is so. `after` runs after each step. */
   async workUntil(done: () => Promise<boolean>, after: () => Promise<void> = async () => undefined): Promise<void> {
     for (let n = 0; n < 150; n++) {
@@ -154,6 +158,8 @@ export class Machine {
       const cases = (work.cases ?? []).map((c: { test: string; seed?: string }) => `${c.test}\t${c.seed ?? ""}\n`).join("");
       const { ok, said, kept } = options.fails ? { ok: false, said: "The network went away.", kept: {} } : this.code.run(work.contents?.commit, work.command, cases, keep);
       for (const [name, text] of Object.entries(kept)) await this.send(work.attempt, keep.indexOf(name), name, text);
+      // What it printed is the log of the step, all in one part.
+      if (said) await this.boss.use("machines_say", { ...this.me, attempt: work.attempt, part: 0, text: said.slice(-500_000) });
       const note = ok ? "" : said.trim().slice(-200);
       await this.boss.use("machines_finish", { ...this.me, attempt: work.attempt, ok, note, by_command: true });
       return ok;

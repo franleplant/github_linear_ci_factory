@@ -249,7 +249,7 @@ export function UnreliableTests(): ReactNode {
       empty={(r) =>
         r.items.length === 0 && (
           <Notice title={t("Every test can be relied on")}>
-            <p>{t("A test that passes and fails on the same contents appears here by itself, with someone to look after it. Steps have to keep their results as junit for that.")}</p>
+            <p>{t("A test that passes and fails on the same contents appears here by itself, with someone to look after it. The usual test programs are read as they are. Any other needs a report that the step keeps as junit.")}</p>
           </Notice>
         )
       }

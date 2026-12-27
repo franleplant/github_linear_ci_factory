@@ -177,6 +177,7 @@ impl Lab {
                 },
                 inputs: inputs.clone(),
                 format,
+                printed: None,
                 exit,
                 files: kept.clone(),
                 by: kernel::Author { member: by.clone(), client: None, run: Some("run1".into()) },

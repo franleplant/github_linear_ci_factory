@@ -14,6 +14,7 @@ You never say how strong evidence is. You hand in what the tool wrote, and the l
 | Property test | Rust: proptest, quickcheck. Python: Hypothesis. TypeScript: fast-check. Go: rapid. Java: jqwik. Lean: Plausible | the test runner's | Tested |
 | Test | Anything that writes JUnit XML, such as pytest, Vitest, Jest, Node, JUnit, and cargo-nextest | `junit` | Tested |
 | | cargo test, go test -json | `cargo_test`, `go_test` | Tested |
+| | What the usual test programs print, see below | none | Tested |
 | Coverage | LCOV, Cobertura, Go coverage profiles | `lcov`, `cobertura`, `go_cover` | Tested |
 | Mutation testing | Stryker, and others with its report format | `mutation` | Tested |
 | Type and static checks, security scans | Anything that writes SARIF, such as Ruff, ESLint, Clippy, CodeQL, and Semgrep | `sarif` | Tested |
@@ -41,9 +42,17 @@ Output that is cut off or damaged, a skipped test, a check that looked at no cas
 
 A test can pass and show nothing, because it passes without the change too. If the same test, with the same text, passed on the version before, the page says so by itself. Otherwise the tests are tried without the change: by itself for the changes of agents, once for each version on which nothing happened for two minutes, unless the repository's evidence settings turn that off (`tries_without`), and at any time for whoever can write and asks for it (`evidence.try_without`). The step that ran them runs once more on the code from before, with the test files of the change. It runs as a test, so nothing else starts because of it. A claim that rests only on tests that pass there as well does not count as good until someone accepts the match. Tests that stand between the code go with the code, so nothing is said about them.
 
+### Without any set-up
+
+If a step keeps no report, what its test programs printed is read when it ends: Node's test runner, Vitest, Jest, Mocha, Playwright, pytest, unittest, `go test`, `cargo test`, and RSpec. So the checks of an ordinary repository are evidence from the first run, with the log as their file.
+
+This says less than a report can. Some of these name only files unless they are asked, and then the result stands for the whole file and says how to have each test named: `pytest -v`, `go test -v`, `vitest --reporter=verbose`, `jest --verbose`. A program counts only if it got to its closing lines, and a log over 4 MB is not read. If the command failed and no test did, passes are undecided.
+
+The evidence of a change lists the tests that the change adds or alters, as `tests` in `evidence.view`, also when nobody linked them to a claim.
+
 ### From a workflow
 
-A step says which files to keep and how to read them. That is all it takes:
+A step says which files to keep and how to read them, and then only those count:
 
 ```toml
 [[steps]]

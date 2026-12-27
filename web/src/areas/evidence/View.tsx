@@ -10,6 +10,7 @@ import { ChangedLines } from "./lines";
 import { Measure } from "./Measures";
 import { Ended, resultRow } from "./Result";
 import { Scene } from "./Scenes";
+import { Tests, testsInWords } from "./Tests";
 import { because, does, finding, impacts, kinds, obstacles, reason, sentences, strengths, weakened } from "./words";
 import "./evidence.css";
 
@@ -381,7 +382,7 @@ export function BeforeApproving(p: { subject: string }) {
  * The evidence for a change, in the order of EV-1. A pull request gives what it knows itself: its
  * intent, comments from people, and what else belongs under the fold.
  */
-export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: ReactNode; rest?: ReactNode; without?: string; author?: string; open?: ReadonlyMap<string, ReactNode> }) {
+export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: ReactNode; rest?: ReactNode; without?: string; author?: string; open?: ReadonlyMap<string, ReactNode>; ended?: number }) {
   const read = useRead("evidence.view", { on: p.subject });
   const steady = useRef(new Steady());
   const { full } = usePrefs();
@@ -394,6 +395,10 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
         const checks = [...v.other, ...v.scenes.flatMap((x) => [x.after, x.before].flatMap((c) => (c ? [{ check: c.check }] : [])))];
         const open = v.warnings.filter((w) => !w.accepted);
         const [first, ...others] = p.without && v.claims.length + v.claims_not_shown === 0 ? [p.without] : sentences(v.claims, v.claims_not_shown);
+        const tests = v.tests ?? [];
+        // Whoever reads only the first lines still learns whether it was tested.
+        const tested = testsInWords(tests);
+        if (tested) others.push(tested);
         // Few claims about a huge change leave most of it unsaid.
         if (v.files >= 20) others.push(t("It changes {n} files.", { n: number(v.files) }));
         // What there is to look at, and how much of it. The page is long, and few read all of it.
@@ -446,10 +451,11 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
               {v.claims.length + v.claims_not_shown === 0 && <p className="muted">{t("This change says nothing about what should hold.")}</p>}
               <ol className="claims">
                 {steady.current.sort(v.claims).map((c) => (
-                  <Claim key={c.claim.id} of={c} on={p.subject} here={p.subject} repo={repo} checks={checks} author={p.author} settle={p.open?.get(c.claim.id)} />
+                  <Claim key={c.claim.id} of={c} on={p.subject} here={p.subject} repo={repo} checks={checks} author={p.author} settle={p.open?.get(c.claim.id)} tests={tests} />
                 ))}
               </ol>
               {v.claims_not_shown > 0 && <p className="muted">{plural(v.claims_not_shown, { one: "{n} claim is not shown here. It counts all the same.", other: "{n} claims are not shown here. They count all the same." })}</p>}
+              {v.files > 0 && <Tests on={p.subject} tests={tests} other={v.other} trying={v.trying === true} ended={v.claims.some((c) => c.support.some((x) => x.result)) ? 0 : (p.ended ?? 0)} />}
             </Section>
             {(previews.length + v.scenes.length + v.measurements.length > 0 || v.no_scenes) && (
               <Section id="before-and-after" title={v.scenes.length + v.measurements.length > 0 || v.no_scenes ? t("Before and after") : t("Try it")}>

@@ -1,0 +1,2 @@
+ok  	example.com/shop/ok	0.009s
+?   	example.com/shop/empty	[no test files]

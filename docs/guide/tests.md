@@ -2,9 +2,15 @@
 
 Plumbline reads what your tests say, so you see which one failed, what it said, and whether it can be relied on.
 
-## Hand over the results
+## Without doing anything
 
-Most test programs can write a JUnit file. Keep it, and say what it is. This workflow lives with the code, and runs for each push:
+Run your tests in a workflow as you do anywhere else. What Node's test runner, Vitest, Jest, Mocha, Playwright, pytest, unittest, `go test`, `cargo test` and RSpec print is read when the step ends. The run shows what failed, and a pull request shows the tests that it adds or alters.
+
+Some of them name only files unless they are asked. To see each test, run `pytest -v`, `go test -v`, `vitest --reporter=verbose` or `jest --verbose`.
+
+## Hand over a report
+
+With a report, any test program works, and you also see how long each test took. Most test programs can write a JUnit file. Keep it, and say what it is. This workflow lives with the code, and runs for each push:
 
 ```toml
 # test.toml

@@ -50,7 +50,8 @@ pub(crate) fn first(s: &mut Session, owed: &[Unproven]) -> Option<String> {
             None => format!("- How it looks before and after your change, on {}.\n", u.on),
         };
     }
-    out += "For a claim, run a check that shows it and link it with evidence.link. For how it looks, record the same \
+    out += "For a claim, run a check that shows it and link it with evidence.link. evidence.view lists the tests that \
+            your change brings under tests, with what to name each. For how it looks, record the same \
             steps before and after, and send both with evidence.submit. If you cannot, or a check has yet to run, say \
             so and why with evidence.not_shown. Then call finish again.";
     Some(out)

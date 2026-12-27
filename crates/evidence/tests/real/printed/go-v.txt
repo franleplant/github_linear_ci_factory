@@ -1,0 +1,17 @@
+=== RUN   TestTotal
+--- PASS: TestTotal (0.00s)
+=== RUN   TestShip
+=== RUN   TestShip/free_from_50
+    cart_test.go:4: hi
+    cart_test.go:4: want 0, got 5
+=== RUN   TestShip/ok
+--- FAIL: TestShip (0.00s)
+    --- FAIL: TestShip/free_from_50 (0.00s)
+    --- PASS: TestShip/ok (0.00s)
+=== RUN   TestSkip
+    cart_test.go:5: islands
+--- SKIP: TestSkip (0.00s)
+FAIL
+FAIL	example.com/shop/cart	0.002s
+?   	example.com/shop/empty	[no test files]
+FAIL

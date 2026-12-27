@@ -1,7 +1,7 @@
 //! Evidence, connected to code, pull requests, tickets and runs.
 
 use ::agents::owed::Unproven;
-use ::evidence::format::{Exit, Format};
+use ::evidence::format::{Ended, Exit, Format, printed};
 use ::evidence::intake::Produced;
 use ::evidence::links::{
     Affected, Behind, Change, Counting, Criterion, Demand, Does, Links, Marked, Named, Repository, Since, Stage, Wrote,
@@ -16,7 +16,7 @@ use ::queue::model::Testing;
 use code::model::{ChangeKind, HEADS, Ref, Repo, Rule};
 use code::ops::releases::{GetRelease, WhichRelease};
 use code::ops::repos::{List, ListIn};
-use files::store::Kept;
+use files::store::{Files, Kept};
 use kernel::*;
 use objects::{Mode, Oid, Source, diff};
 use std::collections::BTreeMap;
@@ -27,7 +27,7 @@ use workflows::engine::{self, Doing};
 use workflows::kept::Artifact;
 use workflows::model::{Contents, Run, Status, Workflow};
 use workflows::ops::{Repeat, RepeatIn};
-use workflows::results::{Aside, Unsteady};
+use workflows::results::{Aside, Case, TestOutcome, Unsteady, unreported};
 use workflows::{deploy, doors};
 
 pub fn links() -> Links {
@@ -558,14 +558,33 @@ fn step_ended(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let kept: Vec<_> = kept.into_iter().filter(|a| a.attempt == attempt && a.format.is_some()).collect();
     if tries {
         let all: Vec<_> = together(&kept).into_iter().map(|(format, _, files)| (format, files)).collect();
-        return ::evidence::without::ended(tx, &doing.run.id, &s.id, exit, &all);
+        let printed = unreported(tx, &doing, i)?.map(|log| printed::read(&log, exit)).unwrap_or_default();
+        return ::evidence::without::ended(tx, &doing.run.id, &s.id, exit, &all, &printed);
     }
-    let (Some(on), false) = (&doing.run.contents, kept.is_empty()) else { return Ok(()) };
+    let Some(on) = &doing.run.contents else { return Ok(()) };
     let Ok(commit) = on.commit.parse::<Oid>() else { return Ok(()) };
     if code::packs::Reader::open(tx, &on.repo)?.commit(commit).is_err() {
         return Ok(());
     }
-    for (format, model, files) in together(&kept) {
+    let kept = together(&kept).into_iter().map(|(format, model, files)| (format, model, files, None));
+    // Without a report, what the test programs printed says what they did.
+    let log = match &s.reused_from {
+        None => unreported(tx, &doing, i)?,
+        Some(from) => {
+            let then = Doing::load(tx, from)?;
+            let at = then.steps.iter().position(|o| o.id == s.id && o.item == s.item);
+            at.map(|i| unreported(tx, &then, i)).transpose()?.flatten()
+        }
+    };
+    let mut said = Vec::new();
+    if let Some(log) = log {
+        let reports = printed::read(&log, exit);
+        if !reports.is_empty() {
+            let file = ("log.txt".to_owned(), tx.service::<Files>()?.put(&mut log.as_bytes())?);
+            said.extend(reports.into_iter().map(|r| (Format::Junit, false, vec![file.clone()], Some(r))));
+        }
+    }
+    for (format, model, files, printed) in kept.chain(said) {
         ::evidence::intake::produced(
             tx,
             Produced {
@@ -581,6 +600,7 @@ fn step_ended(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
                 },
                 inputs: inputs.clone(),
                 format,
+                printed,
                 exit,
                 files,
                 by: Author { member: doing.workflow.owner.clone(), client: None, run: Some(run.clone()) },
@@ -588,6 +608,31 @@ fn step_ended(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         )?;
     }
     Ok(())
+}
+/// The same for the results of a run, which name a test as `cart > adds a line`.
+pub fn cases(log: &str) -> Vec<Case> {
+    let mut out = Vec::new();
+    // Whether the command failed for another reason is not for the tests to say.
+    for r in printed::read(log, Exit::Unknown) {
+        for i in &r.items {
+            let outcome = match i.ended {
+                Ended::Passed => TestOutcome::Passed,
+                Ended::Failed if i.limits.is_empty() || printed::is_only_whole(i, &r.items) => TestOutcome::Failed,
+                Ended::Undecided if !i.assumes.is_empty() => TestOutcome::Skipped,
+                _ => continue,
+            };
+            let first = i.name.split("::").next().filter(|f| f.contains('.') && !f.contains(' '));
+            out.push(Case {
+                test: i.name.replace("::", " > "),
+                file: i.place.as_ref().map(|p| p.path.clone()).or_else(|| first.map(str::to_owned)),
+                outcome,
+                millis: 0,
+                seed: i.seed.clone(),
+                message: i.why.clone().filter(|_| outcome == TestOutcome::Failed).unwrap_or_default(),
+            });
+        }
+    }
+    out
 }
 type Output = (Format, bool, Vec<(String, Kept)>);
 /// Each output with the files that go with it: the settings of a model checker, or the recordings

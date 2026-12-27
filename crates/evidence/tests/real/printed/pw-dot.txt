@@ -1,0 +1,23 @@
+
+Running 3 tests using 1 worker
+·F°
+
+  1) p/a.spec.ts:2:64 › cart › ships ───────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+      1 | import { test, expect } from "@playwright/test";
+    > 2 | test("adds up", async () => {}); test.describe("cart", () => { test("ships", async () => { expect(1).toBe(2); }); test.skip("islands", async()=>{}); });
+        |                                                                                                      ^
+      3 |
+        at /tmp/w/r43/vt/p/a.spec.ts:2:102
+
+    Error Context: test-results/a-cart-ships/error-context.md
+
+  1 failed
+    p/a.spec.ts:2:64 › cart › ships ────────────────────────────────────────────────────────────────
+  1 skipped
+  1 passed (434ms)

@@ -36,6 +36,9 @@ pub struct Produced {
     /// out if it could read more, because then nobody can say that its inputs stayed the same.
     pub inputs: Option<Vec<String>>,
     pub format: Format,
+    /// What was read from the output already, because nobody asked for a report and it is in what the
+    /// step printed. `format` then says nothing.
+    pub printed: Option<Report>,
     pub exit: Exit,
     /// The output first, then what goes with it.
     pub files: Vec<(String, Kept)>,
@@ -67,7 +70,10 @@ pub fn produced(tx: &mut Tx, p: Produced) -> Result<Batch, Fault> {
             files.push(f);
         }
         let new = New { repo: p.repo, commit: p.commit, source: Provenance::Run(p.made), by: p.by, origin };
-        take_in(tx, new, p.inputs, p.format, p.exit, files)
+        match p.printed {
+            Some(report) => record(tx, new, p.inputs, report, files),
+            None => take_in(tx, new, p.inputs, p.format, p.exit, files),
+        }
     })
 }
 
@@ -87,8 +93,6 @@ pub(crate) fn take_in(
     exit: Exit,
     files: Vec<File>,
 ) -> Result<Batch, Fault> {
-    let code = (links(tx)?.code)(tx, &n.repo)?;
-    let tree = code.commit(n.commit).map_err(|_| Fault::not_found("such commit in this repository"))?.tree;
     let store = tx.service::<Files>()?;
     let mut bytes = Vec::new();
     for (i, f) in files.iter().enumerate() {
@@ -109,6 +113,12 @@ pub(crate) fn take_in(
             i.doubt("The recording itself is missing.");
         }
     }
+    record(tx, n, inputs, report, files)
+}
+fn record(tx: &mut Tx, n: New, inputs: Option<Vec<String>>, report: Report, files: Vec<File>) -> Result<Batch, Fault> {
+    let code = (links(tx)?.code)(tx, &n.repo)?;
+    let tree = code.commit(n.commit).map_err(|_| Fault::not_found("such commit in this repository"))?.tree;
+    let store = tx.service::<Files>()?;
     let inputs = match inputs {
         Some(paths) => Some(Inputs { hash: inputs_hash(&&*code, tree, &paths).map_err(damaged)?, paths }),
         None => None,

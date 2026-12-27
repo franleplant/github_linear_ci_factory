@@ -4,9 +4,10 @@ use super::*;
 use base64::Engine as _;
 use std::collections::BTreeMap;
 
-const OUTSIDE: &str = "Something failed outside of any test in this file, so a pass in it cannot be relied on.";
+pub(super) const OUTSIDE: &str =
+    "Something failed outside of any test in this file, so a pass in it cannot be relied on.";
 
-fn skipped(name: String, why: &str) -> Item {
+pub(super) fn skipped(name: String, why: &str) -> Item {
     let what = if why.trim().is_empty() {
         "This test is skipped.".into()
     } else {
@@ -218,7 +219,7 @@ fn hypothesis(i: &mut Item, statistics: &str) {
     );
 }
 
-fn property(i: &mut Item, s: &str) {
+pub(super) fn property(i: &mut Item, s: &str) {
     let mut values = Vec::new();
     // What to write in the source so that this case is tried every time, where a tool has a way.
     let mut stays = None;

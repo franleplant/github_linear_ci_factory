@@ -1,0 +1,26 @@
+.F*
+
+Pending: (Failures listed here are expected and do not affect your suite's status)
+
+  1) Cart shipping islands
+     # Temporarily skipped with xit
+     # ./spec/cart_spec.rb:5
+
+Failures:
+
+  1) Cart shipping is free from 50
+     Failure/Error: it("is free from 50") { expect(5).to eq 0 }
+
+       expected: 0
+            got: 5
+
+       (compared using ==)
+     # ./spec/cart_spec.rb:4:in `block (3 levels) in <top (required)>'
+
+Finished in 0.00633 seconds (files took 0.08339 seconds to load)
+3 examples, 1 failure, 1 pending
+
+Failed examples:
+
+rspec ./spec/cart_spec.rb:4 # Cart shipping is free from 50
+

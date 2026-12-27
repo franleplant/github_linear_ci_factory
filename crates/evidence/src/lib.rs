@@ -45,6 +45,7 @@ pub mod source;
 pub mod standing;
 pub mod statement;
 pub mod stopped;
+pub mod tests_of;
 pub mod uses;
 pub mod usual;
 pub mod weakened;

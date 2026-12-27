@@ -354,6 +354,7 @@ function NoEvidence(p: { intent: ReactNode; people: ReactNode; rest: ReactNode }
 function First(p: { detail: Detail }) {
   const Shown = useAreas().find((a) => a.change)?.change ?? NoEvidence;
   const people = usePeople(p.detail);
+  const ended = useRead("pulls.checks", { pull: p.detail.pull.id }).data?.checks.filter((c) => c.state !== "waiting").length ?? 0;
   const open = isFinished(p.detail.pull) || p.detail.access === "read" ? [] : p.detail.unaddressed;
   return (
     <Shown
@@ -362,6 +363,7 @@ function First(p: { detail: Detail }) {
       subject={`pull:${p.detail.pull.id}`}
       intent={<Intent detail={p.detail} />}
       people={people}
+      ended={ended}
       {...(p.detail.pull.reverts == null ? {} : { without: t("This takes an earlier change back, line for line, and makes no other claims.") })}
       rest={
         <>

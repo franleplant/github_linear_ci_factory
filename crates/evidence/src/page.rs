@@ -13,6 +13,7 @@ use crate::policy::{self, Asked};
 use crate::position::{Position, Stands, position};
 use crate::revert::{self, Obstacle, Revert};
 use crate::standing::{self, Judged, Pool};
+use crate::tests_of::ChangeTest;
 use crate::weakened::{self, Warning, Weakened};
 use kernel::*;
 use objects::Oid;
@@ -187,6 +188,13 @@ pub struct Page {
     pub impact: Impact,
     /// What the branch's rules ask of the evidence.
     pub asked: Vec<Asked>,
+    /// Tests that the change adds or alters, and that ran on this version, whether or not anyone
+    /// linked them to a claim. Those that failed come first, and at most 100.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tests: Vec<ChangeTest>,
+    /// Tests of this version are being tried on the code from before the change.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trying: bool,
     /// Failed ones first, and at most 300.
     pub other: Vec<Other>,
     pub other_count: u32,
@@ -239,6 +247,8 @@ impl Query for Show {
                 effects,
                 affected,
             },
+            tests: crate::tests_of::change(&pool, &files, &claims)?,
+            trying: pool.before.going,
             claims_not_shown: hidden,
             claims,
             other,
@@ -463,8 +473,7 @@ fn critical_code(
     let mut checks: BTreeMap<&str, Vec<(&crate::format::Report, &str)>> = BTreeMap::new();
     for l in current() {
         for i in l.report.items.iter().filter(|i| i.ended != Ended::Undecided) {
-            let last = critical::parts(&i.name).next().unwrap_or_default();
-            checks.entry(last).or_default().push((&l.report, &i.name));
+            checks.entry(critical::last(&i.name)).or_default().push((&l.report, &i.name));
         }
     }
     let is_check = |p: &Piece| {

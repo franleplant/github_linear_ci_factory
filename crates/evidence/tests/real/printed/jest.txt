@@ -1,0 +1,29 @@
+FAIL j/cart.test.js
+  ● shipping › is free from 50
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 0
+    Received: 5
+
+    [0m [90m 1 |[39m test([32m"adds up"[39m[33m,[39m () [33m=>[39m expect([35m1[39m[33m+[39m[35m1[39m)[33m.[39mtoBe([35m2[39m))[33m;[39m
+    [31m[1m>[22m[39m[90m 2 |[39m describe([32m"shipping"[39m[33m,[39m () [33m=>[39m { test([32m"is free from 50"[39m[33m,[39m () [33m=>[39m expect([35m5[39m)[33m.[39mtoBe([35m0[39m))[33m;[39m test[33m.[39mskip([32m"islands"[39m[33m,[39m () [33m=>[39m {})[33m;[39m test([32m"costs 5"[39m[33m,[39m () [33m=>[39m {})[33m;[39m })[33m;[39m
+     [90m   |[39m                                                                      [31m[1m^[22m[39m
+     [90m 3 |[39m[0m
+
+      at Object.toBe (cart.test.js:2:70)
+
+PASS j/other.test.js
+  ● Console
+
+    console.log
+      hi
+
+      at Object.log (other.test.js:1:33)
+
+
+Test Suites: 1 failed, 1 passed, 2 total
+Tests:       1 failed, 1 skipped, 3 passed, 5 total
+Snapshots:   0 total
+Time:        0.215 s, estimated 1 s
+Ran all test suites.

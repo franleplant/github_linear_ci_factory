@@ -71,6 +71,20 @@ impl Record for Part {
     }
 }
 
+/// The most of a log that is read for what test programs said in it.
+const READ: u64 = 4 << 20;
+/// All of what an attempt wrote. None if it wrote nothing, or more than is kept or read at once,
+/// because half of an output could say something else than all of it.
+pub(crate) fn whole(v: &View, a: &Attempt) -> Result<Option<String>, Fault> {
+    let key = (a.run.clone(), a.at, a.item, a.attempt);
+    let Some(log) = v.get::<StepLog>(&key)?.filter(|l| !l.cut && l.bytes <= READ) else { return Ok(None) };
+    let mut text = String::new();
+    for hash in contents(v, &log)? {
+        text.push_str(&String::from_utf8_lossy(&v.service::<Files>()?.read(&hash)?));
+    }
+    Ok(Some(text))
+}
+
 /// Text without the codes that colour it on a terminal.
 pub fn plain(line: &str) -> String {
     let mut out = String::with_capacity(line.len());

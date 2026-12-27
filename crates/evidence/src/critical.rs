@@ -275,10 +275,43 @@ pub fn ran_by(by: &BTreeMap<&str, Vec<&Covered>>, p: &Piece) -> Option<BTreeSet<
 /// name has to say the file too, since many files can have a function of the same name.
 pub fn is_check(p: &Piece, check: &str) -> bool {
     let Some(name) = p.name.as_deref() else { return false };
-    let file = p.path.rsplit('/').next().unwrap_or(&p.path);
-    let stem = file.split('.').next().unwrap_or(file);
-    let mut parts = parts(check);
-    !p.gone && parts.next() == Some(name) && parts.any(|x| x == stem)
+    // A name in words is the whole of it, and many programs give no file with it.
+    if name.contains(' ') {
+        return !p.gone && last(check) == name;
+    }
+    if p.gone || last(check) != name {
+        return false;
+    }
+    let (folder, file) = p.path.rsplit_once('/').unwrap_or(("", &p.path));
+    if file.ends_with("_test.go") {
+        // Go names the package, which is the folder.
+        let package = check.rsplit_once('.').map_or("", |(before, _)| before);
+        return !folder.is_empty() && package.ends_with(&format!("/{folder}"));
+    }
+    // A module in Rust can be named by its folder.
+    let of = if file == "mod.rs" { folder.rsplit('/').next().unwrap_or_default() } else { file };
+    let stem = of.split('.').next().unwrap_or(of);
+    parts(check).skip(1).any(|x| x == stem)
+}
+/// Whether this test can be the one that `check` names, where the program does not say of which file
+/// it is: Rust says nothing about the root of a program or a file in `tests`, nor Go about the root of
+/// a module.
+pub fn may_be_check(p: &Piece, check: &str) -> bool {
+    let Some(name) = p.name.as_deref() else { return false };
+    if p.gone || last(check) != name {
+        return false;
+    }
+    let (folder, file) = p.path.rsplit_once('/').unwrap_or(("", &p.path));
+    match file {
+        "lib.rs" | "main.rs" => check.matches("::").count() <= 1,
+        _ if file.ends_with(".rs") => folder == "tests" || folder.ends_with("/tests"),
+        _ => folder.is_empty() && file.ends_with("_test.go"),
+    }
+}
+/// The name of a test itself, without the file and the groups that it is in.
+pub fn last(check: &str) -> &str {
+    let name = check.rsplit("::").next().unwrap_or(check);
+    if name.contains(' ') { name.rsplit(" > ").next().unwrap_or(name) } else { parts(name).next().unwrap_or(name) }
 }
 /// The parts of a check's name, the last one first.
 pub fn parts(check: &str) -> impl Iterator<Item = &str> {
@@ -405,12 +438,26 @@ mod tests {
     }
 
     #[test]
+    fn a_test_whose_file_is_not_said_can_only_be_in_some_files() {
+        let may = |path: &str, check: &str| may_be_check(&piece(path, "free", (1, 1)), check);
+        assert!(may("src/lib.rs", "tests::free") && may("crates/a/tests/shop.rs", "free"));
+        assert!(!may("src/lib.rs", "cart::tests::free") && !may("src/cart.rs", "tests::free"));
+        assert!(may("free_test.go", "example.com/shop.free") && !may("cart/free_test.go", "example.com/shop.free"));
+        assert!(!may("src/lib.rs", "tests::free_too") && !may("free.test.js", "free"));
+    }
+
+    #[test]
     fn a_check_is_known_by_its_name_and_its_file() {
         let p = piece("src/refund.rs", "holds", (1, 1));
         assert!(is_check(&p, "refund::proofs::holds"));
         assert!(!is_check(&p, "till::proofs::holds") && !is_check(&p, "holds") && !is_check(&p, "refund::holds_too"));
         assert!(is_check(&piece("tests/test_shop.py", "test_total", (1, 1)), "test_shop::test_total"));
         assert!(!is_check(&Piece { gone: true, ..p }, "refund::proofs::holds"));
+        assert!(is_check(&piece("src/shop/mod.rs", "holds", (1, 1)), "shop::tests::holds"));
+        let go = piece("cart/free_test.go", "TestFree", (1, 1));
+        assert!(is_check(&go, "example.com/shop/cart.TestFree") && !is_check(&go, "example.com/shop/till.TestFree"));
+        let words = piece("cart.test.js", "ships free from 50", (1, 1));
+        assert!(is_check(&words, "cart::ships free from 50") && !is_check(&words, "cart::ships free from 5"));
     }
 
     #[test]
