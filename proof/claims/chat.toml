@@ -957,3 +957,21 @@ covers = "code"
 file = "web/e2e/catch-up-at-hand.spec.ts"
 check = "of many replies by agents in a thread, a person's and the newest are open"
 limits = "One thread with one agent, in Chromium."
+
+[[claim]]
+supports = ["NAV-2", "NAV-14"]
+claim = "In the browser, six refunds that one workflow asks about are one line on Now, among what work waits for. Its page shows each with what was found out for it, and no answer is chosen for the reader. One about far more money than the others stands first and says so. The others are answered at once only if they were on screen to their end, and any can be changed before all are given. Only the runs with a yes go on."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/sift-at-hand.spec.ts"
+check = "many questions of one kind are looked through on one page, and each gets its own answer"
+limits = "One workflow, with a script in place of the model. Unlike the others means only an amount of money more than five times what is usual among at least four, or nothing found where most have something: other differences are left to the reader. What was on screen is known to the browser, not to the server. Chosen answers are lost if the page is left before they are given."
+
+[[claim]]
+supports = ["NAV-14"]
+claim = "The largest amount in a text is found in the usual ways to write money, and a question about far more than the others, or without anything found, is told apart. Three or more questions of one kind stand in one place, and fewer stay apart."
+level = "tested"
+covers = "code"
+file = "web/check/alike.test.ts"
+check = "one about far more money than the others, or without anything found, is unlike them"
+limits = "Chosen examples in English words and four signs. Amounts in different money are not compared."

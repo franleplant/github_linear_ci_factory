@@ -80,6 +80,8 @@ It covers only everyday work that can be put right afterwards, never an approval
 
 ## Answer several at once
 
+If a step of a workflow asks about many cases, such as one refund after another, each is a question of its own. Now shows three or more of them on one page, each with what was found out for it. `alike` in `home show` has the same `key` for those that belong together. Answer each by itself.
+
 If several ask the same, with the same options, in the same place, and about the same kind of thing, [Now](home.md) shows them as one question, with everyone who asks and what each will do. `same` in `home show` lists them. One answer settles all that you name:
 
 ```sh

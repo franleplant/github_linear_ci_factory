@@ -85,3 +85,31 @@
 .home-finished > ul > li { min-block-size: 24px; align-content: center; }
 .home-spent { font-size: var(--title); }
 .home-reviews { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-block-start: var(--s3); }
+
+/* Many questions of one kind, one below the other, each with its answers beside it. */
+.each { display: grid; grid-template-columns: minmax(0, 1fr); margin-block-start: var(--s2); }
+.each > .bulk { margin-block-start: var(--s4); }
+.each-one { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2) var(--s5); padding-block: var(--s4); border-block-start: 1px solid var(--line); }
+.each-what { display: grid; align-content: start; gap: var(--s1); min-inline-size: 0; overflow-wrap: anywhere; }
+.each-what h3 { font-size: var(--body); font-weight: 500; }
+.each-answer { display: grid; align-content: start; justify-items: end; gap: var(--s2); }
+.each-answer > fieldset { display: flex; flex-wrap: wrap; border: 1px solid var(--rim); border-radius: var(--radius); padding: 0; margin: 0; overflow: hidden; }
+.each-answer label { position: relative; display: flex; align-items: center; min-block-size: var(--control); padding-inline: var(--s3); cursor: pointer; }
+.each-answer label + label { border-inline-start: 1px solid var(--line); }
+.each-answer label:hover { background: var(--hover); }
+.each-answer label:has(:checked) { background: var(--text); color: var(--on-text); font-weight: 500; }
+.each-answer label:has(:focus-visible) { box-shadow: inset 0 0 0 2px var(--chalk); }
+.each-answer input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.each-more { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
+.each-one > [role="alert"] { grid-column: 1 / -1; }
+.each-options { display: grid; gap: var(--s1); margin-block: 0 var(--s4); }
+.each > p + .each-one, .each > .each-one:first-child { margin-block-start: var(--s3); }
+.each-options > div { display: flex; flex-wrap: wrap; gap: 0 var(--s2); }
+.each-options dd { margin: 0; }
+@media (max-width: 720px) {
+  .each-one { grid-template-columns: minmax(0, 1fr); }
+  /* One line is enough: the button says how many. */
+  .each-bar[data-ready="true"] > strong { position: absolute; opacity: 0; }
+  .each-answer { justify-items: stretch; }
+  .each-answer label { flex: 1 1 auto; justify-content: center; min-block-size: 40px; }
+}

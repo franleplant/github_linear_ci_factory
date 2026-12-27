@@ -13,7 +13,9 @@ import { Reply } from "../chat/Reply";
 import { useSitting } from "../pulls/Sitting";
 import { Badge as InboxBadge } from "../inbox/Badge";
 import { Away, CaughtUp } from "./Away";
+import { Each } from "./Each";
 import { Line } from "./Line";
+import { type Item, gather, unlike } from "./alike";
 import "./home.css";
 
 const headings = () => ({
@@ -28,14 +30,14 @@ type Screen = Ops["home.show"]["output"];
 const REVIEWS = 5;
 type Held = keyof ReturnType<typeof headings>;
 
-const keyOf = (n: Need): string => `${n.kind}-${n.about}`;
+const keyOf = (n: Item): string => (n.each ? `alike-${n.alike?.key}` : `${n.kind}-${n.about}`);
 const wide = () => matchMedia("(min-width: 1001px)").matches;
 
 /** Read up to a message, and not one message by itself: that is so where everything is said to them. */
 const isDirect = (n: Need): boolean => n.kind === "conversation" && n.about.startsWith("channel:") && n.actions.some((a) => a.op === "chat.mark_read" && (a.input as Ops["chat.mark_read"]["input"]).upto != null);
 
 /** One thing that needs someone. It opens beside the list, or on a phone in place of it. */
-function NeedRow(p: { need: Need; here: boolean; twin: boolean; onAgain: () => void }) {
+function NeedRow(p: { need: Item; here: boolean; twin: boolean; onAgain: () => void }) {
   const { need } = p;
   const { kind, id } = useKind(need.about);
   const go = useNavigate();
@@ -70,7 +72,7 @@ function NeedRow(p: { need: Need; here: boolean; twin: boolean; onAgain: () => v
         }}
       >
         <span className="name" dir="auto">
-          {need.title ?? id}
+          {need.each ? <Asking of={need} each={need.each} /> : (need.title ?? id)}
         </span>
       </Link>
       <span className="meta home-age">
@@ -82,22 +84,49 @@ function NeedRow(p: { need: Need; here: boolean; twin: boolean; onAgain: () => v
             {t("Urgent")}
           </StatusMark>
         )}
-        {!full && !need.same ? null : need.same ? <span>{plural(need.same.length, { one: "{n} asks this", other: "{n} ask the same" })}</span> : <span dir="auto">{fromServer(need.what)}</span>}
+        {need.each && <OfThem of={need} each={need.each} />}
+        {need.each || (!full && !need.same) ? null : need.same ? <span>{plural(need.same.length, { one: "{n} asks this", other: "{n} ask the same" })}</span> : <span dir="auto">{fromServer(need.what)}</span>}
         {about && <bdi>{about}</bdi>}
         {p.twin && place && <span>{rich("in {place}", { place: <bdi key="place">{place}</bdi> })}</span>}
-        {full && need.kind !== "request" && <WishMark subject={need.about} />}
+        {full && !need.each && need.kind !== "request" && <WishMark subject={need.about} />}
       </span>
       {words && (
         <span className="home-brief muted">
           {by && by !== need.title ? rich("{who}: {words}", { who: <bdi key="w">{by}</bdi>, words: <bdi key="s">{words}</bdi> }) : <bdi>{words}</bdi>}
         </span>
       )}
-      {full && said && !words && (
+      {full && said && !words && !need.each && (
         <span className="home-brief" dir="auto">
           {said}
         </span>
       )}
     </li>
+  );
+}
+
+/** What several questions of one kind ask. Where the words differ, who asks says it for all of them. */
+function Asking(p: { of: Item; each: Need[] }) {
+  const { of, each } = p;
+  const name = useNames();
+  const workflow = useGlance(of.alike?.workflow ?? "").data?.title;
+  if (each.every((n) => n.title === of.title)) return of.title;
+  const who = workflow ?? (of.holds_up[0] ? name(of.holds_up[0]) : undefined);
+  return who ? plural(each.length, { one: "{n} question from {who}", other: "{n} questions from {who}" }, { who }) : of.title;
+}
+/** How many there are, and how many of them need a look of their own. */
+function OfThem(p: { of: Item; each: Need[] }) {
+  const workflow = useGlance(p.of.alike?.workflow ?? "").data?.title;
+  const odd = unlike(p.each).size;
+  return (
+    <>
+      {/* Where the words differ, the line above says how many. */}
+      {p.each.every((n) => n.title === p.of.title) && <span>{workflow ? rich("{n} from {who}", { n: p.each.length, who: <bdi key="w">{workflow}</bdi> }) : plural(p.each.length, { one: "{n} question", other: "{n} questions" })}</span>}
+      {odd > 0 && (
+        <StatusMark mark="warn" tone="wait">
+          {plural(odd, { one: "{n} is unlike the others", other: "{n} are unlike the others" })}
+        </StatusMark>
+      )}
+    </>
   );
 }
 
@@ -292,16 +321,10 @@ function Answering(p: { need: Need }) {
 }
 
 /** What needs someone, with all it takes to settle it. */
-function NeedOpen(p: { need: Need; at: number; all: Need[] }) {
+function NeedOpen(p: { need: Item; at: number; all: Item[] }) {
   const { need, at, all } = p;
   const next = all[(at + 1) % all.length];
-  const { full } = usePrefs();
   const { kind, id } = useKind(need.about);
-  const chooses = need.kind === "decision" && need.actions.length > 0;
-  // A change is looked at before it is approved.
-  const review = need.kind === "review";
-  // Each of several is a link of its own above.
-  const several = need.others !== undefined || need.actions.some((a) => ((a.input as { more?: string[] }).more ?? []).length > 0);
   return (
     <article className="home-open" aria-labelledby="home-open-title">
       <p className="home-line">
@@ -331,8 +354,34 @@ function NeedOpen(p: { need: Need; at: number; all: Need[] }) {
         )}
       </p>
       <h2 id="home-open-title" dir="auto" tabIndex={-1}>
-        {need.title ?? id}
+        {need.each ? <Asking of={need} each={need.each} /> : (need.title ?? id)}
       </h2>
+      {need.each ? (
+        <>
+          <p>
+            {need.alike?.workflow
+              ? rich("{who} asks this for {n} different cases. Each gets an answer of its own.", { who: <Reference key="w" subject={need.alike.workflow} plain />, n: need.each.length })
+              : t("Each gets an answer of its own.")}
+          </p>
+          <Each item={{ ...need, each: need.each }} />
+        </>
+      ) : (
+        <NeedBody need={need} />
+      )}
+    </article>
+  );
+}
+function NeedBody(p: { need: Need }) {
+  const { need } = p;
+  const { full } = usePrefs();
+  const { kind, id } = useKind(need.about);
+  const chooses = need.kind === "decision" && need.actions.length > 0;
+  // A change is looked at before it is approved.
+  const review = need.kind === "review";
+  // Each of several is a link of its own above.
+  const several = need.others !== undefined || need.actions.some((a) => ((a.input as { more?: string[] }).more ?? []).length > 0);
+  return (
+    <>
       <p>{fromServer(need.what)}</p>
       {!need.for && need.part_of && need.part_of.length > 0 && (
         <p className="home-of">
@@ -380,7 +429,7 @@ function NeedOpen(p: { need: Need; at: number; all: Need[] }) {
       {/* It is found a moment later, so it comes below what is pressed and moves none of it. */}
       {need.about.startsWith("decision:") && <Written question={need.about} />}
       <NeedMore need={need} brief={!chooses} />
-    </article>
+    </>
   );
 }
 
@@ -406,7 +455,7 @@ function NeedMore(p: { need: Need; brief: boolean }) {
             <dd>
               {/* Those who ask the same are listed above. */}
               {!need.same && need.holds_up.map((m) => <Who key={m} id={m} />)}
-              {need.work > 0 && <span>{plural(need.work, { one: "{n} ticket waits for it", other: "{n} tickets wait for it" })}</span>}
+              {need.work > 0 && <span>{plural(need.work, { one: "{n} piece of work waits for it", other: "{n} pieces of work wait for it" })}</span>}
             </dd>
           </dl>
         )}
@@ -416,8 +465,8 @@ function NeedMore(p: { need: Need; brief: boolean }) {
   );
 }
 
-type Group = { held: Held; needs: Need[] };
-function useGroups(needs: Need[]): Group[] {
+type Group = { held: Held; needs: Item[] };
+function useGroups(needs: Item[]): Group[] {
   const members = useMembers();
   const held = (n: Need): Held => {
     if (n.kind === "look" || n.kind === "failure") return "alarm";
@@ -434,7 +483,7 @@ function useGroups(needs: Need[]): Group[] {
  * The one that is open. It stays while others come and go above it, so nobody answers something
  * else than what they were reading. Once it is settled, the one that took its place opens.
  */
-function useOpen(needs: Need[]): { need: Need | undefined; at: number; asked: boolean } {
+function useOpen(needs: Item[]): { need: Item | undefined; at: number; asked: boolean } {
   const [query, setQuery] = useSearchParams();
   const asked = query.get("need");
   const last = useRef<{ key: string; index: number; asked: string | null } | null>(null);
@@ -454,7 +503,7 @@ function useOpen(needs: Need[]): { need: Need | undefined; at: number; asked: bo
   return { need, at: index, asked: there || next !== undefined };
 }
 
-function Needs(p: { groups: Group[]; more: number; open: Need | undefined }) {
+function Needs(p: { groups: Group[]; more: number; open: Item | undefined }) {
   const all = headings();
   const box = useRef<HTMLDivElement>(null);
   const key = p.open && keyOf(p.open);
@@ -464,7 +513,7 @@ function Needs(p: { groups: Group[]; more: number; open: Need | undefined }) {
     if (before.current !== key && document.activeElement === document.body && wide()) box.current?.querySelector<HTMLElement>("[aria-current]")?.focus();
     before.current = key;
   }, [key]);
-  const enter = () => document.querySelector<HTMLElement>(".home-open :is(input:checked, textarea, .home-do .button)")?.focus();
+  const enter = () => document.querySelector<HTMLElement>(".home-open :is(input:checked, .each-one input, textarea, .home-do .button)")?.focus();
   return (
     <div ref={box} className="home-needs">
       {p.groups.map((g) => (
@@ -644,7 +693,7 @@ function Shown(p: { home: Screen }) {
   const wanted = useSearchParams()[0].get("need");
   // Many reviews have a page of their own, which says how careful a look each needs.
   const beyond = home.needs.filter((n) => n.kind === "review").slice(REVIEWS);
-  const groups = useGroups(beyond.length > 1 ? home.needs.filter((n) => keyOf(n) === wanted || !beyond.includes(n)) : home.needs);
+  const groups = useGroups(gather(beyond.length > 1 ? home.needs.filter((n) => keyOf(n) === wanted || !beyond.includes(n)) : home.needs));
   const all = groups.flatMap((g) => g.needs);
   const { need, at, asked } = useOpen(all);
   const shown = asked && need ? keyOf(need) : undefined;
