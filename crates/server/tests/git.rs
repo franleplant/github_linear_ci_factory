@@ -52,7 +52,8 @@ impl Site {
         let engine = app::engine(Arc::new(MemStore::default()), files).with(signing).with(mirroring);
         let engine = Arc::new(more(engine));
         let boss = Actor::member(&world::found(&engine, "acme").owner, "api");
-        let host = Arc::new(Host::new(engine.clone(), &folder.join("copies")).unwrap());
+        let host = Host::new(engine.clone(), &folder.join("copies")).unwrap();
+        let host = Arc::new(host.with_address("http://plumbline.test"));
         let out = network::ToGit::new(std::collections::BTreeSet::new(), true);
         let mirrors = server::mirror::Mirrors::new(engine.clone(), host.clone(), out).unwrap();
         let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), host.clone()));
@@ -206,6 +207,54 @@ fn git_clones_fetches_and_pushes_as_with_any_other_host() {
     let one = s.local("one");
     one.git(&["fetch", "-q", "--depth", "1", &s.url("boss", "payments"), &last]);
     assert_eq!(one.git(&["rev-parse", "FETCH_HEAD"]), last);
+}
+
+/// From a pushed branch, everything leads to its pull request: what Git says, the ticket that the
+/// branch is named after, and Now.
+#[test]
+fn whoever_pushes_a_branch_is_led_to_its_pull_request() {
+    let s = Site::new();
+    let repo = s.create("payments", "private")["id"].clone();
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap();
+    let settle = || while s.engine.ring("acme", "overlap.compare", server::now()).unwrap() {};
+    let a = s.local("a");
+    a.commit("price.js", "one\n");
+    a.git(&["remote", "add", "origin", &s.url("boss", "payments")]);
+    // The default branch is not proposed for itself.
+    assert!(!a.git(&["push", "origin", "main"]).contains("pull request"));
+
+    let ticket = ask("tickets.create", json!({ "team": "core", "title": "Round prices" }))["id"].clone();
+    let id = ticket.as_str().unwrap();
+    ask("tickets.claim", json!({ "ticket": id }));
+    let now = || {
+        let all = ask("home.show", json!({}))["needs"].as_array().unwrap().clone();
+        all.into_iter().find(|n| n["about"] == format!("ticket:{id}")).map(|n| n["actions"][0].clone())
+    };
+    assert_eq!(now().unwrap()["op"], "tickets.finish");
+    let branch = format!("{id}-round&up");
+    a.commit("price.js", "two\n");
+    let push = |to: &str| {
+        let mut c = std::process::Command::new("git");
+        c.args(["push", "origin", &format!("HEAD:refs/heads/{to}")]).current_dir(&a.at);
+        String::from_utf8(c.env("HOME", &s.folder).output().unwrap().stderr).unwrap()
+    };
+    let said = push(&branch);
+    let link = format!("http://plumbline.test/acme/pulls/new?repo=payments&branch={id}-round%26up");
+    assert!(said.contains(&link), "{said}");
+    a.commit("price.js", "three\n");
+    assert!(!push(&branch).contains("pull request"), "only while it is new");
+
+    settle();
+    let waits = ask("tickets.get", json!({ "ticket": id }))["branches"].clone();
+    assert_eq!((&waits[0]["branch"], &waits[0]["repo"]), (&json!(branch), &repo));
+    // One press on Now opens it.
+    let next = now().unwrap();
+    assert_eq!(next["op"], "pulls.create");
+    let pull = ask("pulls.create", next["input"].clone());
+    assert_eq!((&pull["pull"]["title"], &pull["pull"]["closes"]), (&json!("Round prices"), &json!([ticket])));
+    settle();
+    assert!(ask("tickets.get", json!({ "ticket": id })).get("branches").is_none());
+    assert!(now().is_none_or(|a| a["op"] != "pulls.create"));
 }
 
 #[test]

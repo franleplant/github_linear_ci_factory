@@ -5,6 +5,7 @@ use crate::follow;
 use crate::model::{Following, Item, Kind, Visit, operation};
 use crate::ops::{Nothing, me};
 use crate::sort::Sources;
+use kernel::access::{Place, TeamMember};
 use kernel::*;
 use rules::home as rule;
 use schemars::JsonSchema;
@@ -248,6 +249,8 @@ pub struct Home {
     pub last_visit: u64,
     /// You have never been here before this visit. Then `last_visit` is a day before it.
     pub first_visit: bool,
+    /// The handles of the teams you are in, by name.
+    pub teams: Vec<String>,
 }
 
 /// What the areas say about someone. `crates/app` fills it in.
@@ -309,10 +312,22 @@ impl Query for Show {
             more_landed,
             last_visit,
             first_visit: visit.is_none_or(|s| s.first),
+            teams: own_teams(v, &me)?,
         })
     }
 }
 
+/// The teams someone was put into, as far as they can be seen.
+fn own_teams(v: &View, me: &str) -> Result<Vec<String>, Fault> {
+    let mut all = Vec::new();
+    for t in v.by::<TeamMember>("member", &(me,), None, usize::MAX)?.items {
+        if let Some(p) = v.get::<Place>(&Scope::team(&t.team).0)? {
+            all.push((p.name.to_lowercase(), t.team));
+        }
+    }
+    all.sort();
+    Ok(all.into_iter().map(|(_, t)| t).collect())
+}
 /// What these agents are doing, those that are stuck first and those that do nothing last.
 fn now(v: &View, agents: Vec<String>) -> Result<Vec<AgentNow>, Fault> {
     let mut all = (v.service::<Desk>()?.doing)(v, agents)?;

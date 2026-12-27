@@ -4,10 +4,11 @@
 import { ChevronLeft, ChevronRight, CircleHelp, MessageSquare } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router";
-import { useAll, useRead, useStart } from "../../api/client";
+import { org, useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, SameQuestion } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
 import { Act, AskedFor, By, Day, InShort, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, Written, useBrief, useCommand, useGlance, useKind, useMembers, useNames, usePrefs } from "../../ui";
+import { FreeToTake } from "../tickets/FreeToTake";
 import { Reply } from "../chat/Reply";
 import { Badge as InboxBadge } from "../inbox/Badge";
 import { Away, CaughtUp } from "./Away";
@@ -615,6 +616,7 @@ function Now() {
 
 function Shown(p: { home: Screen }) {
   const { home } = p;
+  const name = useRead("access.organization", {}).data?.name;
   const groups = useGroups(home.needs);
   const all = groups.flatMap((g) => g.needs);
   const { need, at, asked } = useOpen(all);
@@ -640,7 +642,9 @@ function Shown(p: { home: Screen }) {
         <NeedOpen key={keyOf(need)} need={need} at={at} all={all} />
       ) : (
         <div className="home-nothing">
-          <Notice title={t("Nobody waits for you")}>
+          <Notice title={home.first_visit ? t("Welcome to {name}", { name: name ?? org() }) : t("Nobody waits for you")}>
+            {home.first_visit && home.teams.length === 0 && <p>{t("You are in no team yet. Whoever invited you can put you in one.")}</p>}
+            {home.first_visit && home.teams.length > 0 && <p className="home-welcome">{rich(home.teams.length === 1 ? "You are in the team {teams}. Its page says what it works toward, where it talks and who is in it." : "You are in the teams {teams}. Their pages say what they work toward, where they talk and who is in them.", { teams: home.teams.map((x) => <Reference key={x} subject={`team:${x}`} plain />) })}</p>}
             <p>{t("Decisions, reviews and tickets that need you appear here, whoever is held up first.")}</p>
             <div className="actions">
               <Link className="button" to="/plans">
@@ -654,6 +658,9 @@ function Shown(p: { home: Screen }) {
               </Link>
             </div>
           </Notice>
+          {home.teams.slice(0, 2).map((x) => (
+            <FreeToTake key={x} team={x} named />
+          ))}
         </div>
       )}
     </div>

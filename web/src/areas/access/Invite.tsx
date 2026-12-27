@@ -60,7 +60,7 @@ export function Invite(p: { email?: string; name?: string; team?: string }) {
           <p className="hint">{t("Whoever has the link can join, until it is used once or a week has passed. Pass it on in private.")}</p>
         )}
         <SelectField name="role" label={t("Role")} hint={t("A guest sees only what they are invited to.")} options={roleOptions} />
-        <SelectField key={team} name="team" defaultValue={team} label={t("Give access to a team")} options={[{ value: "", name: t("None for now") }, ...[...teams].map(([value, name]) => ({ value, name }))]} />
+        <SelectField key={team} name="team" defaultValue={team} label={t("Team")} hint={t("They are in it at once, with its channels and its code. With Read, or as a guest, they only get access to it.")} options={[{ value: "", name: t("None for now") }, ...[...teams].map(([value, name]) => ({ value, name }))]} />
         <SelectField name="level" label={t("What they can do there")} options={levelOptions()} defaultValue="write" />
       </FormButton>
       <Dialog open={link !== ""} label={t("Your invitation link")} onClose={() => setLink("")}>

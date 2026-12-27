@@ -117,6 +117,21 @@ fn grant(tx: &mut Tx, c: &Channel, subject: Subject, level: Level) -> Result<(),
     save(tx, &Grant { scope: c.place(), subject, level })
 }
 
+/// What was said before someone came is not unread to them.
+fn from_now(tx: &mut Tx, channel: &str, member: &str) -> Result<(), Fault> {
+    let conversation = Scope::channel(channel).0;
+    let upto = crate::reading::line(tx, &conversation)?.map_or(0, |l| l.last);
+    let r = Reading { member: member.to_owned(), conversation, upto, follows: None };
+    if upto == 0 || tx.is_taken::<Reading>(&r.key())? { Ok(()) } else { save(tx, &r) }
+}
+
+/// Puts a whole team in a channel.
+fn bring(tx: &mut Tx, channel: &str, team: &str) -> Result<(), Fault> {
+    let there = everyone(tx, channel)?;
+    save(tx, &TeamJoined { channel: channel.to_owned(), team: team.to_owned() })?;
+    team_members(tx, team)?.iter().filter(|m| !there.contains(*m)).try_for_each(|m| from_now(tx, channel, m))
+}
+
 /// Adds someone, and gives them write access unless they have more.
 pub(crate) fn admit(tx: &mut Tx, c: &Channel, m: &Member, level: Level) -> Result<(), Fault> {
     let subject = Subject::Member(m.id.clone());
@@ -391,7 +406,7 @@ fn add(tx: &mut Tx, c: &Channel, members: &[String], teams: &[String]) -> Result
             return Err(Fault::not_found("such team"));
         }
         grant(tx, c, Subject::Team(t.clone()), Level::Write)?;
-        save(tx, &TeamJoined { channel: c.id.clone(), team: t.clone() })?;
+        bring(tx, &c.id, t)?;
     }
     for m in &all {
         admit(tx, c, m, Level::Write)?;
@@ -556,18 +571,19 @@ fn reached(tx: &mut Tx, member: &str, kept: impl Fn(&[String]) -> usize) -> Resu
     }
     Ok(all)
 }
-/// Notes since when someone who came into these teams reads the direct conversations of their agents.
+/// Notes since when someone who came into these teams reads the direct conversations of their agents,
+/// and that what is older in the channels is not news to them.
 fn arrive(tx: &mut Tx, teams: &[String], member: &str, before: &BTreeSet<String>) -> Result<(), Fault> {
     for team in teams.iter().filter(|t| !before.contains(*t)) {
         for t in tx.by::<TeamJoined>("team", &(team,), None, usize::MAX)?.items {
-            if tx.get::<Channel>(&t.channel)?.is_none_or(|c| c.sponsors.is_empty()) {
-                continue;
-            }
+            let Some(c) = tx.get::<Channel>(&t.channel)? else { continue };
             let mut there = tx.is_taken::<Joined>(&(t.channel.clone(), member.to_owned()))?;
             for other in before {
                 there |= tx.is_taken::<TeamJoined>(&(t.channel.clone(), other.clone()))?;
             }
-            if !there {
+            if !there && c.sponsors.is_empty() {
+                from_now(tx, &c.id, member)?;
+            } else if !there {
                 let at = tx.now();
                 tx.put(&Arrived { channel: t.channel, member: member.to_owned(), at })?;
             }
@@ -822,8 +838,11 @@ pub fn on_access(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             }
         }
         Subject::Team(t) => {
-            let j = TeamJoined { channel: c.id, team: t };
-            if gone { tx.remove(&j) } else { tx.put(&j) }
+            if gone {
+                tx.remove(&TeamJoined { channel: c.id, team: t })
+            } else {
+                bring(tx, &c.id, &t)
+            }
         }
     }
 }

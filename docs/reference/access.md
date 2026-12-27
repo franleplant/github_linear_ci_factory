@@ -563,6 +563,7 @@ It answers:
 
 ```sh
 INVITED=$(plumbline access invite --email kim@example.com --role guest --place team:payments --days 3 --only id)
+plumbline access invite --email ada@example.com --place team:payments --level write
 plumbline access invite --email sam@example.com
 ```
 

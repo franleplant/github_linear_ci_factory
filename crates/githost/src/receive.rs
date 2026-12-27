@@ -179,7 +179,18 @@ impl Repository<'_> {
         };
         for (name, refused) in moved {
             match refused {
-                None => lines::write(&mut report, format!("ok {name}\n").as_bytes())?,
+                None => {
+                    lines::write(&mut report, format!("ok {name}\n").as_bytes())?;
+                    let is_new = asked.moves.iter().any(|m| m.name == name && m.from.is_none() && m.to.is_some());
+                    let branch = name.strip_prefix("refs/heads/").filter(|b| is_new && *b != self.repo.default_branch);
+                    if let (Some(b), Some(at)) = (branch, &self.host.address) {
+                        let (org, repo, from) = (&self.realm, escaped(&self.repo.name), escaped(b));
+                        let _ = writeln!(
+                            notes,
+                            "Open a pull request for {b}:\n  {at}/{org}/pulls/new?repo={repo}&branch={from}\n"
+                        );
+                    }
+                }
                 Some(why) => {
                     let short = why.split(". ").next().unwrap_or_default().trim_end_matches('.').replace('\n', " ");
                     let short: String = short.chars().take(200).collect();
@@ -424,4 +435,15 @@ fn count(index: &Path) -> Result<u64> {
     f.read_exact(&mut head)?;
     let last: [u8; 4] = head[head.len() - 4..].try_into().unwrap_or_default();
     Ok(u64::from(u32::from_be_bytes(last)))
+}
+/// As a value in an address.
+fn escaped(text: &str) -> String {
+    text.bytes().fold(String::new(), |mut out, b| {
+        if b.is_ascii_alphanumeric() || b"-._~/".contains(&b) {
+            out.push(char::from(b));
+        } else {
+            let _ = write!(out, "%{b:02X}");
+        }
+        out
+    })
 }

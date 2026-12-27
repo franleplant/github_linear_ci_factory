@@ -1,8 +1,9 @@
 use crate::account::model::{Mail, send};
+use crate::groups;
 use crate::members::check_role;
 use crate::model::*;
 use crate::teams::{forget, remember};
-use kernel::access::{Place, names};
+use kernel::access::{Place, TeamMember, names};
 use kernel::tx::Page;
 use kernel::*;
 use schemars::JsonSchema;
@@ -101,7 +102,12 @@ impl Command for Invite {
             let org = tx.realm().to_owned();
             let name = name.unwrap_or_else(|| org.clone());
             let by = me(tx)?.map(|m| m.name).unwrap_or_default();
-            send(tx, to, Mail::Invitation { org, name, by, invitation: v.id.clone() })?;
+            // Whoever invites to a place can see it.
+            let team = match &v.place {
+                Some(p) if p.0.starts_with("team:") => tx.get::<Place>(&p.0)?.map(|p| p.name),
+                _ => None,
+            };
+            send(tx, to, Mail::Invitation { org, name, by, team, invitation: v.id.clone() })?;
         }
         tx.emit(&v.scope(), &format!("invitation:{}", v.id), &Invited { invitation: v.id.clone(), role: role.into() })?;
         Ok(v)
@@ -177,7 +183,12 @@ pub fn accept(tx: &mut Tx, j: &Joining) -> Result<Member, Fault> {
     };
     tx.put(&member)?;
     forget(tx, &Scope::org(), &member.id)?;
-    if let Some(place) = &v.place {
+    let joins = match v.place.as_ref().and_then(|p| p.0.strip_prefix("team:")) {
+        Some(team) if member.role != Role::Guest && v.level >= Level::Write => join_team(tx, team, &member.id)?,
+        _ => false,
+    };
+    // What everyone in the team can do there comes with being in it.
+    if let Some(place) = v.place.as_ref().filter(|_| !joins || v.level > Level::Write) {
         let to = Subject::Member(member.id.clone());
         let now = tx.list::<Grant>(&(&place.0, "member", &member.id), None, 1)?.items.first().map(|g| g.level);
         if now.is_none_or(|l| l < v.level) {
@@ -190,4 +201,21 @@ pub fn accept(tx: &mut Tx, j: &Joining) -> Result<Member, Fault> {
     tx.emit(&v.scope(), &format!("invitation:{}", v.id), &e)?;
     tx.emit(&Scope::org(), &subject(&member.id), &MemberAdded { member: member.id.clone() })?;
     Ok(member)
+}
+/// Whoever is invited to work in a team is in it, and so in its channels and wherever else it was
+/// given access. Says whether they are. Where the identity provider decides who is in the team, they
+/// only get access to it.
+fn join_team(tx: &mut Tx, team: &str, member: &str) -> Result<bool, Fault> {
+    let place = Scope::team(team);
+    let writes = tx.list::<Grant>(&(&place.0, "team", team), None, 1)?.items.first().map(|g| g.level);
+    let t = TeamMember { team: team.to_owned(), member: member.to_owned() };
+    if tx.get::<TeamMember>(&t.key())?.is_none() {
+        if groups::followed(tx, team)?.is_some() {
+            return Ok(false);
+        }
+        tx.put(&t)?;
+        forget(tx, &place, member)?;
+        tx.emit(&place, &place.0, &TeamJoined { team: t.team, member: t.member })?;
+    }
+    Ok(writes.is_some_and(|l| l >= Level::Write))
 }

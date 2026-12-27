@@ -182,3 +182,12 @@ covers = "code"
 file = "scripts/cut_off.py"
 check = "Cut off: this computer reaches only itself."
 limits = "The programs are built before, which needs the network, and so does the installation with Docker. Stand-ins on the same computer play the model provider, the mail server and what else a script connects. Lists of known vulnerabilities come from a file. By itself a server fetches them from a public place, unless ADVISORIES=off is set or they are given as files. The journeys with real containers are not run this way. It runs only when named and needs root."
+
+[[claim]]
+supports = ["NAV-10"]
+claim = "In the browser, someone who joins an organization that is already at work is told which team they are in, what it works toward and what is free to take, and gets from there to a merged change without looking for anything."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/first-day.spec.ts"
+check = "someone new gets from the invitation to a merged change"
+limits = "The script knows where to press, and no new person was timed. One team, a repository without rules or checks, and a change of one line."

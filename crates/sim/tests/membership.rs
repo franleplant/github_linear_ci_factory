@@ -129,6 +129,70 @@ fn an_invitation_opens_only_for_whom_it_is_meant() {
 }
 
 #[test]
+fn whoever_is_invited_to_a_team_is_in_it() {
+    let o = Org::new();
+    o.ok(&o.owner, "access.create_team", json!({ "name": "Ops", "handle": "ops", "visibility": "private" }));
+    o.ok(&o.owner, "access.create_team", json!({ "name": "All of us", "handle": "all" }));
+    o.ok(&o.owner, "access.place_team", json!({ "team": "ops", "inside": "all" }));
+    let channel = |name: &str, team: &str| {
+        let c = o.ok(&o.owner, "chat.create_channel", json!({ "name": name, "teams": [team] }));
+        c["id"].as_str().unwrap().to_owned()
+    };
+    let (ops, all) = (channel("ops", "ops"), channel("everyone", "all"));
+    let say = |c: &str, text: &str| {
+        o.ok(&o.owner, "chat.post", json!({ "conversation": format!("channel:{c}"), "text": text }));
+    };
+    for text in ["One", "Two", "Three"] {
+        say(&ops, text);
+        say(&all, text);
+    }
+    let join = |account: &str, role: &str, level: &str| {
+        let hash = sha256_hex(account.as_bytes());
+        o.ok(&o.owner, "access.invite", json!({ "hash": hash, "role": role, "place": "team:ops", "level": level }));
+        o.join(20, who(account, &[], Some(hash), None)).unwrap().id
+    };
+    let inside = |m: &str| {
+        let team = o.ok(&o.owner, "access.team", json!({ "team": "ops" }));
+        team["members"].as_array().unwrap().contains(&json!(m))
+    };
+    let own = |m: &str| o.ok(&o.owner, "access.member", json!({ "member": m }))["access"].clone();
+    let unread = |m: &str| {
+        let seen = o.ok(m, "chat.overview", json!({}));
+        let all = seen["channels"].as_array().unwrap().iter();
+        all.map(|c| (c["name"].as_str().unwrap().to_owned(), c["unread"].as_u64().unwrap())).collect::<Vec<_>>()
+    };
+
+    // To work there, they are in it, and what they can do comes from the team.
+    let ana = join("ana", "member", "write");
+    assert!(inside(&ana));
+    assert_eq!(own(&ana), json!([]));
+    assert_eq!(o.ok(&ana, "home.show", json!({}))["teams"], json!(["ops"]));
+    // They are in its channels, and those of the team around it, from now on.
+    let calm = vec![("everyone".to_owned(), 0), ("ops".to_owned(), 0)];
+    assert_eq!(unread(&ana), calm);
+    say(&ops, "Four");
+    assert_eq!(unread(&ana)[1].1, 1);
+    // To manage it, they have that as well.
+    let max = join("max", "member", "manage");
+    assert!(inside(&max));
+    assert_eq!(own(&max)[0]["level"], "manage");
+    // Whoever may only read, and a guest, get access and are not in it.
+    for (account, role, level) in [("rea", "member", "read"), ("gus", "guest", "write")] {
+        let m = join(account, role, level);
+        assert!(!inside(&m), "{account}");
+        assert_eq!(own(&m)[0]["level"], level);
+        assert_eq!(unread(&m), vec![], "{account}");
+    }
+
+    // A team that comes into a channel later starts there too.
+    let old = o.ok(&o.owner, "chat.create_channel", json!({ "name": "archive" }));
+    let old = old["id"].as_str().unwrap();
+    say(old, "Long ago");
+    o.ok(&o.owner, "chat.add_members", json!({ "channel": old, "teams": ["ops"] }));
+    assert_eq!(unread(&ana)[0], ("archive".to_owned(), 0));
+}
+
+#[test]
 fn a_token_never_outgrows_what_made_it() {
     let o = Org::new();
     let boss = Actor::member(&o.owner, "web");

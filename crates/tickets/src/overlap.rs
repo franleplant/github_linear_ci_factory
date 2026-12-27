@@ -45,6 +45,32 @@ impl Record for Underway {
         all
     }
 }
+/// A branch that someone pushed for a ticket.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "PushedBranch")]
+pub struct Pushed {
+    /// The id of its repository.
+    pub repo: String,
+    pub branch: String,
+    /// Who pushed to it last.
+    pub by: String,
+    /// Milliseconds since 1970.
+    pub at: u64,
+}
+/// The branches with work for a ticket that no pull request was opened for, as far as they can be
+/// seen, the latest first.
+pub fn pushed(v: &View, ticket: &str) -> Result<Vec<Pushed>, Fault> {
+    let mut all = Vec::new();
+    for u in v.by::<Underway>("side", &(ticket,), None, 50)?.items {
+        if let Some((_, branch)) = u.id.strip_prefix("branch:").and_then(|n| n.split_once('/'))
+            && !u.files.is_empty()
+        {
+            all.push(Pushed { branch: branch.to_owned(), repo: u.repo, by: u.by, at: u.at });
+        }
+    }
+    all.sort_by(|a, b| (b.at, &a.branch).cmp(&(a.at, &b.branch)));
+    Ok(all)
+}
 /// A place in the code that two changes both touch.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SameCode {

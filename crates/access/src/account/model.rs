@@ -305,6 +305,9 @@ pub enum Mail {
         org: String,
         name: String,
         by: String,
+        /// What the team is called that they are invited to, if to one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        team: Option<String>,
         invitation: String,
     },
     /// Something about the account changed, in case it was not them.

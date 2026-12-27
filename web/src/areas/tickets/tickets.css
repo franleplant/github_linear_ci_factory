@@ -118,3 +118,5 @@
 .type-required { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); border: 0; padding: 0; }
 .type-required label { display: inline-flex; align-items: center; gap: var(--s2); min-block-size: 24px; }
 @media (max-width: 720px) { .type-templates > li { grid-template-columns: minmax(0, 1fr) auto; } .type-templates > li > .muted { grid-column: 1 / -1; grid-row: 2; } }
+.ticket-branch { display: flex; align-items: center; gap: var(--s2); }
+.ticket-branch .mono { overflow-wrap: anywhere; }

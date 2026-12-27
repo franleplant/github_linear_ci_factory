@@ -231,7 +231,7 @@ test("an invitation by link works once, for a guest of one team", async ({ page,
   await page.getByRole("button", { name: "Invite someone" }).click();
   await page.getByLabel("A link you pass on").check();
   await page.getByLabel("Role").selectOption("guest");
-  await page.getByLabel("Give access to a team").selectOption("payments");
+  await page.getByLabel("Team", { exact: true }).selectOption("payments");
   await page.getByRole("button", { name: "Create link" }).click();
   const link = (await page.getByRole("dialog").locator("code").textContent()) ?? "";
   expect(link).toMatch(new RegExp(`/join/${org}#[0-9a-f]{64}$`));

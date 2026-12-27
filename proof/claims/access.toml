@@ -786,3 +786,12 @@ covers = "code"
 file = "crates/sim/tests/membership.rs"
 check = "the_agents_of_someone_who_leaves_go_on_with_another"
 limits = "A few agents in one organization. Workflows of someone who leaves are taken over in a step of their own."
+
+[[claim]]
+supports = ["ACC-3", "NAV-10"]
+claim = "Whoever is invited to work in a team is in it once they join, with its channels, and what was said there before is not unread to them. Whoever may only read there, and a guest, get access and are not in the team."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "whoever_is_invited_to_a_team_is_in_it"
+limits = "One course with two teams, one inside the other. That a team which follows a group of the identity provider only gives access is written and not tested."

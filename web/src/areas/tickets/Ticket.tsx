@@ -1,11 +1,11 @@
 // The page of one ticket.
-import { ArrowRightLeft, BookOpen, CopyPlus, GitBranch, Link2, Pencil, X } from "lucide-react";
+import { ArrowRightLeft, BookOpen, Copy, CopyPlus, GitBranch, Link2, Pencil, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, nowIn, useAct, useActNow, useAll, useRead, useStart } from "../../api/client";
 import { type LinkKind, type Ops, type Project, type RelationKind } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
-import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Rarely, Reference, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, usePrefs, useTeams } from "../../ui";
+import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Rarely, Reference, Row, Rows, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, usePrefs, useTeams } from "../../ui";
 import { SpotCheck } from "../agents/SpotChecks";
 import { Moderate, Order } from "../moderation/parts";
 import { CameBefore } from "./Before";
@@ -440,10 +440,51 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
   );
 }
 
+/** The way from a ticket that someone works on to its pull request: what to call the branch, and once it is pushed, what comes next. */
+function ItsBranch(p: { detail: Detail }) {
+  const { branches = [], pulls, ticket } = p.detail;
+  const me = useRead("access.me", {}).data;
+  // An agent is told this as it takes the ticket.
+  if (me?.kind !== "person") return null;
+  if (branches.length > 0)
+    return (
+      <Section title={t("Pushed, and without a pull request")}>
+        <Rows label={t("Pushed, and without a pull request")}>
+          {branches.map((b) => (
+            <Row
+              key={`${b.repo}/${b.branch}`}
+              title={b.branch}
+              status={<Reference subject={`repo:${b.repo}`} plain />}
+              meta={<Time at={b.at} style="age" />}
+              actions={
+                <Link className="button" to={`/pulls/new?${new URLSearchParams({ repo: b.repo, branch: b.branch })}`}>
+                  {t("Open pull request")}
+                </Link>
+              }
+            />
+          ))}
+        </Rows>
+      </Section>
+    );
+  if (pulls.length > 0) return null;
+  return (
+    <p className="muted ticket-branch">
+      <span>{rich("If it takes code, name the branch {branch}. Then its pull request belongs to this ticket.", { branch: <bdi key="b" className="mono">{branchFor(ticket)}</bdi> })}</span>
+      <button type="button" className="icon-button" aria-label={t("Copy the name for the branch")} title={t("Copy the name for the branch")} onClick={() => copyBranch(ticket)}>
+        <Copy aria-hidden="true" />
+      </button>
+    </p>
+  );
+}
+
 /** A branch that starts with the ticket's id belongs to it: only whoever holds the ticket can push to it. */
+function branchFor(ticket: Ticket): string {
+  const words = ticket.title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-+|-+$/g, "");
+  return `${ticket.id}-${words || "work"}`;
+}
+const copyBranch = (ticket: Ticket) => void navigator.clipboard.writeText(branchFor(ticket)).then(() => toast({ text: t("Branch name copied") }));
 function CopyBranch(p: { ticket: Ticket }) {
-  const words = p.ticket.title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-+|-+$/g, "");
-  const copy = () => void navigator.clipboard.writeText(`${p.ticket.id}-${words || "work"}`).then(() => toast({ text: t("Branch name copied") }));
+  const copy = () => copyBranch(p.ticket);
   useCommand({ id: "copy-branch", name: t("Copy branch name"), icon: <GitBranch aria-hidden="true" />, run: copy });
   return (
     <button type="button" className="button" onClick={copy}>
@@ -721,6 +762,7 @@ export function One() {
             <WantedBy about={`ticket:${x.id}`} />
             <EvidenceOf subject={`ticket:${x.id}`} />
             {d.from_outside && <Exchange ticket={x} from={d.from_outside} />}
+            {mine !== undefined && <ItsBranch detail={d} />}
             <LatestNote detail={d} mine={mine} />
             <CameBefore ticket={x.id} latest={d.note?.seq} />
             <WaitsOutside ticket={x} on={d.waits_on} />

@@ -5978,6 +5978,16 @@ export type PullVersion = {
   /** How much there is to read. Absent for versions from before this was counted. */
   size?: PullSize | null;
 };
+/** A branch that someone pushed for a ticket. */
+export type PushedBranch = {
+  /** The id of its repository. */
+  repo: string;
+  branch: string;
+  /** Who pushed to it last. */
+  by: string;
+  /** Milliseconds since 1970. */
+  at: number;
+};
 /** At `at`, in characters of the text before the edit, takes out `remove` characters and puts in `insert`. */
 export type Put = {
   at: number;
@@ -16845,6 +16855,8 @@ export interface Ops {
   last_visit: number;
   /** You have never been here before this visit. Then `last_visit` is a day before it. */
   first_visit: boolean;
+  /** The handles of the teams you are in, by name. */
+  teams: (string)[];
 } };
   /** Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote, which leaves out code. All of it includes branches, tags and pull requests that merged, but not the commits of others, which are accepted by approving them. What others changed since is not included. */
   "imports.accept": { input: {
@@ -23927,6 +23939,8 @@ export interface Ops {
   waits_on: (Shown)[];
   /** Pull requests that close it. */
   pulls: (Pull)[];
+  /** Branches named after it that were pushed, and that nobody has opened a pull request for. */
+  branches?: (PushedBranch)[];
   /** What is left of temporary tickets that were removed. */
   steps: (StepDone)[];
   /** The latest note for whoever works on it next. */
@@ -23967,6 +23981,8 @@ export interface Ops {
   waits_on: (Shown)[];
   /** Pull requests that close it. */
   pulls: (Pull)[];
+  /** Branches named after it that were pushed, and that nobody has opened a pull request for. */
+  branches?: (PushedBranch)[];
   /** What is left of temporary tickets that were removed. */
   steps: (StepDone)[];
   /** The latest note for whoever works on it next. */

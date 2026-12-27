@@ -492,6 +492,9 @@ pub struct Detail {
     pub waits_on: Vec<links::Shown>,
     /// Pull requests that close it.
     pub pulls: Vec<Pull>,
+    /// Branches named after it that were pushed, and that nobody has opened a pull request for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub branches: Vec<crate::overlap::Pushed>,
     /// What is left of temporary tickets that were removed.
     pub steps: Vec<StepDone>,
     /// The latest note for whoever works on it next.
@@ -569,6 +572,7 @@ impl Query for Get {
             relations,
             waits_on: links::show(v, &id, outside)?.0,
             pulls: v.by::<Pull>("closes", &(&id,), None, MANY)?.items,
+            branches: crate::overlap::pushed(v, &ticket.subject())?,
             steps: v.list::<StepDone>(&(&id,), None, MANY)?.items,
             note: if compact { None } else { v.list::<Note>(&(&id,), None, 1)?.items.pop() },
             compact,

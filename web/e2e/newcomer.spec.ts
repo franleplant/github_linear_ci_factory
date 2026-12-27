@@ -11,7 +11,8 @@ test("whoever may only read is not offered what would be refused, and is once th
 
   // Nothing waits for them, and the first page leads on.
   await open(page, "home");
-  await expect(page.getByText("Nobody waits for you")).toBeVisible();
+  await expect(page.getByText(/^Welcome to /)).toBeVisible();
+  await expect(page.getByText("You are in no team yet.")).toBeVisible();
   await page.screenshot({ path: "../evidence-out/newcomer-now.png" });
   await page.getByRole("link", { name: "See what agents do" }).click();
   await expect(page.getByRole("heading", { name: "Who works on what" })).toBeVisible();

@@ -76,10 +76,11 @@ plumbline access follow-group payments
 
 ## Invite people
 
-People can be invited by email, or by a link. A guest sees only what they are invited to, and can read or write there, but not manage it.
+People can be invited by email, or by a link. A guest sees only what they are invited to, and can read or write there, but not manage it. A member who is invited to a team with `write` or `manage` is in the team as soon as they join, and so in its channels and wherever else it has access. With `read` they can look at the team and are not in it.
 
 ```sh
 plumbline access invite --email sam@example.com
+plumbline access invite --email ada@example.com --place team:payments --level write
 INVITED=$(plumbline access invite --email kim@example.com --role guest --place team:payments --days 3 --only id)
 plumbline access invitations
 plumbline access withdraw-invitation $INVITED
