@@ -336,11 +336,11 @@ export function Claim(p: About & { here: string; /** On a page of its own, which
           ) : (
             reviews.length === 0 && (
               <div className="bare-claim">
-                <p className="muted">{near.length > 0 ? t("Nothing is linked to this yet. Does a test of this change show it?") : t("Nothing shows this yet. It is only said.")}</p>
+                <p className="muted">{near.length > 0 ? t("Nothing shows this yet. It is only said. Does a test of this change show it?") : t("Nothing shows this yet. It is only said.")}</p>
                 {near.length > 0 && (
                   <ul className="near" aria-label={t("Tests of this change")}>
                     {near.map((x) => (
-                      <li key={x.check}>
+                      <li key={x.check} dir="auto">
                         <Act
                           op="evidence.link"
                           input={{ repo: p.repo, claim: claim.id, check: x.check, reading: spoken(x) }}

@@ -646,7 +646,7 @@ test("what an agent assumed is confirmed or corrected in place, and the ticket s
   await one("whole amounts").getByRole("button", { name: "That is right" }).click();
   await expect(one("whole amounts")).toHaveCount(0);
   // What the ticket asks for and nothing shows is settled where it stands, among the claims.
-  const parts = page.locator("#claims").getByRole("listitem").filter({ hasText: "used in parts" });
+  const parts = page.locator("#claims .claims > li").filter({ hasText: "used in parts" });
   await parts.getByRole("button", { name: "It may stay open" }).click();
   await expect(parts.getByRole("button", { name: "It may stay open" })).toHaveCount(0);
 

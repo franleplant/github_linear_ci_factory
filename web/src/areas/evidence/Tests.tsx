@@ -1,10 +1,10 @@
 // The tests that a change brings along, whether or not anyone linked them to a claim (EV-13). For most
 // repositories this is the first thing that says whether a change is true.
 import { FlaskConical } from "lucide-react";
-import type { ReactNode } from "react";
+import { Link } from "react-router";
 import type { ChangeTest, OtherEvidence } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, Row, Rows, Section, StatusMark, Tag } from "../../ui";
+import { Act, Row, Rows, StatusMark, Tag } from "../../ui";
 import { Ended } from "./Result";
 
 /** A test's name as someone would say it: `test_ships_free_from_50` is "ships free from 50". */
@@ -53,21 +53,30 @@ function One(p: { of: ChangeTest }) {
   );
 }
 
-/** What nothing says where nothing is known about any test: `silent` is for whoever knows whether checks ran. */
-export function Tests(p: { on: string; tests: ChangeTest[]; other: OtherEvidence[]; trying: boolean; silent?: ReactNode }) {
+/** `ended` is how many checks did, if none of their results is known: that looks the same as if there were no tests. */
+export function Tests(p: { on: string; tests: ChangeTest[]; other: OtherEvidence[]; trying: boolean; ended: number }) {
   const ran = p.other.filter((o) => o.kind === "test" && o.current).length;
+  if (p.tests.length + ran + p.ended === 0) return null;
   if (p.tests.length === 0)
-    return ran > 0 ? (
-      <Section id="tests" title={t("Tests")}>
-        <p className="muted">{plural(ran, { one: "{n} test ran. It is not known to come from this change.", other: "{n} tests ran. None is known to come from this change." })}</p>
-      </Section>
-    ) : (
-      p.silent
+    return (
+      <section id="tests" className="own-tests">
+        <h3>{t("Tests")}</h3>
+        <p className="muted">
+          {ran > 0 ? (
+            plural(ran, { one: "{n} test ran. It is not known to come from this change.", other: "{n} tests ran. None is known to come from this change." })
+          ) : (
+            <>
+              {plural(p.ended, { one: "{n} check ended, and nothing that it printed says which tests ran.", other: "{n} checks ended, and nothing that they printed says which tests ran." })} <Link to="/help/guide/tests">{t("How to show each test here")}</Link>
+            </>
+          )}
+        </p>
+      </section>
     );
   const [first, rest] = [p.tests.slice(0, FEW), p.tests.slice(FEW)];
   const open = p.on.startsWith("pull:") && p.tests.some((x) => x.ended === "passed" && !x.without);
   return (
-    <Section id="tests" title={t("Tests")}>
+    <section id="tests" className="own-tests">
+        <h3>{t("Tests")}</h3>
       <Rows label={t("Tests that the change adds or alters")}>
         {first.map((x) => (
           <One key={x.evidence} of={x} />
@@ -94,6 +103,6 @@ export function Tests(p: { on: string; tests: ChangeTest[]; other: OtherEvidence
           </div>
         )
       )}
-    </Section>
+    </section>
   );
 }

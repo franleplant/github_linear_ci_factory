@@ -382,7 +382,7 @@ export function BeforeApproving(p: { subject: string }) {
  * The evidence for a change, in the order of EV-1. A pull request gives what it knows itself: its
  * intent, comments from people, and what else belongs under the fold.
  */
-export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: ReactNode; rest?: ReactNode; without?: string; author?: string; open?: ReadonlyMap<string, ReactNode>; silent?: ReactNode }) {
+export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: ReactNode; rest?: ReactNode; without?: string; author?: string; open?: ReadonlyMap<string, ReactNode>; ended?: number }) {
   const read = useRead("evidence.view", { on: p.subject });
   const steady = useRef(new Steady());
   const { full } = usePrefs();
@@ -455,8 +455,8 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
                 ))}
               </ol>
               {v.claims_not_shown > 0 && <p className="muted">{plural(v.claims_not_shown, { one: "{n} claim is not shown here. It counts all the same.", other: "{n} claims are not shown here. They count all the same." })}</p>}
+              {v.files > 0 && <Tests on={p.subject} tests={tests} other={v.other} trying={v.trying === true} ended={v.claims.some((c) => c.support.some((x) => x.result)) ? 0 : (p.ended ?? 0)} />}
             </Section>
-            {v.files > 0 && <Tests on={p.subject} tests={tests} other={v.other} trying={v.trying === true} silent={v.claims.some((c) => c.support.some((x) => x.result)) ? undefined : p.silent} />}
             {(previews.length + v.scenes.length + v.measurements.length > 0 || v.no_scenes) && (
               <Section id="before-and-after" title={v.scenes.length + v.measurements.length > 0 || v.no_scenes ? t("Before and after") : t("Try it")}>
                 {previews.map((d) => (

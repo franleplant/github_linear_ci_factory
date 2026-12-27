@@ -9,7 +9,7 @@ test("a change shows the tests that it brings although nobody set up a report", 
   test.setTimeout(120000);
   const boss = Agent.owner(request);
   await boss.use("access_create_team", { name: "Tea counters", handle: "tea-counters", visibility: "organization" });
-  const code = await Code.create(boss, "tea-counter", {
+  const code = await Code.create(boss, "tea-shipping", {
     "package.json": '{ "scripts": { "test": "node --test" } }\n',
     "cart.js": "exports.total = (lines) => lines.reduce((s, l) => s + l.price * l.count, 0);\nexports.shipping = () => 5;\n",
     "test/cart.test.js": 'const { test } = require("node:test");\nconst assert = require("node:assert");\nconst { total } = require("../cart");\ntest("adds up the lines", () => assert.equal(total([{ price: 2, count: 3 }]), 6));\n',
