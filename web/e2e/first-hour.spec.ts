@@ -101,7 +101,7 @@ test("whoever has one team invites into it, and sees that it was sent", async ({
   expect((await page.request.post(`/api/v1/${name}/access.create_team`, { data: { handle: "ropes", name: "Rope walk" } })).ok()).toBe(true);
   await page.getByRole("link", { name: /^People/ }).click();
   const form = page.getByRole("dialog");
-  await expect(form.getByLabel("Give access to a team")).toHaveValue("ropes");
+  await expect(form.getByLabel("Team", { exact: true })).toHaveValue("ropes");
   await form.getByLabel("Email address").fill(`pia@${name}.example`);
   await form.getByRole("button", { name: "Send invitation" }).click();
   await page.getByRole("status", { name: "Messages" }).getByRole("link", { name: "Invitations" }).click();

@@ -1659,6 +1659,21 @@ fn ticket(v: &View, me: &str, t: Ticket) -> Result<Option<Need>, Fault> {
         ),
         _ => return Ok(None),
     };
+    // What is pushed and proposed to nobody waits for its author, who may think that it does not.
+    let pushed = if is_mine { tickets::overlap::pushed(v, &t.subject())? } else { vec![] };
+    let (what, next) = match pushed.into_iter().find(|b| b.by.member == me) {
+        Some(b) => (
+            "You pushed a branch for this ticket, and nobody has been asked to look at it yet.",
+            Action {
+                label: Some("Open pull request".into()),
+                ..action(
+                    "pulls.create",
+                    json!({ "repo": b.repo, "branch": b.branch, "title": t.title, "closes": [t.id] }),
+                )
+            },
+        ),
+        None => (what, next),
+    };
     let after = v.by::<Block>("blocker", &(&t.id,), None, MOST)?.items;
     let after = open(v, after.into_iter().map(|b| b.blocked))?;
     let waiting: BTreeSet<String> = after.iter().filter_map(|t| t.assignee.clone()).filter(|m| m != me).collect();

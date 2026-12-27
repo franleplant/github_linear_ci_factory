@@ -5,7 +5,7 @@ import { Link, Route, Routes, useLocation, useNavigate, useParams, useSearchPara
 import { useAll, useRead } from "../../api/client";
 import type { Listed, Ops } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { By, CheckField, Form, Loaded, Menu, More, Notice, Page, Picker, Reference, Section, SelectField, Tabs, TextField, ThingsField, Time } from "../../ui";
+import { By, CheckField, Form, Loaded, Menu, More, Notice, Page, Picker, Reference, Section, SelectField, Tabs, TextField, ThingsField, Time, useGlance } from "../../ui";
 import { OnePull } from "./Pull";
 import { Conflicts } from "./Conflicts";
 import { PullRows, PullsByWait, home } from "./state";
@@ -117,11 +117,14 @@ function Brings(p: { repo: string; from: string; into: string }) {
 }
 
 /** Whoever made one commit said there what it is, so that is what the title begins as. */
-function Proposal(p: { repo: string | undefined; from: string; into: string; children: (title: string) => ReactNode }) {
+function Proposal(p: { repo: string | undefined; from: string; into: string; children: (title: string, closes: string[]) => ReactNode }) {
+  // A branch can be named after its ticket, as in k3f9a-round-prices.
+  const named = /(?:^|\/)((?=\d*[a-z])[0-9a-z]{5,12})-[^/]*$/.exec(p.from)?.[1];
+  const ticket = useGlance(named ? `ticket:${named}` : "");
   const read = useRead("code.compare", { repo: p.repo ?? "", from: p.into, to: p.from }, p.repo !== undefined && p.from !== p.into);
-  if (read.isLoading) return null;
+  if (read.isLoading || ticket.isLoading) return null;
   const commits = read.data?.commits ?? [];
-  return p.children(commits.length === 1 ? (commits[0]?.title ?? "") : "");
+  return p.children((commits.length === 1 ? commits[0]?.title : ticket.data?.title) ?? "", named && ticket.data ? [`ticket:${named}`] : []);
 }
 
 /** Branches that nobody proposed yet, the newest first. One of them is nearly always the one that is meant. */
@@ -227,7 +230,7 @@ function New() {
                 <>
                   {!copy && <Brings repo={repo.name} from={from} into={into} />}
                   <Proposal repo={copy ? undefined : repo.name} from={from} into={into}>
-                  {(title) => <Form
+                  {(title, closes) => <Form
                     op="pulls.create"
                     submit={t("Open pull request")}
                     input={(form) => ({
@@ -244,7 +247,7 @@ function New() {
                   >
                     <TextField name="title" label={t("Title")} defaultValue={said.title ?? title} required autoFocus maxLength={300} />
                     <Description repo={repo.id} into={into} why={said.why ?? ""} />
-                    <ThingsField name="closes" label={t("Tickets it finishes")} hint={t("They are done when this merges.")} kinds={["ticket"]} />
+                    <ThingsField name="closes" label={t("Tickets it finishes")} hint={t("They are done when this merges.")} kinds={["ticket"]} defaultValue={closes} />
                     <CheckField name="draft" label={t("It is a draft")} hint={t("Nobody is asked to review it yet.")} />
                   </Form>}
                   </Proposal>

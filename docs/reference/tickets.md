@@ -563,6 +563,7 @@ It answers:
 | `relations` | list of {kind, outgoing, ticket} | Links that carry information and hold nothing up, from this ticket and to it. |
 | `waits_on` | list of {kind, id, title, through} | Pull requests, runs, and decisions it was told to wait on. |
 | `pulls` | list of {id, scope, title, branch, state, needs_work, counts, closes, after, waiting_since, given_back_at, merged} | Pull requests that close it. |
+| `branches` | list of {repo, branch, by, at} | Optional. Branches named after it that were pushed, and that nobody has opened a pull request for. |
 | `steps` | list of {parent, team, ticket, title, category, outcome, removed_at} | What is left of temporary tickets that were removed. |
 | `note` | {ticket, team, seq, at, author, progress, findings, next, origin} | Optional. The latest note for whoever works on it next. |
 | `compact` | yes or no | It was closed long ago, and only its summary is here. Ask with `full` for the original. |
@@ -609,6 +610,7 @@ It answers:
 | `relations` | list of {kind, outgoing, ticket} | Links that carry information and hold nothing up, from this ticket and to it. |
 | `waits_on` | list of {kind, id, title, through} | Pull requests, runs, and decisions it was told to wait on. |
 | `pulls` | list of {id, scope, title, branch, state, needs_work, counts, closes, after, waiting_since, given_back_at, merged} | Pull requests that close it. |
+| `branches` | list of {repo, branch, by, at} | Optional. Branches named after it that were pushed, and that nobody has opened a pull request for. |
 | `steps` | list of {parent, team, ticket, title, category, outcome, removed_at} | What is left of temporary tickets that were removed. |
 | `note` | {ticket, team, seq, at, author, progress, findings, next, origin} | Optional. The latest note for whoever works on it next. |
 | `compact` | yes or no | It was closed long ago, and only its summary is here. Ask with `full` for the original. |

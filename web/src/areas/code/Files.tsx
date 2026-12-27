@@ -5,6 +5,7 @@ import { cloneUrl, org, rawUrl, useRead } from "../../api/client";
 import type { Ops, RepoView, What } from "../../api/ops.gen";
 import { number, plural, rich, t } from "../../text";
 import { Code, CodeSnippet, Diagram, Dialog, Loaded, Menu, Notice, Rest, Said, Time, rangeHash, rangeIn, toast, useCommand, usePrefs } from "../../ui";
+import { GitToken } from "../access/Tokens";
 import { OpenWorkbench } from "../workflows/Workbenches";
 import { Notebook } from "./Notebook";
 import { DeleteFile, UploadFiles, useBranch } from "./Edit";
@@ -22,11 +23,11 @@ type FolderView = Ops["code.folder"]["output"];
 const icons: Record<What, typeof FileIcon> = { folder: FolderIcon, file: FileIcon, program: FileIcon, link: FileSymlink, submodule: FolderGit2 };
 
 /** The ways to reach a repository with Git. SSH only where this installation has it. */
-function useAddresses(repo: RepoView): { name: string; url: string; about: ReactNode }[] {
+function useAddresses(repo: RepoView): { name: string; url: string; about: ReactNode; /** It takes an access token. */ token?: boolean }[] {
   const ssh = useRead("code.ssh", {}).data;
   const keys = <Link to="/code/~keys">{t("a key you have added")}</Link>;
   return [
-    { name: t("HTTPS"), url: cloneUrl(repo.name), about: t("Git asks for a password. Give it an access token, with any user name.") },
+    { name: t("HTTPS"), url: cloneUrl(repo.name), about: t("Git asks for a password. Give it an access token, with any user name."), token: true },
     ...(ssh
       ? [
           {
@@ -54,6 +55,7 @@ function Empty(p: { repo: RepoView }) {
           <p>
             <strong>{a.name}</strong>. {a.about}
           </p>
+          {a.token && <GitToken />}
           <CodeSnippet language="sh" text={`git remote add origin ${a.url}\ngit push -u origin ${p.repo.default_branch}`} />
         </Fragment>
       ))}
@@ -86,6 +88,7 @@ function Clone(p: { repo: RepoView }) {
               </header>
               <CodeSnippet language="sh" text={`git clone ${a.url}`} />
               <p className="muted small">{a.about}</p>
+              {a.token && <GitToken />}
             </section>
           ))}
         </div>

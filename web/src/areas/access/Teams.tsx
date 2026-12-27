@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useRead, useStart } from "../../api/client";
-import type { VisibilityName } from "../../api/ops.gen";
+import type { Grant, VisibilityName } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
+import { WorksToward } from "../plans/OfTeam";
+import { FreeToTake } from "../tickets/FreeToTake";
 import { FollowGroup, Followed } from "./Following";
 import { MoveTeam, TakeOut } from "./Moving";
 import {
@@ -77,6 +79,25 @@ function AddTo(p: { team: string; inside: string[]; onlyAgents: boolean }) {
   );
 }
 
+/** Where the team talks and which code it works on, as links and nothing else. */
+function Where(p: { access: Grant[] }) {
+  const of = (kind: string) => p.access.filter((g) => g.scope.startsWith(`${kind}:`) && g.level !== "read").map((g) => <Reference key={g.scope} subject={g.scope} plain />);
+  const [talks, code] = [of("channel"), of("repo")];
+  if (talks.length + code.length === 0) return null;
+  return (
+    <div className="team-where">
+      {talks.length > 0 && <p>{rich("Talks in {channels}", { channels: talks })}</p>}
+      {code.length > 0 && <p>{rich("Works on {code}", { code })}</p>}
+    </div>
+  );
+}
+
+const peopleFirst = (ids: string[], members: ReturnType<typeof useMembers>): string[] => {
+  const isAgent = (id: string) => members.get(id)?.kind === "agent";
+  const name = (id: string) => members.get(id)?.name ?? "";
+  return [...ids].sort((a, b) => Number(isAgent(a)) - Number(isAgent(b)) || name(a).localeCompare(name(b)));
+};
+
 export function OneTeam() {
   const { handle = "" } = useParams();
   const read = useRead("access.team", { team: handle });
@@ -139,10 +160,13 @@ export function OneTeam() {
           }
         >
           <Steered of={place.scope} />
+          <Where access={access} />
+          <WorksToward team={handle} />
+          <FreeToTake team={handle} />
           <Section title={t("In the team")}>
             {follows && <Followed team={handle} group={follows} manage={can_manage} />}
             <Rows label={t("In the team")}>
-              {inside.map((id) => {
+              {peopleFirst(inside, members).map((id) => {
                 const m = members.get(id);
                 const name = m?.name ?? t("Someone");
                 return (

@@ -35,3 +35,5 @@
   .review-entry { grid-template-columns: auto minmax(0, 1fr); }
   .review-end { grid-column: 1 / -1; justify-content: start; max-inline-size: none; }
 }
+.team-where { display: grid; gap: var(--s1); }
+.team-where p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }

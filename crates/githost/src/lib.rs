@@ -58,6 +58,8 @@ pub struct Host {
     copies: Mutex<BTreeMap<String, Arc<Mutex<copy::State>>>>,
     next: AtomicU64,
     clock: Box<dyn Fn() -> u64 + Send + Sync>,
+    /// Where people open Plumbline, such as `https://plumbline.example.com`.
+    address: Option<String>,
 }
 
 /// Milliseconds since 1970, from this computer.
@@ -81,11 +83,17 @@ impl Host {
             copies: Mutex::default(),
             next: AtomicU64::new(0),
             clock: Box::new(computers_clock),
+            address: None,
         })
     }
     /// Takes the time from the same place as the rest of a server, instead of from the computer.
     pub fn with_clock(self, clock: impl Fn() -> u64 + Send + Sync + 'static) -> Self {
         Host { clock: Box::new(clock), ..self }
+    }
+
+    /// Tells whoever pushes a new branch where to open a pull request for it.
+    pub fn with_address(self, address: &str) -> Self {
+        Host { address: Some(address.to_owned()), ..self }
     }
 
     /// Finds a repository for someone who wants to fetch from it or push to it, with a working

@@ -88,6 +88,10 @@ fn next(d: &Path) -> std::io::Result<u64> {
 fn words(m: &Mail, origin: &str) -> (String, String) {
     let look =
         format!("If this was not you, sign in at {origin}, change how you sign in, and sign out your other devices.");
+    let to = match m {
+        Mail::Invitation { team: Some(team), .. } => format!(", and to its team {team}"),
+        _ => String::new(),
+    };
     match m {
         Mail::Code { code } => (
             format!("{code} is your Plumbline code"),
@@ -95,10 +99,10 @@ fn words(m: &Mail, origin: &str) -> (String, String) {
                 "Type this code where you were asked for it:\n\n{code}\n\nIt works for 15 minutes. If you did not ask for it, ignore this email. Never tell anyone the code."
             ),
         ),
-        Mail::Invitation { org, name, by, invitation } => (
+        Mail::Invitation { org, name, by, invitation, .. } => (
             format!("{by} invited you to {name}"),
             format!(
-                "{by} invited you to {name} on Plumbline.\n\nTo join, open:\n{origin}/join/{org}/{invitation}\n\nThe invitation is for this address and can be used once."
+                "{by} invited you to {name} on Plumbline{to}.\n\nTo join, open:\n{origin}/join/{org}/{invitation}\n\nThe invitation is for this address and can be used once."
             ),
         ),
         Mail::RecoveryStarted { ready } => {

@@ -5,7 +5,7 @@
 .home[data-calm="true"] { grid-template-columns: minmax(0, 88ch); align-content: start; }
 .home[data-calm="true"] > .home-list { border: 0; padding-inline-end: 0; }
 .home[data-calm="true"] > .home-list:empty { display: none; }
-.home-nothing { order: -1; }
+.home-nothing { order: -1; display: grid; gap: var(--s6); }
 .home-needs { display: grid; gap: var(--s4); }
 .home-needs:empty { display: none; }
 .home-list section { gap: 0; }

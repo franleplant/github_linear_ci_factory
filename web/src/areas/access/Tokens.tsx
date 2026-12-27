@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { org, useRead } from "../../api/client";
+import { org, useAct, useRead } from "../../api/client";
 import type { Caps, LevelName, TokenInfo } from "../../api/ops.gen";
 import { list, t } from "../../text";
-import { Act, Copyable, Dialog, FormButton, Row, Rows, Section, SelectField, StatusMark, TextField, Time, levelOptions, levels, longSecret, useNow, useSecret, usePlaces } from "../../ui";
+import { Act, Copyable, Dialog, FormButton, RefusalText, Row, Rows, Section, SelectField, StatusMark, TextField, Time, levelOptions, levels, longSecret, useNow, useSecret, usePlaces } from "../../ui";
 
 const DAY = 86_400_000;
 
@@ -62,6 +62,32 @@ function AddToken(p: { member: string }) {
           <Copyable label={t("Address for MCP")} value={`${location.origin}/mcp/${org()}`} />
         </div>
       </Dialog>
+    </>
+  );
+}
+
+/** A token for Git on someone's own computer, made where they are told that they need one. */
+export function GitToken() {
+  const { secret, hash } = useSecret(longSecret);
+  const me = useRead("access.me", {}).data;
+  const make = useAct("access.add_token");
+  if (!me || me.kind !== "person") return null;
+  if (make.isSuccess)
+    return (
+      <Copyable label={t("Access token")} hint={t("Copy it now, it is not shown again. It works for three months, and you can revoke it on your own page.")} value={secret} />
+    );
+  return (
+    <>
+      <button
+        type="button"
+        className="button"
+        disabled={!hash}
+        aria-busy={make.isPending}
+        onClick={() => make.mutate({ member: me.id, name: t("Git"), hash, caps: { places: {}, elsewhere: "write" }, expires: Date.now() + 90 * DAY })}
+      >
+        {t("Make an access token")}
+      </button>
+      <RefusalText error={make.error} />
     </>
   );
 }

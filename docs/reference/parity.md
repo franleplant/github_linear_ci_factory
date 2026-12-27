@@ -29,7 +29,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Who am I | access, agents, chat, code, everywhere, exports, home, plans, pulls, tickets, workflows | `access_me` | `plumbline access me` |
 | Member | access, activity, agents | `access_member` | `plumbline access member` |
 | Members | access, chat, documents, everywhere | `access_members` | `plumbline access members` |
-| Organization | access, everywhere, imports | `access_organization` | `plumbline access organization` |
+| Organization | access, everywhere, home, imports | `access_organization` | `plumbline access organization` |
 | Picture | everywhere | `access_picture` | `plumbline access picture` |
 | Pictures | everywhere | `access_pictures` | `plumbline access pictures` |
 | Who has access | everywhere | `access_place` | `plumbline access place` |

@@ -924,3 +924,12 @@ covers = "code"
 file = "crates/server/tests/git.rs"
 check = "a_search_shows_what_fits_best_first"
 limits = "One repository of 71 files. Regular expressions are not put in order. With 21,758 files it was timed once by hand."
+
+[[claim]]
+supports = ["CODE-1", "NAV-10"]
+claim = "Git says where to open a pull request for a new branch. The ticket that the branch is named after shows that it waits for one, and Now offers to open it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "whoever_pushes_a_branch_is_led_to_its_pull_request"
+limits = "One repository and one branch, over HTTP. The ticket learns of the branch a moment after the push. A branch that is not named after a ticket is only in what Git says and in the form for a new pull request."

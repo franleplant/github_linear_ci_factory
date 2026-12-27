@@ -136,6 +136,7 @@ It answers:
 | `more_landed` | yes or no | There may be more than is shown. |
 | `last_visit` | number | When your last visit was, in milliseconds since 1970. `home.look` begins a new one. |
 | `first_visit` | yes or no | You have never been here before this visit. Then `last_visit` is a day before it. |
+| `teams` | list of text | The handles of the teams you are in, by name. |
 
 ```sh
 plumbline home show
