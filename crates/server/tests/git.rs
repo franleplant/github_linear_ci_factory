@@ -247,6 +247,7 @@ fn whoever_pushes_a_branch_is_led_to_its_pull_request() {
     settle();
     let waits = ask("tickets.get", json!({ "ticket": id }))["branches"].clone();
     assert_eq!((&waits[0]["branch"], &waits[0]["repo"]), (&json!(branch), &repo));
+    assert!(waits[0]["by"]["member"].is_string(), "who pushed it, and through what: {waits}");
     // One press on Now opens it.
     let next = now().unwrap();
     assert_eq!(next["op"], "pulls.create");

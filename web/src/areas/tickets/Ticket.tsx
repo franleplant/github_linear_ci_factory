@@ -455,7 +455,12 @@ function ItsBranch(p: { detail: Detail }) {
               key={`${b.repo}/${b.branch}`}
               title={b.branch}
               status={<Reference subject={`repo:${b.repo}`} plain />}
-              meta={<Time at={b.at} style="age" />}
+              meta={
+                <>
+                  <By of={b.by} />
+                  <Time at={b.at} style="age" />
+                </>
+              }
               actions={
                 <Link className="button" to={`/pulls/new?${new URLSearchParams({ repo: b.repo, branch: b.branch })}`}>
                   {t("Open pull request")}

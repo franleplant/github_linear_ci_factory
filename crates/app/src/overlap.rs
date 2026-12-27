@@ -30,7 +30,7 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     match e.kind.as_str() {
         "branch.moved" | "branch.deleted" => {
             let me = tx.actor().clone();
-            let what = json!({ "repo": word("repo"), "branch": word("branch"), "by": me.member, "run": me.run });
+            let what = json!({ "repo": word("repo"), "branch": word("branch"), "by": me.author(), "run": me.run });
             tx.at(COMPARE, &e.scope, what, tx.now()).map(|_| ())
         }
         "pull.created" | "pull.updated" | "pull.moved" | "pull.retargeted" | "pull.edited" => {
@@ -81,7 +81,7 @@ pub fn compare(tx: &mut Tx, what: &Value) -> Result<(), Fault> {
             repo: r.id.clone(),
             head: head.to_string(),
             sides: vec![side],
-            by: word("by"),
+            by: serde_json::from_value(what["by"].clone())?,
             files: vec![],
             at: tx.now(),
         },
@@ -105,7 +105,7 @@ fn pull(tx: &mut Tx, p: &Pull) -> Result<(), Fault> {
         repo: r.id.clone(),
         head: p.head.to_string(),
         sides,
-        by: p.author.member.clone(),
+        by: Author { member: p.author.member.clone(), client: None, run: p.author.run.clone() },
         files: vec![],
         at: tx.now(),
     };

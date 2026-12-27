@@ -25,7 +25,7 @@ pub struct Underway {
     pub head: String,
     /// What it is work on: its tickets, or itself, or the run that made it.
     pub sides: Vec<String>,
-    pub by: String,
+    pub by: Author,
     /// The files it changes.
     pub files: Vec<String>,
     pub at: u64,
@@ -53,7 +53,7 @@ pub struct Pushed {
     pub repo: String,
     pub branch: String,
     /// Who pushed to it last.
-    pub by: String,
+    pub by: Author,
     /// Milliseconds since 1970.
     pub at: u64,
 }
@@ -238,13 +238,13 @@ fn side(v: &View, subject: &str) -> Result<Option<Side>, Fault> {
             }
         }),
         "pull" => match (v.get::<Pull>(&id.to_owned())?, v.get::<Underway>(&subject.to_owned())?) {
-            (Some(p), Some(u)) => Some(Side { title: p.title, place: p.scope, holder: Some(u.by), open: true }),
+            (Some(p), Some(u)) => Some(Side { title: p.title, place: p.scope, holder: Some(u.by.member), open: true }),
             _ => None,
         },
         _ => v.by::<Underway>("side", &(subject,), None, 1)?.items.pop().map(|u| Side {
             title: u.id.split_once('/').map_or_else(|| u.id.clone(), |(_, branch)| branch.to_owned()),
             place: Scope::repo(&u.repo),
-            holder: Some(u.by),
+            holder: Some(u.by.member),
             open: true,
         }),
     })
@@ -796,7 +796,7 @@ pub fn meeting(v: &View, most: usize) -> Result<Vec<Meeting>, Fault> {
             let (p, u) = (v.get::<Pull>(&pull.to_string())?, v.as_system(WHY, |v| v.get::<Underway>(&id))?);
             let Some((p, u)) = p.filter(|p| p.state == PullState::Open).zip(u) else { break };
             let side = if u.sides.contains(&o.a) { out.this.clone() } else { out.other.subject.clone() };
-            sides.push((p.after, Meets { side, pull, title: p.title, place: p.scope, holder: Some(u.by) }));
+            sides.push((p.after, Meets { side, pull, title: p.title, place: p.scope, holder: Some(u.by.member) }));
         }
         sides.sort_by_key(|(_, m)| m.pull);
         let Ok([(a, first), (b, second)]) = <[_; 2]>::try_from(sides) else { continue };

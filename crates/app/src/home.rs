@@ -1661,7 +1661,7 @@ fn ticket(v: &View, me: &str, t: Ticket) -> Result<Option<Need>, Fault> {
     };
     // What is pushed and proposed to nobody waits for its author, who may think that it does not.
     let pushed = if is_mine { tickets::overlap::pushed(v, &t.subject())? } else { vec![] };
-    let (what, next) = match pushed.into_iter().find(|b| b.by == me) {
+    let (what, next) = match pushed.into_iter().find(|b| b.by.member == me) {
         Some(b) => (
             "You pushed a branch for this ticket, and nobody has been asked to look at it yet.",
             Action {

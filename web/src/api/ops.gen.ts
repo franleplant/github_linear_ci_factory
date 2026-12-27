@@ -5984,7 +5984,7 @@ export type PushedBranch = {
   repo: string;
   branch: string;
   /** Who pushed to it last. */
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
 };
