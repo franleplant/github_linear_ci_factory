@@ -176,6 +176,7 @@ export function AgentList() {
           x.agents.length === 0 && (
             <Notice title={t("There are no agents yet")}>
               <p>{t("An agent has instructions, a model to think with, and only the access you give it. Workflows hand it work.")}</p>
+              <Link className="button primary" to="/agents/ready">{t("Choose a ready-made one")}</Link>
             </Notice>
           )
         }

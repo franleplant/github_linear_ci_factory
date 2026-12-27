@@ -2,7 +2,7 @@
 //! in `ready/`, written in the same text as anyone's own. Adding one makes ordinary agents and an
 //! ordinary workflow, which people then change like any other.
 
-use crate::definition::{self, Definition};
+use crate::definition::{self, Definition, Hand};
 use crate::ops::{Agent, Save, SaveIn};
 use crate::{operation, work};
 use kernel::access::Place;
@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeMap;
 use workflows::ops as flows;
+use workflows::quick::{self, Tools};
 
 pub(crate) fn register(r: Registry) -> Registry {
     r.query::<List>().command::<Add>()
@@ -82,6 +83,23 @@ fn fill(text: &str, values: &BTreeMap<String, String>) -> String {
     values.iter().fold(text.to_owned(), |text, (name, value)| text.replace(&format!("<<{name}>>"), value))
 }
 
+/// Puts what the code of a repository needs into these texts: an image with its programs for an agent
+/// that runs commands, and for its workflow where they fetch from. Whoever adds it sees both, and
+/// changes them like the rest.
+fn equip(f: &mut File, tools: &Tools) {
+    for a in &mut f.agents {
+        let own = definition::read(&a.text).is_ok_and(|d| d.hands.contains(&Hand::Run) && d.machine.image.is_none());
+        if own {
+            a.text = format!("{}\n\n[machine]\nimage = {}\n", a.text.trim_end(), json!(tools.image));
+        }
+    }
+    let has = workflows::definition::read(&f.workflow.text).is_ok_and(|d| !d.may.reach.is_empty());
+    if !has && !tools.reach.is_empty() {
+        let reach = format!("[may]\nreach = {}\n", json!(tools.reach));
+        f.workflow.text = f.workflow.text.replacen("[may]\n", &reach, 1);
+    }
+}
+
 /// Whether everything it uses is there: an organization can run without some areas.
 fn is_whole(v: &View, f: &File) -> bool {
     let nothing = BTreeMap::new();
@@ -102,7 +120,10 @@ pub(crate) fn examples(v: &View, workflows: bool) -> Result<Vec<String>, Fault> 
         }
         let known = ["team", "repo", "channel"].into_iter();
         let mut values: BTreeMap<String, String> = known
-            .flat_map(|k| [(k.to_owned(), format!("{k}:example")), (format!("{k}.id"), "example".to_owned())])
+            .flat_map(|k| {
+                let id = |part: &str| (format!("{k}.{part}"), "example".to_owned());
+                [(k.to_owned(), format!("{k}:example")), id("id"), id("name")]
+            })
             .chain([("zone".to_owned(), "UTC".to_owned())])
             .collect();
         for a in &f.agents {
@@ -209,12 +230,12 @@ operation!(Add: AddIn => ReadyMadeAdded, "agents.add_ready_made", "Add ready-mad
 impl Command for Add {
     fn run(tx: &mut Tx, i: AddIn) -> Result<ReadyMadeAdded, Fault> {
         let text = FILES.iter().find(|(id, _)| *id == i.ready_made).map(|(_, text)| *text);
-        let f = read(text.ok_or_else(|| Fault::not_found("such ready-made workflow"))?)?;
+        let mut f = read(text.ok_or_else(|| Fault::not_found("such ready-made workflow"))?)?;
         if !is_whole(tx, &f) {
             return Err(Fault::conflict("This one needs a part of the product that is not there."));
         }
         let mut values = BTreeMap::new();
-        for ask in &f.asks {
+        for ask in f.asks.clone() {
             let (name, kind, given) = match ask {
                 Asks::Team => ("team", "team:", &i.team),
                 Asks::Repo => ("repo", "repo:", &i.repo),
@@ -225,6 +246,15 @@ impl Command for Add {
             let known = tx.level(place)? >= Level::Read && tx.get::<Place>(&place.0)?.is_some();
             let id = place.0.strip_prefix(kind).filter(|_| known);
             let id = id.ok_or_else(|| Fault::not_found(&format!("such {what}")))?;
+            if name == "repo" {
+                if let Some(tools) = quick::tools(tx, id)? {
+                    equip(&mut f, &tools);
+                }
+                // People read it, and agents clone by it. A name it had before still leads to it.
+                let called = tx.get::<Place>(&place.0)?.map(|p| p.name);
+                let plain = |n: &String| n.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+                values.insert("repo.name".into(), called.filter(plain).unwrap_or_else(|| id.to_owned()));
+            }
             values.insert(name.to_owned(), place.0.clone());
             values.insert(format!("{name}.id"), id.to_owned());
         }
@@ -309,8 +339,13 @@ mod tests {
     /// Every value that a text asks for is one it is given, and every text says what it is about.
     #[test]
     fn every_text_is_whole() {
-        for (id, text) in FILES {
-            let f = read(text).unwrap();
+        // As they are, and with what the code of a repository needs put into them.
+        let tools = Tools { image: "docker.io/library/node:24".into(), reach: vec!["registry.npmjs.org".into()] };
+        for ((id, text), equipped) in FILES.iter().flat_map(|f| [(f, false), (f, true)]) {
+            let mut f = read(text).unwrap();
+            if equipped {
+                equip(&mut f, &tools);
+            }
             let mut values = BTreeMap::from([("zone".to_owned(), "UTC".to_owned())]);
             for a in &f.asks {
                 let name = match a {
@@ -320,6 +355,7 @@ mod tests {
                 };
                 values.insert(name.into(), format!("{name}:x"));
                 values.insert(format!("{name}.id"), "x".into());
+                values.insert(format!("{name}.name"), "x".into());
             }
             assert!(f.asks.contains(&f.at), "{id}");
             for a in &f.agents {
@@ -328,6 +364,7 @@ mod tests {
                 let d = definition::read(&text).unwrap();
                 assert!(text.trim_start().starts_with(&format!("name = \"{}\"\n", d.name)), "{id}");
                 assert!(!d.about.is_empty() && d.limits.dollars.is_some(), "{id}");
+                assert!(!equipped || d.machine.image.is_some() == d.hands.contains(&Hand::Run), "{id}");
                 assert_eq!(definition::problems(&d, &|_| true, &|_| true), [], "{id}");
                 values.insert(a.key.clone(), "agent".into());
                 values.insert(format!("{}.name", a.key), d.name);
@@ -336,6 +373,7 @@ mod tests {
             assert!(!text.contains("<<"), "{id}: {text}");
             let d = workflows::definition::read(&text).unwrap();
             assert!(d.name == f.name && !d.about.is_empty() && !d.on.is_empty(), "{id}");
+            assert!(!equipped || !d.may.reach.is_empty(), "{id}");
         }
     }
 }

@@ -272,7 +272,7 @@ function Description(p: { repo: string; into: string; why: string }) {
     <Loaded read={read}>
       {(all) => {
         const now = all.find((x) => x.name === chosen) ?? all[0];
-        if (!now) return <TextField name="description" label={t("What was asked, and what this changes")} hint={t("In plain words, for whoever has to judge it. A ticket that says so is enough.")} defaultValue={p.why} rows={6} />;
+        if (!now) return <TextField name="description" label={t("What was asked, and what this changes")} hint={t("In plain words, for whoever has to judge it. Leave it empty only if a ticket below says it.")} defaultValue={p.why} rows={6} />;
         return (
           <>
             {all.length > 1 ? <SelectField name="template" label={t("What kind of change it is")} hint={now.about} options={all.map((x) => ({ value: x.name, name: x.title }))} onChange={choose} /> : now.about && <p className="muted">{now.about}</p>}

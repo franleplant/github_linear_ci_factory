@@ -36,11 +36,12 @@ test("Plumbline carries its own development", { tag: "@film" }, async ({ page, r
   await page.getByRole("button", { name: "New import" }).click();
   const form = page.getByRole("dialog");
   await form.getByLabel("From").selectOption({ label: "GitHub" });
-  if (address) await form.getByLabel("Address").fill(address);
+  await form.locator("summary", { hasText: "Name and address" }).click();
+  if (address) await form.getByRole("textbox", { name: /^Address/ }).fill(address);
   await form.getByLabel("Key", { exact: true }).fill(real ?? copy?.key ?? "");
-  await form.getByLabel("Only these").fill(OURS);
+  await form.getByLabel("Repositories").fill(OURS);
   await form.getByLabel("Into the team").selectOption({ label: "Plumbline" });
-  await form.getByLabel(/^Name/).fill("Plumbline's GitHub");
+  await form.getByRole("textbox", { name: /^Name/ }).fill("Plumbline's GitHub");
   await form.getByRole("button", { name: "Read import" }).click();
   await expect(page.getByText("Ready to look at").first()).toBeVisible({ timeout: 900_000 });
   await say(page, "This is the real repository. Plumbline has read it, and says what it found and what cannot come along.");

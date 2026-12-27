@@ -146,6 +146,12 @@ function First() {
   return null;
 }
 
+/** The field of a picker. A click in it shows what there is, because not everyone knows what to type. */
+function Typed(p: { autoFocus: boolean; placeholder: string }) {
+  const state = useContext(ComboBoxStateContext);
+  return <Input {...p} dir="auto" onClick={() => !state?.isOpen && state?.open(null, "manual")} />;
+}
+
 /** Finds one of many by typing. Use `name` in a form, or only `onPick` to act at once. */
 export function Picker(p: { label: string; options: Option[]; name?: string; onPick?: (value: string) => void; placeholder?: string; busy?: boolean; waiting?: boolean; required?: boolean }) {
   // A new, empty one after each pick, with the focus still in it.
@@ -185,7 +191,7 @@ export function Picker(p: { label: string; options: Option[]; name?: string; onP
         {p.label} {p.name && !p.required && <span className="muted">{t("optional")}</span>}
       </span>
       <div className="with-button">
-        <Input autoFocus={round > 0} placeholder={p.placeholder ?? t("Type to find")} dir="auto" />
+        <Typed autoFocus={round > 0} placeholder={p.placeholder ?? t("Type to find")} />
         <Press className="icon-button" aria-label={t("Show all")}>
           <ChevronDown aria-hidden="true" />
         </Press>

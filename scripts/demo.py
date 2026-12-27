@@ -194,8 +194,8 @@ def fill(p: Plumbline) -> dict:
         for agent in added["agents"]:
             now = p.use("agents.get", agent=agent["id"])
             made[now["member"]["name"]] = agent["id"]
-            if agent["definition"].get("hands"):
-                # The tests of the shop need Node.
+            if agent["definition"].get("hands") and "[machine]" not in now["text"]:
+                # The tests of the shop need Node. Agents that run commands got it from what is in the repository.
                 text = f'{now["text"].rstrip()}\n\n[machine]\nimage = "{IMAGE}"\n'
                 p.use("agents.save", agent=agent["id"], text=text)
     return {"repo": repo, "channel": channel, "ticket": ticket, "agents": made}

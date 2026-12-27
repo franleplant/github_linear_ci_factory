@@ -11,11 +11,16 @@ test("a person signs up with a passkey, creates an organization, and a colleague
 
   await say(page, "One account opens every organization she belongs to. She creates two.");
   for (const name of ["Harbour Lights", "Night Shift"]) {
-    await page.getByRole("button", { name: "New organization" }).click();
+    if (name === "Night Shift") {
+      await page.goto("/account");
+      await page.getByRole("button", { name: "New organization" }).click();
+    }
     await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
     await page.getByRole("button", { name: "Create organization" }).click();
-    await expect(page.getByRole("link", { name })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
   }
+  await page.goto("/account");
+  await expect(page.getByRole("link", { name: "Night Shift" })).toBeVisible();
   await page.screenshot({ path: "../evidence-out/accounts-organizations.png" });
   await page.getByRole("link", { name: "Harbour Lights" }).click();
   await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
@@ -158,10 +163,8 @@ test("an organization brings its identity provider, and requires it", { tag: "@f
   await page.goto("/account");
   await say(page, "Olu owns an organization whose people already sign in with the company's identity provider.");
   await signUp(page, "Olu Adeyemi", "olu@example.com");
-  await page.getByRole("button", { name: "New organization" }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Tidewater");
   await page.getByRole("button", { name: "Create organization" }).click();
-  await page.getByRole("link", { name: "Tidewater" }).click();
   await goTo(page, "Organization");
   await page.getByRole("link", { name: "Signing in" }).click();
   await page.getByRole("button", { name: "Set up single sign-on" }).click();

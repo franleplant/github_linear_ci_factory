@@ -341,6 +341,23 @@ fn accepting_only_members_takes_what_those_who_may_write_here_wrote() {
     assert_eq!(accept(), BTreeSet::from(["By Ada".to_owned(), "By Bo".to_owned()]));
 }
 
+/// Whoever begins with an import has no team yet, so it can make one for the tickets.
+#[test]
+fn an_import_can_make_the_team_that_gets_its_tickets() {
+    let o = Org::new();
+    let start = |more: Value| {
+        let mut input = json!({ "from": "beads", "file": o.upload(&shop()) });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        input
+    };
+    assert!(o.no("imports.start", start(json!({}))).contains("give a name for a new one"));
+    assert!(o.no("imports.start", start(json!({ "new_team": "  " }))).contains("give a name for a new one"));
+    let i = o.ok("imports.start", start(json!({ "new_team": "Harbour Teas" })));
+    let teams = o.ok("access.teams", json!({}));
+    let made = list(&teams["items"]).iter().find(|t| t["name"] == "Harbour Teas").expect("a team");
+    assert_eq!(text(&made["scope"]), format!("team:{}", text(&i["team"])));
+}
+
 #[test]
 fn repeating_brings_what_changed_there_and_keeps_what_changed_here() {
     let o = Org::new();

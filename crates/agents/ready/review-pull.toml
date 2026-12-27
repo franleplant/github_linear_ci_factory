@@ -57,5 +57,5 @@ when_untrusted = ["pulls.remark", "pulls.request_changes"]
 [[steps]]
 id = "review"
 name = "Review"
-agent = { agent = "<<reviewer>>", task = "Review {{ event.subject }} in the repository <<repo.id>>." }
+agent = { agent = "<<reviewer>>", task = "Review {{ event.subject }} in the repository <<repo.name>>." }
 '''

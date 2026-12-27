@@ -98,6 +98,15 @@ check = "an_import_that_is_interrupted_anywhere_ends_as_one_that_was_not"
 limits = "12 random exports of 20 to 80 issues, each imported and then repeated with another version, with a fault in one of four commits. One worker at a time."
 
 [[claim]]
+supports = ["ADM-6", "NAV-10"]
+claim = "An import can make the team that gets its tickets, and is refused if it names neither a team nor a name for one."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports.rs"
+check = "an_import_can_make_the_team_that_gets_its_tickets"
+limits = "One import from Beads."
+
+[[claim]]
 supports = ["ADM-6"]
 claim = "Repeating an import brings in what changed there, adds nothing twice, keeps what was changed here, and leaves it to a person where both changed the same field."
 level = "tested"

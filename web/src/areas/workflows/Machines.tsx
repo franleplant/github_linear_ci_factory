@@ -1,6 +1,7 @@
 // The machines that do the work (CI-15).
 import { useEffect, useState } from "react";
-import { org, useAll } from "../../api/client";
+import { org, useAll, useRead } from "../../api/client";
+import type { Ops } from "../../api/ops.gen";
 import { number, plural, t } from "../../text";
 import { Act, Dialog, FormButton, Loaded, Notice, Reference, Row, Rows, SelectField, StatusMark, Tag, TextField, Time } from "../../ui";
 import { PlaceField, PlaceName, useWhere } from "./common";
@@ -8,6 +9,8 @@ import { PlaceField, PlaceName, useWhere } from "./common";
 const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 const newKey = (): string => hex(crypto.getRandomValues(new Uint8Array(32)));
 const hashOf = async (key: string): Promise<string> => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))));
+
+const answers = (all: Ops["machines.list"]["output"] | undefined, id?: string): boolean => all?.items.some((m) => m.machine.id === id && m.answering) ?? false;
 
 /** The key is made here and shown once. Only its hash is sent. */
 function AddMachine() {
@@ -18,6 +21,9 @@ function AddMachine() {
     const key = newKey();
     void hashOf(key).then((hash) => setMade({ key, hash }));
   }, [made]);
+  // The first page is enough: with more machines than that, nobody attaches their first.
+  const works = useRead("machines.list", {}, Boolean(added), (now) => !answers(now, added?.id)).data;
+  const there = answers(works, added?.id);
   const [system, setSystem] = useState("linux");
   const start = added && `runner start --server ${location.origin} --org ${org()} --machine ${added.id}`;
   const command = added && (system === "windows" ? `$env:RUNNER_KEY="${added.key}"; ${start}` : `RUNNER_KEY=${added.key} ${start}`);
@@ -55,12 +61,18 @@ function AddMachine() {
             <p>{t("There are no containers there. Steps run directly, can do what the user who starts this can, and can read the machine's key. Give it a user of its own, on a machine that has nothing else. Only workflows get there that name it in may.directly.")}</p>
           )}
           <pre className="output command">{command}</pre>
+          <p>
+            <a href="/help/guide/machines" target="_blank" rel="noreferrer">{t("Where the runner program comes from")}</a>
+          </p>
+          <p role="status">
+            <StatusMark mark={there ? "done" : "dashed"} tone={there ? "good" : "wait"}>{there ? t("It answers, and can take work") : t("Waiting for it to answer")}</StatusMark>
+          </p>
           <div className="end">
-            <button type="button" className="button" onClick={() => command && void navigator.clipboard.writeText(command)}>
+            <button type="button" className={there ? "button" : "button primary"} onClick={() => command && void navigator.clipboard.writeText(command)}>
               {t("Copy the command")}
             </button>
-            <button type="button" className="button primary" onClick={() => setAdded(undefined)}>
-              {t("I have it")}
+            <button type="button" className={there ? "button primary" : "button"} onClick={() => setAdded(undefined)}>
+              {there ? t("Done") : t("I have it")}
             </button>
           </div>
         </div>

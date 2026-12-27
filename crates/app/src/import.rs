@@ -181,6 +181,17 @@ fn spoken(v: &View, to: &Into, m: &Message, kind: &str) -> Result<bool, Fault> {
 }
 
 impl Target for Areas {
+    fn team(&self, tx: &mut Tx, name: &str) -> Result<String, Fault> {
+        let plain: String =
+            name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { ' ' }).collect();
+        let words: Vec<&str> = plain.split_whitespace().collect();
+        let handle: String = words.join("-").chars().take(40).collect();
+        let handle = Some(handle.trim_end_matches('-').to_owned()).filter(|h| !h.is_empty());
+        let handle = handle.unwrap_or_else(|| "team".into());
+        let new = ::access::teams::CreateTeamIn { name: name.into(), handle: handle.clone(), visibility: None };
+        ::access::teams::CreateTeam::run(tx, new)?;
+        Ok(handle)
+    }
     fn map(&self, tx: &mut Tx, to: &Into, item: &Item) -> Result<Value, Fault> {
         // Tickets of a plan that did not come along are in none.
         let planned = |tx: &Tx, key: &Option<String>| {

@@ -249,14 +249,24 @@ impl Query for Start {
         }
         // Someone who begins may be about to do again what is there. One with just the same title is
         // more likely to be the last of a kind that comes back.
-        for a in crate::triage::alike(v, &t.team, &t.title, &t.id, 5)? {
-            let x = &a.ticket;
-            let known = others.items.iter().any(|o| o.other.subject == subject(&x.id));
-            if a.percent >= 60 && x.category == Category::Done && !known && x.title != t.title {
+        let guarded = v.actor().run.is_some() && !v.in_untrusted_run();
+        let like = v.as_system("to choose the one to tell of, which is then read as the reader", |v| {
+            let all = crate::triage::alike(v, &t.team, &t.title, &t.id, 5)?.into_iter();
+            all.filter(|a| a.percent >= 60).map(|a| v.get::<Ticket>(&a.ticket.id)).collect::<Result<Vec<_>, _>>()
+        })?;
+        let fits = |x: &Ticket| {
+            let known = others.items.iter().any(|o| o.other.subject == x.subject());
+            x.category == Category::Done && !known && x.title != t.title
+        };
+        if let Some(x) = like.into_iter().flatten().find(fits) {
+            let input = json!({ "ticket": x.id });
+            if guarded && !v.is_trusted(&x.scope(), &x.origin)? {
+                let what = "Something like this that was done before, which came from outside and nobody accepted";
+                bag.leave(what.into(), x.title.chars().count(), "tickets.get", input);
+            } else if let Some(x) = v.get::<Ticket>(&x.id)? {
                 let text = format!("{}\nThat is a guess from the titles. Look at it before you begin.", x.title);
                 let title = "Something like this was done before".into();
-                bag.add(title, text, subject(&x.id), "tickets.get", json!({ "ticket": x.id }));
-                break;
+                bag.add(title, text, x.subject(), "tickets.get", input);
             }
         }
         if others.hidden > 0 {
@@ -271,7 +281,6 @@ impl Query for Start {
         }
 
         // Whoever comes back to it has to know first what somebody waits for.
-        let guarded = v.actor().run.is_some() && !v.in_untrusted_run();
         let pulls = v.by::<Pull>("closes", &(&t.id,), None, 20)?.items;
         for p in pulls.iter().filter(|p| p.in_review()) {
             let input = json!({ "pull": p.id.parse::<u64>().unwrap_or_default() });

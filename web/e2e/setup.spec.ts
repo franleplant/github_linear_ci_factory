@@ -13,10 +13,8 @@ test("whoever installs Plumbline creates an account and an organization, and own
   await signUp(page, "Sam", "sam@example.com");
 
   await say(page, "Then their organization.");
-  await page.getByRole("button", { name: "New organization" }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(org);
   await page.getByRole("button", { name: "Create organization" }).click();
-  await page.getByRole("link", { name: org }).click();
   await goTo(page, "Members");
   await expect(page.locator(".row").filter({ hasText: "Sam" })).toContainText("Owner");
   await say(page, "They own it, and can invite others.");

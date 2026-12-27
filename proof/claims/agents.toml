@@ -82,6 +82,15 @@ check = "a_run_that_read_from_outside_is_held_to_what_its_workflow_lists"
 limits = "One way in, a call to an outside service."
 
 [[claim]]
+supports = ["FAC-14"]
+claim = "Beginning a ticket does not make an agent's run untrusted only because a ticket like it came from outside. That one is named as left out, without its words."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "looking_for_similar_work_does_not_make_a_run_untrusted"
+limits = "One similar ticket, by someone who may only read in the team. Whoever then opens it by its id is held as before."
+
+[[claim]]
 supports = ["FAC-1", "FAC-26"]
 claim = "Nobody can give an agent more than they have, and an agent cannot change itself."
 level = "tested"

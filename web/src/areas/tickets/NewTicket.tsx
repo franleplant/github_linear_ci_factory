@@ -9,7 +9,7 @@ import { TicketFields, fieldsOf } from "./fields";
 import { useFlow } from "./state";
 
 export type InTeam = { value: string; name: string };
-export function NewTicket(p: { team: string; /** To choose from, if not all of them. */ teams?: InTeam[]; project?: string; primary?: boolean; /** From any other page, which someone goes on with afterwards. */ stay?: boolean }) {
+export function NewTicket(p: { team: string; /** To choose from, if not all of them. */ teams?: InTeam[]; project?: string; /** An agent that begins as soon as it is given one. */ to?: string; primary?: boolean; /** From any other page, which someone goes on with afterwards. */ stay?: boolean }) {
   const go = useNavigate();
   const [chosen, setChosen] = useState(p.team);
   const flow = useFlow(chosen);
@@ -20,6 +20,7 @@ export function NewTicket(p: { team: string; /** To choose from, if not all of t
     <FormButton
       op="tickets.create"
       primary={p.primary ?? false}
+      {...(p.to ? { label: t("Write a ticket for it") } : {})}
       icon={<Plus aria-hidden="true" />}
       about={p.project ?? "new"}
       submit={t("Create ticket")}
@@ -28,7 +29,7 @@ export function NewTicket(p: { team: string; /** To choose from, if not all of t
     >
       {teams.length > 1 && <SelectField name="team" label={t("Team")} options={teams} defaultValue={chosen} onChange={setChosen} />}
       <TicketFields key={chosen} flow={flow} />
-      <Picker name="assignee" label={t("Assign to")} placeholder={t("Nobody yet")} options={members.map((m) => ({ value: m.id, name: m.name, ...(m.kind === "agent" ? { note: t("Agent") } : {}) }))} />
+      {p.to ? <input type="hidden" name="assignee" value={p.to} /> : <Picker name="assignee" label={t("Assign to")} placeholder={t("Nobody yet")} options={members.map((m) => ({ value: m.id, name: m.name, ...(m.kind === "agent" ? { note: t("Agent") } : {}) }))} />}
     </FormButton>
   );
 }

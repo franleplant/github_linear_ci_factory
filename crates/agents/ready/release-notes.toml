@@ -52,5 +52,5 @@ when_untrusted = ["tickets.create"]
 [[steps]]
 id = "write"
 name = "Write the notes"
-agent = { agent = "<<notes>>", task = "Draft the release notes of the repository <<repo.id>> for the tag: {{ event.data.tag }} {{ inputs.tag }}. Put them in a ticket of the team <<team.id>>." }
+agent = { agent = "<<notes>>", task = "Draft the release notes of the repository <<repo.name>> for the tag: {{ event.data.tag }} {{ inputs.tag }}. Put them in a ticket of the team <<team.id>>." }
 '''

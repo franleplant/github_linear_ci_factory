@@ -1,15 +1,13 @@
 import "./access.css";
-import { Bot, UserPlus } from "lucide-react";
+import { Bot } from "lucide-react";
 import { useState } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router";
-import { org, useAll } from "../../api/client";
-import type { LevelName, Member, RoleName } from "../../api/ops.gen";
+import { useAll } from "../../api/client";
+import type { Member } from "../../api/ops.gen";
 import { inOrder, number, t } from "../../text";
 import {
   Act,
   Avatar,
-  Copyable,
-  Dialog,
   EVERYONE,
   FormButton,
   Loaded,
@@ -19,31 +17,20 @@ import {
   Row,
   Rows,
   Section,
-  SelectField,
   StatusMark,
   Tabs,
   TextField,
   Time,
-  levelOptions,
   levels,
-  longSecret,
   subjectFrom,
   useNames,
-  useSecret,
   useSubjects,
   useTeams,
 } from "../../ui";
+import { Invite } from "./Invite";
 import { OneMember } from "./Member";
 import { NewTeam, OneTeam } from "./Teams";
-
-export const roles: Record<RoleName, string> = {
-  owner: t("Owner"),
-  admin: t("Administrator"),
-  member: t("Member"),
-  guest: t("Guest"),
-  outsider: t("Outsider"),
-};
-export const roleOptions = (["member", "guest", "admin", "owner"] as const).map((r) => ({ value: r, name: roles[r] }));
+import { roles } from "./roles";
 
 /** Who answers for an agent, or what a person is here. */
 export function useStanding(): (m: Member) => string {
@@ -73,63 +60,6 @@ function AddAgent() {
       <Picker name="sponsor" label={t("Sponsor")} options={sponsors} placeholder={t("You. Or find someone else, or a team")} />
       <p className="hint">{t("They answer for what the agent does, and it can never do more than they can.")}</p>
     </FormButton>
-  );
-}
-
-function Invite() {
-  const teams = useTeams();
-  const { secret, hash, next } = useSecret(longSecret);
-  const [link, setLink] = useState("");
-  const [how, setHow] = useState("email");
-  return (
-    <>
-      <FormButton
-        op="access.invite"
-        label={t("Invite someone")}
-        primary
-        icon={<UserPlus aria-hidden="true" />}
-        submit={how === "email" ? t("Send invitation") : t("Create link")}
-        input={(form) => {
-          const team = String(form.get("team"));
-          return {
-            ...(how === "email" ? { email: String(form.get("email")).trim() } : { hash }),
-            role: String(form.get("role")) as RoleName,
-            ...(team ? { place: `team:${team}`, level: String(form.get("level")) as LevelName } : {}),
-          };
-        }}
-        onDone={(v) => {
-          if (!v.hash) return;
-          setLink(`${location.origin}/join/${org()}#${secret}`);
-          next();
-        }}
-      >
-        <fieldset className="choices">
-          <legend>{t("How they get it")}</legend>
-          {[
-            ["email", t("By email")],
-            ["link", t("A link you pass on")],
-          ].map(([value, name]) => (
-            <label key={value}>
-              <input type="radio" name="how" checked={how === value} onChange={() => setHow(value ?? "email")} />
-              {name}
-            </label>
-          ))}
-        </fieldset>
-        {how === "email" ? (
-          <TextField name="email" label={t("Email address")} hint={t("Only whoever has this address can accept.")} type="email" required autoFocus />
-        ) : (
-          <p className="hint">{t("Whoever has the link can join, until it is used once or a week has passed. Pass it on in private.")}</p>
-        )}
-        <SelectField name="role" label={t("Role")} hint={t("A guest sees only what they are invited to.")} options={roleOptions} />
-        <SelectField name="team" label={t("Give access to a team")} options={[{ value: "", name: t("None for now") }, ...[...teams].map(([value, name]) => ({ value, name }))]} />
-        <SelectField name="level" label={t("What they can do there")} options={levelOptions()} defaultValue="write" />
-      </FormButton>
-      <Dialog open={link !== ""} label={t("Your invitation link")} onClose={() => setLink("")}>
-        <div className="dialog-body">
-          <Copyable label={t("Link")} hint={t("It is not shown again. If it gets lost, withdraw the invitation and make another.")} value={link} />
-        </div>
-      </Dialog>
-    </>
   );
 }
 

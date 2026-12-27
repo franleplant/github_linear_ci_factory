@@ -52,5 +52,5 @@ when_untrusted = ["chat.post"]
 id = "look"
 name = "Look for the cause"
 minutes = 120
-agent = { agent = "<<detective>>", task = "You were mentioned in message {{ event.data.message }} of the conversation {{ event.data.conversation }}. The code is in the repository <<repo.id>>. Tickets go to the team <<team.id>>." }
+agent = { agent = "<<detective>>", task = "You were mentioned in message {{ event.data.message }} of the conversation {{ event.data.conversation }}. The code is in the repository <<repo.name>>. Tickets go to the team <<team.id>>." }
 '''

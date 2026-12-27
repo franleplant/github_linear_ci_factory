@@ -197,6 +197,24 @@ check = "the_sample_has_something_real_in_each_area_and_goes_away_again"
 limits = "One course, and stops only between steps. The tests in the sample were run once, when it was written. Nothing measures the 15 minutes that a new user has."
 
 [[claim]]
+supports = ["NAV-10"]
+claim = "What First steps ticks off was really done in the organization: an empty one has taken no step, and an agent counts as one that builds only once something gives it tickets."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/first_use.rs"
+check = "an_empty_organization_has_taken_no_step_and_each_step_shows"
+limits = "One course. That a merge from an import does not count was only seen in the browser."
+
+[[claim]]
+supports = ["NAV-10", "CI-15"]
+claim = "Work that waits because no machine was ever attached is on Now for whoever can attach one, and for nobody else."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/first_use.rs"
+check = "work_that_waits_for_the_first_machine_is_on_now"
+limits = "One run with one step, an owner and a member."
+
+[[claim]]
 supports = ["NAV-10", "ACC-12"]
 claim = "Only a person who manages the organization can have the sample made in their name."
 level = "tested"
@@ -336,3 +354,12 @@ covers = "code"
 file = "web/e2e/first-steps.spec.ts"
 check = "a new organization has a sample project that works, and merges its first change"
 limits = "The script knows where to press. How long a new person takes was not measured, nor a first change by an agent with a real model."
+
+[[claim]]
+supports = ["NAV-10"]
+claim = "In the browser, an owner whose organization is empty is led by First steps from an import that makes its team, over a model, a machine and checks, to an agent that begins with a ticket."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/first-hour.spec.ts"
+check = "an owner who starts with nothing is led from an import to an agent at work"
+limits = "The script knows where to press, and connects the model, says that the machine is there, and turns the check on by the API. The model is a stand-in, and the agent makes no change. GitHub, Linear and Slack themselves were not reached, and no new person was timed."

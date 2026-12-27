@@ -33,7 +33,7 @@ import {
   useTeams,
 } from "../../ui";
 import { Explain } from "./Explain";
-import { roleOptions, roles } from "./Members";
+import { roleOptions, roles } from "./roles";
 import { Tokens } from "./Tokens";
 
 /** A picture as small as it is shown, so that it is quick to load wherever the member appears. */

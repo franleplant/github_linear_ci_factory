@@ -84,6 +84,33 @@ pub(crate) fn workbench(v: &View, code: &dyn Code, repo: &str, commit: &str) -> 
     }
     Ok(environment(&found))
 }
+/// What someone needs who works on the code of a repository, going by what is in it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Tools {
+    /// The container image with the programs for it.
+    pub image: String,
+    /// Where it fetches what it needs.
+    pub reach: Vec<String>,
+}
+/// The tools for the newest version of a repository. None if nothing in it says what it needs.
+pub fn tools(v: &View, repo: &str) -> Result<Option<Tools>, Fault> {
+    let Ok(code) = v.service::<Repositories>().map(|r| r.0.clone()) else { return Ok(None) };
+    let Some(commit) = code.newest(v, repo)? else { return Ok(None) };
+    let (files, texts) = look(v, code.as_ref(), repo, &commit)?;
+    let Some(mut tools) = suited(&projects(&files, &texts, true).0) else { return Ok(None) };
+    // What policy keeps out of reach would keep a workflow from being turned on.
+    let policy = v.policy(&Scope::repo(repo))?;
+    tools.reach.retain(|r| policy.of(std::slice::from_ref(r)).len() == 1);
+    Ok(Some(tools))
+}
+/// One image has the tools for one kind of project. The nearest to the top decides.
+fn suited(found: &[Found]) -> Option<Tools> {
+    let image = &found.iter().min_by_key(|f| f.1.matches('/').count())?.3.image;
+    let with = found.iter().filter(|f| f.3.image == *image);
+    let reach: BTreeSet<&str> = with.flat_map(|f| f.3.reach.iter().copied()).collect();
+    Some(Tools { image: image.clone(), reach: reach.into_iter().map(str::to_owned).collect() })
+}
+
 /// The commands of a check that only prepare what the others need.
 const PREPARES: [&str; 13] = [
     "npm install",
@@ -604,6 +631,20 @@ mod tests {
         assert_eq!((steps.len(), &p.parts[0].image[..]), (2, "docker.io/library/node:22.1"));
         assert_eq!(p.without, ["tools/package.json"]);
         assert!(p.text.unwrap().contains("cd web\nnpm ci\n"));
+    }
+    #[test]
+    fn who_works_on_code_gets_the_tools_of_the_project_nearest_to_the_top() {
+        let suits = |files: &[(&str, &str)]| {
+            let names = files.iter().map(|f| f.0.to_owned()).collect();
+            let texts = files.iter().map(|f| (f.0.to_owned(), f.1.to_owned())).collect();
+            suited(&projects(&names, &texts, true).0)
+        };
+        let node =
+            suits(&[("package.json", r#"{"scripts":{"test":"vitest"}}"#), ("tools/go.mod", "module x\n\ngo 1.24\n")]);
+        let node = node.unwrap();
+        assert!(node.image.contains("node") && node.reach.iter().any(|r| r.contains("npmjs")), "{node:?}");
+        assert!(!node.reach.iter().any(|r| r.contains("golang")), "{node:?}");
+        assert_eq!(suits(&[("README.md", "")]), None);
     }
     #[test]
     fn a_makefile_is_used_only_if_nothing_else_says_how() {

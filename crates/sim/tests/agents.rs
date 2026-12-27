@@ -176,6 +176,35 @@ fn a_run_that_read_from_outside_is_held_to_what_its_workflow_lists() {
     }
 }
 
+/// Beginning a ticket looks for work like it by itself. That must not end what the agent can do, only
+/// because something alike came from outside, such as with an import that nobody accepted yet.
+#[test]
+fn looking_for_similar_work_does_not_make_a_run_untrusted() {
+    let o = Org::new().with_a_model();
+    // Whoever can only read in a team is an outsider for what they write there.
+    let zed = o.person("Zed", Some("read"));
+    let old = o.ok(&zed, "tickets.create", json!({ "team": "core", "title": "Let customers pay by card" }));
+    o.ok(&o.owner, "tickets.finish", json!({ "ticket": old["id"], "anyway": "It is done" }));
+    o.agent(&o.owner, TOOLS).unwrap();
+    o.workflow("", "");
+    let new = o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": "Let customers pay by card twice" }));
+    let begin = ("use", json!({ "operation": "tickets.context", "input": { "ticket": new["id"] } }));
+    o.says(vec![vec![begin], vec![create("Went on")], finish()]);
+    o.settle();
+    assert!(o.titles().contains(&"Went on".into()), "{:?}", o.titles());
+    let heard = o.script.heard.lock().unwrap();
+    let told = heard.iter().flat_map(|a| &a.turns).find_map(|t| match t {
+        Turn::Results(all) => all.first().map(|r| r.text.clone()),
+        _ => None,
+    });
+    let told = told.unwrap();
+    assert!(
+        told.contains("came from outside and nobody accepted")
+            && !told.contains(&*format!("{}\\nThat is a guess", "Let customers pay by card")),
+        "{told}"
+    );
+}
+
 /// CODE-18: what an agent writes in a run reaches no further than that run did, and once the run has read
 /// something from outside, it only takes effect with a person.
 #[test]
