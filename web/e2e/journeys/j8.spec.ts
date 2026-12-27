@@ -28,7 +28,6 @@ test("J8: a team moves in", { tag: "@film" }, async ({ page, request, browser })
     await page.getByRole("button", { name: "New import" }).click();
     const form = page.getByRole("dialog");
     await form.getByLabel("From").selectOption({ label: "GitHub" });
-    await form.locator("summary", { hasText: "Name and address" }).click();
     await form.getByRole("textbox", { name: /^Address/ }).fill(address);
     await form.getByLabel("Key", { exact: true }).fill(KEY);
     await form.getByLabel("Repositories").fill(REPO);

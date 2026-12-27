@@ -214,7 +214,7 @@ export function Canvas(p: Props) {
                       {sayStep(s, agents, steps)}
                     </span>
                     <span className="unseen">
-                      {k.name}. {s.cleanup ? t("Runs when everything else has ended.") : needs.length ? t("Comes after {steps}.", { steps: needs.join(", ") }) : t("Starts at once.")}
+                      {k.name}. {s.cleanup ? t("Runs when everything else has ended.") : needs.length ? t("Comes after {steps}.", { steps: needs.map((id) => steps.find((x) => x.id === id)?.name || id).join(", ") }) : t("Starts at once.")}
                     </span>
                   </span>
                 </button>
