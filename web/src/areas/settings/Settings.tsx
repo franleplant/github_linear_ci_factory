@@ -4,7 +4,7 @@ import { Link, Route, Routes, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Ops, SettingFrom, SettingsOf } from "../../api/ops.gen";
 import { fromServer, t } from "../../text";
-import { Loaded, Notice, Nowhere, Page, Section, Tabs, Tag, TextField } from "../../ui";
+import { Loaded, Notice, Nowhere, Page, Section, Tabs, Tag, TextField, usePrefs } from "../../ui";
 import { useCommands } from "../../ui/commands";
 import { ChoosePlace, PlaceName } from "../workflows/common";
 import { Policy } from "./Policy";
@@ -50,7 +50,7 @@ export function SettingsPage(p: { at: string; children: React.ReactNode }) {
   );
 }
 
-function OneGroup(p: { group: Group; looking: boolean }) {
+function OneGroup(p: { group: Group; looking: boolean; explained: boolean }) {
   const { of, place, settings } = p.group;
   // Until a place is chosen there is only what could be set there.
   const none = settings.every((s) => !s.now);
@@ -61,7 +61,7 @@ function OneGroup(p: { group: Group; looking: boolean }) {
           <li key={s.id}>
             <div>
               <h3>{s.address ? <Link to={s.address}>{fromServer(s.name)}</Link> : fromServer(s.name)}</h3>
-              <p className="muted small">{fromServer(s.about)}</p>
+              {(p.explained || !s.now) && <p className="muted small">{fromServer(s.about)}</p>}
             </div>
             {s.now && (
               <p>
@@ -87,7 +87,7 @@ const has = (text: string, words: string): boolean => {
   return words.toLowerCase().split(/\s+/).every((w) => low.includes(w.replace(/(?<=.{4})es$|s$/, "")));
 };
 
-function Mine(p: { settings: ReturnType<typeof mine> }) {
+function Mine(p: { settings: ReturnType<typeof mine>; explained: boolean }) {
   const commands = useCommands();
   return (
     <Section title={t("Your account and this browser")}>
@@ -100,7 +100,7 @@ function Mine(p: { settings: ReturnType<typeof mine> }) {
                   {s.name}
                 </button>
               </h3>
-              <p className="muted small">{s.about}</p>
+              {p.explained && <p className="muted small">{s.about}</p>}
             </div>
           </li>
         ))}
@@ -112,8 +112,11 @@ function Mine(p: { settings: ReturnType<typeof mine> }) {
 function All() {
   const [params] = useSearchParams();
   const place = params.get("in");
+  const { full } = usePrefs();
   const [words, setWords] = useState(params.get("find") ?? "");
   const read = useRead("settings.list", { ...(place && place !== "org" ? { place } : {}), ...(words.trim() ? { words } : {}) });
+  // The name and the value say it to most. Whoever looks for something sees what each is for.
+  const explained = full || words.trim() !== "";
   const own = place && place !== "org" ? [] : mine().filter((s) => has(`${s.name} ${s.about} ${s.words}`, words.trim()));
   return (
     <SettingsPage at="/settings">
@@ -134,9 +137,9 @@ function All() {
         {(r) => (
           <>
             {r.groups.map((g) => (
-              <OneGroup key={g.of} group={g} looking={words.trim() !== ""} />
+              <OneGroup key={g.of} group={g} looking={words.trim() !== ""} explained={explained} />
             ))}
-            {own.length > 0 && <Mine settings={own} />}
+            {own.length > 0 && <Mine settings={own} explained={explained} />}
           </>
         )}
       </Loaded>

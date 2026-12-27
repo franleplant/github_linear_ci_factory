@@ -89,6 +89,9 @@ input[type="range"]::-moz-range-thumb { inline-size: 12px; block-size: 12px; bor
 .more-of .button:hover { background: var(--hover); }
 .more-of > .follow, .more-of > .inline-choice, .more-of .follow .inline-choice { margin-inline-start: 0; }
 .more-of .inline-choice { min-block-size: 28px; gap: 6px; padding-inline: var(--s2); }
+.rarely > summary { min-block-size: 28px; padding-inline: var(--s2); padding-block: 4px; color: var(--muted); cursor: pointer; }
+.rarely > .stacked { gap: 0; }
+@media (pointer: coarse) { .rarely > summary { min-block-size: 44px; padding-block: 11px; } }
 /* What can be done on a page now and then, behind one button. */
 .page-rest { position: relative; }
 .page-rest-list:not([hidden]) { position: absolute; z-index: 10; inset-block-start: calc(100% + 4px); inset-inline-end: 0; display: grid; justify-items: stretch; min-inline-size: 200px; padding: var(--s1); border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: var(--lift); }
@@ -507,8 +510,11 @@ html:has(.overlay .dialog) { scroll-padding-block: 0; }
 .ticket-who { grid-column: who; min-inline-size: 0; }
 .ticket-who > .who { flex-wrap: nowrap; }
 .ticket-who bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Its square says that it is an agent, and this says it to those who do not see that. */
-.ticket-who .tag { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+/*
+ * In a list, where most names are often those of agents, the square says that it is one, and the words say it to those
+ * who do not see that. On the page of one thing, and where people talk, the words are shown, with who answers for it.
+ */
+:is(.rows, .names-only) .who > .tag { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .ticket-age { grid-column: age; text-align: end; white-space: nowrap; }
 @media (max-width: 720px) {
   .ticket-rows > .row, .ticket-rows.plain-state > .row, .ticket-rows > .row:not(:has(> .choose)), .ticket-rows.plain-state > .row:not(:has(> .choose)) { grid-template-columns: [title] auto auto minmax(0, 1fr) auto; gap: 2px var(--s2); align-items: center; padding-block: 10px; font-size: var(--small); }
@@ -538,7 +544,6 @@ html:has(.overlay .dialog) { scroll-padding-block: 0; }
   .pull-by :is(.by, .who) { flex-wrap: nowrap; max-inline-size: 100%; }
   .pull-by .who { min-inline-size: 0; }
   .pull-by bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pull-by .tag { flex: none; max-inline-size: 60%; }
 }
 .pull-age { text-align: end; white-space: nowrap; }
 @media (min-width: 1001px) {

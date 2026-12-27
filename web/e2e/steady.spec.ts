@@ -123,7 +123,8 @@ test("what is said beside each name is in a column", async ({ page, request }) =
     expect(new Set(starts).size, `column ${cell}: ${starts}`).toBe(1);
   }
   // What can be done with each is read out and reached as before, although it steps back.
-  await expect(rows.filter({ hasText: "short" }).getByRole("button", { name: "Delete" })).toBeVisible();
+  await rows.filter({ hasText: "short" }).getByRole("button", { name: "What to do with short" }).click();
+  await expect(page.getByRole("menuitem", { name: "Delete" })).toBeVisible();
 });
 
 test("on a phone Details stands beside the way back", async ({ page, request }) => {

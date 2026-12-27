@@ -5,18 +5,44 @@ import { call, useAll, useGathered, useRead } from "../../api/client";
 import type { About, Card, DecisionOut, MessageFound, Has, MessageShown, Unread as Pile, Worth } from "../../api/ops.gen";
 import { fullTime, list, plural, rich, t } from "../../text";
 import { EVERYONE, Act, Loaded, Notice, Page, Section, Tabs, Tag, Time, useGlance, useNames, usePrefs, Reference, Waiting } from "../../ui";
-import { DecisionRow } from "./Decision";
+import { DecisionRow, Repeats } from "./Decision";
 import { StandingAnswers } from "./Standing";
 import { Cards, Excerpt, threadPath, useDo } from "./Message";
 import { sameVoice } from "./parts";
 import { visits } from "./talk";
 
-/** Gives messages away from their conversation the previews of what they link to. */
+/** The same question from several agents, which Now shows as one. `messages` are in the order of the page. */
+function useRepeats(messages: MessageShown[]) {
+  const asked = messages.flatMap((m) => (m.decision ? [m.decision] : []));
+  const now = useRead("home.show", {}, asked.length > 1).data;
+  return useMemo(
+    () =>
+      new Map(
+        (now?.needs ?? []).flatMap((need) => {
+          const same = new Set((need.same ?? []).map((s) => s.about));
+          const here = asked.filter((d) => same.has(`decision:${d}`));
+          const [first] = here;
+          return first ? here.map((d) => [d, { first, need }] as const) : [];
+        }),
+      ),
+    [now, asked.join()],
+  );
+}
+
+/**
+ * Gives messages away from their conversation the previews of what they link to, and shows a question
+ * that several asked once.
+ */
 function WithCards(p: { messages: MessageShown[]; children: ReactNode }) {
+  const repeats = useRepeats(p.messages);
   const objects = [...new Set(p.messages.flatMap((m) => (m.shows ? [m.shows] : (m.objects ?? []))))].slice(0, 100);
   const read = useRead("chat.previews", { objects }, objects.length > 0);
   const cards = useMemo(() => new Map<string, Card | null>(objects.flatMap((o, i) => (read.data ? [[o, read.data.cards[i] ?? null] as const] : []))), [read.data, objects.join()]);
-  return <Cards.Provider value={cards}>{p.children}</Cards.Provider>;
+  return (
+    <Cards.Provider value={cards}>
+      <Repeats.Provider value={repeats}>{p.children}</Repeats.Provider>
+    </Cards.Provider>
+  );
 }
 
 export const conversationPath = (a: Pick<About, "id"> & { channel?: About["channel"] }): string => {
@@ -114,7 +140,7 @@ function Piles(p: { piles: Pile[] }) {
   // They decide what comes first, so without them everything would change places in a moment.
   if (mentions.isPending) return <Waiting />;
   return (
-    <WithCards messages={p.piles.flatMap((x) => x.messages)}>
+    <WithCards messages={[...people, ...between].flatMap(({ first, others }) => [...first, ...others])}>
       {people.map(({ x, first, others }) => (
           <section key={x.about.id} className="pile">
             <header>
@@ -278,7 +304,7 @@ export function SearchMessages() {
   const channels = useRead("chat.overview", {});
   const day = (k: string, end: boolean) => (get(k) ? new Date(`${get(k)}T${end ? "23:59:59.999" : "00:00:00"}`).getTime() : null);
   const input = { text: get("q"), by: get("by") || null, channel: get("in") || null, has: (get("has") || null) as Has | null, from: day("from", false), to: day("to", true) };
-  const asked = [...params.values()].some(Boolean);
+  const asked = ["q", "by", "in", "has", "from", "to"].some((k) => get(k) !== "");
   const { read, more } = useMore<MessageFound>("chat.search", input, (after) => call("chat.search", { ...input, after }), asked);
   const places = [...(channels.data?.channels ?? []).map((c) => ({ id: c.channel.id, name: `#${c.name}` })), ...(channels.data?.direct ?? []).map((c) => ({ id: c.channel.id, name: c.name }))];
   return (
@@ -467,7 +493,7 @@ export function DecisionPage() {
       <Loaded read={read}>
         {(out) => (
           <ul className="excerpts">
-            <DecisionRow out={out} />
+            <DecisionRow out={out} alone />
             <li>
               <Link to={`/chat/m/${out.decision.message}`}>{t("Where it was asked")}</Link>
             </li>

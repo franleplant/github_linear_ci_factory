@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { SignShown, TroubleKind, TroubleOut } from "../../api/ops.gen";
 import { fromServer, number, plural, t } from "../../text";
-import { By, CheckField, Facts, FormButton, Loaded, ObjectPage, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time, Who, useKind, useMembers } from "../../ui";
+import { By, CheckField, Facts, FormButton, Loaded, ObjectPage, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time, Who, useKind, useMembers, usePrefs } from "../../ui";
 import { CorrectForGood } from "./Corrections";
 import { PauseAgent } from "./List";
 import { dollars } from "./parts";
@@ -206,6 +206,7 @@ export function OneTrouble() {
   const { id = "" } = useParams();
   const read = useRead("trouble.get", { trouble: id });
   const names = useMembers();
+  const { full } = usePrefs();
   return (
     <Loaded read={read}>
       {(x) => {
@@ -231,11 +232,14 @@ export function OneTrouble() {
               {x.hidden && <p className="muted">{t("Some of it is in places that you cannot read.")}</p>}
             </Section>
             {x.open && x.can_pause.length > 0 && (
-              <div className="actions">
-                {x.can_pause.map((a) => (
-                  <PauseAgent key={a} agent={a} name={names.get(a)?.name ?? a} because={kind.name} />
-                ))}
-              </div>
+              <details open={full || x.can_pause.length === 1}>
+                <summary>{t("Pause one of them")}</summary>
+                <div className="actions">
+                  {x.can_pause.map((a) => (
+                    <PauseAgent key={a} agent={a} name={names.get(a)?.name ?? a} because={kind.name} />
+                  ))}
+                </div>
+              </details>
             )}
             <Facts
               facts={[

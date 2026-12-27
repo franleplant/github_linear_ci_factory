@@ -5,7 +5,7 @@ import { Fragment, useEffect, useId, useState } from "react";
 import { useAct, useRead } from "../../api/client";
 import type { NoticeRoutes, Ops, RouteShown } from "../../api/ops.gen";
 import { fullTime, moment, t } from "../../text";
-import { Loaded, RefusalText, Section } from "../../ui";
+import { Loaded, RefusalText, Section, usePrefs } from "../../ui";
 import { StandIn } from "../chat/Holding";
 import { Devices } from "./Devices";
 import { canNotify, mayNotify, useMayNotify } from "./notify";
@@ -35,25 +35,30 @@ function Browser() {
   );
 }
 
+type Way = Pick<RouteShown, "kind" | "source" | "routes">;
 function Table(p: { settings: InboxSettings }) {
   const act = useAct("inbox.choose");
   const names = kinds();
   const from = sources();
   // What was pressed shows at once, and what the server says counts once it says the same.
-  const [pressed, setPressed] = useState<{ row: string; routes: NoticeRoutes } | null>(null);
-  const id = (r: RouteShown) => `${r.kind} ${r.source}`;
-  const set = (r: RouteShown, routes: NoticeRoutes) => {
-    setPressed({ row: id(r), routes });
-    act.mutate({ routes: [{ kind: r.kind, source: r.source, routes }] }, { onError: () => setPressed(null) });
+  const [pressed, setPressed] = useState<Way[]>([]);
+  const id = (r: Pick<RouteShown, "kind" | "source">) => `${r.kind} ${r.source}`;
+  const set = (rows: Way[]) => {
+    setPressed(rows);
+    act.mutate({ routes: rows.map(({ kind, source, routes }) => ({ kind, source, routes })) }, { onError: () => setPressed([]) });
   };
   // Not as soon as the server answers, because what is read again after that takes a moment more.
-  const known = p.settings.routes.find((r) => id(r) === pressed?.row)?.routes;
-  const isKnown = known !== undefined && ways().every(([way]) => known[way] === pressed?.routes[way]);
+  const isKnown = pressed.length > 0 && pressed.every((x) => p.settings.routes.some((r) => id(r) === id(x) && ways().every(([way]) => r.routes[way] === x.routes[way])));
   useEffect(() => {
-    if (isKnown) setPressed(null);
+    if (isKnown) setPressed([]);
   }, [isKnown]);
+  // One line for each kind. Who it comes from makes a difference to few, and opens.
+  const { full } = usePrefs();
+  const [turned, setTurned] = useState<RouteShown["kind"][]>([]);
+  const toggle = (kind: RouteShown["kind"]) => setTurned((now) => (now.includes(kind) ? now.filter((k) => k !== kind) : [...now, kind]));
   const all = ways();
   const groups = [...new Set(p.settings.routes.map((r) => r.kind))];
+  const opened = groups.filter((k) => turned.includes(k) !== full);
   return (
     <div className="stacked">
       <div className="inbox-ways">
@@ -69,33 +74,56 @@ function Table(p: { settings: InboxSettings }) {
             </tr>
           </thead>
           <tbody>
-            {groups.map((kind) => (
-              <Fragment key={kind}>
-                <tr>
-                  <th colSpan={all.length + 1} scope="colgroup">
-                    {names[kind].name} <span className="muted small">{names[kind].about}</span>
-                  </th>
-                </tr>
-                {p.settings.routes
-                  .filter((r) => r.kind === kind)
-                  .map((r) => {
-                    const routes = pressed?.row === id(r) ? pressed.routes : r.routes;
-                    return (
-                      <tr key={r.source}>
-                        <th scope="row">{from[r.source]}</th>
-                        {all.map(([way, name]) => (
-                          <td key={way}>
+            {groups.map((kind) => {
+              const each = p.settings.routes.filter((r) => r.kind === kind).map((r) => ({ ...r, routes: pressed.find((x) => id(x) === id(r))?.routes ?? r.routes }));
+              const isOpen = opened.includes(kind);
+              return (
+                <Fragment key={kind}>
+                  <tr className="inbox-way">
+                    <th scope="row">
+                      <button type="button" className="inline-choice" aria-expanded={isOpen} title={t("By who it comes from")} onClick={() => toggle(kind)}>
+                        {names[kind].name}
+                      </button>{" "}
+                      <span className="muted small">{names[kind].about}</span>
+                    </th>
+                    {all.map(([way, name]) => {
+                      const on = each.filter((r) => r.routes[way]).length;
+                      return (
+                        <td key={way}>
+                          {on > 0 && on < each.length ? (
+                            <button type="button" className="inline-choice small" aria-expanded={isOpen} aria-label={t("{kind}: {way}, some", { kind: names[kind].name, way: name })} onClick={() => toggle(kind)}>
+                              {t("Some")}
+                            </button>
+                          ) : (
                             <label>
-                              <input type="checkbox" checked={routes[way]} disabled={act.isPending} onChange={(e) => set(r, { ...routes, [way]: e.target.checked })} />
-                              <span className="unseen">{t("{kind}, {source}: {way}", { kind: names[kind].name, source: from[r.source], way: name })}</span>
+                              <input type="checkbox" checked={on > 0} disabled={act.isPending} onChange={(e) => set(each.map((r) => ({ ...r, routes: { ...r.routes, [way]: e.target.checked } })))} />
+                              <span className="unseen">{t("{kind}: {way}", { kind: names[kind].name, way: name })}</span>
                             </label>
-                          </td>
-                        ))}
-                      </tr>
-                    );
-                  })}
-              </Fragment>
-            ))}
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                  {isOpen &&
+                    each.map((r) => {
+                      const { routes } = r;
+                      return (
+                        <tr key={r.source}>
+                          <th scope="row">{from[r.source]}</th>
+                          {all.map(([way, name]) => (
+                            <td key={way}>
+                              <label>
+                                <input type="checkbox" checked={routes[way]} disabled={act.isPending} onChange={(e) => set([{ ...r, routes: { ...routes, [way]: e.target.checked } }])} />
+                                <span className="unseen">{t("{kind}, {source}: {way}", { kind: names[kind].name, source: from[r.source], way: name })}</span>
+                              </label>
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>

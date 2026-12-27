@@ -52,7 +52,7 @@ export const Doubted = (p: { now: Movement }) => (p.now.doubt && p.now.doubt !==
 export function HowItStands(p: { now: Movement; over: boolean }) {
   const { stand, workers, silent = [], waiting, waits_for, on_agents, ready, blocked, quiet_since, doubt } = p.now;
   return (
-    <div className="stacked">
+    <div className="stacked names-only">
       {doubt && (
         <Notice title={doubts[doubt]}>
           <p>{t("What someone set or said is kept as theirs. This comes from what happened to its tickets.")}</p>
@@ -74,9 +74,11 @@ export function HowItStands(p: { now: Movement; over: boolean }) {
         <p className="ticket-meta">
           <span className="muted">{t("Working on it")}</span>
           {workers.map((w) => (
-            <Who key={w} id={w} />
+            <span key={w} className="ticket-meta">
+              <Who id={w} />
+              {silent.includes(w) && <span className="muted">{t("silent for hours")}</span>}
+            </span>
           ))}
-          {silent.length > 0 && <span className="muted">{silent.length === workers.length ? t("Nothing was heard from them for hours.") : plural(silent.length, { one: "Nothing was heard from 1 of them for hours.", other: "Nothing was heard from {n} of them for hours." })}</span>}
         </p>
       ) : (
         !p.over && ["stuck", "not_begun", "moves"].includes(stand) && (
@@ -88,7 +90,7 @@ export function HowItStands(p: { now: Movement; over: boolean }) {
           </p>
         )
       )}
-      {quiet_since && !p.over && (
+      {quiet_since && !p.over && stand === "stuck" && (
         <p className="muted">
           {t("Something last moved")} <Time at={quiet_since} />
         </p>

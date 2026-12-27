@@ -325,6 +325,17 @@ export function Section(p: { title: string; id?: string; actions?: ReactNode; fo
   );
 }
 
+/** Within `more`: what most people never do with such an object. It keeps its place in the command menu. */
+export function Rarely(p: { children: ReactNode }) {
+  const { full } = usePrefs();
+  return (
+    <details className="rarely" open={full}>
+      <summary>{t("Rarely needed")}</summary>
+      <div className="stacked">{p.children}</div>
+    </details>
+  );
+}
+
 /** A block at the side of an object. */
 export function Side(p: { title: string; children: ReactNode }) {
   return (

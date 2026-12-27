@@ -112,7 +112,7 @@ function Item(p: { item: InboxItem; others: InboxItem[]; part: InboxPart; onHere
       </div>
       <span className="row-end">
         <span className="meta inbox-why">
-          {part === "done" && !item.by_hand ? t("Dealt with elsewhere") : first && <Why why={first.why} about={item.about} />}
+          {part === "done" && !item.by_hand ? t("Dealt with elsewhere") : first && !(waits && first.why === "asked") && <Why why={first.why} about={item.about} />}
           {part === "later" && item.until ? (
             <span>
               {t("Back")} <Time at={item.until} />

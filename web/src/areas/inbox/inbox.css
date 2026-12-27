@@ -29,9 +29,10 @@
 .inbox-ways table { inline-size: 100%; border-collapse: collapse; }
 .inbox-ways th { font-weight: 500; text-align: start; }
 .inbox-ways thead th { padding: var(--s2); font-size: var(--small); color: var(--muted); text-align: center; }
-.inbox-ways th[scope="colgroup"] { padding-block: var(--s4) var(--s1); font-weight: 600; }
-.inbox-ways th[scope="colgroup"] .small { font-weight: 400; margin-inline-start: var(--s2); }
-.inbox-ways th[scope="row"] { padding-inline-start: var(--s4); font-weight: 400; }
+.inbox-ways .inbox-way > th .small { font-weight: 400; margin-inline-start: var(--s1); }
+.inbox-ways .inbox-way > th > button::before { content: ""; display: inline-block; margin-inline-end: 2px; border-block: 4px solid transparent; border-inline-start: 5px solid var(--muted); }
+.inbox-ways .inbox-way > th > button[aria-expanded="true"]::before { transform: rotate(90deg); }
+.inbox-ways tr:not(.inbox-way) > th[scope="row"] { padding-inline-start: var(--s5); font-weight: 400; }
 .inbox-ways tbody tr:has(th[scope="row"]) { border-block-end: 1px solid var(--line); }
 .inbox-ways td { text-align: center; }
 .inbox-ways label { display: grid; place-items: center; min-block-size: var(--row); cursor: pointer; }
@@ -46,6 +47,12 @@
   .inbox-item > .inbox-main, .inbox-item > .row-end { grid-column: 2; }
   .inbox-item .row-end { justify-content: space-between; align-items: center; }
   .inbox-why { display: flex; flex-wrap: wrap; gap: 0 var(--s2); text-align: start; max-inline-size: none; }
-  .inbox-ways th[scope="row"] { padding-inline-start: 0; }
+  .inbox-ways tr:not(.inbox-way) > th[scope="row"] { padding-inline-start: var(--s3); }
   .inbox-ways thead th { padding-inline: 2px; }
 }
+@media (max-width: 720px) {
+  .inbox-ways .inbox-way > th > .small { display: block; margin-inline-start: 0; }
+  .followed > .row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .followed > .row > .row-end { grid-column: 3; grid-row: 1; }
+}
+@media (max-width: 340px) { .inbox-ways thead th { padding-inline: 0; } }

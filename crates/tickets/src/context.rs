@@ -97,6 +97,9 @@ pub struct Asked {
     pub untrusted: bool,
 }
 
+/// So many that work on the same are told in full. The rest is a number, and a way to all of them.
+const OTHERS: usize = 3;
+
 struct Bag {
     out: Context,
 }
@@ -231,10 +234,18 @@ impl Query for Start {
 
         // Others who work on the same come before what was done here (TKT-25).
         let others = crate::overlap::overlaps(v, &t.subject())?;
-        for o in others.items.iter().take(5) {
+        let mut first: Vec<_> = others.items.iter().collect();
+        // Where both change the same code, work is lost. A likeness of titles is only a guess.
+        first.sort_by_key(|o| (!o.open, o.code.is_empty()));
+        for o in first.into_iter().take(OTHERS) {
             let input = json!({ "about": t.subject() });
             let text = crate::overlap::in_words(o);
             bag.add("Others work on the same".into(), text, o.other.subject.clone(), "overlaps.list", input);
+        }
+        if others.items.len() > OTHERS {
+            let title = format!("{} more that seem to be the same", others.items.len() - OTHERS);
+            let text = "Look at them before you begin something large.".to_owned();
+            bag.add(title, text, t.subject(), "overlaps.list", json!({ "about": t.subject() }));
         }
         // Someone who begins may be about to do again what is there. One with just the same title is
         // more likely to be the last of a kind that comes back.
