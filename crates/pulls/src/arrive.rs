@@ -191,6 +191,7 @@ pub fn save(tx: &mut Tx, id: Option<u64>, b: &Beginning, a: Arriving) -> Result<
         let base = crate::files::base(tx, &s, &p)?;
         tx.put(&Version {
             size: crate::files::size(&s, base, head)?,
+            weight: crate::unattended::weigh(&s, crate::files::onto(tx, &p)?, base, head)?,
             pull: p.id,
             repo: p.repo.clone(),
             number: p.versions,

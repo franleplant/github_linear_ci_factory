@@ -137,7 +137,7 @@ Nobody can approve what they worked on themselves.
 plumbline pulls approve $PULL $HEAD   # refused
 ```
 
-Reviews that wait for you are one list, the one that waited longest first: those asked of you, and those asked of a team you are in that nobody in it has given yet. Each says how much there is to read.
+Reviews that wait for you are one list, the one that waited longest first: those asked of you, and those asked of a team you are in that nobody in it has given yet. Each says how much there is to read, and with `weight` how careful a look it needs: `low` if only documents and tests change, `high` if it touches critical code or files that decide how changes are judged, and why.
 
 ```sh
 plumbline pulls list --waiting

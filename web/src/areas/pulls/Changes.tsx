@@ -8,6 +8,7 @@ import { number, plural, t } from "../../text";
 import { ChangedLines, type ChangedRange, Counts, Loaded, Menu, Notice, Reference, Repeated, StatusMark, Tag, setPrefs, useCommand, usePrefs } from "../../ui";
 import { CommentOnLines, type Comments, StartComment, Suggestions, ThreadBox, useComments } from "./Comments";
 import { KeptBox, useKeptComments } from "./Unsent";
+import { sawCode } from "./Sitting";
 import { judged } from "./Yours";
 import { kinds, tabOf } from "./state";
 import type { Detail } from "./types";
@@ -342,6 +343,10 @@ function Files(p: { detail: Detail; me: string | undefined; out: Out; since: num
   const { files, total, moved, mixed } = p.out;
   const pull = p.detail.pull;
   const { byPath } = usePrefs();
+  const { head } = p.out;
+  useEffect(() => {
+    if (!p.since) sawCode(pull.id, head);
+  }, [pull.id, head, p.since]);
   const comments = useComments(pull, p.since);
   const kept = useKeptComments(pull.id);
   const forReview = pull.state === "open" && p.me !== undefined && pull.author.member !== p.me && !judged(p.detail, p.me);

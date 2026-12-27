@@ -470,7 +470,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Accept weakened check | evidence, pulls | `evidence_accept_warning` | `plumbline evidence accept-warning` |
 | Add claim | evidence | `evidence_add_claim` | `plumbline evidence add-claim` |
 | Ask for stronger evidence | evidence | `evidence_ask` | `plumbline evidence ask` |
-| Evidence in short | everywhere | `evidence_brief` | `plumbline evidence brief` |
+| Evidence in short | everywhere, pulls | `evidence_brief` | `plumbline evidence brief` |
 | Claim history | evidence | `evidence_claim_history` | `plumbline evidence claim-history` |
 | Custom view of evidence | evidence | `evidence_custom_view` | `plumbline evidence custom-view` |
 | Dispute claim | evidence | `evidence_dispute_claim` | `plumbline evidence dispute-claim` |

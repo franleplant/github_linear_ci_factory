@@ -4234,6 +4234,8 @@ export type Listed = {
   stands?: EvidenceInShort | null;
   /** How much there is to read. Absent if that is not known. */
   size?: PullSize | null;
+  /** How careful a look it needs, and why. Absent if that is not known. */
+  weight?: PullWeight | null;
   /** With `waiting`: since when it waits for your review, in milliseconds since 1970. */
   asked_at?: number | null;
 };
@@ -5977,6 +5979,14 @@ export type PullVersion = {
   at: number;
   /** How much there is to read. Absent for versions from before this was counted. */
   size?: PullSize | null;
+  /** How careful a look it needs. Absent for versions from before this was kept. */
+  weight?: PullWeight | null;
+};
+/** How careful a look a pull request needs, as far as the files that it touches tell. What the target branch marked as critical when these commits came is what counts. */
+export type PullWeight = {
+  risk: ChangeRisk;
+  /** What makes the risk high. The first few, each reason once. */
+  because: (RiskyPart)[];
 };
 /** A branch that someone pushed for a ticket. */
 export type PushedBranch = {
@@ -6777,6 +6787,11 @@ export type Rhythm = {
   every: number;
   day: number;
 };
+};
+export type RiskyPart = {
+  path: string;
+  /** Why this code is critical, as the repository says it. Absent for a file that decides how changes are judged or what runs by itself. */
+  reason?: string | null;
 };
 export type RoleName = "owner" | "admin" | "member" | "guest" | "outsider";
 /** What became of a piece of work. */

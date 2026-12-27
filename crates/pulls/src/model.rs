@@ -430,6 +430,26 @@ pub struct Version {
     /// How much there is to read. Absent for versions from before this was counted.
     #[serde(default)]
     pub size: Option<Size>,
+    /// How careful a look it needs. Absent for versions from before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight: Option<Weight>,
+}
+/// How careful a look a pull request needs, as far as the files that it touches tell. What the target
+/// branch marked as critical when these commits came is what counts.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "PullWeight")]
+pub struct Weight {
+    pub risk: crate::unattended::Risk,
+    /// What makes the risk high. The first few, each reason once.
+    pub because: Vec<Risky>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RiskyPart")]
+pub struct Risky {
+    pub path: String,
+    /// Why this code is critical, as the repository says it. Absent for a file that decides how changes are
+    /// judged or what runs by itself.
+    pub reason: Option<String>,
 }
 /// How much a pull request changes, as someone who reads it sees it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]

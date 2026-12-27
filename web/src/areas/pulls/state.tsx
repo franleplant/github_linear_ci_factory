@@ -4,6 +4,7 @@ import type { FileKind, Listed, Needed, NeededFrom, PullRequest, Subject, Verdic
 import { plainly, useAll } from "../../api/client";
 import { number, plural, t } from "../../text";
 import { By, Counts, type Mark, Rows, Shows, StatusMark, Tag, Time, type Tone, Who, WishMark, holdsUp, shows, useBrief, usePrefs } from "../../ui";
+import { Careful } from "./Sitting";
 import type { Detail } from "./types";
 
 export const home = (id: number): string => `/pulls/${id}`;
@@ -162,7 +163,8 @@ export function PullRows(p: { label: string; items: Listed[]; repo?: boolean; sa
                 </span>
               </Link>
               {/* Good evidence is what everyone expects, so a short list says only where it is not. */}
-              {briefs[i] && (full || (pull.state === "open" && pull.reverts == null && !holdsUp(briefs[i]))) && <Shows brief={briefs[i]} />}
+              {p.waiting && <Careful of={x} />}
+              {briefs[i] && (full || (pull.state === "open" && pull.reverts == null && !holdsUp(briefs[i]) && !(p.waiting && x.weight?.risk === "low" && briefs[i].claims + briefs[i].claims_not_shown === 0))) && <Shows brief={briefs[i]} />}
               {full && pull.state === "open" && approvals > 0 && <Tag tone="good">{plural(approvals, { one: "{n} approval", other: "{n} approvals" })}</Tag>}
               {p.waiting && pull.versions > 1 && <Tag>{t("Version {n}", { n: pull.versions })}</Tag>}
               {pull.state === "open" && changes_requested && <Tag tone="bad">{t("Changes requested")}</Tag>}

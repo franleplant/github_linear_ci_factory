@@ -22,8 +22,9 @@ import { BuiltOn, FailsSince, Revert, StaysWithout } from "./Since";
 import { NotSent, useKeptComments } from "./Unsent";
 import { SayUnsure, Settle } from "./Unsure";
 import { WhyMerged } from "./WhyMerged";
+import { Careful, hasSeenCode } from "./Sitting";
 import { NextReview, OwnReview, judged } from "./Yours";
-import { PullMark, Verdictline, home, isFinished, needMark, tabOf, useBriefs, waitsOn } from "./state";
+import { PullMark, Verdictline, home, isFinished, isMember, needMark, tabOf, useBriefs, waitsOn } from "./state";
 import type { Detail } from "./types";
 
 export const crumbs = [{ name: t("Pull requests"), to: "/pulls" }];
@@ -120,9 +121,29 @@ function leads(d: Detail, me: string | undefined, reading: boolean): "review" | 
   // Nobody judges their own.
   const judges = me !== undefined && d.pull.author.member !== me;
   const said = judged(d, me);
-  if (d.needed.length === 0 && writes(d) && !(reading && judges && !said)) return "merge";
+  // Whoever was asked for a review came for that, also where no rule asks for one.
+  const asked = d.pull.reviewers.some((r) => isMember(r.who) && r.who.member === me);
+  if (d.needed.length === 0 && writes(d) && !((reading || asked) && judges && !said)) return "merge";
   // Whoever judged it as it is now has nothing left to do here. To say something else is under More.
   return judges && !said ? "review" : undefined;
+}
+
+/** Said to whoever is about to approve a change whose code they did not open. Only documents and tests need no such word. */
+function CodeUnread(p: { pull: PullRequest }) {
+  const { pull } = p;
+  const last = useRead("pulls.versions", { pull: pull.id }).data?.versions.find((v) => v.number === pull.versions);
+  if (hasSeenCode(pull.id, pull.head) || !last?.weight || last.weight.risk === "low") return null;
+  return (
+    <div className="code-unread">
+      <StatusMark mark="warn" tone="wait">
+        {t("You have not opened its code.")}
+      </StatusMark>
+      <Careful of={{ pull, weight: last.weight }} />
+      <Link className="small" to={tabOf(pull.id, "code")}>
+        {last.size ? plural(last.size.files, { one: "Read its {n} file", other: "Read its {n} files" }) : t("Read the code")}
+      </Link>
+    </div>
+  );
 }
 
 function Review(p: { detail: Detail; me: string | undefined }) {
@@ -141,6 +162,7 @@ function Review(p: { detail: Detail; me: string | undefined }) {
       </FormButton>
       <FormButton op="pulls.approve" primary={!ready} input={input}>
         <BeforeApproving subject={`pull:${pull.id}`} />
+        <CodeUnread pull={pull} />
         <p className="muted">{seen}</p>
         {along}
         {p.detail.access === "read" && <p>{t("It does not count toward the rules, because you cannot write in this repository. Others see it all the same.")}</p>}
