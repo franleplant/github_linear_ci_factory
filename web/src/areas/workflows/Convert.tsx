@@ -92,7 +92,7 @@ function Propose(p: { repo: RepoView; from: string; all: ConvertedPipeline[] }) 
         message: "Run the pipelines as workflows",
         changes,
       })}
-      onDone={(made) => void go(`/code/${encodeURIComponent(repo.name)}/compare?${new URLSearchParams({ from: repo.default_branch, to: made.branch })}`)}
+      onDone={(made) => void go(`/pulls/new?${new URLSearchParams({ repo: repo.name, branch: made.branch })}`, { state: { title: t("Test changes here"), why: t("What tested changes before is written as workflows, so that changes are tested here too. The old files stay as they are.") } })}
     >
       <TextField
         name="branch"

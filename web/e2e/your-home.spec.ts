@@ -180,6 +180,6 @@ test("on a phone what needs someone opens in place of the list, and answering le
 test("a new organization says how to begin, and leads to its first team", async ({ page }) => {
   await signInToEmpty(page);
   await expect(page.getByRole("heading", { name: "First steps" })).toBeVisible();
-  await page.getByRole("link", { name: "Create a team" }).click();
+  await page.getByRole("link", { name: "Give it a ticket" }).click();
   await expect(page.getByRole("button", { name: "Create the Core team" })).toBeVisible();
 });

@@ -226,6 +226,7 @@ export function Flow() {
             {flow.lanes.length === 0 ? (
               <Notice title={t("No work has gone through a workflow yet")}>
                 <p>{t("A workflow starts work by itself when something happens, such as a new ticket. Once one is on, everything it does is on this page while it happens.")}</p>
+                <Link className="button" to="/agents/ready">{t("Choose a ready-made one")}</Link>
               </Notice>
             ) : (
               <Section title={t("What goes through workflows")} folded note={plural(flow.lanes.length, { one: "{n} workflow", other: "{n} workflows" })}>

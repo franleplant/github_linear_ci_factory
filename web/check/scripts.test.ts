@@ -53,7 +53,7 @@ test("a script takes away the model it stood in for, so that no other script is 
   const at = join(import.meta.dirname, "../e2e");
   const left = readdirSync(at).filter((f) => {
     const code = f.endsWith(".spec.ts") ? readFileSync(join(at, f), "utf8") : "";
-    return code.includes("new Mind(") && !code.includes('"providers_disconnect"');
+    return code.includes("new Mind(") && !/"providers[_.]disconnect"/.test(code);
   });
   assert.deepEqual(left, []);
 });

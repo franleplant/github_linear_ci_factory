@@ -24,12 +24,12 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Groups of the identity provider | access | `access_groups` | `plumbline access groups` |
 | Hand over agents | access | `access_hand_over` | `plumbline access hand-over` |
 | What is held up | access | `access_held_up` | `plumbline access held-up` |
-| Invitations | access | `access_invitations` | `plumbline access invitations` |
+| Invitations | access, imports | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
 | Who am I | access, agents, chat, code, everywhere, exports, plans, pulls, tickets, workflows | `access_me` | `plumbline access me` |
 | Member | access, activity, agents | `access_member` | `plumbline access member` |
 | Members | access, chat, documents, everywhere | `access_members` | `plumbline access members` |
-| Organization | access, everywhere | `access_organization` | `plumbline access organization` |
+| Organization | access, everywhere, imports | `access_organization` | `plumbline access organization` |
 | Picture | everywhere | `access_picture` | `plumbline access picture` |
 | Pictures | everywhere | `access_pictures` | `plumbline access pictures` |
 | Who has access | everywhere | `access_place` | `plumbline access place` |
@@ -49,7 +49,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Review access now | access | `access_start_review` | `plumbline access start-review` |
 | Team | access | `access_team` | `plumbline access team` |
-| Teams | access, agents, chat, code, everywhere, evidence, home, outgoing, plans, programs, pulls, tickets, workflows | `access_teams` | `plumbline access teams` |
+| Teams | access, agents, chat, code, everywhere, evidence, home, outgoing, plans, programs, pulls, start, tickets, workflows | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
 | Who did this | access, everywhere | `access_who` | `plumbline access who` |
 | Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |

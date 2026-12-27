@@ -173,7 +173,7 @@ impl Read<'_> {
                 return Err(Trouble::Later(WAIT.into()));
             }
             if a.status == 401 {
-                let why = "GitHub does not accept this key. Make a new one there and start again.";
+                let why = "GitHub does not accept this key. Make a new one there and try again with it.";
                 return Err(Trouble::Never(why.into()));
             }
             // Too much at once is cut off here, or given up on there.

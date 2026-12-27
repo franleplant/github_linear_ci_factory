@@ -17,7 +17,7 @@ Beads, for example, writes a project to a file with `bd export -o issues.jsonl`,
 {"id":"bd-2","title":"Send receipts","status":"closed","priority":2,"issue_type":"task","created_by":"ben","created_at":"2026-01-03T03:04:05Z","dependencies":[{"issue_id":"bd-2","depends_on_id":"bd-1","type":"discovered-from"}]}
 ```
 
-Upload the file, and say which team gets the tickets:
+Upload the file, and say which team gets the tickets. If there is no team yet, `--new-team Core` in place of `--team core` makes one:
 
 ```sh
 ISSUES=$(base64 -w0 issues.jsonl)

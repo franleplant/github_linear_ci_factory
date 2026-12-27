@@ -938,10 +938,13 @@ test("a repository goes to another organization, and its old address leads there
   await say(page, "Mia looks after two organizations: a studio, and the foundation it sets up.");
   await signUp(page, "Mia Lund", "mia@example.com");
   for (const name of ["Tide Studio", "Tide Foundation"]) {
-    await page.getByRole("button", { name: "New organization" }).click();
+    if (name === "Tide Foundation") {
+      await page.goto("/account");
+      await page.getByRole("button", { name: "New organization" }).click();
+    }
     await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
     await page.getByRole("button", { name: "Create organization" }).click();
-    await expect(page.getByRole("link", { name })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
   }
   const edit = async (op: string, data: object) => expect((await page.request.post(`/api/v1/tide-studio/${op}`, { data })).ok()).toBe(true);
   await edit("code.create", { name: "tides", description: "When the water is high" });

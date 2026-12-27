@@ -121,6 +121,8 @@ plumbline agents ready-made
 plumbline agents add-ready-made goal-to-tickets --team team:core
 ```
 
+An agent that runs commands gets a container image with the programs that the repository needs, going by the files in it, and its workflow may fetch from where those programs do. Both are in the text, and you can change them.
+
 If the answer lists places under `waits for`, someone who manages those has to give the agents access first.
 
 [All agents](fleet.md) shows how to see every agent at once, wherever it runs, and how to retire one.

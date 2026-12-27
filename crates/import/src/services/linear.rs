@@ -144,7 +144,7 @@ fn said(o: &Out, query: &str, variables: &Value) -> Result<Option<Value>, Troubl
         return Err(match () {
             _ if code == "RATELIMITED" || kind == "ratelimited" => Trouble::Later("Linear asks to wait.".into()),
             _ if answer.status == 401 || code.contains("AUTHENTICATION") => {
-                Trouble::Never("Linear does not accept this key. Make a new one there and start again.".into())
+                Trouble::Never("Linear does not accept this key. Make a new one there and try again with it.".into())
             }
             _ => Trouble::Never(format!("Linear refused: {said}.")),
         });

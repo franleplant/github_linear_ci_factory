@@ -21,6 +21,14 @@ RUNNER_KEY=$KEY runner start --server https://plumbline.example.com --org acme -
 
 `runner --help` lists what it needs and its options. Give `team:core` or a repository in place of `org` to use the machine only for that.
 
+The runner program comes with the source of Plumbline. On Linux, with Docker, make it once in a copy of the source:
+
+```text
+docker build -f deploy/Dockerfile --target runner -t plumbline-runner .
+```
+
+Then put `docker run --detach --restart unless-stopped --privileged --env RUNNER_KEY --volume runner:/var/lib/plumbline-runner plumbline-runner` in place of the word `runner` in the command above. `--privileged` lets it keep every step in a box of its own. Without Docker, `cargo build --release -p runner` makes the program.
+
 ## Ask for a kind of machine
 
 Each machine says what it is when its runner program starts. A step names what it needs with `machines`, and how much with `size`.

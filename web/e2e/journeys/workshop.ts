@@ -163,15 +163,16 @@ export const eventually = <T>(ask: () => Promise<T>, seconds = 240) => expect.po
 /**
  * What each agent is told about its machine and model, added to the text of a ready-made one.
  * Journeys share an organization, so where a person calls an agent by name, it needs a name of its own.
+ * One that was added for a repository with code may have an image for it already.
  */
-export const equipped = (model: string, name?: string) => (text: string) => `${text.replace(/^name = .*$/m, (l) => `${name ? `name = "${name}"` : l}\nmodel = "${model}"`)}\n[machine]\nimage = "${IMAGE}"\n`;
+export const equipped = (model: string, name?: string) => (text: string) => `${text.replace(/^name = .*$/m, (l) => `${name ? `name = "${name}"` : l}\nmodel = "${model}"`).replace(/\n\[machine\]\nimage = .*\n/, "")}\n[machine]\nimage = "${IMAGE}"\n`;
 /**
  * What a team sets up once so that small changes need nobody: Builder turns tickets into pull
  * requests, Reviewer judges them, and the branch, its queue and its policy say what that takes.
  */
 export async function unattended(request: APIRequestContext, shop: Shop, model: string, reviews: User, evidence: object[] = [], name?: string): Promise<{ builder: { workflow: string; agent: string }; reviewer: { workflow: string; agent: string } }> {
   const { boss, repo, team } = shop;
-  const builder = await readyMade(boss, "ticket-to-pull", { team: `team:${team}`, repo: `repo:${repo}` }, equipped(model, name), (text) => text.replace(/^\[may\]$/m, '[may]\nreach = ["registry.npmjs.org"]'));
+  const builder = await readyMade(boss, "ticket-to-pull", { team: `team:${team}`, repo: `repo:${repo}` }, equipped(model, name), (text) => text.replace(/^reach = .*\n/m, "").replace(/^\[may\]$/m, '[may]\nreach = ["registry.npmjs.org"]'));
   return { builder, reviewer: await landing(request, shop, model, reviews, "test", evidence) };
 }
 /** The second half of that: who judges a change, and what lets it merge with nobody pressing anything. */

@@ -514,7 +514,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `sources` | list of {from, name, brings, how, files, asks, within} |  |
+| `sources` | list of {from, name, brings, how, files, asks, within, there} |  |
 
 ```sh
 plumbline imports sources
@@ -536,6 +536,7 @@ It takes:
 |---|---|---|
 | `from` | github\|gitlab\|linear\|jira\|slack\|beads |  |
 | `team` | text | Optional. The team that gets the tickets. Not needed for what brings none, such as Slack. |
+| `new_team` | text | Optional. Makes a team with this name for the tickets, if you give no `team`. |
 | `file` | text | Optional. A file you uploaded, such as the export of Beads. |
 | `address` | text | Optional. Where the service is, such as `https://shop.atlassian.net`. |
 | `user` | text | Optional. The account that the key belongs to, for Jira: an email address. |

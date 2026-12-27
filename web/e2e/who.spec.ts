@@ -258,11 +258,10 @@ test("what a program did for a person says so, and what the person did does not"
   await Keys.on(page);
   await page.goto("/");
   await signUp(page, "Ida Holm", "ida@example.com");
-  await page.getByRole("button", { name: "New organization" }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Quiet Works");
   await page.getByRole("button", { name: "Create organization" }).click();
-  await page.getByRole("link", { name: "Quiet Works" }).click();
-  await page.getByRole("link", { name: "Create a team" }).click();
+  await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
+  await page.goto("/quiet-works/tickets");
   await page.getByRole("button", { name: "Create the Core team" }).click();
   await page.getByRole("button", { name: "New ticket" }).click();
   await page.getByRole("textbox", { name: "Title" }).fill("Order paper");

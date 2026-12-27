@@ -203,6 +203,11 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
           {s.kind === "act" ? <Said text={s.note} /> : <Told text={s.note} />}
         </p>
       )}
+      {s.state === "pending" && s.note && (s.kind === "command" || s.kind === "agent") && (
+        <p>
+          <Link className="button" to="/workflows/machines">{t("Machines")}</Link>
+        </p>
+      )}
       {s.reused_from && (
         <p>
           {p.run.trial

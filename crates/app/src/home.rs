@@ -89,6 +89,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(failures(v, &me)?);
     all.extend(failing_main(v)?);
     all.extend(failing_own(v, &me)?);
+    all.extend(no_machine(v)?);
     all.extend(meeting(v, &me)?);
     all.extend(twice(v, &me)?);
     all.extend(done_already(v, &me)?);
@@ -1006,6 +1007,36 @@ fn failing_main(v: &View) -> Result<Vec<Need>, Fault> {
         });
     }
     Ok(all)
+}
+
+/// Work that waits because no machine is there to do it. For those who can attach one for everybody.
+fn no_machine(v: &View) -> Result<Option<Need>, Fault> {
+    if v.level(&Scope::org())? < Level::Manage || crate::sample::started(v)? {
+        return Ok(None);
+    }
+    // The one that waits longest.
+    let first = v.by::<workflows::model::StepRun>("offered", &("",), None, 1)?.items.pop();
+    let Some(step) = first else { return Ok(None) };
+    let said = "Commands and agents run on machines that you attach. Once one is there, this goes on by itself.";
+    Ok(Some(Need {
+        about: format!("run:{}", step.run),
+        title: Some("Work waits for a machine, and none is attached".into()),
+        place: step.place,
+        kind: NeedKind::Failure,
+        what: said.into(),
+        part_of: vec![],
+        said: None,
+        work: 0,
+        serves: None,
+        holds_up: vec![],
+        urgent: false,
+        due: None,
+        since: step.offered_at.unwrap_or(step.started_at.unwrap_or_default()),
+        actions: vec![],
+        own_words: false,
+        same: vec![],
+        others: vec![],
+    }))
 }
 
 /// Workflows they answer for that fail, unless they changed them since. What fails on a branch is said

@@ -48,5 +48,5 @@ when_untrusted = []
 [[steps]]
 id = "fix"
 name = "Find the cause and repair it"
-agent = { agent = "<<fixer>>", task = "The check {{ event.data.name }} failed on commit {{ event.data.commit }} of the repository <<repo.id>>, in run {{ event.data.run }}. Find the open pull request with that commit and repair it there. If no open pull request has that commit any more, do nothing." }
+agent = { agent = "<<fixer>>", task = "The check {{ event.data.name }} failed on commit {{ event.data.commit }} of the repository <<repo.name>>, in run {{ event.data.run }}. Find the open pull request with that commit and repair it there. If no open pull request has that commit any more, do nothing." }
 '''
