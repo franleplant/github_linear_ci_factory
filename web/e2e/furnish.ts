@@ -46,6 +46,15 @@ export async function furnish(request: APIRequestContext): Promise<string[]> {
   const second = await open("red");
   await boss.use("pulls_merge", { pull: first.id, head: first.head });
 
+  // Small changes that wait for Sam, as many as it takes to be read together.
+  const writer = await Agent.at(request, "Keeper of the logbook", `repo:${code.id}`);
+  const { id: sam } = await boss.use("access_me", {});
+  for (const page of ["fog", "oil", "wind", "storms"]) {
+    code.push(`note-${page}`, { [`docs/${page}.md`]: `What we know about ${page}.\n` }, `Write about ${page}`, "origin/main", { token: writer.token, email: "logbook@example.com" });
+    const { pull } = await writer.use("pulls_create", { unsure: {}, repo: code.id, branch: `note-${page}`, title: `Write down what we know about ${page}`, description: "Asked for." });
+    await writer.use("pulls_ask_review", { pull: pull.id, who: [{ member: sam }] });
+  }
+
   const fact = await boss.use("memory_save", { place: `team:${TEAM}`, text: "The oil comes by boat on Mondays." });
   // Everyone can ask about this repository, which another script made.
   await boss.use("questions_ask", { repo: "kite", title: "How long is the string?", text: "It is for the lighthouse." });
