@@ -45,6 +45,8 @@ It answers:
 | `run` | text | Optional. The run and step that wait for it. |
 | `step` | text | Optional. |
 | `workflow` | text | Optional. The workflow of the run that asked. |
+| `case` | text | Optional. What that run is about, such as `ticket:k3f9`. Questions about different things are answered one by one. |
+| `found` | list of {step, by, text} | Optional. What the steps before it found out, to be read before answering. |
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `asked_again` | yes or no | Optional. A person asked again what was settled before, so only a person settles it now. |
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
@@ -88,8 +90,8 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `answered` | list of {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment, replaced_by, hears, heard_at} |  |
-| `over` | list of {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment, replaced_by, hears, heard_at} | Those that were over already, so this answer does not count for them. |
+| `answered` | list of {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, case, found, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment, replaced_by, hears, heard_at} |  |
+| `over` | list of {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, case, found, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment, replaced_by, hears, heard_at} | Those that were over already, so this answer does not count for them. |
 
 ```sh
 plumbline decisions answer-together --option 0 --decisions $ONE --decisions $TWO
@@ -167,6 +169,8 @@ It answers:
 | `run` | text | Optional. The run and step that wait for it. |
 | `step` | text | Optional. |
 | `workflow` | text | Optional. The workflow of the run that asked. |
+| `case` | text | Optional. What that run is about, such as `ticket:k3f9`. Questions about different things are answered one by one. |
+| `found` | list of {step, by, text} | Optional. What the steps before it found out, to be read before answering. |
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `asked_again` | yes or no | Optional. A person asked again what was settled before, so only a person settles it now. |
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
@@ -230,6 +234,8 @@ It answers:
 | `run` | text | Optional. The run and step that wait for it. |
 | `step` | text | Optional. |
 | `workflow` | text | Optional. The workflow of the run that asked. |
+| `case` | text | Optional. What that run is about, such as `ticket:k3f9`. Questions about different things are answered one by one. |
+| `found` | list of {step, by, text} | Optional. What the steps before it found out, to be read before answering. |
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `asked_again` | yes or no | Optional. A person asked again what was settled before, so only a person settles it now. |
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
@@ -306,7 +312,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `decision` | {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment, replaced_by, hears, heard_at} |  |
+| `decision` | {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, case, found, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment, replaced_by, hears, heard_at} |  |
 | `can_answer` | yes or no | Whether you can answer it now. |
 | `can_change` | yes or no | Optional. Whether you can decide it differently, with `decisions.change`. |
 | `asked_by` | {id, name, kind} |  |
@@ -360,6 +366,8 @@ It answers:
 | `run` | text | Optional. The run and step that wait for it. |
 | `step` | text | Optional. |
 | `workflow` | text | Optional. The workflow of the run that asked. |
+| `case` | text | Optional. What that run is about, such as `ticket:k3f9`. Questions about different things are answered one by one. |
+| `found` | list of {step, by, text} | Optional. What the steps before it found out, to be read before answering. |
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `asked_again` | yes or no | Optional. A person asked again what was settled before, so only a person settles it now. |
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
@@ -420,6 +428,8 @@ It answers:
 | `run` | text | Optional. The run and step that wait for it. |
 | `step` | text | Optional. |
 | `workflow` | text | Optional. The workflow of the run that asked. |
+| `case` | text | Optional. What that run is about, such as `ticket:k3f9`. Questions about different things are answered one by one. |
+| `found` | list of {step, by, text} | Optional. What the steps before it found out, to be read before answering. |
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `asked_again` | yes or no | Optional. A person asked again what was settled before, so only a person settles it now. |
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
@@ -689,6 +699,8 @@ It answers:
 | `run` | text | Optional. The run and step that wait for it. |
 | `step` | text | Optional. |
 | `workflow` | text | Optional. The workflow of the run that asked. |
+| `case` | text | Optional. What that run is about, such as `ticket:k3f9`. Questions about different things are answered one by one. |
+| `found` | list of {step, by, text} | Optional. What the steps before it found out, to be read before answering. |
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `asked_again` | yes or no | Optional. A person asked again what was settled before, so only a person settles it now. |
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
@@ -747,6 +759,8 @@ It answers:
 | `run` | text | Optional. The run and step that wait for it. |
 | `step` | text | Optional. |
 | `workflow` | text | Optional. The workflow of the run that asked. |
+| `case` | text | Optional. What that run is about, such as `ticket:k3f9`. Questions about different things are answered one by one. |
+| `found` | list of {step, by, text} | Optional. What the steps before it found out, to be read before answering. |
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `asked_again` | yes or no | Optional. A person asked again what was settled before, so only a person settles it now. |
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |

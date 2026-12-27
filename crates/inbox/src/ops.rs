@@ -2,7 +2,7 @@
 
 use crate::model::*;
 use crate::routes;
-use crate::sort::Sources;
+use crate::sort::{Groups, Sources};
 use crate::tell::changed;
 use kernel::op::RefusalCode;
 use kernel::*;
@@ -169,7 +169,12 @@ fn mark_alike(items: &mut [InboxItem]) {
 }
 /// The open questions in someone's inbox that ask the same as this one, and this one, the one that was
 /// asked first ahead. Nothing if no other does.
-fn same_as(v: &View, member: &str, about: &str) -> Result<Vec<String>, Fault> {
+fn same_as(
+    v: &View,
+    member: &str,
+    about: &str,
+    same: fn(&View, &[String]) -> Result<Groups, Fault>,
+) -> Result<Vec<String>, Fault> {
     let kind = about.split(':').next();
     let mut all = vec![about.to_owned()];
     for index in ["open", "later"] {
@@ -179,17 +184,17 @@ fn same_as(v: &View, member: &str, about: &str) -> Result<Vec<String>, Fault> {
             }
         }
     }
-    let groups = (v.service::<Sources>()?.same)(v, &all)?;
+    let groups = same(v, &all)?;
     Ok(groups.into_iter().find(|g| g.iter().any(|a| a == about)).unwrap_or_default())
 }
-/// Whether someone has a question in their inbox that was asked before this one, asks the same, and is
+/// Whether someone has a question in their inbox that was asked before this one, reads the same, and is
 /// still open (NAV-14).
 pub(crate) fn asked_already(v: &View, member: &str, about: &str) -> Result<bool, Fault> {
-    Ok(same_as(v, member, about)?.iter().skip(1).any(|a| a == about))
+    Ok(same_as(v, member, about, v.service::<Sources>()?.sounds_same)?.iter().skip(1).any(|a| a == about))
 }
 /// How many other open questions in someone's inbox ask the same as this one.
 pub(crate) fn same_open(v: &View, member: &str, about: &str) -> Result<usize, Fault> {
-    Ok(same_as(v, member, about)?.len().saturating_sub(1))
+    Ok(same_as(v, member, about, v.service::<Sources>()?.same)?.len().saturating_sub(1))
 }
 
 /// Those that were put off and whose time has come. Their timer may not have rung yet.

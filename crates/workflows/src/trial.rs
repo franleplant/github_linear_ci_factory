@@ -60,6 +60,7 @@ pub enum How {
     /// What it always does, with its effects.
     Act,
     /// Nothing. It only says what it would do, without finding out whether it would be allowed.
+    /// A question counts as answered with what it recommends, or else with its first option.
     Say,
     /// Nothing. It takes the result that the step of the same name had in this run.
     ResultOf(String),
@@ -255,6 +256,13 @@ pub(crate) fn instead(v: &View, doing: &Doing, i: usize, step: &Step, about: &Va
     let would = Would { what, cost, usual };
     if step.act.is_some() && !open && !say {
         return Ok(Instead::Rehearse(would));
+    }
+    if let Some(ask) = step.ask.as_ref().filter(|_| doing.steps[i].item > 0 || !step.is_many()) {
+        // What follows usually waits for an answer, so the test goes on as if there were one.
+        let answer = ask.recommend.as_ref().or(ask.options.first());
+        let output = json!({ "answer": answer });
+        let note = "Nobody was asked, because this is a test.";
+        return Ok(Instead::End { ok: true, output, note, would: Some(would), from: None });
     }
     let note = if step.act.is_some() && !say {
         "Not done. It needs something from a step that was not done, so whether it would be allowed is not known."

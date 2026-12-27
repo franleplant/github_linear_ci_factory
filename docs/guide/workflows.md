@@ -33,6 +33,28 @@ act = { op = "tickets.create", input = { team = "core", title = "Tell whoever wa
 
 Steps run one after the other unless `needs` says otherwise.
 
+A step after a question runs whatever the answer is, unless it says under which one. Checking tells you where that is missing. Whoever is asked sees what the agents before the question found out.
+
+```toml
+# refund.toml
+name = "Refund"
+on = [{ by_hand = true }]
+may = { write = ["team:core"] }
+
+[[steps]]
+id = "sure"
+ask = { question = "Pay this back?", options = ["Pay it back", "Do not pay"] }
+
+[[steps]]
+id = "pay"
+when = "steps.sure.output.answer == 'Pay it back'"
+act = { op = "tickets.create", input = { team = "core", title = "Pay it back" } }
+```
+
+```sh
+plumbline workflows check team:core - < refund.toml
+```
+
 ## Check it, save it, and turn it on
 
 Checking finds mistakes and says in words what the workflow could do. A new workflow does nothing until someone turns it on.
@@ -101,7 +123,7 @@ plumbline workflows list --place team:core
 
 ## Try it without doing it
 
-This shows what a workflow would do for something that happened, or for a made-up event. Each step only says what it would do and cost. The attempts are kept apart from its runs.
+This shows what a workflow would do for something that happened, or for a made-up event. Each step only says what it would do and cost. Nobody is asked a question: the test goes on as if the answer were the one it recommends, or else its first, so you see what comes after. The attempts are kept apart from its runs.
 
 ```sh
 plumbline workflows past $FLOW

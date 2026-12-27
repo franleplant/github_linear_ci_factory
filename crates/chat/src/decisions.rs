@@ -58,13 +58,22 @@ pub struct AskIn {
     pub from_message: Option<String>,
 }
 
-/// Asks as `who`. A step of a run gives its name, so that the answer finds its way back. `tell`
+/// The step of a run that asks.
+#[derive(Default)]
+pub struct ByStep {
+    /// So that the answer finds its way back.
+    pub name: String,
+    pub case: Option<String>,
+    pub found: Vec<Finding>,
+}
+
+/// Asks as `who`, for a step of a run if one is given. `tell`
 /// are those who hear of it although it is not asked of them by name.
 pub fn ask<O: Objects>(
     tx: &mut Tx,
     who: &Actor,
     i: AskIn,
-    step: Option<String>,
+    step: Option<ByStep>,
     tell: &[String],
 ) -> Result<Decision, Fault> {
     let question = i.question.trim().to_owned();
@@ -131,6 +140,7 @@ pub fn ask<O: Objects>(
         asked_again,
     };
     let settled = standing::settles::<O>(tx, &question_is)?;
+    let (step, case, found) = step.map_or_else(Default::default, |s| (Some(s.name), s.case, s.found));
     let id = tx.new_id();
     // An agent with a run here is told there.
     let elsewhere = who.run.is_none() && settled.is_none() && author(tx, &who.member)?.kind == MemberKind::Agent;
@@ -167,6 +177,8 @@ pub fn ask<O: Objects>(
             .map(|r| tx.as_system("which workflow asks", |v| O::workflow(v, r)))
             .transpose()?
             .flatten(),
+        case,
+        found,
         instead_of: i.instead_of,
         asked_again,
         would,

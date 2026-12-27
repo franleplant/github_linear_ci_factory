@@ -2,7 +2,7 @@ import { Plus, X } from "lucide-react";
 import { createContext, useContext, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
-import type { Decision, DecisionOut, MessageShown, Need, Silence } from "../../api/ops.gen";
+import type { Decision, DecisionFinding, DecisionOut, MessageShown, Need, Silence } from "../../api/ops.gen";
 import { inOrder, plural, rich, t } from "../../text";
 import { DecisionState } from "./DecisionState";
 import { Holding } from "./Holding";
@@ -74,6 +74,8 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
       ))}
     </ol>
   );
+  // A run is about itself where nothing else started it, and that says nothing here.
+  const of = p.out.for.ticket ?? (d.case && !/^(run|workflow):/.test(d.case) ? d.case : undefined);
   const links = (
     <>
       {about.length > 0 && (
@@ -101,6 +103,7 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
       </header>
       <div className="question"><Said text={d.question} /></div>
       {open && approval && !there && <InShort subject={approval} />}
+      {open && <Found of={d.found ?? []} />}
       {open && !approval && <Before out={p.out} />}
       {open && !approval && !short && <Looked out={p.out} />}
       {!settled && options}
@@ -139,10 +142,10 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
       )}
       {!open && !d.replaced_by && d.hears && <Told decision={d} />}
       {open && <Written question={`decision:${d.id}`} />}
-      {short && p.out.for.ticket && (
+      {short && of && (
         <p className="small became">
           <span className="muted">{t("For")}</span>
-          <Reference subject={p.out.for.ticket} />
+          <Reference subject={of} />
         </p>
       )}
       {!settled && !short && <AskedFor of={p.out.for} />}
@@ -244,6 +247,15 @@ function Before(p: { out: DecisionOut }) {
       ))}
     </div>
   );
+}
+/** What the steps before a question found out. It is read before the answer is given. */
+function Found(p: { of: DecisionFinding[] }) {
+  return p.of.map((f) => (
+    <figure key={f.step} className="decision-found">
+      <figcaption className="small muted">{f.by ? rich("{who} in {step}", { who: <By key="w" of={{ ...f.by, run: null }} />, step: <bdi key="s">{f.step}</bdi> }) : <bdi>{f.step}</bdi>}</figcaption>
+      <Said text={f.text} />
+    </figure>
+  ));
 }
 /** Where whoever asks looked for the answer first. */
 function Looked(p: { out: DecisionOut }) {

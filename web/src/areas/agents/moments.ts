@@ -1,9 +1,9 @@
 // What starts a workflow, as people say it. Each is an event with a condition (conditions.ts).
 import { type WorkflowTrigger, events } from "../../api/ops.gen";
-import { t } from "../../text";
+import { list, t } from "../../text";
 import { categories } from "../tickets/state";
 import { saySchedule } from "../workflows/schedule";
-import { type MomentId, readMoment } from "./conditions";
+import { type MomentId, readMoment, readWhy } from "./conditions";
 
 export type Moment = {
   id: MomentId;
@@ -49,4 +49,14 @@ export function sayTrigger(x: WorkflowTrigger): string {
   if (x.request) return t("Web request {name}", { name: x.request });
   if (x.called) return t("Another workflow");
   return x.by_hand ? t("Someone, by hand") : t("Nothing yet");
+}
+
+/** Why something did not start a workflow, where that was one of the choices above. */
+export function sayWhy(why: string): string | undefined {
+  const read = readWhy(why);
+  const status = (c: string) => (c in categories ? categories[c as keyof typeof categories].name : c);
+  if (read?.id === "label") return read.found.length ? t("It got {found}, and not {wanted}.", { found: list(read.found), wanted: read.wanted }) : t("It did not get {wanted}.", { wanted: read.wanted });
+  if (read?.id === "status") return t("It changed to {found}, and not to {wanted}.", { found: list(read.found.map(status)), wanted: status(read.wanted) });
+  if (why.startsWith("event.by == 'person' does not hold")) return t("No person did it.");
+  return undefined;
 }

@@ -205,6 +205,10 @@ fn a_test_of_a_workflow_asks_nobody() {
     let after = o.run(&run);
     assert_eq!(after["run"]["state"], "succeeded", "{after}");
     assert!(after["steps"][0]["would"]["what"].to_string().contains("Ship"), "{after}");
+    // The test goes on as if somebody had answered, so that it shows what comes after.
+    let options = after["steps"][0]["would"]["what"]["ask"].clone();
+    let answer = options["recommend"].as_str().or(options["options"][0].as_str()).unwrap();
+    assert_eq!(after["steps"][0]["output"]["answer"], answer, "{after}");
     assert!(o.decisions(&ada, &format!("run:{run}")).is_empty());
     assert_eq!(o.alerts(&ada), before);
 }

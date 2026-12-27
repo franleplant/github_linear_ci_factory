@@ -636,6 +636,19 @@ impl Record for Cleared {
     }
 }
 
+/// What a step of a workflow found out before a person is asked.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "DecisionFinding")]
+pub struct Finding {
+    /// What the step is called.
+    pub step: String,
+    /// The agent that did the step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<kernel::Author>,
+    /// In its words, at most 1,500 characters. The rest is in the run.
+    pub text: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PollChoice {
     pub label: String,
@@ -762,6 +775,12 @@ pub struct Decision {
     /// The workflow of the run that asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workflow: Option<String>,
+    /// What that run is about, such as `ticket:k3f9`. Questions about different things are answered one by one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub case: Option<String>,
+    /// What the steps before it found out, to be read before answering.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub found: Vec<Finding>,
     /// An earlier decision that this one replaces.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instead_of: Option<String>,

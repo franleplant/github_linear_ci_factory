@@ -4,11 +4,12 @@ import { Bot, CalendarClock, CircleHelp, Eye, Globe, Hourglass, Laptop, type Luc
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
 import { type OpName, type Scope, type StepKind, type StepState, type WorkflowDefinition, type WorkflowProblem, type WorkflowTrigger, ops } from "../../api/ops.gen";
-import { duration, plural, t } from "../../text";
+import { duration, list, plural, t } from "../../text";
 import { Menu, StatusMark } from "../../ui";
 import { Inspector } from "./Inspector";
 import { type Step, canWaitFor, change, draw, freeId, insertAfter, insertBeside, kindOf, needsOf, pathOf, remove, setNeeds, size } from "./graph";
 import { isMessage, newMessage, sayValues } from "./Acts";
+import { readAnswer } from "./answers";
 import { sayEvent, sayTrigger } from "./moments";
 import { StepMark } from "./parts";
 
@@ -25,6 +26,8 @@ export const kinds: Record<StepKind, { name: string; about: string; icon: Lucide
   workflow: { name: t("Workflow"), about: t("Runs another workflow"), icon: WorkflowIcon, new: () => ({ workflow: { id: "" } }) },
 };
 
+/** The answers under which a step runs. */
+const answersFor = (s: Step, steps: Step[]): string[] => steps.flatMap((q) => (q.ask ? (readAnswer(s.when, q.id).answer ?? []) : []));
 const begun = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 function sayStep(s: Step, agents: Map<string, string>, steps: Step[]): string {
   const agent = s.agent && (agents.get(s.agent.agent) ?? s.agent.agent);
@@ -223,6 +226,7 @@ export function Canvas(p: Props) {
                     <StepMark state={state} />
                   </span>
                 )}
+                {s.cleanup || (s.after && s.after !== "success") ? null : answersFor(s, steps).length > 0 && <span className="node-when small" dir="auto">{t("if the answer is {answer}", { answer: list(answersFor(s, steps)) })}</span>}
                 {(s.cleanup || (s.after && s.after !== "success")) && <span className="node-when small">{s.cleanup ? t("at the end, always") : s.after === "failure" ? t("if that fails") : t("however that ends")}</span>}
                 {wrong.length > 0 && <Wrong n={wrong.length} calm={p.calm} />}
                 {p.onChange && !s.cleanup && (

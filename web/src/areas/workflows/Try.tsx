@@ -368,6 +368,7 @@ function Values(p: { of: unknown }) {
 export function WouldDo(p: { step: StepRun }) {
   const { would } = p.step;
   if (!would) return null;
+  const answer = (p.step.output as { answer?: unknown } | null | undefined)?.answer;
   const w = would.what as Partial<Step> & { act?: { op: string; input?: unknown } | null };
   let deed: ReactNode;
   if (w.act)
@@ -391,6 +392,7 @@ export function WouldDo(p: { step: StepRun }) {
           <bdi>{w.ask.question}</bdi>
         </p>
         <p className="muted">{(w.ask.options ?? []).join(" / ")}</p>
+        {typeof answer === "string" && <p className="muted small">{rich("The test goes on as if the answer were {answer}.", { answer: <bdi>{answer}</bdi> })}</p>}
       </>
     );
   else if (w.wait) deed = <p>{w.wait.event ? t("Wait until: {event}", { event: sayEvent(w.wait.event) }) : t("Wait for {time}", { time: duration((w.wait.minutes ?? 0) * 60_000) })}</p>;

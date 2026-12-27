@@ -249,7 +249,7 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
       )}
       {logs && <Log key={shown} run={s.run} at={s.at} item={s.item} attempt={shown} live={live && shown === s.attempt} failed={s.state === "failed"} label={t("Log of {step}", { step: s.name })} />}
       {p.files.length > 0 && <Files files={p.files} />}
-      {!s.items && (reported ? <OutcomeOf outcome={reported} heading="h3" /> : !(s.kind === "act" && s.state === "failed" && s.note) && <Output value={s.output} />)}
+      {!s.items && (reported ? <OutcomeOf outcome={reported} heading="h3" /> : !(s.kind === "act" && s.state === "failed" && s.note) && !(s.kind === "ask" && s.would) && <Output value={s.output} />)}
     </div>
   );
 }

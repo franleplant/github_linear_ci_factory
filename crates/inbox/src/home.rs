@@ -88,6 +88,9 @@ pub struct NeedFor {
     /// What that is meant to achieve, in the words someone wrote.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal: Option<String>,
+    /// What the run that asks is about, where that is no ticket, such as `pull:12`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub case: Option<String>,
     /// What cannot go on without an answer: tickets, and the run that asked.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waits: Vec<String>,

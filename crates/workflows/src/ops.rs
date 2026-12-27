@@ -3,6 +3,7 @@
 use crate::definition::{self, Definition, Known, Problem};
 use crate::engine::{self, Start, version};
 use crate::explain;
+use crate::expr;
 use crate::in_code::{Repositories, Waits};
 use crate::model::*;
 use crate::{authors, components};
@@ -184,7 +185,63 @@ fn notes(v: &View, place: &Scope, d: &Definition) -> Result<Vec<String>, Fault> 
             _ => None,
         });
     }
+    all.extend(unanswered(d));
     Ok(all.into_iter().collect())
+}
+/// Where the answer to a question makes no difference, or not the one its writer thinks.
+fn unanswered(d: &Definition) -> Vec<String> {
+    let mut all = Vec::new();
+    for ask in d.steps.iter().filter(|s| s.ask.is_some()) {
+        let options = ask.ask.as_ref().map(|a| a.options.as_slice()).unwrap_or_default();
+        let named = |s: &definition::Step| if s.name.is_empty() { s.id.clone() } else { s.name.clone() };
+        let output = ["steps", ask.id.as_str(), "output"];
+        let answer = ["steps", ask.id.as_str(), "output", "answer"];
+        for (at, s) in d.steps.iter().enumerate() {
+            let when = s.when.as_deref().and_then(|w| expr::parse(w).ok());
+            for other in when.iter().flat_map(|e| compared(e, &answer)).filter(|o| !options.contains(o)) {
+                all.push(format!(
+                    "{} waits for the answer {other}, which nobody can give to {}. Choose one of its answers.",
+                    named(s),
+                    named(ask)
+                ));
+            }
+            if when.iter().any(|e| !compared(e, &output).is_empty()) {
+                all.push(format!(
+                    "{} never runs, because it compares all that {} gives with a text. Compare {} with it.",
+                    named(s),
+                    named(ask),
+                    answer.join(".")
+                ));
+            }
+            // Whoever reads the answer in any other way knows that there is one.
+            let reads = serde_json::to_string(s).is_ok_and(|text| text.contains(&output.join(".")));
+            if !s.cleanup && !reads && d.needs(at).contains(&ask.id) && s.workflow.is_none() {
+                all.push(format!(
+                    "{} goes on whatever the answer to {} is. Say under which answer it runs.",
+                    named(s),
+                    named(ask)
+                ));
+            }
+        }
+    }
+    all
+}
+/// The texts that a condition compares a value with.
+fn compared(e: &expr::Expr, path: &[&str]) -> Vec<String> {
+    use expr::{Expr, Op};
+    match e {
+        Expr::Two(Op::Equal | Op::NotEqual, a, b) => match (a.as_ref(), b.as_ref()) {
+            (Expr::Path(p), Expr::Value(Value::String(s))) | (Expr::Value(Value::String(s)), Expr::Path(p))
+                if p.iter().map(String::as_str).eq(path.iter().copied()) =>
+            {
+                vec![s.clone()]
+            }
+            _ => vec![],
+        },
+        Expr::Two(Op::And | Op::Or, a, b) => [compared(a, path), compared(b, path)].concat(),
+        Expr::Not(e) => compared(e, path),
+        _ => vec![],
+    }
 }
 
 /// Something a step does where the workflow may not do it.

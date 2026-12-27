@@ -9,8 +9,9 @@ import { Questions, Act, By, Facts, FormButton, HereAgain, Loaded, More, Notice,
 import "../agents/agents.css";
 import { Canvas } from "../agents/Canvas";
 import { allow } from "../agents/graph";
-import { sayEvent, sayTrigger } from "../agents/moments";
+import { sayEvent, sayTrigger, sayWhy } from "../agents/moments";
 import { Describe } from "../agents/Describe";
+import { Changed } from "./Changed";
 import { Editor } from "./Editor";
 import { RunPages } from "./rows";
 import { NewerParts } from "./Components";
@@ -209,6 +210,8 @@ type Writing = {
   actions: (ready: boolean) => ReactNode;
   /** What has to be seen before saving, or why saving was refused. */
   notes?: ReactNode;
+  /** What is in force, whether it is on, and whether anything differs from it. */
+  was?: { definition: WorkflowDefinition; on: boolean; changed: boolean } | undefined;
 };
 
 /** A workflow as a drawing or as text, with what is wrong with it and what it could do beside it. */
@@ -251,6 +254,15 @@ function Write(p: Writing) {
       </div>
       {checked ? <RefusalText error={read.error} /> : <Loaded read={read}>{() => null}</Loaded>}
       {p.notes}
+      {/* Always a line, so that the first letter that someone types moves nothing. */}
+      {p.was && !(p.was.changed && checked?.definition) && <p className="workflows-saving muted">{p.was.on ? t("It is on. What you save is in force at once.") : t("What you save makes a new version.")}</p>}
+      {p.was?.changed && checked?.definition && (
+        <details className="workflows-saving">
+          <summary>{p.was.on ? t("Saving puts this in force at once. See what changes") : t("See what changes")}</summary>
+          <Changed before={p.was.definition} now={checked.definition} />
+          {p.was.on && <p className="muted">{t("Runs that have started go on as they began.")}</p>}
+        </details>
+      )}
       {!calm && <Problems problems={problems} />}
       {by === "text" && checked?.definition && <Lacks of={lacks} definition={checked.definition} />}
       {by === "text" ? (
@@ -364,7 +376,12 @@ function Text(p: { detail: Detail }) {
           // One that waits is among the versions, and what is in force stays here.
           if (saved.waits) setText(version.text);
           else setBase({ text, at });
-          toast({ text: saved.waits ? t("Saved as version {n}. It waits to be accepted.", { n: saved.waits.version }) : t("Saved as version {n}", { n: saved.version }) });
+          if (saved.waits) return toast({ text: t("Saved as version {n}. It waits to be accepted.", { n: saved.waits.version }) });
+          const before = version.text;
+          toast({
+            text: w.status === "on" ? t("Version {n} is in force. Runs that have started go on as they began.", { n: saved.version }) : t("Saved as version {n}", { n: saved.version }),
+            undo: () => save.mutate({ workflow: w.id, text: before }, { onSuccess: (x) => toast({ text: t("Version {old} is in force again, as version {n}", { old: version.number, n: x.version }) }) }),
+          });
         },
       },
     );
@@ -377,6 +394,7 @@ function Text(p: { detail: Detail }) {
       text={text}
       onText={setText}
       onSave={send}
+      was={{ definition: version.definition, on: w.status === "on" && !w.reviewed, changed }}
       notes={
         theirs ? (
           <div className="notice boxed" role="alert">
@@ -467,9 +485,16 @@ function Versions(p: { detail: Detail }) {
                   )}
                 </header>
                 <RefusalText error={save.error} />
+                {before.data && shown > 1 && <Changed before={before.data.version.definition} now={d.version.definition} />}
+                <div className="workflows-drawn">
+                  <Canvas key={shown} place={w.place} definition={d.version.definition} />
+                </div>
+                <details>
+                  <summary>{shown > 1 ? t("The same as text, with what changed in it") : t("The same as text")}</summary>
                 {(shown === 1 || before.data) && (
                   <Editor key={shown} text={d.version.text} place={w.place} label={t("Version {n}", { n: shown })} {...(shown > 1 && before.data ? { before: before.data.version.text } : {})} />
                 )}
+                </details>
               </div>
             )}
           </Loaded>
@@ -511,7 +536,7 @@ function OneConsidered(p: { event: ConsideredEvent }) {
           "not" in outcome && (
             <>
               <StatusMark mark="empty">{reasons[outcome.not.reason]}</StatusMark>
-              <span className="small">{fromServer(outcome.not.why)}</span>
+              <span className="small">{sayWhy(outcome.not.why) ?? fromServer(outcome.not.why)}</span>
               {outcome.not.reason === "loop" && p.event.from && <PlainLink to={`/workflows/run/${p.event.from}`}>{t("Show the whole chain")}</PlainLink>}
             </>
           )
@@ -788,7 +813,7 @@ export function OneWorkflow() {
           { to: `${to}/test`, name: t("Test"), rare: true },
           { to: `${to}/versions`, name: t("Versions"), rare: true },
           { to: `/agents/workflow/${w.id}`, name: t("What came of it"), rare: true },
-          { to: `${to}/events`, name: t("What it considered"), ...(w.missed > 0 ? { count: w.missed } : { rare: true }) },
+          { to: `${to}/events`, name: t("Why it started or not"), ...(w.missed > 0 ? { count: w.missed } : { rare: true }) },
         ];
         const facts: [string, ReactNode][] = [
           [t("Accountable"), <Who key="o" id={w.owner} />],
@@ -846,6 +871,7 @@ export function OneWorkflow() {
             ) : (
               <RunPages
                 workflow={w.id}
+                name={w.name}
                 empty={
                   <Notice title={t("It has not run yet")}>
                     <p>{(version.definition.on ?? []).length === 0 ? t("Nothing starts it yet.") : w.status === "on" ? t("It starts with: {what}", { what: startsWith(version.definition) }) : t("Turn it on, and it starts with: {what}", { what: startsWith(version.definition) })}</p>
