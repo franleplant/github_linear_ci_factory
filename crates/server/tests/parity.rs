@@ -176,6 +176,14 @@ async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
                         assert!(revoked.iter().all(|e| e[0] == revoked[0][0]), "seed {seed}: {revoked:?}");
                         return met;
                     }
+                    // The history names only the first token that was revoked. Where a token went with it over
+                    // one route and rightly stayed over another, the same one can be made again only there.
+                    let went: Vec<_> =
+                        sides.iter().map(|(_, side)| side.log().last().map_or(0, |r| r.events.len())).collect();
+                    if went.iter().any(|n| *n != went[0]) {
+                        assert!(histories.iter().all(|h| *h == histories[0]), "seed {seed}: the histories differ");
+                        return met;
+                    }
                     let mut gone = false;
                     for (way, side) in &sides {
                         gone = side.ask(*way, "guest", "access.me", &json!({}), &How::default()).await.is_err();
