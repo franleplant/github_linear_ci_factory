@@ -5,7 +5,7 @@ import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlagKind, FlagOut, FlagPolicy, Seen, WishAstray } from "../../api/ops.gen";
 import { fromServer, number, plural, t } from "../../text";
-import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, ObjectPage, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tag, TextField, Time, Who, useKind } from "../../ui";
+import { Act, By, CheckField, Facts, FormButton, Loaded, NamesLead, Notice, ObjectPage, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tag, TextField, Time, Who, useKind } from "../../ui";
 import { AreaPage } from "./AreaPage";
 import { CorrectForGood } from "./Corrections";
 import { useSharedObstacles } from "./AtWork";
@@ -44,14 +44,15 @@ function what(s: Seen): string {
   return t("Says that it made {thing}, but did nothing to it.", { thing: s.what.not_made });
 }
 
-export function FlagRow(p: { flag: FlagOut }) {
+/** On the page `of` one of its agents, only the others are named. */
+export function FlagRow(p: { flag: FlagOut; of?: string }) {
   const f = p.flag;
   return (
     <Row
       to={`/agents/flag/${f.id}`}
       title={f.title}
       cells={[
-        f.agents.map((a) => <Who key={a} id={a} />),
+        f.agents.filter((a) => a !== p.of).map((a) => <Who key={a} id={a} />),
         <>
           {f.seen.length > 1 && <span>{plural(f.seen.length, { one: "{n} time", other: "{n} times" })}</span>} <Outcome flag={f} />
         </>,
@@ -169,7 +170,7 @@ export function FlagsOf(p: { agent: string }) {
     <Section title={t("Odd behavior")}>
       <Rows label={t("Odd behavior")} cells={3}>
         {flags.map((f) => (
-          <FlagRow key={f.id} flag={f} />
+          <FlagRow key={f.id} flag={f} of={p.agent} />
         ))}
         {way.map((x) => (
           <TroubleRow key={x.id} of={x} />
@@ -407,7 +408,12 @@ function One(p: { flag: FlagOut }) {
             <li key={i}>
               <Time at={s.at} style="clock" />
               <div>
-                {s.agent && <Who id={s.agent} />} <span dir="auto">{what(s)}</span>{" "}
+                {s.agent && (
+                  <NamesLead value>
+                    <Who id={s.agent} />
+                  </NamesLead>
+                )}{" "}
+                <span dir="auto">{what(s)}</span>{" "}
                 {s.run && <Link to={`/agents/run/${s.run}${s.line == null ? "" : `#line-${s.line}`}`}>{s.line == null ? t("See the run") : t("See it in its record")}</Link>}
                 {s.on && <Reference subject={s.on} />}
               </div>

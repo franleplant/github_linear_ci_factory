@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Dialog as Box, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { t } from "../text";
+import { NamesLead } from "./who";
 
 /** Something that takes over until it is closed. Escape and a click outside close it. */
 export function Dialog(p: {
@@ -34,7 +35,7 @@ export function Dialog(p: {
               </button>
             </header>
           )}
-          {p.children}
+          <NamesLead value={false}>{p.children}</NamesLead>
         </Box>
       </Modal>
     </ModalOverlay>

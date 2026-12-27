@@ -5,6 +5,7 @@ import { t } from "../text";
 import { isFree } from "./arrival";
 import { Repeated, useCommand } from "./commands";
 import { prefs, usePrefs } from "./prefs";
+import { NamesLead } from "./who";
 
 const target = (li: Element): HTMLElement | null => li.querySelector<HTMLElement>("a.row-main, button.row-main");
 
@@ -44,7 +45,7 @@ export function Rows(p: { label: string; className?: string; /** How many `cells
   return (
     <Repeated value={true}>
       <ul className={p.className ? `rows ${p.className}` : "rows"} {...(p.cells ? { style: { "--cells": p.cells } as CSSProperties } : {})} aria-label={p.label} ref={ref} onKeyDown={arrows}>
-        {p.children}
+        <NamesLead value={false}>{p.children}</NamesLead>
       </ul>
     </Repeated>
   );

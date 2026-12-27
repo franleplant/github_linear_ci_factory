@@ -245,7 +245,7 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `about` | text | The work that you correct, such as `pull:12`, `run:k3f9` or `message:k3f9`, or odd behavior, such as `flag:k3f9` or `trouble:k3f9`. |
+| `about` | text | The work that you correct, such as `pull:12`, `run:k3f9` or `message:k3f9`, or odd behavior, such as `flag:k3f9` or `trouble:k3f9`. `agent:k3f9` is the agent itself, whatever it did. |
 | `text` | text | What should hold from now on, exactly as the agent should read it. |
 
 It answers:

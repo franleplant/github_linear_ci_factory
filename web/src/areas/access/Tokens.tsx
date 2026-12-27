@@ -92,7 +92,7 @@ export function GitToken() {
   );
 }
 
-export function Tokens(p: { member: string }) {
+export function Tokens(p: { member: string; folded?: boolean }) {
   const tokens = useRead("access.tokens", { member: p.member });
   const now = useNow();
   const names = new Map(usePlaces().map((x) => [x.value, x.name]));
@@ -118,7 +118,7 @@ export function Tokens(p: { member: string }) {
     );
   };
   return (
-    <Section title={t("Access tokens")} actions={<AddToken member={p.member} />}>
+    <Section title={t("Access tokens")} {...(p.folded && { folded: true })} actions={<AddToken member={p.member} />}>
       <p className="muted">{t("For signing in from a program. What it does is shown as done by it, and never counts as a person confirming something.")}</p>
       {tokens.data.length > 0 && (
         <Rows label={t("Access tokens")}>

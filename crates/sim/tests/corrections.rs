@@ -134,6 +134,24 @@ fn a_correction_reaches_the_next_run_and_says_when_it_did_not_help() {
     }
 }
 
+/// Said on the page of an agent, about nothing in particular that it did, it reaches its next run.
+#[test]
+fn an_agent_is_corrected_without_naming_a_piece_of_its_work() {
+    let o = Org::new();
+    let agent = o.agent();
+    let say = json!({ "about": format!("agent:{agent}"), "text": SAYS });
+    let c = o.me("corrections.propose", say.clone());
+    assert_eq!((&c["agent"], &c["state"]), (&json!(agent), &json!("proposed")));
+    // Its memory would keep it from work that is open to people who cannot read as much.
+    assert_eq!(c["choices"][0]["at"], "instructions");
+    o.me("corrections.keep", json!({ "correction": c["id"], "at": "instructions", "text": SAYS }));
+    assert!(o.task(&agent).1.contains(SAYS));
+    // No agent corrects one for good, and a person is not corrected like this.
+    o.at(&agent, "corrections.propose", say).unwrap_err();
+    let person = o.person("Reader", "read");
+    o.at(&o.owner, "corrections.propose", json!({ "about": format!("agent:{person}"), "text": SAYS })).unwrap_err();
+}
+
 /// Kept in the guidance of a repository, it is a pull request like any other, and holds once that merged.
 #[test]
 fn a_correction_of_guidance_is_a_pull_request_that_has_to_merge() {

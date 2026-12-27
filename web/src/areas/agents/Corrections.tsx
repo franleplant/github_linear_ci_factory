@@ -94,15 +94,16 @@ export function AllCorrections() {
   );
 }
 /** What people corrected about one agent. */
-export function CorrectionsOf(p: { agent: string; ifAny?: boolean }) {
+export function CorrectionsOf(p: { agent: string; active: boolean }) {
   const read = useRead("corrections.list", { agent: p.agent });
-  if (p.ifAny && !read.data?.items.length) return null;
+  const n = read.data?.items.length ?? 0;
+  if (!p.active && n === 0) return null;
   return (
-    <Section title={t("Corrections")} folded>
+    <Section title={t("Corrections")} folded note={n > 0 && number(n)} actions={p.active && <CorrectForGood about={`agent:${p.agent}`} />}>
       <Loaded read={read}>
         {(x) =>
           x.items.length === 0 ? (
-            <p className="muted">{t("Nobody has corrected this agent for good. You can, on a pull request, a run or a message of it, or on odd behavior.")}</p>
+            <p className="muted">{t("Nobody has corrected it for good. You can do that here, or beside the work that was wrong.")}</p>
           ) : (
             <Rows label={t("Corrections")}>
               {x.items.map((c) => (

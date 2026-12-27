@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import { type ReactNode, createContext, useContext } from "react";
+import { Link } from "react-router";
 import { call, org, useAll, useRead } from "../api/client";
 import type { Author, Member, Ops } from "../api/ops.gen";
 import { inOrder, rich, t } from "../text";
@@ -63,12 +65,30 @@ export function Avatar(p: { member: Pick<Member, "id" | "name" | "kind"> | undef
   );
 }
 
+/**
+ * Whether names lead to the page of whoever they name. They do beside the title of a page, among its facts,
+ * and beside what someone said. In a list a row leads to what it is about, and a button does what it says.
+ */
+export const NamesLead = createContext(false);
+/** The name of someone, as a way to their page where names are that. */
+export function Named(p: { member: Pick<Member, "id" | "kind"> | undefined; children: ReactNode }) {
+  const leads = useContext(NamesLead);
+  if (!leads || !p.member) return p.children;
+  return (
+    <Link className="who-page" to={p.member.kind === "agent" ? `/agents/a/${p.member.id}` : `/members/m/${p.member.id}`}>
+      {p.children}
+    </Link>
+  );
+}
+
 function Shown(p: { member: Pick<Member, "id" | "name" | "kind"> | undefined; name: string; sponsor?: string | null | undefined }) {
   const agent = p.member?.kind === "agent";
   return (
     <span className="who">
-      <Avatar member={p.member} />
-      <bdi>{p.name}</bdi>
+      <Named member={p.member}>
+        <Avatar member={p.member} />
+        <bdi>{p.name}</bdi>
+      </Named>
       {agent && <span className="tag"><span>{p.sponsor ? rich("Agent for {sponsor}", { sponsor: <bdi key="sponsor">{p.sponsor}</bdi> }) : t("Agent")}</span></span>}
     </span>
   );

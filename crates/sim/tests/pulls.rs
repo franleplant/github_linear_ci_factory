@@ -1688,6 +1688,20 @@ fn the_work_of_a_workflow_is_measured_by_what_became_of_it() {
         assert_eq!(q["weeks"].as_array().unwrap().last().unwrap()["quality"], *t);
         assert_eq!(q["versions"][0]["quality"], *t);
     }
+    // The page of the agent lists the same, the latest first.
+    let lately = |who: &Actor| {
+        let seen = o.at(100 * MINUTE, who, "fleet.roster", json!({ "agent": agent })).unwrap()["agents"].clone();
+        assert_eq!(seen.as_array().unwrap().len(), 1);
+        seen[0]["lately"].clone()
+    };
+    let mut all: Vec<(Value, Value)> =
+        lately(&ana).as_array().unwrap().iter().map(|d| (d["about"].clone(), d["became"].clone())).collect();
+    assert_eq!(all.pop().unwrap(), (json!(format!("pull:{}", made[3].0)), json!("open")), "it was not touched since");
+    all.sort_by_key(|(about, _)| about.to_string());
+    let expected = ["merged", "dropped", "reverted"].iter().enumerate();
+    let expected: Vec<_> = expected.map(|(n, b)| (json!(format!("pull:{}", made[n].0)), json!(b))).collect();
+    assert_eq!(all, expected);
+    assert_eq!(lately(&bo), Value::Null);
     // Whoever cannot read the repository learns nothing.
     let seen = o.at(100 * MINUTE, &bo, "agents.quality", json!({ "agent": agent })).unwrap();
     assert_eq!((&seen["total"]["merged"], &seen["changes"]), (&json!(0), &json!([])));

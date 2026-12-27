@@ -4,27 +4,38 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDefinition, Member, Ops, Scope } from "../../api/ops.gen";
-import { fromServer, plural, t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, MessageButton, Notice, ObjectPage, Questions, Row, Rows, Said, Section, SelectField, Side, StatusMark, SteerButton, Steered, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
-import { DidLately } from "../activity/Activity";
+import { fromServer, plural, rich, t } from "../../text";
+import { Act, By, Facts, FormButton, Loaded, MessageButton, Notice, ObjectPage, Questions, Row, Rows, Said, Section, SelectField, Side, StatusMark, SteerButton, Steered, Tag, TakenAway, TextField, Time, Who, useNames, usePlaces, useTeams } from "../../ui";
+import { Explain } from "../access/Explain";
+import { ChangeSponsor, EditProfile, TeamsAndAccess } from "../access/Member";
+import { Tokens } from "../access/Tokens";
+import "../access/access.css";
 import { DoingNow, WorkOf } from "./AtWork";
 import { Comparisons } from "./Compare";
-import { effortNames, levelNames } from "./Editor";
+import { effortNames } from "./Editor";
 import { FlagsOf } from "./Flags";
 import { Improve } from "./Improve";
 import { CorrectionsOf } from "./Corrections";
+import { AllOfIt, Lately, Tally } from "./Lately";
 import { Memory } from "./Memory";
-import { Freedom } from "./Freedom";
+import { Freedom, FreedomWarns } from "./Freedom";
 import { Quality } from "./Quality";
 import { Retire, WhyRetired } from "./Retire";
 import { toolName } from "./tools";
 
 type AgentPage = Ops["agents.get"]["output"];
+type Known = Ops["access.member"]["output"];
 
-function Sponsor(p: { member: Member }) {
+/** For whom it works, beside its state. What it does is theirs to answer for. */
+function For(p: { member: Member }) {
+  const teams = useTeams();
   const s = p.member.sponsor;
-  if (!s) return t("Nobody");
-  return "member" in s ? <Who id={s.member} /> : t("The {team} team", { team: s.team });
+  if (!s) return <Tag tone="wait">{t("Nobody answers for it")}</Tag>;
+  return (
+    <span className="small muted">
+      {rich("Works for {who}", { who: "member" in s ? <Who key="who" id={s.member} /> : <Link key="who" to={`/members/t/${s.team}`}>{t("{name} team", { name: teams.get(s.team) ?? s.team })}</Link> })}
+    </span>
+  );
 }
 
 /** What a place is called, by its scope. */
@@ -32,13 +43,15 @@ function usePlaceName(): (s: Scope) => string {
   const known = usePlaces();
   return (s) => (s === "org" ? t("The organization") : (known.find((x) => x.value === s)?.name ?? s.slice(s.indexOf(":") + 1)));
 }
-function May(p: { d: AgentDefinition }) {
-  const placeName = usePlaceName();
-  const { may = {}, tools = [] } = p.d;
-  const places = (["read", "write", "manage"] as const).flatMap((level) => (may[level] ?? []).map((s) => ({ s, level })));
+/** Everything about what it may do in one place: what it may use, where, what without a person, and why. */
+function May(p: { d: AgentDefinition | undefined; who: Known | undefined; agent: string }) {
+  const { d, who } = p;
+  const tools = d?.tools ?? [];
   return (
-    <Section title={t("What it may do")} folded>
-      {tools.length === 0 ? (
+    <Section title={t("What it may do")} folded note={<FreedomWarns agent={p.agent} />}>
+      {!d ? (
+        <p>{t("Plumbline does not run this agent. It works in its own program, joins with an access token, and can only do what it was given access to.")}</p>
+      ) : tools.length === 0 ? (
         <p className="muted">{t("It can use nothing in Plumbline. It only answers with what it was given.")}</p>
       ) : (
         <ul className="may">
@@ -47,16 +60,15 @@ function May(p: { d: AgentDefinition }) {
           ))}
         </ul>
       )}
-      {places.length > 0 && (
-        <ul className="may">
-          {places.map(({ s, level }) => (
-            <li key={`${level} ${s}`}>
-              <bdi>{placeName(s)}</bdi> <span className="muted small">{levelNames[level]}</span>
-            </li>
-          ))}
-        </ul>
+      {who && <TeamsAndAccess of={who} />}
+      {d && <p className="small muted">{t("In a workflow it is also held to what the workflow, whoever owns that, and whoever asked for the work can do.")}</p>}
+      <Freedom agent={p.agent} />
+      {who?.member.active && (
+        <>
+          <h3>{t("Can it do this, and why?")}</h3>
+          <Explain member={p.agent} />
+        </>
       )}
-      <p className="small muted">{t("In a workflow it is also held to what the workflow, whoever owns that, and whoever asked for the work can do.")}</p>
     </Section>
   );
 }
@@ -228,18 +240,21 @@ export function OneAgent() {
   const [version, setVersion] = useState<number>();
   const read = useRead("agents.get", { agent: id, ...(version ? { version } : {}) });
   const working = useRead("home.agents", { agent: id }).data?.agents[0]?.work;
+  const who = useRead("access.member", { member: id }).data;
+  const known = useRead("fleet.roster", { agent: id }).data?.agents[0];
   const versions = useRead("agents.versions", { agent: id }).data?.items ?? [];
   return (
     <Loaded read={read}>
       {(x) => {
         const d = x.agent?.definition;
+        const about = d?.about || who?.about;
         return (
           <ObjectPage
             subject={`agent:${id}`}
             title={x.member.name}
             crumbs={[{ name: t("Agents"), to: "/agents/all" }]}
             status={!x.member.active ? <StatusMark mark="failed">{t("Retired")}</StatusMark> : x.paused ? <StatusMark mark="paused" tone="wait">{x.tree.held_by || x.holds.length > 0 ? t("Paused") : t("Paused, nobody answers for it")}</StatusMark> : x.used_up ? <StatusMark mark="paused" tone="wait">{t("Paused, its budget is used up")}</StatusMark> : <DoingNow work={working} outside={!d} />}
-            facts={!d && <Tag>{t("Works elsewhere")}</Tag>}
+            facts={<For member={x.member} />}
             actions={
               x.member.active && (
                 <>
@@ -261,6 +276,8 @@ export function OneAgent() {
                     </button>
                   )}
                   <SteerButton of={`agent:${id}`} />
+                  {who?.can.edit && <EditProfile member={who.member} about={who.about} pictureOnly={d !== undefined} />}
+                  {who?.can.sponsor && !who.paused && <ChangeSponsor agent={id} />}
                 </>
               )
             }
@@ -269,7 +286,7 @@ export function OneAgent() {
                 <Side title={t("Details")}>
                   <Facts
                     facts={[
-                      [t("Who answers for it"), <Sponsor key="sponsor" member={x.member} />],
+                      [t("Runs"), d ? t("In Plumbline") : t("In a program of its own")],
                       ...(d
                         ? ([
                             [t("Model"), d.model ? <span key="model" className="mono">{d.model}</span> : t("The first one connected")],
@@ -310,37 +327,43 @@ export function OneAgent() {
             {version === undefined && x.member.active && x.no_model && <NoModel why={x.no_model} />}
             {version === undefined && x.member.active && d && <NoPlace page={x} d={d} />}
             {x.member.active && <Steered of={`agent:${id}`} />}
+            {who?.taken && <TakenAway taken={who.taken} />}
+            {version === undefined && x.member.active && who?.paused && (
+              <Notice title={t("This agent is paused")}>
+                <p>{t("Nobody answers for it, because that person left or there never was one. It can do nothing until someone does.")}</p>
+                {who.can.sponsor && <Act op="access.set_sponsor" input={{ agent: id }} primary done={t("You now answer for {name}", { name: x.member.name })} />}
+              </Notice>
+            )}
+            <div>
+              {about ? <Said text={about} /> : <p className="muted">{t("Nobody has said what it is for.")}</p>}
+              {known && <Tally of={known} />}
+            </div>
             {version === undefined && <FlagsOf agent={id} />}
-            {d?.about && <p dir="auto">{d.about}</p>}
-            {x.member.active && <WorkOf agent={id} />}
-            {version === undefined && <DidLately member={id} />}
+            {version === undefined && x.member.active && <WorkOf agent={id} />}
+            {version === undefined && known && (
+              <Section title={t("What came of its work")} actions={<AllOfIt agent={id} />}>
+                <Lately of={known} />
+                {d && <Quality agent={id} inside />}
+              </Section>
+            )}
             {version === undefined && <AddedBy page={x} />}
-            {version === undefined && <Freedom agent={id} />}
-            {d ? (
-              <>
-                <Section title={t("Instructions")} actions={x.can_change && !x.paused && <Improve agent={id} />}>
-                  <Said text={d.instructions ?? ""} />
-                </Section>
-                <May d={d} />
-                <Added page={x} />
-                <Quality agent={id} />
-                <Comparisons agent={id} versions={versions.map((v) => v.number)} />
-                <CorrectionsOf agent={id} />
-                <Memory agent={id} name={x.member.name} on={d.memory ?? false} />
+            {d && (
+              <Section title={t("Instructions")} folded actions={x.can_change && !x.paused && <Improve agent={id} />}>
+                <Said text={d.instructions ?? ""} />
                 {x.text && (
                   <details>
                     <summary>{t("As text")}</summary>
                     <pre dir="ltr" className="source">{x.text}</pre>
                   </details>
                 )}
-              </>
-            ) : (
-              <>
-                {x.member.active && <p>{t("Plumbline does not run this agent. It works in its own program, joins with an access token, and can only do what it was given access to.")}</p>}
-                <CorrectionsOf agent={id} ifAny />
-                <Added page={x} />
-              </>
+              </Section>
             )}
+            <May d={d} who={who} agent={id} />
+            <CorrectionsOf agent={id} active={x.member.active} />
+            {d && <Memory agent={id} name={x.member.name} on={d.memory ?? false} />}
+            {d && <Comparisons agent={id} versions={versions.map((v) => v.number)} />}
+            <Added page={x} />
+            {x.member.active && !d && <Tokens member={id} folded />}
           </ObjectPage>
         );
       }}

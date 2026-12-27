@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router";
 import { Refused, fileUrl, useAll, useStart } from "../../api/client";
 import type { Card, OpName, Ops, MessageShown } from "../../api/ops.gen";
 import { clock, number, plural, rich, t } from "../../text";
-import { EVERYONE, Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SaveDialog, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, prefs, toast, useEmoji, useKinds, useNames, yoursFirst } from "../../ui";
+import { EVERYONE, Asked, Avatar, Named, NamesLead, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SaveDialog, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, prefs, toast, useEmoji, useKinds, useNames, yoursFirst } from "../../ui";
 import { Correct } from "../agents/Corrections";
 import { AskDecision, DecisionCard } from "./Decision";
 import { HiddenNote, useModeration } from "../moderation/parts";
@@ -253,7 +253,9 @@ export function Byline(p: { m: MessageShown }) {
   const asked = useAll("access.members", EVERYONE, Boolean(m.asked_by)).data?.items.find((x) => x.id === m.asked_by);
   return (
     <>
-      <bdi className="author">{m.author.name}</bdi>
+      <Named member={{ id: m.by, kind: m.author.kind === "agent" ? "agent" : "person" }}>
+        <bdi className="author">{m.author.name}</bdi>
+      </Named>
       {m.author.kind === "agent" && <Tag>{t("Agent")}</Tag>}
       {m.workflow && <Tag>{t("Workflow")}</Tag>}
       {posted(m) && m.client_name && <span className="muted small">{rich("with {program}", { program: <bdi key="p">{m.client_name}</bdi> })}</span>}
@@ -430,7 +432,9 @@ export const Message = memo(function Message(p: { m: MessageShown; place: Place;
       <div className="message-main">
         {p.head && (
           <p className="byline">
-            <Byline m={m} />
+            <NamesLead value>
+              <Byline m={m} />
+            </NamesLead>
             <Link className="when" to={`/chat/m/${m.id}`}>
               <Time at={m.at} style="clock" />
             </Link>

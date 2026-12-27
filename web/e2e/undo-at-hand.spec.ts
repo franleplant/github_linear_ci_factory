@@ -55,10 +55,10 @@ test("whoever finds main broken sees which change did it, what was built on it, 
   await expect(main.getByRole("heading", { name: "The checks of main failed once this was in" })).toBeVisible();
   await expect(main.getByText("two spoons were expected")).toBeVisible();
   await open(page, `agents/a/${stirrer.id}`);
-  const did = page.getByRole("list", { name: "What it did" });
+  const did = page.getByRole("list", { name: "What came of its work" });
   await expect(did.getByRole("link", { name: "Make the syrup much sweeter" })).toBeVisible();
-  await expect(did).toContainText("merged it");
-  await page.getByRole("link", { name: "All of it" }).click();
+  await expect(did).toContainText("Merged");
+  await page.getByRole("link", { name: "Everything it did" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "What Hasty stirrer did" })).toBeVisible();
   const all = page.getByRole("list", { name: "Activity" });
   await expect(all).toContainText("Make the syrup much sweeter");

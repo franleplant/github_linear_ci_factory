@@ -4,7 +4,7 @@ One list has every agent of the organization, those that work elsewhere included
 
 ## See all of them
 
-`fleet roster` lists every agent, also those that work elsewhere and join with an access token: what each is for, who answers for it, what it is doing or waiting for, what it did last, and what came of its work in 28 days. What is not recorded is left out or `unknown`, and never shown as nothing. It points out agents that do the same, that did nothing for two weeks, and that cost much for what comes of them. `behind` names people and teams who leave questions and flags of their agents waiting.
+`fleet roster` lists every agent, also those that work elsewhere and join with an access token: what each is for, who answers for it, what it is doing or waiting for, what it did last, and what came of its work in 28 days. What is not recorded is left out or `unknown`, and never shown as nothing. It points out agents that do the same, that did nothing for two weeks, and that cost much for what comes of them. For one `agent` it also lists its latest work and what came of each piece: whether a change was merged or taken back, and what the agent said about a task. What an agent says is no proof. `behind` names people and teams who leave questions and flags of their agents waiting.
 
 ```sh
 plumbline fleet roster
@@ -19,6 +19,7 @@ Retiring ends its access and tokens at once and for good. What it did stays unde
 
 ```sh
 SCOUT=$(plumbline access add-member Scout agent --about "Looks for bugs" --only id)
+plumbline fleet roster --agent $SCOUT
 plumbline fleet open-work $SCOUT
 plumbline fleet retire $SCOUT "There are no bugs left"   # refused
 ```

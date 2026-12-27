@@ -1,8 +1,8 @@
 import { History, ImagePlus } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
-import type { Member, RoleName } from "../../api/ops.gen";
+import type { LevelName, Member, Ops, RoleName } from "../../api/ops.gen";
 import { inOrder, number, plural, t } from "../../text";
 import {
   Act,
@@ -21,7 +21,6 @@ import {
   SelectField,
   Side,
   StatusMark,
-  SubjectName,
   TakenAway,
   Tag,
   TextField,
@@ -76,7 +75,29 @@ function PictureField(p: { member: Member }) {
   );
 }
 
-function ChangeSponsor(p: { agent: string }) {
+export function EditProfile(p: { member: Member; about: string; pictureOnly?: boolean }) {
+  const m = p.member;
+  const agent = m.kind === "agent";
+  return (
+    <FormButton
+      op="access.set_profile"
+      editing={`member:${m.id}`}
+      {...(p.pictureOnly && { label: t("Change picture") })}
+      submit={t("Save")}
+      input={(form) => ({ member: m.id, ...(p.pictureOnly ? {} : { name: String(form.get("name")), about: String(form.get("about")) }) })}
+    >
+      <PictureField member={m} />
+      {!p.pictureOnly && (
+        <>
+          <TextField name="name" label={t("Name")} required autoFocus defaultValue={m.name} maxLength={100} />
+          <TextField name="about" label={agent ? t("What it is for") : t("About you")} rows={4} defaultValue={p.about} />
+        </>
+      )}
+    </FormButton>
+  );
+}
+
+export function ChangeSponsor(p: { agent: string }) {
   const subjects = useSubjects({ agents: false });
   return (
     <FormButton op="access.set_sponsor" editing={`member:${p.agent}`} label={t("Change who answers for it")} input={(form) => ({ agent: p.agent, sponsor: form.get("sponsor") ? subjectFrom(String(form.get("sponsor"))) : null })}>
@@ -147,6 +168,27 @@ function Reached(p: { place: string; level: string }) {
   return <Row title={data?.title ?? p.place} {...(kind ? { to: `/at/${p.place}` } : {})} meta={p.level} />;
 }
 
+/** The teams someone is in, and the places they were given access to. */
+export function TeamsAndAccess(p: { of: Ops["access.member"]["output"] }) {
+  const teams = useTeams();
+  const { member: m, teams: inside, access } = p.of;
+  const level = (x: LevelName) => levels[m.role === "guest" && x === "manage" ? "write" : x];
+  if (inside.length + access.length === 0) return <p className="muted">{t("Nothing of their own, beyond what their role gives them.")}</p>;
+  return (
+    <Rows label={t("Teams and access")}>
+      {inside.map((x) => {
+        const given = access.find((g) => g.scope === `team:${x}`);
+        return <Row key={x} to={`/members/t/${x}`} title={teams.get(x) ?? x} meta={[t("In the team"), given && level(given.level)].filter(Boolean).join(" · ")} />;
+      })}
+      {access
+        .filter((g) => !inside.some((x) => g.scope === `team:${x}`))
+        .map((g) => (
+          <Reached key={g.scope} place={g.scope} level={level(g.level)} />
+        ))}
+    </Rows>
+  );
+}
+
 /** More agents than this are a list that few want to read. */
 const MANY = 5;
 
@@ -155,20 +197,15 @@ export function OneMember() {
   const go = useNavigate();
   const read = useRead("access.member", { member: id });
   const me = useRead("access.me", {});
-  const teams = useTeams();
   return (
     <Loaded read={read}>
-      {({ member: m, about, taken, paused, teams: inside, access, sponsors: all, can }) => {
+      {(x) => {
+        const { member: m, about, taken, teams: inside, access, sponsors: all, can } = x;
         const sponsors = all.filter((a) => a.active);
         const mine = me.data?.id === m.id;
-        const agent = m.kind === "agent";
-        const profile = can.edit && (
-                  <FormButton op="access.set_profile" editing={`member:${m.id}`} submit={t("Save")} input={(form) => ({ member: m.id, name: String(form.get("name")), about: String(form.get("about")) })}>
-                    <PictureField member={m} />
-                    <TextField name="name" label={t("Name")} required autoFocus defaultValue={m.name} maxLength={100} />
-                    <TextField name="about" label={agent ? t("What it is for") : t("About you")} rows={4} defaultValue={about} />
-                  </FormButton>
-                );
+        // An agent has one page, with what it does and what it may do.
+        if (m.kind === "agent") return <Navigate to={`/agents/a/${m.id}`} replace />;
+        const profile = can.edit && <EditProfile member={m} about={about} />;
         return (
           <ObjectPage
             subject={`member:${m.id}`}
@@ -177,22 +214,13 @@ export function OneMember() {
             status={
               !m.active ? (
                 <StatusMark mark="crossed">{t("Left")}</StatusMark>
-              ) : paused ? (
-                <StatusMark mark="paused" tone="wait">
-                  {t("Paused")}
-                </StatusMark>
               ) : (
                 <StatusMark mark="done" tone="good">
                   {t("Active")}
                 </StatusMark>
               )
             }
-            facts={
-              <>
-                {agent && <Tag>{t("Agent")}</Tag>}
-                {mine && <Tag tone="active">{t("You")}</Tag>}
-              </>
-            }
+            facts={mine && <Tag tone="active">{t("You")}</Tag>}
             actions={
               mine ? profile : m.active && <MessageButton to={m.id} name={m.name} />
             }
@@ -204,55 +232,31 @@ export function OneMember() {
                 </Link>
                 {!mine && profile}
                 {can.remove &&
-                  (mine || agent ? (
-                    <Act op="access.remove_member" input={{ member: m.id }} {...(mine ? {} : { why: (why: string) => ({ member: m.id, why }) })} label={mine ? t("Leave organization") : t("Remove from organization")} onDone={() => (mine ? location.reload() : void go("/members"))} />
+                  (mine ? (
+                    <Act op="access.remove_member" input={{ member: m.id }} label={t("Leave organization")} onDone={() => location.reload()} />
                   ) : (
                     <Remove member={m} agents={sponsors.length} onDone={(stay) => void (stay || go("/members"))} />
                   ))}
-                {can.change_role && !agent && (
+                {can.change_role && (
                   <FormButton op="access.set_role" editing={`member:${m.id}`} input={(form) => ({ member: m.id, role: String(form.get("role")) as RoleName, why: String(form.get("why")) })}>
                     <SelectField name="role" label={t("Role")} options={roleOptions} defaultValue={m.role} />
                     <TextField name="why" label={t("Why")} hint={t("If they can do less with it, they are shown this and your name.")} maxLength={500} />
                   </FormButton>
                 )}
-                {can.sponsor && !paused && <ChangeSponsor agent={m.id} />}
               </>
             }
             side={
               <Side title={t("Details")}>
-                <Facts
-                  facts={[
-                    [t("Role"), roles[m.role]],
-                    ...(agent ? [[t("Sponsor"), m.sponsor ? <SubjectName key="sponsor" subject={m.sponsor} /> : t("None")] as [string, React.ReactNode]] : []),
-                  ]}
-                />
+                <Facts facts={[[t("Role"), roles[m.role]]]} />
               </Side>
             }
           >
             {taken && <TakenAway taken={taken} />}
-            {paused && (
-              <div className="notice boxed">
-                <strong>{t("This agent is paused")}</strong>
-                <p>{t("Nobody answers for it, because that person left or there never was one. It can do nothing until someone does.")}</p>
-                {can.sponsor && <Act op="access.set_sponsor" input={{ agent: m.id }} primary done={t("You now answer for {name}", { name: m.name })} />}
-              </div>
-            )}
             {about ? <Said text={about} /> : <p className="muted">{t("No description.")}</p>}
             <Section title={t("Teams and access")} folded note={number(inside.length + access.length)}>
-              {inside.length + access.length === 0 ? (
-                <p className="muted">{t("Nothing of their own, beyond what their role gives them.")}</p>
-              ) : (
-                <Rows label={t("Teams and access")}>
-                  {inside.map((x) => (
-                    <Row key={x} to={`/members/t/${x}`} title={teams.get(x) ?? x} meta={t("In the team")} />
-                  ))}
-                  {access.map((g) => (
-                    <Reached key={g.scope} place={g.scope} level={levels[m.role === "guest" && g.level === "manage" ? "write" : g.level]} />
-                  ))}
-                </Rows>
-              )}
+              <TeamsAndAccess of={x} />
             </Section>
-            {!m.active && !agent && <Left member={m} />}
+            {!m.active && <Left member={m} />}
             {sponsors.length > 0 && (
               <Section
                 title={t("Answers for")}
@@ -262,7 +266,7 @@ export function OneMember() {
               >
                 <Rows label={t("Answers for")}>
                   {sponsors.toSorted((a, b) => inOrder(a.name, b.name)).map((a) => (
-                    <Row key={a.id} to={`/members/m/${a.id}`} lead={<Avatar member={a} />} title={a.name} status={<Tag>{t("Agent")}</Tag>} />
+                    <Row key={a.id} to={`/agents/a/${a.id}`} lead={<Avatar member={a} />} title={a.name} status={<Tag>{t("Agent")}</Tag>} />
                   ))}
                 </Rows>
               </Section>

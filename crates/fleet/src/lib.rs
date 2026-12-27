@@ -59,6 +59,8 @@ pub const PERIOD: u64 = 28 * DAY;
 const LEFT: u64 = DAY;
 /// How much of what an agent is doing is listed.
 const SHOWN: usize = 3;
+/// How much of what one agent did lately is listed.
+const LATELY: usize = 12;
 /// How many entries of the log are looked through for what agents did last.
 const LOOK: u64 = 1000;
 const STEP: usize = 200;
@@ -121,6 +123,44 @@ impl Record {
         self.merged + self.tickets
     }
 }
+/// What became of a piece of work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "RosterBecame")]
+pub enum Became {
+    /// It is not over: a task goes on, or a pull request is open.
+    Open,
+    Merged,
+    /// It was merged, and taken back later.
+    Reverted,
+    /// A pull request that was closed without merging, or a ticket that was called off.
+    Dropped,
+    /// A ticket is finished, or the agent says that it did its task. That is no proof.
+    Done,
+    /// The agent says that it did a part of its task.
+    Partly,
+    /// The agent says that it could not do its task, or the task broke off.
+    Failed,
+    /// Someone stopped the task.
+    Stopped,
+}
+/// A piece of work of an agent, and what came of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RosterDid")]
+pub struct Did {
+    /// The pull request, the ticket or the run, such as `pull:12`.
+    pub about: String,
+    pub title: String,
+    pub became: Became,
+    /// What the agent said came of its task, in its own words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
+    /// What the task cost, in millionths of a dollar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<u64>,
+    /// When it ended, or began if it goes on. Milliseconds since 1970.
+    pub at: u64,
+}
 /// Something worth a look.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -153,6 +193,10 @@ pub struct Rostered {
     pub cost: Option<u64>,
     pub record: Record,
     pub notes: Vec<RosterNote>,
+    /// Its latest work in the last 28 days and what came of it, the newest first. Only if you ask for one
+    /// `agent`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lately: Vec<Did>,
 }
 /// Someone with more agents than they keep up with.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -172,6 +216,9 @@ pub struct RosterIn {
     pub sponsor: Option<String>,
     #[serde(default)]
     pub state: Option<RosterState>,
+    /// Only this agent, also if it is retired, with its latest work and what came of it.
+    #[serde(default)]
+    pub agent: Option<String>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct RosterOut {
@@ -203,6 +250,8 @@ pub struct Waits {
 pub struct Areas {
     /// What is known of an agent, with results and cost from a time on.
     pub known: fn(&View, &Member, u64) -> Result<Known, Fault>,
+    /// The latest work of an agent since a time and what came of it, the newest first.
+    pub lately: fn(&View, &Member, u64) -> Result<Vec<Did>, Fault>,
     /// Questions and flags that wait for a person.
     pub waits: fn(&View) -> Result<Vec<Waits>, Fault>,
     /// Everything that an agent has open.
@@ -229,7 +278,8 @@ impl Query for Roster {
         let mut recent = recent(v)?;
         let mut all = Vec::new();
         for member in v.list::<Member>(&(), None, usize::MAX)?.items {
-            if !member.is_agent() || !member.active {
+            let is_meant = i.agent.as_ref() == Some(&member.id);
+            if !member.is_agent() || !(member.active || is_meant) {
                 continue;
             }
             let mut known = (areas.known)(v, &member, now.saturating_sub(PERIOD))?;
@@ -237,6 +287,8 @@ impl Query for Roster {
             known.work.sort_by_key(|w| (!w.goes_on, w.since));
             let outside = known.instructions.is_none();
             let teams = v.by::<TeamMember>("member", &(&member.id,), None, usize::MAX)?.items;
+            let mut lately = if is_meant { (areas.lately)(v, &member, now.saturating_sub(PERIOD))? } else { vec![] };
+            lately.truncate(LATELY);
             let one = Rostered {
                 state: state(v.is_paused(&member)?, outside, &known.work, last.as_ref(), now),
                 teams: teams.into_iter().map(|t| t.team).collect(),
@@ -248,6 +300,7 @@ impl Query for Roster {
                 cost: known.cost,
                 record: known.record.clone(),
                 notes: Vec::new(),
+                lately,
                 member,
             };
             all.push((one, known));
@@ -262,6 +315,7 @@ impl Query for Roster {
             i.team.as_ref().is_none_or(|t| a.teams.contains(t) || answers(a, "team", t))
                 && i.sponsor.as_ref().is_none_or(|s| answers(a, "member", s))
                 && i.state.is_none_or(|s| a.state == s)
+                && i.agent.as_ref().is_none_or(|id| a.member.id == *id)
         });
         agents.sort_by(|a, b| (&a.member.name, &a.member.id).cmp(&(&b.member.name, &b.member.id)));
         Ok(RosterOut { agents, behind })
@@ -388,6 +442,7 @@ mod tests {
             cost: Some(cost),
             record,
             notes: vec![],
+            lately: vec![],
         };
         (shown, known)
     }

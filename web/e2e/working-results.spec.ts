@@ -44,7 +44,7 @@ test("a person sees what came of an agent's changes, and what a merged one cost"
     await open(page, `agents/a/${agent.id}`);
     const part = page.locator("section").filter({ has: page.getByRole("heading", { name: "What came of its work" }) });
     await expect(part.getByText("It has made no changes to code in the last 12 weeks.")).toBeVisible();
-    await expect(page.getByRole("listitem").filter({ hasText: "can change" })).toContainText("office");
+    await expect(page.getByRole("list", { name: "Teams and access" })).toContainText("office");
     await part.scrollIntoViewIfNeeded();
     await say(page, "Writer looks after the office handbook. It has not begun, so there is nothing to judge.");
 

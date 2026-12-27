@@ -16,6 +16,7 @@ import { useSettled } from "./settled";
 import { Notice, Waiting } from "./states";
 import { type Connection, Reference, addressOf, useAreas } from "./things";
 import { toast } from "./toast";
+import { NamesLead } from "./who";
 
 export type Crumb = { name: string; to: string };
 
@@ -239,8 +240,10 @@ export function ObjectPage(p: {
             <bdi>{p.title}</bdi>
           </h1>
           <div className="facts">
-            {p.status}
-            {p.facts}
+            <NamesLead value>
+              {p.status}
+              {p.facts}
+            </NamesLead>
           </div>
         </div>
         <div className="actions">
@@ -357,7 +360,9 @@ export function Facts(p: { facts: [string, ReactNode][]; named?: boolean }) {
       {p.facts.map(([name, value]) => (
         <div key={name}>
           <dt>{p.named ? <bdi>{name}</bdi> : name}</dt>
-          <dd>{value}</dd>
+          <dd>
+            <NamesLead value>{value}</NamesLead>
+          </dd>
         </div>
       ))}
     </dl>

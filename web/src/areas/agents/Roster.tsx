@@ -47,7 +47,7 @@ function NoteTag(p: { note: RosterNote }) {
 
 /** What came of its work, in as few words as possible. */
 const results = (a: Rostered): string => resultsOf([a]);
-function resultsOf(all: Rostered[]): string {
+export function resultsOf(all: Rostered[]): string {
   const sum = (of: "merged" | "reverted" | "tickets") => all.reduce((n, a) => n + a.record[of], 0);
   const [merged, reverted, tickets] = [sum("merged"), sum("reverted"), sum("tickets")];
   const said = [

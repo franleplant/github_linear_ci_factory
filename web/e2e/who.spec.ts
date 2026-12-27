@@ -28,7 +28,7 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it"
   await page.getByRole("option", { name: "Paul Meyer" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Add member" }).click();
   await expect(page.getByRole("heading", { name: "Iris" })).toBeVisible();
-  await expect(page.getByText("Active")).toBeVisible();
+  await expect(page.getByText("No open work on record")).toBeVisible();
   const iris = page.url().split("/").pop() ?? "";
   await page.getByRole("button", { name: "Edit profile" }).click();
   await page.getByLabel("Choose a picture").setInputFiles({ name: "iris.png", mimeType: "image/png", buffer: picture });
@@ -68,7 +68,7 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it"
   await page.getByRole("button", { name: "Answer for agent" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Answer for agent" }).click();
   await expect(page.getByText("This agent is paused")).toHaveCount(0);
-  await expect(page.locator("aside")).toContainText("Sam");
+  await expect(page.getByRole("article")).toContainText(/Works for.*Sam/);
 });
 
 test("whoever loses access is told who took it and why, and gets it back in one step", { tag: "@film" }, async ({ page, browser, request }) => {
