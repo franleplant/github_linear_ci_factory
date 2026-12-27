@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-805 views and actions. 752 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+806 views and actions. 753 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -417,6 +417,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Pause deployment | workflows | `deployments_pause` | `plumbline deployments pause` |
 | Promote deployment | workflows | `deployments_promote` | `plumbline deployments promote` |
 | Put deployment first | workflows | `deployments_put_first` | `plumbline deployments put-first` |
+| Where it is live | everywhere | `deployments_reach` | `plumbline deployments reach` |
 | Report health | Not on screen | `deployments_report` | `plumbline deployments report` |
 | Resume deployment | workflows | `deployments_resume` | `plumbline deployments resume` |
 | Roll back deployment | workflows | `deployments_roll_back` | `plumbline deployments roll-back` |

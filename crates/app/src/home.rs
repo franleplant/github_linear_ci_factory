@@ -998,11 +998,9 @@ fn conversations(v: &View) -> Result<Vec<Need>, Fault> {
 fn deployments(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
     let mut all = Vec::new();
     for d in deploy::to_approve(v)? {
-        let mut brings = Vec::new();
-        for b in deploy::detail(v, d.clone())?.brings {
-            let id = b.pull.strip_prefix("pull:").and_then(|id| id.parse::<u64>().ok());
-            brings.extend(id.map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title));
-        }
+        // What needs a close look is first, so that it is not what is cut off.
+        let brings = deploy::detail(v, d.clone())?.brings;
+        let titles: Vec<&str> = brings.iter().map(|b| b.title.as_str()).collect();
         let say = |yes: bool| json!({ "deployment": d.id, "commit": d.contents.commit, "approve": yes });
         let option = |label: &str, yes| Action { label: Some(label.into()), ..action("deployments.approve", say(yes)) };
         all.push(Need {
@@ -1010,9 +1008,9 @@ fn deployments(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             title: Some(format!("{} to {}", d.name, d.target)),
             place: d.place.clone(),
             kind: NeedKind::Decision,
-            what: "This deployment waits for someone to approve it.".into(),
+            what: format!("This deployment waits for someone to approve it.{}", contents(&brings)),
             part_of: vec![],
-            said: Some(excerpt(&brings.join(", "), BEGINNING)).filter(|s| !s.is_empty()),
+            said: Some(excerpt(&titles.join(", "), BEGINNING)).filter(|s| !s.is_empty()),
             said_by: None,
             work: 0,
             serves: None,
@@ -1030,6 +1028,29 @@ fn deployments(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
     Ok(all)
 }
 
+/// How much a deployment brings, and what of it deserves a look first.
+fn contents(brings: &[workflows::in_code::Brought]) -> String {
+    let count = |n: usize| if n == 1 { "1 of them".to_owned() } else { format!("{n} of them") };
+    let mut said = match brings.len() {
+        0 => return String::new(),
+        1 => " It brings 1 change.".to_owned(),
+        n => format!(" It brings {n} changes."),
+    };
+    let risky = brings.iter().filter(|b| b.is_risky).count();
+    let wanted = brings.iter().filter(|b| b.wanted > 0).count();
+    if brings.len() == 1 {
+        said += if risky > 0 { " It touches critical code." } else { "" };
+        said += if wanted > 0 { " Customers wait for it." } else { "" };
+        return said;
+    }
+    if risky > 0 {
+        said += &format!(" Look closely at {}, because of critical code.", count(risky));
+    }
+    if wanted > 0 {
+        said += &format!(" Customers wait for {}.", count(wanted));
+    }
+    said
+}
 /// Deployments to production that failed, for whoever manages the place and so can settle it.
 fn failures(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
     let need = |f: deploy::Trouble| {
@@ -1179,13 +1200,31 @@ fn failing_own(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             continue;
         }
         let steps = v.list::<workflows::model::StepRun>(&(&run.id,), None, MOST)?.items;
-        let failed = steps.into_iter().find(|s| s.id == t.step).map(|s| s.note).unwrap_or_default();
+        let step = steps.into_iter().find(|s| s.id == t.step);
+        // One that went back by itself did what it is for. What it brought is not out, and that is the news.
+        let back = step.as_ref().and_then(|s| s.deployment.clone());
+        let back = back.map(|d| v.get::<deploy::Deployment>(&d)).transpose()?.flatten();
+        let back = back.filter(|d| d.state == workflows::model::DeploymentState::RolledBack);
+        let failed = step.map(|s| s.note).unwrap_or_default();
+        let (about, title, what) = match back {
+            Some(d) => (
+                deploy::subject(&d.id),
+                format!("{} to {} went back", d.name, d.target),
+                "It was not healthy, so the version before runs again. What it brought is merged, and is not out."
+                    .to_owned(),
+            ),
+            None => (
+                format!("run:{}", run.id),
+                format!("The workflow “{}” fails", w.name),
+                "You answer for it. This is its last run.".to_owned(),
+            ),
+        };
         all.push(Need {
-            about: format!("run:{}", run.id),
-            title: Some(format!("The workflow “{}” fails", w.name)),
+            about,
+            title: Some(title),
             place: t.place,
             kind: NeedKind::Failure,
-            what: "You answer for it. This is its last run.".into(),
+            what,
             part_of: vec![],
             said: Some(excerpt(&failed, BEGINNING)).filter(|s| !s.is_empty()),
             said_by: None,

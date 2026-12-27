@@ -119,3 +119,4 @@
   .project-rows.few > .row { grid-template-columns: minmax(0, 1fr) 160px 220px; }
   .project-rows.few > .row > :nth-child(n) { grid-row: 1; grid-column: auto; justify-self: start; }
 }
+.wish-about { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); }

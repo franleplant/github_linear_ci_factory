@@ -112,6 +112,29 @@ pub struct Brought {
     pub pull: String,
     /// The tickets that it closed.
     pub tickets: Vec<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// Whoever wrote it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<Author>,
+    /// It touches code that the repository marks as critical, or that decides what runs by itself.
+    #[serde(default)]
+    pub is_risky: bool,
+    /// What it touches there, and why that is critical if the repository says so.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub because: Vec<Touched>,
+    /// How many customers asked for what it does.
+    #[serde(default)]
+    pub wanted: u64,
+}
+/// A critical file that a pull request touches.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "DeploymentTouches")]
+pub struct Touched {
+    pub path: String,
+    /// In the words of the repository.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 #[derive(Clone)]
 pub struct Repositories(pub Arc<dyn Code>);

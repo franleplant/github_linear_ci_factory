@@ -304,7 +304,7 @@ test("a person looks into a failed run from a phone, starts it again, and lets a
   await expect(page.locator(".facts").getByText("10% out")).toBeVisible();
   await shot(page, "deployment");
   await fits(page, "the deployment");
-  await page.getByRole("button", { name: "Promote deployment" }).tap();
+  await page.getByRole("button", { name: "To everyone now" }).tap();
   await machine.finish(await machine.take(), true);
   await expect(page.locator(".facts").getByText("Live")).toBeVisible();
 });

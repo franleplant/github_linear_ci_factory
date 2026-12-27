@@ -1,11 +1,11 @@
 // Where things are deployed to, and each deployment on its way there (CI-12, CI-13).
 import { ExternalLink } from "lucide-react";
-import type { ReactNode } from "react";
-import { useParams } from "react-router";
+import { type ReactNode, useState } from "react";
+import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { DeployPolicy, Deployment, Ops, TargetNow } from "../../api/ops.gen";
-import { list, plural, rich, t } from "../../text";
-import { Act, By, CheckField, EvidenceOf, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, RunMark, Section, Side, StatusMark, Tag, TextField, Time, useNames } from "../../ui";
+import { list, number, plural, rich, t } from "../../text";
+import { Act, By, CheckField, EvidenceOf, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, RunMark, Section, Side, StatusMark, Tag, TextField, Time, Who, useNames } from "../../ui";
 import { Commit, PlaceField, PlaceName, Told, useWhere, percent } from "./common";
 import { DeploymentMark, percentOut } from "./marks";
 
@@ -197,6 +197,9 @@ type Detail = Ops["deployments.get"]["output"];
 /** Nothing is being done, and the next part goes out by itself later. */
 const waitsForNext = (d: Deployment) => d.state === "in_progress" && !d.doing && d.next === "part" && !!d.not_before;
 
+/** It is out as far as it goes for now, and its health is looked at later. */
+const waitsForHealth = (d: Deployment) => d.state === "in_progress" && !d.doing && d.next === "health" && !!d.not_before;
+
 /** The parts it goes out in, and how far it is. */
 function Parts(p: { deployment: Deployment }) {
   const d = p.deployment;
@@ -206,11 +209,12 @@ function Parts(p: { deployment: Deployment }) {
       {d.parts.map((share, i) => {
         const out = i < d.done;
         const now = going && i === d.done && !waitsForNext(d);
+        const there = now && d.next === "health";
         return (
           <li key={share} data-out={out} data-now={now} style={{ flexGrow: Math.max(12, share - (d.parts[i - 1] ?? 0)) }}>
             <span className="part-bar" aria-hidden="true" />
             <strong className="tabular">{percent(share)}</strong>
-            <span className="muted small">{out ? t("Out") : now ? (d.state === "paused" ? t("Paused") : t("Now")) : going && i === d.done ? t("Next") : t("Not yet")}</span>
+            <span className="muted small">{out ? t("Out") : there && d.state !== "paused" ? t("Out") : now ? (d.state === "paused" ? t("Paused") : t("Now")) : going && i === d.done ? t("Next") : t("Not yet")}</span>
           </li>
         );
       })}
@@ -273,7 +277,7 @@ function Actions(p: { deployment: Deployment }) {
   const why = <TextField name="why" label={t("Reason")} rows={2} required autoFocus />;
   const input = (form: FormData) => ({ deployment: id, why: String(form.get("why")) });
   const back = (
-    <FormButton op="deployments.roll_back" input={input}>
+    <FormButton op="deployments.roll_back" short={t("Roll back")} input={input}>
       {why}
     </FormButton>
   );
@@ -282,7 +286,7 @@ function Actions(p: { deployment: Deployment }) {
     case "waiting":
       return (
         <>
-          {!p.deployment.urgent && (
+          {state === "waiting" && !p.deployment.urgent && (
             <FormButton op="deployments.put_first" input={input}>
               {why}
             </FormButton>
@@ -293,10 +297,12 @@ function Actions(p: { deployment: Deployment }) {
     case "in_progress":
       return (
         <>
-          <FormButton op="deployments.pause" input={input}>
+          <FormButton op="deployments.pause" short={t("Pause")} input={input}>
             {why}
           </FormButton>
-          {(waitsForNext(p.deployment) || p.deployment.parts.length - p.deployment.done > 1) && <Act op="deployments.promote" input={{ deployment: id }} />}
+          {(waitsForNext(p.deployment) || waitsForHealth(p.deployment) || p.deployment.parts.length - p.deployment.done > 1) && (
+            <Act op="deployments.promote" input={{ deployment: id }} label={waitsForHealth(p.deployment) ? (percentOut(p.deployment) === 100 ? t("Check now") : t("Check now, then to everyone")) : t("To everyone now")} />
+          )}
           {back}
         </>
       );
@@ -312,6 +318,110 @@ function Actions(p: { deployment: Deployment }) {
     default:
       return null;
   }
+}
+
+/** Where it stands, in a sentence. What the server noted once does not grow old here: a time that is to come is said as it is now. */
+function Stands(p: { deployment: Deployment; brings: number }) {
+  const { deployment: d } = p;
+  const out = <strong className="tabular">{percent(percentOut(d))}</strong>;
+  if (waitsForHealth(d)) return <p>{rich("{out} have it. Its health is checked {when}.", { out, when: <Time at={d.not_before ?? 0} /> })}</p>;
+  if (waitsForNext(d)) return <p>{rich("{out} have it. The next part goes out {when}.", { out, when: <Time at={d.not_before ?? 0} /> })}</p>;
+  const bad = d.state === "failed" || d.state === "rolled_back";
+  const reason = d.reason && !d.note?.includes(d.reason) ? d.reason : "";
+  // Below it says how many have to agree, and who did.
+  if (d.state === "approval" || (!d.note && !reason)) return null;
+  return (
+    <>
+      <p className="run-note as-written" data-state={bad ? "failed" : d.state}>
+        <Told text={d.note} /> {reason && <bdi>{reason}</bdi>} {d.state === "rolled_back" && d.taken_back_by && <By of={d.taken_back_by} />}
+      </p>
+      {d.state === "rolled_back" && (
+        <p>
+          {t("The version before runs again.")}{" "}
+          {p.brings > 0 && plural(p.brings, { one: "The change below is merged and not out. The next deployment brings it again, unless it is reverted first.", other: "The {n} changes below are merged and not out. The next deployment brings them again, unless you revert the one that did it." })}
+        </p>
+      )}
+    </>
+  );
+}
+
+type Change = Detail["brings"][number];
+function OneChange(p: { of: Change }) {
+  const { pull, title, by, because = [], wanted } = p.of;
+  return (
+    <li>
+      <Link to={`/at/${pull}`} dir="auto">
+        {title || pull}
+      </Link>
+      {by && <Who id={by.member} />}
+      {(wanted ?? 0) > 0 && <Tag>{plural(wanted ?? 0, { one: "{n} customer waits for it", other: "{n} customers wait for it" })}</Tag>}
+      {because.map((b) => (
+        <span key={b.path} className="brings-why small">
+          {b.reason ? rich("{path}: {reason}", { path: <bdi className="mono">{b.path}</bdi>, reason: <bdi>{b.reason}</bdi> }) : rich("{path} decides what runs by itself", { path: <bdi className="mono">{b.path}</bdi> })}
+        </span>
+      ))}
+    </li>
+  );
+}
+/** How many of the changes that need no closer look are open at once. */
+const MANY = 12;
+/** What it changes for those who use it: first what touches critical code, then the rest. */
+function Contents(p: { of: Change[]; commits: string[]; isBack: boolean }) {
+  const [every, setEvery] = useState(false);
+  const { of: all, commits } = p;
+  const risky = all.filter((b) => b.is_risky);
+  const rest = all.filter((b) => !b.is_risky);
+  const shown = every ? rest : rest.slice(0, MANY);
+  const tickets = all.flatMap((b) => b.tickets);
+  return (
+    <>
+      {all.length > 0 && (
+        <Section title={p.isBack ? plural(all.length, { one: "{n} change is not out", other: "{n} changes are not out" }) : plural(all.length, { one: "Brings {n} change", other: "Brings {n} changes" })}>
+          {risky.length > 0 && (
+            <>
+              <h3>{t("Look closely")}</h3>
+              <ul className="brings" aria-label={t("Look closely")}>
+                {risky.map((b) => (
+                  <OneChange key={b.pull} of={b} />
+                ))}
+              </ul>
+            </>
+          )}
+          {risky.length > 0 && rest.length > 0 && <h3>{t("The rest")}</h3>}
+          <ul className="brings" aria-label={risky.length > 0 ? t("The rest") : t("Changes")}>
+            {shown.map((b) => (
+              <OneChange key={b.pull} of={b} />
+            ))}
+          </ul>
+          {shown.length < rest.length && (
+            <button type="button" className="button quiet" onClick={() => setEvery(true)}>
+              {t("Show all {n}", { n: rest.length })}
+            </button>
+          )}
+        </Section>
+      )}
+      {tickets.length > 0 && (
+        <Section title={t("Tickets it closes")} folded note={number(tickets.length)}>
+          <ul className="brings">
+            {tickets.map((x) => (
+              <li key={x}>
+                <Reference subject={x} plain />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {commits.length > 0 && (
+        <Section title={t("Commits")} folded={all.length > 0} note={number(commits.length)}>
+          <p className="commits">
+            {commits.slice(0, 40).map((c) => (
+              <Commit key={c} id={c} />
+            ))}
+          </p>
+        </Section>
+      )}
+    </>
+  );
 }
 
 export function OneDeployment(): ReactNode {
@@ -330,6 +440,7 @@ export function OneDeployment(): ReactNode {
           ...(d.live_at ? [[t("Live"), <Time key="l" at={d.live_at} />] as [string, ReactNode]] : []),
           ...(d.not_before && d.state === "in_progress" ? [[t("Goes on"), <Time key="n" at={d.not_before} />] as [string, ReactNode]] : []),
         ];
+        const wentWrong = d.state === "failed" || d.state === "rolled_back" || d.state === "paused";
         const more = Object.entries((d.given as Record<string, unknown> | null) ?? {});
         return (
           <ObjectPage
@@ -364,11 +475,7 @@ export function OneDeployment(): ReactNode {
               </>
             }
           >
-            {(d.note || d.reason) && (
-              <p className="run-note" data-state={d.state === "failed" || d.state === "rolled_back" ? "failed" : d.state}>
-                <Told text={d.note} /> {d.reason && !d.note?.includes(d.reason) && <bdi>{d.reason}</bdi>}
-              </p>
-            )}
+            <Stands deployment={d} brings={brings.length} />
             {undoes.length > 0 && (
               <div className="notice boxed" role="alert">
                 <strong>{plural(undoes.length, { one: "It would undo {n} commit that is live", other: "It would undo {n} commits that are live" })}</strong>
@@ -380,36 +487,18 @@ export function OneDeployment(): ReactNode {
                 </p>
               </div>
             )}
-            <Parts deployment={d} />
-            <Approvals detail={detail} />
+            {["waiting", "in_progress", "paused"].includes(d.state) && <Parts deployment={d} />}
+            {d.state === "approval" && <Approvals detail={detail} />}
+            <Contents of={brings} commits={commits} isBack={d.state === "rolled_back"} />
+            {d.state === "approval" && (
+              <Section title={t("How it goes out")}>
+                <Parts deployment={d} />
+              </Section>
+            )}
             <EvidenceOf subject={`deployment:${d.id}`} />
-            {brings.length > 0 && (
-              <Section title={plural(brings.length, { one: "Brings {n} pull request", other: "Brings {n} pull requests" })}>
-                <ul className="brings">
-                  {brings.map((b) => (
-                    <li key={b.pull}>
-                      <Reference subject={b.pull} />
-                      {b.tickets.map((ticket) => (
-                        <span key={ticket} className="muted">
-                          {rich("closes {ticket}", { ticket: <Reference subject={ticket} /> })}
-                        </span>
-                      ))}
-                    </li>
-                  ))}
-                </ul>
-              </Section>
-            )}
-            {commits.length > 0 && (
-              <Section title={plural(commits.length, { one: "Brings {n} commit", other: "Brings {n} commits" })}>
-                <p className="commits">
-                  {commits.slice(0, 40).map((c) => (
-                    <Commit key={c} id={c} />
-                  ))}
-                </p>
-              </Section>
-            )}
+            {d.state !== "approval" && <Approvals detail={detail} />}
             {(d.runs ?? []).length > 0 && (
-              <Section title={t("What was done")}>
+              <Section title={t("What was done")} folded={!wentWrong} note={plural((d.runs ?? []).length, { one: "{n} step", other: "{n} steps" })}>
                 <ol className="earlier">
                   {(d.runs ?? []).map((r) => (
                     <li key={r.run}>
@@ -423,7 +512,7 @@ export function OneDeployment(): ReactNode {
               </Section>
             )}
             {more.length > 0 && (
-              <Section title={t("Given by the steps before it")}>
+              <Section title={t("Given by the steps before it")} folded>
                 <pre className="output">{JSON.stringify(d.given, null, 2)}</pre>
               </Section>
             )}

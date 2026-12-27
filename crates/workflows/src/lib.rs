@@ -4,6 +4,7 @@
 //! `triggers` what starts them. Other areas use [`checks`], [`start`], [`stop`], [`decided`] and
 //! the events in `model`.
 
+pub mod reach;
 pub mod authors;
 pub mod components;
 pub mod definition;
@@ -63,7 +64,7 @@ pub fn register(r: Registry) -> Registry {
     let r = made::register(r);
     let r = in_code::register(r);
     let r = results::register(r);
-    let r = deploy::register(r);
+    let r = reach::register(deploy::register(r));
     let r = doors::register(r);
     let r = workbenches::register(r);
     let r = entrusted::register(r);

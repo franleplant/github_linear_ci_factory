@@ -6,7 +6,7 @@ import { useNavigate, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Customer, CustomerNews, CustomerRequest, HowTold, Matters, Ops, SaidIn } from "../../api/ops.gen";
 import { number, plural, t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, MessageButton, Notice, ObjectPage, PlaceAccess, Reference, RefusalText, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, ThingsField, Time, Who, useMembers, yoursFirst } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, MessageButton, Notice, ObjectPage, PlaceAccess, Reaches, Reference, RefusalText, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, ThingsField, Time, Who, useMembers, yoursFirst } from "../../ui";
 import { LikeIt } from "../tickets/Like";
 import { TicketRows } from "../tickets/state";
 import "./plans.css";
@@ -100,7 +100,9 @@ function OneRequest(p: { of: CustomerRequest; who?: ReactNode; canEdit: boolean 
       {!p.who && (
         <footer>
           {r.about.map((s) => (
-            <Reference key={s} subject={s} />
+            <span key={s} className="wish-about">
+              <Reference subject={s} /> <Reaches subject={s} when={s.startsWith("ticket:")} />
+            </span>
           ))}
           {r.about.length === 0 && <span className="muted">{t("Not linked to a ticket or project yet")}</span>}
           {r.about.length === 0 && p.canEdit && <PlanIt of={r} />}

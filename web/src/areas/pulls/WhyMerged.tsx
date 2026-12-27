@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { MergeCondition } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { By, Reference, Section, StatusMark, Tag, Time, Who } from "../../ui";
+import { By, Reaches, Reference, Section, StatusMark, Tag, Time, Who } from "../../ui";
 import type { Detail } from "./types";
 
 function Condition(p: { what: MergeCondition; waived: boolean }) {
@@ -60,6 +60,7 @@ export function WhyMerged(p: { detail: Detail }) {
           </Link>
         )}
       </p>
+      <Reaches subject={`pull:${p.detail.pull.id}`} />
       {landed.bypass && (
         <p className="let-through">
           <StatusMark mark="warn" tone="wait">

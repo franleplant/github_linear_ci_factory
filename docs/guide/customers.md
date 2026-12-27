@@ -39,7 +39,7 @@ What someone writes to a team by email or through its public form is recorded by
 
 ## Tell them that it is there
 
-When all that a request is linked to is over, and something of it was done, whoever is in touch with the customer gets a draft. The same happens if someone links a request to work that was done before. It waits under "What needs you" and on the customer's page. If the work is taken up again before the message went out, the draft is dropped.
+When all that a request is linked to is over, something of it was done, and what was merged for it runs in production, whoever is in touch with the customer gets a draft. Where Plumbline deploys the code to no [production target](deployments.md#say-what-counts-as-production), merged is enough. If a deployment goes back before the message went out, the draft is dropped. The same happens if someone links a request to work that was done before. It waits under "What needs you" and on the customer's page. If the work is taken up again before the message went out, the draft is dropped.
 
 ```sh
 plumbline tickets claim $WISH

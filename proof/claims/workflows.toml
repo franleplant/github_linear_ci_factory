@@ -1846,3 +1846,21 @@ covers = "code"
 file = "crates/sim/tests/wish.rs"
 check = "what_a_workflow_asks_about_two_things_is_answered_one_by_one_with_what_was_found"
 limits = "Two tickets, one agent and one question. Only what an agent sums up is shown, up to 1,500 characters, and not what commands printed. Questions about the same ticket with the same findings are still put together, and a person is called once for several that read alike."
+
+[[claim]]
+supports = ["CI-13", "PLAN-17"]
+claim = "A customer is told that something is there only once what was merged for it runs in production, and not after all if it was taken back before the message went out. A ticket and a pull request say whether they are live, on their way or not there yet."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy"
+limits = "One ticket with one pull request and one production target. With several such targets for one repository, all of them have to have it. Code that something other than Plumbline deploys counts as there once it is merged. A message that was sent before is not taken back. If a target is removed while something waits for it, the draft comes only when the ticket or the request changes again."
+
+[[claim]]
+supports = ["CI-13", "NAV-2"]
+claim = "Whoever has to agree to a deployment sees first which changes touch critical code and which ones customers wait for. While it goes out, its page says how many have it and when its health is checked, and nobody has to wait for that. Once it went back, it says what is merged and not out, in the words of the check that failed, and going back by hand is not called a broken workflow."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/release-at-hand.spec.ts"
+check = "whoever releases sees what to look at first, how far it is, and what goes back, and customers hear when it is there"
+limits = "One repository with three changes, in Chromium, partly in the width of a phone. A script stands in for the machine. A change counts as risky only by the files it touches: critical code that the repository names, and definitions of workflows."

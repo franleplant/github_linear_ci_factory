@@ -2,7 +2,8 @@
 //! relied on, and the results of checks about it.
 
 use ::pulls::Pull;
-use ::pulls::model::Tried;
+use ::pulls::model::{Tried, Version};
+use ::pulls::unattended::Risk;
 use code::model::{BranchDeleted, BranchMoved, Changed, HEADS, Ref, Repo, RepoState};
 use code::packs::Reader;
 use kernel::access::Copy;
@@ -11,7 +12,7 @@ use objects::object::Mode;
 use objects::{Oid, Source, walk};
 use tickets::model::Ticket;
 use workflows::expr::fits;
-use workflows::in_code::{self, Brought, Code, CodeFile, FOLDER};
+use workflows::in_code::{self, Brought, Code, CodeFile, FOLDER, Touched};
 use workflows::model::{Check, CheckEnded, CheckReceived, CheckState, Contents, FailedCase};
 
 /// The most files, and bytes in one, that are looked at.
@@ -194,13 +195,28 @@ impl Code for Trust {
         let mut all = Vec::new();
         for c in commits {
             for p in v.by::<Pull>("landed", &(repo, c), None, usize::MAX)?.items {
-                let mut tickets = Vec::new();
+                let (mut tickets, mut wanted) = (Vec::new(), 0);
                 for id in &p.closes {
-                    tickets.extend(v.get::<Ticket>(id)?.map(|t| t.subject()));
+                    if let Some(t) = v.get::<Ticket>(id)? {
+                        tickets.push(t.subject());
+                        wanted += u64::from(t.wanted);
+                    }
                 }
-                all.push(Brought { pull: p.subject(), tickets });
+                let weight = v.get::<Version>(&(p.id, p.versions))?.and_then(|x| x.weight);
+                let because = weight.as_ref().map(|w| w.because.clone()).unwrap_or_default();
+                all.push(Brought {
+                    pull: p.subject(),
+                    tickets,
+                    is_risky: weight.is_some_and(|w| w.risk == Risk::High),
+                    because: because.into_iter().map(|b| Touched { path: b.path, reason: b.reason }).collect(),
+                    wanted,
+                    title: p.title,
+                    by: Some(p.author),
+                });
             }
         }
+        // What needs a look first comes first.
+        all.sort_by_key(|b| !b.is_risky);
         Ok(all)
     }
     fn is_held(&self, v: &View, repo: &str, commits: &[String]) -> Result<bool, Fault> {

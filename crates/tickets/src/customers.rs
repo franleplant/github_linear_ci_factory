@@ -187,6 +187,11 @@ impl Record for MaySend {
 #[derive(Clone, Copy)]
 pub struct WorkflowOf(pub fn(&View, &str) -> Result<Option<String>, Fault>);
 
+/// Whether what closed a ticket has reached the people who depend on it: false while it is merged and
+/// what runs in production does not have it. Filled in by `crates/app`.
+#[derive(Clone, Copy)]
+pub struct Shipped(pub fn(&View, &Ticket) -> Result<bool, Fault>);
+
 crate::events! {
     CustomerSaved "customer.saved" "A customer was added or edited." { customer: String }
     CustomerRemoved "customer.removed" "A customer was removed, with everything they asked for." { customer: String }
@@ -658,7 +663,7 @@ impl Query for Get {
     }
 }
 
-/// Work was closed, or taken up again. Whoever is in touch with a customer that wants it gets a draft
+/// Work was closed, or taken up again, or what it made reached production or left it. Whoever is in touch with a customer that wants it gets a draft
 /// once all of what they asked for is over and some of it was done. Called with what it is about, such
 /// as `ticket:k3f9`.
 pub(crate) fn moved(tx: &mut Tx, about: &str, is_over: bool) -> Result<(), Fault> {
@@ -716,13 +721,23 @@ fn draft(tx: &mut Tx, about: &str, id: &str, requests: Vec<CustomerRequest>) -> 
     let e = Drafted { customer: c.id.clone(), news: n.id, contact: c.contact.clone() };
     tx.emit(&place(), &c.subject(), &e)
 }
-/// All of what it is about is over, and some of it was done and not cancelled.
+/// What closed this ticket reached production, or was taken back from there. Called by `crates/app`.
+pub fn shipped(tx: &mut Tx, ticket: &str) -> Result<(), Fault> {
+    let Some(t) = tx.get::<Ticket>(&ticket.to_owned())?.filter(|t| t.category.is_closed()) else { return Ok(()) };
+    let is_out = has_shipped(tx, &t)?;
+    moved(tx, &t.subject(), is_out)
+}
+fn has_shipped(v: &View, t: &Ticket) -> Result<bool, Fault> {
+    v.service::<Shipped>().map_or(Ok(true), |s| (s.0)(v, t))
+}
+/// All of what it is about is over, some of it was done and not cancelled, and all that was done is out.
 fn is_there(v: &View, r: &CustomerRequest) -> Result<bool, Fault> {
     let mut done = false;
     for s in &r.about {
         let (over, well) = match s.split_once(':') {
             Some(("ticket", id)) => match v.get::<Ticket>(&id.to_owned())? {
-                Some(t) => (t.category.is_closed(), t.category == Category::Done),
+                Some(t) if t.category == Category::Done => (has_shipped(v, &t)?, true),
+                Some(t) => (t.category.is_closed(), false),
                 None => (true, false),
             },
             Some((_, id)) => match v.get::<Project>(&id.to_owned())? {

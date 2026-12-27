@@ -60,7 +60,11 @@ const deploymentStates: Record<DeploymentState, Look> = {
   withdrawn: { mark: "crossed", name: t("Withdrawn") },
 };
 /** How much of the target has it, in percent. */
-export const percentOut = (d: Pick<Deployment, "done" | "parts">): number => (d.done > 0 ? (d.parts[d.done - 1] ?? 100) : 0);
+export const percentOut = (d: Pick<Deployment, "done" | "parts" | "next" | "state">): number => {
+  // A part whose health is still looked at is out already.
+  const out = d.done + (d.next === "health" && d.state !== "rolling_back" ? 1 : 0);
+  return out > 0 ? (d.parts[Math.min(out, d.parts.length) - 1] ?? 100) : 0;
+};
 export function DeploymentMark(p: { state: DeploymentState; percent?: number }) {
   const look = deploymentStates[p.state];
   const partly = p.percent !== undefined && ["in_progress", "paused", "rolling_back"].includes(p.state);

@@ -176,14 +176,14 @@ test("a deployment waits for approval, goes out in parts, and goes back", { tag:
   await expect(page.locator(".facts").getByText("10% out")).toBeVisible();
   await say(page, "A tenth of the target has it. The rest follows in half an hour, or when Sam says so.");
   await page.screenshot({ path: "../evidence-out/deployment-part.png", fullPage: true });
-  await page.getByRole("button", { name: "Promote deployment" }).click();
+  await page.getByRole("button", { name: "To everyone now" }).click();
   await done("deployed to 100%\n");
   await expect(page.locator(".facts").getByText("Live")).toBeVisible();
 
   repo.push("Show prices with tax", { "prices.txt": "with tax" });
   await deploy();
   await say(page, "The next version waits for its own approval, and shows which commits it brings.");
-  await expect(page.getByRole("heading", { name: "Brings 1 commit" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Commits" })).toBeVisible();
   await page.getByRole("button", { name: "Approve deployment" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Approve deployment" }).click();
   await done("deployed to 10%\n");

@@ -2214,7 +2214,10 @@ fn a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy() {
     assert_eq!((&t["live"]["contents"]["commit"], &t["busy"]), (&json!(first), &Value::Null), "{t}");
     let bad = ask("deployments.get", json!({ "deployment": bad }))["deployment"].clone();
     assert_eq!(bad["state"], "rolled_back", "{bad}");
-    assert!(bad["note"].as_str().unwrap().contains("health check failed"), "{bad}");
+    // In the words of what failed, and not only its name.
+    let note = bad["note"].as_str().unwrap();
+    assert!(note.contains("health check failed: The command ended with code 1."), "{bad}");
+    assert_eq!(bad["taken_back_by"], Value::Null, "{bad}");
     let run = ask("runs.get", json!({ "run": bad["run"] }));
     assert_eq!(run["run"]["state"], "failed", "{run}");
 
@@ -2245,6 +2248,14 @@ fn a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy() {
 
     // It names the pull requests and tickets that it brings (CI-13), to those who can see them.
     let ticket = ask("tickets.create", json!({ "team": "core", "title": "Prices are too high" }))["id"].clone();
+    let about = format!("ticket:{}", ticket.as_str().unwrap());
+    let ann = ask("customers.save", json!({ "name": "Acorn" }))["id"].clone();
+    ask(
+        "customers.ask",
+        json!({ "customer": ann, "text": "Too dear", "matters": "blocking", "said_in": "elsewhere", "about": [about] }),
+    );
+    let news = || ask("customers.get", json!({ "customer": ann }))["news"].clone();
+    let reach = |about: &str| ask("deployments.reach", json!({ "about": about }))["places"].clone();
     l.commit("a", "3b");
     push("cheaper");
     work("make - -", true);
@@ -2257,9 +2268,39 @@ fn a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy() {
     work("make - -", true);
     let brings = |d: Value| d["brings"].clone();
     let it = json!({ "deployment": now()["busy"]["id"] });
-    let expected =
-        json!([{ "pull": format!("pull:{pull}"), "tickets": [format!("ticket:{}", ticket.as_str().unwrap())] }]);
-    assert_eq!(brings(ask("deployments.get", it)), expected);
+    let brought = brings(ask("deployments.get", it.clone()));
+    let b = &brought[0];
+    assert_eq!((brought.as_array().unwrap().len(), &b["pull"]), (1, &json!(format!("pull:{pull}"))), "{b}");
+    assert_eq!((&b["tickets"], &b["title"], &b["wanted"]), (&json!([about]), &json!("Lower the prices"), &json!(1)));
+    assert_eq!((&b["is_risky"], &b["by"]["member"]), (&json!(false), &json!(s.boss.member)), "{b}");
+
+    // It is merged, but no customer has it before it is live, and none is told before (PLAN-17).
+    assert_eq!(ask("tickets.get", json!({ "ticket": ticket }))["ticket"]["category"], "done");
+    assert_eq!(news(), json!([]));
+    assert_eq!(reach(&about)[0]["state"], "on_its_way");
+    let cheaper = now()["busy"]["contents"]["commit"].as_str().unwrap().to_owned();
+    as_eve("deployments.approve", approve(&cheaper)).unwrap();
+    ring();
+    let it = it["deployment"].clone();
+    for part in ["ship 10", "check 10", "ship 100"] {
+        work(&format!("./{part} {cheaper}"), true);
+        assert_eq!(news(), json!([]));
+    }
+    work(&format!("./check 100 {cheaper}"), true);
+    work("true - -", true);
+    assert_eq!((&news()[0]["state"], news().as_array().unwrap().len()), (&json!("draft"), 1));
+    for about in [&about, &format!("pull:{pull}")] {
+        let there = reach(about);
+        assert_eq!((&there[0]["state"], &there[0]["deployment"]), (&json!("live"), &it), "{there}");
+    }
+    // Nor is anyone told if it was taken back before the message went out.
+    ask("deployments.roll_back", json!({ "deployment": it, "why": "Too cheap" }));
+    ring();
+    work(&format!("./ship 100 {first}"), true);
+    assert_eq!(news()[0]["state"], "dropped");
+    assert_eq!(reach(&about)[0]["state"], "not_yet");
+    let taken = ask("deployments.get", json!({ "deployment": it }))["deployment"].clone();
+    assert_eq!(taken["taken_back_by"]["member"], json!(s.boss.member), "{taken}");
 
     // Another branch cannot deploy.
     l.commit("a", "4");
