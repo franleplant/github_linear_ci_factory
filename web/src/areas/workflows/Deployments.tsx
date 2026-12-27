@@ -320,9 +320,16 @@ function Actions(p: { deployment: Deployment }) {
   }
 }
 
+/** It went back, and nothing newer went live since: what it brought is still not out. */
+function useStillBack(d: Deployment): boolean {
+  const { data } = useRead("deployments.list", { place: d.place, target: d.target }, d.state === "rolled_back");
+  return d.state === "rolled_back" && data !== undefined && !data.items.some((x) => x.created_at > d.created_at && (x.state === "live" || x.state === "replaced"));
+}
+
 /** Where it stands, in a sentence. What the server noted once does not grow old here: a time that is to come is said as it is now. */
 function Stands(p: { deployment: Deployment; brings: number }) {
   const { deployment: d } = p;
+  const isBack = useStillBack(d);
   const out = <strong className="tabular">{percent(percentOut(d))}</strong>;
   if (waitsForHealth(d)) return <p>{rich("{out} have it. Its health is checked {when}.", { out, when: <Time at={d.not_before ?? 0} /> })}</p>;
   if (waitsForNext(d)) return <p>{rich("{out} have it. The next part goes out {when}.", { out, when: <Time at={d.not_before ?? 0} /> })}</p>;
@@ -335,7 +342,7 @@ function Stands(p: { deployment: Deployment; brings: number }) {
       <p className="run-note as-written" data-state={bad ? "failed" : d.state}>
         <Told text={d.note} /> {reason && <bdi>{reason}</bdi>} {d.state === "rolled_back" && d.taken_back_by && <By of={d.taken_back_by} />}
       </p>
-      {d.state === "rolled_back" && (
+      {isBack && (
         <p>
           {t("The version before runs again.")}{" "}
           {p.brings > 0 && plural(p.brings, { one: "The change below is merged and not out. The next deployment brings it again, unless it is reverted first.", other: "The {n} changes below are merged and not out. The next deployment brings them again, unless you revert the one that did it." })}
@@ -354,7 +361,7 @@ function OneChange(p: { of: Change }) {
         {title || pull}
       </Link>
       {by && <Who id={by.member} />}
-      {(wanted ?? 0) > 0 && <Tag>{plural(wanted ?? 0, { one: "{n} customer waits for it", other: "{n} customers wait for it" })}</Tag>}
+      {(wanted ?? 0) > 0 && <Tag>{plural(wanted ?? 0, { one: "{n} customer asked for it", other: "{n} customers asked for it" })}</Tag>}
       {because.map((b) => (
         <span key={b.path} className="brings-why small">
           {b.reason ? rich("{path}: {reason}", { path: <bdi className="mono">{b.path}</bdi>, reason: <bdi>{b.reason}</bdi> }) : rich("{path} decides what runs by itself", { path: <bdi className="mono">{b.path}</bdi> })}
@@ -366,7 +373,8 @@ function OneChange(p: { of: Change }) {
 /** How many of the changes that need no closer look are open at once. */
 const MANY = 12;
 /** What it changes for those who use it: first what touches critical code, then the rest. */
-function Contents(p: { of: Change[]; commits: string[]; isBack: boolean }) {
+function Contents(p: { of: Change[]; commits: string[]; deployment: Deployment }) {
+  const isBack = useStillBack(p.deployment);
   const [every, setEvery] = useState(false);
   const { of: all, commits } = p;
   const risky = all.filter((b) => b.is_risky);
@@ -376,7 +384,7 @@ function Contents(p: { of: Change[]; commits: string[]; isBack: boolean }) {
   return (
     <>
       {all.length > 0 && (
-        <Section title={p.isBack ? plural(all.length, { one: "{n} change is not out", other: "{n} changes are not out" }) : plural(all.length, { one: "Brings {n} change", other: "Brings {n} changes" })}>
+        <Section title={isBack ? plural(all.length, { one: "{n} change is not out", other: "{n} changes are not out" }) : plural(all.length, { one: "Brings {n} change", other: "Brings {n} changes" })}>
           {risky.length > 0 && (
             <>
               <h3>{t("Look closely")}</h3>
@@ -489,7 +497,7 @@ export function OneDeployment(): ReactNode {
             )}
             {["waiting", "in_progress", "paused"].includes(d.state) && <Parts deployment={d} />}
             {d.state === "approval" && <Approvals detail={detail} />}
-            <Contents of={brings} commits={commits} isBack={d.state === "rolled_back"} />
+            <Contents of={brings} commits={commits} deployment={d} />
             {d.state === "approval" && (
               <Section title={t("How it goes out")}>
                 <Parts deployment={d} />

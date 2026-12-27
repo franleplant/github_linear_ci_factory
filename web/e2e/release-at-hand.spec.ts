@@ -58,7 +58,7 @@ test("whoever releases sees what to look at first, how far it is, and what goes 
     const by = agents[n % 2]!;
     const { id } = await boss.use("tickets_create", { team: "bakery-web", title: ticket, unrelated: true });
     code.fetch();
-    const at = code.push(`bake-${n}`, files, title, await head(), { token: by.token, email: "agent@example.com" });
+    const at = code.push(`bake-${n}`, files, title, await head(), { token: by.token, email: "oven@bakery.example" });
     const { pull } = await by.use("pulls_create", { repo: code.id, branch: `bake-${n}`, title, description: "As it was asked.", closes: [id], unsure: {} });
     return { ticket: id, pull: pull.id, merge: () => boss.use("pulls_merge", { pull: pull.id, head: at }) };
   };
@@ -88,7 +88,7 @@ test("whoever releases sees what to look at first, how far it is, and what goes 
   await expect(close.getByRole("listitem")).toHaveCount(1);
   await expect(close).toContainText("Take a fee of 2 percent for cards");
   await expect(close).toContainText("Money goes through here");
-  await expect(main.getByRole("list", { name: "The rest" })).toContainText("1 customer waits for it");
+  await expect(main.getByRole("list", { name: "The rest" })).toContainText("1 customer asked for it");
   await expect(page.getByRole("button", { name: "Put deployment first" })).toHaveCount(0);
 
   // A tenth has it, and it says so while its health is still to be looked at. Nobody has to wait for that.

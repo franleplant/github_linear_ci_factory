@@ -331,6 +331,9 @@ It answers:
 |---|---|---|
 | `places` | list of {place, target, state, deployment, at} | Where people depend on the code that it changed. Empty if it is not merged, or if that code is deployed nowhere that counts as production. |
 
+```sh
+plumbline deployments reach ticket:$DONE
+```
 
 ## Report health
 
