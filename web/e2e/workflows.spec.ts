@@ -828,7 +828,7 @@ test("a change to a workflow waits for a second person", { tag: "@film" }, async
   await look(page);
   await page.screenshot({ path: "../evidence-out/second-person.png", fullPage: true });
   await page.getByRole("link", { name: "See what changed" }).click();
-  await expect(page.getByText("--limit 9000")).toBeVisible();
+  await expect(page.getByRole("list", { name: "What changed" })).toContainText("./pay --limit 9000");
   await look(page);
   await page.getByRole("button", { name: "Decline change" }).click();
   await expect(page.getByText("Version 2 waits to be accepted")).toHaveCount(0);
