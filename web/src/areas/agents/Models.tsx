@@ -151,7 +151,7 @@ function ConnectOther(p: { first?: boolean; provider?: Provider }) {
     >
       <TextField name="name" label={t("What to call it")} required autoFocus defaultValue={p.provider?.name ?? ""} maxLength={60} />
       <TextField name="address" label={t("Address")} type="url" required mono defaultValue={p.provider?.address ?? ""} hint={t("Where it speaks the chat completions protocol. It usually ends in /v1.")} />
-      <TextField name="key" label={t("API key")} type="password" mono hint={p.provider?.has_key ? t("Leave it empty to keep the one there is.") : t("Leave it empty if your service asks for none.")} />
+      <TextField name="key" label={t("API key")} type="password" mono tell={p.provider?.has_key ? t("Leave it empty to keep the one there is.") : t("Leave it empty if your service asks for none.")} />
       <div className="agents-side-by-side">
         <TextField name="model" label={t("Model, as the service calls it")} required mono defaultValue={m?.name ?? ""} />
         <TextField name="title" label={t("Its name for people")} defaultValue={m?.title ?? ""} />
