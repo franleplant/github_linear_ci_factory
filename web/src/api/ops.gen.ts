@@ -19289,7 +19289,7 @@ export interface Ops {
   /** The team that leads it first, then others that work on it. */
   teams: (string)[];
   goal?: string | null;
-  /** The person who leads it. */
+  /** The person who leads it. They can change it from then on, if whoever names them may give access. */
   lead?: string | null;
   state?: ProjectState | null;
   /** `YYYY-MM-DD`. */
@@ -19337,7 +19337,7 @@ export interface Ops {
   /** All of its teams, the one that leads it first. */
   teams?: (string)[] | null;
   goal?: string | null;
-  /** The person who leads it. */
+  /** The person who leads it. They can change it from then on, if whoever names them may give access. */
   lead?: string | null;
   state?: ProjectState | null;
   /** `YYYY-MM-DD`. */

@@ -280,7 +280,7 @@ pub(crate) fn leave_milestones(tx: &mut Tx, project: &str, gone: &[String]) -> R
 pub struct ProjectFields {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub goal: Option<String>,
-    /// The person who leads it.
+    /// The person who leads it. They can change it from then on, if whoever names them may give access.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lead: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -363,6 +363,16 @@ fn apply(tx: &mut Tx, p: &mut Project, f: ProjectFields) -> Result<(), Fault> {
     }
     Ok(())
 }
+/// Whoever is to lead a project can change it. Only someone who may give access to it gives them that.
+fn let_lead_write(tx: &mut Tx, p: &Project) -> Result<(), Fault> {
+    let Some(lead) = &p.lead else { return Ok(()) };
+    if tx.level(&p.scope())? < Level::Manage
+        || tx.level_for(&Actor::member(lead, "system"), &p.scope())? >= Level::Write
+    {
+        return Ok(());
+    }
+    tx.put(&Grant { scope: p.scope(), subject: Subject::Member(lead.clone()), level: Level::Write })
+}
 /// Whether `from` has to come after `on`, directly or through others.
 fn waits_on(tx: &mut Tx, from: &str, on: &str) -> Result<bool, Fault> {
     tx.as_system("a circle through projects the actor cannot see is still a circle", |v| {
@@ -428,6 +438,7 @@ impl Command for Create {
             wanted: 0,
         };
         apply(tx, &mut p, i.set)?;
+        let_lead_write(tx, &p)?;
         p.origin = tx.origin(&p.scope(), &[&p.name, &p.goal], None)?;
         tx.put(&p)?;
         tx.emit(&p.scope(), &p.subject(), &ProjectCreated { project: p.id.clone() })?;
@@ -512,6 +523,9 @@ pub(crate) fn edit(tx: &mut Tx, i: EditIn, because: Option<&Direction>) -> Resul
         p.teams = teams;
     }
     apply(tx, &mut p, i.set)?;
+    if p.lead != was_like.lead {
+        let_lead_write(tx, &p)?;
+    }
     if p.state != was {
         (p.state_by, p.state_at) = (Some(tx.actor().author()), Some(tx.now()));
     }

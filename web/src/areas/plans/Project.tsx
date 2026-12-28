@@ -1,12 +1,12 @@
 // The page of one project: how far it has come by what can be shown, when it is likely to be done,
 // and what is most likely to delay it (PLAN-6, PLAN-8, PLAN-9).
-import { Megaphone, Pencil } from "lucide-react";
+import { Megaphone, Pencil, Scissors } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Category, DelayCause, Forecast, Health, Ops, ProjectState } from "../../api/ops.gen";
 import { number, plural, t } from "../../text";
-import { By, Day, Facts, FormButton, Loaded, Menu, ObjectPage, Reference, RefusalText, Row, Rows, Said, Section, SelectField, Share, Side, StatusMark, SteerButton, Steered, TextField, Time, Who } from "../../ui";
+import { Act, By, Day, Facts, FormButton, Loaded, Menu, ObjectPage, Reference, RefusalText, Row, Rows, Said, Section, SelectField, Share, Side, StatusMark, SteerButton, Steered, TextField, Time, Who } from "../../ui";
 import { TicketRows, dayName, isClosed } from "../tickets/state";
 import { NewTicket } from "../tickets/NewTicket";
 import { AskForTickets } from "../tickets/Proposals";
@@ -15,7 +15,8 @@ import { DocumentRows, NewDocument } from "../documents/Documents";
 import { WantedBy } from "./Customers";
 import { ChangeDirection, EarlierGoals, OpenDirections } from "./Direction";
 import { ProjectFields, cleared, fieldsOf, useTeams } from "./fields";
-import { Doubted, HowItStands, Late, Standing, healths, isOver, likely, states } from "./state";
+import { Reasons } from "./Slip";
+import { Doubted, HowItStands, Late, Standing, healths, howLate, isOver, likely, states } from "./state";
 
 type Detail = Ops["projects.get"]["output"];
 
@@ -66,23 +67,66 @@ function why(cause: DelayCause): string {
   return early && late ? t("It has to be done first, likely between {early} and {late}.", { early: dayName(early), late: dayName(late) }) : t("It has to be done first, and nothing says when that will be.");
 }
 
+/** Even if the coming weeks go well. Then why is what its page is for. */
+const cannotBeInTime = (d: Detail): boolean => (d.slip?.late?.at_least ?? 0) > 0;
+
+/** What was taken out of it, to see that it was, and to take it back. */
+function LeftOut(p: { detail: Detail }) {
+  const { left_out: all = [], project } = p.detail;
+  if (all.length === 0) return null;
+  return (
+    <Section title={t("Left out")} folded note={number(all.length)}>
+      <Rows label={t("Left out")}>
+        {all.map((x) => (
+          <Row
+            key={x.ticket.id}
+            title={x.ticket.title}
+            to={`/tickets/t/${x.ticket.id}`}
+            meta={
+              <>
+                <Who id={x.member} /> <Time at={x.at} />
+              </>
+            }
+            actions={!isOver(project) && <Act op="projects.take_back" of={x.ticket.title} label={t("Take back")} input={{ project: project.id, tickets: [x.ticket.id] }} />}
+          />
+        ))}
+      </Rows>
+    </Section>
+  );
+}
+
 function Outlook(p: { detail: Detail }) {
-  const { forecast, delays, likely_late, project, progress } = p.detail;
+  const { forecast, delays, slip, project, progress } = p.detail;
+  const isLate = cannotBeInTime(p.detail);
   // With nothing to do, any day would be a guess.
   if (progress.tickets === 0 && delays.length === 0) return null;
   return (
-    <Section title={t("When it is likely to be done")} folded {...(forecast ? { note: likely(forecast) } : {})}>
+    <Section title={isLate ? t("Why it is late") : t("When it is likely to be done")} folded={!isLate} {...(forecast && !isLate ? { note: likely(forecast) } : {})}>
       {forecast ? (
         <div className="stacked">
           <p className="forecast">
-            <strong>{likely(forecast)}</strong> <Late late={likely_late} />
+            <strong>{isLate && slip?.late ? howLate(slip.late) : likely(forecast)}</strong>
           </p>
-          <p className="muted">{because(forecast)}</p>
-          {project.target && <p className="muted">{t("The target is {day}.", { day: dayName(project.target) })}</p>}
+          <p className="muted">
+            {isLate && `${likely(forecast)}. `}
+            {project.target && `${t("The target is {day}.", { day: dayName(project.target) })} `}
+            {because(forecast)}
+          </p>
         </div>
       ) : (
-        <p className="muted">{t("Too little has been finished to say. A forecast needs three weeks of finished work, in this project or by its teams.")}</p>
+        <div className="stacked">
+          {isLate && slip?.late && (
+            <p className="forecast">
+              <strong>{howLate(slip.late)}</strong>
+            </p>
+          )}
+          <p className="muted">
+            {isLate && project.target && `${t("The target is {day}.", { day: dayName(project.target) })} `}
+            {t("Too little has been finished to say when it will be done. A forecast needs three weeks of finished work, in this project or by its teams.")}
+          </p>
+        </div>
       )}
+      <Reasons slip={slip} />
       {delays.length > 0 && (
         <>
           <h3>{t("Most likely to delay it")}</h3>
@@ -94,6 +138,14 @@ function Outlook(p: { detail: Detail }) {
             ))}
           </ol>
         </>
+      )}
+      {!isOver(project) && progress.tickets > progress.done && (
+        <p>
+          <Link className="button" to={`/plans/p/${project.id}/less`}>
+            <Scissors aria-hidden="true" />
+            {t("Choose what to leave out")}
+          </Link>
+        </p>
       )}
     </Section>
   );
@@ -238,7 +290,7 @@ export function OneProject() {
             facts={
               <>
                 <Doubted now={d.now} />
-                <Late late={d.likely_late} />
+                <Late late={d.slip?.late} />
               </>
             }
             actions={
@@ -268,6 +320,7 @@ export function OneProject() {
                 <Section title={t("Where it stands")}>
                   <HowItStands now={d.now} over={isOver(x)} />
                 </Section>
+                {!isOver(x) && cannotBeInTime(d) && <Outlook detail={d} />}
                 <Section title={t("Progress")}>
                   <Progress detail={d} />
                 </Section>
@@ -283,7 +336,8 @@ export function OneProject() {
                 {open.length > 0 ? <TicketRows label={t("Open tickets")} tickets={open} /> : <p className="muted">{t("None that you can see.")}</p>}
               </Section>
             )}
-            {begun && !isOver(x) && <Outlook detail={d} />}
+            {begun && !isOver(x) && !cannotBeInTime(d) && <Outlook detail={d} />}
+            <LeftOut detail={d} />
             <Milestones detail={d} />
             <WantedBy about={`project:${id}`} />
             <Updates detail={d} />

@@ -336,6 +336,8 @@ fn a_late_project_says_by_how_much_and_why_and_what_is_left_out_can_be_taken_bac
         text(&o.ok("initiatives.create", json!({ "name": "Grow", "teams": ["core"], "target": "1970-02-20" }))["id"]);
     let set = json!({ "initiative": goal, "start": "1970-01-01", "target": "1970-02-10", "lead": ana.member });
     let p = o.project("Launch", set);
+    // Whoever leads it can change it, without being in its team.
+    o.at(&ana, "projects.edit", json!({ "project": p, "goal": "Sell it." })).unwrap();
     let get = || o.ok("projects.get", json!({ "project": p }));
     let first: Vec<String> = (0..4).map(|n| o.ticket(&format!("First {n}"), json!({ "project": p }))).collect();
     assert_eq!(get()["slip"], json!({ "late": null, "grown": null, "waited": null, "moved": [] }));

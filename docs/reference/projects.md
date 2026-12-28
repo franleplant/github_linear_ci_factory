@@ -20,7 +20,7 @@ It takes:
 | `name` | text |  |
 | `teams` | list of text | The team that leads it first, then others that work on it. |
 | `goal` | text | Optional. |
-| `lead` | text | Optional. The person who leads it. |
+| `lead` | text | Optional. The person who leads it. They can change it from then on, if whoever names them may give access. |
 | `state` | active\|paused\|done\|cancelled\|planned | Optional. |
 | `start` | text | Optional. `YYYY-MM-DD`. |
 | `target` | text | Optional. `YYYY-MM-DD`. |
@@ -77,7 +77,7 @@ It takes:
 | `name` | text | Optional. |
 | `teams` | list of text | Optional. All of its teams, the one that leads it first. |
 | `goal` | text | Optional. |
-| `lead` | text | Optional. The person who leads it. |
+| `lead` | text | Optional. The person who leads it. They can change it from then on, if whoever names them may give access. |
 | `state` | active\|paused\|done\|cancelled\|planned | Optional. |
 | `start` | text | Optional. `YYYY-MM-DD`. |
 | `target` | text | Optional. `YYYY-MM-DD`. |

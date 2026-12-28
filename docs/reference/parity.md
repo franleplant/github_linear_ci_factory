@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-811 views and actions. 755 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+811 views and actions. 758 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -782,12 +782,12 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New project | plans | `projects_create` | `plumbline projects create` |
 | Edit project | plans | `projects_edit` | `plumbline projects edit` |
 | Project | plans | `projects_get` | `plumbline projects get` |
-| Leave out of project | Not on screen | `projects_leave_out` | `plumbline projects leave-out` |
+| Leave out of project | plans | `projects_leave_out` | `plumbline projects leave-out` |
 | Projects | documents, plans, tickets | `projects_list` | `plumbline projects list` |
 | Post update | plans | `projects_post_update` | `plumbline projects post-update` |
-| Take back into project | Not on screen | `projects_take_back` | `plumbline projects take-back` |
+| Take back into project | plans | `projects_take_back` | `plumbline projects take-back` |
 | Tickets of project | plans | `projects_tickets` | `plumbline projects tickets` |
-| Project without some tickets | Not on screen | `projects_without` | `plumbline projects without` |
+| Project without some tickets | plans | `projects_without` | `plumbline projects without` |
 
 ## proposals
 

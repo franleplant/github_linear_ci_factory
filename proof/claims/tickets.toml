@@ -1342,3 +1342,21 @@ covers = "code"
 file = "web/e2e/trust-at-hand.spec.ts"
 check = "an agent changes what a person wrote, and the person puts one place back"
 limits = "One document with two changes, in Chromium with an emulated phone."
+
+[[claim]]
+supports = ["PLAN-6", "PLAN-9"]
+claim = "A project says by how many days it will miss its target, how many tickets were added after it began and by whom, the longest wait for an answer, and every change of its target. Its forecast without some tickets can be asked for before they are left out, which takes them out of the hands of agents until they are taken back. Its lead hears when someone else moves the date."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "a_late_project_says_by_how_much_and_why_and_what_is_left_out_can_be_taken_back"
+limits = "One project of seven tickets over four weeks of made-up time. Growth counts from one day after the first ticket or the start date. Waits from before this was kept are not known. How good the forecast is with real work is not known."
+
+[[claim]]
+supports = ["PLAN-6", "PLAN-16"]
+claim = "On a phone, whoever leads a late project sees that it is late and that its target was moved, leaves two tickets out, takes one back, is told which tickets others wait on, and moves the target."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/quarter-at-hand.spec.ts"
+check = "whoever leads a late project sees why, leaves work out and takes one thing back"
+limits = "One project past its date, in Chromium with an emulated phone. With no weeks of history there is no forecast in it, so the new end date while choosing is shown by pictures of a made-up month only."
