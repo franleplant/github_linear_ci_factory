@@ -18,6 +18,7 @@ mod agent;
 mod check;
 mod many;
 mod model;
+mod record;
 mod steps;
 
 pub use agent::*;
@@ -25,6 +26,7 @@ pub use check::{WAITS, answered, ask_to_tell, asked_with, lapse, may_answer, may
 pub use many::*;
 pub use model::*;
 pub use ops::*;
+pub use record::*;
 pub use steps::{Step, made_of};
 
 use kernel::Registry;

@@ -106,7 +106,7 @@ plumbline approvals list --waiting
 
 ## What an agent asks first
 
-Which steps an agent takes by itself, which it takes only after a person approved exactly that, and which it cannot take, with the rule behind each.
+Which steps an agent takes by itself, which it takes only after a person approved exactly that, and which it cannot take, with the rule behind each and how it went so far. `record.propose` says what that speaks for: only a person decides it, with `approvals.set_for_agent`.
 
 Changes nothing.
 
@@ -129,17 +129,18 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `agent` | text |  |
-| `steps` | list of {name, title, stand, events, own, asks_in, behind} |  |
+| `steps` | list of {name, title, stand, events, own, asks_in, behind, record} |  |
 | `others` | list of text | What its own rule names besides those steps, such as `tickets.update`. |
 | `can_change` | yes or no | You can set what this agent asks first. |
 
 ```sh
 plumbline approvals of-agent $SCOUT
+plumbline approvals of-agent $CHECKER
 ```
 
 ## What all agents ask first
 
-For every agent, which steps it takes by itself and which it takes only after a person approved exactly that. Steps that an agent cannot take are left out.
+For every agent, which steps it takes by itself and which it takes only after a person approved exactly that. Steps that an agent cannot take are left out. `record` says how each went so far, and `record.propose` what that speaks for.
 
 Changes nothing.
 
@@ -215,6 +216,7 @@ It answers:
 | `agent` | text |  |
 | `operations` | list of text | Steps such as `step:publish`, and operations as in a rule for a place. |
 | `version` | number | Goes up by one with each change. |
+| `decided` | JSON | Optional. When someone last decided each step, one way or the other. Its record counts from there, so that nobody is asked again about what they just decided. |
 
 ```sh
 plumbline approvals set-for-agent $SCOUT '["step:publish"]' "Shops update on the same day"   # refused

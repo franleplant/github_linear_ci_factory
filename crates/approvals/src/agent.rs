@@ -3,6 +3,7 @@
 
 use crate::model::*;
 use crate::ops::{knows, say};
+use crate::record::{SoFar, StepRecord};
 use crate::steps::{self, STEP, STEPS, Where};
 use kernel::access::Place;
 use kernel::*;
@@ -10,7 +11,7 @@ use rulebook::Behind;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 type Tools = Result<Option<Vec<String>>, Fault>;
 /// What this area does not know of an agent itself. `crates/app` fills it in.
@@ -18,6 +19,10 @@ type Tools = Result<Option<Vec<String>>, Fault>;
 pub struct Ways {
     /// The operations that an agent was given, such as `tickets.*`. None if it works in a program of its own.
     pub tools: fn(&View, &str) -> Tools,
+    /// The merged changes that it had a part in, newest first, at most [`crate::COUNTED`] of them.
+    pub changes: fn(&View, &str) -> Result<Vec<crate::TurnedOut>, Fault>,
+    /// Since when it is what it is, in milliseconds since 1970. What came before says nothing about it.
+    pub same_since: fn(&View, &str) -> Result<u64, Fault>,
 }
 
 /// What one agent has to ask for.
@@ -29,6 +34,10 @@ pub struct AsksFirst {
     pub operations: BTreeSet<String>,
     /// Goes up by one with each change.
     pub version: u64,
+    /// When someone last decided each step, one way or the other. Its record counts from there, so that
+    /// nobody is asked again about what they just decided.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub decided: BTreeMap<String, u64>,
 }
 pub(crate) const RULE: &str = "asks_first";
 impl AsksFirst {
@@ -101,11 +110,13 @@ impl Command for SetForAgent {
         if removed && old.as_ref().is_none_or(|p| p.operations.is_empty()) {
             return Err(Fault::invalid("Name at least one step."));
         }
-        let version = old.map_or(0, |p| p.version) + 1;
+        let version = old.as_ref().map_or(0, |p| p.version) + 1;
+        let (was, mut decided) = old.map(|p| (p.operations, p.decided)).unwrap_or_default();
+        decided.extend(was.symmetric_difference(&i.operations).map(|o| (o.clone(), tx.now())));
         let id = AsksFirst::rule(&i.agent);
         let saving = rulebook::Saving { id: id.clone(), place: Scope::org(), version, reason: &i.reason, removed };
         rulebook::saved(tx, saving)?;
-        let p = AsksFirst { agent: i.agent, operations: i.operations, version };
+        let p = AsksFirst { agent: i.agent, operations: i.operations, version, decided };
         tx.as_system("the rule book just checked that they may set it", |tx| {
             tx.put(&p)?;
             tx.emit(&Scope::org(), &format!("rule:{id}"), &AsksFirstSet { agent: p.agent.clone(), version })
@@ -151,6 +162,9 @@ pub struct OfStep {
     pub asks_in: Vec<Scope>,
     /// Why it has to ask, and who can change that.
     pub behind: Vec<Behind>,
+    /// How this went so far. Absent if there is nothing to go by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<StepRecord>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "AgentSteps")]
@@ -162,17 +176,19 @@ pub struct OfAgent {
     /// You can set what this agent asks first.
     pub can_change: bool,
 }
-operation!(OfAgentSteps: OfAgentIn => OfAgent, "approvals.of_agent", "What an agent asks first", "Which steps an agent takes by itself, which it takes only after a person approved exactly that, and which it cannot take, with the rule behind each.");
+operation!(OfAgentSteps: OfAgentIn => OfAgent, "approvals.of_agent", "What an agent asks first", "Which steps an agent takes by itself, which it takes only after a person approved exactly that, and which it cannot take, with the rule behind each and how it went so far. `record.propose` says what that speaks for: only a person decides it, with `approvals.set_for_agent`.");
 impl Query for OfAgentSteps {
     fn run(v: &View, i: OfAgentIn) -> Result<OfAgent, Fault> {
         let agent = v.get::<Member>(&i.agent)?.filter(Member::is_agent);
         let agent = agent.ok_or_else(|| Fault::not_found("such agent"))?;
-        let own = v.get::<AsksFirst>(&agent.id)?.map(|x| x.operations).unwrap_or_default();
+        let (own, decided) = v.get::<AsksFirst>(&agent.id)?.map(|x| (x.operations, x.decided)).unwrap_or_default();
+        let so_far = SoFar::of(v, &agent.id)?;
         let tools = v.service::<Ways>()?.tools;
         let policies = v.list::<Policy>(&(), None, usize::MAX)?.items;
         let mut steps = Vec::new();
         for s in stands(v, &agent.id, &own, &policies, tools)? {
             steps.push(OfStep {
+                record: so_far.record(&s, &decided),
                 name: format!("{STEP}{}", s.kind.name),
                 title: s.kind.title.into(),
                 stand: s.stand,

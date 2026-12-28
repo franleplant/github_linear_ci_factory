@@ -18,7 +18,10 @@ export function Join(p: { now: boolean }) {
   const asked = useRef(false);
   const waiting = all.data?.waiting.find((w) => w.org === org);
   const inside = all.data?.organizations.some((o) => o.org === org);
+  const working = join.isPending || (join.isSuccess && !waiting?.refused);
   const ask = () => {
+    // It joins by itself already, and a second press would only be refused.
+    if (working) return;
     asked.current = true;
     join.mutate(invitation ? { org, invitation } : { org, secret });
   };
@@ -27,8 +30,8 @@ export function Join(p: { now: boolean }) {
   }, [p.now, all.data, inside]);
   useAgain(600, join.isSuccess && !inside && !waiting?.refused);
   useEffect(() => {
-    if (join.isSuccess && inside) location.assign(`/${encodeURIComponent(org)}/`);
-  }, [join.isSuccess, inside, org]);
+    if (asked.current && inside) location.assign(`/${encodeURIComponent(org)}/`);
+  }, [inside, org]);
   const refused = asked.current && join.isSuccess ? waiting?.refused : undefined;
   return (
     <div className="page">
@@ -48,7 +51,7 @@ export function Join(p: { now: boolean }) {
           <button
             type="button"
             className="button primary"
-            aria-busy={join.isPending || (join.isSuccess && !refused)}
+            aria-busy={working}
             onClick={ask}
           >
             {t("Join {name}", { name: org })}

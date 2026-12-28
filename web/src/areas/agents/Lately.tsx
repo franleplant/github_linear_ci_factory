@@ -22,7 +22,7 @@ const marks: Record<RosterBecame, [string, Mark, Tone?]> = {
 function One(p: { did: RosterDid; flags: ReturnType<typeof useRunFlags> }) {
   const { did } = p;
   const { kind, id } = useKind(did.about);
-  const [name, mark, tone] = marks[did.became];
+  const [name, mark, tone]: [string, Mark, Tone?] = did.brought ? [t("Brought a fault"), "warn", "bad"] : marks[did.became];
   // What an agent says about a task is not shown as good while a person still has to look at it.
   const said = did.about.startsWith("run:") && (did.became === "done" || did.became === "partly");
   return (

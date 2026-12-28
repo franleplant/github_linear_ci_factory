@@ -27,7 +27,7 @@ test("an agent's record speaks for more freedom, a person gives it, and bad resu
   await row.scrollIntoViewIfNeeded();
   await say(page, "Wren made 20 small changes, and none was taken back. So far, someone had to merge each of them.");
   await page.screenshot({ path: "../evidence-out/freedom.png", fullPage: true });
-  await row.getByRole("button", { name: "Let it merge these alone" }).click();
+  await row.getByRole("button", { name: "Let these merge by themselves" }).click();
   const form = page.getByRole("dialog");
   await say(page, "Plumbline only offers this. Sam decides, and the reason is kept with the rule.");
   await form.getByRole("button", { name: "Let it" }).click();
