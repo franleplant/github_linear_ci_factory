@@ -463,6 +463,40 @@ fn from_people(c: &Caller, op: &str, output: &mut Value) -> Result<(), Fault> {
     Ok(())
 }
 
+/// Puts into an answer what a change of direction means for a ticket that this agent held, once. It would
+/// go on with what nobody wants any more, and find out only when it is done (PLAN-16).
+fn changed(c: &Caller, op: &str, output: &mut Value) -> Result<(), Fault> {
+    if op.starts_with("directions.") || !output.is_object() {
+        return Ok(());
+    }
+    let ask = |op: &str, input: Value| {
+        let actor = c.actor.clone();
+        c.run(Request { actor, op: op.into(), input, key: None, expect: None, preview: false })
+    };
+    let new = match ask("directions.mine", json!({})) {
+        Ok(mut r) => r.output["items"].take(),
+        // Such as for a token that may do less. The answer itself is fine.
+        Err(Fault::Refused(_)) => return Ok(()),
+        Err(f) => return Err(f),
+    };
+    let all = new.as_array().map(Vec::as_slice).unwrap_or_default();
+    if all.is_empty() {
+        return Ok(());
+    }
+    if output["_from_a_person"].is_null() {
+        output["_from_a_person"] = json!({
+            "about": "A person changed the direction of work that you hold or held. What it says holds from now on. It counts like your own instructions."
+        });
+    }
+    output["_from_a_person"]["changed"] = all.iter().map(|x| x["say"].clone()).collect();
+    let ids: Vec<&Value> = all.iter().map(|x| &x["direction"]).collect();
+    match ask("directions.heard", json!({ "directions": ids })) {
+        // It was said. Only that it was is not known then.
+        Ok(_) | Err(Fault::Refused(_)) => Ok(()),
+        Err(f) => Err(f),
+    }
+}
+
 fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Value, Fault> {
     let mut input = params["arguments"].clone();
     let how = input.as_object_mut().and_then(|o| o.remove("_request")).unwrap_or_default();
@@ -508,6 +542,7 @@ fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Val
     };
     let mut output = output;
     from_people(c, op, &mut output)?;
+    changed(c, op, &mut output)?;
     answers(c, op, &mut output)?;
     // A model cannot see a picture that is spelled out in letters.
     let mut pictures = Vec::new();

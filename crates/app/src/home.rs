@@ -1510,11 +1510,23 @@ fn open(v: &View, ids: impl IntoIterator<Item = String>) -> Result<Vec<Ticket>, 
     Ok(all)
 }
 
+/// All that it is for was stopped with its goal, so nobody has to look at it now.
+fn is_stopped(v: &View, p: &Pull) -> Result<bool, Fault> {
+    for t in &p.closes {
+        if !tickets::direction::is_stopped(v, t)? {
+            return Ok(false);
+        }
+    }
+    Ok(!p.closes.is_empty())
+}
 /// Reviews that were asked of them, or of a team they are in, and that they have not given since.
 fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
     let mut all = Vec::new();
     for w in ::pulls::ops::waiting_for(v, me)? {
         let p = w.pull;
+        if is_stopped(v, &p)? {
+            continue;
+        }
         let given = ::pulls::count::reviews(v, p.id)?;
         let asked_for = given.iter().rfind(|r| r.by.member == me).is_some_and(|r| r.verdict == Verdict::RequestChanges);
         let what = match w.by_name {
@@ -1556,7 +1568,7 @@ fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
     for (kind, id) in [("member", me)].into_iter().chain(teams.iter().map(|t| ("team", t.as_str()))) {
         for agent in v.by::<Member>("sponsor", &(kind, id), None, usize::MAX)?.items {
             for p in v.by::<Pull>("author", &(&agent.id, false), None, MOST)?.items {
-                if p.state != State::Open || p.needs_work || v.level(&p.scope())? < Level::Write {
+                if p.state != State::Open || p.needs_work || v.level(&p.scope())? < Level::Write || is_stopped(v, &p)? {
                     continue;
                 }
                 let now = standing(v, &p, &Asking::default())?;
@@ -1606,6 +1618,9 @@ fn late_reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
     for (kind, id) in [("member", me)].into_iter().chain(teams.iter().map(|t| ("team", t.as_str()))) {
         for agent in v.by::<Member>("sponsor", &(kind, id), None, usize::MAX)?.items {
             for p in v.by::<Pull>("author", &(&agent.id, false), None, MOST)?.items {
+                if is_stopped(v, &p)? {
+                    continue;
+                }
                 let waits = by_agents::waits(v, &p)?.filter(|w| w.is_late(v.now()));
                 if let Some(w) = waits.filter(|_| v.level(&p.scope()).is_ok_and(|l| l >= Level::Write)) {
                     late.push((w.since, p));

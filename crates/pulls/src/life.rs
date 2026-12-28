@@ -386,6 +386,19 @@ pub(crate) fn unqueue(tx: &mut Tx, p: &mut Pull, reason: &str) -> Result<(), Fau
     if p.state == State::Queued { by_itself(tx, p, Cause::LeftQueue, Some(reason.into())) } else { Ok(()) }
 }
 
+/// Its work was stopped. It leaves the queue and no longer merges by itself, whatever a policy says,
+/// until someone asks for that again.
+pub fn hold_back(tx: &mut Tx, id: u64, reason: &str) -> Result<(), Fault> {
+    let Some(mut p) = tx.get::<Pull>(&id)?.filter(|p| !p.state.is_finished()) else { return Ok(()) };
+    unqueue(tx, &mut p, reason)?;
+    let was_on = p.auto.take().is_some();
+    p.by_hand = true;
+    save(tx, &mut p)?;
+    if was_on {
+        tx.emit(&p.scope(), &p.subject(), &crate::model::AutoMerge { pull: p.id, repo: p.repo.clone(), on: false })?;
+    }
+    Ok(())
+}
 /// Which open pull requests come from a branch, or go into it.
 fn at(v: &View, index: &str, repo: &str, branch: &str) -> Result<Vec<Pull>, Fault> {
     Ok(v.by::<Pull>(index, &(repo, branch), None, usize::MAX)?.items)
