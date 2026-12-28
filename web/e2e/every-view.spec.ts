@@ -118,8 +118,19 @@ async function offers(page: Page): Promise<Set<string>> {
       }),
     );
   const all = await names(["a[href]", "button", "input", "select", "textarea", "summary"].map((x) => `#main ${x}`).join());
-  for (const menu of await page.locator("#main :is([aria-haspopup=menu], [aria-haspopup=true]):not(:disabled, [inert] *)").all()) {
-    if (!(await menu.isVisible())) continue;
+  const menus = page.locator("#main :is([aria-haspopup=menu], [aria-haspopup=true]):not(:disabled, [inert] *)");
+  // The rows of one list have menus alike, and a list can have hundreds of rows. The first ones stand for the rest.
+  const few = await menus.evaluateAll((every, most) => {
+    const opened = new Map<Element, number>();
+    return every.flatMap((menu, i) => {
+      const list = menu.closest("ul, ol, table, [role=list]");
+      if (!menu.checkVisibility()) return [];
+      if (list) opened.set(list, (opened.get(list) ?? 0) + 1);
+      return list && (opened.get(list) ?? 0) > most ? [] : [i];
+    });
+  }, 10);
+  for (const i of few) {
+    const menu = menus.nth(i);
     await menu.click({ timeout: 5_000 });
     await expect(page.getByRole("menu").first()).toBeVisible();
     all.push(...(await names("[role^=menuitem]")));
