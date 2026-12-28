@@ -74,6 +74,7 @@ test("after a night away, Now begins with what happened, and after a short while
     if (!body) return;
     body.output.first_visit = false;
     body.output.last_visit = Date.now() - hours * 60 * 60_000;
+    body.output.away_since = hours > 8 ? body.output.last_visit : undefined;
     await route.fulfill({ response: answer, json: body });
   });
   await signIn(page);

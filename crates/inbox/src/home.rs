@@ -19,6 +19,10 @@ const MOST: usize = 50;
 const LANDED: usize = 20;
 /// Someone who has not looked for this long comes back to a new visit.
 const AWAY: u64 = 30 * 60_000;
+/// After more than a night, what happened meanwhile has a page of its own.
+const LONG: u64 = 8 * 60 * 60_000;
+/// Whoever has not read that page for so long is not shown all of it any more, only the last part.
+const FORGOTTEN: u64 = 14 * 24 * 60 * 60_000;
 /// What someone who never looked is shown.
 const DAY: u64 = 24 * 60 * 60_000;
 
@@ -265,6 +269,10 @@ pub struct Home {
     pub last_visit: u64,
     /// You have never been here before this visit. Then `last_visit` is a day before it.
     pub first_visit: bool,
+    /// You were away for more than eight hours since then, in milliseconds since 1970, and have not said
+    /// with `home.caught_up` that you read what happened. `home.away` tells it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away_since: Option<u64>,
     /// The handles of the teams you are in, by name.
     pub teams: Vec<String>,
 }
@@ -327,6 +335,7 @@ impl Query for Show {
             landed,
             more_landed,
             last_visit,
+            away_since: visit.as_ref().filter(|s| !s.caught_up).and_then(|s| s.away),
             first_visit: visit.is_none_or(|s| s.first),
             teams: own_teams(v, &me)?,
         })
@@ -442,13 +451,34 @@ operation!(Look: Nothing => Looked, "home.look", "Look at what needs you", "Says
 impl Command for Look {
     fn run(tx: &mut Tx, _: Nothing) -> Result<Looked, Fault> {
         let (me, now) = (me(tx)?, tx.now());
-        let (since, first) = match tx.get::<Visit>(&me)? {
-            Some(old) if now.saturating_sub(old.last) < AWAY => (old.since, old.first),
-            Some(old) => (old.last, false),
-            None => (now.saturating_sub(DAY), true),
+        let visit = match tx.get::<Visit>(&me)? {
+            Some(old) if now.saturating_sub(old.last) < AWAY => Visit { last: now, ..old },
+            Some(old) => {
+                let unread = old.away.filter(|at| !old.caught_up && now.saturating_sub(*at) < FORGOTTEN);
+                let away = unread.or((now.saturating_sub(old.last) > LONG).then_some(old.last));
+                Visit { member: me, since: old.last, last: now, first: false, away, caught_up: false }
+            }
+            None => {
+                let since = now.saturating_sub(DAY);
+                Visit { member: me, since, last: now, first: true, away: None, caught_up: false }
+            }
         };
-        tx.put(&Visit { member: me, since, last: now, first })?;
-        Ok(Looked { last_visit: since })
+        tx.put(&visit)?;
+        Ok(Looked { last_visit: visit.since })
+    }
+}
+operation!(CaughtUp: Nothing => Looked, "home.caught_up", "Say that you caught up", "Says that you read what happened while you were away, so that `home.show` does not point to it any more. Until your next visit, `home.away` still begins where it did.");
+impl Command for CaughtUp {
+    fn run(tx: &mut Tx, _: Nothing) -> Result<Looked, Fault> {
+        let me = me(tx)?;
+        let Some(old) = tx.get::<Visit>(&me)? else {
+            return Ok(Looked { last_visit: tx.now().saturating_sub(DAY) });
+        };
+        let last_visit = old.since;
+        if old.away.is_some() && !old.caught_up {
+            tx.put(&Visit { caught_up: true, ..old })?;
+        }
+        Ok(Looked { last_visit })
     }
 }
 

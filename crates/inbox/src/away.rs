@@ -32,6 +32,18 @@ pub struct AwayLine {
     pub by: Option<Author>,
     /// Milliseconds since 1970.
     pub at: u64,
+    /// It turned out badly, and that still stands.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wrong: bool,
+    /// Nothing about it stands out, of what Plumbline can tell. Whoever has little time can leave it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ordinary: bool,
+    /// What shows what became of it, such as the ticket of the fault that it brought.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub see: Option<String>,
+    /// You can still decide it differently, with `decisions.change`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub can_change: bool,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AwayPart {
@@ -41,6 +53,12 @@ pub struct AwayPart {
     /// There can be even more, because not everything from so long ago was looked at.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub at_least: bool,
+    /// How many of all of them turned out badly, and that still stands. They come first.
+    #[serde(default)]
+    pub wrong: usize,
+    /// How many of all of them have nothing about them that stands out. They come last.
+    #[serde(default)]
+    pub ordinary: usize,
 }
 /// A ticket that was finished meanwhile.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -83,8 +101,10 @@ pub struct All {
 impl All {
     fn part(mut self, most: usize) -> AwayPart {
         let more = self.lines.len().saturating_sub(most);
+        let count = |is: fn(&AwayLine) -> bool| self.lines.iter().filter(|l| is(l)).count();
+        let (wrong, ordinary) = (count(|l| l.wrong), count(|l| l.ordinary));
         self.lines.truncate(most);
-        AwayPart { lines: self.lines, more, at_least: self.at_least }
+        AwayPart { lines: self.lines, more, at_least: self.at_least, wrong, ordinary }
     }
 }
 /// Whose view it is: what they answer for, and what they follow.
@@ -126,7 +146,8 @@ pub enum AwayWhole {
 }
 #[derive(Default, Serialize, Deserialize, JsonSchema)]
 pub struct AwayIn {
-    /// Milliseconds since 1970. Your last visit, if left out.
+    /// Milliseconds since 1970. If left out, when you were last here before you were away for long, or
+    /// before this visit.
     #[serde(default)]
     pub since: Option<u64>,
     /// Show up to 200 lines of this part, and not only its first few.
@@ -148,8 +169,9 @@ pub struct AwayOut {
     pub done: u64,
     /// How many of all these goals are stuck, also of those left out.
     pub stuck: usize,
-    /// What merged or was deployed with no person involved. First what nobody asked for, then what
-    /// claims nothing, then what changes a lot.
+    /// What merged or was deployed with no person involved. First what turned out badly, then what nobody
+    /// asked for, what claims nothing, what changes a lot, and what was taken back since. Last what has
+    /// nothing about it that stands out.
     pub alone: AwayPart,
     /// Flags on work of agents that you may see, those still open first.
     pub flags: AwayPart,
@@ -175,7 +197,8 @@ operation!(Since: AwayIn => AwayOut, "home.away", "Since you were away", "What h
 impl Query for Since {
     fn run(v: &View, i: AwayIn) -> Result<AwayOut, Fault> {
         let me = me(v)?;
-        let last = || Ok::<_, Fault>(v.get::<Visit>(&me)?.map_or(v.now().saturating_sub(DAY), |s| s.since));
+        let last =
+            || Ok::<_, Fault>(v.get::<Visit>(&me)?.map_or(v.now().saturating_sub(DAY), |s| s.away.unwrap_or(s.since)));
         let since = i.since.map_or_else(last, Ok)?;
         if since > v.now() || v.now() - since > LONGEST {
             return Err(Fault::invalid("Choose a time in the past year."));
@@ -196,6 +219,10 @@ impl Query for Since {
             answer: None,
             by: None,
             at: n.since,
+            wrong: false,
+            ordinary: false,
+            see: None,
+            can_change: false,
         });
         let waits = All { lines: waits.collect(), at_least: false }.part(most(AwayWhole::Waits));
         let mut goals = (away.goals)(v, &reader, since)?;

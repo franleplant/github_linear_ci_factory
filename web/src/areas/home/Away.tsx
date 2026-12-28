@@ -1,18 +1,19 @@
 // What happened while someone was away, on one screen (NAV-13). Everything is from the record, in
 // Plumbline's own words, and each part says how much it leaves out.
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { FilePlus } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { useAll, useRead } from "../../api/client";
+import { useAll, useRead, useStart } from "../../api/client";
 import type { AwayPart, AwayWhole, GoalMoved, Ops } from "../../api/ops.gen";
 import { clock, fromServer, list, plural, shortDate, t } from "../../text";
 import { By, FormButton, Loaded, Page, Reference, Rows, Section, SelectField, StatusMark, Tabs, TextField, useKind } from "../../ui";
 import { dollars } from "../workflows/common";
+import { ChangeIt } from "../chat/Decision";
 import { Line } from "./Line";
+import "./away.css";
 import "./home.css";
 
 const DAY = 24 * 60 * 60_000;
-const LONG = 8 * 60 * 60_000;
 const PARTS: AwayWhole[] = ["waits", "decided", "alone", "flags"];
 type Happened = Ops["home.away"]["output"];
 
@@ -23,6 +24,7 @@ export function Away() {
   const since = days ? Math.floor(Date.now() / 60_000) * 60_000 - days * DAY : null;
   const whole = PARTS.find((x) => x === query.get("all")) ?? null;
   const read = useRead("home.away", { since, whole });
+  useCaughtUp(read.data !== undefined && days === 0);
   const at = (n: number) => (n ? `/home/away?days=${n}` : "/home/away");
   const allOf = (part: AwayWhole) => `/home/away?${days ? `days=${days}&` : ""}all=${part}`;
   return (
@@ -44,13 +46,27 @@ export function Away() {
         />
       }
     >
-      <Loaded read={read}>{(all) => <Parts all={all} allOf={allOf} />}</Loaded>
+      <Loaded read={read}>{(all) => <Parts all={all} whole={whole} allOf={allOf} />}</Loaded>
       <p className="small">
         <Link to="/inbox/settings">{t("Get this by email, every day or every Monday")}</Link>
       </p>
     </Page>
   );
 }
+
+/** Whoever has it open has read it. Until their next visit it still begins where it did. */
+function useCaughtUp(shown: boolean) {
+  const start = useStart();
+  useEffect(() => {
+    // Without this, Now only points here for longer.
+    if (shown) void start("home.caught_up", {}).catch(() => undefined);
+    // Once for each time this is opened.
+  }, [shown]);
+}
+
+const outstanding = (part: AwayPart) => part.lines.filter((l) => !l.ordinary);
+/** Of those that deserve a look, how many are left out. */
+const leftOut = (part: AwayPart) => part.lines.length + part.more - (part.ordinary ?? 0) - outstanding(part).length;
 
 /**
  * The same as text that others can read and add to. It names things only by reference, because whoever
@@ -59,7 +75,16 @@ export function Away() {
 function written(all: Happened): string {
   const count = (part: AwayPart) => part.lines.length + part.more;
   const some = (title: string, part: AwayPart) =>
-    part.lines.length === 0 ? [] : [`## ${title}`, "", ...part.lines.map((l) => `- ${l.about}${l.what ? `: ${fromServer(l.what)}` : ""}`), ...(part.more ? [`- ${plural(part.more, { one: "{n} more", other: "{n} more" })}`] : []), ""];
+    part.lines.length === 0
+      ? []
+      : [
+          `## ${title}`,
+          "",
+          ...outstanding(part).map((l) => `- ${l.about}${l.what ? `: ${fromServer(l.what)}` : ""}${l.see ? ` ${l.see}` : ""}`),
+          ...(leftOut(part) ? [`- ${plural(leftOut(part), { one: "{n} more", other: "{n} more" })}`] : []),
+          ...(part.ordinary ? [`- ${nothingStandsOut(part.ordinary)}`] : []),
+          "",
+        ];
   const goals = all.goals.flatMap((g) => [
     `- ${g.about}: ${list([plural(g.done, { one: "{n} ticket finished", other: "{n} tickets finished" }), plural(g.added, { one: "{n} added", other: "{n} added" }), plural(g.open, { one: "{n} still open", other: "{n} still open" })])}`,
     ...g.finished.slice(0, 5).map((x) => `  - ${x.about}`),
@@ -74,6 +99,7 @@ function written(all: Happened): string {
     ...some(t("Flags on the work of agents"), all.flags),
   ].join("\n");
 }
+const nothingStandsOut = (n: number) => plural(n, { one: "{n} in which nothing stands out", other: "{n} in which nothing stands out" });
 /** For whoever tells others about it, such as at the end of a week. Nothing is sent: it is a document to go on with. */
 function Report(p: { all: Happened }) {
   const go = useNavigate();
@@ -98,13 +124,17 @@ function Report(p: { all: Happened }) {
 }
 
 /** After more than a night away, Now begins with what happened, in one line that opens the rest. */
-export function CaughtUp(p: { since: number }) {
-  return Date.now() - p.since > LONG ? <Happenings since={p.since} /> : null;
+export function CaughtUp(_: { since: number }) {
+  const { data } = useRead("home.show", {});
+  // A short look since then does not take it away. Only reading it does.
+  const since = data?.away_since;
+  return since ? <Happenings since={since} /> : null;
 }
 function Happenings(p: { since: number }) {
   const all = useRead("home.away", {}).data;
   const count = (part: AwayPart) => part.lines.length + part.more;
   const said = !all ? [] : [
+    (all.alone.wrong ?? 0) > 0 && plural(all.alone.wrong ?? 0, { one: "{n} change went wrong", other: "{n} changes went wrong" }),
     all.stuck > 0 && plural(all.stuck, { one: "{n} goal is stuck", other: "{n} goals are stuck" }),
     count(all.decided) > 0 && plural(count(all.decided), { one: "{n} thing was decided without you", other: "{n} things were decided without you" }),
     all.done > 0 && plural(all.done, { one: "{n} ticket finished", other: "{n} tickets finished" }),
@@ -162,10 +192,37 @@ function More(p: { n: number; atLeast?: boolean | undefined; to: string }) {
     </p>
   );
 }
-function Lines(p: { title: string; none: string; part: AwayPart; to: string }) {
-  const { lines, more, at_least } = p.part;
+/** What someone with little time can leave, and what that rests on. */
+function Ordinary(p: { n: number; to: string }) {
   return (
-    <Part title={p.title} none={p.none} empty={lines.length === 0} more={<More n={more} atLeast={at_least} to={p.to} />}>
+    <details className="home-finished small">
+      <summary>{nothingStandsOut(p.n)}</summary>
+      <p className="muted">
+        {t("Someone asked for each change, it is not large, it claims something, and nothing here speaks against that. None was taken back or is said to have brought a fault, and no deployment failed. Nobody read them for you.")}
+      </p>
+      <p>
+        <Link to={p.to}>{t("Show them")}</Link>
+      </p>
+    </details>
+  );
+}
+function Lines(p: { title: string; none: string; part: AwayPart; to: string; all: boolean }) {
+  const { at_least, ordinary = 0 } = p.part;
+  // All of them, if someone asked for all. Otherwise those that nothing stands out about are one line.
+  const lines = p.all ? p.part.lines : outstanding(p.part);
+  const rest = p.all ? 0 : ordinary;
+  return (
+    <Part
+      title={p.title}
+      none={p.none}
+      empty={lines.length === 0 && rest === 0}
+      more={
+        <>
+          <More n={p.all ? p.part.more : leftOut(p.part)} atLeast={at_least} to={p.to} />
+          {rest > 0 && <Ordinary n={rest} to={p.to} />}
+        </>
+      }
+    >
       {lines.map((l) => (
         <Line
           key={l.about}
@@ -173,14 +230,31 @@ function Lines(p: { title: string; none: string; part: AwayPart; to: string }) {
           title={l.title}
           what={l.what}
           since={l.at}
+          end={
+            l.wrong && (
+              <StatusMark mark="warn" tone="bad">
+                {t("Went wrong")}
+              </StatusMark>
+            )
+          }
           more={
             <>
+              {l.see && (
+                <span className="away-on-line">
+                  <Reference subject={l.see} plain />
+                </span>
+              )}
               {l.answer && (
                 <strong>
                   <bdi>{l.answer}</bdi>
                 </strong>
               )}
               {l.by && <By of={l.by} />}
+              {l.can_change && (
+                <span className="away-on-line">
+                  <ChangeIt id={l.about.slice("decision:".length)} />
+                </span>
+              )}
             </>
           }
         />
@@ -189,7 +263,7 @@ function Lines(p: { title: string; none: string; part: AwayPart; to: string }) {
   );
 }
 
-function Parts(p: { all: Happened; allOf: (part: AwayWhole) => string }) {
+function Parts(p: { all: Happened; whole: AwayWhole | null; allOf: (part: AwayWhole) => string }) {
   const { all, allOf } = p;
   return (
     <>
@@ -197,8 +271,9 @@ function Parts(p: { all: Happened; allOf: (part: AwayWhole) => string }) {
         {t("Since {day}, {time}", { day: shortDate(all.since), time: clock(all.since) })}
       </p>
       <div className="home-away">
-        <Lines title={t("Waits for you now")} none={t("Nothing waits for you.")} part={all.waits} to={allOf("waits")} />
-        <Lines title={t("Decided without you")} none={t("Nothing that concerns you was decided without you.")} part={all.decided} to={allOf("decided")} />
+        <Lines title={t("Waits for you now")} none={t("Nothing waits for you.")} part={all.waits} to={allOf("waits")} all={p.whole === "waits"} />
+        <Lines title={t("Merged or deployed without a person")} none={t("Nothing of yours merged or was deployed without a person.")} part={all.alone} to={allOf("alone")} all={p.whole === "alone"} />
+        <Lines title={t("Decided without you")} none={t("Nothing that concerns you was decided without you.")} part={all.decided} to={allOf("decided")} all={p.whole === "decided"} />
         <Part title={t("How your goals moved")} none={t("No goal that you lead or follow moved, and none is stuck.")} empty={all.goals.length === 0} more={<More n={all.more_goals} to="/plans" />}>
           {all.goals.map((g) => (
             <Line
@@ -221,8 +296,7 @@ function Parts(p: { all: Happened; allOf: (part: AwayWhole) => string }) {
             />
           ))}
         </Part>
-        <Lines title={t("Merged or deployed without a person")} none={t("Nothing of yours merged or was deployed without a person.")} part={all.alone} to={allOf("alone")} />
-        <Lines title={t("Flags on the work of agents")} none={t("Nothing was flagged.")} part={all.flags} to={allOf("flags")} />
+        <Lines title={t("Flags on the work of agents")} none={t("Nothing was flagged.")} part={all.flags} to={allOf("flags")} all={p.whole === "flags"} />
         <Section title={t("Spent")}>
           <p className="home-spent">
             <strong>{dollars(all.spent.cost)}</strong> <span className="muted">{plural(all.spent.runs, { one: "for {n} run", other: "for {n} runs" })}</span>
