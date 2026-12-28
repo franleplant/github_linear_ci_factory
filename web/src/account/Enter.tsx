@@ -11,7 +11,8 @@ import { makePasskey } from "./passkeys";
 import { PasskeyStep, Step, keyIcon } from "./Step";
 
 type At =
-  | { step: "start" | "password" | "provider" }
+  /** `invited`: they came with an invitation, and most who do have no account yet. */
+  | { step: "start" | "invited" | "password" | "provider" }
   /** `why` they show their address: to begin, or because they lost their way in. */
   | { step: "email"; why: "new" | "lost" }
   | { step: "code"; why: "new" | "lost"; email: string }
@@ -34,10 +35,12 @@ export function Enter(p: {
   about?: string;
   /** The organization wants its own provider. */
   provider?: string | undefined;
+  /** They came with an invitation, sent to this address if one is known. */
+  invited?: { email: string } | undefined;
   onDone: () => void;
 }) {
-  const [at, setAt] = useState<At>({ step: "start" });
-  const start = () => setAt({ step: "start" });
+  const [at, setAt] = useState<At>({ step: p.invited ? "invited" : "start" });
+  const start = () => setAt({ step: p.invited ? "invited" : "start" });
   return (
     <main className="gate">
       <div className="ways">
@@ -56,6 +59,11 @@ function Ways(p: Parameters<typeof Enter>[0] & { at: At; go: (at: At) => void; s
   const { at, go, start, onDone } = p;
   const plumbline = useQuery({ queryKey: ["start"], queryFn: () => auth("start", {}), retry: false });
   const made = (code: string | undefined) => (code ? go({ step: "kept", code }) : onDone());
+  const sendCode = async (form: FormData, why: "new" | "lost") => {
+    const email = String(form.get("email")).trim();
+    await auth("email", { email });
+    go({ step: "code", why, email });
+  };
   switch (at.step) {
     case "start":
       if (p.provider)
@@ -99,7 +107,7 @@ function Ways(p: Parameters<typeof Enter>[0] & { at: At; go: (at: At) => void; s
               <p>
                 {rich("New here? {link}", {
                   link: (
-                    <button key="new" type="button" className="link" onClick={() => go({ step: "email", why: "new" })}>
+                    <button key="new" type="button" className="link" onClick={() => (p.invited ? start() : go({ step: "email", why: "new" }))}>
                       {t("Create an account")}
                     </button>
                   ),
@@ -114,6 +122,29 @@ function Ways(p: Parameters<typeof Enter>[0] & { at: At; go: (at: At) => void; s
             </>
           }
         />
+      );
+    case "invited":
+      return (
+        <Step
+          key="invited"
+          title={p.title ?? t("You are invited")}
+          about={p.about ?? t("Show that this address is yours, say your name, and you are in.")}
+          submit={t("Send me a code")}
+          onSubmit={(form) => sendCode(form, "new")}
+          others={
+            <p>
+              {rich("Do you use Plumbline already? {link}", {
+                link: (
+                  <button key="in" type="button" className="link" onClick={() => go({ step: "start" })}>
+                    {t("Sign in")}
+                  </button>
+                ),
+              })}
+            </p>
+          }
+        >
+          <TextField name="email" label={t("Email address")} type="email" required autoFocus={!p.invited?.email} autoComplete="email" defaultValue={p.invited?.email ?? ""} />
+        </Step>
       );
     case "password":
       return <PasswordSteps onDone={onDone} onBack={start} />;
@@ -141,11 +172,7 @@ function Ways(p: Parameters<typeof Enter>[0] & { at: At; go: (at: At) => void; s
           title={at.why === "new" ? t("Create an account") : t("Get back into your account")}
           about={at.why === "new" ? t("One account opens every organization you belong to.") : t("First show that your email address is yours.")}
           submit={t("Send me a code")}
-          onSubmit={async (form) => {
-            const email = String(form.get("email")).trim();
-            await auth("email", { email });
-            go({ step: "code", why: at.why, email });
-          }}
+          onSubmit={(form) => sendCode(form, at.why)}
           onBack={start}
         >
           <TextField name="email" label={t("Email address")} type="email" required autoFocus autoComplete="email" />
@@ -166,7 +193,7 @@ function Ways(p: Parameters<typeof Enter>[0] & { at: At; go: (at: At) => void; s
             const { account } = await auth("email/check", { code: String(form.get("code")) });
             go({ step: !account ? "new" : at.why === "lost" ? "lost" : "known", email: at.email });
           }}
-          onBack={() => go({ step: "email", why: at.why })}
+          onBack={() => (p.invited && at.why === "new" ? start() : go({ step: "email", why: at.why }))}
         >
           <CodeField label={t("Code from the email")} />
         </Step>

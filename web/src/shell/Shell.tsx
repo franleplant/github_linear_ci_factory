@@ -149,7 +149,7 @@ function SignedIn(p: { me: Member }) {
   const settings = [
     { id: "set:account", name: t("Your account"), also: t("profile password passkey email sign in"), icon: <UserRound aria-hidden="true" />, run: () => location.assign("/account/signing-in") },
     { id: "set:agents", name: t("This page for an agent"), icon: <Bot aria-hidden="true" />, run: () => setOpen("agents") },
-    { id: "set:help", name: t("Help"), also: t("documentation guide how support"), icon: <CircleHelp aria-hidden="true" />, run: () => location.assign("/help/") },
+    { id: "set:help", name: t("Help"), also: t("documentation guide how do i support who can help me"), icon: <CircleHelp aria-hidden="true" />, run: () => location.assign("/help/") },
     { id: "set:look", name: t("Appearance and language"), also: t("dark light theme colors text size translate"), icon: <Contrast aria-hidden="true" />, run: () => setOpen("look") },
     { id: "set:keys", name: t("Keyboard shortcuts"), keys: "?", icon: <Keyboard aria-hidden="true" />, run: () => setOpen("keys") },
     { id: "set:out", name: t("Sign out"), icon: <LogOut aria-hidden="true" />, run: () => void signOut().then(() => location.reload()) },

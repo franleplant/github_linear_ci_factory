@@ -1,7 +1,7 @@
 import { expect, look, say, test } from "./film";
 import { Code } from "./machine";
 import { Keys, mail, signUp } from "./person";
-import { Agent, open, org } from "./product";
+import { Agent, open } from "./product";
 
 test("a person who took no part looks at work of an agent that merged without anyone having seen it", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
@@ -13,7 +13,6 @@ test("a person who took no part looks at work of an agent that merged without an
   await owner.use("access_invite", { email: "lena.signs@example.com", role: "admin", place, level: "manage" });
   await page.goto(/http\S+\/join\/\S+/.exec((await mail("lena.signs@example.com", /invited you/)).body)?.[0] ?? "");
   await signUp(page, "Lena", "lena.signs@example.com");
-  await page.getByRole("button", { name: `Join ${org}` }).click();
   await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
 
   await open(page, "agents/checks");

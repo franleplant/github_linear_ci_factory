@@ -1,7 +1,7 @@
 import { expect, look, say, test } from "./film";
 import { Code } from "./machine";
 import { Keys, mail, signUp } from "./person";
-import { Agent, open, org } from "./product";
+import { Agent, open } from "./product";
 
 test("a person tries a policy on what merged before, turns it on, and only what it covers merges by itself", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
@@ -28,7 +28,6 @@ test("a person tries a policy on what merged before, turns it on, and only what 
   await page.goto(/http\S+\/join\/\S+/.exec((await mail("noor.handbook@example.com", /invited you/)).body)?.[0] ?? "");
   await say(page, "Noor looks after the handbook. She joins with an account of her own.");
   await signUp(page, "Noor", "noor.handbook@example.com");
-  await page.getByRole("button", { name: `Join ${org}` }).click();
   await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
   await open(page, "code/site-handbook/rules");
   await say(page, "Nothing merges by itself to begin with. Noor wants small changes to the handbook to.");

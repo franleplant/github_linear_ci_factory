@@ -191,3 +191,12 @@ covers = "code"
 file = "web/e2e/first-day.spec.ts"
 check = "someone new gets from the invitation to a merged change"
 limits = "The script knows where to press, and no new person was timed. One team, a repository without rules or checks, and a change of one line."
+
+[[claim]]
+supports = ["NAV-10", "ACC-1"]
+claim = "In the browser, someone invited by email who has no account is in the organization after four presses, with their address filled in from the invitation. The first page says how many people and agents work in their team, who answers for the agents, and has one press to ask for something, which can be given to an agent. The page of the team says what each of its agents works on. Whoever was signed in already is asked before they join."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/new-at-hand.spec.ts"
+check = "someone new is in with four presses, and hands an agent something to do"
+limits = "One team with six agents, which are stand-ins that hold a ticket and do no work. The press on the passkey of the computer itself is not counted. The script knows where to press, and no new person was watched. Single sign-on brings people back to the page of the invitation, where they press once more, and this is not tried here."

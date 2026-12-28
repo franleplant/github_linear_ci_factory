@@ -31,7 +31,6 @@ test("a person sees that an agent kept trying what it was refused, holds its wor
     await page.goto(/http\S+\/join\/\S+/.exec((await mail("noor.travel@example.com", /invited you/)).body)?.[0] ?? "");
     await say(page, "Noor answers for what the agents do. She joins with an account of her own.");
     await signUp(page, "Noor", "noor.travel@example.com");
-    await page.getByRole("button", { name: `Join ${org}` }).click();
     await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
     await open(page, "agents/flags");
     const watched = page.locator("details.folded").filter({ has: page.getByRole("heading", { name: "What is watched for" }) });

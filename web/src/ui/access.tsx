@@ -3,7 +3,7 @@
 import { type ReactNode, useState } from "react";
 import { type Refused, useAct, useAll, useRead, useStart } from "../api/client";
 import type { LevelName, Subject, Taken, VisibilityName } from "../api/ops.gen";
-import { rich, t } from "../text";
+import { number, rich, t } from "../text";
 import { Act } from "./act";
 import { Dialog } from "./dialog";
 import { Form, FormButton, type Option, Picker, SelectField, TextField } from "./form";
@@ -136,7 +136,7 @@ function GiveAccess(p: { place: string }) {
 }
 
 /** Who has access to a place such as `repo:web`. Whoever manages it changes it here. */
-export function PlaceAccess(p: { place: string; actions?: ReactNode }) {
+export function PlaceAccess(p: { place: string; actions?: ReactNode; /** Only how many were given it, until someone asks. */ folded?: boolean }) {
   const read = useRead("access.place", { place: p.place });
   const members = useMembers();
   const teams = useTeams();
@@ -146,6 +146,8 @@ export function PlaceAccess(p: { place: string; actions?: ReactNode }) {
     <>
     <Section
       title={t("Access")}
+      folded={p.folded ?? false}
+      {...(p.folded && read.data ? { note: number(read.data.given.length) } : {})}
       actions={
         read.data?.can_manage && (
           <div className="actions">

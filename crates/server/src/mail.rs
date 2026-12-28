@@ -85,7 +85,7 @@ fn next(d: &Path) -> std::io::Result<u64> {
 }
 
 /// The subject and the text.
-fn words(m: &Mail, origin: &str) -> (String, String) {
+fn words(m: &Mail, address: &str, origin: &str) -> (String, String) {
     let look =
         format!("If this was not you, sign in at {origin}, change how you sign in, and sign out your other devices.");
     let to = match m {
@@ -99,12 +99,14 @@ fn words(m: &Mail, origin: &str) -> (String, String) {
                 "Type this code where you were asked for it:\n\n{code}\n\nIt works for 15 minutes. If you did not ask for it, ignore this email. Never tell anyone the code."
             ),
         ),
-        Mail::Invitation { org, name, by, invitation, .. } => (
-            format!("{by} invited you to {name}"),
-            format!(
-                "{by} invited you to {name} on Plumbline{to}.\n\nTo join, open:\n{origin}/join/{org}/{invitation}\n\nThe invitation is for this address and can be used once."
-            ),
-        ),
+        Mail::Invitation { org, name, by, invitation, .. } => {
+            // After the #, so that no server and no record of one sees it. The page fills it in.
+            let address = crate::files::percent(address);
+            let text = format!(
+                "{by} invited you to {name} on Plumbline{to}.\n\nTo join, open:\n{origin}/join/{org}/{invitation}#to={address}\n\nThe invitation is for this address and can be used once."
+            );
+            (format!("{by} invited you to {name}"), text)
+        }
         Mail::RecoveryStarted { ready } => {
             let hours = ready.saturating_sub(now()).div_ceil(3_600_000);
             (
@@ -171,7 +173,7 @@ pub fn work_at(engine: &Engine, realm: &str, post: &Post, now: &dyn Fn() -> u64)
     let account = send_next(engine, realm, MAIL, post, now, |e| {
         let letter: Letter = serde_json::from_value(e.payload.clone())?;
         let origin = crate::auth::front(engine, |f: &Front| Ok(f.site.origin.clone()))?;
-        let (subject, body) = words(&letter.mail, &origin);
+        let (subject, body) = words(&letter.mail, &letter.to, &origin);
         Ok(Some((letter.to, subject, body)))
     })?;
     let ticket = send_next(engine, realm, intake::MAIL, post, now, |e| {

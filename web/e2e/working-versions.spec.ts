@@ -1,7 +1,7 @@
 import { expect, look, say, test } from "./film";
 import { Mind } from "./mind";
 import { Keys, mail, signUp } from "./person";
-import { Agent, open, org } from "./product";
+import { Agent, open } from "./product";
 
 const filming = process.env.RECORD === "1";
 const reports = ["Login fails", "Export is empty", "Search is slow", "Photo is upside down", "Total is wrong", "Mail arrives twice", "Menu is cut off", "Page is blank", "Link is dead", "Sound is off", "Date is wrong", "Price is missing"];
@@ -39,7 +39,6 @@ test("a person has two versions of an agent do the same past tasks, and learns w
     await page.goto(/http\S+\/join\/\S+/.exec((await mail("lena@example.com", /invited you/)).body)?.[0] ?? "");
     await say(page, "Lena looks after customer care. She joins with an account of her own.");
     await signUp(page, "Lena", "lena@example.com");
-    await page.getByRole("button", { name: `Join ${org}` }).click();
     await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
     await open(page, `agents/a/${agent.id}`);
     await say(page, "The agent Carer has new instructions. Is it better now? Lena does not have to guess.");

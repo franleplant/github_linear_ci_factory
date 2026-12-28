@@ -31,8 +31,10 @@ function Standing(p: { work: AgentDoing }) {
 }
 
 /** One piece of work. Outside the list of its goal, `goal` says what that is. */
-function Line(p: { doing: Doing; named?: boolean; goal?: boolean; noted?: boolean }) {
+function Line(p: { doing: Doing; named?: boolean; goal?: boolean; noted?: boolean; brief?: boolean }) {
   const { agent, work } = p.doing;
+  // In a short list, only what is not as it should be is said.
+  const plain = p.brief === true && !work.stuck && work.quiet_since == null;
   // What was asked is where someone can do something about it.
   const { kind, id } = useKind(work.asked ?? work.about);
   const title = (
@@ -41,7 +43,7 @@ function Line(p: { doing: Doing; named?: boolean; goal?: boolean; noted?: boolea
     </span>
   );
   return (
-    <li className="row who-works-row" data-named={p.named ?? false}>
+    <li className="row who-works-row" data-named={p.named ?? false} data-plain={plain}>
       {p.named && (
         <span className="who-works-who">
           <Who id={agent} />
@@ -66,7 +68,7 @@ function Line(p: { doing: Doing; named?: boolean; goal?: boolean; noted?: boolea
           </span>
         )}
       </span>
-      <Standing work={work} />
+      {!plain && <Standing work={work} />}
       <span className="who-works-age muted">
         <Time at={work.quiet_since ?? work.since} style="age" />
       </span>
@@ -75,7 +77,7 @@ function Line(p: { doing: Doing; named?: boolean; goal?: boolean; noted?: boolea
 }
 
 /** The first of them, and the others once someone asks. */
-function Some(p: { label: string; items: Doing[]; goal?: boolean; noted?: boolean }) {
+function Some(p: { label: string; items: Doing[]; goal?: boolean; noted?: boolean; brief?: boolean }) {
   const [all, setAll] = useState(false);
   const FIRST = 8;
   const shown = all ? p.items : p.items.slice(0, FIRST);
@@ -83,7 +85,7 @@ function Some(p: { label: string; items: Doing[]; goal?: boolean; noted?: boolea
     <>
       <Rows label={p.label}>
         {shown.map((d) => (
-          <Line key={`${d.agent} ${d.work.about}`} doing={d} named goal={p.goal ?? false} noted={p.noted ?? false} />
+          <Line key={`${d.agent} ${d.work.about}`} doing={d} named goal={p.goal ?? false} noted={p.noted ?? false} brief={p.brief ?? false} />
         ))}
       </Rows>
       {shown.length < p.items.length && (
@@ -187,7 +189,7 @@ export function WhoDoesWhat() {
                 <Halted title={t("Not heard from for hours")} folded about={t("They hold a ticket, and nothing they did since is on record.")} items={quiet} said={(n) => plural(n, { one: "{n} agent wrote this", other: "{n} agents wrote this" })} />
               )}
               {going.length > 0 && (
-                <Section title={t("At work")} folded note={number(agentsIn(going))}>
+                <Section title={t("At work")} folded={stuck.length + quiet.length > 0} note={number(agentsIn(going))}>
                   {byGoal(going).map(([goal, items]) => (
                     <Goal key={goal} goal={goal} items={items} open={going.length <= FEW} />
                   ))}
@@ -198,6 +200,20 @@ export function WhoDoesWhat() {
         );
       }}
     </Loaded>
+  );
+}
+
+/** On the page of a team: what its agents do, before anyone opens one. */
+export function WorkIn(p: { agents: string[] }) {
+  const all = useRead("home.agents", {}, p.agents.length > 0).data?.agents.filter((a) => p.agents.includes(a.agent)) ?? [];
+  if (all.length === 0) return null;
+  const works = all.flatMap(({ agent, work }) => work.map((w) => ({ agent, work: w })));
+  // Whoever cannot go on comes first.
+  const halts = (d: Doing) => Number(d.work.stuck || d.work.quiet_since != null);
+  return (
+    <Section title={t("What its agents do")}>
+      <Some label={t("What its agents do")} items={works.sort((a, b) => halts(b) - halts(a) || longest(a, b))} brief />
+    </Section>
   );
 }
 

@@ -178,7 +178,7 @@ function StopAgents(p: { everywhere: boolean; stops: FlowOut["stops"] }) {
   // Nobody is offered what would be refused, or what stops nobody.
   if (places.length === 0 || !some) return null;
   return (
-    <FormButton op="agents.stop_all" icon={<OctagonX aria-hidden="true" />} submit={t("Stop them now")} input={(form) => ({ place: String(form.get("place")) })}>
+    <FormButton op="agents.stop_all" {...(p.everywhere ? {} : { label: t("Stop agents") })} icon={<OctagonX aria-hidden="true" />} submit={t("Stop them now")} input={(form) => ({ place: String(form.get("place")) })}>
       <p className="muted">{t("Every agent run there pauses at once, and no new one starts until this is lifted. Nothing is cleaned up.")}</p>
       <SelectField name="place" label={t("Where")} options={places} />
     </FormButton>
@@ -191,6 +191,7 @@ export function Flow() {
   const go = useNavigate();
   const read = useRead("agents.flow", { days });
   const me = useRead("access.me", {}).data;
+  const atWork = (useRead("home.agents", {}).data?.agents.length ?? 0) > 0;
   return (
     <AreaPage
       at="/agents"
@@ -223,7 +224,12 @@ export function Flow() {
             <LatestBetween />
             <RulesInShort />
             <WhoDoesWhat />
-            {flow.lanes.length === 0 ? (
+            {flow.lanes.length === 0 && atWork ? (
+              // Who is at work is what the page is about then.
+              <p className="muted">
+                {t("No work has gone through a workflow yet.")} <Link to="/agents/ready">{t("Choose a ready-made one")}</Link>
+              </p>
+            ) : flow.lanes.length === 0 ? (
               <Notice title={t("No work has gone through a workflow yet")}>
                 <p>{t("A workflow starts work by itself when something happens, such as a new ticket. Once one is on, everything it does is on this page while it happens.")}</p>
                 <Link className="button" to="/agents/ready">{t("Choose a ready-made one")}</Link>

@@ -5,8 +5,11 @@ import { t } from "../text";
 import { Notice, RefusalText } from "../ui";
 import { useAgain } from "./Account";
 
-/** The page an invitation leads to: `/join/acme/k3f9`, or `/join/acme#secret` for a link that anyone can use. */
-export function Join() {
+/**
+ * The page an invitation leads to: `/join/acme/k3f9`, or `/join/acme#secret` for a link that anyone can use.
+ * `now` joins without another press, for whoever came in for that. Someone who was signed in is asked.
+ */
+export function Join(p: { now: boolean }) {
   const { org = "", invitation } = useParams();
   // After the #, so that it is in no server's records on the way.
   const [secret] = useState(() => location.hash.slice(1));
@@ -15,6 +18,13 @@ export function Join() {
   const asked = useRef(false);
   const waiting = all.data?.waiting.find((w) => w.org === org);
   const inside = all.data?.organizations.some((o) => o.org === org);
+  const ask = () => {
+    asked.current = true;
+    join.mutate(invitation ? { org, invitation } : { org, secret });
+  };
+  useEffect(() => {
+    if (p.now && all.data && !inside && !asked.current) ask();
+  }, [p.now, all.data, inside]);
   useAgain(600, join.isSuccess && !inside && !waiting?.refused);
   useEffect(() => {
     if (join.isSuccess && inside) location.assign(`/${encodeURIComponent(org)}/`);
@@ -39,10 +49,7 @@ export function Join() {
             type="button"
             className="button primary"
             aria-busy={join.isPending || (join.isSuccess && !refused)}
-            onClick={() => {
-              asked.current = true;
-              join.mutate(invitation ? { org, invitation } : { org, secret });
-            }}
+            onClick={ask}
           >
             {t("Join {name}", { name: org })}
           </button>

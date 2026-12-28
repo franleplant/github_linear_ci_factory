@@ -9,6 +9,8 @@ import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, S
 import { fromServer, number, plural, rich, t } from "../../text";
 import { Act, AskedFor, By, Day, InShort, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, Written, useBeside, useBrief, useCommand, useGlance, useKind, useMembers, useNames, useOpenBeside, usePrefs } from "../../ui";
 import { FreeToTake } from "../tickets/FreeToTake";
+import { NewTicket } from "../tickets/NewTicket";
+import { Welcome } from "./Welcome";
 import { Reply } from "../chat/Reply";
 import { useSitting } from "../pulls/Sitting";
 import { Badge as InboxBadge } from "../inbox/Badge";
@@ -695,6 +697,8 @@ function Shown(p: { home: Screen }) {
   const beyond = home.needs.filter((n) => n.kind === "review").slice(REVIEWS);
   const groups = useGroups(gather(beyond.length > 1 ? home.needs.filter((n) => keyOf(n) === wanted || !beyond.includes(n)) : home.needs));
   const all = groups.flatMap((g) => g.needs);
+  // Theirs, for as long as they are new.
+  const first = home.first_visit ? home.teams[0] : undefined;
   const { need, at, asked } = useOpen(all);
   const shown = asked && need ? keyOf(need) : undefined;
   const list = useRef(0);
@@ -721,18 +725,22 @@ function Shown(p: { home: Screen }) {
         <div className="home-nothing">
           <Notice title={home.first_visit ? t("Welcome to {name}", { name: name ?? org() }) : t("Nobody waits for you")}>
             {home.first_visit && home.teams.length === 0 && <p>{t("You are in no team yet. Whoever invited you can put you in one.")}</p>}
-            {home.first_visit && home.teams.length > 0 && <p className="home-welcome">{rich(home.teams.length === 1 ? "You are in the team {teams}. Its page says what it works toward, where it talks and who is in it." : "You are in the teams {teams}. Their pages say what they work toward, where they talk and who is in them.", { teams: home.teams.map((x) => <Reference key={x} subject={`team:${x}`} plain />) })}</p>}
+            {home.first_visit && home.teams.slice(0, 2).map((x) => <Welcome key={x} team={x} />)}
             <p>{t("Decisions, reviews and tickets that need you appear here, whoever is held up first.")}</p>
+            {first && <p>{t("To get something done, write it down as a ticket, and give it to a person or an agent.")}</p>}
             <div className="actions">
+              {first && <NewTicket team={first} asks primary />}
+              <Link className="button" to={first ? `/members/t/${first}` : "/agents"}>
+                {t("See what agents do")}
+              </Link>
               <Link className="button" to="/plans">
                 {t("See the goals")}
               </Link>
-              <Link className="button" to="/agents">
-                {t("See what agents do")}
-              </Link>
-              <Link className="button" to="/tickets">
-                {t("Find a ticket")}
-              </Link>
+              {!first && (
+                <Link className="button" to="/tickets">
+                  {t("Find a ticket")}
+                </Link>
+              )}
             </div>
           </Notice>
           {home.teams.slice(0, 2).map((x) => (
