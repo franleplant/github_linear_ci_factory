@@ -183,7 +183,7 @@ a.reference:hover > span:not(.status) { text-decoration-color: currentColor; }
 
 /* Rows reach past the text of the page, so that what is under the pointer has room around it. */
 .rows { list-style: none; padding: 0; margin-inline: calc(-1 * var(--s3)); }
-.row { position: relative; display: flex; align-items: center; gap: var(--s3); min-block-size: var(--row); padding: 9px var(--s3); }
+.row { position: relative; display: flex; align-items: center; gap: var(--s3); min-block-size: var(--row); padding: 7px var(--s3); }
 .row + .row::before { content: ""; position: absolute; inset-block-start: 0; inset-inline: var(--s2); block-size: 1px; background: var(--line); }
 .row > .mono { inline-size: 54px; flex: none; }
 .tabs + .rows { margin-block-start: calc(-1 * var(--s3)); }
@@ -258,10 +258,10 @@ a.row-main:focus-visible { outline: none; }
 .page:not([data-wide="true"]) > :not(header, .tabs, .dock, .slim) { max-inline-size: 1180px; }
 .page > .notice:not(.boxed, :has(.rows)) { max-inline-size: 60ch; }
 /* What it is, as large as its length allows, on the color of its kind. */
-.page > .band { flex: none; margin-inline: calc(-1 * var(--pad)); padding: 26px var(--pad) 20px; background: var(--kind); color: var(--ink); color-scheme: light; --muted: var(--ink-muted); --text: var(--ink); --rim: var(--ink-line); --line: var(--ink-line); --hover: var(--ink-soft); --chosen: var(--ink-soft); --sunk: var(--ink-soft); }
+.page > .band { flex: none; margin-inline: calc(-1 * var(--pad)); padding: 18px var(--pad) 16px; background: var(--kind); color: var(--ink); color-scheme: light; --muted: var(--ink-muted); --text: var(--ink); --rim: var(--ink-line); --line: var(--ink-line); --hover: var(--ink-soft); --chosen: var(--ink-soft); --sunk: var(--ink-soft); }
 .band > div { display: grid; gap: var(--s1); min-inline-size: 0; }
-.band h1, .coming p { max-inline-size: 26ch; font: 700 2.5rem/1.02 var(--poster); font-stretch: 76%; letter-spacing: -0.012em; text-wrap: balance; overflow-wrap: anywhere; }
-.coming p, .band[data-length="some"] h1 { max-inline-size: 34ch; font-size: 2rem; line-height: 1.06; }
+.band h1, .coming p { max-inline-size: 26ch; font: 700 2.125rem/1.04 var(--poster); font-stretch: 76%; letter-spacing: -0.012em; text-wrap: balance; overflow-wrap: anywhere; }
+.coming p, .band[data-length="some"] h1 { max-inline-size: 40ch; font-size: 1.75rem; line-height: 1.06; }
 .band[data-length="long"] h1 { max-inline-size: 56ch; font-size: 1.5rem; line-height: 1.12; letter-spacing: -0.005em; }
 .band[data-length="endless"] h1 { max-inline-size: 90ch; font-size: 1.125rem; line-height: 1.25; font-stretch: 88%; letter-spacing: 0; text-wrap: wrap; }
 .band .status, .band .status > svg { color: var(--ink); }
@@ -284,13 +284,17 @@ a.row-main:focus-visible { outline: none; }
 .dock .icon-button { min-block-size: 40px; inline-size: 40px; }
 .dock .button.primary { padding-inline: 20px; font-size: var(--large); font-weight: 600; letter-spacing: -0.01em; }
 .dock .primary { order: -1; }
+/* With no next step, a bar for what is rarely needed would only take room. It stands beside the title. */
+.page { position: relative; }
+.dock:not(:has(> .onward, > .actions > :not(.page-rest))) { position: absolute; inset-block: 12px auto; inset-inline-end: calc(var(--pad) - 10px); margin: 0; padding: 0; border: 0; background: none; }
+.dock:not(:has(> .onward, > .actions > :not(.page-rest))) :is(.details-button, .page-rest > button) { --muted: var(--ink); --text: var(--ink); --hover: var(--ink-soft); --chosen: var(--ink-soft); }
+.page:has(> .dock:not(:has(> .onward, > .actions > :not(.page-rest)))) > .band { padding-inline-end: 140px; }
+.dock:not(:has(> .onward, > .actions > :not(.page-rest))) .page-rest-list:not([hidden]) { inset-block: calc(100% + 4px) auto; inset-inline: auto 0; }
 .onward { display: flex; gap: 2px; }
 .onward :disabled { opacity: 0.35; cursor: default; }
 .dock .page-rest-list:not([hidden]) { inset-block: auto calc(100% + 6px); inset-inline: 0 auto; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
 .crumbs { display: flex; flex-wrap: wrap; color: var(--muted); font-size: var(--small); }
-/* The one before it is there already, to go back to. */
-.crumbs:has(> span:only-child) { display: none; }
 .crumbs > span { display: inline-flex; align-items: center; gap: 2px; }
 .crumbs a { text-decoration: none; padding-block: 3px; }
 .crumbs a:hover { color: var(--text); text-decoration: underline; }
@@ -436,14 +440,16 @@ html:has(.overlay .dialog) { scroll-padding-block: 0; }
 @media (max-width: 720px) {
   .page { --pad: var(--s4); gap: var(--s4); }
   .page > .band { padding-block: var(--s2) var(--s4); }
-  .band h1 { font-size: 2.125rem; }
-  .coming p, .band[data-length="some"] h1 { font-size: 1.75rem; }
+  .band h1 { font-size: 2rem; }
+  .coming p, .band[data-length="some"] h1 { font-size: 1.625rem; }
   .band[data-length="long"] h1 { font-size: 1.375rem; }
   .page > .tabs { inset-block-start: 44px; margin-block-start: calc(-1 * var(--s4)); }
   .object[data-gone="true"] > .tabs { inset-block-start: 84px; }
   .slim { inset-block-start: 44px; margin-block-end: calc(-1 * var(--s4)); }
   .slim .status { display: none; }
   .dock { inset-block-end: calc(57px + env(safe-area-inset-bottom)); padding-block: var(--s2); gap: var(--s1); }
+  .dock:not(:has(> .onward, > .actions > :not(.page-rest))) { inset-block: 0 auto; }
+  .page:has(> .dock:not(:has(> .onward, > .actions > :not(.page-rest)))) > .band { padding-inline-end: 64px; }
   .dock .button, .dock .icon-button { min-block-size: 44px; }
   .dock > .onward > .icon-button, .dock .keys { display: none; }
   .dock .button.quiet { padding-inline: 10px; }
@@ -624,7 +630,7 @@ ul.stacked { padding: 0; list-style: none; }
 }
 
 /* A page that has not loaded has no layout of its own yet. */
-main > .waiting, main > .notice, main > [role="alert"] { padding: var(--s5); max-inline-size: 1180px; }
+.stage > .waiting, .stage > .notice, .stage > [role="alert"] { padding: var(--s5); max-inline-size: 1180px; }
 
 .editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); min-block-size: 240px; }
 .editor .cm-editor { min-block-size: 240px; max-block-size: 70dvh; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); }

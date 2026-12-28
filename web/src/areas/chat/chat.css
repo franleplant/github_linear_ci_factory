@@ -249,6 +249,7 @@ div.choice { border-color: transparent; padding-inline: 0; min-block-size: 0; pa
   #main:has(.chat) { block-size: calc(100dvh); padding-block-end: calc(57px + env(safe-area-inset-bottom)); }
   .chat { grid-template-columns: minmax(0, 1fr); }
   .chat-side { border: 0; padding: var(--s4); overflow: auto; }
+  .chat-lists > h1 { margin-block: calc(-1 * var(--s4)) 0; margin-inline: calc(-1 * var(--s4)); padding-block: var(--s2) var(--s4); padding-inline: var(--s4); background: var(--kind); color: var(--ink); font: 700 2rem/1.04 var(--poster); font-stretch: 76%; }
   .chat-side nav a { min-block-size: 44px; }
   /* All of it scrolls, with the status at the end. */
   .chat-lists { flex: none; padding: 0; overflow: visible; }

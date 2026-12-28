@@ -61,9 +61,13 @@ function Onward() {
 }
 
 function Crumbs(p: { crumbs: Crumb[] }) {
+  const areas = useAreas();
+  // The area itself is in the menu, and on the way that someone came.
+  const crumbs = p.crumbs.filter((c) => !areas.some((a) => c.to === `/${a.path}`));
+  if (crumbs.length === 0) return null;
   return (
     <nav className="crumbs" aria-label={t("Where this is")}>
-      {p.crumbs.map((c) => (
+      {crumbs.map((c) => (
         <span key={c.to}>
           <Link to={c.to} dir="auto">
             {c.name}
