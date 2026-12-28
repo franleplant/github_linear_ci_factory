@@ -2,53 +2,36 @@
   The visual language. docs/INTERFACE.md explains it. Areas use these names and never raw colors
   or sizes, and `web/check/text.ts` fails on both.
 
-  Each kind of thing has a color, and it is the same wherever the thing is: at the head of its own
-  page, on the edge it folds into, and in the menu. They are one family: mineral colors, about as
-  light and as strong as each other, so that none is louder than what stands on it. In the dark they
-  are deep instead of bright. What is on a page is ink on paper. Green, amber and red only ever mean
-  a state, so no kind has one of those as strong as a state has it.
+  Everything is neutral: paper, ink, and a few grays between them. Where someone is and the main action are
+  solid ink. Green, amber and red only ever mean a state, and one blue is where the keyboard is. No
+  area and no kind of thing has a color of its own.
 */
-[data-area] { --hue: 95; --much: 0.006; --light: 0.88; }
-[data-area="home"], [data-area="inbox"], [data-area="search"] { --hue: 78; --much: 0.03; --light: 0.88; }
-[data-area="tickets"] { --hue: 252; --much: 0.088; --light: 0.8; }
-[data-area="pulls"], [data-area="queue"], [data-area="evidence"] { --hue: 163; --much: 0.078; --light: 0.81; }
-[data-area="agents"], [data-area="activity"] { --hue: 287; --much: 0.08; --light: 0.79; }
-[data-area="chat"], [data-area="docs"] { --hue: 212; --much: 0.07; --light: 0.82; }
-[data-area="plans"] { --hue: 62; --much: 0.08; --light: 0.81; }
-[data-area="code"] { --hue: 248; --much: 0.028; --light: 0.8; }
-[data-area="workflows"] { --hue: 125; --much: 0.068; --light: 0.82; }
-[data-area] {
-  --kind: light-dark(oklch(var(--light) var(--much) var(--hue)), oklch(0.36 calc(var(--much) * 0.72) var(--hue)));
-  --kind-deep: light-dark(oklch(calc(var(--light) - 0.06) var(--much) var(--hue)), oklch(0.43 calc(var(--much) * 0.8) var(--hue)));
-  /* A line of it, which has to be seen on the paper itself. */
-  --kind-line: light-dark(oklch(0.58 var(--much) var(--hue)), oklch(0.74 var(--much) var(--hue)));
-}
 :root {
   color-scheme: light dark;
   /* The menu and what is around the page. The page itself is what is bright. */
-  --frame: light-dark(#f6f6f4, #0e0e0d);
-  --bg: light-dark(#ffffff, #151514);
-  --surface: light-dark(#ffffff, #1a1a19);
-  --raised: light-dark(#ffffff, #20201e);
-  --sunk: light-dark(#f4f4f1, #20201e);
+  --frame: light-dark(#f5f5f6, #0c0c0d);
+  --bg: light-dark(#ffffff, #141415);
+  --surface: light-dark(#ffffff, #19191b);
+  --raised: light-dark(#ffffff, #202022);
+  --sunk: light-dark(#f5f5f6, #1e1e20);
   /* Under the pointer, and where you are. */
-  --hover: light-dark(#f6f6f4, #1c1c1b);
-  --chosen: light-dark(#eeeeeb, #272725);
-  --line: light-dark(#e8e8e4, #272725);
-  --edge: light-dark(#8b8b85, #74746e);
+  --hover: light-dark(#f5f5f6, #1c1c1e);
+  --chosen: light-dark(#eaeaec, #2a2a2d);
+  --line: light-dark(#e6e6e8, #28282b);
+  --edge: light-dark(#87878c, #737378);
   /* The border of what can be pressed but not typed in. */
-  --rim: light-dark(#d3d3ce, #3a3a37);
-  --text: light-dark(#1a1a18, #ededea);
-  --muted: light-dark(#5c5c57, #a5a59f);
-  --chalk: light-dark(#2a50c8, #8fa9ff);
-  --chalk-soft: light-dark(#e9eefb, #1d2540);
-  --on-text: light-dark(#ffffff, #151514);
-  --good: light-dark(#1c7345, #6cc495);
-  --good-soft: light-dark(#eaf5ee, #16281e);
-  --warn: light-dark(#855600, #dfae55);
-  --warn-soft: light-dark(#faf3e3, #2b2413);
-  --bad: light-dark(#b3321f, #f58b78);
-  --bad-soft: light-dark(#fbeeeb, #321a16);
+  --rim: light-dark(#d2d2d6, #3a3a3e);
+  --text: light-dark(#151517, #ededef);
+  --muted: light-dark(#5a5a60, #a2a2a8);
+  --chalk: light-dark(#2447d8, #8ea6ff);
+  --chalk-soft: light-dark(#eaeefd, #1c2444);
+  --on-text: light-dark(#ffffff, #141415);
+  --good: light-dark(#0f7a48, #5fcb95);
+  --good-soft: light-dark(#e8f6ee, #12291d);
+  --warn: light-dark(#9c5700, #f0b14a);
+  --warn-soft: light-dark(#fff3df, #2e2410);
+  --bad: light-dark(#c42b1c, #ff8a78);
+  --bad-soft: light-dark(#feecea, #381a16);
   /* Code. Quiet, so that a mark on a line is what stands out. */
   --code-foreground: var(--text);
   --code-token-keyword: light-dark(#7a3a78, #d3a6d8);
@@ -63,8 +46,6 @@
   --shadow: 0 0 #0000;
   --lift: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 36px rgb(0 0 0 / 0.14);
 
-  /* What is written on the color of a kind, in the light and in the dark. */
-  --ink: light-dark(#16160f, #f4f4ee); --ink-muted: light-dark(rgb(22 22 15 / 0.74), rgb(244 244 238 / 0.76)); --ink-line: light-dark(rgb(22 22 15 / 0.18), rgb(0 0 0 / 0.35)); --ink-soft: light-dark(rgb(22 22 15 / 0.09), rgb(255 255 255 / 0.12)); --on-ink: light-dark(#ffffff, #16160f); --bad-on-ink: light-dark(#ff9d8c, #a32b19);
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 36px; --s7: 56px;
   --radius: 6px; --radius-large: 9px;
@@ -84,7 +65,7 @@
 @media (max-width: 720px) { :root { --tiny: 0.75rem; --small: 0.8125rem; --body: 0.9375rem; --large: 1.0625rem; } }
 
 * { box-sizing: border-box; margin: 0; }
-html { scroll-padding-block: 80px; }
+html { scroll-padding-block: 100px 80px; }
 html { -webkit-tap-highlight-color: var(--chalk-soft); }
 body { background: var(--frame); color: var(--text); font: 400 var(--body)/1.5 var(--font); font-synthesis: none; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
