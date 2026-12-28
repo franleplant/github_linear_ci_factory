@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-818 views and actions. 761 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+818 views and actions. 765 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -28,7 +28,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Invite | access | `access_invite` | `plumbline access invite` |
 | Who am I | access, agents, chat, code, everywhere, exports, home, plans, pulls, tickets, workflows | `access_me` | `plumbline access me` |
 | Member | access, activity, agents | `access_member` | `plumbline access member` |
-| Members | access, chat, documents, everywhere | `access_members` | `plumbline access members` |
+| Members | access, agents, chat, documents, everywhere | `access_members` | `plumbline access members` |
 | Organization | access, everywhere, home, imports | `access_organization` | `plumbline access organization` |
 | Picture | everywhere | `access_picture` | `plumbline access picture` |
 | Pictures | everywhere | `access_pictures` | `plumbline access pictures` |
@@ -132,15 +132,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| What new agents ask first | Not on screen | `approvals_for_new` | `plumbline approvals for-new` |
+| What new agents ask first | agents | `approvals_for_new` | `plumbline approvals for-new` |
 | One approval | agents | `approvals_get` | `plumbline approvals get` |
 | Approvals | agents | `approvals_list` | `plumbline approvals list` |
 | What an agent asks first | agents | `approvals_of_agent` | `plumbline approvals of-agent` |
-| What all agents ask first | Not on screen | `approvals_of_agents` | `plumbline approvals of-agents` |
+| What all agents ask first | agents | `approvals_of_agents` | `plumbline approvals of-agents` |
 | Actions that need approval | agents | `approvals_policies` | `plumbline approvals policies` |
 | Set what an agent asks first | agents | `approvals_set_for_agent` | `plumbline approvals set-for-agent` |
-| Set which agents ask first | Not on screen | `approvals_set_for_agents` | `plumbline approvals set-for-agents` |
-| Set what new agents ask first | Not on screen | `approvals_set_for_new` | `plumbline approvals set-for-new` |
+| Set which agents ask first | agents | `approvals_set_for_agents` | `plumbline approvals set-for-agents` |
+| Set what new agents ask first | agents | `approvals_set_for_new` | `plumbline approvals set-for-new` |
 | Set which actions need approval | agents | `approvals_set_policy` | `plumbline approvals set-policy` |
 
 ## assistant

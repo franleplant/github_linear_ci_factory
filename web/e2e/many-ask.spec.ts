@@ -62,7 +62,7 @@ test("whoever answers for many agents sees who publishes alone, and has all of t
 });
 
 test("a new agent begins with what whoever manages the organization set, and its page says why", async ({ browser, request }) => {
-  await Agent.owner(request).use("access_create_team", { handle: "orchard", name: "Orchard" });
+  await Agent.owner(request).use("access_create_team", { handle: "fern-nursery", name: "Fern nursery" });
   const wes = await member(browser, "Wes Orchard");
   await asSam(request, "access_set_role", { member: wes.id, role: "admin" });
   const context = await browser.newContext();
@@ -84,7 +84,7 @@ test("a new agent begins with what whoever manages the organization set, and its
 
   await open(page, "agents/new");
   await expect(page.getByText("It asks a person first: Delete things. You can change that on its page.")).toBeVisible();
-  const late = await Agent.at(request, "Orchard latecomer", "team:orchard");
+  const late = await Agent.at(request, "Orchard latecomer", "team:fern-nursery");
   await open(page, `agents/a/${late.id}`);
   const may = page.locator("details.folded", { has: page.getByRole("heading", { name: "What it may do" }) });
   await may.getByRole("heading", { name: "What it may do" }).click();

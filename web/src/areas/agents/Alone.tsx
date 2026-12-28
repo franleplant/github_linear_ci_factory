@@ -141,6 +141,8 @@ function OneStep(p: { step: StepOfAgents; agents: OneAgent[]; sponsors: boolean 
           </p>
           <Form
             op="approvals.set_for_agents"
+            // It names only what changes, so it takes back nothing that someone else set meanwhile.
+            editing={undefined}
             about={step.name}
             submit={t("Save")}
             input={(form) => ({ step: step.name, ask, alone, reason: String(form.get("reason")) })}
