@@ -135,8 +135,7 @@ export function Page(p: { title: string; crumbs?: Crumb[]; /** The one that peop
           {p.facts && <div className="facts">{p.facts}</div>}
         </div>
       </header>
-      {p.tabs}
-      {p.children}
+      {/* It stands at the bottom, and comes before a list that may have no end for whoever goes on with Tab. */}
       <footer className="dock">
         <div className="actions">
           {p.actions}
@@ -144,6 +143,8 @@ export function Page(p: { title: string; crumbs?: Crumb[]; /** The one that peop
         </div>
         <Onward />
       </footer>
+      {p.tabs}
+      {p.children}
     </div>
   );
 }
@@ -282,6 +283,16 @@ export function ObjectPage(p: {
           </div>
         </div>
       </header>
+      {/* The next step is in the same place on every page, at the bottom. It is read before the rest. */}
+      <footer className="dock">
+        <div className="actions">{p.actions}</div>
+        <Onward />
+        <button type="button" className="button quiet details-button" aria-expanded={open} aria-controls={details} aria-keyshortcuts="." onClick={toggle}>
+          <PanelRight aria-hidden="true" className="flip" />
+          {t("Details")}
+          <Warns />
+        </button>
+      </footer>
       {gone && (
         // Says again what the header does, once that has scrolled away.
         <div className="slim" inert>
@@ -333,16 +344,6 @@ export function ObjectPage(p: {
           <Connected subject={p.subject} />
         </aside>
       </div>
-      {/* The next step is in the same place on every page. */}
-      <footer className="dock">
-        <div className="actions">{p.actions}</div>
-        <Onward />
-        <button type="button" className="button quiet details-button" aria-expanded={open} aria-controls={details} aria-keyshortcuts="." onClick={toggle}>
-          <PanelRight aria-hidden="true" className="flip" />
-          {t("Details")}
-          <Warns />
-        </button>
-      </footer>
     </article>
   );
 }

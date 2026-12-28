@@ -250,7 +250,7 @@ a.row-main:focus-visible { outline: none; }
 
 .page { --pad: var(--s6); display: flex; flex-direction: column; gap: var(--s5); padding: 0 var(--pad); }
 /* The page below its last part, so that what can be done is at the bottom of the screen on a short one too. */
-.page > .dock { margin-block-start: auto; }
+.page > .dock { order: 1; margin-block-start: auto; }
 .page > * { min-inline-size: 0; }
 /* What it is about shows once its parts are there, so that none of them pushes another down. See settled.ts. */
 .page[data-settling] > :not(header, .tabs, .slim) { opacity: 0; }
