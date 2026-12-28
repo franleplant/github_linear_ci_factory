@@ -1227,6 +1227,16 @@ export type ChangedCode = {
   /** The check that this piece itself is, if it ran. */
   check?: string | null;
 };
+/** What a change of direction means for a ticket that an agent held. */
+export type ChangedForMe = {
+  direction: string;
+  ticket: string;
+  fate: TicketFate;
+  work: WorkOn;
+  /** What changed, why, and what to do now. */
+  say: string;
+  at: number;
+};
 /** Lines of a file, in one version of the pull request. */
 export type ChangedLinesAt = {
   path: string;
@@ -8668,6 +8678,8 @@ export type TicketAffected = {
   /** The reader may do this themselves. */
   may_change: boolean;
   done?: TicketCarriedOut | null;
+  /** What the agent that was told of it holds now, if the reader can see it. This same ticket if it took it again. */
+  now_on?: Brief | null;
 };
 /** What was done to a ticket. */
 export type TicketCarriedOut = {
@@ -8679,6 +8691,10 @@ export type TicketCarriedOut = {
   runs: (string)[];
   /** What could not be done, and why. */
   problem?: string | null;
+  /** The agent that held it and works where no run here can be told, so it has to hear of this by itself. */
+  told?: string | null;
+  /** When that agent got to know it. */
+  heard_at?: number | null;
 };
 /** What someone wants to happen to a ticket. */
 export type TicketChoice = {
@@ -15858,6 +15874,13 @@ export interface Ops {
   /** Its words came from outside, and nobody here has accepted them. */
   untrusted: boolean;
 } };
+  /** Says that you read what changed, from `directions.mine`, so that people see whom it reached. Answers with what is left. With MCP this happens by itself. */
+  "directions.heard": { input: {
+  /** Those of `directions.mine` that you read. */
+  directions: (string)[];
+}; output: {
+  items: (ChangedForMe)[];
+} };
   /** What was wanted of a project over time: each version of its goal, who changed it and why, and the changes of direction that wait for someone to agree. */
   "directions.list": { input: {
   project: string;
@@ -15868,6 +15891,10 @@ export interface Ops {
   goals: (GoalVersion)[];
   /** Changes of direction that are over, the latest first. */
   earlier: (ChangeOfDirection)[];
+} };
+  /** What a change of direction within a week means for tickets that you held, and that you have not said you read. Empty for people. With MCP it comes with the next answer by itself. */
+  "directions.mine": { input: Record<string, never>; output: {
+  items: (ChangedForMe)[];
 } };
   /** Says that a project's goal should become another, that work on it should stop, or that it should be taken up again. Shows what that means for each ticket, run and pull request. Nothing changes until a person agrees with `directions.agree`. */
   "directions.propose": { input: {
@@ -27219,7 +27246,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "directions.alter": { title: "Alter a change of direction", about: "Changes what would happen before anyone agrees: the goal, the reason, what becomes of each ticket and of the work on it, and which tickets are created.", query: false, destructive: false, needs: ["direction"], fields: {"direction":"text","goal":"text","why":"text","tickets":"json","new":"json"} },
   "directions.drop": { title: "Drop a change of direction", about: "Gives up what has not happened yet. What someone agreed to before stays as it is.", query: false, destructive: false, needs: ["direction"], fields: {"direction":"text"} },
   "directions.get": { title: "Change of direction", about: "What a change of direction does to each ticket, with who holds it, the runs and pull requests about it, and what was spent on each. Says what you may do yourself and what waits for someone else.", query: true, destructive: false, needs: ["direction"], fields: {"direction":"text"} },
+  "directions.heard": { title: "Say which changes you read", about: "Says that you read what changed, from `directions.mine`, so that people see whom it reached. Answers with what is left. With MCP this happens by itself.", query: false, destructive: false, needs: ["directions"], fields: {"directions":"texts"} },
   "directions.list": { title: "Changes of direction", about: "What was wanted of a project over time: each version of its goal, who changed it and why, and the changes of direction that wait for someone to agree.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
+  "directions.mine": { title: "What changed for your tickets", about: "What a change of direction within a week means for tickets that you held, and that you have not said you read. Empty for people. With MCP it comes with the next answer by itself.", query: true, destructive: false, needs: [], fields: {} },
   "directions.propose": { title: "Change direction", about: "Says that a project's goal should become another, that work on it should stop, or that it should be taken up again. Shows what that means for each ticket, run and pull request. Nothing changes until a person agrees with `directions.agree`.", query: false, destructive: false, needs: ["project","kind","why"], fields: {"project":"text","kind":"text","goal":"text","why":"text","tickets":"json","new":"json"} },
   "docs.list": { title: "Documentation", about: "Every page of the documentation: a guide and a reference for each area, and guides to getting connected.", query: true, destructive: false, needs: [], fields: {} },
   "docs.read": { title: "Read documentation", about: "One page of the documentation, as Markdown. The names are in the list of pages.", query: true, destructive: false, needs: ["page"], fields: {"page":"text"} },
@@ -27822,6 +27851,7 @@ export const events: Record<string, string> = {
   "direction.altered": "What a change of direction would do was edited.",
   "direction.carried_out": "A change of direction reached a ticket, and those who work on it are told.",
   "direction.dropped": "A change of direction was dropped.",
+  "direction.heard": "An agent got to know what a change of direction means for the ticket it held.",
   "direction.proposed": "Someone wants to change a goal, stop work on it, or take it up again. Nothing happens until a person agrees.",
   "document.archived": "A document was put away, or brought back.",
   "document.changed": "The text of a document changed. While someone types, this comes several times a minute.",

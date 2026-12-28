@@ -1,6 +1,7 @@
 //! Whether a goal moves, waits for a person, or is stuck, and who works on it, from what happened to
 //! its tickets and not from what someone says about it (PLAN-7).
 
+use crate::direction;
 use crate::life::Pauses;
 use crate::links;
 use crate::model::*;
@@ -128,6 +129,11 @@ impl Count {
             self.ready += u32::from(t.is_ready(v.now()));
             self.blocked += u32::from(t.waiting);
             self.workers.extend(t.hold.as_ref().map(|h| h.holder.clone()));
+            if direction::is_stopped(v, &t.id)? {
+                // What is still open of it, such as a change, waits for nobody.
+                self.facts.paused += 1;
+                continue;
+            }
             let asked = asked(v, &t.id)?;
             if asked.is_empty() {
                 let queued = v.as_system("whether it moves is told, and not where", |v| links::closers(v, &t.id))?;

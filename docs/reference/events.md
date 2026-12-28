@@ -1053,6 +1053,16 @@ A change of direction was dropped.
 | `direction` | text |  |
 
 
+## direction.heard
+
+An agent got to know what a change of direction means for the ticket it held.
+
+| Field | Value | |
+|---|---|---|
+| `direction` | text |  |
+| `ticket` | text |  |
+
+
 ## direction.proposed
 
 Someone wants to change a goal, stop work on it, or take it up again. Nothing happens until a person agrees.

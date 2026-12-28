@@ -5,8 +5,8 @@ import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, plainly, useAct, useRead } from "../../api/client";
 import type { TicketAffected as Affected, DirectionKind, DirectionOut, DirectionSeen, DirectionState, TicketFate as Fate, NewTicket, Project, WorkOn } from "../../api/ops.gen";
-import { plural, t } from "../../text";
-import { By, Dialog, Facts, Form, FormButton, Loaded, type Mark, Menu, Notice, ObjectPage, Reference, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Time, type Tone } from "../../ui";
+import { number, plural, t } from "../../text";
+import { By, Dialog, Facts, Form, FormButton, Loaded, type Mark, Menu, Notice, ObjectPage, Reference, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Time, type Tone, Who } from "../../ui";
 import { State } from "../tickets/state";
 import { dollars } from "../workflows/common";
 
@@ -52,6 +52,47 @@ function sayFate(a: Affected): string {
   if (a.fate === "keep" && a.work === "go_on" && rests(a)) return t("No change");
   const found = a.fate === "rewrite" ? rewritten[a.work] : [...choices, back].find((c) => c.is.fate === a.fate && (c.is.work === a.work || a.fate !== "keep"));
   return (a.done ? found?.done : found?.name) ?? "";
+}
+
+/** It was to stop, and is worked on or finished all the same. */
+const wentOn = (a: Affected): boolean => !!a.done && a.work === "stop" && ["in_progress", "in_review", "done"].includes(a.ticket.category);
+
+/** Whether the agent that held a ticket was told, and what it does now. */
+function Told(p: { of: Affected }) {
+  const { done, now_on: now, ticket } = p.of;
+  if (!done?.told) return null;
+  return (
+    <span className="effect-told small">
+      <Who id={done.told} />
+      {done.heard_at ? (
+        <span className="muted">
+          {t("told")} <Time at={done.heard_at} />
+        </span>
+      ) : (
+        <StatusMark mark="empty" tone="wait">
+          {t("Not told yet")}
+        </StatusMark>
+      )}
+      {now && now.id !== ticket.id && (
+        <span>
+          {t("Now on")} <Reference subject={`ticket:${now.id}`} plain />
+        </span>
+      )}
+    </span>
+  );
+}
+/** How far it got around, said once for all. */
+function Heard(p: { tickets: Affected[] }) {
+  const told = p.tickets.filter((a) => a.done?.told);
+  const all = new Set(told.map((a) => a.done?.told));
+  const left = new Set(told.filter((a) => !a.done?.heard_at).map((a) => a.done?.told));
+  if (all.size === 0) return null;
+  if (left.size === 0) return <p>{plural(all.size, { one: "The agent that worked on it was told.", other: "All {n} agents that worked on it were told." })}</p>;
+  return (
+    <p>
+      {t("{n} of {all} agents were told.", { n: all.size - left.size, all: all.size })} <span className="muted">{t("The others hear it with the next thing they do here.")}</span>
+    </p>
+  );
 }
 
 type Difference = "plan" | "goal" | "new" | "gone" | "words" | "status" | "holder" | "runs" | "pull_requests";
@@ -163,6 +204,7 @@ function Effect(p: { of: Affected; direction: DirectionOut; changed: boolean }) 
             </Link>
           ))}
         </span>
+        <Told of={a} />
       </div>
       <span className="effect-spent small">{a.spent > 0 ? t("{amount} spent", { amount: dollars(a.spent) }) : ""}</span>
       <div className="effect-choice">
@@ -260,7 +302,32 @@ function GoalChange(p: { of: DirectionOut }) {
   );
 }
 
+/** One choice for a whole group, because twenty tickets are twenty times the same press. */
+function AllOfThem(p: { of: Affected[]; direction: DirectionOut }) {
+  const { of: all, direction: d } = p;
+  const alter = useAct("directions.alter");
+  const open = all.filter((a) => !a.done && a.ticket.category !== "cancelled" && a.fate !== "rewrite");
+  if (!d.can_edit || open.length < 2) return null;
+  const set = (is: Choice) => alter.mutate({ direction: d.direction.id, tickets: open.map((a) => ({ ticket: a.ticket.id, ...is })) });
+  const offered = d.direction.kind === "go_on" && open.every(rests) ? [back, ...choices] : choices;
+  return (
+    <>
+      <Menu
+        label={t("Change all of these")}
+        button={
+          <>
+            {t("Change all of these")} <ChevronDown aria-hidden="true" />
+          </>
+        }
+        choices={offered.map((c) => ({ name: c.name, note: c.note, run: () => set(c.is) }))}
+      />
+      <RefusalText error={alter.error} />
+    </>
+  );
+}
+
 const groups: { name: string; is: (a: Affected) => boolean }[] = [
+  { name: t("Went on all the same"), is: wentOn },
   { name: t("No longer wanted"), is: (a) => a.fate === "aside" || a.fate === "cancel" },
   { name: t("Stops"), is: (a) => a.fate === "keep" && a.work === "stop" },
   { name: t("Changes"), is: (a) => a.fate === "rewrite" || a.work === "start_over" },
@@ -345,11 +412,12 @@ function Shown(p: { of: DirectionOut }) {
       <Section title={t("Why")}>
         <Said text={x.why} />
       </Section>
+      <Heard tickets={d.tickets} />
       {d.tickets.length === 0 && isOpen && <p className="muted">{t("No ticket of the project is affected.")}</p>}
       {groups.map((g) => {
-        const its = d.tickets.filter(g.is);
+        const its = d.tickets.filter((a) => groups.find((x) => x.is(a)) === g);
         return its.length === 0 ? null : (
-          <Section key={g.name} title={g.name}>
+          <Section key={g.name} title={g.name} note={number(its.length)} actions={<AllOfThem of={its} direction={d} />}>
             <ul className="ticket-fates">
               {its.map((a) => (
                 <Effect key={a.ticket.id} of={a} direction={d} changed={changed(a.ticket.id)} />
@@ -393,9 +461,16 @@ export function ChangeDirection(p: { project: Project }) {
 }
 
 /** What waits for someone to agree, above everything else on a project's page. */
-export function OpenDirections(p: { project: string }) {
-  const open = useRead("directions.list", { project: p.project }).data?.open ?? [];
-  return open.map((d) => (
+export function OpenDirections(p: { project: Project }) {
+  const all = useRead("directions.list", { project: p.project.id }).data;
+  const [last] = all?.earlier.filter((d) => d.state === "agreed") ?? [];
+  if (all?.open.length === 0 && last?.kind === "stop" && p.project.state === "paused")
+    return (
+      <p className="ticket-meta">
+        <span>{t("Work on it was stopped.")}</span> <By of={last.by} /> <Time at={last.at} /> <Link to={`/plans/d/${last.id}`}>{t("What became of it")}</Link>
+      </p>
+    );
+  return all?.open.map((d) => (
     <Notice key={d.direction.id} title={d.direction.state === "partly" ? t("Part of a change of direction waits") : t("Someone wants to change the direction")}>
       <p>
         <Link to={`/plans/d/${d.direction.id}`}>{directionTitle(d.direction.kind, d.project)}</Link> <By of={d.direction.by} /> <Time at={d.direction.at} />

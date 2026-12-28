@@ -2564,3 +2564,79 @@ fn a_failed_check_that_no_rule_asks_for_is_said_all_the_same() {
     o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "id": null, "rule": rule, "reason": "R" }));
     assert_eq!((&o.get(p)["failing"], o.needs(p)), (&json!([]), vec!["check_failed".to_owned()]));
 }
+
+/// PLAN-16: an agent that works elsewhere holds a ticket whose goal is stopped. It is told once, people see
+/// that it knows it, and the change it made neither merges by itself nor asks for anyone's review.
+#[test]
+fn what_is_stopped_with_its_goal_does_not_merge_by_itself_and_its_agent_gets_to_know_it() {
+    let o = Org::new();
+    let team = "team:shop";
+    o.ok(&o.boss, "access.create_team", json!({ "handle": "shop", "name": "Shop" }));
+    let rule = json!({ "pattern": "main", "push": "nobody", "approvals": 1 });
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "Two look." }));
+    let (bot, other) = (o.add("Bot", "agent", Some("write")), o.add("Other", "agent", Some("write")));
+    for a in [&bot, &other] {
+        o.ok(&o.boss, "access.give", json!({ "place": team, "to": { "member": a.member }, "level": "write" }));
+    }
+    let project = o.ok(&o.boss, "projects.create", json!({ "name": "Cards", "teams": ["shop"], "state": "active" }));
+    let ticket = |title: &str| {
+        let new = json!({ "team": "shop", "title": title, "project": project["id"], "unrelated": true });
+        o.ok(&o.boss, "tickets.create", new)["id"].clone()
+    };
+    let (points, stamps) = (ticket("Count points"), ticket("Print stamps"));
+    o.ok(&bot, "tickets.claim", json!({ "ticket": points }));
+    o.ok(&other, "tickets.claim", json!({ "ticket": stamps }));
+    let head = o.push(&bot, "points", None, &[o.main], &[("a", "1"), ("points", "1")]);
+    let new = json!({ "repo": o.repo, "branch": "points", "title": "Points", "description": "D", "unsure": {}, "closes": [points] });
+    let p = o.ok(&bot, "pulls.create", new)["pull"]["id"].clone();
+    o.ok(&bot, "pulls.auto_merge", json!({ "pull": p, "on": true }));
+    o.ok(&bot, "pulls.ask_review", json!({ "pull": p, "who": [{ "member": o.boss.member }] }));
+    o.settle();
+    let needs = || o.ok(&o.boss, "home.show", json!({}))["needs"].to_string();
+    let stand = || o.ok(&o.boss, "projects.get", json!({ "project": project["id"] }))["now"]["stand"].clone();
+    assert!(needs().contains("You were asked to review"), "{}", needs());
+    assert_eq!(o.ok(&bot, "directions.mine", json!({}))["items"], json!([]));
+
+    let stop = json!({ "project": project["id"], "kind": "stop", "why": "The tax comes first." });
+    let shown = o.ok(&o.boss, "directions.propose", stop);
+    let which = json!({ "direction": shown["direction"]["id"] });
+    let input = json!({ "direction": which["direction"], "seen": shown["seen"] });
+    o.ok(&o.boss, "directions.agree", input);
+    o.settle();
+    assert!(!needs().contains("You were asked to review"), "{}", needs());
+    assert_eq!(stand(), "paused");
+
+    // Both have yet to hear it. One does, and only it.
+    let part = |t: &Value| {
+        let all = o.ok(&o.boss, "directions.get", which.clone());
+        all["tickets"].as_array().unwrap().iter().find(|a| a["ticket"]["id"] == *t).unwrap().clone()
+    };
+    assert_eq!(
+        (&part(&points)["done"]["told"], &part(&points)["done"]["heard_at"]),
+        (&json!(bot.member), &Value::Null)
+    );
+    let mine = o.ok(&bot, "directions.mine", json!({}))["items"].clone();
+    let say = mine[0]["say"].as_str().unwrap();
+    assert!(say.contains("Why: The tax comes first.") && say.contains("Do not push more"), "{say}");
+    assert_eq!((mine.as_array().unwrap().len(), &mine[0]["ticket"]), (1, &points));
+    let left = o.ok(&bot, "directions.heard", json!({ "directions": [which["direction"]] }));
+    assert_eq!(left["items"], json!([]));
+    assert!(part(&points)["done"]["heard_at"].is_u64() && part(&stamps)["done"]["heard_at"].is_null());
+    assert_eq!(o.ok(&o.boss, "directions.mine", json!({}))["items"], json!([]));
+
+    // Nothing is missing now, and still it waits for someone to want it.
+    o.ok(&o.boss, "pulls.approve", json!({ "pull": p, "head": head }));
+    o.settle();
+    assert_eq!(o.ok(&o.boss, "pulls.get", json!({ "pull": p }))["pull"]["state"], "open");
+
+    // It takes other work, and goes on with the same all the same. Both can be seen.
+    let tax = json!({ "team": "shop", "title": "Tax", "unrelated": true });
+    let tax = o.ok(&o.boss, "tickets.create", tax)["id"].clone();
+    o.ok(&bot, "tickets.claim", json!({ "ticket": tax }));
+    assert_eq!(part(&points)["now_on"]["id"], tax);
+    o.push(&other, "stamps", None, &[o.main], &[("a", "1"), ("stamps", "1")]);
+    let new = json!({ "repo": o.repo, "branch": "stamps", "title": "Stamps", "description": "D", "unsure": {}, "closes": [stamps] });
+    o.ok(&other, "pulls.create", new);
+    assert_eq!((&part(&stamps)["now_on"]["id"], &part(&stamps)["ticket"]["category"]), (&stamps, &json!("in_review")));
+    assert_ne!(stand(), "paused");
+}

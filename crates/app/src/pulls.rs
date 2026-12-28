@@ -387,6 +387,18 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             })
         }
         "pull.reverted" => tickets::outside::pull_reverted(tx, &pull().to_string()),
+        // What was stopped with its goal does not go into the code behind anyone's back (PLAN-16).
+        "direction.carried_out" if e.data["work"] == "stop" => {
+            let ticket = e.data["ticket"].as_str().unwrap_or_default().to_owned();
+            tx.as_system("a person who may stop the work agreed to it", |tx| {
+                for p in tx.by::<Known>("closes", &(ticket,), None, usize::MAX)?.items {
+                    if let Ok(id) = p.id.parse() {
+                        ::pulls::life::hold_back(tx, id, "Work on its ticket was stopped.")?;
+                    }
+                }
+                Ok(())
+            })
+        }
         // Those that merge by themselves may have waited for this.
         "ticket.closed" | "ticket.unlinked" => {
             let waiting = tx.by::<Pull>("auto", &(), None, usize::MAX)?.items;

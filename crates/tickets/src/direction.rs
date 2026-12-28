@@ -144,6 +144,12 @@ pub struct CarriedOut {
     pub runs: Vec<String>,
     /// What could not be done, and why.
     pub problem: Option<String>,
+    /// The agent that held it and works where no run here can be told, so it has to hear of this by itself.
+    #[serde(default)]
+    pub told: Option<String>,
+    /// When that agent got to know it.
+    #[serde(default)]
+    pub heard_at: Option<u64>,
 }
 /// What a change of direction means for one ticket. Seen by those who can see the ticket.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
@@ -171,7 +177,12 @@ impl Record for DirectionPart {
         self.place.clone()
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        self.done.iter().map(|_| index("done", (&self.ticket, u64::MAX - self.seq))).collect()
+        let latest = u64::MAX - self.seq;
+        let mut all: Vec<_> = self.done.iter().map(|_| index("done", (&self.ticket, latest))).collect();
+        if let Some(CarriedOut { told: Some(agent), heard_at: None, .. }) = &self.done {
+            all.push(index("untold", (agent, latest)));
+        }
+        all
     }
     fn origins(&self) -> Vec<&Origin> {
         vec![&self.origin]
@@ -210,6 +221,7 @@ crate::events! {
     Agreed "direction.agreed" "A person agreed to a change of direction, for what they may change." { direction: String, project: String, rest: bool }
     Dropped "direction.dropped" "A change of direction was dropped." { direction: String }
     Carried "direction.carried_out" "A change of direction reached a ticket, and those who work on it are told." { direction: String, ticket: String, fate: Fate, work: WorkOn, holder: Option<String> }
+    HeardOf "direction.heard" "An agent got to know what a change of direction means for the ticket it held." { direction: String, ticket: String }
 }
 
 /// A run about a ticket.
@@ -374,6 +386,10 @@ pub struct Affected {
     /// The reader may do this themselves.
     pub may_change: bool,
     pub done: Option<CarriedOut>,
+    /// What the agent that was told of it holds now, if the reader can see it. This same ticket if it
+    /// took it again.
+    #[serde(default)]
+    pub now_on: Option<Brief>,
 }
 impl Affected {
     fn shown(&self, t: &Ticket) -> Shown {
@@ -406,6 +422,11 @@ fn stopped(v: &View, t: &Ticket) -> Result<Option<DirectionPart>, Fault> {
     let rests =
         t.hold.is_none() && matches!(t.category, Category::Backlog | Category::NotStarted | Category::Cancelled);
     Ok(last.filter(|p| rests && p.work == WorkOn::Stop && p.fate != Fate::Back))
+}
+/// Work on a ticket was stopped with its goal, and nobody took it up since.
+pub fn is_stopped(v: &View, ticket: &str) -> Result<bool, Fault> {
+    let Some(t) = v.get::<Ticket>(&ticket.to_owned())? else { return Ok(false) };
+    Ok(stopped(v, &t.at(v.now()))?.is_some())
 }
 fn default_for(kind: DirectionKind, t: &Ticket) -> (Fate, WorkOn) {
     match kind {
@@ -464,6 +485,10 @@ fn affected(v: &View, d: &Direction) -> Result<Vec<(Ticket, Affected)>, Fault> {
             _ => level >= Level::Manage || (level >= Level::Write && own),
         } && (work == WorkOn::GoOn || runs.iter().all(|r| r.is_over || r.may_stop));
         let part = part.as_ref();
+        let now_on = match done.as_ref().and_then(|d| d.told.as_ref()) {
+            Some(agent) => holds(v, agent, &t.id)?,
+            None => None,
+        };
         let a = Affected {
             ticket: t.brief(v.now()),
             description: t.description.clone(),
@@ -479,10 +504,18 @@ fn affected(v: &View, d: &Direction) -> Result<Vec<(Ticket, Affected)>, Fault> {
             pulls,
             may_change,
             done,
+            now_on,
         };
         all.push((t, a));
     }
     Ok(all)
+}
+/// What an agent holds that the reader can see: this ticket if it is among it, or else the latest.
+fn holds(v: &View, agent: &str, this: &str) -> Result<Option<Brief>, Fault> {
+    let all = v.by::<Ticket>("holder", &(agent,), None, 50)?.items.into_iter().map(|t| t.at(v.now()));
+    let mut held: Vec<Ticket> = all.filter(|t| t.hold.as_ref().is_some_and(|h| h.holder == agent)).collect();
+    let at = held.iter().position(|t| t.id == this).unwrap_or(0);
+    Ok((!held.is_empty()).then(|| held.swap_remove(at).brief(v.now())))
 }
 fn seen(v: &View, d: &Direction, all: &[(Ticket, Affected)]) -> Result<Seen, Fault> {
     let goal = v.list::<GoalVersion>(&(&d.project,), None, 1)?.items.pop();
@@ -895,7 +928,7 @@ fn change_goal(tx: &mut Tx, d: &Direction, p: &Project) -> Result<Project, Fault
     projects::edit(tx, i, Some(d))
 }
 /// What those who work on a ticket are told.
-fn message(d: &Direction, p: &Project, a: &Affected, by: &str, may_read: bool) -> String {
+fn message(d: &Direction, p: &Project, (ticket, fate, work): (&str, Fate, WorkOn), by: &str, may_read: bool) -> String {
     let what = match d.kind {
         _ if !may_read => "The goal that this ticket serves was changed.".to_owned(),
         DirectionKind::NewGoal => format!("{by} changed the goal of {}. It is now:\n{}", p.name, p.goal),
@@ -903,18 +936,18 @@ fn message(d: &Direction, p: &Project, a: &Affected, by: &str, may_read: bool) -
         DirectionKind::GoOn => format!("{by} took up work on {} again. Its goal is:\n{}", p.name, p.goal),
     };
     let why = if may_read { format!("\n\nWhy: {}", d.why) } else { String::new() };
-    let ticket = match a.fate {
+    let becomes = match fate {
         Fate::Keep | Fate::Back => "stays as it was",
         Fate::Rewrite => "says something else now, so read it again",
         Fate::Aside => "was set aside",
         Fate::Cancel => "was cancelled",
     };
-    let then = match a.work {
+    let then = match work {
         WorkOn::GoOn => "Go on with it, and check first whether what you have done still fits.",
         WorkOn::Stop => "Stop here. What you made is kept.",
         WorkOn::StartOver => "Start over from what it says now, and do not build on what was made before.",
     };
-    format!("{what}{why}\n\nThe ticket {} {ticket}. {then}", a.ticket.id)
+    format!("{what}{why}\n\nThe ticket {ticket} {becomes}. {then}")
 }
 fn carry_out(
     tx: &mut Tx,
@@ -934,7 +967,15 @@ fn carry_out(
     if a.is_untouched() && live.is_empty() {
         return Ok(None);
     }
-    let mut out = CarriedOut { by: me, at: tx.now(), holder: None, runs: vec![], problem: None };
+    let mut out = CarriedOut {
+        by: me,
+        at: tx.now(),
+        holder: None,
+        runs: vec![],
+        problem: None,
+        told: outside(tx, t, &live)?,
+        heard_at: None,
+    };
     let before = if a.fate == Fate::Back { stopped(tx, t)?.and_then(|p| p.done) } else { None };
     if a.fate == Fate::Rewrite {
         let set =
@@ -944,7 +985,7 @@ fn carry_out(
     for r in live {
         let agent = r.agent.clone().unwrap_or_default();
         let may_read = tx.level_for(&Actor::member(&agent, "system"), &p.scope())? >= Level::Read;
-        let text = message(d, p, a, &by, may_read);
+        let text = message(d, p, (&t.id, a.fate, a.work), &by, may_read);
         let may_stop = a.runs.iter().any(|s| s.id == r.id && s.may_stop);
         tx.as_system(WHY, |tx| match a.work {
             WorkOn::StartOver if may_stop => {
@@ -1014,6 +1055,12 @@ fn carry_out(
     let e = Carried { direction: d.id.clone(), ticket: t.id.clone(), fate: a.fate, work: a.work, holder };
     Ok(Some((t.scope(), e)))
 }
+/// The agent that holds a ticket, unless it does so in a run, which is told directly.
+fn outside(v: &View, t: &Ticket, live: &[&RunAbout]) -> Result<Option<String>, Fault> {
+    let Some(h) = &t.hold else { return Ok(None) };
+    let is_agent = v.get::<Member>(&h.holder)?.is_some_and(|m| m.kind == MemberKind::Agent);
+    Ok((is_agent && live.iter().all(|r| r.agent.as_ref() != Some(&h.holder))).then(|| h.holder.clone()))
+}
 /// Lets the runs that were stopped go on, and gives the ticket back to the agent that had it.
 #[allow(clippy::too_many_arguments)]
 fn take_up(
@@ -1036,7 +1083,7 @@ fn take_up(
         }
         let agent = r.agent.clone().unwrap_or_default();
         let actor = Actor::member(&agent, "system");
-        let mut text = message(d, p, a, by, tx.level_for(&actor, &p.scope())? >= Level::Read);
+        let mut text = message(d, p, (&t.id, a.fate, a.work), by, tx.level_for(&actor, &p.scope())? >= Level::Read);
         tx.as_system("they may let this run go on", |tx| {
             if let Err(why) = (do_it.resume)(tx, &r.id)? {
                 out.problem = Some(why);
@@ -1056,6 +1103,92 @@ fn take_up(
         })?;
     }
     Ok(())
+}
+
+/// So long what was changed is news to an agent.
+const NEWS: u64 = 7 * 86_400_000;
+/// What a change of direction means for a ticket that an agent held.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct ChangedForMe {
+    pub direction: String,
+    pub ticket: String,
+    pub fate: Fate,
+    pub work: WorkOn,
+    /// What changed, why, and what to do now.
+    pub say: String,
+    pub at: u64,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct AllChangedForMe {
+    pub items: Vec<ChangedForMe>,
+}
+/// What an agent has yet to hear, the latest first, and only the latest for each ticket.
+pub fn untold(v: &View, agent: &str) -> Result<Vec<ChangedForMe>, Fault> {
+    let reader = Actor::member(agent, "system");
+    v.as_system("it held the ticket when this was agreed to", |v| {
+        let mut all: Vec<ChangedForMe> = Vec::new();
+        for part in v.by::<DirectionPart>("untold", &(agent,), None, 50)?.items {
+            let Some(done) = part.done.filter(|d| d.at + NEWS > v.now()) else { continue };
+            if all.iter().any(|x| x.ticket == part.ticket) {
+                continue;
+            }
+            let d = load(v, &part.direction)?;
+            let p = project_of(v, &d)?;
+            let by = v.get::<Member>(&done.by.member)?.map_or_else(|| "Someone".into(), |m| m.name);
+            // Words from outside that nobody accepted are not passed on as what a person says.
+            let may_read = v.level_for(&reader, &p.scope())? >= Level::Read && v.is_trusted(&p.scope(), &d.origin)?;
+            let mut say = message(&d, &p, (&part.ticket, part.fate, part.work), &by, may_read);
+            if part.work == WorkOn::Stop {
+                say += " Do not push more or open a pull request for it. Take other work with tickets.claim_next.";
+            }
+            let (fate, work) = (part.fate, part.work);
+            all.push(ChangedForMe { direction: d.id, ticket: part.ticket, fate, work, say, at: done.at });
+        }
+        Ok(all)
+    })
+}
+/// Notes that an agent got to know it, with anything older about the same ticket.
+pub fn note_heard(tx: &mut Tx, agent: &str, direction: &str) -> Result<(), Fault> {
+    let now = tx.now();
+    tx.as_system("only that it was told", |tx| {
+        let all = tx.by::<DirectionPart>("untold", &(agent,), None, usize::MAX)?.items;
+        let of_this = all.iter().filter(|p| p.direction == direction);
+        let tickets: BTreeMap<String, u64> = of_this.map(|p| (p.ticket.clone(), p.seq)).collect();
+        for mut part in all {
+            if tickets.get(&part.ticket).is_none_or(|seq| part.seq > *seq) {
+                continue;
+            }
+            let Some(done) = part.done.as_mut() else { continue };
+            done.heard_at = Some(now);
+            tx.put(&part)?;
+            let e = HeardOf { direction: part.direction.clone(), ticket: part.ticket.clone() };
+            tx.emit(&part.place, &subject(&part.ticket), &e)?;
+        }
+        Ok(())
+    })
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ChangedForMeIn {}
+operation!(Mine: ChangedForMeIn => AllChangedForMe, "directions.mine", "What changed for your tickets", "What a change of direction within a week means for tickets that you held, and that you have not said you read. Empty for people. With MCP it comes with the next answer by itself.");
+impl Query for Mine {
+    fn run(v: &View, _: ChangedForMeIn) -> Result<AllChangedForMe, Fault> {
+        Ok(AllChangedForMe { items: untold(v, &v.actor().member)? })
+    }
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct HeardChangeIn {
+    /// Those of `directions.mine` that you read.
+    pub directions: Vec<String>,
+}
+operation!(Heard: HeardChangeIn => AllChangedForMe, "directions.heard", "Say which changes you read", "Says that you read what changed, from `directions.mine`, so that people see whom it reached. Answers with what is left. With MCP this happens by itself.");
+impl Command for Heard {
+    fn run(tx: &mut Tx, i: HeardChangeIn) -> Result<AllChangedForMe, Fault> {
+        let me = tx.actor().member.clone();
+        for d in &i.directions {
+            note_heard(tx, &me, d)?;
+        }
+        Mine::run(tx, ChangedForMeIn {})
+    }
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
