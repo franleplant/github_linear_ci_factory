@@ -25,6 +25,13 @@ const nearly = (c: { name: string; also?: string | undefined }, words: string[])
   return has * 2 >= telling.length ? has : 0;
 };
 
+/** What a question has around the words that it is about. */
+const around = new Set(t("a an and are can did do does for how i in is me my of the to what where which who why").split(" "));
+const aboutOf = (words: string[]): string[] => {
+  const left = words.map((w) => w.replace(/[?？؟]$/, "")).filter((w) => !around.has(w));
+  return left.length > 0 ? left : words;
+};
+
 const groupOf = (id: string): string => (id.startsWith("go:") || id.startsWith("page:") ? t("Go to") : id.startsWith("set:") ? t("Settings") : id.startsWith("start:") ? t("Begin") : t("On this page"));
 
 /** The one box to ask or tell (NAV-12): reaches any page, action and object (NAV-7), answers questions (NAV-6), and finds the action that someone's words mean. */
@@ -51,7 +58,9 @@ function Inside(p: { onClose: () => void }) {
   const model = useRead("search.questions", {}).data?.ready;
   // One word is something to look for. More can be a question or something to do.
   const question = text.trim().includes(" ") ? text.trim() : "";
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const all = text.toLowerCase().split(/\s+/).filter(Boolean);
+  // A model answers a question. Without one, the pages that it is about are the nearest to an answer.
+  const words = model === false && !commands.some((c) => fits(c, all)) ? aboutOf(all) : all;
 
   const answers = useQueries({
     queries: kinds
@@ -99,7 +108,7 @@ function Inside(p: { onClose: () => void }) {
     lines.push({ id: f.subject, group: t("Found"), name: f.title, icon: <kind.icon aria-hidden="true" />, end: f.status, run: () => void go(kind.to(name) + (part ? `#${part}` : "")) });
   }
   // Nobody has to know what something is called here: "message Sam" is close to a new message.
-  if (lines.length === 0 && words.length > 1 && !searching) {
+  if (lines.length === 0 && all.length > 1 && !searching) {
     const near = commands.map((c) => ({ c, n: nearly(c, words) })).filter((x) => x.n > 0 && !x.c.id.startsWith("act:"));
     const most = Math.max(0, ...near.map((x) => x.n));
     for (const { c } of near.filter((x) => x.n === most && !seen.has(x.c.name) && seen.add(x.c.name)).slice(0, 4)) lines.push({ ...c, group: t("Close to that") });
@@ -114,7 +123,7 @@ function Inside(p: { onClose: () => void }) {
   // It has a model of its own, whether or not this box may ask one.
   if (question && saying.to) lines.push({ id: "say", group, name: t("Tell {name} “{text}”", { name: saying.to, text: question }), icon: <Bot aria-hidden="true" />, end: t("Your own agent"), run: () => undefined });
   // A sentence is enough to begin some things. Two words are more likely a name, unless nothing has it. It opens the form with these words in it.
-  if (question && (words.length > 2 || found.size === 0))
+  if (question && (all.length > 2 || found.size === 0))
     // What only some sentences begin comes before what any sentence can.
     for (const { c, name } of commands
       .map((c) => ({ c, name: c.named?.(question), any: c.named?.("") }))

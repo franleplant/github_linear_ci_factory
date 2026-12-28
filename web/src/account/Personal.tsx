@@ -1,5 +1,6 @@
 // What is about a person and in no organization: `/account` and `/join`.
 import { LogOut } from "lucide-react";
+import { useState } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { signOut, useRead } from "../api/client";
 import { Confirm } from "../shell/Confirm";
@@ -12,16 +13,33 @@ import { Enter } from "./Enter";
 import { Join } from "./Join";
 import "./account.css";
 
+/** The organization of an invitation, and the address it was sent to, which its email puts after the #. */
+function invitedTo(): { org: string; email: string } | undefined {
+  const [, page, org = "", invitation] = location.pathname.split("/");
+  if (page !== "join") return undefined;
+  const to = invitation && location.hash.startsWith("#to=") ? location.hash.slice("#to=".length) : "";
+  try {
+    return { org: decodeURIComponent(org), email: decodeURIComponent(to) };
+  } catch {
+    return { org, email: "" };
+  }
+}
+
 export function Personal() {
   const me = useRead("account.me", {});
-  const joining = location.pathname.startsWith("/join/");
+  const invited = invitedTo();
+  // Whoever just signed in or signed up to join has said that they want to.
+  const [came, setCame] = useState(false);
   const code = me.error?.refusal.code;
   if (code === "sign_in" || code === "forbidden")
     return (
       <Enter
-        {...(joining ? { title: t("You are invited"), about: t("Sign in or create an account to join.") } : {})}
+        {...(invited ? { title: t("You are invited to {name}", { name: invited.org }), invited } : {})}
         {...(code === "forbidden" ? { about: me.error?.message ?? "" } : {})}
-        onDone={() => void me.refetch()}
+        onDone={() => {
+          setCame(true);
+          void me.refetch();
+        }}
       />
     );
   return (
@@ -45,7 +63,7 @@ export function Personal() {
               <Route path="/account/signing-in" element={<SigningIn account={account} />} />
               <Route path="/account/devices" element={<Devices account={account} />} />
               <Route path="/account/confirm/:op" element={<Confirm />} />
-              <Route path="/join/:org/:invitation?" element={<Join />} />
+              <Route path="/join/:org/:invitation?" element={<Join now={came} />} />
               <Route path="*" element={<Navigate to="/account" replace />} />
             </Routes>
           )}

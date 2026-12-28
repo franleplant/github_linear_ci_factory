@@ -244,7 +244,6 @@ test("an invitation by link works once, for a guest of one team", async ({ page,
   await Keys.on(guest);
   await guest.goto(link);
   await signUp(guest, "Gus Brandt", "gus@example.com");
-  await guest.getByRole("button", { name: `Join ${org}` }).click();
   await expect(guest).toHaveURL(new RegExp(`/${org}/`));
   await guest.goto(`/${org}/members/teams`);
   await expect(guest.locator(".row")).toHaveCount(1);

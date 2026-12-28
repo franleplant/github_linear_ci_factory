@@ -44,7 +44,6 @@ test("someone new gets from the invitation to a merged change", async ({ page, r
   await Keys.on(noor);
   await noor.goto(/http\S+\/join\/\S+/.exec(letter.body)?.[0] ?? "");
   await signUp(noor, "Noor Velo", "noor.velo@example.com");
-  await noor.getByRole("button", { name: `Join ${org}` }).click();
 
   // The first page says where they are, and what they can begin with.
   await expect(noor.getByText(/^Welcome to /)).toBeVisible();

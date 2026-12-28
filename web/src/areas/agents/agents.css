@@ -221,6 +221,7 @@
 .who-works-what { display: grid; justify-items: start; gap: 2px; min-inline-size: 0; }
 .row.who-works-row { display: grid; grid-template-columns: 180px minmax(0, 1fr) minmax(0, 340px) 48px; gap: 2px var(--s3); align-items: start; }
 .row.who-works-row[data-named="false"] { grid-template-columns: minmax(0, 1fr) minmax(0, 340px) 48px; }
+.row.who-works-row[data-plain="true"] { grid-template-columns: 180px minmax(0, 1fr) 48px; }
 .who-works-who { min-inline-size: 0; overflow: hidden; }
 /* All of them are agents here. */
 .who-works-who .tag { display: none; }
@@ -228,7 +229,7 @@
 .who-works-standing .status { white-space: normal; }
 .who-works-age { text-align: end; white-space: nowrap; font-size: var(--small); }
 @media (max-width: 720px) {
-  .row.who-works-row, .row.who-works-row[data-named="false"] { grid-template-columns: minmax(0, 1fr) auto; }
+  .row.who-works-row, .row.who-works-row:is([data-named="false"], [data-plain="true"]) { grid-template-columns: minmax(0, 1fr) auto; }
   .who-works-what { grid-column: 1; }
   .who-works-who { grid-column: 1 / -1; }
   .who-works-standing { grid-column: 1 / -1; grid-row: 3; }

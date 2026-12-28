@@ -98,7 +98,7 @@ export function Seldom(p: { title: string; open: boolean; children: ReactNode })
     </details>
   );
 }
-export function TicketFields(p: { flow: Flow | undefined; ticket?: Ticket }) {
+export function TicketFields(p: { flow: Flow | undefined; ticket?: Ticket; /** For someone who only wants to say what they need: no more than a team asks for. */ brief?: boolean }) {
   const x = p.ticket;
   const types = p.flow?.types ?? [];
   const [kind, setKind] = useState(x?.type ?? types[0]?.id ?? "task");
@@ -121,20 +121,24 @@ export function TicketFields(p: { flow: Flow | undefined; ticket?: Ticket }) {
   };
   // One that is there can be edited without it, because what a type needs can change later.
   const must = (id: string): boolean => !x && (now?.required ?? []).includes(id);
+  const criteria = (
+    <TextField
+      name="criteria"
+      label={t("Acceptance criteria")}
+      required={must("criteria")}
+      hint={t("What has to be true for this to be done, one on each line. Evidence is asked for each.")}
+      rows={3}
+      defaultValue={(x ? x.criteria.map((c) => c.text) : (now?.criteria ?? [])).join("\n")}
+    />
+  );
   return (
     <div className="ticket-fields" ref={around}>
-      <TextField name="title" label={t("Title")} required maxLength={500} autoFocus defaultValue={x?.title ?? ""} />
+      <TextField name="title" label={p.brief ? t("What do you need?") : t("Title")} required maxLength={500} autoFocus defaultValue={x?.title ?? ""} />
       {!x && <LikeIt />}
       <TextField name="description" label={t("Description")} required={must("description")} rows={5} defaultValue={x?.description ?? now?.description ?? ""} />
-      <TextField
-        name="criteria"
-        label={t("Acceptance criteria")}
-        required={must("criteria")}
-        hint={t("What has to be true for this to be done, one on each line. Evidence is asked for each.")}
-        rows={3}
-        defaultValue={(x ? x.criteria.map((c) => c.text) : (now?.criteria ?? [])).join("\n")}
-      />
-      <Seldom title={t("Priority, type, date and labels")} open={x !== undefined || full || seldom.some(must)}>
+      {!p.brief && criteria}
+      <Seldom title={p.brief ? t("Acceptance criteria, priority, type, date and labels") : t("Priority, type, date and labels")} open={x !== undefined || full || seldom.some(must) || (p.brief === true && must("criteria"))}>
+      {p.brief && criteria}
       <div className="side-by-side">
         <SelectField name="priority" label={t("Priority")} defaultValue={String(x?.priority ?? 2)} options={priorities.map((name, i) => ({ value: String(i), name }))} />
         <SelectField name="type" label={t("Type")} onChange={change} defaultValue={kind} options={(p.flow?.types ?? [{ id: "task", name: t("Task") }]).map((k) => ({ value: k.id, name: t(k.name) }))} />

@@ -413,7 +413,6 @@ test.describe("a channel of two companies", () => {
       await Keys.on(page);
       await page.goto(link);
       await signUp(page, "Rhea", "rhea@example.com");
-      await page.getByRole("button", { name: /^Join/ }).click();
       await expect(page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true })).toBeVisible();
       const { items } = await use("access.members", {});
       await use("access.set_role", { member: items.find((m: { name: string }) => m.name === "Rhea").id, role: "admin" });

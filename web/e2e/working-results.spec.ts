@@ -39,7 +39,6 @@ test("a person sees what came of an agent's changes, and what a merged one cost"
     await page.goto(/http\S+\/join\/\S+/.exec((await mail("ida.office@example.com", /invited you/)).body)?.[0] ?? "");
     await say(page, "Ida decides what goes into the handbook. She joins with an account of her own.");
     await signUp(page, "Ida", "ida.office@example.com");
-    await page.getByRole("button", { name: `Join ${org}` }).click();
     await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
     await open(page, `agents/a/${agent.id}`);
     const part = page.locator("section").filter({ has: page.getByRole("heading", { name: "What came of its work" }) });

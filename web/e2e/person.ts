@@ -76,7 +76,8 @@ export class Keys {
 
 /** Signs up with a passkey, from the first page. Gives the recovery code. */
 export async function signUp(page: Page, name: string, email: string): Promise<string> {
-  await page.getByRole("button", { name: /^Create (an|your) account$/ }).click();
+  // An invitation begins with the address, because most who get one have no account.
+  if (!page.url().includes("/join/")) await page.getByRole("button", { name: /^Create (an|your) account$/ }).click();
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Send me a code" }).click();
   await page.getByLabel("Code from the email").fill(await codeFor(email));
@@ -116,7 +117,6 @@ export async function member(browser: Browser, name: string, email = `${name.toL
   await Keys.on(page);
   await page.goto(link);
   await signUp(page, name, email);
-  await page.getByRole("button", { name: `Join ${org}` }).click();
   await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
   const { output } = await (await page.request.post(`/api/v1/${org}/access.me`, { data: {} })).json();
   const cookies = await context.cookies();

@@ -236,7 +236,10 @@ async fn one_sign_in_opens_all_organizations_of_a_person_and_no_others() {
     ana.op("red", "access.invite", json!({ "email": "ben@example.com" })).await;
     let (subject, body) = site.mail("ben@example.com");
     assert_eq!(subject, "Ana invited you to RED");
-    let id = body.split("/join/red/").nth(1).unwrap().split_whitespace().next().unwrap().to_owned();
+    let id = body.split("/join/red/").nth(1).unwrap().split_whitespace().next().unwrap();
+    // The address is after the #, for the page alone.
+    let (id, to) = id.split_once('#').unwrap();
+    assert_eq!(to, "to=ben%40example.com");
     let (mut eve, _) = Browser::sign_up(&site, "Eve", "eve@example.com").await;
     for (b, joins) in [(&mut eve, false), (&mut ben, true)] {
         b.op("-", "account.join", json!({ "org": "red", "invitation": id })).await;

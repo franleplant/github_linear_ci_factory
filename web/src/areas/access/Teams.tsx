@@ -2,8 +2,9 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useRead, useStart } from "../../api/client";
 import type { Grant, VisibilityName } from "../../api/ops.gen";
-import { plural, rich, t } from "../../text";
+import { number, plural, rich, t } from "../../text";
 import { WorksToward } from "../plans/OfTeam";
+import { WorkIn } from "../agents/AtWork";
 import { FreeToTake } from "../tickets/FreeToTake";
 import { FollowGroup, Followed } from "./Following";
 import { MoveTeam, TakeOut } from "./Moving";
@@ -98,6 +99,41 @@ const peopleFirst = (ids: string[], members: ReturnType<typeof useMembers>): str
   return [...ids].sort((a, b) => Number(isAgent(a)) - Number(isAgent(b)) || name(a).localeCompare(name(b)));
 };
 
+// More are one line until someone asks, because what they do is said above.
+const FEW_AGENTS = 5;
+
+/** Who is in the team, people first. */
+function Inside(p: { team: string; ids: string[]; follows: boolean; manage: boolean }) {
+  const members = useMembers();
+  const { team: handle, follows, manage: can_manage } = p;
+  const row = (id: string) => {
+    const m = members.get(id);
+    const name = m?.name ?? t("Someone");
+    return (
+      <Row
+        key={id}
+        to={`/members/m/${id}`}
+        title={name}
+        lead={<Avatar member={m} />}
+        status={m?.kind === "agent" && <Tag>{t("Agent")}</Tag>}
+        actions={can_manage && (!follows || m?.kind === "agent") && <Act op="access.remove_from_team" input={{ team: handle, member: id }} label={t("Remove")} why={(why) => ({ team: handle, member: id, why })} undo={() => ({ op: "access.add_to_team", input: { team: handle, member: id } })} done={t("{name} is out of the team", { name })} />}
+      />
+    );
+  };
+  const agents = p.ids.filter((id) => members.get(id)?.kind === "agent");
+  const folds = agents.length > FEW_AGENTS;
+  return (
+    <>
+      <Rows label={t("In the team")}>{peopleFirst(folds ? p.ids.filter((id) => !agents.includes(id)) : p.ids, members).map(row)}</Rows>
+      {folds && (
+        <Section title={t("Agents in the team")} folded note={number(agents.length)}>
+          <Rows label={t("Agents in the team")}>{peopleFirst(agents, members).map(row)}</Rows>
+        </Section>
+      )}
+    </>
+  );
+}
+
 export function OneTeam() {
   const { handle = "" } = useParams();
   const read = useRead("access.team", { team: handle });
@@ -162,25 +198,11 @@ export function OneTeam() {
           <Steered of={place.scope} />
           <Where access={access} />
           <WorksToward team={handle} />
+          <WorkIn agents={inside.filter((id) => members.get(id)?.kind === "agent")} />
           <FreeToTake team={handle} />
           <Section title={t("In the team")}>
             {follows && <Followed team={handle} group={follows} manage={can_manage} />}
-            <Rows label={t("In the team")}>
-              {peopleFirst(inside, members).map((id) => {
-                const m = members.get(id);
-                const name = m?.name ?? t("Someone");
-                return (
-                  <Row
-                    key={id}
-                    to={`/members/m/${id}`}
-                    title={name}
-                    lead={<Avatar member={m} />}
-                    status={m?.kind === "agent" && <Tag>{t("Agent")}</Tag>}
-                    actions={can_manage && (!follows || m?.kind === "agent") && <Act op="access.remove_from_team" input={{ team: handle, member: id }} label={t("Remove")} why={(why) => ({ team: handle, member: id, why })} undo={() => ({ op: "access.add_to_team", input: { team: handle, member: id } })} done={t("{name} is out of the team", { name })} />}
-                  />
-                );
-              })}
-            </Rows>
+            <Inside team={handle} ids={inside} follows={!!follows} manage={can_manage} />
             {can_manage && <AddTo team={handle} inside={inside} onlyAgents={!!follows} />}
           </Section>
           {(held.length > 0 || can_manage) && (
@@ -199,7 +221,7 @@ export function OneTeam() {
           {parts.map((Part, i) => (
             <Part key={i} team={place.scope.slice("team:".length)} members={inside} manage={can_manage} />
           ))}
-          <PlaceAccess place={place.scope} />
+          <PlaceAccess place={place.scope} folded />
         </ObjectPage>
       )}
     </Loaded>

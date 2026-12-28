@@ -441,6 +441,10 @@ test("the way in, and a person's own pages, are held to the same", async ({ page
     await check(other);
     await page.getByRole("button", { name: "Back" }).click();
   }
+  await page.goto("/join/acme/nothing#to=vera%40example.com");
+  await expect(page.getByLabel("Email address")).toHaveValue("vera@example.com");
+  await check("invited");
+  await page.goto("/account");
   await signUp(page, "Vera Lind", `vera.${Date.now()}@example.com`);
   for (const path of ["/account", "/account/you", "/account/signing-in", "/account/devices", "/join/acme/nothing"]) {
     await page.goto(path);

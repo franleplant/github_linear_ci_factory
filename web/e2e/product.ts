@@ -184,7 +184,6 @@ export async function joinAs(page: Page, request: APIRequestContext, name: strin
   await Keys.on(page);
   await page.goto(link);
   await signUp(page, name, email);
-  await page.getByRole("button", { name: `Join ${org}` }).click();
   await expect(page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true })).toBeVisible();
   const { output } = await (await page.request.post(`/api/v1/${org}/access.me`, { data: {} })).json();
   if (team) await boss.use("access_give", { place: `team:${team}`, to: { member: output.id }, level: "write" });

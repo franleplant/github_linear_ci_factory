@@ -30,7 +30,6 @@ async function join(page: Page, owner: Agent, name: string, email: string): Prom
   await page.goto(/http\S+\/join\/\S+/.exec((await mail(email, /invited you/)).body)?.[0] ?? "");
   await say(page, `${name} looks after the shop. She joins with an account of her own.`);
   await signUp(page, name, email);
-  await page.getByRole("button", { name: `Join ${org}` }).click();
   await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
 }
 const SECRET = "the-client-secret-that-sentry-shows";

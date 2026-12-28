@@ -81,7 +81,7 @@ test.describe("on the first day", () => {
 
     // Nobody told them what things are called here.
     const box = page.getByRole("combobox", { name: "Find, do or ask" });
-    for (const [words, offered] of [["write an issue", "New ticket"], ["my tickets", "Your tickets"], ["dark", "Appearance and language"], ["message ottilie", "New direct message"]] as const) {
+    for (const [words, offered] of [["write an issue", "New ticket"], ["my tickets", "Your tickets"], ["dark", "Appearance and language"], ["who can help me", "Help"], ["what do the agents do?", "Agents"], ["message ottilie", "New direct message"]] as const) {
       await open(page, "home");
       await expect(page.getByRole("heading", { name: "Now", level: 1 })).toBeVisible();
       await page.keyboard.press("Control+k");
