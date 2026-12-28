@@ -201,7 +201,7 @@ test("a goal says by itself that it moves, waits for a person, or is not what wa
   await boss.use("projects_post_update", { project, health: "on_track", text: "We will be loading by spring." });
   await signIn(page);
   await open(page, `plans/p/${project}`);
-  const state = page.locator(".object > header");
+  const state = page.locator(".object > .band");
   const stands = page.locator("section").filter({ has: page.getByRole("heading", { name: "Where it stands" }) });
   await expect(state).toContainText("Not begun");
   await expect(stands).toContainText("Nobody works on it now.");

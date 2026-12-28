@@ -7,11 +7,15 @@ import { type Area, Notice, Page, Section } from "../ui";
 
 export type Setting = { id: string; name: string; icon: ReactNode; run: () => void };
 
+/** The icon that the menu has for it, if it is there. */
+const iconOf = (a: Area) => places.find((l) => l.leads === a)?.icon ?? a.icon;
+
 /** Its deeper pages show only once someone looks for a word. */
 function AreaRow(p: { area: Area; pages: NonNullable<Area["pages"]>; self: boolean }) {
+  const Icon = iconOf(p.area);
   return [...(p.self ? [{ name: p.area.name, to: `/${p.area.path}` }] : []), ...p.pages].map((x) => (
     <li key={x.to} className="row">
-      <p.area.icon aria-hidden="true" />
+      <Icon aria-hidden="true" />
       <Link className="row-main" to={x.to}>
         {x.name}
       </Link>
@@ -25,7 +29,8 @@ export function Everything(p: { settings: Setting[] }) {
   const fits = (name: string, group: string) => words.every((w) => `${name} ${group}`.toLowerCase().includes(w));
   const self = (a: Area, group: string) => fits(`${a.name} ${a.also ?? ""}`, group);
   const pagesOf = (a: Area) => (words.length === 0 ? [] : (a.pages ?? []).filter((x) => fits(`${x.name} ${x.also ?? ""}`, "")));
-  const groups = [{ name: t("Main screens"), areas: places.map((l) => l.leads) }, { name: t("Also every day"), areas: places.flatMap((l) => l.holds) }, { name: t("Set up once"), areas: others }]
+  // What the menu shows already is here only for who looks for it, and for a phone, whose bar has less.
+  const groups: { name: string; menu?: boolean; areas: Area[] }[] = [{ name: t("Main screens"), menu: true, areas: places.filter((l) => words.length > 0 || !l.phone).map((l) => l.leads) }, { name: t("Also every day"), areas: places.flatMap((l) => l.holds) }, { name: t("Set up once"), areas: others }]
     .map((g) => ({ ...g, areas: g.areas.filter((a) => self(a, g.name) || pagesOf(a).length > 0) }))
     .filter((g) => g.areas.length > 0);
   const you = t("You");
@@ -37,13 +42,15 @@ export function Everything(p: { settings: Setting[] }) {
       </div>
       <div className="everything">
         {groups.map((g) => (
-          <Section key={g.name} title={g.name}>
+          <div key={g.name} data-menu={g.menu && words.length === 0 ? true : undefined}>
+          <Section title={g.name}>
             <ul className="everything-list" aria-label={g.name}>
               {g.areas.map((a) => (
                 <AreaRow key={a.path} area={a} pages={pagesOf(a)} self={self(a, g.name)} />
               ))}
             </ul>
           </Section>
+          </div>
         ))}
         {settings.length > 0 && (
           <Section title={you}>

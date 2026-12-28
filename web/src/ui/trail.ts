@@ -1,6 +1,7 @@
 // The way someone came. Every page that is opened from another one stands after it, and the ones
-// before it stay on screen as spines, whichever area they are of. So there is one way to move around
-// for everything: open a thing to go in, press a spine to be back where you were.
+// before it stay on screen, whichever area they are of: the first one in the menu, the others as edges
+// beside the page. So there is one way to move around for everything: open a thing to go in, press
+// what is to its left to be back where you were.
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { type Location, useLocation, useNavigationType } from "react-router";
 import type { Area } from "./things";
@@ -71,6 +72,16 @@ export function gone(way: Stop[], to: string, how: "PUSH" | "REPLACE" | "POP", a
   return [{ page: `/${area}`, to: `/${area}`, area }, stop];
 }
 
+/**
+ * Each page of the way is said once. The menu says where it began, and the edges are what was opened
+ * since. So the first page of a place is only in the menu, and pressing it there is going back to it.
+ */
+export function parted(way: Stop[], first: string | undefined): { began: Stop | undefined; edges: Stop[] } {
+  const before = way.slice(0, -1);
+  const began = before[0] && before[0].page === first ? before[0] : undefined;
+  return { began, edges: began ? before.slice(1) : before };
+}
+
 const KEPT = "ways";
 const ways = new Map<string, Stop[]>();
 try {
@@ -121,6 +132,9 @@ let current: { mark: string; way: Stop[] } = { mark: "", way: [] };
 const addressOf = (l: Location) => l.pathname + l.search + l.hash;
 /** The page on screen, for what names itself. */
 export const here = (): Stop | undefined => current.way.at(-1);
+
+/** Whether the way already says this page, so that the page need not. */
+export const onTheWay = (to: string, shapes: Shapes): boolean => current.way.slice(0, -1).some((s) => s.page === pageOf(to, shapes));
 
 /** The way to the page on screen, which comes last. Called once, by the shell. */
 export function useWay(areas: Area[]): { way: Stop[]; back: boolean } {

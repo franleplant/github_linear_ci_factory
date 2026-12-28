@@ -3,19 +3,26 @@
   or sizes, and `web/check/text.ts` fails on both.
 
   Each kind of thing has a color, and it is the same wherever the thing is: at the head of its own
-  page, on the spine it folds into, and in the menu. What is on a page is ink on paper. Green, amber
-  and red only ever mean a state, so no kind has one of those by itself.
+  page, on the edge it folds into, and in the menu. They are one family: mineral colors, about as
+  light and as strong as each other, so that none is louder than what stands on it. In the dark they
+  are deep instead of bright. What is on a page is ink on paper. Green, amber and red only ever mean
+  a state, so no kind has one of those as strong as a state has it.
 */
-[data-area] { --hue: 95; --much: 0.012; }
-[data-area="home"], [data-area="inbox"], [data-area="search"] { --hue: 98; --much: 0.17; }
-[data-area="tickets"] { --hue: 258; --much: 0.115; }
-[data-area="pulls"], [data-area="queue"], [data-area="evidence"] { --hue: 152; --much: 0.14; }
-[data-area="agents"], [data-area="activity"] { --hue: 305; --much: 0.12; }
-[data-area="chat"], [data-area="docs"] { --hue: 205; --much: 0.105; }
-[data-area="plans"] { --hue: 58; --much: 0.135; }
-[data-area="code"] { --hue: 178; --much: 0.105; }
-[data-area="workflows"] { --hue: 345; --much: 0.115; }
-[data-area] { --kind: oklch(0.85 var(--much) var(--hue)); --kind-deep: oklch(0.78 var(--much) var(--hue)); }
+[data-area] { --hue: 95; --much: 0.006; --light: 0.88; }
+[data-area="home"], [data-area="inbox"], [data-area="search"] { --hue: 78; --much: 0.03; --light: 0.88; }
+[data-area="tickets"] { --hue: 252; --much: 0.088; --light: 0.8; }
+[data-area="pulls"], [data-area="queue"], [data-area="evidence"] { --hue: 163; --much: 0.078; --light: 0.81; }
+[data-area="agents"], [data-area="activity"] { --hue: 287; --much: 0.08; --light: 0.79; }
+[data-area="chat"], [data-area="docs"] { --hue: 212; --much: 0.07; --light: 0.82; }
+[data-area="plans"] { --hue: 62; --much: 0.08; --light: 0.81; }
+[data-area="code"] { --hue: 248; --much: 0.028; --light: 0.8; }
+[data-area="workflows"] { --hue: 125; --much: 0.068; --light: 0.82; }
+[data-area] {
+  --kind: light-dark(oklch(var(--light) var(--much) var(--hue)), oklch(0.36 calc(var(--much) * 0.72) var(--hue)));
+  --kind-deep: light-dark(oklch(calc(var(--light) - 0.06) var(--much) var(--hue)), oklch(0.43 calc(var(--much) * 0.8) var(--hue)));
+  /* A line of it, which has to be seen on the paper itself. */
+  --kind-line: light-dark(oklch(0.58 var(--much) var(--hue)), oklch(0.74 var(--much) var(--hue)));
+}
 :root {
   color-scheme: light dark;
   /* The menu and what is around the page. The page itself is what is bright. */
@@ -57,7 +64,7 @@
   --lift: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 36px rgb(0 0 0 / 0.14);
 
   /* What is written on the color of a kind, in the light and in the dark. */
-  --ink: #16160f; --ink-muted: rgb(22 22 15 / 0.72); --ink-line: rgb(22 22 15 / 0.2); --ink-soft: rgb(22 22 15 / 0.1); --on-ink: #ffffff; --bad-on-ink: #ff9d8c;
+  --ink: light-dark(#16160f, #f4f4ee); --ink-muted: light-dark(rgb(22 22 15 / 0.74), rgb(244 244 238 / 0.76)); --ink-line: light-dark(rgb(22 22 15 / 0.18), rgb(0 0 0 / 0.35)); --ink-soft: light-dark(rgb(22 22 15 / 0.09), rgb(255 255 255 / 0.12)); --on-ink: light-dark(#ffffff, #16160f); --bad-on-ink: light-dark(#ff9d8c, #a32b19);
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 36px; --s7: 56px;
   --radius: 6px; --radius-large: 9px;

@@ -34,7 +34,7 @@ test("a team talks, turns talk into work, and decides, with an agent beside them
   const sam = await core(request);
   const ada = await Agent.join(request, "Ida", "core");
   await signIn(page);
-  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Talk" }).click();
+  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Chat" }).click();
   await say(page, "Sam opens a channel for the work on payments.");
   const channel = await newChannel(page, "payments", "Everything about charging customers");
   await sam.use("chat_add_members", { channel, members: [ada.id] });
@@ -277,7 +277,7 @@ test("everyone sees who can read a conversation with an agent, and a new sponsor
   const { id: atlas } = await sam.use("access_add_member", { name: "Atlas", kind: "agent", sponsor: { member: dana } });
   await sam.use("access_add_member", { name: "Mika", kind: "person" });
   await signIn(page);
-  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Talk" }).click();
+  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Chat" }).click();
   await say(page, "Sam wants to ask Atlas something. Atlas is an agent, and Dana answers for it.");
   await page.getByRole("button", { name: "New direct message" }).click();
   const dialog = page.getByRole("dialog");
@@ -336,7 +336,7 @@ ask = { question = "Ship version 12 to customers?", options = ["Ship", "Hold"], 
   const { id: workflow } = await sam.use("workflows_save", { place: "team:core", text });
   await sam.use("workflows_turn_on", { workflow });
   await signIn(page);
-  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Talk" }).click();
+  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Chat" }).click();
   await say(page, "A release is running by itself. It gets to a step that a person has to decide.");
   const { id: run } = await sam.use("workflows_start", { workflow });
   await page.getByRole("link", { name: "Decisions" }).click();
@@ -488,7 +488,7 @@ test("an agent that is mentioned does the work, and answers in the thread", { ta
     await sam.use("agents_save", { text });
     const eve = await Agent.join(request, "Eve", "core");
     await signIn(page);
-    await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Talk" }).click();
+    await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Chat" }).click();
     const channel = await newChannel(page, "exports", "Everything about getting data out");
     await sam.use("chat_add_members", { channel, members: [eve.id] });
     await eve.use("chat_post", { conversation: `channel:${channel}`, text: "Large exports fail since last week. Small ones are fine." });
@@ -554,7 +554,7 @@ act = { op = "chat.post", input = { conversation = "${at}", text = "{{ each }} i
   await lin.use("chat_post", { conversation: at, text: "All of them are through. Good night." });
 
   await signIn(page);
-  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Talk" }).click();
+  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Chat" }).click();
   const line = page.locator(".chat-side").getByRole("link", { name: /^builds/ });
   await expect(line).toContainText("6 new messages");
   await line.click();

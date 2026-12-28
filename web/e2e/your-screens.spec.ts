@@ -1,21 +1,44 @@
 import { expect, say, test } from "./film";
 import { Agent, open, signIn, signInToEmpty } from "./product";
 
-const PLACES = ["Now", "Work", "Agents", "Talk"];
+const PLACES = ["Inbox", "Tickets", "Pull requests", "Agents", "Chat"];
 
-test("a few main screens lead to every page there is", { tag: "@film" }, async ({ page, request }) => {
+test("the menu says where someone began, and the edges what they opened since", { tag: "@film" }, async ({ page, request }) => {
   const boss = Agent.owner(request);
   await boss.use("access_create_team", { name: "Front desk", handle: "desk", visibility: "organization" }).catch(() => undefined);
+  const project = (await boss.use("projects_create", { name: "Welcome everyone", goal: "Nobody waits at the door.", teams: ["desk"] })).id as string;
+  await boss.use("tickets_create", { team: "desk", title: "Polish the bell", project });
   await signIn(page);
-  const main = page.getByRole("navigation", { name: "Main screens" });
-  await say(page, "The menu has a few places. Sam opens Work.");
-  await main.getByRole("link", { name: "Work" }).click();
-  await expect(main.getByRole("link", { name: "Work" })).toHaveAttribute("aria-current", "true");
-  await say(page, "What belongs to it is one step away while Sam is there.");
-  await page.getByRole("navigation", { name: "Work", exact: true }).getByRole("link", { name: "Tickets" }).click();
-  await expect(page.getByRole("heading", { name: "Tickets", exact: true })).toBeVisible();
-  await expect(main.getByRole("link", { name: "Work" })).toHaveAttribute("aria-current", "true");
+  const main = page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true });
+  const edges = page.getByRole("navigation", { name: "Where you came from" });
+  const goals = main.getByRole("link", { name: "Goals" });
+  const title = (name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 
+  await say(page, "Sam begins at Goals. The menu marks it.");
+  await goals.click();
+  await expect(goals).toHaveAttribute("aria-current", "true");
+  await page.getByRole("main").getByRole("link", { name: "Welcome everyone" }).click();
+  await expect(title("Welcome everyone")).toBeVisible();
+  await say(page, "One step in, the menu still says where Sam began. Nothing else says it again.");
+  await expect(goals).toHaveAttribute("aria-current", "true");
+  await expect(edges).toHaveCount(0);
+
+  await page.getByRole("main").getByRole("link", { name: "Polish the bell" }).click();
+  await expect(title("Polish the bell")).toBeVisible();
+  await say(page, "The goal folds into an edge beside the ticket. It leads back.");
+  await expect(goals).toHaveAttribute("aria-current", "true");
+  await expect(main.getByRole("link", { name: "Tickets" })).not.toHaveAttribute("aria-current");
+  await expect(edges.getByRole("button")).toHaveText(["Welcome everyone"]);
+  await edges.getByRole("button").click();
+  await expect(title("Welcome everyone")).toBeVisible();
+  await say(page, "Pressing what the menu marks goes back to where Sam began.");
+  await goals.click();
+  await expect(title("Goals")).toBeVisible();
+});
+
+test("a few main screens lead to every page there is", async ({ page }) => {
+  await signIn(page);
+  const main = page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true });
   await main.getByRole("link", { name: "More" }).click();
   await say(page, "Everything that is needed less often is on one page, and can be searched.");
   await page.getByRole("searchbox", { name: "Find a page" }).fill("mem");
@@ -37,7 +60,7 @@ test("the main screens are on every page, also on a narrow phone", async ({ page
     await expect(page.locator("#main h1").first()).toBeVisible();
     const bar = page.locator(".bar");
     for (const name of [...PLACES, "More"]) await expect.soft(bar.getByRole("link", { name }), path).toBeInViewport({ ratio: 1 });
-    await expect.soft(bar.getByRole("button", { name: "Find" }), path).toBeInViewport({ ratio: 1 });
+    await expect.soft(page.getByRole("button", { name: "Find or ask" }).filter({ visible: true }), path).toBeInViewport({ ratio: 1 });
   }
 });
 
@@ -45,7 +68,7 @@ test("without a model the box still finds pages, and says that it cannot answer"
   // Nobody connected a model in this organization.
   await signInToEmpty(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator(".bar").getByRole("button", { name: "Find" }).click();
+  await page.locator(".way-find").click();
   const box = page.getByRole("combobox", { name: "Find, do or ask" });
   await box.fill("Who feeds the parrot?");
   await expect(page.getByText("To ask or tell in your own words, an administrator has to connect a model.")).toBeVisible();

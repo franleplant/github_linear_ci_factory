@@ -1,7 +1,7 @@
 // How every page is laid out, so that the same thing is in the same place in all areas (NAV-1).
 import { useQueries } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Ellipsis, Link2, PanelRight, TriangleAlert } from "lucide-react";
-import { type ReactNode, type RefObject, Suspense, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, type RefObject, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { org } from "../api/client";
 import { t } from "../text";
@@ -16,7 +16,7 @@ import { useSettled } from "./settled";
 import { Notice, Waiting } from "./states";
 import { type Connection, Reference, addressOf, useAreas } from "./things";
 import { toast } from "./toast";
-import { called, here } from "./trail";
+import { called, here, onTheWay, shapesOf } from "./trail";
 import { NamesLead } from "./who";
 
 export type Crumb = { name: string; to: string };
@@ -62,8 +62,9 @@ function Onward() {
 
 function Crumbs(p: { crumbs: Crumb[] }) {
   const areas = useAreas();
-  // The area itself is in the menu, and on the way that someone came.
-  const crumbs = p.crumbs.filter((c) => !areas.some((a) => c.to === `/${a.path}`));
+  const shapes = useMemo(() => shapesOf(areas), [areas]);
+  // An area is known by its color, and what someone came through is on screen already.
+  const crumbs = p.crumbs.filter((c) => !areas.some((a) => c.to === `/${a.path}`) && !onTheWay(c.to, shapes));
   if (crumbs.length === 0) return null;
   return (
     <nav className="crumbs" aria-label={t("Where this is")}>

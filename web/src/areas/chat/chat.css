@@ -49,7 +49,7 @@
 .pane-head h1 bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-head .lucide { color: var(--muted); }
 /* The conversation that is open has the color of its kind, like the head of any page. */
-.pane:not(.beside) > .pane-head { background: var(--kind); color: var(--ink); color-scheme: light; --muted: var(--ink-muted); --text: var(--ink); --hover: var(--ink-soft); --sunk: var(--ink-soft); --bg: transparent; min-block-size: 76px; padding-inline: var(--s5); }
+.pane:not(.beside) > .pane-head { background: var(--kind); color: var(--ink); --muted: var(--ink-muted); --text: var(--ink); --hover: var(--ink-soft); --sunk: var(--ink-soft); --bg: transparent; min-block-size: 76px; padding-inline: var(--s5); }
 .pane:not(.beside) > .pane-head h1 { font: 700 1.625rem/1.1 var(--poster); font-stretch: 78%; }
 .topic { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-tools { display: flex; gap: 2px; }

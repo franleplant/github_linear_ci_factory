@@ -15,6 +15,9 @@
 .side nav a:hover { background: var(--chosen); }
 .side nav a.active { background: var(--kind, var(--chosen)); color: var(--ink); font-weight: 600; }
 .side nav a.active:not([data-area]) { color: var(--text); }
+.side nav .deeper { margin-inline-start: auto; }
+.side nav .deeper + .badge { margin-inline-start: 0; }
+.bar .deeper { display: none; }
 .badge { min-inline-size: 18px; padding: 1px 5px; border-radius: 999px; background: var(--text); color: var(--on-text); font-size: var(--tiny); font-weight: 600; line-height: 1.4; text-align: center; font-variant-numeric: tabular-nums; }
 .side nav .badge { margin-inline-start: auto; background: none; color: inherit; font-size: inherit; }
 .side footer { margin-block-start: auto; }
@@ -23,7 +26,7 @@
 .stage { flex: 1; display: flex; flex-direction: column; min-inline-size: 0; }
 .stage > * { flex: 1 0 auto; min-inline-size: 0; }
 
-/* The pages someone came through. Each is its color and its name, from top to bottom, and pressing it is going back. */
+/* The pages someone came through after the one in the menu. Each is its color and its name, from top to bottom, and pressing it is going back. */
 .spines { flex: none; position: sticky; inset-block-start: 0; z-index: 7; display: flex; block-size: 100dvh; }
 .spine { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s3); inline-size: 46px; padding: 16px 0; border: 0; border-inline-end: 1px solid var(--ink-line); background: var(--kind); color: var(--ink); cursor: pointer; overflow: hidden; outline-offset: -4px; }
 .spine:focus-visible { outline-color: var(--ink); }
@@ -39,6 +42,7 @@
 .everything { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--s5) var(--s6); align-items: start; }
 .everything-list { list-style: none; padding: 0; margin-inline: calc(-1 * var(--s2)); }
 .everything-list button { border: 0; padding: 0; background: none; text-align: start; cursor: pointer; }
+@media (min-width: 721px) { .everything > [data-menu="true"] { display: none; } }
 .everything-find { inline-size: min(360px, 100%); }
 
 .command-menu .find { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s4); border-block-end: 1px solid var(--line); color: var(--muted); }

@@ -1,6 +1,6 @@
-import { Bot, CircleHelp, CloudOff, Contrast, Keyboard, LogOut, Menu as MenuIcon, Search, UserRound } from "lucide-react";
-import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
-import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router";
+import { Bot, ChevronLeft, CircleHelp, CloudOff, Contrast, Keyboard, LogOut, Menu as MenuIcon, Search, UserRound } from "lucide-react";
+import { type MouseEvent, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router";
 import { type Refusal, org, rememberOrg, signOut, useAll, useLive, useRead } from "../api/client";
 import type { Member } from "../api/ops.gen";
 import { ConfirmPerson } from "../account/ConfirmPerson";
@@ -8,7 +8,7 @@ import { Personal } from "../account/Personal";
 import { Trouble } from "../areas/status/Trouble";
 import { areas, start } from "../areas";
 import { Arrivals } from "../areas/inbox/notify";
-import { type Place, placeOf, places } from "../places";
+import { type Place, places } from "../places";
 import { t } from "../text";
 import { Avatar, Keys, Loaded, Menu, Notice, Page, WhereFrom, useCommand } from "../ui";
 import { runWhenThere, useKeys } from "../ui/commands";
@@ -16,14 +16,14 @@ import { Waiting } from "../ui/states";
 import { arrive, comeBack, useMyPlace } from "../ui/arrival";
 import { type Area, Areas, At, type Start } from "../ui/things";
 import { Toasts } from "../ui/toast";
-import { useWay } from "../ui/trail";
+import { useNamed, useWay } from "../ui/trail";
 import { Everything } from "./Everything";
 import { CommandMenu } from "./CommandMenu";
 import { Confirm } from "./Confirm";
 import { PlumbMark } from "./Mark";
 import { Switcher } from "./Switcher";
 import { Standing } from "./Standing";
-import { Coming, Spines, WayBack, noteList, useBackKey } from "./Way";
+import { Coming, Spines, WayBack, noteList, useBackKey, useBegan } from "./Way";
 import { Visitor } from "./Visitor";
 import { Appearance, ForAgents, Shortcuts } from "./dialogs";
 import "./shell.css";
@@ -82,24 +82,32 @@ function StartKey(p: { start: Start; icon: ReactNode }) {
   ) : null;
 }
 
-function PlaceLink(p: { place: Place; here: boolean }) {
+/** `back` is there when someone is deeper in it: pressing it is then going back to it as it was left. */
+function PlaceLink(p: { place: Place; here: boolean; back?: (() => void) | undefined }) {
   const { place } = p;
   const { badge: Badge } = place.leads;
+  const { back } = p;
+  const press = (e: MouseEvent) => {
+    if (!back || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    back();
+  };
   return (
-    <Link to={`/${place.leads.path}`} data-area={place.leads.path} className={p.here ? "active" : undefined} aria-current={p.here ? "true" : undefined}>
+    <Link to={`/${place.leads.path}`} data-area={place.leads.path} data-deeper={back ? true : undefined} title={back && t("Back to {page}", { page: place.name })} className={p.here ? "active" : undefined} aria-current={p.here ? "true" : undefined} onClick={press}>
       <place.icon aria-hidden="true" />
       <span>{place.name}</span>
+      {back && <ChevronLeft aria-hidden="true" className="flip deeper" />}
       {Badge && <Badge />}
     </Link>
   );
 }
 
-function MoreLink() {
+function MoreLink(p: { here: boolean }) {
   return (
-    <NavLink to="/more">
+    <Link to="/more" className={p.here ? "active" : undefined} aria-current={p.here ? "true" : undefined}>
       <MenuIcon aria-hidden="true" />
       <span>{t("More")}</span>
-    </NavLink>
+    </Link>
   );
 }
 
@@ -126,10 +134,12 @@ function SignedIn(p: { me: Member }) {
   const area = useLocation().pathname;
   const { way, back } = useWay(areas);
   const at = way.at(-1);
+  const named = useNamed();
   const main = useArrival(at?.page);
   const first = area.split("/")[1] ?? "";
   useBackKey(way);
-  const here = placeOf(area);
+  // The menu says where someone began, also while they are in something of another kind.
+  const { place: here, back: toStart, edges } = useBegan(way);
   const [open, setOpen] = useState<"find" | "keys" | "look" | "agents" | null>(null);
   const close = () => setOpen(null);
   useKeys();
@@ -167,9 +177,9 @@ function SignedIn(p: { me: Member }) {
         </button>
         <nav aria-label={t("Main screens")}>
           {places.map((l) => (
-            <PlaceLink key={l.id} place={l} here={l === here} />
+            <PlaceLink key={l.id} place={l} here={l === here} back={l === here ? toStart : undefined} />
           ))}
-          <MoreLink />
+          <MoreLink here={!here} />
         </nav>
         <footer>
           <Menu
@@ -185,9 +195,9 @@ function SignedIn(p: { me: Member }) {
           />
         </footer>
       </div>
-      <Spines way={way} />
-      <main id="main" ref={main} tabIndex={-1} data-area={at?.area ?? first} data-came={back ? "back" : way.length > 1 ? "in" : "fresh"}>
-        <WayBack way={way} onFind={() => setOpen("find")} />
+      <Spines way={way} edges={edges} />
+      <main id="main" ref={main} tabIndex={-1} data-area={(at && named(at.page)?.area) ?? at?.area ?? first} data-came={back ? "back" : way.length > 1 ? "in" : "fresh"}>
+        <WayBack way={way} marked={toStart !== undefined && edges.length === 0 && here?.phone === true} onFind={() => setOpen("find")} />
         {!live && (
           <p className="offline" role="status">
             <CloudOff aria-hidden="true" />
@@ -230,9 +240,9 @@ function SignedIn(p: { me: Member }) {
         {places
           .filter((l) => l.phone)
           .map((l) => (
-            <PlaceLink key={l.id} place={l} here={l === here} />
+            <PlaceLink key={l.id} place={l} here={l === here} back={l === here ? toStart : undefined} />
           ))}
-        <MoreLink />
+        <MoreLink here={!here?.phone} />
       </nav>
       <CommandMenu open={open === "find"} onClose={() => setOpen((o) => (o === "find" ? null : o))} />
       <Shortcuts open={open === "keys"} onClose={close} />

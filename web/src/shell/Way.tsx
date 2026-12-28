@@ -1,13 +1,13 @@
-// The pages that someone came through, as spines beside the one that is open. See ui/trail.ts.
+// The pages that someone came through, as edges beside the one that is open. See ui/trail.ts.
 import { ChevronLeft, Search } from "lucide-react";
 import { type MouseEvent, useMemo } from "react";
 import { useNavigate } from "react-router";
 import { t } from "../text";
 import { useCommand } from "../ui";
-import { type Beside, type Stop, called, here, isNamed, leaving, pageOf, shapesOf, useNamed } from "../ui/trail";
+import { type Beside, type Stop, called, here, isNamed, leaving, pageOf, parted, shapesOf, useNamed } from "../ui/trail";
 import { useAreas } from "../ui/things";
 import { areas } from "../areas";
-import { places } from "../places";
+import { type Place, placeOf, places } from "../places";
 
 /** As many as are beside a page. Those before them are behind the first. */
 const MOST = 4;
@@ -28,12 +28,20 @@ function useReturn(way: Stop[]): (s: Stop) => void {
   };
 }
 
-export function Spines(p: { way: Stop[] }) {
+/** What the menu shows of the way, and how to go back to it from there. */
+export function useBegan(way: Stop[]): { place: Place | undefined; back: (() => void) | undefined; edges: Stop[] } {
+  const back = useReturn(way);
+  const place = placeOf(`/${way[0]?.area ?? ""}`);
+  const { began, edges } = parted(way, place && `/${place.leads.path}`);
+  return { place, back: began && (() => back(began)), edges };
+}
+
+export function Spines(p: { way: Stop[]; edges: Stop[] }) {
   const back = useReturn(p.way);
   const name = useName();
   const named = useNamed();
   const all = useAreas();
-  const before = p.way.slice(0, -1).slice(-MOST);
+  const before = p.edges.slice(-MOST);
   if (before.length === 0) return null;
   return (
     <nav className="spines" aria-label={t("Where you came from")}>
@@ -52,17 +60,17 @@ export function Spines(p: { way: Stop[] }) {
   );
 }
 
-/** On a phone: the page before this one, at the top. */
-export function WayBack(p: { way: Stop[]; onFind: () => void }) {
+/** On a phone: the page before this one, at the top. Its name is left out where the bar marks it. */
+export function WayBack(p: { way: Stop[]; marked: boolean; onFind: () => void }) {
   const back = useReturn(p.way);
   const name = useName();
   const last = p.way.at(-2);
   return (
     <div className="way-back">
       {last ? (
-        <button type="button" data-area={last.area} onClick={() => back(last)}>
+        <button type="button" data-area={last.area} aria-label={t("Back to {page}", { page: name(last) })} onClick={() => back(last)}>
           <ChevronLeft aria-hidden="true" className="flip" />
-          <bdi>{name(last)}</bdi>
+          {!p.marked && <bdi>{name(last)}</bdi>}
         </button>
       ) : (
         <span />

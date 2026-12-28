@@ -68,7 +68,7 @@ test("whoever leads agents answers, begins work, writes and stops one with a fin
   await form.getByRole("button", { name: "Create ticket" }).tap();
   await page.getByRole("status", { name: "Messages" }).getByRole("link", { name: "Open" }).tap();
   await expect(page.getByRole("heading", { name: "Count the honey of the third hive" })).toBeVisible();
-  await expect(page.locator(".object > header").getByText("Forager")).toBeVisible();
+  await expect(page.locator(".object > .band").getByText("Forager")).toBeVisible();
 
   // One that goes wrong is found by its name, and told or stopped from its page.
   await find("Drone");
