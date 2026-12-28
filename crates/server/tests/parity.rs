@@ -143,6 +143,9 @@ async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
         for (way, side) in &sides {
             side.clock.fetch_add(later, Ordering::SeqCst);
             let whole = side.ask(*way, who, &name, &input, &how).await;
+            if who == "agent" && whole.as_ref().is_ok_and(Value::is_object) && !how.preview {
+                side.hears(*way, who, &name).await;
+            }
             let answer = whole.as_ref().map(whoever_carried_it).map_err(whoever_carried_it);
             told.get_or_insert(whole);
             match &first {
