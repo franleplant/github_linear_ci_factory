@@ -33,7 +33,7 @@ function Entrust(p: { secret: Secret }) {
       <p>{t("A workbench has no secrets, unless you allow one for the person who opens it. It gets it the next time it is opened.")}</p>
       <Picker name="member" label={t("Person")} options={people} required />
       {of === "org" && <SelectField name="repo" label={t("Repository")} options={repos.map((x) => ({ value: repoOf(x.scope), name: x.name }))} />}
-      <CheckField name="read" label={t("This person will be able to read the value and keep it")} hint={t("So will every program that runs in the workbench. Taking the secret away later does not make anyone forget it.")} />
+      <CheckField name="read" label={t("This person will be able to read the value and keep it")} tell={t("So will every program that runs in the workbench. Taking the secret away later does not make anyone forget it.")} />
     </FormButton>
   );
 }
@@ -104,7 +104,7 @@ export function Secrets() {
     >
       <PlaceField hint={t("Workflows of this place, and of places in it, can name it.")} />
       <TextField name="name" label={t("Name")} hint={t("Steps get it as an environment variable with this name.")} mono required autoFocus />
-      <TextField name="value" label={t("Value")} hint={t("Nobody can read it back, you neither.")} type="password" autoComplete="new-password" required />
+      <TextField name="value" label={t("Value")} tell={t("Nobody can read it back, you neither.")} type="password" autoComplete="new-password" required />
       <TextField name="branches" label={t("Only on these branches")} hint={t("Such as main or release/*. Any, if left empty.")} mono />
       <TextField name="target" label={t("Only for deployments to")} hint={t("A target of this place. It is then given only to deployments that were allowed.")} mono />
       <Trusts />

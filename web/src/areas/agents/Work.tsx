@@ -289,7 +289,7 @@ function Steer(p: { which: Which; work: AgentWork }) {
       </div>
       <details>
         <summary>{t("Take it with you")}</summary>
-        <Copyable label={t("On your machine")} hint={t("The agent stops, you hold its ticket, and you get the conversation as a file. You see it first.")} value={`plumbline take-work ${p.which.run}`} />
+        <Copyable label={t("On your machine")} tell={t("The agent stops, you hold its ticket, and you get the conversation as a file. You see it first.")} value={`plumbline take-work ${p.which.run}`} />
       </details>
     </div>
   );

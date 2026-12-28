@@ -206,7 +206,7 @@ function Forms(p: About & { asking: Asking | undefined; close: () => void }) {
       t("Withdraw claim"),
       () => (
         <Form op="evidence.withdraw_claim" {...done} input={(f) => ({ ...base, why: text(f, "why") })}>
-          <TextField name="why" label={t("Why it no longer counts")} hint={t("This stays on record.")} rows={3} required />
+          <TextField name="why" label={t("Why it no longer counts")} tell={t("This stays on record.")} rows={3} required />
         </Form>
       ),
     ],
@@ -214,7 +214,7 @@ function Forms(p: About & { asking: Asking | undefined; close: () => void }) {
       t("Edit claim"),
       () => (
         <Form op="evidence.edit_claim" editing={`claim:${claim.id}`} {...done} input={(f) => ({ ...base, text: text(f, "text") })}>
-          <TextField name="text" label={t("Claim")} hint={t("Matches that were accepted for the old words have to be accepted again.")} rows={3} defaultValue={claim.text} required />
+          <TextField name="text" label={t("Claim")} tell={t("Matches that were accepted for the old words have to be accepted again.")} rows={3} defaultValue={claim.text} required />
         </Form>
       ),
     ],
@@ -295,9 +295,12 @@ export function Claim(p: About & { here: string; /** On a page of its own, which
             <Headline standing={standing} idle={p.of.idle} trying={p.of.trying} />
             <ChevronRight aria-hidden="true" className="flip" />
           </summary>
-          <p className="claim-from">
-            <From from={claim.from} by={claim.by} />
-          </p>
+          {/* A ticket that asks for it is linked above already, as what the change is for. */}
+          {(full || p.alone || !("ticket" in claim.from) || !p.on.startsWith("pull:")) && (
+            <p className="claim-from">
+              <From from={claim.from} by={claim.by} />
+            </p>
+          )}
           {state.disputed && (
             <div className="aside" data-tone="wait">
               <StatusMark mark="warn" tone="wait">
@@ -336,7 +339,8 @@ export function Claim(p: About & { here: string; /** On a page of its own, which
           ) : (
             reviews.length === 0 && (
               <div className="bare-claim">
-                <p className="muted">{near.length > 0 ? t("Nothing shows this yet. It is only said. Does a test of this change show it?") : t("Nothing shows this yet. It is only said.")}</p>
+                {/* That nothing shows it yet is on its line. */}
+                {near.length > 0 && <p className="muted">{near.length > 1 ? t("Does one of these tests show it?") : t("Does this test show it?")}</p>}
                 {near.length > 0 && (
                   <ul className="near" aria-label={t("Tests of this change")}>
                     {near.map((x) => (

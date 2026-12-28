@@ -48,7 +48,7 @@ export function NewTeam() {
       onDone={(x) => void go(`/members/t/${x.scope.slice("team:".length)}`)}
     >
       <TextField name="name" label={t("Name")} required autoFocus maxLength={100} />
-      <TextField name="handle" label={t("Name in addresses")} hint={t("Lower-case letters, digits and dashes, such as core. It cannot be changed.")} required pattern="[a-z][a-z0-9\-]{0,39}" mono />
+      <TextField name="handle" label={t("Name in addresses")} tell={t("Lower-case letters, digits and dashes, such as core. It cannot be changed.")} required pattern="[a-z][a-z0-9\-]{0,39}" mono />
       <SelectField name="visibility" label={t("Who can read it")} options={visibilityOptions} />
     </FormButton>
   );

@@ -113,7 +113,7 @@ function Asked(p: { what: ImportAsks; of: ImportSource }) {
     case "user":
       return <TextField name="user" label={t("Email address of the account there")} type="email" required />;
     case "key":
-      return <TextField name="key" label={t("Key")} hint={<How of={p.of} />} type="password" autoComplete="off" required />;
+      return <TextField name="key" label={t("Key")} tell={<How of={p.of} />} type="password" autoComplete="off" required />;
     case "within":
       return <TextField name="within" label={p.of.brings.includes("repository") ? t("Repositories") : t("Only these")} hint={t(p.of.within)} required={p.of.brings.includes("repository")} />;
   }

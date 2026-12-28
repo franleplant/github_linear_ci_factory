@@ -133,7 +133,7 @@ test("someone says a goal, an agent proposes the tickets, and another does them"
     await page.screenshot({ path: "../evidence-out/given-second.png" });
     await say(page, "Merging finished the first ticket, so the agent did the second. Nobody had to tell it.");
     await page.goto(goal);
-    await page.getByText(/percent of the work can be shown to be done/).click();
+    await page.getByText(/% shown to be done/).click();
     await expect(page.getByText("2 of 2 tickets done")).toBeVisible();
     await page.screenshot({ path: "../evidence-out/given-goal.png" });
     await say(page, "The goal shows how far it is.");

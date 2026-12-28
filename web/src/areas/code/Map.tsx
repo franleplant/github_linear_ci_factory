@@ -124,8 +124,7 @@ function Whole(p: { repo: RepoView }) {
             )}
             <Writing repo={repo} map={r} />
             {first.length > 0 && (
-              <Section title={t("Look at these first")}>
-                <p className="muted">{t("They change often, and no person has looked at them for a week or longer.")}</p>
+              <Section title={t("Look at these first")} about={t("They change often, and no person has looked at them for a week or longer.")}>
                 <Parts repo={repo} parts={first} label={t("Look at these first")} />
               </Section>
             )}

@@ -97,8 +97,7 @@ function Statement(p: { of: Stated }) {
 function PublicKeys() {
   const read = useRead("origin.keys", {});
   return (
-    <Section title={t("Check it without Plumbline")}>
-      <p className="muted">{t("A statement is an in-toto statement with SLSA provenance, in a DSSE envelope. Tools for those formats check it with this public key.")}</p>
+    <Section title={t("Check it without Plumbline")} about={t("A statement is an in-toto statement with SLSA provenance, in a DSSE envelope. Tools for those formats check it with this public key.")}>
       <Loaded read={read}>
         {(k) => (
           <>

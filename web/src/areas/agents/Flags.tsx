@@ -5,7 +5,7 @@ import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlagKind, FlagOut, FlagPolicy, Seen, WishAstray } from "../../api/ops.gen";
 import { fromServer, number, plural, t } from "../../text";
-import { Act, By, CheckField, Facts, FormButton, Loaded, NamesLead, Notice, ObjectPage, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tag, TextField, Time, Who, useKind } from "../../ui";
+import { Act, By, CheckField, Facts, FormButton, Loaded, NamesLead, Notice, ObjectPage, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tag, TextField, Time, Who, useKind, usePrefs } from "../../ui";
 import { AreaPage } from "./AreaPage";
 import { CorrectForGood } from "./Corrections";
 import { useSharedObstacles } from "./AtWork";
@@ -45,7 +45,7 @@ function what(s: Seen): string {
 }
 
 /** On the page `of` one of its agents, only the others are named. */
-export function FlagRow(p: { flag: FlagOut; of?: string }) {
+export function FlagRow(p: { flag: FlagOut; of?: string; waiting?: boolean }) {
   const f = p.flag;
   return (
     <Row
@@ -54,7 +54,7 @@ export function FlagRow(p: { flag: FlagOut; of?: string }) {
       cells={[
         f.agents.filter((a) => a !== p.of).map((a) => <Who key={a} id={a} />),
         <>
-          {f.seen.length > 1 && <span>{plural(f.seen.length, { one: "{n} time", other: "{n} times" })}</span>} <Outcome flag={f} />
+          {f.seen.length > 1 && <span>{plural(f.seen.length, { one: "{n} time", other: "{n} times" })}</span>} {!p.waiting && <Outcome flag={f} />}
         </>,
         <Time key="at" at={f.at} style="age" />,
       ]}
@@ -63,7 +63,7 @@ export function FlagRow(p: { flag: FlagOut; of?: string }) {
 }
 
 /** What several agents did in the same way is one line, because one correction may end it for all of them. */
-function FlagRows(p: { flags: FlagOut[]; most?: number }) {
+function FlagRows(p: { flags: FlagOut[]; most?: number; /** All of them wait for a person, so none has to say so. */ waiting?: boolean }) {
   const many = (f: FlagOut) => {
     const same = p.flags.filter((x) => x.kind === f.kind);
     return new Set(same.flatMap((x) => x.agents)).size > 1 && same.length > 1 ? same : undefined;
@@ -71,13 +71,13 @@ function FlagRows(p: { flags: FlagOut[]; most?: number }) {
   const rows = p.flags.filter((f) => !many(f) || many(f)?.[0] === f).slice(0, p.most);
   return rows.map((f) => {
     const same = many(f);
-    if (!same) return <FlagRow key={f.id} flag={f} />;
+    if (!same) return <FlagRow key={f.id} flag={f} {...(p.waiting ? { waiting: true } : {})} />;
     return (
       <Row
         key={f.id}
         to={`/agents/flags/${f.kind}`}
         title={kinds[f.kind].many}
-        cells={[plural(new Set(same.flatMap((x) => x.agents)).size, { one: "{n} agent", other: "{n} agents" }), <StatusMark key="state" mark="warn" tone="wait">{t("Waits for a person")}</StatusMark>, <Time key="at" at={f.at} style="age" />]}
+        cells={[plural(new Set(same.flatMap((x) => x.agents)).size, { one: "{n} agent", other: "{n} agents" }), !p.waiting && <StatusMark key="state" mark="warn" tone="wait">{t("Waits for a person")}</StatusMark>, <Time key="at" at={f.at} style="age" />]}
       />
     );
   });
@@ -186,6 +186,7 @@ export function OpenFlags() {
   const way = useRead("trouble.list", {}).data?.items ?? [];
   const unasked = useUnasked();
   const shared = useSharedObstacles();
+  const { full } = usePrefs();
   if (!open) return null;
   const all = <Link to="/agents/flags">{open.items.length + way.length + unasked.length > 0 ? t("See all") : t("What is watched for")}</Link>;
   if (open.items.length + way.length + unasked.length + shared.length === 0)
@@ -197,7 +198,7 @@ export function OpenFlags() {
   return (
     <Section title={t("Odd behavior")} actions={all}>
       <Rows label={t("Odd behavior")} cells={3}>
-        <FlagRows flags={open.items} most={5} />
+        <FlagRows flags={open.items} most={5} waiting={!full} />
         {way.slice(0, 5).map((x) => (
           <TroubleRow key={x.id} of={x} />
         ))}
@@ -297,8 +298,8 @@ function PolicyForm(p: { policy: FlagPolicy }) {
         <CheckField key={k} name={k} label={kinds[k].watches} defaultChecked={!off.includes(k)} />
       ))}
       <CheckField name="hold" label={t("Hold what came of flagged work")} hint={t("It is not merged or sent to other services until a person has looked.")} defaultChecked={p.policy.hold} />
-      <CheckField name="other" label={t("Someone else has to decide")} hint={t("Whoever answers for an agent involved cannot decide about its flags.")} defaultChecked={p.policy.other_than_sponsor} />
-      <TextField name="reason" label={t("Why")} hint={t("Everyone whom this affects can read it.")} rows={2} required />
+      <CheckField name="other" label={t("Someone else has to decide")} tell={t("Whoever answers for an agent involved cannot decide about its flags.")} defaultChecked={p.policy.other_than_sponsor} />
+      <TextField name="reason" label={t("Why")} tell={t("Everyone whom this affects can read it.")} rows={2} required />
     </FormButton>
   );
 }
@@ -385,7 +386,7 @@ function Decide(p: { flag: FlagOut; also?: string[] }) {
           { value: "problem", name: t("A problem: it has to be repaired") },
         ]}
       />
-      <TextField name="reason" label={t("Why")} hint={t("For whoever looks at this later. It stays on record.")} rows={3} required />
+      <TextField name="reason" label={t("Why")} tell={t("For whoever looks at this later. It stays on record.")} rows={3} required />
     </FormButton>
   );
 }

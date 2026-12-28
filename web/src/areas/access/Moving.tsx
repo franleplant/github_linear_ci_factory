@@ -52,7 +52,7 @@ function WhatChanges(p: { input: Ops["access.place_team"]["input"] }) {
   return <Reach said={would.data} />;
 }
 
-export const Why = () => <TextField name="why" label={t("Why")} hint={t("Whoever loses access is shown this and your name.")} maxLength={500} />;
+export const Why = () => <TextField name="why" label={t("Why")} tell={t("Whoever loses access is shown this and your name.")} maxLength={500} />;
 
 /** Puts a team inside one that is chosen, or one that is chosen inside this team. */
 export function MoveTeam(p: { name: string } & ({ team: string; from?: string | null | undefined } | { into: string; held: string[] })) {

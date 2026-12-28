@@ -74,7 +74,7 @@ export function GitToken() {
   if (!me || me.kind !== "person") return null;
   if (make.isSuccess)
     return (
-      <Copyable label={t("Access token")} hint={t("Copy it now, it is not shown again. It works for three months, and you can revoke it on your own page.")} value={secret} />
+      <Copyable label={t("Access token")} tell={t("Copy it now, it is not shown again. It works for three months, and you can revoke it on your own page.")} value={secret} />
     );
   return (
     <>

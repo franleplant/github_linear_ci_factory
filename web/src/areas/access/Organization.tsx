@@ -54,7 +54,7 @@ function General() {
               <CheckField
                 name="trust"
                 label={t("Trust what any member writes")}
-                hint={t("Agents then also act on content by members who could not have made the change themselves.")}
+                tell={t("Agents then also act on content by members who could not have made the change themselves.")}
                 defaultChecked={o.trusts_members ?? false}
               />
             </FormButton>
@@ -134,7 +134,7 @@ function SetUp(p: { now: SignOn }) {
         </>
       )}
       <CheckField name="joins" label={t("Whoever the provider knows can join")} hint={t("Otherwise they have to be invited, or added by the provider.")} defaultChecked={joins} />
-      <CheckField name="required" label={t("Members have to use it")} hint={t("Owners can still sign in another way, so that a broken provider locks nobody out for good.")} defaultChecked={required} />
+      <CheckField name="required" label={t("Members have to use it")} tell={t("Owners can still sign in another way, so that a broken provider locks nobody out for good.")} defaultChecked={required} />
     </FormButton>
   );
 }
@@ -155,7 +155,7 @@ function ProviderSecret(p: { has: boolean }) {
   };
   return (
     <form className="ask-one" onSubmit={(e) => void submit(e)}>
-      <TextField name="secret" label={t("Client secret")} hint={p.has ? t("One is set. It cannot be shown, only replaced.") : t("If the provider gave one. Kept encrypted, and never shown again.")} type="password" required />
+      <TextField name="secret" label={t("Client secret")} tell={p.has ? t("One is set. It cannot be shown, only replaced.") : t("If the provider gave one. Kept encrypted, and never shown again.")} type="password" required />
       <button type="submit" className="button">
         {t("Set secret")}
       </button>
@@ -168,10 +168,9 @@ function Provisioning(p: { on: boolean }) {
   const { secret, hash, next } = useSecret(longSecret);
   const [shown, setShown] = useState("");
   return (
-    <Section title={t("Members managed by the provider")}>
-      <p className="muted">{t("With SCIM 2.0, the provider adds people when they start and removes them when they leave, by itself. A team can also follow one of its groups, which is chosen on the page of the team.")}</p>
+    <Section title={t("Members managed by the provider")} about={t("With SCIM 2.0, the provider adds people when they start and removes them when they leave, by itself. A team can also follow one of its groups, which is chosen on the page of the team.")}>
       <Copyable label={t("Address for the provider")} value={`${location.origin}/scim/${org()}`} />
-      {shown && <Copyable label={t("Secret for the provider")} hint={t("It is not shown again.")} value={shown} />}
+      {shown && <Copyable label={t("Secret for the provider")} tell={t("It is not shown again.")} value={shown} />}
       <div className="actions">
         <Act
           op="access.set_provisioning"

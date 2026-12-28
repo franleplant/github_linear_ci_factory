@@ -725,7 +725,7 @@ function Settings() {
                   ))}
                 </ul>
               </div>
-              <TextField name="days" type="number" label={t("Days to keep evidence")} hint={t("What justified a merge is kept for good. Without a number, everything is.")} defaultValue={now.keep_days ? String(now.keep_days) : ""} />
+              <TextField name="days" type="number" label={t("Days to keep evidence")} tell={t("What justified a merge is kept for good. Without a number, everything is.")} defaultValue={now.keep_days ? String(now.keep_days) : ""} />
               <TextField name="reason" label={t("Why")} hint={t("Whoever this stops reads it, so that they can tell what it is for.")} rows={2} required />
             </Form>
             {before.length > 0 && (

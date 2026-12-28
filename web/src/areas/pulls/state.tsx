@@ -1,9 +1,10 @@
 // How pull requests look wherever they appear, and what they still need in few words.
+import type { ReactNode } from "react";
 import { Link } from "react-router";
-import type { FileKind, Listed, Needed, NeededFrom, PullRequest, Subject, Verdict } from "../../api/ops.gen";
+import type { EvidenceBrief, FileKind, Listed, Needed, NeededFrom, PullRequest, Subject, Verdict } from "../../api/ops.gen";
 import { plainly, useAll } from "../../api/client";
 import { number, plural, t } from "../../text";
-import { By, Counts, type Mark, Rows, Shows, StatusMark, Tag, Time, type Tone, Who, WishMark, holdsUp, shows, useBrief, usePrefs } from "../../ui";
+import { By, Counts, Facts, type Mark, Peek, Rows, Shows, StatusMark, Tag, Time, type Tone, Who, WishMark, holdsUp, shows, useBrief, usePrefs } from "../../ui";
 import { Careful } from "./Sitting";
 import type { Detail } from "./types";
 
@@ -143,6 +144,23 @@ export function PullsByWait(p: { label: string; items: Listed[] }) {
     ));
 }
 
+/** What the list leaves out of a pull request, for whoever stays on it. */
+function MoreOf(p: { of: Listed; brief: EvidenceBrief | undefined }) {
+  const { pull, repo_name, approvals, size } = p.of;
+  return (
+    <Facts
+      facts={[
+        [t("Status"), <PullMark key="state" pull={pull} waits />],
+        ...(p.brief ? [[t("Evidence"), <Shows key="brief" brief={p.brief} />] as [string, ReactNode]] : []),
+        ...(approvals > 0 ? [[t("Reviews"), plural(approvals, { one: "{n} approval", other: "{n} approvals" })] as [string, ReactNode]] : []),
+        ...(size ? [[t("Size"), <Counts key="size" added={size.added} removed={size.removed} />] as [string, ReactNode]] : []),
+        [t("Repository"), <bdi key="repo">{repo_name}</bdi>],
+        [t("Opened"), <Time key="at" at={pull.created_at} />],
+      ]}
+    />
+  );
+}
+
 /** Pull requests in columns that line up: where each is, what it is, and who it is from. `said`: where they stand is above them. */
 export function PullRows(p: { label: string; items: Listed[]; repo?: boolean; said?: boolean; /** They wait for whoever looks, so that needs no other word, and how long they wait and how much there is to read does. */ waiting?: boolean }) {
   const briefs = useBriefs(p.items.map((x) => x.pull));
@@ -164,7 +182,7 @@ export function PullRows(p: { label: string; items: Listed[]; repo?: boolean; sa
               </Link>
               {/* Good evidence is what everyone expects, so a short list says only where it is not. */}
               {p.waiting && <Careful of={x} />}
-              {briefs[i] && (full || (pull.state === "open" && pull.reverts == null && !holdsUp(briefs[i]) && !(p.waiting && x.weight?.risk === "low" && briefs[i].claims + briefs[i].claims_not_shown === 0))) && <Shows brief={briefs[i]} />}
+              {briefs[i] && (full || (pull.state === "open" && pull.reverts == null && !holdsUp(briefs[i]) && !(p.waiting && x.weight?.risk === "low" && briefs[i].claims + briefs[i].claims_not_shown === 0))) && <Shows brief={briefs[i]} short={!full} />}
               {full && pull.state === "open" && approvals > 0 && <Tag tone="good">{plural(approvals, { one: "{n} approval", other: "{n} approvals" })}</Tag>}
               {p.waiting && pull.versions > 1 && <Tag>{t("Version {n}", { n: pull.versions })}</Tag>}
               {pull.state === "open" && changes_requested && <Tag tone="bad">{t("Changes requested")}</Tag>}
@@ -182,6 +200,11 @@ export function PullRows(p: { label: string; items: Listed[]; repo?: boolean; sa
               <span className="pull-age muted">
                 <Time at={x.asked_at ?? pull.closed_at ?? pull.created_at} style="age" />
               </span>
+            )}
+            {!full && (
+              <Peek>
+                <MoreOf of={x} brief={briefs[i]} />
+              </Peek>
             )}
           </li>
         );

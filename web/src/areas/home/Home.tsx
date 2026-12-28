@@ -7,7 +7,7 @@ import { Link, Navigate, Route, Routes, useSearchParams } from "react-router";
 import { org, useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, SameQuestion } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
-import { Act, AskedFor, By, Day, InShort, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Time, Who, WishMark, Written, useAreas, useBeside, useBrief, useCommand, useGlance, useKind, useMembers, useNames, usePrefs } from "../../ui";
+import { Act, AskedFor, By, Day, InShort, Keys, Loaded, Notice, Page, Peek, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Time, Who, WishMark, Written, useAreas, useBeside, useBrief, useCommand, useGlance, useKind, useMembers, useNames, usePrefs } from "../../ui";
 import { FreeToTake } from "../tickets/FreeToTake";
 import { NewTicket, NewTicketHere } from "../tickets/NewTicket";
 import { Welcome } from "./Welcome";
@@ -64,9 +64,6 @@ function NeedRow(p: { need: Item; twin: boolean }) {
           {need.each ? <Asking of={need} each={need.each} /> : (need.title ?? id)}
         </span>
       </Link>
-      <span className="meta home-age">
-        <Time at={need.since} style="age" />
-      </span>
       <span className="home-what">
         {need.urgent && (
           <StatusMark mark="warn" tone="bad">
@@ -79,6 +76,9 @@ function NeedRow(p: { need: Item; twin: boolean }) {
         {p.twin && place && <span>{rich("in {place}", { place: <bdi key="place">{place}</bdi> })}</span>}
         {full && !need.each && need.kind !== "request" && <WishMark subject={need.about} />}
       </span>
+      <span className="meta home-age">
+        <Time at={need.since} style="age" />
+      </span>
       {words && (
         <span className="home-brief muted">
           {by && by !== need.title ? rich("{who}: {words}", { who: <bdi key="w">{by}</bdi>, words: <bdi key="s">{words}</bdi> }) : <bdi>{words}</bdi>}
@@ -88,6 +88,16 @@ function NeedRow(p: { need: Item; twin: boolean }) {
         <span className="home-brief" dir="auto">
           {said}
         </span>
+      )}
+      {!full && !need.each && (
+        <Peek>
+          <span>{fromServer(need.what)}</span>
+          {said && !words && (
+            <span className="muted" dir="auto">
+              {said.length > 280 ? `${said.slice(0, 280)}…` : said}
+            </span>
+          )}
+        </Peek>
       )}
     </li>
   );

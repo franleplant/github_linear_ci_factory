@@ -33,7 +33,7 @@
 .spine:hover { background: var(--rim); color: var(--text); inline-size: 62px; }
 .way-back { display: none; }
 .coming { display: none; }
-.coming:has(+ .waiting) { flex: none; display: block; padding: 24px var(--s6) var(--s5); }
+.coming:has(+ .waiting) { flex: none; display: block; padding: 14px var(--s6) var(--s5); }
 .coming + .waiting { padding: var(--s6); }
 .offline { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s4); background: var(--warn-soft); color: var(--text); font-size: var(--small); }
 .bar { display: none; }
@@ -94,7 +94,7 @@
   .shell > main { position: relative; }
   .way-back[data-first="true"]:has(+ .stage > .page) { position: absolute; inset-inline-end: 0; background: none; }
   .way-back[data-first="true"] + .stage > .page { --above: 0px; }
-  .way-back[data-first="true"] + .stage > .page > .band { padding-block-start: 10px; padding-inline-end: 64px; }
+  .way-back[data-first="true"] + .stage > .page > .band, .way-back[data-first="true"] + .stage > .page > .head > .band { padding-block-start: 10px; padding-inline-end: 64px; }
   .way-back[data-first="true"] + .stage > .page > .dock:not(:has(> .onward, > .actions > :not(.page-rest))) { inset-inline-end: 48px; }
   .side { display: none; }
   .shell > main { padding-block-end: calc(57px + env(safe-area-inset-bottom)); }

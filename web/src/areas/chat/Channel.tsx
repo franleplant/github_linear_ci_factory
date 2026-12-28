@@ -3,7 +3,7 @@ import { useEffect, useId, useState } from "react";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { ChannelMember } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, Asked, Avatar, FormButton, Loaded, Picker, RefusalText, Section, Tag, TextField, ThingsField, useMembers } from "../../ui";
+import { Hint, Act, Asked, Avatar, FormButton, Loaded, Picker, RefusalText, Section, Tag, TextField, ThingsField, useMembers } from "../../ui";
 import { NewDirect, others } from "./Direct";
 import { useDo } from "./Message";
 import { ChannelSharing } from "./Sharing";
@@ -35,10 +35,12 @@ function Toggle(p: { label: string; hint: string; on: boolean; set: (on: boolean
           p.set(e.target.checked);
         }}
       />
-      <label htmlFor={id}>{p.label}</label>
-      <p className="hint" id={`${id}-hint`}>
-        {p.hint}
-      </p>
+      <span className="labelled">
+        <label htmlFor={id}>{p.label}</label>
+        <Hint id={`${id}-hint`}>
+          {p.hint}
+        </Hint>
+      </span>
     </>
   );
 }

@@ -29,12 +29,12 @@ export function useSecret(make: () => string, plain: (secret: string) => string 
 }
 
 /** Something to copy, such as a secret, a link or a setting for another program. */
-export function Copyable(p: { label: string; value: string; hint?: string }) {
+export function Copyable(p: { label: string; value: string; /** Written out, as a secret is shown only once. */ tell?: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="field">
       <span className="label">{p.label}</span>
-      {p.hint && <p className="hint">{p.hint}</p>}
+      {p.tell && <p className="hint">{p.tell}</p>}
       <div className="copyable">
         <code dir="ltr">{p.value}</code>
         <button

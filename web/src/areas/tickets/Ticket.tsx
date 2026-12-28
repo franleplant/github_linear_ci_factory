@@ -589,7 +589,7 @@ function MoreActions(p: { detail: Detail; mine: number | undefined }) {
       </FormButton>
       {x.hold && x.hold.epoch !== COMING && mine === undefined && (
         <FormButton op="tickets.take_over" input={(form) => ({ ticket: x.id, reason: String(form.get("reason")) })}>
-          <TextField name="reason" label={t("Why you are taking it")} hint={t("Whoever holds it now is told, and can no longer change its status.")} required autoFocus rows={2} />
+          <TextField name="reason" label={t("Why you are taking it")} tell={t("Whoever holds it now is told, and can no longer change its status.")} required autoFocus rows={2} />
         </FormButton>
       )}
       {mine !== undefined && <Act op="tickets.release" input={{ ticket: x.id, epoch: mine }} now={moved("not_started")} />}
@@ -627,7 +627,7 @@ function MoveAway(p: { ticket: Ticket; epoch: number | undefined }) {
   if (others.length === 0) return null;
   return (
     <FormButton op="tickets.move" icon={<ArrowRightLeft aria-hidden="true" />} submit={t("Move")} input={(form) => ({ ticket: p.ticket.id, team: String(form.get("team")), ...(p.epoch === undefined ? {} : { epoch: p.epoch }) })}>
-      <SelectField name="team" label={t("Team")} hint={t("Its address, links and history stay. What the other team has no field for is dropped.")} options={others.map(([value, name]) => ({ value, name }))} />
+      <SelectField name="team" label={t("Team")} tell={t("Its address, links and history stay. What the other team has no field for is dropped.")} options={others.map(([value, name]) => ({ value, name }))} />
     </FormButton>
   );
 }

@@ -160,7 +160,7 @@ function Thanks(p: { report: SecurityReportView }) {
       <p>{report.credit ? rich("The advisory will thank {name}.", { name: <bdi key="n">{report.credit}</bdi> }) : report.yours ? t("The advisory will not name you, unless you want it to.") : t("Whoever reported this has not asked to be named.")}</p>
       {report.yours && (
         <FormButton op="security.set_credit" editing={`vulnerability:${report.id}`} label={report.credit ? t("Change the name") : t("Be named")} submit={t("Save name")} input={(form) => ({ report: report.id, name: String(form.get("name")) })}>
-          <TextField name="name" label={t("Your name in the advisory")} hint={t("Everyone can read an advisory. Leave this empty to stay unnamed.")} defaultValue={report.credit ?? ""} maxLength={100} autoFocus />
+          <TextField name="name" label={t("Your name in the advisory")} tell={t("Everyone can read an advisory. Leave this empty to stay unnamed.")} defaultValue={report.credit ?? ""} maxLength={100} autoFocus />
         </FormButton>
       )}
     </Side>
