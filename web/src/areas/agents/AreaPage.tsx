@@ -10,6 +10,7 @@ export function AreaPage(p: { at: string; actions?: ReactNode; more?: ReactNode;
     { to: "/agents/flags", name: t("Odd behavior") },
     { to: "/agents/between", name: t("Between agents") },
     { to: "/agents/rules", name: t("Rules") },
+    { to: "/agents/alone", name: t("What they do alone"), rare: true },
     { to: "/agents/mine", name: t("Your own agent"), rare: true },
     { to: "/agents/checks", name: t("Spot checks"), rare: true },
     { to: "/agents/ready", name: t("Ready-made"), rare: true },

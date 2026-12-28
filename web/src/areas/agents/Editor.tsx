@@ -5,6 +5,7 @@ import { titleOf, useAll, useRead } from "../../api/client";
 import type { AgentDefinition, AgentHand, AgentProblem, Effort, MachineSize, Ops } from "../../api/ops.gen";
 import { fromServer, list, plural, t } from "../../text";
 import { Form, HereAgain, Loaded, Notice, Page, useKept, Part } from "../../ui";
+import { BeginsWith } from "./Alone";
 import { Describe } from "./Describe";
 import { Choose, Labelled, Line, Tick } from "./fields";
 import { areaName, areas } from "./tools";
@@ -294,6 +295,7 @@ function Editor(p: { agent?: string; version?: number; start: Draft; onDone: (ag
           {t("Text")}
         </button>
       </div>
+      {!p.agent && <BeginsWith />}
       <Form
         op="agents.save"
         submit={p.agent ? t("Save") : t("Create agent")}

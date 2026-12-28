@@ -169,43 +169,17 @@ impl Query for OfAgentSteps {
         let agent = agent.ok_or_else(|| Fault::not_found("such agent"))?;
         let own = v.get::<AsksFirst>(&agent.id)?.map(|x| x.operations).unwrap_or_default();
         let tools = v.service::<Ways>()?.tools;
-        let (tools, reach) = v.as_system("only which kinds of steps an agent can take, and not where", |v| {
-            Ok::<_, Fault>((tools(v, &agent.id)?, reach(v, &agent.id)?))
-        })?;
         let policies = v.list::<Policy>(&(), None, usize::MAX)?.items;
         let mut steps = Vec::new();
-        for k in &STEPS {
-            let name = format!("{STEP}{}", k.name);
-            // A rule that names every way to take the step names the step.
-            let all = |ops: &BTreeSet<String>| ops.contains(&name) || k.operations.iter().all(|o| names(ops, o, &[]));
-            let is_own = all(&own);
-            let mut rules: Vec<String> = is_own.then(|| AsksFirst::rule(&agent.id)).into_iter().collect();
-            let mut asks_in = Vec::new();
-            let mut everywhere = false;
-            for p in policies.iter().filter(|p| all(&p.operations)) {
-                if p.place == Scope::org() {
-                    everywhere = true;
-                } else if reach.places.contains(&p.place.0) {
-                    asks_in.push(p.place.clone());
-                } else {
-                    continue;
-                }
-                rules.push(Policy::rule(&p.place));
-            }
-            let given = tools.as_ref().is_none_or(|t| k.operations.iter().any(|o| t.iter().any(|x| fits(x, o))));
-            let stand = match given && reach.of(k.needs.0) >= k.needs.1 {
-                false => Stand::Cannot,
-                true if is_own || everywhere => Stand::Asks,
-                true => Stand::Alone,
-            };
+        for s in stands(v, &agent.id, &own, &policies, tools)? {
             steps.push(OfStep {
-                title: k.title.into(),
-                stand,
-                events: k.events.iter().map(|&e| e.into()).collect(),
-                own: is_own,
-                asks_in,
-                behind: rulebook::behind(v, &rules)?,
-                name,
+                name: format!("{STEP}{}", s.kind.name),
+                title: s.kind.title.into(),
+                stand: s.stand,
+                events: s.kind.events.iter().map(|&e| e.into()).collect(),
+                own: s.own,
+                asks_in: s.asks_in,
+                behind: rulebook::behind(v, &s.rules)?,
             });
         }
         let can_change = agent.active && may_set(v, &agent.id)?;
@@ -213,7 +187,57 @@ impl Query for OfAgentSteps {
         Ok(OfAgent { agent: agent.id, steps, others, can_change })
     }
 }
-fn may_set(v: &View, agent: &str) -> Result<bool, Fault> {
+/// How it is with one kind of step and one agent.
+pub(crate) struct Stands {
+    pub kind: &'static steps::Kind,
+    pub stand: Stand,
+    pub own: bool,
+    pub asks_in: Vec<Scope>,
+    /// The rules that have it ask.
+    pub rules: Vec<String>,
+}
+type ToolsOf = fn(&View, &str) -> Tools;
+/// `own` is what its own rule names, and `policies` are the rules for places that the actor can see.
+pub(crate) fn stands(
+    v: &View,
+    agent: &str,
+    own: &BTreeSet<String>,
+    policies: &[Policy],
+    tools: ToolsOf,
+) -> Result<Vec<Stands>, Fault> {
+    let (tools, reach) = v.as_system("only which kinds of steps an agent can take, and not where", |v| {
+        Ok::<_, Fault>((tools(v, agent)?, reach(v, agent)?))
+    })?;
+    let mut out = Vec::new();
+    for k in &STEPS {
+        let name = format!("{STEP}{}", k.name);
+        // A rule that names every way to take the step names the step.
+        let all = |ops: &BTreeSet<String>| ops.contains(&name) || k.operations.iter().all(|o| names(ops, o, &[]));
+        let is_own = all(own);
+        let mut rules: Vec<String> = is_own.then(|| AsksFirst::rule(agent)).into_iter().collect();
+        let mut asks_in = Vec::new();
+        let mut everywhere = false;
+        for p in policies.iter().filter(|p| all(&p.operations)) {
+            if p.place == Scope::org() {
+                everywhere = true;
+            } else if reach.places.contains(&p.place.0) {
+                asks_in.push(p.place.clone());
+            } else {
+                continue;
+            }
+            rules.push(Policy::rule(&p.place));
+        }
+        let given = tools.as_ref().is_none_or(|t| k.operations.iter().any(|o| t.iter().any(|x| fits(x, o))));
+        let stand = match given && reach.of(k.needs.0) >= k.needs.1 {
+            false => Stand::Cannot,
+            true if is_own || everywhere => Stand::Asks,
+            true => Stand::Alone,
+        };
+        out.push(Stands { kind: k, stand, own: is_own, asks_in, rules });
+    }
+    Ok(out)
+}
+pub(crate) fn may_set(v: &View, agent: &str) -> Result<bool, Fault> {
     Ok(v.level(&Scope::org())? >= Level::Manage || answer_for(v, agent)?.contains(&v.actor().member))
 }
 /// `tickets.*` or `*` or the operation itself.

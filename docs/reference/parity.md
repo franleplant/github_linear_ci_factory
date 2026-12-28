@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-814 views and actions. 761 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+818 views and actions. 765 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -28,7 +28,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Invite | access | `access_invite` | `plumbline access invite` |
 | Who am I | access, agents, chat, code, everywhere, exports, home, plans, pulls, tickets, workflows | `access_me` | `plumbline access me` |
 | Member | access, activity, agents | `access_member` | `plumbline access member` |
-| Members | access, chat, documents, everywhere | `access_members` | `plumbline access members` |
+| Members | access, agents, chat, documents, everywhere | `access_members` | `plumbline access members` |
 | Organization | access, everywhere, home, imports | `access_organization` | `plumbline access organization` |
 | Picture | everywhere | `access_picture` | `plumbline access picture` |
 | Pictures | everywhere | `access_pictures` | `plumbline access pictures` |
@@ -132,11 +132,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| What new agents ask first | agents | `approvals_for_new` | `plumbline approvals for-new` |
 | One approval | agents | `approvals_get` | `plumbline approvals get` |
 | Approvals | agents | `approvals_list` | `plumbline approvals list` |
 | What an agent asks first | agents | `approvals_of_agent` | `plumbline approvals of-agent` |
+| What all agents ask first | agents | `approvals_of_agents` | `plumbline approvals of-agents` |
 | Actions that need approval | agents | `approvals_policies` | `plumbline approvals policies` |
 | Set what an agent asks first | agents | `approvals_set_for_agent` | `plumbline approvals set-for-agent` |
+| Set which agents ask first | agents | `approvals_set_for_agents` | `plumbline approvals set-for-agents` |
+| Set what new agents ask first | agents | `approvals_set_for_new` | `plumbline approvals set-for-new` |
 | Set which actions need approval | agents | `approvals_set_policy` | `plumbline approvals set-policy` |
 
 ## assistant
@@ -1226,6 +1230,8 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Take over its machine. Opens a terminal on the machine that an agent works on now, with its files and its network. The agent waits until you hand it back. Its access is not there, and no secrets are. What is typed and shown is kept in the log of its step.
 - Take over agent. Accepts an agent as it stands. The agents that added or changed it do not count any more, so it no longer pauses with them or spends from their budgets. From then on it can do at most what you can do now.
 - Set what an agent asks first. Says which steps this one agent takes only after a person approved exactly that, wherever it works. Only a person who answers for the agent, or who manages the organization, can do this.
+- Set which agents ask first. Says for one kind of step which agents take it only after a person approved exactly that, and which decide by themselves. What else each of them asks first stays. Only a person who answers for all of these agents, or who manages the organization, can do this.
+- Set what new agents ask first. Says which steps an agent takes only after a person approved exactly that, from the day it is added. Agents that are there already do not change. Whoever answers for a new agent can change it for that one. Only a person who manages the organization can do this.
 - Set which actions need approval. Says which actions of agents and programs wait until a person has approved exactly that action. Only a person who manages the place can do this.
 - Let it pass on, or not. Lets your own agent send exactly this text to where it says, or not. From then on it can send words that you wrote yourself to that place without asking.
 - Get an agent of your own. Makes an agent that works for you, and opens the direct conversation with it. It reads what the organization can read and changes nothing by itself. It hands work to other agents and workflows, and asks you before words go to a place for the first time.

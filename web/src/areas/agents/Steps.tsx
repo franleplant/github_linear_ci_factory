@@ -82,6 +82,11 @@ export function Steps(p: { agent: string }) {
                 );
               })}
             </Rows>
+            {x.can_change && (
+              <p className="small">
+                <Link to="/agents/alone">{t("The same for many agents at once")}</Link>
+              </p>
+            )}
             {cannot.length > 0 && <p className="small muted">{t("It cannot do these, because nothing gives it the access: {steps}.", { steps: list(cannot.map((s) => fromServer(s.title))) })}</p>}
             {x.others.length > 0 && <p className="small">{t("It also asks before: {actions}.", { actions: list(x.others.map(toolName)) })}</p>}
           </>

@@ -153,6 +153,7 @@ macro_rules! events {
 events! {
     PolicySet "approval.policy_set" "A person changed which actions need an approval." { place: Scope, version: u64 }
     AsksFirstSet "approval.agent_set" "A person changed what one agent has to ask for before it does it." { agent: String, version: u64 }
+    NewAskFirstSet "approval.new_agents_set" "A person changed what a new agent has to ask for before it does it." { version: u64 }
     ApprovalAsked "approval.asked" "Something needs a person's approval before it is done." { approval: String, operation: String, run: Option<String> }
     ApprovalAnswered "approval.answered" "A person approved or refused one action, or the request lapsed." { approval: String, state: State }
     ApprovalUsed "approval.used" "An approved action was done. The approval does not count again." { approval: String }

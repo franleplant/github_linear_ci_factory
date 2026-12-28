@@ -3,6 +3,33 @@
 
 Everything that can be done with approvals. [The guide](../guide/approvals.md) explains how it fits together.
 
+## What new agents ask first
+
+Which steps an agent takes only after a person approved exactly that, from the day it is added.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `approvals_for_new` |
+| Command line | `plumbline approvals for-new` |
+| API | `POST /api/v1/ORGANIZATION/approvals.for_new` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `operations` | list of text | Steps such as `step:publish`, and operations. Empty if a new agent asks nobody first. |
+| `steps` | list of {name, title} | Kinds of steps that this can name. |
+| `can_change` | yes or no | You can change this. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Who set it and why. |
+
+```sh
+plumbline approvals for-new
+```
+
 ## One approval
 
 What an agent or program wants to do, exactly, what would happen, which rule asks for an approval, and what a person said.
@@ -110,6 +137,31 @@ It answers:
 plumbline approvals of-agent $SCOUT
 ```
 
+## What all agents ask first
+
+For every agent, which steps it takes by itself and which it takes only after a person approved exactly that. Steps that an agent cannot take are left out.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `approvals_of_agents` |
+| Command line | `plumbline approvals of-agents` |
+| API | `POST /api/v1/ORGANIZATION/approvals.of_agents` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `steps` | list of {name, title, events} |  |
+| `agents` | list of {agent, steps, can_change} |  |
+
+```sh
+plumbline approvals of-agents
+```
+
 ## Actions that need approval
 
 Which actions of agents and programs a person has to approve first, for the organization and for each place you can see, and which actions can be named.
@@ -166,6 +218,72 @@ It answers:
 
 ```sh
 plumbline approvals set-for-agent $SCOUT '["step:publish"]' "Shops update on the same day"   # refused
+```
+
+## Set which agents ask first
+
+Says for one kind of step which agents take it only after a person approved exactly that, and which decide by themselves. What else each of them asks first stays. Only a person who answers for all of these agents, or who manages the organization, can do this.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `approvals_set_for_agents` |
+| Command line | `plumbline approvals set-for-agents` |
+| API | `POST /api/v1/ORGANIZATION/approvals.set_for_agents` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `step` | text | The kind of step, such as `step:publish`, or an operation. |
+| `ask` | list of text | Optional. These agents ask first from now on. |
+| `alone` | list of text | Optional. These decide by themselves from now on, as far as no rule for a place has them ask. |
+| `reason` | text | Why, for whoever wonders later. The agents are told too. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `changed` | list of text | The agents for which this changed something. |
+
+```sh
+plumbline approvals set-for-agents step:publish --ask "[\"$SCOUT\"]" "Shops update on the same day"   # refused
+```
+
+## Set what new agents ask first
+
+Says which steps an agent takes only after a person approved exactly that, from the day it is added. Agents that are there already do not change. Whoever answers for a new agent can change it for that one. Only a person who manages the organization can do this.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `approvals_set_for_new` |
+| Command line | `plumbline approvals set-for-new` |
+| API | `POST /api/v1/ORGANIZATION/approvals.set_for_new` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `operations` | list of text | All of them, such as `step:publish` or `tickets.update`. None lets new agents begin without asking. |
+| `reason` | text | Why. It stands on the page of each agent that begins with this. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `place` | text | Always `org`. An organization has one. |
+| `operations` | list of text | Steps such as `step:publish`, and operations as in a rule for a place. |
+| `version` | number | Goes up by one with each change. |
+
+```sh
+plumbline approvals set-for-new '["step:publish"]' "We get to know an agent first"   # refused
 ```
 
 ## Set which actions need approval

@@ -301,3 +301,83 @@ fn an_agent_cannot_have_another_one_do_what_it_has_to_ask_for() {
     assert!(no(s.l.ask(&helps, "tickets.create", new.clone())).message.contains("Ask me"));
     s.l.ask(&helper, "tickets.create", new).unwrap();
 }
+
+#[test]
+fn whoever_answers_for_many_agents_sets_a_step_for_them_at_once_and_new_ones_begin_with_what_was_set() {
+    let mut s = Set::new();
+    let boss = person(&s.l.boss);
+    let ada = person(&s.l.ada);
+    let joins = |s: &mut Set, name: &str| {
+        let a = s.l.member(name, "agent", "write");
+        let to = json!({ "place": "team:core", "to": { "member": a.member }, "level": "write" });
+        s.l.ask(&boss, "access.give", to).unwrap();
+        a
+    };
+    let mut mine = Vec::new();
+    for name in ["One", "Two", "Three"] {
+        let a = joins(&mut s, name);
+        let sponsor = json!({ "agent": a.member, "sponsor": { "member": ada.member } });
+        s.l.ask(&boss, "access.set_sponsor", sponsor).unwrap();
+        mine.push(a);
+    }
+    let [one, two, three] = [&mine[0], &mine[1], &mine[2]];
+    let stand = |s: &mut Set, agent: &Actor, step: &str| {
+        let all = s.l.ask(&ada, "approvals.of_agents", json!({})).unwrap();
+        let of = all["agents"].as_array().unwrap().iter().find(|a| a["agent"] == *agent.member).unwrap().clone();
+        let steps = of["steps"].as_array().unwrap();
+        let stand = steps.iter().find(|x| x["name"] == step).map_or("cannot", |x| x["stand"].as_str().unwrap());
+        (stand.to_owned(), of["can_change"].as_bool().unwrap())
+    };
+    assert_eq!(stand(&mut s, one, "step:ticket"), ("alone".into(), true));
+    assert_eq!(stand(&mut s, one, "step:delete"), ("cannot".into(), true));
+    let bot = s.bot.clone();
+    assert!(!stand(&mut s, &bot, "step:ticket").1, "she does not answer for this one");
+
+    // One of them asks before something else, which stays.
+    let own = json!({ "agent": one.member, "operations": ["step:document"], "reason": "I read these" });
+    s.l.ask(&ada, "approvals.set_for_agent", own).unwrap();
+    let set = |ask: &[&Actor], alone: &[&Actor]| {
+        let ids = |all: &[&Actor]| all.iter().map(|a| a.member.clone()).collect::<Vec<_>>();
+        json!({ "step": "step:ticket", "ask": ids(ask), "alone": ids(alone), "reason": "Too many tickets" })
+    };
+    // All or nothing: not with one that she does not answer for, and not by an agent.
+    no(s.l.ask(&ada, "approvals.set_for_agents", set(&[one, two, &bot], &[])));
+    assert_eq!(stand(&mut s, one, "step:ticket").0, "alone");
+    no(s.l.ask(&person(one), "approvals.set_for_agents", set(&[one], &[])));
+    no(s.l.ask(&ada, "approvals.set_for_agents", set(&[one], &[one])));
+    let done = s.l.ask(&ada, "approvals.set_for_agents", set(&[one, two], &[three])).unwrap();
+    assert_eq!(done["changed"].as_array().unwrap().len(), 2, "three did it alone already: {done}");
+    for (a, now) in [(one, "asks"), (two, "asks"), (three, "alone")] {
+        assert_eq!(stand(&mut s, a, "step:ticket").0, now);
+    }
+    assert_eq!(stand(&mut s, one, "step:document").0, "asks");
+    let new = |title: &str| json!({ "team": "core", "title": title, "unrelated": true });
+    let refused = no(s.l.ask(two, "tickets.create", new("By two")));
+    assert!(refused.message.contains("Too many tickets"), "{}", refused.message);
+    s.l.ask(three, "tickets.create", new("By three")).unwrap();
+    no(s.l.ask(&ada, "approvals.set_for_agents", set(&[one, two], &[three])));
+    s.l.ask(&ada, "approvals.set_for_agents", set(&[], &[one, two])).unwrap();
+    s.l.ask(two, "tickets.create", new("By two")).unwrap();
+    assert_eq!(stand(&mut s, one, "step:document").0, "asks");
+
+    // What new ones ask first is for whoever manages the organization.
+    let begin = |ops: &[&str]| json!({ "operations": ops, "reason": "We get to know an agent first" });
+    no(s.l.ask(&ada, "approvals.set_for_new", begin(&["step:ticket"])));
+    no(s.l.ask(&boss, "approvals.set_for_new", begin(&[])));
+    s.l.ask(&boss, "approvals.set_for_new", begin(&["step:ticket"])).unwrap();
+    assert_eq!(stand(&mut s, two, "step:ticket").0, "alone", "those that are there do not change");
+    let four = joins(&mut s, "Four");
+    let refused = no(s.l.ask(&four, "tickets.create", new("By four")));
+    assert!(refused.message.contains("get to know"), "{}", refused.message);
+    let page = s.l.ask(&boss, "approvals.of_agent", json!({ "agent": four.member })).unwrap();
+    let step = page["steps"].as_array().unwrap().iter().find(|x| x["name"] == "step:ticket").unwrap();
+    assert_eq!((&step["own"], &step["behind"][0]["agreed_by"]), (&json!(true), &json!(boss.member)));
+    // Whoever answers for it lets it go on, and then nothing holds the next one either.
+    let mut free = set(&[], &[&four]);
+    free["reason"] = json!("We know it now");
+    s.l.ask(&boss, "approvals.set_for_agents", free).unwrap();
+    s.l.ask(&four, "tickets.create", new("By four")).unwrap();
+    s.l.ask(&boss, "approvals.set_for_new", begin(&[])).unwrap();
+    let five = joins(&mut s, "Five");
+    s.l.ask(&five, "tickets.create", new("By five")).unwrap();
+}

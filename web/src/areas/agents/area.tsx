@@ -18,6 +18,7 @@ export const agents: Area = {
     { name: t("Odd behavior"), also: t("flags problems trouble wrong"), to: "/agents/flags" },
     { name: t("Between agents"), also: t("messages told each other"), to: "/agents/between" },
     { name: t("Rules"), also: t("instructions what agents must"), to: "/agents/rules" },
+    { name: t("What agents do alone"), also: t("ask first approval permission publish merge new agents"), to: "/agents/alone" },
     { name: t("Your own agent"), also: t("assistant"), to: "/agents/mine" },
     { name: t("Spot checks"), also: t("sample review"), to: "/agents/checks" },
     { name: t("Ready-made agents"), also: t("templates"), to: "/agents/ready" },
