@@ -44,8 +44,9 @@ pub struct Side {
 }
 
 /// What says that a person or a program did it, or is worked out from that: what people wrote counts
-/// for more in what is worth reading.
-const DIFFERS: [&str; 14] = [
+/// for more in what is worth reading. `_answers` is what only MCP adds, see `Side::hears`.
+const DIFFERS: [&str; 15] = [
+    "_answers",
     "client",
     "client_name",
     "automatic",
@@ -356,6 +357,21 @@ impl Side {
                     Ok(given.unwrap_or(text))
                 }
             }
+        }
+    }
+
+    /// Over MCP an agent is told with whatever it does next how the questions ended that it asked, and they
+    /// count as heard. The other ways leave it to the agent to ask, so here it does, and all ways go on alike.
+    pub async fn hears(&self, way: Way, who: &str, done: &str) {
+        let mcp = matches!(way, Way::Mcp | Way::OlderMcp);
+        if mcp || ["decisions.answers", "decisions.heard"].contains(&done) {
+            return;
+        }
+        // Refused to a token that may do less, as over MCP.
+        let Ok(new) = self.ask(way, who, "decisions.answers", &json!({}), &How::default()).await else { return };
+        let ids: Vec<&Value> = new["items"].as_array().into_iter().flatten().map(|x| &x["decision"]).collect();
+        if !ids.is_empty() {
+            let _ = self.ask(way, who, "decisions.heard", &json!({ "decisions": ids }), &How::default()).await;
         }
     }
 

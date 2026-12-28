@@ -55,4 +55,12 @@ This tells you on one screen what waits for you, what was decided without you an
 plumbline home away
 ```
 
+What merged by itself comes with how it turned out: `wrong` if it is said to have brought a fault that is still there, or if checks fail since, and `see` leads to what shows it. `ordinary` means that nothing about it stands out, so that whoever has little time can leave it. `can_change` says that you can still decide a question differently.
+
+After more than eight hours, `home show` has `away_since` until you say that you read it. A short look in between does not lose it.
+
+```sh
+plumbline home caught-up
+```
+
 Each part has a few lines, and `more` says how many it leaves out. All of it is from the record, and only what you may read is in it.

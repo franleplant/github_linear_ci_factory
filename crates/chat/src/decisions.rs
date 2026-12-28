@@ -403,6 +403,10 @@ impl<O: Objects> Command for Change<O> {
     }
 }
 /// Whether an answer can still be replaced in one step.
+/// Whether an answer can still be changed by whoever asks.
+pub fn can_change(v: &View, d: &Decision) -> Result<bool, Fault> {
+    Ok(may_change(d).is_ok() && may_answer(v, &Decision { state: Outcome::Open, deadline: None, ..d.clone() })?)
+}
 fn may_change(d: &Decision) -> Result<(), Fault> {
     let why = match d.state {
         Outcome::Open => "Nobody has answered this yet. Answer it with decisions.answer.",
@@ -641,8 +645,7 @@ fn out<O: Objects>(v: &View, d: Decision) -> Result<DecisionOut, Fault> {
         offer: standing::offer::<O>(v, &d)?,
         decided_before: Vec::new(),
         can_answer: may_answer(v, &d)?,
-        can_change: may_change(&d).is_ok()
-            && may_answer(v, &Decision { state: Outcome::Open, deadline: None, ..d.clone() })?,
+        can_change: can_change(v, &d)?,
         asked_by: author(v, &d.asked_by.member)?,
         closed_by: d.closed_by.as_ref().map(|c| author(v, &c.member)).transpose()?,
         serves: O::serves(v, &d)?,
