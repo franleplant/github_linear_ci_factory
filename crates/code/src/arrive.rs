@@ -194,12 +194,14 @@ pub fn save_release(
     for f in had {
         ::files::remove(tx, &f.id)?;
     }
-    let (mut since, mut pulls) = old.as_ref().map(|o| (o.since.clone(), o.pulls.clone())).unwrap_or_default();
+    let (mut since, mut pulls, mut others) =
+        old.as_ref().map(|o| (o.since.clone(), o.pulls.clone(), o.others)).unwrap_or_default();
     if let (Some(c), Some(_)) = (commit, a.published_at)
         && old.as_ref().is_none_or(|o| o.commit != commit)
     {
-        let last = releases::before(tx, &repo, &s, c, &a.tag)?;
-        pulls = releases::contents(tx, &repo, &s, c, last.as_ref().and_then(|l| l.commit))?.pulls;
+        let last = releases::before(tx, &repo, &s, c, &a.tag, a.early)?;
+        let c = releases::contents(tx, &repo, &s, c, last.as_ref().and_then(|l| l.commit))?;
+        (pulls, others) = (c.pulls, c.others.len() as u64);
         since = last.map(|l| l.id);
     }
     let r = Release {
@@ -213,6 +215,7 @@ pub fn save_release(
         commit,
         since,
         pulls,
+        others,
         made_by: by,
         made_at: at,
         published_at: a.published_at,

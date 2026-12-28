@@ -24,6 +24,7 @@ pub mod life;
 pub mod map;
 pub mod mirror;
 pub mod model;
+mod notes;
 pub mod ops;
 pub mod owners;
 pub mod packs;

@@ -1,7 +1,8 @@
 use super::browse::resolve;
 use super::{find, to_change};
-use crate::brought;
+use crate::brought::{self, Included, IncludedAs};
 use crate::model::*;
+use crate::notes;
 use crate::releases::{self, Release};
 use kernel::*;
 use objects::{Oid, names};
@@ -16,12 +17,18 @@ pub struct ReleasesIn {
 pub struct ReleasesOut {
     /// Drafts come first, for those who can write. Then the newest.
     pub items: Vec<Release>,
+    /// The identifier of the newest version for everyone. A repair of an older version can be
+    /// published after it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest: Option<String>,
 }
 operation!(Releases: ReleasesIn => ReleasesOut, "code.releases", "Releases", "The versions of a repository that were released, with notes, files, and the pull requests in each.");
 impl Query for Releases {
     fn run(v: &View, i: ReleasesIn) -> Result<ReleasesOut, Fault> {
-        let all = releases::all(v, &find(v, &i.repo)?)?;
-        Ok(ReleasesOut { items: all.into_iter().map(|r| shown(v, r)).collect::<Result<_, _>>()? })
+        let repo = find(v, &i.repo)?;
+        let all = releases::all(v, &repo)?;
+        let latest = notes::latest(&all).map(|r| r.id.clone());
+        Ok(ReleasesOut { items: all.into_iter().map(|r| shown(v, &repo, r)).collect::<Result<_, _>>()?, latest })
     }
 }
 
@@ -31,8 +38,15 @@ pub struct WhichRelease {
     /// Its tag, or its identifier.
     pub release: String,
 }
-/// Without the tickets that the reader may not know about.
-fn shown(v: &View, mut r: Release) -> Result<Release, Fault> {
+/// Without the tickets that the reader may not know about. A draft has what it would have if it were
+/// published now.
+fn shown(v: &View, repo: &Repo, mut r: Release) -> Result<Release, Fault> {
+    if let (None, Some(commit)) = (r.published_at, r.commit) {
+        let s = repo.reader(v)?;
+        let last = releases::before(v, repo, &s, commit, &r.tag, r.early)?;
+        let c = releases::contents(v, repo, &s, commit, last.as_ref().and_then(|l| l.commit))?;
+        (r.pulls, r.others, r.since) = (c.pulls, c.others.len() as u64, last.map(|l| l.id));
+    }
     r.pulls = r.pulls.into_iter().map(|p| brought::seen(v, p)).collect::<Result<_, _>>()?;
     Ok(r)
 }
@@ -43,39 +57,65 @@ fn one(v: &View, repo: &Repo, which: &str) -> Result<Release, Fault> {
 operation!(GetRelease: WhichRelease => Release, "code.get_release", "One release", "A release with its notes, files, and the pull requests in it. Each pull request has the evidence for its change.");
 impl Query for GetRelease {
     fn run(v: &View, i: WhichRelease) -> Result<Release, Fault> {
-        shown(v, one(v, &find(v, &i.repo)?, &i.release)?)
+        let repo = find(v, &i.repo)?;
+        shown(v, &repo, one(v, &repo, &i.release)?)
     }
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct DraftIn {
     pub repo: String,
-    /// The tag it will have. It need not exist yet.
+    /// The tag it will have. It need not exist yet. While it is empty, `next` of the answer proposes one.
     pub tag: String,
     /// The branch or commit to release, if the tag does not exist.
     #[serde(default)]
     pub at: Option<String>,
+    /// It is to be an early version, so it says what is new since the last early one too.
+    #[serde(default)]
+    pub early: bool,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Drafted {
     pub commit: Oid,
     /// The tag of the release before it. Absent for the first one.
     pub since: Option<String>,
-    /// Markdown, from the titles of what was merged since.
+    /// Markdown, from the titles of what was merged since. What is only work inside is counted, and
+    /// what was taken back again is left out.
     pub notes: String,
+    /// Every pull request merged since, also those that the notes leave out.
+    #[serde(default)]
+    pub pulls: Vec<Included>,
+    /// How many commits came without a pull request.
+    #[serde(default)]
+    pub others: u64,
+    /// The tag that would follow the last one. Absent if that is no version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
 }
 operation!(DraftNotes: DraftIn => Drafted, "code.draft_notes", "Draft release notes", "Writes a first version of the notes for a release, from the pull requests and tickets merged since the one before. Saves nothing.");
 impl Query for DraftNotes {
     fn run(v: &View, i: DraftIn) -> Result<Drafted, Fault> {
         let repo = find(v, &i.repo)?;
         let s = repo.reader(v)?;
-        let commit = match releases::tagged(v, &repo, &s, &i.tag)? {
-            Some(c) => c,
-            None => resolve(v, &repo, &s, i.at.as_deref())?,
-        };
-        let last = releases::before(v, &repo, &s, commit, &i.tag)?;
+        let tagged = if i.tag.is_empty() { None } else { releases::tagged(v, &repo, &s, &i.tag)? };
+        let commit = tagged.map_or_else(|| resolve(v, &repo, &s, i.at.as_deref()), Ok)?;
+        let last = releases::before(v, &repo, &s, commit, &i.tag, i.early)?;
         let c = releases::contents(v, &repo, &s, commit, last.as_ref().and_then(|l| l.commit))?;
-        Ok(Drafted { commit, since: last.map(|l| l.tag), notes: releases::notes(&c) })
+        let all = releases::all(v, &repo)?;
+        let mut next = None;
+        if let Some(l) = &last {
+            // A repair of an older version stays one.
+            let is_latest = notes::latest(&all).is_some_and(|r| r.id == l.id);
+            let is_new = c.pulls.iter().any(|p| p.shown_as == Some(IncludedAs::New)) || !c.others.is_empty();
+            next = notes::next(&l.tag, is_latest && is_new);
+        }
+        if let Some(tag) = &next
+            && (all.iter().any(|r| r.tag == *tag) || releases::tagged(v, &repo, &s, tag)?.is_some())
+        {
+            next = None;
+        }
+        let (since, notes, others) = (last.map(|l| l.tag), notes::notes(&c), c.others.len() as u64);
+        Ok(Drafted { commit, since, notes, pulls: c.pulls, others, next })
     }
 }
 
@@ -156,6 +196,7 @@ impl Command for CreateRelease {
             commit: None,
             since: None,
             pulls: vec![],
+            others: 0,
             made_by: tx.actor().author(),
             made_at: tx.now(),
             published_at: None,
@@ -169,7 +210,7 @@ impl Command for CreateRelease {
             return Ok(r);
         }
         let r = releases::publish(tx, &repo, r, at)?;
-        shown(tx, r)
+        shown(tx, &repo, r)
     }
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -199,10 +240,10 @@ impl Command for EditRelease {
             let s = repo.reader(tx)?;
             let at = if releases::tagged(tx, &repo, &s, &r.tag)?.is_some() { None } else { r.commit };
             let r = releases::publish(tx, &repo, r, at)?;
-            return shown(tx, r);
+            return shown(tx, &repo, r);
         }
         releases::save(tx, &r)?;
-        shown(tx, r)
+        shown(tx, &repo, r)
     }
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -219,5 +260,36 @@ impl Command for DeleteRelease {
         let e = ReleaseGone { repo: repo.id.clone(), release: r.id.clone() };
         tx.emit(&repo.scope(), &releases::subject(&r), &e)?;
         Ok(ReleaseDeleted {})
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ReleasedIn {
+    /// A pull request or a ticket, such as `pull:12` or `ticket:k3f9`.
+    pub about: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ReleasedOut {
+    /// One for each repository that it changed and that has releases. Empty if it is not merged.
+    pub places: Vec<ReleasedPlace>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ReleasedPlace {
+    pub repo: String,
+    /// The first version with it, one for everyone before an early one. Absent while none has it.
+    pub release: Option<ReleasedWith>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ReleasedWith {
+    pub id: String,
+    pub tag: String,
+    pub title: String,
+    pub early: bool,
+    pub at: u64,
+}
+operation!(Released: ReleasedIn => ReleasedOut, "code.released_in", "Which version has it", "The first released version that has a merged pull request, or what closed a ticket. Later versions of the same line have it too.");
+impl Query for Released {
+    fn run(v: &View, i: ReleasedIn) -> Result<ReleasedOut, Fault> {
+        Ok(ReleasedOut { places: releases::with(v, &i.about)? })
     }
 }
