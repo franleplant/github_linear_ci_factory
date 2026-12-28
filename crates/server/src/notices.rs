@@ -167,16 +167,22 @@ fn many(what: &str, all: &[&Paragraph]) -> String {
 fn without_them(a: &AwayOut, w: &Written, home: &str) -> Vec<String> {
     let part = |heading: &str, p: &AwayPart| {
         let mut lines = vec![heading.to_owned()];
-        for l in &p.lines {
+        let ordinary = p.lines.iter().filter(|l| l.ordinary).count();
+        for l in p.lines.iter().filter(|l| !l.ordinary) {
             let answer = l.answer.as_deref().map_or(String::new(), |a| format!(" {}.", one_line(a)));
             let by = l.by.as_ref().and_then(|b| w.names.get(&b.member));
             let by = by.map_or(String::new(), |n| format!(" ({})", one_line(n)));
             lines.push(format!("- {}: {}{answer}{by}\n  {home}/at/{}", one_line(&l.title), l.what, l.about));
         }
-        match (p.more, p.at_least) {
+        // Those that nothing stands out about are one line, however many they are.
+        let more = (p.more + ordinary).saturating_sub(p.ordinary);
+        match (more, p.at_least) {
             (0, _) => {}
             (n, false) => lines.push(format!("- and {n} more")),
             (n, true) => lines.push(format!("- and at least {n} more")),
+        }
+        if p.ordinary > 0 {
+            lines.push(format!("- {} in which nothing stands out", p.ordinary));
         }
         (!p.lines.is_empty()).then(|| lines.join("\n"))
     };
@@ -193,9 +199,9 @@ fn without_them(a: &AwayOut, w: &Written, home: &str) -> Vec<String> {
     let spent = format!("Spent\n- ${}.{:02} for {} runs", cents / 100, cents % 100, a.spent.runs);
     [
         part("Waits for you now", &a.waits),
+        part("Merged or deployed without a person", &a.alone),
         part("Decided without you", &a.decided),
         (!a.goals.is_empty()).then(|| goals.join("\n")),
-        part("Went live with no person involved", &a.alone),
         part("Flags on the work of agents", &a.flags),
         (a.spent.runs > 0).then_some(spent),
         Some(format!("All of it on one screen: {home}/home/away")),

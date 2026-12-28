@@ -1,0 +1,4 @@
+/* The whole line leads to what it is about. What is on it leads elsewhere, so it lies above, large enough
+   for a finger and apart from the name over it. */
+.away-on-line { position: relative; z-index: 1; display: inline-flex; margin-block: 3px; min-inline-size: 0; }
+.away-on-line > :is(a, button) { display: inline-flex; align-items: center; min-block-size: 24px; }

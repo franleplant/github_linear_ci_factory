@@ -216,6 +216,13 @@ pub struct Visit {
     /// They had never looked before, so nothing happened since.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub first: bool,
+    /// When they last looked before they were away for long. It stays when they come back again before they
+    /// read what happened, so that a short look does not lose it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<u64>,
+    /// They read what happened since then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub caught_up: bool,
 }
 impl Record for Visit {
     const TABLE: &'static str = "visit";

@@ -13,11 +13,14 @@ use tickets::model::{Category, Ticket};
 use tickets::projects::{self, Initiative, Project, ProjectState};
 use tickets::standing::GoalStand;
 use workflows::deploy::{self, Deployment, Target};
+use workflows::model::DeploymentState;
 use workflows::usage;
 
 /// How many of each kind are looked through.
 const LOOK: usize = 1000;
 const TITLE: usize = 120;
+/// How often an answer that replaces another is followed. Each replaces an earlier one, so it ends anyway.
+const REPLACED: usize = 100;
 /// How many finished tickets of a goal are named.
 const NAMED: usize = 20;
 const DAY: u64 = 24 * 60 * 60_000;
@@ -37,8 +40,19 @@ fn decided(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
     let at_least = all.next.is_some();
     let mut lines = Vec::new();
     let mut led = None;
+    let mut told = BTreeSet::new();
     // One whose time ran out counts as over at once, and may still be filed as open.
     for d in all.items.into_iter().chain(open.items).map(|d| d.at(v.now())) {
+        if d.closed_at.unwrap_or(0) <= since {
+            continue;
+        }
+        // If someone decided it differently later, only what holds now is told, once. It concerns those whom
+        // the first question did.
+        let asked = first(v, d.clone())?;
+        let d = latest(v, d)?;
+        if !told.insert(d.id.clone()) {
+            continue;
+        }
         let at = d.closed_at.unwrap_or(0);
         // A standing answer of theirs was given without them all the same (NAV-14).
         let standing = d.settled.as_ref().map(|s| s.set_by.clone());
@@ -47,7 +61,7 @@ fn decided(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
             continue;
         }
         let me = r.me.to_owned();
-        let mut concerns = d.ask.contains(&me) || d.told.contains(&me) || r.is_theirs(&d.asked_by.member);
+        let mut concerns = asked.ask.contains(&me) || asked.told.contains(&me) || r.is_theirs(&asked.asked_by.member);
         concerns = concerns || standing.as_ref().is_some_and(|s| s == r.me);
         for about in &d.about {
             concerns = concerns || r.follows(v, about, &d.place)?;
@@ -72,17 +86,61 @@ fn decided(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
             (_, Some(_)) => "Nobody answered in time, so the default that was announced counts.",
             _ => "Nobody answered in time, and nothing was decided.",
         };
+        // Work that ended after the answer went by it, so changing it now comes late.
+        let done = |t: &Ticket| t.category == Category::Done && t.closed_at.is_some_and(|c| c >= at);
+        let mut see = None;
+        for ticket in d.about.iter().filter_map(|a| a.strip_prefix("ticket:")) {
+            see = see.or(v.get::<Ticket>(&ticket.to_owned())?.filter(done).map(|t| t.subject()));
+        }
         lines.push(AwayLine {
             about: d.subject(),
             title: excerpt(&d.question, TITLE),
-            what: what.into(),
+            what: if see.is_some() { format!("{what} The work was finished with it.") } else { what.into() },
+            wrong: false,
+            ordinary: false,
+            see,
+            can_change: ::chat::decisions::can_change(v, &d)?,
             answer: d.chosen.and_then(|c| d.options.get(c)).map(|o| o.label.clone()),
             by: standing.map(|member| Author { member, client: None, run: None }).or(d.closed_by),
             at,
         });
     }
+    // What someone else told their agents, to end that they were in each other's way (FAC-37).
+    let ended = <::trouble::List as Query>::run(v, ::trouble::TroublesIn { ended: true })?.items;
+    for t in ended {
+        let Some(s) = t.settled.clone().filter(|s| s.at > since && s.by.member != r.me) else { continue };
+        lines.push(AwayLine {
+            about: format!("trouble:{}", t.id),
+            title: crate::home::trouble_in_words(&t),
+            what: "Someone else told them what to do.".into(),
+            answer: s.say,
+            by: Some(s.by),
+            ..nothing(String::new(), String::new(), s.at)
+        });
+    }
     lines.sort_by(|a, b| (b.at, &a.about).cmp(&(a.at, &b.about)));
     Ok(All { lines, at_least })
+}
+/// The question as it was asked first.
+fn first(v: &View, mut d: Decision) -> Result<Decision, Fault> {
+    for _ in 0..REPLACED {
+        match d.instead_of.as_ref().map(|id| v.get::<Decision>(id)).transpose()?.flatten() {
+            Some(before) => d = before,
+            None => break,
+        }
+    }
+    Ok(d)
+}
+/// The decision that holds now, if others replaced this one.
+fn latest(v: &View, mut d: Decision) -> Result<Decision, Fault> {
+    for _ in 0..REPLACED {
+        let next = d.replaced_by.as_ref().map(|id| v.get::<Decision>(id)).transpose()?.flatten();
+        match next.map(|n| n.at(v.now())).filter(|n| matches!(n.state, Outcome::Answered | Outcome::Expired)) {
+            Some(next) => d = next,
+            None => break,
+        }
+    }
+    Ok(d)
 }
 
 /// The goals that they lead or follow, or that belong to something larger that they do.
@@ -131,32 +189,96 @@ fn goals(v: &View, r: &Reader, since: u64) -> Result<Vec<GoalMoved>, Fault> {
     Ok(all)
 }
 
+/// A line that says nothing yet.
+fn nothing(about: String, title: String, at: u64) -> AwayLine {
+    let what = String::new();
+    AwayLine {
+        about,
+        title,
+        what,
+        answer: None,
+        by: None,
+        at,
+        wrong: false,
+        ordinary: false,
+        see: None,
+        can_change: false,
+    }
+}
 fn is_person(v: &View, member: &str) -> Result<bool, Fault> {
     Ok(v.get::<Member>(&member.to_owned())?.is_some_and(|m| !m.is_agent()))
 }
 
-/// Why a change that merged by itself deserves a look, the most important first. With what is said
-/// about it.
-fn worth_a_look(v: &View, p: &Pull, measure: bool) -> Result<(u8, &'static str), Fault> {
+/// What stands out about a change that merged by itself.
+struct Standing {
+    /// The most important first.
+    rank: u8,
+    what: &'static str,
+    see: Option<String>,
+}
+impl Standing {
+    /// Still wrong.
+    const WRONG: u8 = 0;
+    const ORDINARY: u8 = 9;
+    fn new(rank: u8, what: &'static str) -> Self {
+        Standing { rank, what, see: None }
+    }
+    fn line(self, line: AwayLine) -> (u8, AwayLine) {
+        let (wrong, ordinary) = (self.rank == Self::WRONG, self.rank == Self::ORDINARY);
+        (self.rank, AwayLine { what: self.what.into(), see: self.see, wrong, ordinary, ..line })
+    }
+}
+/// First what became of it, then what it was like when it merged. `fails` has the changes after which the
+/// checks of a main branch began to fail.
+fn standing(v: &View, p: &Pull, fails: &BTreeSet<String>, measure: bool) -> Result<Standing, Fault> {
+    let back = v.by::<Pull>("reverts", &(p.id,), None, 100)?.items.into_iter().find(|r| r.landed.is_some());
+    if let Some(r) = back {
+        return Ok(Standing { see: Some(r.subject()), ..Standing::new(4, "It was taken back since.") });
+    }
+    let mut repaired = None;
+    let brought = <tickets::cause::BroughtBy as Query>::run(v, tickets::cause::BroughtByIn { pull: p.id })?.tickets;
+    for t in brought {
+        let id = t.strip_prefix("ticket:").unwrap_or(&t).to_owned();
+        if v.get::<Ticket>(&id)?.is_some_and(|t| !t.category.is_closed()) {
+            let what = "It is said to have brought a fault that is still there.";
+            return Ok(Standing { see: Some(t), ..Standing::new(Standing::WRONG, what) });
+        }
+        repaired = repaired.or(Some(t));
+    }
+    if fails.contains(&p.subject()) {
+        return Ok(Standing::new(Standing::WRONG, "The checks of the main branch fail since it merged."));
+    }
+    let evidence = ::evidence::position::of(v, &p.subject())?;
+    if evidence.as_ref().is_some_and(|e| e.failing > 0) {
+        return Ok(Standing::new(Standing::WRONG, "Its evidence speaks against something that it claims."));
+    }
     let wish = ::find::wish::of(v, &p.subject())?;
     if wish.is_some_and(|w| w.end == End::Agent && !w.cut) {
-        return Ok((0, "Nobody asked for this."));
+        return Ok(Standing::new(1, "Nobody asked for this."));
     }
-    if ::evidence::position::of(v, &p.subject())?.is_some_and(|e| e.claims + e.claims_not_shown == 0) {
-        return Ok((1, "It makes no claims about what it does."));
+    if evidence.as_ref().is_some_and(|e| e.claims + e.claims_not_shown == 0) {
+        return Ok(Standing::new(2, "It makes no claims about what it does."));
     }
-    if let (true, Some(l)) = (measure, &p.landed) {
-        let s = ::pulls::change::repo(v, &p.repo)?.reader(v)?;
-        let tree = |c| Ok::<_, Fault>(s.commit(c).map_err(::code::packs::fault)?.tree);
-        let all = ::code::ops::browse::changes(&s, Some(tree(l.before)?), tree(l.commit)?)?;
-        let lines = |f: &::code::ops::browse::FileChange| {
-            u64::from(f.lines_added.unwrap_or(0)) + u64::from(f.lines_removed.unwrap_or(0))
-        };
-        if all.total >= LARGE.1 || all.files.iter().map(lines).sum::<u64>() >= LARGE.0 {
-            return Ok((2, "It is a large change."));
-        }
+    if evidence.is_some_and(|e| e.weakened > 0) {
+        return Ok(Standing::new(2, "It weakens a check."));
     }
-    Ok((3, "It merged."))
+    if repaired.is_some() {
+        return Ok(Standing {
+            see: repaired,
+            ..Standing::new(4, "It is said to have brought a fault that is settled since.")
+        });
+    }
+    let (true, Some(l)) = (measure, &p.landed) else { return Ok(Standing::new(5, "It merged.")) };
+    let s = ::pulls::change::repo(v, &p.repo)?.reader(v)?;
+    let tree = |c| Ok::<_, Fault>(s.commit(c).map_err(::code::packs::fault)?.tree);
+    let all = ::code::ops::browse::changes(&s, Some(tree(l.before)?), tree(l.commit)?)?;
+    let lines = |f: &::code::ops::browse::FileChange| {
+        u64::from(f.lines_added.unwrap_or(0)) + u64::from(f.lines_removed.unwrap_or(0))
+    };
+    if all.total >= LARGE.1 || all.files.iter().map(lines).sum::<u64>() >= LARGE.0 {
+        return Ok(Standing::new(3, "It is a large change."));
+    }
+    Ok(Standing::new(Standing::ORDINARY, "It merged."))
 }
 
 /// Changes where no person wrote, approved, asked for or did the merge, and deployments that no person
@@ -165,6 +287,9 @@ fn alone(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
     let pulls = v.by::<Pull>("merged", &(), None, LOOK)?;
     let mut at_least = pulls.next.is_some();
     let mut lines = Vec::new();
+    // Those in which agents undo each other are told as one thing, which waits for a word from them.
+    let undone = crate::home::undone(v)?;
+    let fails = crate::home::failing_main(v)?.into_iter().map(|n| n.about).collect();
     for p in pulls.items {
         let Some(landed) = p.landed.as_ref().filter(|l| l.at > since) else {
             at_least = false;
@@ -181,16 +306,12 @@ fn alone(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
         if approved || !(r.is_theirs(&p.author.member) || r.follows(v, &p.subject(), &p.scope())?) {
             continue;
         }
-        let (rank, what) = worth_a_look(v, &p, lines.len() < MEASURED)?;
-        let line = AwayLine {
-            about: p.subject(),
-            what: what.into(),
-            answer: None,
-            by: Some(p.author.clone()),
-            at: landed.at,
-            title: p.title,
-        };
-        lines.push((rank, line));
+        if undone.contains(&p.subject()) {
+            continue;
+        }
+        let stands = standing(v, &p, &fails, lines.len() < MEASURED)?;
+        let line = AwayLine { by: Some(p.author.clone()), ..nothing(p.subject(), p.title, landed.at) };
+        lines.push(stands.line(line));
     }
     for t in v.list::<Target>(&(), None, usize::MAX)?.items {
         for d in v.by::<Deployment>("target", &(&t.place.0, &t.name), None, 100)?.items {
@@ -204,15 +325,14 @@ fn alone(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
             if person || !(v.level(&t.place)? >= Level::Manage || r.follows(v, &about, &t.place)?) {
                 continue;
             }
-            let line = AwayLine {
-                about,
-                title: format!("{} to {}", d.name, d.target),
-                what: "It was deployed.".into(),
-                answer: None,
-                by: Some(d.asked_by).filter(|a| !a.member.is_empty()),
-                at,
+            let stands = match d.state {
+                DeploymentState::RolledBack => Standing::new(4, "It was deployed, and rolled back since."),
+                _ if d.failed_at.is_some() => Standing::new(Standing::WRONG, "It was deployed, and something failed."),
+                _ => Standing::new(Standing::ORDINARY, "It was deployed."),
             };
-            lines.push((3, line));
+            let title = format!("{} to {}", d.name, d.target);
+            let by = Some(d.asked_by).filter(|a| !a.member.is_empty());
+            lines.push(stands.line(AwayLine { by, ..nothing(about, title, at) }));
         }
     }
     lines.sort_by(|(r, a), (q, b)| (r, b.at, &a.about).cmp(&(q, a.at, &b.about)));
@@ -241,9 +361,8 @@ fn flags(v: &View, _: &Reader, since: u64) -> Result<All, Fault> {
                     Some(_) => "Someone looked, and it was a problem.",
                 }
                 .into(),
-                answer: None,
                 by: last.map(|d| d.by.clone()),
-                at,
+                ..nothing(String::new(), String::new(), at)
             });
         }
     }

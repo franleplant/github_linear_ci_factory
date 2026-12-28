@@ -28,6 +28,7 @@ pub fn register(r: Registry) -> Registry {
         .query::<home::Count>()
         .query::<home::AtWork>()
         .command::<home::Look>()
+        .command::<home::CaughtUp>()
         .query::<away::Since>()
         .query::<ops::List>()
         .query::<ops::Count>()
