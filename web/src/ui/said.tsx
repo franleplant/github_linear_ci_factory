@@ -10,7 +10,7 @@ import { ExplainedWord, useExplained } from "./origin";
 import { type Kind, Reference, useKinds } from "./things";
 import { Who, WhoByName } from "./who";
 
-type Node = { type: string; value?: string; url?: string; children?: Node[] };
+type Node = { type: string; value?: string; url?: string; title?: string; children?: Node[] };
 
 const NAMED = /\b([a-z]+):([A-Za-z0-9_./:-]*[A-Za-z0-9])/;
 /** Leaves no doubt which of two people with the same name. */
@@ -80,8 +80,12 @@ function linkReferences(kinds: Kind[], pictures: ReadonlySet<string>, explained:
         walk(c);
         return [c];
       }
+      let before = "";
       return references(c.value ?? "", kinds, pictures).flatMap((r) => {
-        if ("text" in r) return mark(r.text);
+        if ("text" in r) {
+          before = r.text;
+          return mark(r.text);
+        }
         const [url, value] =
           "subject" in r
             ? [`/at/${r.subject}`, r.subject]
@@ -90,7 +94,10 @@ function linkReferences(kinds: Kind[], pictures: ReadonlySet<string>, explained:
               : "member" in r
                 ? [`/member/${r.member}`, `@member:${r.member}`]
                 : [`/emoji/${r.picture}`, `:${r.picture}:`];
-        return [{ type: "link", url, children: [{ type: "text", value }] }];
+        // What stands before a reference may say its title already.
+        const title = "subject" in r && before ? { title: before } : {};
+        before = "";
+        return [{ type: "link", url, ...title, children: [{ type: "text", value }] }];
       });
     });
   };
@@ -143,7 +150,7 @@ const headings = () => (tree: Written): void => {
 
 type Resolve = (href: string, kind: "link" | "image") => string;
 /** What the parts below need. It is not passed to them through functions made on every draw. */
-const Around = createContext<{ kinds: Kind[]; resolve?: Resolve }>({ kinds: [] });
+const Around = createContext<{ kinds: Kind[]; resolve?: Resolve; plain?: boolean }>({ kinds: [] });
 
 /** Anyone can write such an address by hand, also one that cannot be read. */
 function decoded(part: string): string {
@@ -154,11 +161,11 @@ function decoded(part: string): string {
   }
 }
 
-function Address(p: { written: string; children: ReactNode }) {
-  const { kinds, resolve } = useContext(Around);
+function Address(p: { written: string; said?: string | undefined; children: ReactNode }) {
+  const { kinds, resolve, plain = false } = useContext(Around);
   const href = resolve?.(p.written, "link") ?? p.written;
   const object = pasted(href, kinds);
-  if (object) return <Reference {...object} />;
+  if (object) return <Reference {...object} plain={plain} {...(p.said ? { said: p.said } : {})} />;
   if (href.startsWith("/member/")) return <Who id={href.slice(8)} />;
   if (href.startsWith("/word/")) return <ExplainedWord word={decoded(href.slice(6))}>{p.children}</ExplainedWord>;
   if (href.startsWith("/emoji/")) return <Emoji of={`:${href.slice(7)}:`} />;
@@ -180,7 +187,7 @@ function Picture(p: { src: string | undefined; alt: string }) {
  * anew whenever something near it changes, which loses what a person has selected.
  */
 const components: Components = {
-  a: ({ href, children }) => <Address written={href ?? ""}>{children}</Address>,
+  a: ({ href, title, children }) => <Address written={href ?? ""} said={title}>{children}</Address>,
   input: ({ checked }) => <input type="checkbox" checked={checked === true} disabled aria-label={t("Done")} />,
   p: ({ children }) => <p dir="auto">{children}</p>,
   li: ({ children }) => <li dir="auto">{children}</li>,
@@ -216,13 +223,15 @@ export function Said(p: {
   resolve?: Resolve;
   /** Each line stays a line, for messages and comments: people write them as they should look. */
   lines?: boolean;
+  /** References without their state, where it is the same for all of them. */
+  plain?: boolean;
 }) {
   const kinds = useKinds();
   const pictures = [...useEmoji().keys()];
   const explained = [...useExplained().keys()];
   const plugins = useMemo(() => [remarkGfm, headings, linkReferences(kinds, new Set(pictures), explained)], [kinds.map((k) => k.kind).join(), pictures.join(), explained.join("\n")]);
   return (
-    <Around value={p.resolve ? { kinds, resolve: p.resolve } : { kinds }}>
+    <Around value={{ kinds, plain: p.plain ?? false, ...(p.resolve ? { resolve: p.resolve } : {}) }}>
       <div className="said" data-lines={p.lines}>
         <Markdown remarkPlugins={plugins} components={components}>
           {p.text}

@@ -9,12 +9,12 @@ test.use({ video: "off", full: false });
 
 test("whoever publishes a version sees what waits for it, and a repair of an old one is not the latest", async ({ browser, request }) => {
   const boss = Agent.owner(request);
-  await boss.use("access_create_team", { name: "Lantern", handle: "lantern", visibility: "organization" });
+  await boss.use("access_create_team", { name: "Lantern", handle: "lamplight", visibility: "organization" });
   const code = await Code.create(boss, "lantern-app", { "README.md": "# Lantern\n", "pay.ts": "export const fee = 0;\n", ".forge/critical": "pay.ts -- Money goes through here\n" });
   const place = `repo:${code.id}`;
   const greta = await member(browser, "Greta Lantern");
   await asSam(request, "access_give", { place, to: { member: greta.id }, level: "write" });
-  await asSam(request, "access_give", { place: "team:lantern", to: { member: greta.id }, level: "write" });
+  await asSam(request, "access_give", { place: "team:lamplight", to: { member: greta.id }, level: "write" });
   const helper = await Agent.at(request, "Lantern helper", place);
   let n = 0;
   const land = async (title: string, files: Record<string, string>, closes: string[] = []): Promise<number> => {
@@ -34,7 +34,7 @@ test("whoever publishes a version sees what waits for it, and a repair of an old
   code.push("lantern-old", { "wick.ts": "1\n" }, "Trim the wick", first.commit);
   await boss.use("code_create_release", { repo: code.id, tag: "v1.0.1", title: "For the old lamp", at: "lantern-old" });
 
-  const wish = await boss.use("tickets_create", { team: "lantern", title: "Dim the lantern", unrelated: true });
+  const wish = await boss.use("tickets_create", { team: "lamplight", title: "Dim the lantern", unrelated: true });
   const { id: customer } = await boss.use("customers_save", { name: "Harbour Lights", email: "harbour@lights.example" });
   await boss.use("customers_ask", { customer, text: "It is too bright.", matters: "blocking", said_in: "elsewhere", about: [`ticket:${wish.id}`] });
   await land("feat: dim the lantern in three steps", { "dim.ts": "1\n" }, [wish.id]);
@@ -79,6 +79,8 @@ test("whoever publishes a version sees what waits for it, and a repair of an old
 
   await expect(page.getByRole("heading", { name: "Softer light Latest" })).toBeVisible();
   await expect(page.getByText("wait for a release")).toHaveCount(0);
+  // The notes say each title once, and lead to the change.
+  await expect(page.locator(".said li").first()).toHaveText(/^Dim the lantern in three steps \(\s*\d+\s*\)$/);
   expect(await news()).toBe(1);
   await page.goto(`/${org}/tickets/t/${wish.id}`);
   await page.getByText("Released in").getByRole("link", { name: "v2.1.0" }).click();

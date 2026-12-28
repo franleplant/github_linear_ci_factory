@@ -229,7 +229,7 @@ function OneRelease(p: { repo: RepoView; release: Release; since: Release | unde
             </span>
           )}
         </div>
-        {r.notes && <Said text={r.notes} />}
+        {r.notes && <Said text={r.notes} plain />}
         {r.files.length > 0 && (
           <ul className="downloads">
             {r.files.map((f) => (
