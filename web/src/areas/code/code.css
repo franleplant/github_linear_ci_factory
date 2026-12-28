@@ -87,6 +87,7 @@
 .release { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding-block-end: var(--s5); }
 .release-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .release-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); }
+.release-facts > a { min-block-size: 24px; align-content: center; }
 .release-facts .actions { margin-inline-start: auto; }
 .release-notes { display: grid; gap: var(--s2); }
 .release-notes .actions { flex-wrap: wrap; }

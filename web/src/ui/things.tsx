@@ -146,9 +146,12 @@ export function Reference(p: { subject: string; part?: string; plain?: boolean; 
     <Link className="reference" to={kind.to(id) + (p.part ? `#${p.part}` : "")} data-state={isPending ? "loading" : undefined}>
       <kind.icon aria-label={kind.name} />
       {data && p.said && bare(p.said).includes(bare(data.title)) ? (
-        <span className="mono" aria-label={data.title}>
-          {id}
-        </span>
+        <>
+          <span className="mono">{id}</span>
+          <span className="unseen" dir="auto">
+            {data.title}
+          </span>
+        </>
       ) : (
         <span dir="auto">{data?.title ?? id}</span>
       )}
