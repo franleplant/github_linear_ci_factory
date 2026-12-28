@@ -119,19 +119,23 @@ export function CheckField(p: { name: string; label: ReactNode; hint?: ReactNode
 
 /**
  * The first that fits what was typed is marked, so that Enter or Tab takes it. Otherwise a whole name could
- * stand there while nobody was chosen.
+ * stand there while nobody was chosen. Names can still arrive after that, also the very one that was typed, so
+ * what was marked here is looked for again. What someone went to with the arrows stays.
  */
 function First() {
   const state = useContext(ComboBoxStateContext);
   const { inputValue = "", isOpen = false, selectedItem } = state ?? {};
   const at = state?.selectionManager.focusedKey ?? null;
+  const ours = useRef<typeof at>(null);
   useEffect(() => {
-    if (!state || !isOpen || at !== null || inputValue === "" || inputValue === selectedItem?.textValue) return;
+    if (!state || !isOpen || (at !== null && at !== ours.current) || inputValue === "" || inputValue === selectedItem?.textValue) return;
     const mark = () => {
       const all = [...state.collection].filter((o) => o.type === "item");
       const typed = inputValue.trim().toLowerCase();
       const best = all.find((o) => o.textValue.toLowerCase() === typed) ?? all[0];
-      if (best) state.selectionManager.setFocusedKey(best.key);
+      if (!best) return;
+      ours.current = best.key;
+      state.selectionManager.setFocusedKey(best.key);
     };
     // After the list has let go of the one before, which it does whenever something is typed.
     const timer = setTimeout(mark);
@@ -142,7 +146,7 @@ function First() {
       clearTimeout(timer);
       removeEventListener("keydown", key, true);
     };
-  }, [inputValue, isOpen, at]);
+  }, [inputValue, isOpen, at, state?.collection]);
   return null;
 }
 

@@ -49,6 +49,41 @@ test("a ticket is made and given without leaving the page, and a file is opened 
   await expect(page.getByRole("list", { name: "Found in code" })).toContainText("ferry-deck/deck/timetable.ts");
 });
 
+test("a name that arrives after it was typed is chosen all the same", async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Ferry late", handle: "ferry-late" });
+  const longer = await Agent.join(request, "Late mate 21", "ferry-late");
+  let arrive = () => {};
+  const held = new Promise<void>((done) => (arrive = done));
+  await page.route("**/access.members", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await signIn(page);
+  await open(page, "tickets/ferry-late");
+  await page.getByRole("button", { name: "New ticket" }).first().click();
+  const form = page.getByRole("dialog", { name: "New ticket" });
+  await form.getByLabel("Title").fill("Coil the late rope");
+  const who = form.getByRole("combobox", { name: "Assign to" });
+  await who.pressSequentially("Late mate 2");
+  await expect(page.getByRole("option", { name: /^Late mate/ })).toHaveCount(0);
+
+  // The first names come, and the only one that fits is marked.
+  arrive();
+  const marked = (name: string) => expect(who).toHaveAttribute("aria-activedescendant", new RegExp(`${name}$`));
+  await marked(longer.id);
+  // The one that was typed joins only now. It is marked instead, and Enter takes it.
+  const mate = await Agent.join(request, "Late mate 2", "ferry-late");
+  await marked(mate.id);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(who).toHaveValue("Late mate 2");
+  await page.keyboard.press("Control+Enter");
+  await expect(form).toHaveCount(0);
+  const { items } = await boss.use("tickets_list", { team: "ferry-late" });
+  expect(items.map((x: { title: string; assignee: string }) => [x.title, x.assignee])).toEqual([["Coil the late rope", mate.id]]);
+});
+
 test("whoever goes back is where they were in the list, and goes on from there", async ({ page, request }) => {
   const boss = Agent.owner(request);
   await boss.use("access_create_team", { name: "Pier", handle: "pier" });
