@@ -60,7 +60,7 @@ function ChangeRules(p: { rules: Ops["access.review_rules"]["output"] }) {
           <CheckField key={k} name={k} label={kinds[k]} defaultChecked={r.kinds.includes(k)} />
         ))}
       </fieldset>
-      <CheckField name="ends" label={t("What nobody confirms in time ends")} hint={t("Otherwise it goes on and is only listed. The last owner never loses access this way.")} defaultChecked={r.ends} />
+      <CheckField name="ends" label={t("What nobody confirms in time ends")} tell={t("Otherwise it goes on and is only listed. The last owner never loses access this way.")} defaultChecked={r.ends} />
       <TextField name="reason" label={t("Why")} hint={t("It is shown with the rule.")} required maxLength={500} defaultValue={r.reason} />
     </FormButton>
   );

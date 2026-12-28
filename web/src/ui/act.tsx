@@ -82,7 +82,7 @@ function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: bo
         {p.act.why && (
           <div ref={reason} className="confirm-fields">
             {p.act.fields}
-            <TextField name="why" label={t("Why")} hint={t("Whoever loses access is shown this and your name.")} maxLength={500} />
+            <TextField name="why" label={t("Why")} tell={t("Whoever loses access is shown this and your name.")} maxLength={500} />
           </div>
         )}
         <RefusalText error={query.error} />

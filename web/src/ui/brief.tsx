@@ -25,7 +25,17 @@ export function shows(b: EvidenceBrief): { mark: Mark; tone?: Tone; name: string
   if (b.claims_not_shown > 0) return { mark: "paused", tone: "wait", name: plural(b.claims_not_shown, { one: "{n} claim you cannot see", other: "{n} claims you cannot see" }) };
   return { mark: "done", tone: "good", name: plural(b.claims, { one: "{n} claim supported", other: "{n} claims supported" }) };
 }
-export function Shows(p: { brief: EvidenceBrief }) {
+/** With `short`, for a list, where numbers below each other are compared at a glance. */
+export function Shows(p: { brief: EvidenceBrief; short?: boolean }) {
   const { name, ...how } = shows(p.brief);
-  return <StatusMark {...how}>{name}</StatusMark>;
+  const { failing, weakened, disputed, supported, claims } = p.brief;
+  if (!p.short || failing + weakened + disputed > 0 || claims < 2 || supported >= claims) return <StatusMark {...how}>{name}</StatusMark>;
+  return (
+    <StatusMark {...how}>
+      <span aria-hidden="true" title={name}>
+        {t("{n}/{all} claims", { n: supported, all: claims })}
+      </span>
+      <span className="unseen">{name}</span>
+    </StatusMark>
+  );
 }

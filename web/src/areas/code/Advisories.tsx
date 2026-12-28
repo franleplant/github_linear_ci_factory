@@ -87,7 +87,7 @@ export function Advisory(p: { report: SecurityReportView }) {
             input={(form) => ({ report: report.id, title: String(form.get("title")), details: String(form.get("details")), severity: String(form.get("severity")) as Severity, affected: affectedOf(form) })}
           >
             <TextField name="title" label={t("What is wrong")} required maxLength={200} defaultValue={now?.title ?? report.title} />
-            <TextField name="details" label={t("What someone could do with it, and what to do until then")} hint={t("Everyone who can read the repository reads this. The report itself stays private.")} required rows={6} defaultValue={now?.details ?? ""} />
+            <TextField name="details" label={t("What someone could do with it, and what to do until then")} tell={t("Everyone who can read the repository reads this. The report itself stays private.")} required rows={6} defaultValue={now?.details ?? ""} />
             <SelectField name="severity" label={t("How bad it is")} choose={!now && !report.severity} options={levels.map((value) => ({ value, name: how[value][0] }))} {...((now?.severity ?? report.severity) ? { defaultValue: now?.severity ?? report.severity ?? "" } : {})} />
             <Packages now={now?.affected ?? []} name={report.repo_name} />
           </FormButton>
@@ -151,7 +151,6 @@ export function Advisories(p: { repo: RepoView }) {
   if (!all.length) return null;
   return (
     <Section title={t("Advisories")}>
-      <p className="muted">{t("What was wrong here, and which version fixes it.")}</p>
       <Rows label={t("Advisories")}>
         {all.map((a) => (
           <Row

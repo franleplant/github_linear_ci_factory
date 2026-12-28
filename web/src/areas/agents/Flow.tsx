@@ -222,10 +222,10 @@ export function Flow() {
           <div className="flow">
             <Stopped flow={flow} />
             <OpenFlags />
+            <WhoDoesWhat />
             <LatestBetween />
             <AloneInShort />
             <RulesInShort />
-            <WhoDoesWhat />
             {flow.lanes.length === 0 && atWork ? (
               // Who is at work is what the page is about then.
               <p className="muted">

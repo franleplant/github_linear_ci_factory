@@ -371,7 +371,7 @@ function What(p: Props & { step: Step; kind: ReturnType<typeof kindOf>; problem:
           problem={problem("ask.recommend")}
           onChange={(recommend) => onStep({ ...s, ask: { ...ask, recommend: orNone(recommend) } })}
         />
-        <Amount label={t("Give up after hours")} least={1} hint={t("No answer is never a yes.")} value={ask.hours} onChange={(hours) => onStep({ ...s, ask: { ...ask, hours } })} problem={problem("ask.hours")} />
+        <Amount label={t("Give up after hours")} least={1} tell={t("No answer is never a yes.")} value={ask.hours} onChange={(hours) => onStep({ ...s, ask: { ...ask, hours } })} problem={problem("ask.hours")} />
       </>
     );
   }

@@ -79,7 +79,7 @@ function NameOrganization() {
     <>
       <TextField name="name" label={t("Name")} hint={t("Such as that of your company or team.")} required autoFocus maxLength={100} onChange={setName} />
       <Part title={t("Name in addresses")} now={handleFrom(name) || t("Made from the name")}>
-        <TextField name="handle" label={t("Name in addresses")} hint={t("Lower-case letters, digits and dashes. Made from the name if you leave it out. It cannot be changed.")} pattern="[a-z][a-z0-9\-]{0,39}" mono />
+        <TextField name="handle" label={t("Name in addresses")} tell={t("Lower-case letters, digits and dashes. Made from the name if you leave it out. It cannot be changed.")} pattern="[a-z][a-z0-9\-]{0,39}" mono />
       </Part>
     </>
   );

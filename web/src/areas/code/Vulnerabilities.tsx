@@ -64,7 +64,7 @@ function One(p: { repo: RepoView; x: Vulnerability }) {
               <Act op="code.undismiss_vulnerability" input={input} label={t("Take back")} />
             ) : (
               <FormButton op="code.dismiss_vulnerability" label={t("Dismiss")} submit={t("Dismiss vulnerability")} input={(form) => ({ ...input, reason: String(form.get("reason")) })}>
-                <TextField name="reason" label={t("Why it does no harm here")} hint={t("Such as: the part with the problem is never used. This stays on record, also when the version changes.")} required rows={2} autoFocus />
+                <TextField name="reason" label={t("Why it does no harm here")} tell={t("Such as: the part with the problem is never used. This stays on record, also when the version changes.")} required rows={2} autoFocus />
               </FormButton>
             ),
           }

@@ -320,7 +320,7 @@ function Retention() {
             }}
           >
             {kinds.map(([k, label]) => (
-              <TextField key={k} name={k} type="number" label={label} hint={t("Days. Empty keeps them for good.")} defaultValue={r[k] ? String(r[k]) : ""} />
+              <TextField key={k} name={k} type="number" label={label} tell={t("Days. Empty keeps them for good.")} defaultValue={r[k] ? String(r[k]) : ""} />
             ))}
             <button type="submit" className="button">
               {t("Change how long")}

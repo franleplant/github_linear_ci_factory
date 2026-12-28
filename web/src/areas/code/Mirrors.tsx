@@ -41,7 +41,7 @@ function MirrorForm(p: { repo: RepoView; now?: MirrorView }) {
       {direction === "from" && <p className="muted">{t("Its branches can then be neither changed nor protected here, because Plumbline cannot promise what gets into them.")}</p>}
       <TextField name="url" label={t("Address")} hint={t("The one for Git, such as https://github.com/acme/app.git")} type="url" required mono defaultValue={now?.url ?? ""} />
       <TextField name="user" label={t("Name to sign in with")} hint={t("Many hosts take any name with an access token.")} defaultValue={now?.user ?? ""} />
-      <TextField name="secret" label={t("Password or access token")} hint={now ? t("Leave it empty to go on with the one it has.") : t("It is kept sealed and never shown again.")} type="password" autoComplete="new-password" />
+      <TextField name="secret" label={t("Password or access token")} tell={now ? t("Leave it empty to go on with the one it has.") : t("It is kept sealed and never shown again.")} type="password" autoComplete="new-password" />
       <TextField name="branches" label={t("Only these branches")} hint={t("Names or patterns such as release/*, one on each line. All branches and tags if you leave this empty.")} rows={2} mono defaultValue={now?.branches.join("\n") ?? ""} />
     </FormButton>
   );

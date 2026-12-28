@@ -34,7 +34,7 @@ function Progress(p: { detail: Detail }) {
     <div className="stacked">
       <details className="made-of" open={full}>
         <summary>
-          <Share percent={x.percent} label={t("{n} percent of the work can be shown to be done", { n: x.percent })} />
+          <Share percent={x.percent} label={t("{n}% shown to be done", { n: x.percent })} />
         </summary>
         <ul className="figures">
           <li>{t("{done} of {n} tickets done", { done: x.done, n: x.tickets })}</li>
@@ -324,11 +324,9 @@ export function OneProject() {
               <>
                 <Section title={t("Where it stands")}>
                   <HowItStands now={d.now} over={isOver(x)} />
-                </Section>
-                {!isOver(x) && cannotBeInTime(d) && <Outlook detail={d} />}
-                <Section title={t("Progress")}>
                   <Progress detail={d} />
                 </Section>
+                {!isOver(x) && cannotBeInTime(d) && <Outlook detail={d} />}
               </>
             )}
             {known && !begun && (

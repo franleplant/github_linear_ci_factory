@@ -1,9 +1,10 @@
 // How tickets look wherever they appear.
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { Brief, Category, FieldType, ProposalState, Ticket } from "../../api/ops.gen";
 import { useAll, useRead } from "../../api/client";
 import { dayAt, plural, rich, shortDate, t } from "../../text";
-import { type Mark, Reference, Rows, StatusMark, Tag, Time, type Tone, Who, WishMark, useNames, usePrefs } from "../../ui";
+import { Facts, type Mark, Peek, Reference, Rows, StatusMark, Tag, Time, type Tone, Who, WishMark, useNames, usePrefs } from "../../ui";
 import { Choose } from "./Choose";
 import type { Flow } from "./types";
 
@@ -165,6 +166,23 @@ const columns = ["priority", "criteria", "assignee"];
 /** Without a choice of fields a list says of each ticket only what makes someone act now. All else is one click away, on its page. */
 const pressing = (x: Brief): string[] => (x.due && x.due < dayAt() ? ["due"] : []);
 
+/** What the list leaves out of a ticket, for whoever stays on it. */
+function MoreOf(p: { ticket: Brief }) {
+  const x = p.ticket;
+  const rest = usualFields.filter((f) => !columns.includes(f));
+  return (
+    <Facts
+      facts={[
+        [t("Status"), <State key="state" ticket={{ ...x, holder: null }} />],
+        [t("Priority"), priorities[x.priority]],
+        ...(x.criteria > 0 ? [[t("Evidence"), t("{supported} of {n} supported", { supported: x.supported, n: x.criteria })] as [string, string]] : []),
+        ...(hasMeta(x, rest) ? [[t("Also"), <Meta key="meta" ticket={x} fields={rest} />] as [string, ReactNode]] : []),
+        [t("Changed"), <Time key="at" at={x.updated_at} />],
+      ]}
+    />
+  );
+}
+
 /** Tickets in columns that line up. `plain` where all of them are in the same state, which is said above them. */
 export function TicketRows(p: { label: string; tickets: Brief[]; fields?: string[]; plain?: boolean }) {
   // Someone who looks over a list sees which work goes no further without an answer.
@@ -213,6 +231,11 @@ export function TicketRows(p: { label: string; tickets: Brief[]; fields?: string
               <span className="ticket-age muted">
                 <Time at={x.updated_at} style="age" />
               </span>
+            )}
+            {few && (
+              <Peek>
+                <MoreOf ticket={x} />
+              </Peek>
             )}
           </li>
         );

@@ -1,6 +1,6 @@
 .evidence { display: contents; }
-.summary { font-size: var(--title); font-weight: 600; letter-spacing: -0.017em; line-height: 1.4; max-inline-size: 60ch; text-wrap: pretty; }
-.summary > span { color: var(--muted); font-weight: 400; }
+.summary { font-size: var(--large); font-weight: 600; letter-spacing: -0.017em; line-height: 1.4; max-inline-size: 60ch; text-wrap: pretty; }
+.summary > span { color: var(--muted); font-size: var(--body); font-weight: 400; letter-spacing: 0; }
 .evidence-head { display: grid; gap: var(--s3); }
 .evidence-places { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .evidence-places > a { display: inline-flex; align-items: center; min-block-size: 26px; padding-inline: 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: var(--small); text-decoration: none; }

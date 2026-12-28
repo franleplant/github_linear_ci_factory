@@ -146,8 +146,7 @@ function Daily(p: { settings: InboxSettings }) {
   const zones = [...new Set([here, summary.zone, "UTC", ...Intl.supportedValuesOf("timeZone")])];
   const hour = (h: number) => moment(h * 3_600_000, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
   return (
-    <Section title={t("Summary by email")}>
-      <p className="muted">{t("One email with what is still open by then. No email if there is nothing.")}</p>
+    <Section title={t("Summary by email")} about={t("One email with what is still open by then. No email if there is nothing.")}>
       <div className="side-by-side inbox-daily">
         <div className="field">
           <label htmlFor={`${id}-day`}>{t("Comes")}</label>

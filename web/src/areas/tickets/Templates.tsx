@@ -131,7 +131,7 @@ export function OneTemplate() {
                       onDone={setMade}
                     >
                       {x.parameters.map((q, i) => (
-                        <TextField key={q.name} name={q.name} label={q.name} hint={q.about ?? ""} required autoFocus={i === 0} defaultValue={q.default ?? ""} />
+                        <TextField key={q.name} name={q.name} label={q.name} tell={q.about ?? ""} required autoFocus={i === 0} defaultValue={q.default ?? ""} />
                       ))}
                     </FormButton>
                   ) : (

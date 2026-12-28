@@ -120,6 +120,13 @@
   .project-rows.few > .row { grid-template-columns: minmax(0, 1fr) 160px 220px; }
   .project-rows.few > .row > :nth-child(n) { grid-row: 1; grid-column: auto; justify-self: start; }
 }
+/* On a phone a goal is one line as well: its name, how far it is, and how it stands. */
+@media (max-width: 720px) {
+  .project-rows.few > .row { grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px var(--s3); }
+  .project-rows.few > .row > .share { grid-row: 1; grid-column: 2; }
+  .project-rows.few > .row > .status { grid-column: 3; }
+  .project-rows.few .share-bar { display: none; }
+}
 .wish-about { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); }
 .why-late { list-style: none; padding: 0; display: grid; gap: var(--s2); }
 .may-be-late { font-weight: 400; }

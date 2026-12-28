@@ -12,6 +12,7 @@ import { type Control, type Field, baseOf, controlsOf, fill, isWorthKeeping, kee
 import { NamingArea } from "./naming";
 import { usePrefs } from "./prefs";
 import { RefusalText } from "./states";
+import { Tip } from "./tip";
 import { toast } from "./toast";
 import { verbOf, verbs } from "./verbs";
 
@@ -19,21 +20,37 @@ type FieldProps = {
   name: string;
   /** What someone else wrote goes in `bdi`. */
   label: ReactNode;
-  /** Shown under the label: what it is for, or the form it takes. */
+  /** What it is for, or the form it takes. It waits behind a mark beside the label. */
   hint?: ReactNode;
+  /** Written out under the label: what follows from it, who reads it, or that it is shown only once. */
+  tell?: ReactNode;
   required?: boolean;
   autoFocus?: boolean;
 };
 
-function Labelled(p: { label: ReactNode; hint?: ReactNode; id: string; required?: boolean | undefined; search?: boolean; children: ReactNode }) {
+/** The names of what describes a field, for the field itself. */
+const describes = (p: { hint?: ReactNode; tell?: ReactNode }, id: string): string | undefined => [p.tell && `${id}-tell`, p.hint && `${id}-hint`].filter(Boolean).join(" ") || undefined;
+/** The mark beside a label, with what it is for. */
+export function Hint(p: { id?: string; children: ReactNode }) {
+  return p.children ? (
+    <Tip {...(p.id ? { id: p.id } : {})}>{p.children}</Tip>
+  ) : null;
+}
+
+function Labelled(p: { label: ReactNode; hint?: ReactNode; tell?: ReactNode; id: string; required?: boolean | undefined; search?: boolean; children: ReactNode }) {
   return (
     <div className="field">
-      <label htmlFor={p.id}>
-        {p.label} {!p.required && !p.search && <span className="muted">{t("optional")}</span>}
-      </label>
-      {p.hint && (
-        <p className="hint" id={`${p.id}-hint`}>
+      <span className="labelled">
+        <label htmlFor={p.id}>
+          {p.label} {!p.required && !p.search && <span className="muted">{t("optional")}</span>}
+        </label>
+        <Hint id={`${p.id}-hint`}>
           {p.hint}
+        </Hint>
+      </span>
+      {p.tell && (
+        <p className="hint" id={`${p.id}-tell`}>
+          {p.tell}
         </p>
       )}
       {p.children}
@@ -62,10 +79,10 @@ export function TextField(
     dir: "auto",
     className: p.mono ? "mono" : undefined,
     "data-now": p.defaultValue ?? "",
-    "aria-describedby": p.hint ? `${id}-hint` : undefined,
+    "aria-describedby": describes(p, id),
   };
   return (
-    <Labelled label={p.label} hint={p.hint} id={id} required={p.required} search={p.type === "search"}>
+    <Labelled label={p.label} hint={p.hint} tell={p.tell} id={id} required={p.required} search={p.type === "search"}>
       {p.rows ? p.mono ? <textarea {...shared} rows={p.rows} /> : <NamingArea {...shared} rows={p.rows} /> : <input {...shared} list={p.known?.length ? `${id}-known` : undefined} type={p.type ?? "text"} pattern={p.pattern} min={p.min} max={p.type === "date" ? LAST_DAY : p.max} step={p.fractions ? "any" : undefined} />}
       {Boolean(p.known?.length) && (
         <datalist id={`${id}-known`}>
@@ -85,8 +102,8 @@ export type Option = { value: string; name: string; note?: string; /** Other wor
 export function SelectField(p: FieldProps & { options: Option[]; defaultValue?: string; choose?: boolean; onChange?: (value: string) => void }) {
   const id = useId();
   return (
-    <Labelled label={p.label} hint={p.hint} id={id} required>
-      <select id={id} name={p.name} onChange={(e) => p.onChange?.(e.target.value)} defaultValue={p.choose ? "" : p.defaultValue} data-now={p.choose ? "" : (p.defaultValue ?? p.options[0]?.value)} required={p.choose || p.required} aria-describedby={p.hint ? `${id}-hint` : undefined}>
+    <Labelled label={p.label} hint={p.hint} tell={p.tell} id={id} required>
+      <select id={id} name={p.name} onChange={(e) => p.onChange?.(e.target.value)} defaultValue={p.choose ? "" : p.defaultValue} data-now={p.choose ? "" : (p.defaultValue ?? p.options[0]?.value)} required={p.choose || p.required} aria-describedby={describes(p, id)}>
         {p.choose && (
           <option value="" disabled>
             {t("Choose")}
@@ -102,15 +119,20 @@ export function SelectField(p: FieldProps & { options: Option[]; defaultValue?: 
   );
 }
 
-export function CheckField(p: { name: string; label: ReactNode; hint?: ReactNode; defaultChecked?: boolean; onChange?: (checked: boolean) => void }) {
+export function CheckField(p: { name: string; label: ReactNode; hint?: ReactNode; tell?: ReactNode; defaultChecked?: boolean; onChange?: (checked: boolean) => void }) {
   const id = useId();
   return (
     <div className="check">
-      <input type="checkbox" data-now={String(p.defaultChecked ?? false)} id={id} name={p.name} onChange={(e) => p.onChange?.(e.target.checked)} defaultChecked={p.defaultChecked} aria-describedby={p.hint ? `${id}-hint` : undefined} />
-      <label htmlFor={id}>{p.label}</label>
-      {p.hint && (
-        <p className="hint" id={`${id}-hint`}>
+      <input type="checkbox" data-now={String(p.defaultChecked ?? false)} id={id} name={p.name} onChange={(e) => p.onChange?.(e.target.checked)} defaultChecked={p.defaultChecked} aria-describedby={describes(p, id)} />
+      <span className="labelled">
+        <label htmlFor={id}>{p.label}</label>
+        <Hint id={`${id}-hint`}>
           {p.hint}
+        </Hint>
+      </span>
+      {p.tell && (
+        <p className="hint" id={`${id}-tell`}>
+          {p.tell}
         </p>
       )}
     </div>

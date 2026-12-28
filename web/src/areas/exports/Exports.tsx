@@ -37,8 +37,8 @@ function NewExport(p: { all: boolean }) {
           ? t("Repositories with their history, tickets, pull requests, evidence, runs, channels and files, as far as you can see them. No secrets.")
           : t("What you wrote, made and uploaded, your settings and drafts, as far as you can still see it.")}
       </p>
-      {whole && <CheckField name="private" label={t("With private conversations")} hint={t("Private channels and direct messages that you are not in. Everyone is told now, and it begins a day later.")} onChange={setSecret} />}
-      {whole && secret && <TextField name="reason" label={t("Reason")} hint={t("Everyone in the organization reads this.")} maxLength={500} required />}
+      {whole && <CheckField name="private" label={t("With private conversations")} tell={t("Private channels and direct messages that you are not in. Everyone is told now, and it begins a day later.")} onChange={setSecret} />}
+      {whole && secret && <TextField name="reason" label={t("Reason")} tell={t("Everyone in the organization reads this.")} maxLength={500} required />}
     </FormButton>
   );
 }

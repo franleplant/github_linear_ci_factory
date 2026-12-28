@@ -312,7 +312,7 @@ function Description(p: { repo: string; into: string; why: string }) {
           <>
             {all.length > 1 ? <SelectField name="template" label={t("What kind of change it is")} hint={now.about} options={all.map((x) => ({ value: x.name, name: x.title }))} onChange={choose} /> : now.about && <p className="muted">{now.about}</p>}
             {now.parts.map((x, n) => (
-              <TextField key={`${now.name}/${x.name}`} name={partOf + x.name} label={x.name} hint={x.hint} required={x.required} defaultValue={n === 0 ? p.why : ""} rows={3} />
+              <TextField key={`${now.name}/${x.name}`} name={partOf + x.name} label={x.name} tell={x.hint} required={x.required} defaultValue={n === 0 ? p.why : ""} rows={3} />
             ))}
             {now.parts.length === 0 && <TextField name="description" label={t("What was asked, and what this changes")} defaultValue={p.why} rows={6} />}
           </>

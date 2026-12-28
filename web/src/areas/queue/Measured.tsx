@@ -127,8 +127,7 @@ export function Measured(p: { queue: QueueNow }) {
                 </Section>
               )}
               {unreliable.length > 0 && (
-                <Section title={t("Unreliable checks")}>
-                  <p className="muted small">{t("They failed and then passed on the same contents.")}</p>
+                <Section title={t("Unreliable checks")} about={t("They failed and then passed on the same contents.")}>
                   <ul className="queue-counts">
                     {unreliable.map((c) => (
                       <li key={c.check}>

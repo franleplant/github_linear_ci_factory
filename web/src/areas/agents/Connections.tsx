@@ -24,7 +24,7 @@ function Fields(p: { s: OutsideService; c?: Connection }) {
   const keyHint = [s.key && fromServer(s.key), c?.has_key ? t("Leave it empty to keep the one there is.") : s.key_optional && t("Leave it empty if it asks for none.")].filter(Boolean).join(" ");
   return (
     <>
-      {s.key && <TextField name="key" type="password" mono label={t("Key")} hint={keyHint} required={!s.key_optional && !c?.has_key} autoFocus />}
+      {s.key && <TextField name="key" type="password" mono label={t("Key")} tell={keyHint} required={!s.key_optional && !c?.has_key} autoFocus />}
       {(s.own_address || !s.address) && s.id !== "email" && (
         <TextField name="address" type="url" mono label={t("Address")} {...(s.own_address ? { hint: fromServer(s.own_address) } : {})} defaultValue={c?.address ?? s.address ?? ""} required />
       )}
@@ -170,11 +170,11 @@ function Listening(p: { x: One }) {
         <>
           <p>{fromServer(setup)}</p>
           <Copyable label={t("Address")} value={address} />
-          {made && <Copyable label={t("Secret")} value={made} hint={t("Copy it now. It is not shown again.")} />}
+          {made && <Copyable label={t("Secret")} value={made} tell={t("Copy it now. It is not shown again.")} />}
           <div className="actions">
             {gives_secret ? (
               <FormButton op="connections.connect" label={listens ? t("Replace the secret") : t("Enter the secret")} submit={t("Save")} input={(form) => ({ connection: c.id, secret: text(form, "secret") })}>
-                <TextField name="secret" type="password" mono label={t("Secret")} hint={t("It proves that what arrives comes from there. It is stored sealed and never shown again.")} required autoFocus />
+                <TextField name="secret" type="password" mono label={t("Secret")} tell={t("It proves that what arrives comes from there. It is stored sealed and never shown again.")} required autoFocus />
               </FormButton>
             ) : (
               <NewSecret connection={c.id} again={listens} onMade={setMade} />
@@ -229,7 +229,7 @@ export function OneConnection() {
               })}
             >
               <Fields s={s} c={x.connection} />
-              <CheckField name="inside" label={t("Only people with access to this connection can read what is in the service")} hint={insideHint} defaultChecked={x.connection.inside} />
+              <CheckField name="inside" label={t("Only people with access to this connection can read what is in the service")} tell={insideHint} defaultChecked={x.connection.inside} />
             </FormButton>
             <Act op="connections.disconnect" input={{ connection: id }} label={t("Disconnect")} icon={Unplug} onDone={() => void go("/agents/connections")} />
           </>

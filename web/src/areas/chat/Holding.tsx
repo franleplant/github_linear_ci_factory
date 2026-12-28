@@ -49,7 +49,7 @@ function HandOver(p: { id: string; onClose: () => void }) {
   return (
     <Form op="decisions.hand_over" submit={t("Hand over")} onCancel={p.onClose} onDone={p.onClose} input={(f) => ({ decision: p.id, to: String(f.get("to")), why: String(f.get("why")) })}>
       <SelectField name="to" label={t("Who should answer instead")} options={others} />
-      <TextField name="why" label={t("Why")} hint={t("What they should know. Everyone who sees the question sees this.")} maxLength={500} />
+      <TextField name="why" label={t("Why")} tell={t("What they should know. Everyone who sees the question sees this.")} maxLength={500} />
     </Form>
   );
 }

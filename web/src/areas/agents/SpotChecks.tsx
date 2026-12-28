@@ -152,8 +152,7 @@ export function SpotChecks() {
           </Section>
         )}
       </Loaded>
-      <Section title={t("How much is picked")} actions={<PolicyForm places={free} />}>
-        <p className="muted">{t("Changes that merged and tickets that agents closed. The server picks at random once the work has ended, so no agent can know it before.")}</p>
+      <Section title={t("How much is picked")} about={t("Changes that merged and tickets that agents closed. The server picks at random once the work has ended, so no agent can know it before.")} actions={<PolicyForm places={free} />}>
         <ul className="plain">
           {policies.map((o) => (
             <li key={`${o.place} ${o.version}`}>

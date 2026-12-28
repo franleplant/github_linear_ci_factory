@@ -94,7 +94,7 @@ function PolicyForm(p: { repo: RepoView; policy?: UnattendedPolicy }) {
           { value: "holds", name: t("It goes on until a person has looked") },
         ]}
       />
-      <CheckField name="allow_untrusted" label={t("Let in what comes from outside")} hint={t("Code from people without write access then merges unread, and runs with the secrets of this branch.")} defaultChecked={x?.allow_untrusted ?? false} />
+      <CheckField name="allow_untrusted" label={t("Let in what comes from outside")} tell={t("Code from people without write access then merges unread, and runs with the secrets of this branch.")} defaultChecked={x?.allow_untrusted ?? false} />
       <TextField name="reason" label={t("Why")} hint={t("Whoever this stops reads it, so that they can tell what it is for.")} rows={2} required />
     </FormButton>
   );

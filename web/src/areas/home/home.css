@@ -1,5 +1,5 @@
 /* One list, and each thing in it opens like any other. */
-.home { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s6); max-inline-size: 1080px; padding-block-end: var(--s6); --between: var(--s6); }
+.home { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s4); max-inline-size: 1080px; padding-block-end: var(--s6); --between: var(--s4); }
 .home-nothing { display: grid; gap: var(--s6); }
 .home-needs { display: grid; gap: var(--s4); }
 .home-needs:empty { display: none; }
@@ -9,9 +9,9 @@
 .home-more { display: grid; gap: var(--s4); padding-block: var(--s2); }
 .home-open .folded h3 { font-size: var(--small); font-weight: 500; color: var(--muted); }
 
-.row.home-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 1px 12px; align-items: start; }
+.row.home-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; gap: 1px 12px; align-items: start; }
 .home-kind { inline-size: 20px; block-size: 20px; color: var(--muted); }
-.home-row > .home-what { grid-column: 2 / -1; }
+@media (max-width: 720px) { .row.home-row { grid-template-columns: 20px minmax(0, 1fr) auto; } .home-row > .home-what { grid-column: 2 / -1; grid-row: 2; } .home-row > .home-brief { grid-row: 3; } }
 .home-what { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); color: var(--muted); font-size: var(--small); }
 .home-brief { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--small); }
 
@@ -55,9 +55,10 @@
 @media (hover: none), (max-width: 720px) { .home-options .keys { display: none; } }
 /* What happened while someone was away: two columns, read from row to row. */
 .home-away { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--s5) var(--s6); align-items: start; margin-block-start: var(--s3); }
-.home-since { display: grid; gap: 1px; justify-items: start; margin: 0; padding-block-end: var(--s3); border-block-end: 1px solid var(--line); font-size: var(--small); }
-.home-since > span { block-size: 2lh; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.home-since > a { font-size: var(--body); font-weight: 500; min-block-size: 24px; align-content: center; }
+/* One line, always, so that nothing below it moves when it arrives. */
+.home-since { display: flex; align-items: center; gap: var(--s3); min-block-size: 24px; margin: 0; font-size: var(--small); }
+.home-since > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-since > a { flex: none; font-weight: 500; min-block-size: 24px; align-content: center; }
 .home-finished { position: relative; z-index: 1; flex-basis: 100%; }
 .home-finished > ul { list-style: none; padding: var(--s1) 0 0; margin: 0; display: grid; gap: var(--s1); }
 .home-finished > ul > li { min-block-size: 24px; align-content: center; }

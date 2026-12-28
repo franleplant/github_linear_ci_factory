@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDoing } from "../../api/ops.gen";
 import { fromServer, inOrder, number, plural, rich, t } from "../../text";
-import { Loaded, Reference, Rows, Section, StatusMark, Time, Who, useGlance, useKind } from "../../ui";
+import { Loaded, Peek, Reference, Rows, Section, StatusMark, Time, Who, useGlance, useKind, usePrefs } from "../../ui";
 
 type Doing = { agent: string; work: AgentDoing };
 
@@ -34,6 +34,7 @@ function Standing(p: { work: AgentDoing }) {
 /** One piece of work. Outside the list of its goal, `goal` says what that is. */
 function Line(p: { doing: Doing; named?: boolean; goal?: boolean; noted?: boolean; brief?: boolean }) {
   const { agent, work } = p.doing;
+  const { full } = usePrefs();
   // In a short list, only what is not as it should be is said.
   const plain = p.brief === true && !work.stuck && work.quiet_since == null;
   // What was asked is where someone can do something about it.
@@ -58,12 +59,12 @@ function Line(p: { doing: Doing; named?: boolean; goal?: boolean; noted?: boolea
         ) : (
           <span className="row-main">{title}</span>
         )}
-        {p.goal && work.goal && (
+        {full && p.goal && work.goal && (
           <span className="small muted">
             <GoalName goal={work.goal} />
           </span>
         )}
-        {p.noted && work.noted && (
+        {full && p.noted && work.noted && (
           <span className="small muted" dir="auto">
             {work.noted}
           </span>
@@ -73,6 +74,16 @@ function Line(p: { doing: Doing; named?: boolean; goal?: boolean; noted?: boolea
       <span className="who-works-age muted">
         <Time at={work.quiet_since ?? work.since} style="age" />
       </span>
+      {!full && ((p.goal && work.goal) || (p.noted && work.noted)) && (
+        <Peek>
+          {p.noted && work.noted && <span dir="auto">{work.noted}</span>}
+          {p.goal && work.goal && (
+            <span className="muted">
+              <GoalName goal={work.goal} />
+            </span>
+          )}
+        </Peek>
+      )}
     </li>
   );
 }
@@ -153,9 +164,8 @@ function Goal(p: { goal: string; items: Doing[]; open: boolean }) {
 function Halted(p: { title: string; about?: string; folded?: boolean; items: Doing[]; said: (agents: number) => string }) {
   const { same, rest } = bySaying(p.items);
   return (
-    <Section title={p.title} {...(p.folded ? { folded: true } : {})} note={number(agentsIn(p.items))}>
-      {p.about && <p className="small muted">{p.about}</p>}
-      {same.map(([words, items]) => (
+    <Section title={p.title} {...(p.folded ? { folded: true } : {})} about={p.about} note={number(agentsIn(p.items))}>
+            {same.map(([words, items]) => (
         <details key={words} className="who-works-goal">
           <summary>
             <q dir="auto">{words}</q>
@@ -182,7 +192,7 @@ export function WhoDoesWhat() {
         // So few that nobody has to choose what to look at.
         const FEW = 12;
         return (
-          <Section title={t("Who works on what")} actions={others > 0 && <Link to="/agents/all">{plural(others, { one: "{n} more agent has no open work on record", other: "{n} more agents have no open work on record" })}</Link>}>
+          <>
             {all.length === 0 && <p className="muted">{t("No work of an agent that you can see is on record. Give one a ticket, or let a workflow start one.")}</p>}
             <div className="who-works">
               {stuck.length > 0 && <Halted title={t("Cannot go on")} items={stuck} said={(n) => plural(n, { one: "{n} agent asks this", other: "{n} agents ask this" })} />}
@@ -196,8 +206,13 @@ export function WhoDoesWhat() {
                   ))}
                 </Section>
               )}
+              {others > 0 && (
+                <Link className="who-works-rest" to="/agents/all">
+                  {plural(others, { one: "{n} more agent without open work", other: "{n} more agents without open work" })}
+                </Link>
+              )}
             </div>
-          </Section>
+          </>
         );
       }}
     </Loaded>

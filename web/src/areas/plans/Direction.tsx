@@ -455,7 +455,7 @@ export function ChangeDirection(p: { project: Project }) {
       <p className="muted">{t("Nothing changes yet. You see first what it means for each ticket, run and pull request.")}</p>
       <SelectField name="kind" label={t("What should happen")} defaultValue={usual} options={offered.map((value) => ({ value, name: kinds[value].name }))} onChange={(k) => setKind(k as DirectionKind)} />
       {kind === "new_goal" && <TextField name="goal" label={t("What the goal becomes")} rows={5} required defaultValue={p.project.goal} />}
-      <TextField name="why" label={t("Why")} hint={t("Everyone who works on it is told, agents too.")} rows={3} required />
+      <TextField name="why" label={t("Why")} tell={t("Everyone who works on it is told, agents too.")} rows={3} required />
     </FormButton>
   );
 }

@@ -40,9 +40,9 @@ test("the main screens say each thing once, and what few need is one press away"
 
   // A goal: how far it is, and what that is made of after a press.
   await open(page, `plans/p/${goal}`);
-  await expect(page.getByText("0 percent of the work can be shown to be done")).toBeVisible();
+  await expect(page.getByText("0% shown to be done")).toBeVisible();
   await expect(page.getByText("0 of 1 tickets done")).toBeHidden();
-  await page.getByText("0 percent of the work can be shown to be done").click();
+  await page.getByText("0% shown to be done").click();
   await expect(page.getByText("0 of 1 tickets done")).toBeVisible();
 
   // Many agents: the groups say how many they hold. Looking for one shows it without opening anything.

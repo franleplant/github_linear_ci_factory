@@ -121,7 +121,7 @@ function PlanIt(p: { of: CustomerRequest }) {
       {teams.length > 1 && <SelectField name="team" label={t("Team")} options={teams} />}
       <TextField name="title" label={t("Title")} required autoFocus maxLength={500} />
       <LikeIt act={(ticket) => <Act op="customers.ask" icon={Link2} label={t("Link to this one")} input={{ request, customer, text: said, matters: much, said_in, link: link ?? null, about: [...about, `ticket:${ticket}`] }} />} />
-      <TextField name="description" label={t("Description")} hint={t("Everyone in the team reads this, so leave out who the customer is.")} rows={5} defaultValue={said} />
+      <TextField name="description" label={t("Description")} tell={t("Everyone in the team reads this, so leave out who the customer is.")} rows={5} defaultValue={said} />
     </FormButton>
   );
 }
@@ -300,8 +300,7 @@ function Senders() {
   const others = workflows.filter((w) => !allowed.has(w.id));
   if (!read.data || (!read.data.can_change && allowed.size === 0)) return null;
   return (
-    <Section title={t("Who writes to customers")}>
-      <p className="muted">{t("A person sends each message, unless a workflow is let to do it.")}</p>
+    <Section title={t("Who writes to customers")} about={t("A person sends each message, unless a workflow is let to do it.")}>
       <ul className="plain">
         {read.data.workflows.map((w) => (
           <li key={w.workflow}>
