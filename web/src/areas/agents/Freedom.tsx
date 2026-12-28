@@ -6,6 +6,10 @@ import { useRead } from "../../api/client";
 import type { FreedomPolicy, FreedomRisk, FreedomRow, FreedomTally } from "../../api/ops.gen";
 import { fromServer, number, plural, t } from "../../text";
 import { By, FormButton, Loaded, Reference, StatusMark, TextField, Time, usePlaces } from "../../ui";
+import { useSteps } from "./Steps";
+
+type Stand = "alone" | "asks" | "cannot" | undefined;
+const useMerges = (agent: string): Stand => useSteps(agent).data?.steps.find((s) => s.name === "step:merge")?.stand;
 
 const kinds: Record<FreedomRow["work"], Record<FreedomRisk, string>> = {
   change: { low: t("Changes with a low risk"), medium: t("Changes with a medium risk"), high: t("Changes with a high risk") },
@@ -18,6 +22,7 @@ function Tally(p: { of: FreedomTally }) {
   return (
     <>
       {plural(n.ended, { one: "{n} done", other: "{n} done" })}, {t("{n} taken back", { n: number(n.reverted) })},{" "}
+      {(n.brought ?? 0) > 0 && <>{plural(n.brought ?? 0, { one: "{n} brought a fault", other: "{n} brought a fault" })}, </>}
       {n.looked > 0 ? t("{bad} of {looked} looked at not accepted", { bad: number(n.disliked), looked: number(n.looked) }) : t("none looked at afterwards")}
     </>
   );
@@ -78,22 +83,26 @@ function Policy(p: { agent: string; row: FreedomRow; of: FreedomPolicy }) {
   );
 }
 
-function Advice(p: { row: FreedomRow; enough: number }) {
+function Advice(p: { row: FreedomRow; enough: number; merges: Stand }) {
   const r = p.row;
   if (r.says === "too_few") return <span className="muted">{t("Too few to say anything. It takes {n}.", { n: number(p.enough) })}</span>;
-  if (r.says === "less") return r.alone ? <StatusMark mark="warn" tone="bad">{t("The record speaks for less")}</StatusMark> : <>{t("The record speaks for a person")}</>;
+  if (r.says === "less") return r.alone || (r.work === "change" && p.merges === "alone") ? <StatusMark mark="warn" tone="bad">{t("The record speaks for less")}</StatusMark> : <>{t("The record speaks for a person")}</>;
   if (r.says === "more" && r.propose) return <StatusMark mark="done" tone="good">{t("The record speaks for more")}</StatusMark>;
   return <>{t("The record speaks for leaving it as it is")}</>;
 }
 
-/** Too much freedom is something to act on, so this shows while the rest is folded. */
+/** What the record speaks for is something to act on, so this shows while the rest is folded. */
 export function FreedomWarns(p: { agent: string }) {
   const rows = useRead("freedom.show", { agent: p.agent }).data?.rows;
-  return rows?.some((r) => r.says === "less" && r.alone) ? <StatusMark mark="warn" tone="bad">{t("The record speaks for less")}</StatusMark> : null;
+  const steps = useSteps(p.agent).data?.steps ?? [];
+  const speaks = (what: "asks" | "alone") => steps.some((s) => s.record?.propose === what);
+  if (speaks("asks") || rows?.some((r) => r.says === "less" && r.alone)) return <StatusMark mark="warn" tone="bad">{t("The record speaks for less")}</StatusMark>;
+  return speaks("alone") ? <StatusMark mark="done" tone="good">{t("The record speaks for more")}</StatusMark> : null;
 }
 /** What it may do without anyone looking, beside how that went. A part of what it may do. */
 export function Freedom(p: { agent: string }) {
   const read = useRead("freedom.show", { agent: p.agent });
+  const merges = useMerges(p.agent);
   const places = usePlaces();
   const name = (place: string) => places.find((x) => x.value === place)?.name ?? place.slice(place.indexOf(":") + 1);
   return (
@@ -121,7 +130,7 @@ export function Freedom(p: { agent: string }) {
                         <th scope="row">
                           {kinds[r.work][r.risk]} <bdi className="small muted">{name(r.place)}</bdi>
                         </th>
-                        <td>
+                        <td data-name={t("How it turned out")}>
                           <Tally of={r.now} />
                           {r.earlier.ended > 0 && (
                             <p className="small muted">
@@ -129,19 +138,19 @@ export function Freedom(p: { agent: string }) {
                             </p>
                           )}
                         </td>
-                        <td>
+                        <td data-name={t("Without a person")}>
                           {r.work === "ticket" ? (
                             t("Yes, where it can change tickets")
                           ) : r.policies.length === 0 ? (
-                            t("No, a person or whoever may merge asks for it")
+                            merges === "alone" ? t("It may merge them itself, once the branch asks for nothing more") : merges === "asks" ? t("After a person approved each one") : t("No, someone else merges them")
                           ) : (
                             r.policies.map((o) => <Policy key={o.policy} agent={p.agent} row={r} of={o} />)
                           )}
                         </td>
-                        <td>
-                          <Advice row={r} enough={x.enough} />
+                        <td data-name={t("What that speaks for")}>
+                          <Advice row={r} enough={x.enough} merges={merges} />
                           {r.propose && r.can_decide && (
-                            <FormButton op="pulls.set_unattended" editing={undefined} label={t("Let it merge these alone")} submit={t("Let it")} input={(form) => ({ ...(r.propose?.input as { repo: string; policy: never }), reason: String(form.get("why")) })}>
+                            <FormButton op="pulls.set_unattended" editing={undefined} label={t("Let these merge by themselves")} submit={t("Let it")} input={(form) => ({ ...(r.propose?.input as { repo: string; policy: never }), reason: String(form.get("why")) })}>
                               <p>{t("Changes of this kind by this agent then merge once nothing the branch asks for is missing. It stops after two that were taken back or not accepted within a week, and when the agent changes.")}</p>
                               <TextField name="why" label={t("Why")} rows={2} required autoFocus defaultValue={t("{bad} of {n} such changes turned out badly.", { bad: number(r.now.bad), n: number(r.now.ended) })} />
                             </FormButton>

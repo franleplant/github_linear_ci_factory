@@ -1197,6 +1197,42 @@ check = "a_record_speaks_for_more_only_with_enough_good_work"
 limits = "Up to 10,000 cases. That these numbers are the right ones is a choice and not shown."
 
 [[claim]]
+supports = ["FAC-35"]
+claim = "For a kind of step, good answers of people never make up for work that went badly, nor good work for refusals: only if nothing speaks against it does the record speak for letting an agent decide."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/freedom.rs"
+check = "a_step_is_free_only_if_nothing_speaks_against_it"
+limits = "The rule alone, up to 10,000 cases of each kind. What counts as bad is worked out in crates/freedom and crates/approvals."
+
+[[claim]]
+supports = ["FAC-35", "FAC-9"]
+claim = "A change that someone named as the cause of a fault counts against the agents that made it until that is taken back. After two bad ones of six the record proposes that the agent asks before it merges, a person decides, and the record counts anew from there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/freedom.rs"
+check = "a_fault_that_a_change_brought_counts_and_a_record_proposes_who_asks_before_merging"
+limits = "One agent and one repository. Causes that were named before this was built are not counted. A named fault does not end a policy for merging without a person."
+
+[[claim]]
+supports = ["FAC-35", "FAC-9"]
+claim = "After twenty approvals and no refusal the record speaks for letting an agent take that step alone, not after nineteen, and not once two of twenty-two were refused."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/approvals.rs"
+check = "what_people_answered_speaks_for_letting_an_agent_decide_and_a_refusal_speaks_against_it"
+limits = "Adding tickets stands for the other steps. How a published version turned out is not counted. An approval given without looking counts like any other."
+
+[[claim]]
+supports = ["FAC-35", "FAC-34", "FAC-9"]
+claim = "Whoever answers for several agents finds which of them should ask before they merge and which need not any more, with the numbers and the changes that went badly, follows that with one press, and saves it with the numbers as the reason."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/record-at-hand.spec.ts"
+check = "the record says which agents should ask before they merge, and one press and a reason follow it"
+limits = "Two agents, on a computer and in part on a narrow phone. Nobody new to it has tried it, and nothing tells whoever does not open the pages of agents."
+
+[[claim]]
 supports = ["FAC-35", "LIFE-8"]
 claim = "An agent that fell outside a policy stays outside whatever its results are since, until that is taken off its record."
 level = "checked_within_limits"

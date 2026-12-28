@@ -23,6 +23,9 @@ pub struct FreedomTally {
     pub looked: u32,
     /// And would not have accepted this many.
     pub disliked: u32,
+    /// Someone named this many as the cause of a fault.
+    #[serde(default)]
+    pub brought: u32,
     /// How many turned out badly, each counted once.
     pub bad: u32,
 }
@@ -33,7 +36,8 @@ impl FreedomTally {
         self.reverted += u32::from(r);
         self.looked += u32::from(o.looked.is_some());
         self.disliked += u32::from(d);
-        self.bad += u32::from(r || d);
+        self.brought += u32::from(o.brought_at.is_some());
+        self.bad += u32::from(o.bad_at().is_some());
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

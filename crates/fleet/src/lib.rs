@@ -160,6 +160,9 @@ pub struct Did {
     pub cost: Option<u64>,
     /// When it ended, or began if it goes on. Milliseconds since 1970.
     pub at: u64,
+    /// Someone says that this change brought a fault.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub brought: bool,
 }
 /// Something worth a look.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]

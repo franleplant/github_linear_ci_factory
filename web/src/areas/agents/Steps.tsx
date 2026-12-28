@@ -5,11 +5,12 @@ import { useRead } from "../../api/client";
 import type { AgentTakesStep, Ops } from "../../api/ops.gen";
 import { fromServer, list, t } from "../../text";
 import { FormButton, Loaded, Reference, Rows, StatusMark, TextField, Time, Who, usePlaces } from "../../ui";
+import { SpeaksFor, went } from "./Record";
 import { toolName } from "./tools";
 
 type AgentSteps = Ops["approvals.of_agent"]["output"];
 
-const useSteps = (agent: string) => useRead("approvals.of_agent", { agent });
+export const useSteps = (agent: string) => useRead("approvals.of_agent", { agent });
 const page = (rule: string) => `/agents/rule/${encodeURIComponent(rule)}`;
 
 /** What it asks first, for a line that stands while the rest is folded. */
@@ -33,7 +34,7 @@ function Change(p: { of: AgentSteps; step: AgentTakesStep }) {
       input={(form) => ({ agent: x.agent, operations, reason: String(form.get("reason")) })}
     >
       <p>{s.own ? t("It then does this without anyone looking first, as far as no other rule has it ask.") : t("You are shown exactly what it would do, and it goes on when you approve. Other agents are not affected.")}</p>
-      <TextField name="reason" label={t("Why")} hint={t("The agent is told, and so is whoever wonders later.")} rows={2} required autoFocus defaultValue={s.own ? t("I do not need to look at each of these any more.") : t("I want to look at each of these first.")} />
+      <TextField name="reason" label={t("Why")} hint={t("The agent is told, and so is whoever wonders later.")} rows={2} required autoFocus defaultValue={s.record?.propose ? t("So far: {record}.", { record: went(s.record) }) : s.own ? t("I do not need to look at each of these any more.") : t("I want to look at each of these first.")} />
     </FormButton>
   );
 }
@@ -54,7 +55,7 @@ export function Steps(p: { agent: string }) {
               {[...can, ...x.steps.filter((s) => s.stand === "cannot" && s.own)].map((s) => {
                 const last = did.find((c) => s.events.includes(c.kind));
                 return (
-                  <li key={s.name} className="row">
+                  <li key={s.name} className="row" data-speaks={s.record?.propose}>
                     <span className="name">{fromServer(s.title)}</span>
                     <span className="takes-how">
                       {s.stand === "asks" || s.own ? (
@@ -66,13 +67,20 @@ export function Steps(p: { agent: string }) {
                       )}
                     </span>
                     <span className="takes-last finger small muted">
-                      {last && (
+                      {s.record ? (
+                        went(s.record)
+                      ) : last && (
                         <>
                           {t("Last:")} <Reference subject={last.subject} plain /> <Time at={last.at} style="age" />
                         </>
                       )}
                     </span>
                     <span className="takes-change">{x.can_change && (s.own || s.behind.length === 0 || s.asks_in.length > 0) && <Change of={x} step={s} />}</span>
+                    {s.record?.propose && (
+                      <span className="takes-why speaks small">
+                        <SpeaksFor record={s.record} />
+                      </span>
+                    )}
                     {s.behind.map((b) => (
                       <span key={b.rule} className="takes-why finger small muted">
                         <Who id={b.agreed_by} />: <bdi>{b.reason ?? t("No reason given")}</bdi> <Link to={page(b.rule)}>{t("Open the rule")}</Link>

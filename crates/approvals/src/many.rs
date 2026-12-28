@@ -4,13 +4,14 @@
 use crate::agent::{AsksFirst, SetForAgent, SetForAgentIn, Stand, Ways, may_set, stands};
 use crate::model::*;
 use crate::ops::{knows, say};
+use crate::record::{SoFar, StepRecord};
 use crate::steps::{self, STEP};
 use kernel::*;
 use rulebook::Behind;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The most agents that one change covers.
 const MOST: usize = 1000;
@@ -28,6 +29,9 @@ pub struct InShort {
     pub own: bool,
     /// Places where a rule for everyone there has it ask, as far as you can see them.
     pub asks_in: Vec<Scope>,
+    /// How this went so far. Absent if there is nothing to go by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<StepRecord>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "OneAgentSteps")]
@@ -51,17 +55,19 @@ pub struct OfAgents {
     pub steps: Vec<StepOfAgents>,
     pub agents: Vec<OneOfMany>,
 }
-operation!(OfAgentsSteps: OfAgentsIn => OfAgents, "approvals.of_agents", "What all agents ask first", "For every agent, which steps it takes by itself and which it takes only after a person approved exactly that. Steps that an agent cannot take are left out.");
+operation!(OfAgentsSteps: OfAgentsIn => OfAgents, "approvals.of_agents", "What all agents ask first", "For every agent, which steps it takes by itself and which it takes only after a person approved exactly that. Steps that an agent cannot take are left out. `record` says how each went so far, and `record.propose` what that speaks for.");
 impl Query for OfAgentsSteps {
     fn run(v: &View, _: OfAgentsIn) -> Result<OfAgents, Fault> {
         let tools = v.service::<Ways>()?.tools;
         let policies = v.list::<Policy>(&(), None, usize::MAX)?.items;
         let mut agents = Vec::new();
         for m in v.list::<Member>(&(), None, usize::MAX)?.items.into_iter().filter(|m| m.is_agent() && m.active) {
-            let own = v.get::<AsksFirst>(&m.id)?.map(|x| x.operations).unwrap_or_default();
+            let (own, decided) = v.get::<AsksFirst>(&m.id)?.map(|x| (x.operations, x.decided)).unwrap_or_default();
+            let so_far = SoFar::of(v, &m.id)?;
             let all = stands(v, &m.id, &own, &policies, tools)?;
             let all = all.into_iter().filter(|s| s.stand != Stand::Cannot || s.own);
             let steps = all.map(|s| InShort {
+                record: so_far.record(&s, &decided),
                 name: format!("{STEP}{}", s.kind.name),
                 stand: s.stand,
                 own: s.own,
@@ -219,7 +225,7 @@ pub fn begins(tx: &mut Tx, member: &str) -> Result<(), Fault> {
     let Some(why) = tx.get::<rulebook::Rule>(&RULE.to_owned())?.and_then(|r| r.last().cloned()) else {
         return Ok(());
     };
-    let p = AsksFirst { agent: member.to_owned(), operations, version: 1 };
+    let p = AsksFirst { agent: member.to_owned(), operations, version: 1, decided: BTreeMap::new() };
     tx.put(&p)?;
     rulebook::brought(
         tx,

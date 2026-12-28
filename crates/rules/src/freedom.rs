@@ -5,7 +5,7 @@
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct Record {
     pub ended: u32,
-    /// It was taken back, or a person who looked would not have accepted it.
+    /// It was taken back, brought a fault, or a person who looked would not have accepted it.
     pub bad: u32,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +32,13 @@ pub fn says(r: Record) -> Says {
     } else {
         Says::Stay
     }
+}
+
+/// What a record says about one kind of step, from how such work turned out and from what people
+/// answered when the agent asked before it. If either speaks against more, the other does not outweigh it.
+pub fn step(done: Record, asked: Record) -> Says {
+    let both = [says(done), says(asked)];
+    [Says::Less, Says::Stay, Says::More].into_iter().find(|s| both.contains(s)).unwrap_or(Says::TooFew)
 }
 
 /// What decides whether a policy that a person set still lets this agent work without a person.
@@ -86,11 +93,33 @@ mod tests {
         assert_eq!(at(5, 2), Says::Less);
         assert_eq!(at(20, 4), Says::Less);
     }
+    #[test]
+    fn approvals_do_not_make_up_for_bad_work() {
+        let at = |ended, bad| Record { ended, bad };
+        assert_eq!(step(at(0, 0), at(20, 0)), Says::More);
+        assert_eq!(step(at(3, 0), at(20, 0)), Says::More);
+        assert_eq!(step(at(7, 2), at(40, 0)), Says::Less);
+        assert_eq!(step(at(40, 0), at(20, 2)), Says::Stay);
+        assert_eq!(step(at(3, 0), at(4, 1)), Says::TooFew);
+    }
 }
 
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    /// Many approvals do not make up for work that went badly, and good work not for refusals.
+    #[kani::proof]
+    fn a_step_is_free_only_if_nothing_speaks_against_it() {
+        let (done, asked): (Record, Record) = (kani::any(), kani::any());
+        kani::assume(done.ended < 10_000 && asked.ended < 10_000);
+        let against = |r| matches!(says(r), Says::Less | Says::Stay);
+        if step(done, asked) == Says::More {
+            assert!(!against(done) && !against(asked));
+            assert!(says(done) == Says::More || says(asked) == Says::More);
+        }
+        assert!((step(done, asked) == Says::Less) == (says(done) == Says::Less || says(asked) == Says::Less));
+    }
 
     /// Too few cases never speak for more, and one more bad result never speaks for more than before.
     #[kani::proof]

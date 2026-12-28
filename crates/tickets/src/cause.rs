@@ -11,6 +11,11 @@ use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+/// Whether someone says that this merged pull request brought a fault, as far as the reader can see.
+pub fn brought_a_fault(v: &View, pull: u64) -> Result<bool, Fault> {
+    Ok(!v.by::<NamedCause>("pull", &(pull,), None, 1)?.items.is_empty())
+}
+
 /// Somebody said that this merged pull request brought what the ticket is about.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct NamedCause {
@@ -200,6 +205,11 @@ impl Command for Name {
             }
             if before.as_ref().is_some_and(|b| b.pull == i.pull) {
                 return Ok(NameCauseOut { cause: before });
+            }
+            if let Some(other) = &before {
+                // It was not that one, then.
+                let e = CauseNamed { ticket: t.id.clone(), pull: other.pull, brought: false };
+                tx.emit(&t.scope(), &t.subject(), &e)?;
             }
             let (by, at) = (tx.actor().author(), tx.now());
             tx.put(&NamedCause { ticket: t.id.clone(), team: t.team.clone(), pull: i.pull, by, at })?;

@@ -11,6 +11,7 @@ import { WhoDoesWhat } from "./AtWork";
 import { LatestBetween } from "./Between";
 import { OpenFlags } from "./Flags";
 import { dollars } from "./parts";
+import { AloneInShort } from "./Record";
 import { RulesInShort } from "./Rules";
 import { RunInPlace } from "./Work";
 
@@ -222,6 +223,7 @@ export function Flow() {
             <Stopped flow={flow} />
             <OpenFlags />
             <LatestBetween />
+            <AloneInShort />
             <RulesInShort />
             <WhoDoesWhat />
             {flow.lanes.length === 0 && atWork ? (
