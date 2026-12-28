@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-821 views and actions. 768 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+824 views and actions. 770 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -350,6 +350,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| What you asked for before | agents | `corrections_asked_before` | `plumbline corrections asked-before` |
 | Change a correction | agents | `corrections_change` | `plumbline corrections change` |
 | Correction | agents | `corrections_get` | `plumbline corrections get` |
 | Say which corrections you read | Not on screen | `corrections_heard` | `plumbline corrections heard` |
@@ -837,7 +838,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Commits | pulls | `pulls_commits` | `plumbline pulls commits` |
 | Conflicts | pulls | `pulls_conflicts` | `plumbline pulls conflicts` |
 | New pull request | pulls | `pulls_create` | `plumbline pulls create` |
-| Changed lines | pulls | `pulls_diff` | `plumbline pulls diff` |
+| Changed lines | agents, pulls | `pulls_diff` | `plumbline pulls diff` |
 | Drop a kept comment | pulls | `pulls_drop_comment` | `plumbline pulls drop-comment` |
 | Edit pull request | pulls | `pulls_edit` | `plumbline pulls edit` |
 | Pull request | agents, everywhere, pulls, queue | `pulls_get` | `plumbline pulls get` |
@@ -1122,7 +1123,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Agents in each other's way, one case | agents | `trouble_get` | `plumbline trouble get` |
+| Say what you read of it | activity | `trouble_heard` | `plumbline trouble heard` |
 | Agents in each other's way | agents | `trouble_list` | `plumbline trouble list` |
+| What a person settled for you | Not on screen | `trouble_mine` | `plumbline trouble mine` |
 | Tell these agents what to do | agents | `trouble_settle` | `plumbline trouble settle` |
 
 ## usage
@@ -1279,7 +1282,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Withdraw advisory. Says that an advisory was a mistake, with the reason. It stays readable, and no repository is told to change anything because of it any more. Only a person who manages the repository can do this.
 - Say what you think of it. Says whether you would have accepted work that was picked for a spot check, and why if not. It changes nothing about the work. To take it back, revert it. To have the agent do it differently, correct it for good.
 - Set how much is checked. Has a share of the work that no person looked at picked at random, for a person to look at afterwards. Riskier work is picked at least as often. Give 0 to stop. Only a person can set it. Anyone else can propose it with `rules.propose`.
-- Tell these agents what to do. Sends the agents involved a direct message from you, such as which of two results stands or that something is no rule, and ends this. If it shows again, it is listed again.
+- Tell these agents what to do. Tells the agents involved, such as which of two results stands or that something is no rule, and ends this. Each gets it with the next thing it does here, and as a direct message from you. If it shows again, it is listed again.
 - Allow secret in workbenches. Lets one person have a secret in their workbenches in a repository. They will be able to read its value, and so will every program that runs there. Takes a person who manages the repository and the secret, signed in themselves.
 - Accept workflow. Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does.
 - Confirm what a policy reserves for a person.

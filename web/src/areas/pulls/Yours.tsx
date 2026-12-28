@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import type { Review, Verdict } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { Keys, Said, StatusMark, Time, useCommand } from "../../ui";
+import { AskedBefore } from "../agents/Corrections";
 import { useSitting } from "./Sitting";
 import { home, tabOf, verdicts } from "./state";
 import type { Detail } from "./types";
@@ -44,6 +45,7 @@ export function OwnReview(p: { detail: Detail; me: string | undefined }) {
         <Time at={own.at} />
       </span>
       {own.verdict === "request_changes" && own.text && <Said text={own.text} />}
+      {!old && own.verdict === "request_changes" && <AskedBefore about={`pull:${pull.id}`} review={own.text} />}
       {!old && own.verdict === "approve" && access === "read" && <span className="muted">{t("It does not count toward the rules, because you cannot write in this repository.")}</span>}
       {last && <span className="muted">{t("Nothing else waits for your review.")}</span>}
       {old &&

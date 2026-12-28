@@ -6,6 +6,7 @@ import { type Refused, useRead, useStart } from "../../api/client";
 import type { Changed, EvidenceBrief, Listed, Verdict } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { Act, ChangedLines, Counts, Dialog, FormButton, Keys, Loaded, Notice, Page, Repeated, Said, SeenEnd, Shows, StatusMark, Tag, TextField, Who, toast, useCommand, useInView } from "../../ui";
+import { AskedBefore } from "../agents/Corrections";
 import { piles, sawCode, useSitting } from "./Sitting";
 import { NextReview } from "./Yours";
 import { home, verdicts } from "./state";
@@ -144,14 +145,17 @@ function Settled(p: { of: Listed; how: Verdict | undefined; waits: boolean }) {
   const { pull } = p.of;
   const how = p.how && verdicts[p.how];
   return (
-    <p className="together-settled">
-      <StatusMark mark={how?.mark ?? (p.waits ? "warn" : "empty")} {...(how?.tone ? { tone: how.tone } : p.waits ? { tone: "wait" as const } : {})}>
-        {how?.name ?? (p.waits ? t("It changed, and needs a closer look now") : t("No longer waits for you"))}
-      </StatusMark>
-      <Link to={home(pull.id)} dir="auto">
-        {pull.title}
-      </Link>
-    </p>
+    <>
+      <p className="together-settled">
+        <StatusMark mark={how?.mark ?? (p.waits ? "warn" : "empty")} {...(how?.tone ? { tone: how.tone } : p.waits ? { tone: "wait" as const } : {})}>
+          {how?.name ?? (p.waits ? t("It changed, and needs a closer look now") : t("No longer waits for you"))}
+        </StatusMark>
+        <Link to={home(pull.id)} dir="auto">
+          {pull.title}
+        </Link>
+      </p>
+      {p.how === "request_changes" && <AskedBefore about={`pull:${pull.id}`} />}
+    </>
   );
 }
 
@@ -208,6 +212,8 @@ function ApproveSeen(p: { seen: { of: Listed; head: string }[]; onDecided: (pull
   );
 }
 
+/** For how many frames the focus is brought back to where someone goes on. */
+const FRAMES = 30;
 /** What ends above this is left behind. */
 const TOP = 40;
 /** Goes from one to the next, and decides about the one someone is at. */
@@ -245,15 +251,21 @@ function useKeys() {
     const them = all();
     const i = them.findIndex((x) => x.dataset.pull === String(pull));
     const next = them[i + 1] ?? them[i - 1];
-    const on = () => {
-      // The dialog it was decided in keeps the focus until it is gone.
-      if (document.querySelector(".overlay")) return void requestAnimationFrame(on);
-      if (!next?.isConnected) return;
-      const { top } = next.getBoundingClientRect();
-      if (top < TOP || top > innerHeight / 2) go(next);
-      else next.focus({ preventScroll: true });
+    if (!next) return;
+    // The dialog in which someone said why holds the focus until it is gone, and then drops it. Whoever
+    // went elsewhere meanwhile stays there.
+    const step = (left: number) => {
+      const here = document.activeElement;
+      const lost = !here || here === document.body || them[i]?.contains(here) || here.closest('[role="dialog"]');
+      if (!next.isConnected || left === 0 || !(lost || here === next)) return;
+      if (lost) next.focus({ preventScroll: true });
+      requestAnimationFrame(() => step(left - 1));
     };
-    requestAnimationFrame(on);
+    requestAnimationFrame(() => {
+      const { top } = next.getBoundingClientRect();
+      if (top < TOP || top > innerHeight / 2) next.scrollIntoView({ block: "start" });
+      step(FRAMES);
+    });
   };
   return { box, after };
 }

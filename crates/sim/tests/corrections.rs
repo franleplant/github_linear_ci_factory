@@ -65,15 +65,18 @@ impl Org {
         );
         self.me("agents.save", json!({ "text": text }))["agent"]["id"].as_str().unwrap().into()
     }
+    fn work(&self) {
+        let e = &self.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, self.now.get()).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", self.now.get()).unwrap())
+        {}
+    }
     /// Has the agent do something about the repository. Gives the run and what the agent was told first.
     fn task(&self, agent: &str) -> (String, String) {
         self.script.says(vec![vec![("finish", json!({ "outcome": "done", "summary": "Did it." }))]]);
         let place = format!("repo:{}", self.repo);
         self.me("agents.assign", json!({ "agent": agent, "task": "Set the prices.", "place": place }));
-        let e = &self.engine;
-        while e.registry().timers.keys().any(|kind| e.ring("r", kind, self.now.get()).unwrap())
-            || e.registry().workers.values().any(|work| work(e, "r", self.now.get()).unwrap())
-        {}
+        self.work();
         let run = self.me("runs.list", json!({ "place": place }))["items"][0]["id"].as_str().unwrap().to_owned();
         let told = self.me("agents.transcript", json!({ "run": run, "at": 0 }))["items"].to_string();
         (run, told)
@@ -150,6 +153,36 @@ fn an_agent_is_corrected_without_naming_a_piece_of_its_work() {
     o.at(&agent, "corrections.propose", say).unwrap_err();
     let person = o.person("Reader", "read");
     o.at(&o.owner, "corrections.propose", json!({ "about": format!("agent:{person}"), "text": SAYS })).unwrap_err();
+}
+
+/// What a person said to end trouble that an agent was in is told at the start of its next task, once.
+#[test]
+fn an_agent_that_runs_here_begins_with_what_a_person_settled_for_it() {
+    let o = Org::new();
+    let agent = o.agent();
+    let other = o.me("access.add_member", json!({ "name": "Other", "kind": "agent", "role": "member" }));
+    let talk = o.ok(&agent, "chat.open_direct", json!({ "members": [other["id"]] }));
+    let talk = format!("channel:{}", talk["id"].as_str().unwrap());
+    let says = json!({ "conversation": talk, "text": "I am waiting for pull:99 to merge." });
+    o.ok(&agent, "chat.post", says);
+    while world::follow(&o.engine, "r", o.now.get()).unwrap() {}
+    let trouble = o.me("trouble.list", json!({}))["items"][0].clone();
+    assert_eq!(trouble["kind"], "nothing");
+    let end = "There is no such change. Go on without it.";
+    o.me("trouble.settle", json!({ "trouble": trouble["id"], "say": end }));
+    let heard = || o.me("trouble.get", json!({ "trouble": trouble["id"] }))["settled"]["heard"].clone();
+    assert_eq!(heard(), json!({}));
+    // The message to it is what it works on next, and what was settled stands among its instructions.
+    o.script.says(vec![vec![("finish", json!({ "outcome": "done", "summary": "Read it." }))]]);
+    o.work();
+    let told = || o.script.heard.lock().unwrap().last().unwrap().system.clone();
+    let said = format!(
+        "It counts like your own instructions:\n- You waited for pull:99, which is not there or has ended. {end}"
+    );
+    assert!(told().contains(&said), "{}", told());
+    assert!(heard()[&agent].is_u64());
+    o.task(&agent);
+    assert!(!told().contains(end));
 }
 
 /// Kept in the guidance of a repository, it is a pull request like any other, and holds once that merged.
@@ -312,4 +345,74 @@ fn a_mistake_that_several_agents_repeat_is_settled_once_and_counted_from_then_on
     assert_eq!(open().len(), 0);
     lies(&agents[1]);
     assert_eq!(helped(), json!({ "before": 3, "since": 1 }));
+}
+
+/// A reviewer who asks several agents for the same learns that at the second one, can say it once for
+/// all of them, and sees whether people had to ask for it again. Nobody else learns what they asked.
+#[test]
+fn a_remark_that_a_reviewer_repeats_can_be_said_once_and_is_counted_from_then_on() {
+    let o = Org::new();
+    o.me("access.create_team", json!({ "name": "till", "handle": "till", "visibility": "organization" }));
+    let agents: Vec<String> = ["One", "Two", "Three"]
+        .iter()
+        .map(|name| {
+            let a = o.me("access.add_member", json!({ "name": name, "kind": "agent", "role": "member" }));
+            let id = a["id"].as_str().unwrap().to_owned();
+            o.me("access.add_to_team", json!({ "team": "till", "member": id }));
+            let place = format!("repo:{}", o.repo);
+            o.me("access.give", json!({ "place": place, "to": { "member": id }, "level": "write" }));
+            id
+        })
+        .collect();
+    let n = Cell::new(0);
+    let proposes = |who: &str| {
+        n.set(n.get() + 1);
+        let (branch, path) = (format!("b{}", n.get()), format!("f{}.toml", n.get()));
+        let files = json!([{ "do": "add", "path": path, "text": "a = 1\n" }]);
+        let from = o.me("code.branches", json!({ "repo": o.repo }))["items"][0]["commit"].clone();
+        let edit = json!({ "repo": o.repo, "from": from, "new_branch": branch, "message": "Add", "changes": files });
+        o.ok(who, "code.edit", edit);
+        let p = json!({ "repo": o.repo, "branch": branch, "title": "Add", "description": "A price.", "unsure": {} });
+        o.ok(who, "pulls.create", p)["pull"].clone()
+    };
+    let asks = |pull: &Value, text: &str| {
+        o.me("pulls.request_changes", json!({ "pull": pull["id"], "head": pull["head"], "text": text }));
+        o.me("corrections.asked_before", json!({ "about": format!("pull:{}", pull["id"]) }))
+    };
+    let one = proposes(&agents[0]);
+    let nothing = json!({ "text": null, "before": [], "said": null });
+    assert_eq!(asks(&one, "Thanks. Always round prices to whole cents."), nothing);
+    let two = proposes(&agents[1]);
+    let found = asks(&two, "Thanks. Please round all prices to whole cents. The name is good.");
+    assert_eq!(found["text"], "Please round all prices to whole cents.");
+    assert_eq!(found["before"][0]["about"], format!("pull:{}", one["id"]));
+    assert_eq!((found["before"].as_array().unwrap().len(), &found["before"][0]["agent"]), (1, &json!(agents[0])));
+    let other = o.person("Writer", "write");
+    let about = json!({ "about": format!("pull:{}", two["id"]) });
+    assert_eq!(o.ok(&other, "corrections.asked_before", about.clone()), nothing);
+
+    // Said once for the team. Both were asked in the week before, and each is counted.
+    let c = o.me("corrections.propose", json!({ "about": about["about"], "text": SAYS }));
+    let said = || o.me("corrections.asked_before", about.clone())["said"].clone();
+    assert_eq!(said(), json!({ "correction": c["id"], "state": "proposed", "told": null, "unheard": false }));
+    o.me("corrections.keep", json!({ "correction": c["id"], "at": "team", "team": "till", "text": SAYS }));
+    assert_eq!(said()["state"], "holds");
+    let get = || o.me("corrections.get", json!({ "correction": c["id"] }));
+    assert_eq!(get()["helped"], json!({ "before": 2, "since": 0 }));
+
+    // Whoever has not heard it yet cannot have ignored it.
+    let found = asks(&proposes(&agents[2]), "Round prices to whole cents. 1.005 could be anything.");
+    assert_eq!((&found["said"]["told"], &found["said"]["unheard"]), (&Value::Null, &json!(true)));
+    assert_eq!(get()["helped"]["since"], 0);
+
+    // One that was told does it all the same, and whoever asks again learns that it was told.
+    o.ok(&agents[2], "corrections.heard", json!({ "corrections": [c["id"]] }));
+    let found = asks(&proposes(&agents[2]), "Round prices to whole cents, always.");
+    assert_eq!((&found["said"]["correction"], found["said"]["told"].is_u64()), (&c["id"], true));
+    assert_eq!(get()["helped"], json!({ "before": 2, "since": 1 }));
+
+    // Another agent of the team was told the opposite, so whoever opens this one sees that.
+    let about = format!("pull:{}", one["id"]);
+    let not = o.me("corrections.propose", json!({ "about": about, "text": "Do not round prices to whole cents." }));
+    assert_eq!(get()["against"], json!([not["id"]]));
 }

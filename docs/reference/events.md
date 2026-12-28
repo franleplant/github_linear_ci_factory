@@ -3865,6 +3865,15 @@ An access token was revoked.
 | `client` | text |  |
 
 
+## trouble.heard
+
+An agent got what a person said to settle trouble that it was in.
+
+| Field | Value | |
+|---|---|---|
+| `trouble` | text |  |
+
+
 ## trouble.noticed
 
 Agents get in each other's way, or a person settled it.

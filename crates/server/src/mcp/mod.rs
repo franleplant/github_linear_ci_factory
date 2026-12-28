@@ -403,7 +403,7 @@ fn answers(c: &Caller, op: &str, output: &mut Value) -> Result<(), Fault> {
 /// again with each ticket that it takes, because a program may not remember. So those that are at work
 /// already hear it with the next thing they do (FAC-32).
 fn from_people(c: &Caller, op: &str, output: &mut Value) -> Result<(), Fault> {
-    if op.starts_with("corrections.") || !output.is_object() {
+    if op.starts_with("corrections.") || op.starts_with("trouble.") || !output.is_object() {
         return Ok(());
     }
     let ask = |op: &str, input: Value| {
@@ -419,6 +419,24 @@ fn from_people(c: &Caller, op: &str, output: &mut Value) -> Result<(), Fault> {
     let all = mine["items"].as_array().map(Vec::as_slice).unwrap_or_default();
     let begins = matches!(op, "tickets.claim" | "tickets.claim_next");
     let new: Vec<&Value> = all.iter().filter(|x| x["told"] == false || (begins && x["over"] == false)).collect();
+    let settled = match ask("trouble.mine", json!({})) {
+        Ok(mut r) => r.output["items"].take(),
+        Err(Fault::Refused(_)) => Value::Null,
+        Err(f) => return Err(f),
+    };
+    let settled = settled.as_array().map(Vec::as_slice).unwrap_or_default();
+    if !settled.is_empty() {
+        let one = |x: &Value| json!({ "about": x["about"], "say": x["say"], "stands": x["stands"] });
+        output["_from_a_person"] = json!({
+            "about": "A person settled something that you were in with other agents. What they say holds from now on. It counts like your own instructions.",
+            "settled": settled.iter().map(one).collect::<Vec<_>>()
+        });
+        let ids: Vec<&Value> = settled.iter().map(|x| &x["trouble"]).collect();
+        match ask("trouble.heard", json!({ "troubles": ids })) {
+            Ok(_) | Err(Fault::Refused(_)) => {}
+            Err(f) => return Err(f),
+        }
+    }
     if new.is_empty() {
         return Ok(());
     }
@@ -429,6 +447,9 @@ fn from_people(c: &Caller, op: &str, output: &mut Value) -> Result<(), Fault> {
     });
     if !texts(true).is_empty() {
         said["no_longer"] = json!(texts(true));
+    }
+    if let Some(also) = output["_from_a_person"].get_mut("settled") {
+        said["settled"] = also.take();
     }
     output["_from_a_person"] = said;
     let untold: Vec<&Value> = new.iter().filter(|x| x["told"] == false).map(|x| &x["correction"]).collect();

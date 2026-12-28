@@ -684,6 +684,13 @@ export type AskedBefore = {
   /** Milliseconds since 1970. */
   at: number;
 };
+/** Another change of an agent for which the same was asked. */
+export type AskedElsewhere = {
+  about: string;
+  agent: string;
+  /** Milliseconds since 1970. */
+  at: number;
+};
 /** What a question is for, as far as the reader may see it. */
 export type AskedFor = {
   /** The ticket that it was asked for, such as `ticket:k3f9`. */
@@ -1845,7 +1852,7 @@ export type CorrectionOut = {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -3676,7 +3683,7 @@ export type Happened = {
 export type Has = "file" | "decision" | "reaction" | "link";
 /** How the lead says it is going. What the numbers say is shown beside it. */
 export type Health = "on_track" | "at_risk" | "off_track";
-/** How often agents did what was corrected. */
+/** How often agents did what was corrected. For a pull request, how often people asked for it in reviews, since then only those of agents that had heard it. */
 export type Helped = {
   /** In the week before a person agreed. */
   before: number;
@@ -7391,6 +7398,15 @@ export type SaidAbout = {
   why: string;
   origin: Origin;
 };
+/** A correction that says it already. */
+export type SaidAlready = {
+  correction: string;
+  state: CorrectionState;
+  /** When the agent was told, if it is for many and the agent was. */
+  told?: number | null;
+  /** It is for many, and the agent has yet to hear it, with the next thing it does here. */
+  unheard: boolean;
+};
 /** Where they said it. */
 export type SaidIn = "chat" | "email" | "form" | "service" | "elsewhere";
 /** A place in the code that two changes both touch. */
@@ -7649,6 +7665,10 @@ export type Settled = {
   by: Author;
   at: number;
 };
+export type SettledBefore = {
+  trouble: string;
+  settled: TroubleSettled;
+};
 /** What a person said about an assumption. */
 export type SettledDoubt = {
   by: Author;
@@ -7665,6 +7685,17 @@ export type SettledDoubt = {
 export type SettledFile = {
   path: string;
   choice: Choice;
+};
+/** What a person said to settle trouble that you were in. */
+export type SettledForMe = {
+  trouble: string;
+  /** What it was about. */
+  about: string;
+  /** What holds from now on. */
+  say: string;
+  /** Which one stands, if they said so, such as `pull:12`. */
+  stands?: string | null;
+  at: number;
 };
 export type SettledHow = "go_on" | "link" | "put_off" | "one_first";
 /** How bad it is, as its publisher says or as its CVSS score comes out. */
@@ -8924,11 +8955,25 @@ export type TroubleOut = {
   cost?: number | null;
   /** It still goes on. */
   open: boolean;
-  settled?: Settled | null;
+  settled?: TroubleSettled | null;
   /** The agents in it that you can pause, one of which is often enough to end it. */
   can_pause: (string)[];
   /** Of a rule that nobody set: where agents saved it as a lasting fact, which every agent that starts there gets. Only when you read one case. */
   kept?: (KeptRule)[];
+  /** A person settled the same before, and it goes on. */
+  before?: SettledBefore | null;
+  /** The case in which it went on after this one was settled. */
+  again?: string | null;
+};
+export type TroubleSettled = {
+  by: Author;
+  at: number;
+  /** What they said holds. None if they wrote it elsewhere, as a message or a rule. */
+  say?: string | null;
+  /** Which one stands, if they said so, such as `pull:12`. */
+  stands?: string | null;
+  /** The agents that got it with something they did here or at the start of a task, and when. */
+  heard?: Record<string, number>;
 };
 /** A source of reports that a repository takes at its word (EV-8). */
 export type TrustedSource = {
@@ -14073,6 +14118,17 @@ export interface Ops {
   "connections.services": { input: Record<string, never>; output: {
   items: (OutsideService)[];
 } };
+  /** Whether you asked for much the same in your reviews of other changes by agents, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong. */
+  "corrections.asked_before": { input: {
+  /** The work that you asked to be changed, such as `pull:12`. */
+  about: string;
+}; output: {
+  /** What you asked for here and elsewhere too, in the words you used here. */
+  text?: string | null;
+  /** Where else in the last 28 days, the latest first. */
+  before: (AskedElsewhere)[];
+  said?: SaidAlready | null;
+} };
   /** Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet. */
   "corrections.change": { input: {
   correction: string;
@@ -14109,7 +14165,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -14149,7 +14205,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -14203,7 +14259,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -14267,7 +14323,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -14308,7 +14364,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -25668,11 +25724,22 @@ export interface Ops {
   cost?: number | null;
   /** It still goes on. */
   open: boolean;
-  settled?: Settled | null;
+  settled?: TroubleSettled | null;
   /** The agents in it that you can pause, one of which is often enough to end it. */
   can_pause: (string)[];
   /** Of a rule that nobody set: where agents saved it as a lasting fact, which every agent that starts there gets. Only when you read one case. */
   kept?: (KeptRule)[];
+  /** A person settled the same before, and it goes on. */
+  before?: SettledBefore | null;
+  /** The case in which it went on after this one was settled. */
+  again?: string | null;
+} };
+  /** Says that you read what a person settled, from `trouble.mine`, so that people see whom it reached. Answers with what is left. With MCP this happens by itself. */
+  "trouble.heard": { input: {
+  /** Those of `trouble.mine` that you read. */
+  troubles: (string)[];
+}; output: {
+  items: (SettledForMe)[];
 } };
   /** Where agents that you answer for waste effort: they undo each other, do the same work twice, wait for each other or for nothing, or follow a rule that nobody set. It implies no fault, holds nothing up, and goes away by itself when it ends. */
   "trouble.list": { input: {
@@ -25686,13 +25753,21 @@ export interface Ops {
   /** What is looked for, and what is not. */
   covers: (string)[];
 } };
-  /** Sends the agents involved a direct message from you, such as which of two results stands or that something is no rule, and ends this. If it shows again, it is listed again. */
+  /** What a person said within a week to settle something that you and other agents were in, and that you have not said you read. Empty for people. With MCP it comes with the next answer by itself. */
+  "trouble.mine": { input: Record<string, never>; output: {
+  items: (SettledForMe)[];
+} };
+  /** Tells the agents involved, such as which of two results stands or that something is no rule, and ends this. Each gets it with the next thing it does here, and as a direct message from you. If it shows again, it is listed again. */
   "trouble.settle": { input: {
   trouble: string;
   /** What holds from now on. All agents in it are told, in a direct message from you. */
   say: string;
   /** The facts from `kept` that no longer hold, with what you say as the reason. */
   retire?: (string)[];
+  /** Which one stands: the `on` of one of its `signs`, such as `pull:12`. Whoever changes that again is pointed out at once, and doing what you said is not. */
+  stands?: string | null;
+  /** If they do the same work twice: also closes the pull requests other than the one that stands. */
+  close_others?: boolean;
 }; output: {
   id: string;
   kind: TroubleKind;
@@ -25710,11 +25785,15 @@ export interface Ops {
   cost?: number | null;
   /** It still goes on. */
   open: boolean;
-  settled?: Settled | null;
+  settled?: TroubleSettled | null;
   /** The agents in it that you can pause, one of which is often enough to end it. */
   can_pause: (string)[];
   /** Of a rule that nobody set: where agents saved it as a lasting fact, which every agent that starts there gets. Only when you read one case. */
   kept?: (KeptRule)[];
+  /** A person settled the same before, and it goes on. */
+  before?: SettledBefore | null;
+  /** The case in which it went on after this one was settled. */
+  again?: string | null;
 } };
   /** What was spent on models and machines, by team, repository, workflow, agent and person, how much is stored, and how far budgets are used up. */
   "usage.costs": { input: {
@@ -27062,6 +27141,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "connections.list": { title: "Connections", about: "The outside services that are connected and that you can use, with the tools each gives agents. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
   "connections.receive": { title: "Receive from a service", about: "For connected services: says that something happened there, which can start workflows. It is let in by its signature and needs no account.", query: false, destructive: false, needs: ["connection","headers","body"], fields: {"connection":"text","headers":"json","body":"text"} },
   "connections.services": { title: "Services to connect", about: "The outside services that can be connected, what each needs, and which tools agents then have.", query: true, destructive: false, needs: [], fields: {} },
+  "corrections.asked_before": { title: "What you asked for before", about: "Whether you asked for much the same in your reviews of other changes by agents, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
   "corrections.change": { title: "Change a correction", about: "Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.", query: false, destructive: false, needs: ["correction","text"], fields: {"correction":"text","text":"text"} },
   "corrections.get": { title: "Correction", about: "One correction: its exact text, where it can be kept and which agents it would reach there, or where it is kept and which runs were given it.", query: true, destructive: false, needs: ["correction"], fields: {"correction":"text"} },
   "corrections.heard": { title: "Say which corrections you read", about: "Says that you read these corrections of `corrections.mine`, so that people see whom they reached. With MCP this happens by itself.", query: false, destructive: false, needs: ["corrections"], fields: {"corrections":"texts"} },
@@ -27559,8 +27639,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.why": { title: "Why not ready", about: "What keeps a ticket from being started: what it waits on directly, and what is at the bottom of that.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "trace.show": { title: "Trace", about: "How one thing came to be and what came of it: who asked, the tickets, the runs, the pull requests, the evidence, the merge, and where it was released and deployed.", query: true, destructive: false, needs: ["of"], fields: {"of":"text"} },
   "trouble.get": { title: "Agents in each other's way, one case", about: "What shows it, in order, with where to read each part, and what the agents spent since it began.", query: true, destructive: false, needs: ["trouble"], fields: {"trouble":"text"} },
+  "trouble.heard": { title: "Say what you read of it", about: "Says that you read what a person settled, from `trouble.mine`, so that people see whom it reached. Answers with what is left. With MCP this happens by itself.", query: false, destructive: false, needs: ["troubles"], fields: {"troubles":"texts"} },
   "trouble.list": { title: "Agents in each other's way", about: "Where agents that you answer for waste effort: they undo each other, do the same work twice, wait for each other or for nothing, or follow a rule that nobody set. It implies no fault, holds nothing up, and goes away by itself when it ends.", query: true, destructive: false, needs: [], fields: {"ended":"flag"} },
-  "trouble.settle": { title: "Tell these agents what to do", about: "Sends the agents involved a direct message from you, such as which of two results stands or that something is no rule, and ends this. If it shows again, it is listed again.", query: false, destructive: false, needs: ["trouble","say"], fields: {"trouble":"text","say":"text","retire":"texts"} },
+  "trouble.mine": { title: "What a person settled for you", about: "What a person said within a week to settle something that you and other agents were in, and that you have not said you read. Empty for people. With MCP it comes with the next answer by itself.", query: true, destructive: false, needs: [], fields: {} },
+  "trouble.settle": { title: "Tell these agents what to do", about: "Tells the agents involved, such as which of two results stands or that something is no rule, and ends this. Each gets it with the next thing it does here, and as a direct message from you. If it shows again, it is listed again.", query: false, destructive: false, needs: ["trouble","say"], fields: {"trouble":"text","say":"text","retire":"texts","stands":"text","close_others":"flag"} },
   "usage.costs": { title: "Costs", about: "What was spent on models and machines, by team, repository, workflow, agent and person, how much is stored, and how far budgets are used up.", query: true, destructive: false, needs: [], fields: {"place":"text","days":"json"} },
   "usage.get": { title: "Usage", about: "Time, cost, waiting time and results of runs, by workflow, place and day, with suggestions for reducing them.", query: true, destructive: false, needs: [], fields: {"place":"text","workflow":"text","days":"json"} },
   "views.get": { title: "View", about: "A saved view: what it shows and how.", query: true, destructive: false, needs: ["view"], fields: {"view":"text"} },
@@ -27994,6 +28076,7 @@ export const events: Record<string, string> = {
   "ticket.unlinked": "A link of a ticket was removed.",
   "token.added": "A member created an access token.",
   "token.revoked": "An access token was revoked.",
+  "trouble.heard": "An agent got what a person said to settle trouble that it was in.",
   "trouble.noticed": "Agents get in each other's way, or a person settled it.",
   "unattended_policy.changed": "A policy for merging without a person was set, changed or removed.",
   "view.pinned": "Someone pinned or unpinned a view.",

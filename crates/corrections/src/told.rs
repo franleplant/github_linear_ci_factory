@@ -55,6 +55,10 @@ pub fn agents_of(v: &View, at: &KeptAt, team: Option<&str>) -> Result<BTreeSet<S
 fn told(v: &View, c: &Correction, agent: &str) -> Result<Option<Told>, Fault> {
     v.as_system(WHY, |v| v.get::<Told>(&(c.id.clone(), agent.to_owned())))
 }
+/// When it last heard one that is for many.
+pub fn told_at(v: &View, c: &Correction, agent: &str) -> Result<Option<u64>, Fault> {
+    Ok(told(v, c, agent)?.map(|t| t.at))
+}
 /// Whether it heard the text as it is now.
 pub(crate) fn heard(v: &View, c: &Correction, agent: &str) -> Result<bool, Fault> {
     let since = c.kept.as_ref().map_or(0, |k| k.when);
