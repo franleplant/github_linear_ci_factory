@@ -32,7 +32,7 @@ test("a person sees that agents hold back because of a rule that one of them mad
   await form.getByLabel("Say that it is no rule, or which rule there is instead.").fill("There is no such rule. Ship a kettle when its tests pass.");
   await say(page, "Sam tells all three that it is no rule.");
   await form.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByText("Settled by")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What holds since" })).toBeVisible();
   for (const agent of [fig, elm, yew]) {
     await expect.poll(async () => (await agent.use("chat_search", { text: "no such rule" })).items.length).toBe(1);
   }

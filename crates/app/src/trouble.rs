@@ -10,6 +10,7 @@ use ::chat::spot;
 use ::chat::text::references;
 use ::exchanges::{Kind, Line, Talk};
 use ::pulls::Pull;
+use ::pulls::ops::{Close, Which};
 use ::trouble::{Act, Did, KeptRule, Named, Piece, Trouble, Watch};
 use agents::ops::Agent;
 use agents::work::Session;
@@ -28,7 +29,21 @@ use workflows::model::{Money, Run, RunState};
 const MOST: usize = 200;
 
 pub fn watch() -> Watch {
-    Watch { wants, sees, text, named, open, led, rules, cost, undone: crate::freedom::undone, tell, facts, retire }
+    Watch {
+        wants,
+        sees,
+        text,
+        named,
+        open,
+        led,
+        rules,
+        cost,
+        undone: crate::freedom::undone,
+        close,
+        tell,
+        facts,
+        retire,
+    }
 }
 
 fn wants(_: &View, e: &Event) -> Result<bool, Fault> {
@@ -272,6 +287,18 @@ fn facts(v: &View) -> Result<Vec<KeptRule>, Fault> {
 }
 fn retire(tx: &mut Tx, fact: &str, why: &str) -> Result<(), Fault> {
     <Retire as Command>::run(tx, RetireIn { fact: fact.into(), reason: why.chars().take(500).collect() }).map(drop)
+}
+fn close(tx: &mut Tx, pull: &str) -> Result<(), Fault> {
+    let pull = pull.trim_start_matches("pull:").parse().map_err(|_| Fault::not_found("such pull request"))?;
+    <Close as Command>::run(tx, Which { pull }).map(drop)
+}
+/// What people settled for an agent and it has yet to hear, at the start of its task.
+pub fn settled(tx: &mut Tx, agent: &str) -> Result<Vec<String>, Fault> {
+    let all = ::trouble::untold(tx, agent)?;
+    for x in &all {
+        ::trouble::note_heard(tx, agent, &x.trouble)?;
+    }
+    Ok(all.into_iter().map(|x| format!("{} {}", x.about, x.say)).collect())
 }
 fn tell(tx: &mut Tx, t: &Trouble, say: &str) -> Result<(), Fault> {
     let members = t.agents.iter().cloned().collect();

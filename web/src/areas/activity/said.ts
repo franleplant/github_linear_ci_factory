@@ -271,6 +271,7 @@ export const said: Record<string, string | null> = {
   "ticket.labelled": null,
   "token.added": t("{who} created an access token"),
   "token.revoked": t("{who} revoked an access token"),
+  "trouble.heard": t("{who} got what a person said to settle something it was in"),
   "trouble.noticed": t("Agents got in each other's way, or a person settled it"),
   "unattended_policy.changed": null,
   "view.pinned": null,

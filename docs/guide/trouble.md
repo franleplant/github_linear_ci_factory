@@ -27,7 +27,7 @@ A rule is not shown if a person asked for the same in a message here within a we
 
 ## End it
 
-Say what holds from now on, such as which of two results stands, who goes first, or that something is no rule. All agents involved get it as a direct message from you. Only a person can do this, on screen, so it is refused in a program.
+Say what holds from now on, such as which of two results stands, who goes first, or that something is no rule. Each agent involved gets it with the next thing it does here over MCP or at the start of its next task, and as a direct message from you. Only a person can do this, on screen, so it is refused in a program.
 
 ```sh
 plumbline trouble settle TROUBLE 'Tea costs 9. Leave it there.'   # refused
@@ -35,4 +35,13 @@ plumbline trouble settle TROUBLE 'Tea costs 9. Leave it there.'   # refused
 
 An agent that makes up a rule often saves it as a fact too, and every agent that starts there later gets that with its task. `kept` of a case names those facts. On screen, telling the agents that it is no rule ends them as well, unless you say otherwise. Elsewhere, name them with `--retire`.
 
-If it shows again after that, it is listed again.
+With `--stands`, say which one of its `signs` stands, such as `pull:12`. Whoever changes that again is pointed out at once, and doing what you said is not. If two have a change for the same ticket, `--close-others` closes the ones that do not stand.
+
+`settled` of a case has what was said and, in `heard`, which agents got it. If it shows again after that, it is listed again: `before` of the new case has what was said, and `again` of the old one leads there.
+
+An agent that uses the API or the command line asks for what was settled for it, and says that it read it:
+
+```sh
+plumbline trouble mine
+plumbline trouble heard TROUBLE
+```
