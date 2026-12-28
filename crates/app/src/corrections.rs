@@ -19,7 +19,7 @@ use pulls::model::{Review, State};
 use pulls::ops::{Create, CreateIn};
 use rulebook::{Proposal, ProposalState};
 use serde_json::json;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use workflows::model::Run;
 
 pub fn places() -> Places {
@@ -322,12 +322,12 @@ fn asked(v: &View, person: &str) -> Result<Vec<Asked>, Fault> {
         }
     }
     said.sort_by_key(|(_, at, _)| std::cmp::Reverse(*at));
-    let mut agents = std::collections::BTreeMap::new();
+    let mut agents = BTreeMap::new();
     let mut all = Vec::new();
     for (pull, at, text) in said {
         let about = format!("pull:{pull}");
-        if !agents.contains_key(&pull) {
-            agents.insert(pull, work(v, &about)?.map(|w| w.agent));
+        if let std::collections::btree_map::Entry::Vacant(e) = agents.entry(pull) {
+            e.insert(work(v, &about)?.map(|w| w.agent));
         }
         if let Some(Some(agent)) = agents.get(&pull) {
             let one = |s: &str| Asked { about: about.clone(), agent: agent.clone(), at, text: s.to_owned() };
