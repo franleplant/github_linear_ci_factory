@@ -66,6 +66,7 @@
 .effect-ticket { display: grid; gap: var(--s1); justify-items: start; min-inline-size: 0; }
 .effect-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
 .effect-facts a { display: inline-flex; align-items: center; gap: var(--s1); color: inherit; }
+.effect-told { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
 .effect-spent { color: var(--muted); text-align: end; }
 .effect-choice { display: grid; gap: var(--s1); justify-items: start; }
 .goal-change { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--s5); }

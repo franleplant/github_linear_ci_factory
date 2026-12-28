@@ -29,7 +29,7 @@ It answers:
 | `direction` | {id, project, kind, goal, why, state, by, at, seq, edited, new, made, goal_done, new_done, begun, origin} |  |
 | `project` | text | What the project is called, and what its goal is now. |
 | `goal_now` | text |  |
-| `tickets` | list of {ticket, description, criteria, fate, work, new_title, new_description, new_criteria, is_default, runs, pulls, spent, may_change, done} |  |
+| `tickets` | list of {ticket, description, criteria, fate, work, new_title, new_description, new_criteria, is_default, runs, pulls, spent, may_change, done, now_on} |  |
 | `hidden` | number | Other tickets it is about, which the reader cannot see and which are not private. |
 | `can_edit` | yes or no | The reader can alter what is to happen. |
 | `may_change_goal` | yes or no | The reader may change the goal itself. |
@@ -70,7 +70,7 @@ It answers:
 | `direction` | {id, project, kind, goal, why, state, by, at, seq, edited, new, made, goal_done, new_done, begun, origin} |  |
 | `project` | text | What the project is called, and what its goal is now. |
 | `goal_now` | text |  |
-| `tickets` | list of {ticket, description, criteria, fate, work, new_title, new_description, new_criteria, is_default, runs, pulls, spent, may_change, done} |  |
+| `tickets` | list of {ticket, description, criteria, fate, work, new_title, new_description, new_criteria, is_default, runs, pulls, spent, may_change, done, now_on} |  |
 | `hidden` | number | Other tickets it is about, which the reader cannot see and which are not private. |
 | `can_edit` | yes or no | The reader can alter what is to happen. |
 | `may_change_goal` | yes or no | The reader may change the goal itself. |
@@ -150,7 +150,7 @@ It answers:
 | `direction` | {id, project, kind, goal, why, state, by, at, seq, edited, new, made, goal_done, new_done, begun, origin} |  |
 | `project` | text | What the project is called, and what its goal is now. |
 | `goal_now` | text |  |
-| `tickets` | list of {ticket, description, criteria, fate, work, new_title, new_description, new_criteria, is_default, runs, pulls, spent, may_change, done} |  |
+| `tickets` | list of {ticket, description, criteria, fate, work, new_title, new_description, new_criteria, is_default, runs, pulls, spent, may_change, done, now_on} |  |
 | `hidden` | number | Other tickets it is about, which the reader cannot see and which are not private. |
 | `can_edit` | yes or no | The reader can alter what is to happen. |
 | `may_change_goal` | yes or no | The reader may change the goal itself. |
@@ -163,6 +163,34 @@ It answers:
 ```sh
 SEEN=$(plumbline directions get $CHANGE --only seen)
 plumbline directions get $CHANGE
+```
+
+## Say which changes you read
+
+Says that you read what changed, from `directions.mine`, so that people see whom it reached. Answers with what is left. With MCP this happens by itself.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `directions_heard` |
+| Command line | `plumbline directions heard` |
+| API | `POST /api/v1/ORGANIZATION/directions.heard` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `directions` | list of text | Those of `directions.mine` that you read. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {direction, ticket, fate, work, say, at} |  |
+
+```sh
+plumbline directions heard $CHANGE
 ```
 
 ## Changes of direction
@@ -195,6 +223,30 @@ It answers:
 plumbline directions list $PROJECT
 ```
 
+## What changed for your tickets
+
+What a change of direction within a week means for tickets that you held, and that you have not said you read. Empty for people. With MCP it comes with the next answer by itself.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `directions_mine` |
+| Command line | `plumbline directions mine` |
+| API | `POST /api/v1/ORGANIZATION/directions.mine` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {direction, ticket, fate, work, say, at} |  |
+
+```sh
+plumbline directions mine
+```
+
 ## Change direction
 
 Says that a project's goal should become another, that work on it should stop, or that it should be taken up again. Shows what that means for each ticket, run and pull request. Nothing changes until a person agrees with `directions.agree`.
@@ -223,7 +275,7 @@ It answers:
 | `direction` | {id, project, kind, goal, why, state, by, at, seq, edited, new, made, goal_done, new_done, begun, origin} |  |
 | `project` | text | What the project is called, and what its goal is now. |
 | `goal_now` | text |  |
-| `tickets` | list of {ticket, description, criteria, fate, work, new_title, new_description, new_criteria, is_default, runs, pulls, spent, may_change, done} |  |
+| `tickets` | list of {ticket, description, criteria, fate, work, new_title, new_description, new_criteria, is_default, runs, pulls, spent, may_change, done, now_on} |  |
 | `hidden` | number | Other tickets it is about, which the reader cannot see and which are not private. |
 | `can_edit` | yes or no | The reader can alter what is to happen. |
 | `may_change_goal` | yes or no | The reader may change the goal itself. |

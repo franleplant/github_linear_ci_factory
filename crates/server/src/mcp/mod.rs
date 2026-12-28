@@ -536,6 +536,8 @@ fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Val
                     }));
                 }
             }
+            // That its work was stopped may be why.
+            changed(c, op, &mut said)?;
             return Ok(json!({ "content": text(&said), "isError": true }));
         }
         Err(f) => return Err(f),

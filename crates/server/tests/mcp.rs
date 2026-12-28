@@ -531,3 +531,36 @@ async fn agents_at_work_hear_a_correction_with_the_next_thing_they_do() {
     assert!(uses("agent", OLD, "access_me", json!({})).await["structuredContent"]["_answers"].is_null());
     assert!(act(&s, "decisions.get", json!({ "decision": asked })).await["decision"]["heard_at"].is_u64());
 }
+
+/// PLAN-16: it would go on with what nobody wants any more, and find out only at the end.
+#[tokio::test]
+async fn an_agent_at_work_hears_that_its_goal_was_stopped_with_the_next_thing_it_does() {
+    let s = Side::new().await;
+    let me = act(&s, "access.me", json!({})).await["id"].as_str().unwrap().to_owned();
+    let decides = |op: &str, input: Value| {
+        let actor = kernel::Actor { in_person: true, ..kernel::Actor::member(&me, "web") };
+        let r = kernel::Request { actor, op: op.into(), input, key: None, expect: None, preview: false };
+        s.engine.run("r", r, s.clock.load(std::sync::atomic::Ordering::SeqCst)).unwrap().output
+    };
+    let project = decides("projects.create", json!({ "name": "Cards", "teams": ["core"], "state": "active" }));
+    let new = json!({ "team": "core", "title": "Points", "project": project["id"], "unrelated": true });
+    let t = decides("tickets.create", new)["id"].clone();
+    let uses = async |tool: &str, input: Value| {
+        s.mcp("agent", OLD, "tools/call", json!({ "name": tool, "arguments": input })).await["result"].clone()
+    };
+    let agent = uses("access_me", json!({})).await["structuredContent"]["id"].clone();
+    decides("access.give", json!({ "place": "team:core", "to": { "member": agent }, "level": "write" }));
+    let taken = uses("tickets_claim", json!({ "ticket": t })).await;
+    assert_eq!(taken["isError"], false, "{taken}");
+    let shown = decides("directions.propose", json!({ "project": project["id"], "kind": "stop", "why": "Tax first." }));
+    decides("directions.agree", json!({ "direction": shown["direction"]["id"], "seen": shown["seen"] }));
+    // Also when it is refused, because that may be why.
+    let first = uses("tickets_finish", json!({ "ticket": t, "epoch": 1 })).await;
+    assert_eq!(first["isError"], true, "{first}");
+    let answer: Value = serde_json::from_str(first["content"][0]["text"].as_str().unwrap()).unwrap();
+    let said = answer["_from_a_person"]["changed"][0].as_str().unwrap();
+    assert!(said.contains("Why: Tax first.") && said.contains("Stop here."), "{said}");
+    assert!(uses("access_me", json!({})).await["structuredContent"]["_from_a_person"].is_null());
+    let after = decides("directions.get", json!({ "direction": shown["direction"]["id"] }));
+    assert!(after["tickets"][0]["done"]["heard_at"].is_u64(), "{after}");
+}
