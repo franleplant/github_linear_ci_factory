@@ -191,6 +191,8 @@ export function ObjectPage(p: {
   more?: ReactNode;
   /** The details hold what people wait for an answer to, such as comments on a document, so they start open. */
   begin?: boolean;
+  /** Opens the details whenever it goes up, for something on the page that is explained in them. */
+  reveal?: number;
   /** What someone has to act on. It comes first, and is never folded away. */
   needs?: ReactNode;
   tabs?: ReactNode;
@@ -216,6 +218,9 @@ export function ObjectPage(p: {
   const page = useRef<HTMLElement>(null);
   useSettled(page);
   const [open, toggle] = useDetails(p.wide, p.begin);
+  useEffect(() => {
+    if (p.reveal && !open) toggle();
+  }, [p.reveal]);
   const details = useId();
   useCommand({ id: "details", name: open ? t("Close details") : t("Open details"), keys: ".", icon: <PanelRight aria-hidden="true" />, run: toggle });
   useCommand({ id: "copy-link", name: t("Copy link"), keys: "y", icon: <Link2 aria-hidden="true" />, run: copy });

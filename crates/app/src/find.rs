@@ -185,10 +185,14 @@ fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
             title: i.name,
         }),
         "document" => v.get::<Doc>(&id)?.map(|d| Thing {
+            stands: Some(match d.is_checked() {
+                _ if d.archived_at.is_some() => Stands::Archived,
+                true => Stands::Checked,
+                false => Stands::Open,
+            }),
             place: d.place,
             text: d.text,
             who: vec![d.created_by.member, d.changed_by.member],
-            stands: Some(if d.archived_at.is_some() { Stands::Archived } else { Stands::Open }),
             at: d.changed_at,
             title: d.title,
         }),

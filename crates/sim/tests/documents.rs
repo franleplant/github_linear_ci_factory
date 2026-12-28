@@ -263,3 +263,63 @@ proptest! {
         }
     }
 }
+
+/// Agents change what people wrote, and the text looks the same afterwards. Whoever had read it is
+/// shown that it changed and from which version on, and only they know what they have read.
+#[test]
+fn a_reader_is_shown_what_others_changed_since_and_a_person_stands_for_a_version() {
+    let o = Org::new();
+    let id = o.doc("A refund takes a week.");
+    let agent =
+        Actor::member(&text(&o.ok("access.add_member", json!({ "name": "Helper", "kind": "agent" }))["id"]), "mcp");
+    o.ok("access.give", json!({ "place": "team:core", "to": { "member": agent.member }, "level": "write" }));
+    let brief = |who: &Actor| o.at(who, "documents.list", json!({ "team": "core" })).unwrap()["items"][0].clone();
+    let me = Actor::member(&o.owner, "web");
+
+    // Whoever began it knows what it says, and what they write themselves is no news.
+    o.ok("documents.edit", json!({ "document": id, "append": "Ask Tom." }));
+    assert_eq!(o.get(&id).get("news"), None);
+    assert_eq!(
+        o.no("documents.check", json!({ "document": id, "version": 0, "right": true })).code,
+        RefusalCode::Stale
+    );
+    let checked = o.ok("documents.check", json!({ "document": id, "version": 1, "right": true }));
+    assert_eq!(checked["checked"]["by"]["member"], json!(o.owner));
+    assert_eq!(
+        (brief(&me)["still_checked"].clone(), brief(&me)["changed_since_read"].clone()),
+        (json!(true), json!(false))
+    );
+
+    o.now.set(50);
+    let change = json!({ "document": id, "replace": [{ "find": "a week", "with": "a day" }] });
+    o.at(&agent, "documents.edit", change).unwrap();
+    let news = o.get(&id)["news"].clone();
+    assert_eq!((news["from"].clone(), news["at"].clone()), (json!(1), json!(50)));
+    assert_eq!(news["by"][0]["member"], json!(agent.member));
+    assert_eq!(
+        (brief(&me)["still_checked"].clone(), brief(&me)["changed_since_read"].clone()),
+        (json!(false), json!(true))
+    );
+    // Someone who never read it has nothing to compare with, and an agent stands for nothing.
+    let bo = o.person("Bo");
+    assert_eq!(o.at(&bo, "documents.get", json!({ "document": id })).unwrap().get("news"), None);
+    assert_eq!((brief(&bo)["read"].clone(), brief(&bo)["by_person"].clone()), (json!(false), json!(true)));
+    let stand = json!({ "document": id, "version": 2, "right": true });
+    assert_eq!(o.at(&agent, "documents.check", stand.clone()).unwrap_err().code, RefusalCode::Forbidden);
+
+    // What a program says for a person is kept with its name, and does not count.
+    let through = Actor { client: Some("notes".into()), ..me.clone() };
+    let said = o.at(&through, "documents.check", stand).unwrap();
+    assert_eq!(
+        (said["checked"]["by"]["client"].clone(), brief(&me)["still_checked"].clone()),
+        (json!("notes"), json!(false))
+    );
+
+    // It never goes back, and never beyond what there is.
+    for version in [99, 0] {
+        o.ok("documents.mark_read", json!({ "document": id, "version": version }));
+        assert_eq!(o.get(&id).get("news"), None);
+    }
+    o.at(&agent, "documents.edit", json!({ "document": id, "append": "Or ask Rosa." })).unwrap();
+    assert_eq!(o.get(&id)["news"]["from"], 2);
+}

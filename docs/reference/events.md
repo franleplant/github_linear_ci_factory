@@ -1064,6 +1064,17 @@ The text of a document changed. While someone types, this comes several times a 
 | `version` | number |  |
 
 
+## document.checked
+
+A person said that a document is right as it is, or took that back.
+
+| Field | Value | |
+|---|---|---|
+| `document` | text |  |
+| `version` | number |  |
+| `right` | yes or no |  |
+
+
 ## document.comment_resolved
 
 A comment on a document was settled, or opened again.

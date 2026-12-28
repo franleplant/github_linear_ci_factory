@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-806 views and actions. 753 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+808 views and actions. 755 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -447,6 +447,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Put document away | documents | `documents_archive` | `plumbline documents archive` |
+| Say document is right | documents | `documents_check` | `plumbline documents check` |
 | Comment on document | documents | `documents_comment` | `plumbline documents comment` |
 | Compare versions | documents | `documents_compare` | `plumbline documents compare` |
 | New document | documents, home | `documents_create` | `plumbline documents create` |
@@ -455,6 +456,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | History of document | documents | `documents_history` | `plumbline documents history` |
 | Documents | documents, plans | `documents_list` | `plumbline documents list` |
 | New ticket from passage | documents | `documents_make_ticket` | `plumbline documents make-ticket` |
+| Mark document as read | documents | `documents_mark_read` | `plumbline documents mark-read` |
 | Reply to comment | documents | `documents_reply` | `plumbline documents reply` |
 | Settle comment | documents | `documents_resolve` | `plumbline documents resolve` |
 | Go back to version | documents | `documents_restore` | `plumbline documents restore` |

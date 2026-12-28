@@ -1,14 +1,15 @@
 // Documents: the list, the page of one, its comments and its history (PLAN-11).
-import { Archive, ArchiveRestore, Check, FilePlus, History as Clock, Pencil, RotateCcw } from "lucide-react";
-import { Suspense, lazy, useRef, useState } from "react";
+import { Archive, ArchiveRestore, Check, FilePlus, History as Clock, MessageSquare, Pencil, RotateCcw } from "lucide-react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { DocBrief, DocComment, Ops, Sitting } from "../../api/ops.gen";
-import { plural, t } from "../../text";
-import { Act, Anchored, By, Dialog, Form, FormButton, Loaded, Notice, ObjectPage, Page, RefusalText, Row, Rows, Said, Section, SelectField, Side, Tabs, Tag, TextField, Time, WithNames } from "../../ui";
+import { number, plural, rich, t } from "../../text";
+import { Act, Anchored, By, Dialog, Form, FormButton, Loaded, Notice, ObjectPage, Page, RefusalText, Row, Rows, Said, Section, SelectField, Side, Tabs, Tag, TextField, Time, WithNames, useMembers } from "../../ui";
 import { useTeams } from "../plans/fields";
 import { useMe } from "../tickets/state";
 import type { Chosen, Jump } from "./Editor";
+import { Right, Since, StillChecked, useNews } from "./Trust";
 import { headingsOf } from "./headings";
 import "./documents.css";
 
@@ -64,6 +65,7 @@ export function DocumentRows(p: { label: string; documents: DocBrief[]; places?:
                 </span>
               )}
               {d.open_comments > 0 && <span>{plural(d.open_comments, { one: "1 comment", other: "{n} comments" })}</span>}
+              {d.still_checked && <StillChecked />}
               <By of={d.changed_by} />
               <Time at={d.changed_at} style="age" />
             </span>
@@ -71,6 +73,49 @@ export function DocumentRows(p: { label: string; documents: DocBrief[]; places?:
         />
       ))}
     </Rows>
+  );
+}
+
+/** More than these are looked through by typing. */
+const MANY = 10;
+
+/** What changed first, then what people wrote. What agents wrote by themselves is one line that opens. */
+function Sorted(p: { items: DocBrief[] }) {
+  const [words, setWords] = useState("");
+  const wanted = words.trim().toLowerCase();
+  const found = p.items.filter((d) => wanted.split(/\s+/).every((w) => d.title.toLowerCase().includes(w)));
+  const changed = found.filter((d) => d.changed_since_read);
+  const rest = found.filter((d) => !d.changed_since_read);
+  const people = rest.filter((d) => d.by_person);
+  const agents = rest.filter((d) => !d.by_person);
+  const groups = [
+    { name: t("Changed since you read them"), all: changed },
+    { name: t("From people"), all: people },
+    { name: t("Only from agents"), all: agents },
+  ].filter((g) => g.all.length > 0);
+  return (
+    <>
+      {p.items.length > MANY && <TextField type="search" name="words" label={t("Find a document")} placeholder={t("Words of its title")} onChange={setWords} />}
+      {wanted && (
+        <p className="small">
+          <Link to={`/search?${new URLSearchParams({ q: words.trim(), kind: "document" })}`}>{t("Look inside the texts too")}</Link>
+        </p>
+      )}
+      {found.length === 0 && (
+        <p className="muted" role="status">
+          {t("No title has these words.")}
+        </p>
+      )}
+      {groups.length === 1 && groups[0] ? (
+        <DocumentRows label={t("Documents")} documents={groups[0].all} places />
+      ) : (
+        groups.map((g) => (
+          <Section key={`${g.name} ${wanted !== ""}`} title={g.name} note={number(g.all.length)} folded={g.all === agents && !wanted && agents.length > MANY}>
+            <DocumentRows label={g.name} documents={g.all} places />
+          </Section>
+        ))
+      )}
+    </>
   );
 }
 
@@ -96,7 +141,7 @@ function All() {
       <Loaded read={read}>
         {({ items }) =>
           items.length > 0 ? (
-            <DocumentRows label={t("Documents")} documents={items} places />
+            archived ? <DocumentRows label={t("Documents")} documents={items} places /> : <Sorted items={items} />
           ) : archived ? (
             <Notice title={t("Nothing is put away")}>
               <p>{t("A document that is no longer needed can be put away from its page. Links to it still work.")}</p>
@@ -212,112 +257,154 @@ function Contents(p: { text: string; go: (nth: number) => void }) {
 
 function OneDocument() {
   const { id = "" } = useParams();
-  const me = useMe();
   const read = useRead("documents.get", { document: id });
+  return <Loaded read={read}>{(d) => <Shown key={id} d={d} />}</Loaded>;
+}
+
+const roomBeside = () => matchMedia("(min-width: 721px)").matches;
+
+function Shown(p: { d: DocDetail }) {
+  const { d } = p;
+  const x = d.document;
+  const id = x.id;
+  const me = useMe();
+  const person = useMembers().get(me ?? "")?.kind === "person";
+  const seen = useNews(d, me);
   const [open, setOpen] = useState<string>();
   const [about, setAbout] = useState<Chosen | "all">();
   const [ticket, setTicket] = useState<Chosen>();
   const jump = useRef<Jump>({});
   const teams = useTeams();
-  const show = (comment: string) => {
+  // How often a comment was looked for from the text, which opens the details, and from its side.
+  const [sought, setSought] = useState({ comment: 0, text: 0 });
+  const show = (comment: string, what: "comment" | "text") => {
     setOpen(comment);
-    // On both sides, whichever one was pressed.
-    for (const e of [document.getElementById(comment), document.querySelector(`[data-comment="${comment}"]`)]) e?.scrollIntoView({ block: "nearest" });
+    setSought((n) => ({ ...n, [what]: n[what] + 1 }));
   };
+  const comments = sought.comment;
+  useEffect(() => {
+    if (!open || !comments) return;
+    // Once the details are there, and the text has the focus from the press.
+    const timer = setTimeout(() => document.getElementById(open)?.scrollIntoView({ block: roomBeside() ? "nearest" : "center" }), 50);
+    return () => clearTimeout(timer);
+  }, [comments]);
+  useEffect(() => {
+    if (open && sought.text) document.querySelector(`[data-comment="${open}"]`)?.scrollIntoView({ block: roomBeside() ? "nearest" : "center" });
+  }, [sought.text]);
   const passage = (c: Chosen) => ({ version: c.version, from: c.from, to: c.to });
+  const team = teamOf(x.place);
+  const project = projectOf(x.place);
+  const last = { who: <By key="who" of={x.changed_by} />, when: <Time key="when" at={x.changed_at} /> };
+  const waiting = d.comments.filter((c) => !c.resolved);
+  const first = waiting[0];
+  // Nobody stands for what an agent wrote. A line above the text asks about what changed later.
+  const asks = d.can_write && person && !d.by_person && !seen.news && x.text.trim() !== "";
   return (
-    <Loaded read={read}>
-      {(d) => {
-        const x = d.document;
-        const team = teamOf(x.place);
-        const project = projectOf(x.place);
-        return (
-          <ObjectPage
-            subject={`document:${id}`}
-            title={x.title}
-            crumbs={[{ name: t("Documents"), to: "/docs" }]}
-            status={x.archived_at ? <Tag>{t("Put away")}</Tag> : undefined}
-            facts={
-              <>
-                <Link to={project ? `/plans/p/${project}` : `/tickets/${team}`}>
-                  <bdi>{d.place_name}</bdi>
-                </Link>
-                <Link to={`/docs/d/${id}/history`} className="to-history">
-                  <Clock aria-hidden="true" />
-                  {t("History")}
-                </Link>
-              </>
-            }
-            begin={d.comments.some((c) => !c.resolved)}
-            more={
-              d.can_write ? (
-                <>
-                  <FormButton op="documents.edit" editing={`document:${id}`} label={t("Edit title")} icon={<Pencil aria-hidden="true" />} submit={t("Save")} input={(form) => ({ document: id, title: String(form.get("title")) })}>
-                    <TextField name="title" label={t("Title")} required autoFocus defaultValue={x.title} maxLength={200} />
-                  </FormButton>
-                  <Act op="documents.archive" input={{ document: id, archived: true }} label={t("Put away")} icon={Archive} done={t("The document is put away")} undo={() => ({ op: "documents.archive", input: { document: id, archived: false } })} />
-                </>
-              ) : (
-                x.archived_at && <Act op="documents.archive" input={{ document: id, archived: false }} label={t("Bring back")} icon={ArchiveRestore} />
-              )
-            }
-            side={
-              <>
-                <Contents text={x.text} go={(nth) => {
-                    if (jump.current.go) jump.current.go(nth);
-                    else jump.current.wanted = nth;
-                  }} />
-                <Comments detail={d} me={me} open={open} onOpen={show} onNew={() => setAbout("all")} />
-              </>
-            }
-          >
-            <Suspense
-              fallback={
-                // Its text can be read before it can be written in.
-                <div data-state="loading">
-                  <h2 className="unseen">{t("Text")}</h2>
-                  <Said text={x.text} />
-                </div>
-              }
+      <ObjectPage
+        subject={`document:${id}`}
+        title={x.title}
+        crumbs={[{ name: t("Documents"), to: "/docs" }]}
+        status={x.archived_at ? <Tag>{t("Put away")}</Tag> : x.checked?.version === x.version && <StillChecked by={x.checked} />}
+        actions={asks && <Right document={x} />}
+        facts={
+          <>
+            <Link to={project ? `/plans/p/${project}` : `/tickets/${team}`}>
+              <bdi>{d.place_name}</bdi>
+            </Link>
+            {!seen.news && x.checked?.version !== x.version && <span className="last-change">{x.version === 0 ? rich("Written by {who} {when}", last) : rich("Changed by {who} {when}", last)}</span>}
+            <Link to={`/docs/d/${id}/history`} className="to-history">
+              <Clock aria-hidden="true" />
+              {t("History")}
+            </Link>
+            {first && (
+              <button type="button" className="to-comments" onClick={() => show(first.id, "comment")}>
+                <MessageSquare aria-hidden="true" />
+                {plural(waiting.length, { one: "1 comment", other: "{n} comments" })}
+              </button>
+            )}
+          </>
+        }
+        begin={waiting.length > 0 && roomBeside()}
+        reveal={comments}
+        more={
+          d.can_write ? (
+            <>
+              <FormButton op="documents.edit" editing={`document:${id}`} label={t("Edit title")} icon={<Pencil aria-hidden="true" />} submit={t("Save")} input={(form) => ({ document: id, title: String(form.get("title")) })}>
+                <TextField name="title" label={t("Title")} required autoFocus defaultValue={x.title} maxLength={200} />
+              </FormButton>
+              {person && x.text.trim() !== "" && (x.checked?.version === x.version ? <Act op="documents.check" input={{ document: id, version: x.version, right: false }} label={t("Take back that it is right")} icon={RotateCcw} /> : !asks && !seen.news && <Right document={x} />)}
+              <Act op="documents.archive" input={{ document: id, archived: true }} label={t("Put away")} icon={Archive} done={t("The document is put away")} undo={() => ({ op: "documents.archive", input: { document: id, archived: false } })} />
+            </>
+          ) : (
+            x.archived_at && <Act op="documents.archive" input={{ document: id, archived: false }} label={t("Bring back")} icon={ArchiveRestore} />
+          )
+        }
+        side={
+          <>
+            <Contents text={x.text} go={(nth) => {
+                if (jump.current.go) jump.current.go(nth);
+                else jump.current.wanted = nth;
+              }} />
+            <Comments detail={d} me={me} open={open} onOpen={(c) => show(c, "text")} onNew={() => setAbout("all")} />
+          </>
+        }
+      >
+        <Since detail={d} news={seen.news} person={person} onRead={seen.read} onDone={seen.done} />
+        <Suspense
+          fallback={
+            // Its text can be read before it can be written in.
+            <div data-state="loading">
+              <h2 className="unseen">{t("Text")}</h2>
+              <Said text={x.text} />
+            </div>
+          }
+        >
+          <Editor key={id} jump={jump} detail={d} me={me} open={open} onOpen={(c) => show(c, "comment")} onComment={setAbout} onTicket={setTicket} />
+        </Suspense>
+        <Dialog open={about !== undefined} label={t("Comment on document")} onClose={() => setAbout(undefined)}>
+          {about && (
+            <Form
+              op="documents.comment"
+              submit={t("Comment")}
+              input={(form) => ({ document: id, text: String(form.get("text")), ...(about === "all" ? {} : passage(about)) })}
+              onDone={(c) => {
+                setAbout(undefined);
+                setOpen(c.id);
+              }}
+              onCancel={() => setAbout(undefined)}
             >
-              <Editor key={id} jump={jump} detail={d} me={me} open={open} onOpen={show} onComment={setAbout} onTicket={setTicket} />
-            </Suspense>
-            <Dialog open={about !== undefined} label={t("Comment on document")} onClose={() => setAbout(undefined)}>
-              {about && (
-                <Form
-                  op="documents.comment"
-                  submit={t("Comment")}
-                  input={(form) => ({ document: id, text: String(form.get("text")), ...(about === "all" ? {} : passage(about)) })}
-                  onDone={(c) => {
-                    setAbout(undefined);
-                    setOpen(c.id);
-                  }}
-                  onCancel={() => setAbout(undefined)}
-                >
-                  {about !== "all" && <blockquote className="quote"><bdi>{about.quote}</bdi></blockquote>}
-                  <TextField name="text" label={t("Comment")} rows={4} required autoFocus />
-                </Form>
-              )}
-            </Dialog>
-            <Dialog open={ticket !== undefined} label={t("New ticket from passage")} onClose={() => setTicket(undefined)}>
-              {ticket && (
-                <Form
-                  op="documents.make_ticket"
-                  submit={t("Create ticket")}
-                  input={(form) => ({ document: id, ...passage(ticket), title: String(form.get("title") ?? "").trim() || null, team: String(form.get("team") ?? "") || null })}
-                  onDone={() => setTicket(undefined)}
-                  onCancel={() => setTicket(undefined)}
-                >
-                  <blockquote className="quote"><bdi>{ticket.quote}</bdi></blockquote>
-                  <TextField name="title" label={t("Title")} hint={t("The first line of the passage, if you leave it empty.")} autoFocus maxLength={200} />
-                  <SelectField key={teams.length} name="team" label={t("Team")} {...(team ? { defaultValue: team } : {})} options={teams} />
-                </Form>
-              )}
-            </Dialog>
-          </ObjectPage>
-        );
-      }}
-    </Loaded>
+              {about !== "all" && <blockquote className="quote"><bdi>{about.quote}</bdi></blockquote>}
+              <TextField name="text" label={t("Comment")} rows={4} required autoFocus />
+            </Form>
+          )}
+        </Dialog>
+        <Dialog open={ticket !== undefined} label={t("New ticket from passage")} onClose={() => setTicket(undefined)}>
+          {ticket && (
+            <Form
+              op="documents.make_ticket"
+              submit={t("Create ticket")}
+              input={(form) => ({ document: id, ...passage(ticket), title: String(form.get("title") ?? "").trim() || null, team: String(form.get("team") ?? "") || null })}
+              onDone={() => setTicket(undefined)}
+              onCancel={() => setTicket(undefined)}
+            >
+              <blockquote className="quote"><bdi>{ticket.quote}</bdi></blockquote>
+              <TextField name="title" label={t("Title")} hint={t("The first line of the passage, if you leave it empty.")} autoFocus maxLength={200} />
+              <SelectField key={teams.length} name="team" label={t("Team")} {...(team ? { defaultValue: team } : {})} options={teams} />
+            </Form>
+          )}
+        </Dialog>
+      </ObjectPage>
+    );
+}
+
+/** A line that stayed. A heading looks like one, without its marks. */
+function Line(p: { text: string; last: boolean }) {
+  const [, name] = /^#{1,3}\s+(.+)$/.exec(p.text) ?? [];
+  return (
+    <>
+      {name ? <strong>{name}</strong> : p.text}
+      {!p.last && "\n"}
+    </>
   );
 }
 
@@ -333,7 +420,7 @@ function Changes(p: { document: string; sitting: Sitting }) {
             if (r.fate === "removed") return <del key={key}>{r.text}</del>;
             // Long stretches that stayed as they were are folded, with a little on both sides.
             const lines = r.text.split("\n");
-            return <span key={key}>{lines.length > 9 ? [...lines.slice(0, 3), "⋯", ...lines.slice(-3)].join("\n") : r.text}</span>;
+            return <span key={key}>{(lines.length > 9 ? [...lines.slice(0, 3), "⋯", ...lines.slice(-3)] : lines).map((l, i) => <Line key={i} text={l} last={i === (lines.length > 9 ? 6 : lines.length - 1)} />)}</span>;
           })}
         </div>
       )}
@@ -376,7 +463,7 @@ function History() {
                           <Link to={`?${new URLSearchParams({ ...(before ? { before } : {}), at: String(s.to) })}`} aria-current={s === at ? "page" : undefined}>
                             <By of={s.by} />
                             <span className="muted small tabular">
-                              <Time at={s.at} /> · {t("{added} written, {removed} taken out", { added: s.added, removed: s.removed })}
+                              <Time at={s.at} /> · {plural(s.added + s.removed, { one: "1 letter changed", other: "{n} letters changed" })}
                             </span>
                           </Link>
                         </li>

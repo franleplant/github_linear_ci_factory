@@ -6,7 +6,7 @@ import { Link, Route, Routes, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FoundThing, ThingStands } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Keys, Loaded, More, Notice, Nowhere, Page, Reference, RefusalText, Rows, Tag, Time, askOrigin, nameIn, useCommand, useKind, useMembers, useTeams } from "../../ui";
+import { Keys, Loaded, More, Notice, Nowhere, Page, Reference, RefusalText, Rows, Tag, Time, askOrigin, nameIn, useCommand, useKind, useMembers, useTeams, WithNames } from "../../ui";
 import { CodeResults, InCode } from "../code/Search";
 import { Answer, Before, useAsking } from "./Answer";
 import { Suggestion, useTelling } from "./Suggestion";
@@ -77,6 +77,7 @@ const ended = (): Record<Exclude<ThingStands, "open">, string> => ({
   replaced: t("Replaced"),
   rolled_back: t("Rolled back"),
   archived: t("Archived"),
+  checked: t("Checked"),
 });
 
 /** What was found around the words, without the title once more in front of it. */
@@ -120,6 +121,9 @@ function FoundAlike(p: { things: FoundThing[] }) {
   );
 }
 
+/** What a text refers to, by name. Its address would say nothing to a reader. */
+const named = (text: string) => text.split(/(\b(?:document|ticket|project):\w+)/).map((part, i) => (i % 2 === 0 ? part : <WithNames key={i} text={part} />));
+
 function Found(p: { thing: FoundThing; children?: ReactNode }) {
   const { thing } = p;
   const extract = beyondTitle(thing);
@@ -143,7 +147,7 @@ function Found(p: { thing: FoundThing; children?: ReactNode }) {
         )}
         {extract.length > 0 && (
           <p className="found-text" dir="auto">
-            {extract.map((x, i) => (x.found ? <mark key={i}>{x.text}</mark> : <span key={i}>{x.text}</span>))}
+            {extract.map((x, i) => (x.found ? <mark key={i}>{x.text}</mark> : <span key={i}>{named(x.text)}</span>))}
           </p>
         )}
         {p.children}

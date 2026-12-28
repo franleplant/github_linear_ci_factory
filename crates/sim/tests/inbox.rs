@@ -899,6 +899,34 @@ fn a_document_tells_of_comments_and_of_changes_without_telling_every_keystroke()
     assert_eq!(told(&ana), ["Someone commented on your document.", "Someone wrote in this document."]);
 }
 
+/// What a person wrote looks the same after an agent changed it, so whoever wrote it or stands for
+/// it is told, once for an hour of work.
+#[test]
+fn a_person_hears_when_an_agent_changes_what_they_wrote_or_said_is_right() {
+    let o = Org::new();
+    let [ana, bo, helper] = [("Ana", "person"), ("Bo", "person"), ("Helper", "agent")].map(|(n, k)| o.add(n, k));
+    for who in [&ana, &bo, &helper] {
+        o.give("team:core", who, "write");
+    }
+    let made = o.ok(&ana, "documents.create", json!({ "team": "core", "title": "Refunds", "text": "A week." }));
+    let id = made["id"].as_str().unwrap();
+    let about = format!("document:{id}");
+    let told = |who: &Actor| o.inbox(who).into_iter().find(|(a, _)| *a == about).map_or(vec![], |(_, said)| said);
+    let write = |who: &Actor, text: &str| {
+        o.ok(who, "documents.edit", json!({ "document": id, "append": text }));
+        o.now.set(o.now.get() + 10_000);
+    };
+    // A person who writes in it is ordinary news. What agents do is otherwise only in the daily mail.
+    write(&bo, "Ask Tom.");
+    assert_eq!(told(&ana), ["Someone wrote in this document."]);
+    o.ok(&bo, "documents.check", json!({ "document": id, "version": 1, "right": true }));
+    write(&helper, "Or a day.");
+    write(&helper, "Or two.");
+    assert_eq!(told(&ana), ["An agent changed this document of yours.", "Someone wrote in this document."]);
+    assert_eq!(told(&bo), ["An agent changed this document after you said that it is right."]);
+    assert!(told(&helper).is_empty());
+}
+
 /// What an agent is asked to settle about a pull request waits in its inbox until it pushed, or
 /// until it does not have to any more. Whoever asked hears that it pushed.
 #[test]

@@ -165,7 +165,7 @@ export default function Editor(p: {
                 const start = from;
                 from += r.length;
                 if ("text" in r || "picture" in r) return [];
-                if ("subject" in r) return [{ from: start, to: from, name: r.subject, show: () => <Reference subject={r.subject} /> }];
+                if ("subject" in r) return [{ from: start, to: from, name: r.subject, show: () => <Reference subject={r.subject} said={text} /> }];
                 if ("member" in r) return [{ from: start, to: from, name: `@member:${r.member}`, show: () => <Who id={r.member} /> }];
                 return [{ from: start, to: from, name: `@${r.name}`, show: () => <WhoByName name={r.name} /> }];
               });
@@ -268,18 +268,18 @@ export default function Editor(p: {
             <Tool name={t("Tasks")} onPress={act((v) => before(v, () => "- [ ] ", task))}><ListChecks aria-hidden="true" /></Tool>
           </>
         )}
-        <span className="with-selection">
-          <button type="button" className="button quiet" disabled={!some} title={some ? undefined : t("Select some text first")} onMouseDown={(e) => e.preventDefault()} onClick={() => void choose(p.onComment)()}>
+        {some && <span className="with-selection">
+          <button type="button" className="button quiet" onMouseDown={(e) => e.preventDefault()} onClick={() => void choose(p.onComment)()}>
             <MessageSquare aria-hidden="true" />
             {t("Comment")}
           </button>
           {writes && (
-            <button type="button" className="button quiet" disabled={!some} title={some ? undefined : t("Select some text first")} onMouseDown={(e) => e.preventDefault()} onClick={() => void choose(p.onTicket)()}>
+            <button type="button" className="button quiet" onMouseDown={(e) => e.preventDefault()} onClick={() => void choose(p.onTicket)()}>
               <SquarePlus aria-hidden="true" />
               {t("Make a ticket")}
             </button>
           )}
-        </span>
+        </span>}
         {canWrite && (
           <span className="saving" role="status">
             <State saving={saving} />

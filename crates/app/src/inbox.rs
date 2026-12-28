@@ -886,6 +886,20 @@ fn document(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             if last.is_some_and(|l| l.by.member == h.actor.member && h.at.saturating_sub(l.at) < WRITING) {
                 return Ok(());
             }
+            // Agents change many texts, and what a person wrote or stands for looks the same afterwards.
+            if tx.get::<Member>(&h.actor.member)?.is_some_and(|m| m.is_agent()) {
+                let stands_for = d.checked.as_ref().map(|c| c.by.member.clone());
+                if let Some(m) = &stands_for {
+                    let what = "An agent changed this document after you said that it is right.";
+                    tell(tx, h, m, Why::Yours, &notice(h, Kind::Outcome, what))?;
+                }
+                let began = &d.created_by.member;
+                let by_person = tx.get::<Member>(began)?.is_some_and(|m| m.is_active_person());
+                if by_person && stands_for.as_ref() != Some(began) {
+                    let what = "An agent changed this document of yours.";
+                    tell(tx, h, began, Why::Yours, &notice(h, Kind::Outcome, what))?;
+                }
+            }
             "Someone wrote in this document."
         }
         "document.commented" => {

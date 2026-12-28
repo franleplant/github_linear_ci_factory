@@ -46,6 +46,8 @@ pub enum Stands {
     Replaced,
     RolledBack,
     Archived,
+    /// A document that a person said is right, and that nobody changed since.
+    Checked,
 }
 impl Stands {
     /// In words, for a model.
@@ -67,6 +69,7 @@ impl Stands {
             Stands::Replaced => "replaced by a later one",
             Stands::RolledBack => "rolled back",
             Stands::Archived => "archived",
+            Stands::Checked => "a person said that it is right as it is",
         }
     }
 }
@@ -89,7 +92,7 @@ pub struct Thing {
 
 impl Thing {
     pub fn is_open(&self) -> Option<bool> {
-        self.stands.map(|s| s == Stands::Open)
+        self.stands.map(|s| matches!(s, Stands::Open | Stands::Checked))
     }
 }
 

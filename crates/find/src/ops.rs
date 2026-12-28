@@ -112,8 +112,22 @@ impl Query for Find {
         search(v, i)
     }
 }
+/// An extract is one line, so a heading is told from what follows by a colon and not by its marks.
+fn headings_said(text: &str) -> String {
+    let line = |l: &str| {
+        let name = l.trim_start_matches('#');
+        let marks = l.len() - name.len();
+        if !(1..=6).contains(&marks) || !name.starts_with(' ') {
+            return l.to_owned();
+        }
+        let name = name.trim();
+        let end = if name.ends_with(|c: char| c.is_alphanumeric()) { ":" } else { "" };
+        format!("{name}{end}")
+    };
+    text.lines().map(line).collect::<Vec<_>>().join("\n")
+}
 fn shown(subject: String, t: Thing, sought: &Sought, near: bool) -> FoundThing {
-    let pieces = extract(&t.text, sought, EXTRACT).unwrap_or_default();
+    let pieces = extract(&headings_said(&t.text), sought, EXTRACT).unwrap_or_default();
     let extract = pieces.into_iter().map(|(text, found)| ExtractPiece { text, found }).collect();
     let open = t.is_open();
     FoundThing { subject, title: t.title, extract, place: t.place, open, stands: t.stands, at: t.at, near }
