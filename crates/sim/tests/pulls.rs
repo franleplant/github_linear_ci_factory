@@ -865,10 +865,13 @@ fn a_release_says_what_is_new_and_a_change_says_which_version_has_it() {
         o.merge(&o.boss, p, head).unwrap();
         p
     };
+    let later = std::cell::Cell::new(10);
     let publish = |tag: &str, at: &str, more: Value| {
         let mut i = json!({ "repo": o.repo, "tag": tag, "at": at });
         i.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-        act("code.create_release", i)
+        // One after another, as they were published.
+        later.set(later.get() + 1);
+        o.at(later.get(), &o.boss, "code.create_release", i).unwrap()
     };
     let draft = |at: &str| act("code.draft_notes", json!({ "repo": o.repo, "tag": "", "at": at }));
     let with = |about: String| act("code.released_in", json!({ "about": about }))["places"].clone();
@@ -897,8 +900,9 @@ fn a_release_says_what_is_new_and_a_change_says_which_version_has_it() {
 
     let d = draft("main");
     let beep = d["pulls"][0]["subject"].as_str().unwrap();
-    let notes =
-        format!("## What is new\n\n- Pay by invoice (pull:{paid})\n- Beep once ({beep})\n\nAlso one change inside.\n");
+    let notes = format!(
+        "## What is new\n\n- Pay by invoice (pull:{paid})\n- Beep once ({beep})\n\nAlso one change behind the scenes.\n"
+    );
     assert_eq!((&d["since"], &d["next"], &d["notes"]), (&json!("v1.4.0"), &json!("v1.5.0"), &json!(notes)));
     let kinds: Vec<&Value> = d["pulls"].as_array().unwrap().iter().map(|p| &p["shown_as"]).collect();
     assert_eq!(kinds, ["new", "taken_back", "taken_back", "inside", "new"]);
@@ -911,6 +915,9 @@ fn a_release_says_what_is_new_and_a_change_says_which_version_has_it() {
     let new = publish("v2.0.0", "main", json!({ "notes": "Pay by invoice." }));
     assert_eq!((&new["since"], new["pulls"].as_array().unwrap().len()), (&first["id"], 5));
     assert_eq!((with(format!("ticket:{invoice}"))[0]["release"]["tag"].clone(), news()), (json!("v2.0.0"), 1));
+
+    let nothing = draft("main");
+    assert_eq!((&nothing["since"], &nothing["pulls"], &nothing["notes"]), (&json!("v2.0.0"), &json!([]), &json!("")));
 
     // A repair of the old version comes out later, and is not the newest one.
     assert_eq!(draft("old")["next"], "v1.4.1");

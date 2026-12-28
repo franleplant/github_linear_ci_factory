@@ -105,7 +105,8 @@ pub(crate) fn all(v: &View, repo: &Repo) -> Result<Vec<Release>, Fault> {
     Ok(all)
 }
 /// The last published release that this commit has everything of. One for everyone says what is new
-/// since the last one for everyone, so for that early versions do not count.
+/// since the last one for everyone, so for that early versions do not count. With a tag, one of this very commit does not count either: both
+/// say the same. Without one, there is nothing new since.
 pub(crate) fn before(
     v: &View,
     repo: &Repo,
@@ -117,7 +118,7 @@ pub(crate) fn before(
     let counts = |r: &Release| r.published_at.is_some() && r.tag != not && (early || !r.early);
     for r in all(v, repo)?.into_iter().filter(counts) {
         if let Some(c) = r.commit
-            && c != to
+            && (c != to || not.is_empty())
             && walk::is_ancestor(s, c, to).map_err(fault)?
         {
             return Ok(Some(r));

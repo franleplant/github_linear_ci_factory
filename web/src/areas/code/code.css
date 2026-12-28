@@ -82,12 +82,19 @@
 .owners { display: inline-flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
 .about-file { display: grid; gap: var(--s1); padding-block-end: var(--s3); }
 .about-file .status { white-space: normal; color: var(--text); font-size: var(--body); align-items: baseline; }
-.release { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
-.release-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.release-list { --between: 0px; display: grid; grid-template-columns: minmax(0, 1fr); }
+.release-list > .folded > summary { flex-wrap: wrap; row-gap: 0; padding-block: var(--s2); }
+.release { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding-block-end: var(--s5); }
+.release-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.release-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); }
+.release-facts .actions { margin-inline-start: auto; }
 .release-notes { display: grid; gap: var(--s2); }
 .release-notes .actions { flex-wrap: wrap; }
-.release details > section { margin-block-start: var(--s4); }
-.release-pulls li { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.release-in > :is(ul, details, section, p) { margin-block-start: var(--s2); }
+.release-changes { list-style: none; padding: 0; display: grid; gap: var(--s2); }
+.release-changes > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); overflow-wrap: anywhere; }
+.release-why { flex-basis: 100%; color: var(--warn); }
+.downloads { list-style: none; padding: 0; }
 .downloads li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-block-size: 28px; }
 .downloads a { display: inline-flex; align-items: center; gap: var(--s2); }
 .attached { display: flex; align-items: center; gap: var(--s2); }

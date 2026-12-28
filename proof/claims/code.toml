@@ -933,3 +933,21 @@ covers = "code"
 file = "crates/server/tests/git.rs"
 check = "whoever_pushes_a_branch_is_led_to_its_pull_request"
 limits = "One repository and one branch, over HTTP. The ticket learns of the branch a moment after the push. A branch that is not named after a ticket is only in what Git says and in the form for a new pull request."
+
+[[claim]]
+supports = ["CODE-12", "PLAN-17"]
+claim = "The first version of a release's notes puts what customers asked for first, only counts work behind the scenes, and leaves out what was taken back again. A tag that follows the last version is proposed. A repair of an older version is not called the latest. A pull request and a ticket say the first version that has them, and a customer who asked is told once a version for everyone has it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_release_says_what_is_new_and_a_change_says_which_version_has_it"
+limits = "One repository with six pull requests and four versions. What is behind the scenes is told by the beginning of a title, or by files of documentation and tests alone, so a wrong title puts a change in the wrong place. Releases that were brought from elsewhere say only that the newest one has a change, not which was the first."
+
+[[claim]]
+supports = ["CODE-12"]
+claim = "On a phone, whoever publishes a version sees how many changes wait for it with the critical one first, gets a tag and notes to begin with, and keeps what they typed when they choose another branch. Afterwards the ticket leads to the version that has it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/version-at-hand.spec.ts"
+check = "whoever publishes a version sees what waits for it, and a repair of an old one is not the latest"
+limits = "Three waiting changes in Chromium with an emulated phone, and no files to download."

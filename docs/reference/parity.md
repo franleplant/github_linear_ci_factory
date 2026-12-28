@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-812 views and actions. 758 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+812 views and actions. 759 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -288,7 +288,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Code owners | code | `code_owners` | `plumbline code owners` |
 | Part of the map | code | `code_part` | `plumbline code part` |
 | Move branches | code | `code_push` | `plumbline code push` |
-| Which version has it | Not on screen | `code_released_in` | `plumbline code released-in` |
+| Which version has it | everywhere | `code_released_in` | `plumbline code released-in` |
 | Releases | code | `code_releases` | `plumbline code releases` |
 | Remove key | code | `code_remove_key` | `plumbline code remove-key` |
 | Remove branch rule | code | `code_remove_rule` | `plumbline code remove-rule` |

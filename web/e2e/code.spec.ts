@@ -559,16 +559,15 @@ test("a version is released with notes from what changed and a file to download"
 
   const release = async (tag: string) => {
     await page.getByRole("button", { name: "New release" }).click();
+    await expect(page.getByRole("textbox", { name: "Notes" })).not.toHaveValue("");
     await page.getByRole("textbox", { name: "Tag" }).fill(tag);
-    await page.getByRole("button", { name: "Add what changed" }).click();
-    await expect(page.getByText("Edit it as you like.")).toBeVisible();
   };
   await say(page, "The first version gets a release. Its notes begin with what is in it.");
   await page.getByRole("link", { name: "Releases" }).click();
   await expect(page.getByText("No releases yet")).toBeVisible();
   await release("v1.0");
   await look(page);
-  await page.getByRole("button", { name: "Save release" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
   await expect(page.getByRole("heading", { name: "v1.0 Latest" })).toBeVisible();
   await look(page);
 
@@ -577,13 +576,13 @@ test("a version is released with notes from what changed and a file to download"
   meter.commit("Fix counting on stairs", { "src/stairs.py": "UP = 2\n" });
   meter.git("push", "-q", "origin", "main");
   await release("v1.1");
-  await expect(page.getByText("Added what changed since v1.0.")).toBeVisible();
+  await expect(page.getByText("This has what changed since v1.0.")).toBeVisible();
   await page.getByRole("textbox", { name: "Title" }).fill("Stairs and distance");
   await page.getByRole("dialog").locator('input[type="file"]').setInputFiles([{ name: "meter-1.1.txt", mimeType: "text/plain", buffer: Buffer.from("The meter\n") }]);
   await expect(page.getByText("meter-1.1.txt")).toBeVisible();
   await page.getByRole("checkbox", { name: "Save as a draft" }).check();
   await look(page);
-  await page.getByRole("button", { name: "Save release" }).click();
+  await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByRole("heading", { name: "Stairs and distance Draft" })).toBeVisible();
   await look(page);
   expect(meter.git("ls-remote", "--tags", "origin")).not.toContain("v1.1");

@@ -72,10 +72,10 @@ pub(crate) fn notes(c: &Contents) -> String {
     }
     let _ = match (inside, new.is_empty()) {
         (0, _) => Ok(()),
-        (1, true) => writeln!(out, "One change inside, and nothing new for those who use it."),
-        (n, true) => writeln!(out, "{n} changes inside, and nothing new for those who use it."),
-        (1, false) => writeln!(out, "\nAlso one change inside."),
-        (n, false) => writeln!(out, "\nAlso {n} changes inside."),
+        (1, true) => writeln!(out, "One change behind the scenes, and nothing new for those who use it."),
+        (n, true) => writeln!(out, "{n} changes behind the scenes, and nothing new for those who use it."),
+        (1, false) => writeln!(out, "\nAlso one change behind the scenes."),
+        (n, false) => writeln!(out, "\nAlso {n} changes behind the scenes."),
     };
     out
 }
