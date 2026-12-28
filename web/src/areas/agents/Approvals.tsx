@@ -148,8 +148,8 @@ function Requests(p: { title: string; items: ApprovalOut[] }) {
 function OneByOne() {
   const own = useRead("rules.list", {}).data?.rules.filter((r) => r.id.startsWith("asks_first:")) ?? [];
   return (
-    <Section title={t("For one agent only")}>
-      <p className="muted">{t("What a single agent asks first is set on its page, under What it may do.")}</p>
+    <Section title={t("For one agent only")} actions={<Link to="/agents/alone">{t("What agents do alone")}</Link>}>
+      <p className="muted">{t("What a single agent asks first is set on its page, or for many at once under What agents do alone.")}</p>
       {own.length > 0 && (
         <Rows label={t("For one agent only")}>
           {own.map((r) => (

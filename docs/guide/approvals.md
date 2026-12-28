@@ -46,6 +46,24 @@ plumbline approvals set-for-agent $SCOUT '["step:publish"]' "Shops update on the
 
 An agent can propose to do a step alone again, with `rules propose` and `approvals.set_for_agent`. It counts once one of those people agrees.
 
+## Look after many agents
+
+```sh
+plumbline approvals of-agents
+plumbline approvals set-for-agents step:publish --ask "[\"$SCOUT\"]" "Shops update on the same day"   # refused
+```
+
+The first says for every agent which steps it takes alone and which it asks first. The second is for a person, who does it on screen, under Agents, What they do alone. It changes one step for many agents and leaves what else each of them asks first.
+
+A new agent asks nobody first, unless someone who manages the organization says what new ones ask:
+
+```sh
+plumbline approvals for-new
+plumbline rules propose approvals.set_for_new '{"operations": ["step:publish", "step:access", "step:delete"]}' "We get to know an agent first"
+```
+
+Each new agent begins with this as a rule of its own. Agents that are there already do not change, and whoever answers for a new one can change it for that one.
+
 ## What an agent sees
 
 An agent that tries such an action is told that it needs an approval, and by which rule and why. Nothing has changed then. The people who manage the place are asked, under Now. They see what it is about, everything it would be given, what stands there now where it edits a ticket, and what would happen.

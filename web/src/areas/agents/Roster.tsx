@@ -87,7 +87,7 @@ function AgentRow(p: { agent: Rostered; grouping: Grouping }) {
         ))}
       </span>
       <span className="roster-doing">
-        {(p.grouping !== "state" || (!first && !lately)) && (
+        {p.grouping !== "state" && (
           <StatusMark mark={mark} {...(tone ? { tone } : {})}>
             {state}
           </StatusMark>

@@ -5372,6 +5372,13 @@ export type Offered = {
 };
 /** A Git object identifier: 40 hexadecimal digits. */
 export type Oid = string;
+export type OneAgentSteps = {
+  agent: string;
+  /** Those that it can take, and those that its own rule names. */
+  steps: (StepInShort)[];
+  /** You can set what this agent asks first. */
+  can_change: boolean;
+};
 export type OneCheckGiven = {
   check: string;
   gives: CheckGiven;
@@ -8033,6 +8040,15 @@ export type StepHold = {
   client?: string | null;
 };
 export type StepIfUnknown = "retry" | "fail" | "ask";
+export type StepInShort = {
+  /** What a rule names it by, such as `step:publish`. */
+  name: string;
+  stand: AgentStepStand;
+  /** The agent's own rule names it. */
+  own: boolean;
+  /** Places where a rule for everyone there has it ask, as far as you can see them. */
+  asks_in: (Scope)[];
+};
 /** Files to keep, with what they are if they can be read as results. */
 export type StepKeep = {
   /** A path in the step's folder, where `*` is any part of a name and `**` any folders. */
@@ -8045,6 +8061,12 @@ export type StepKeep = {
   about?: string | null;
 };
 export type StepKind = "command" | "deploy" | "preview" | "workbench" | "agent" | "ask" | "act" | "call" | "wait" | "workflow";
+export type StepOfAgents = {
+  name: string;
+  title: string;
+  /** Kinds of changes that `activity.list` knows, to see who did this lately. */
+  events: (string)[];
+};
 export type StepPreview = {
   /** Where the command serves the page, such as `3000`. */
   port: number;
@@ -11202,6 +11224,17 @@ export interface Ops {
   /** The latest first. */
   items: (ComparisonLine)[];
 } };
+  /** Which steps an agent takes only after a person approved exactly that, from the day it is added. */
+  "approvals.for_new": { input: Record<string, never>; output: {
+  /** Steps such as `step:publish`, and operations. Empty if a new agent asks nobody first. */
+  operations: (string)[];
+  /** Kinds of steps that this can name. */
+  steps: (ApprovalStep)[];
+  /** You can change this. */
+  can_change: boolean;
+  /** Who set it and why. */
+  behind: (RuleBehind)[];
+} };
   /** What an agent or program wants to do, exactly, what would happen, which rule asks for an approval, and what a person said. */
   "approvals.get": { input: {
   approval: string;
@@ -11257,6 +11290,11 @@ export interface Ops {
   /** You can set what this agent asks first. */
   can_change: boolean;
 } };
+  /** For every agent, which steps it takes by itself and which it takes only after a person approved exactly that. Steps that an agent cannot take are left out. */
+  "approvals.of_agents": { input: Record<string, never>; output: {
+  steps: (StepOfAgents)[];
+  agents: (OneAgentSteps)[];
+} };
   /** Which actions of agents and programs a person has to approve first, for the organization and for each place you can see, and which actions can be named. */
   "approvals.policies": { input: Record<string, never>; output: {
   policies: (ApprovalPolicy)[];
@@ -11274,6 +11312,34 @@ export interface Ops {
   reason: string;
 }; output: {
   agent: string;
+  /** Steps such as `step:publish`, and operations as in a rule for a place. */
+  operations: (string)[];
+  /** Goes up by one with each change. */
+  version: number;
+} };
+  /** Says for one kind of step which agents take it only after a person approved exactly that, and which decide by themselves. What else each of them asks first stays. Only a person who answers for all of these agents, or who manages the organization, can do this. */
+  "approvals.set_for_agents": { input: {
+  /** The kind of step, such as `step:publish`, or an operation. */
+  step: string;
+  /** These agents ask first from now on. */
+  ask?: (string)[];
+  /** These decide by themselves from now on, as far as no rule for a place has them ask. */
+  alone?: (string)[];
+  /** Why, for whoever wonders later. The agents are told too. */
+  reason: string;
+}; output: {
+  /** The agents for which this changed something. */
+  changed: (string)[];
+} };
+  /** Says which steps an agent takes only after a person approved exactly that, from the day it is added. Agents that are there already do not change. Whoever answers for a new agent can change it for that one. Only a person who manages the organization can do this. */
+  "approvals.set_for_new": { input: {
+  /** All of them, such as `step:publish` or `tickets.update`. None lets new agents begin without asking. */
+  operations: (string)[];
+  /** Why. It stands on the page of each agent that begins with this. */
+  reason: string;
+}; output: {
+  /** Always `org`. An organization has one. */
+  place: Scope;
   /** Steps such as `step:publish`, and operations as in a rule for a place. */
   operations: (string)[];
   /** Goes up by one with each change. */
@@ -26713,11 +26779,15 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.versions": { title: "Versions of an agent", about: "Every version of an agent, newest first, with who saved it and when.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","version":"json"} },
   "agents.work": { title: "Agent at work", about: "How far an agent is with its step of a run: its plan, what it does now, and what it cost so far.", query: true, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json"} },
   "agents.workflow_comparisons": { title: "Comparisons of a workflow", about: "Which versions of a workflow were compared with each other, the latest first.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text"} },
+  "approvals.for_new": { title: "What new agents ask first", about: "Which steps an agent takes only after a person approved exactly that, from the day it is added.", query: true, destructive: false, needs: [], fields: {} },
   "approvals.get": { title: "One approval", about: "What an agent or program wants to do, exactly, what would happen, which rule asks for an approval, and what a person said.", query: true, destructive: false, needs: ["approval"], fields: {"approval":"text"} },
   "approvals.list": { title: "Approvals", about: "What agents and programs asked to be approved, those that wait first, then the latest first.", query: true, destructive: false, needs: [], fields: {"waiting":"flag","after":"text"} },
   "approvals.of_agent": { title: "What an agent asks first", about: "Which steps an agent takes by itself, which it takes only after a person approved exactly that, and which it cannot take, with the rule behind each.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
+  "approvals.of_agents": { title: "What all agents ask first", about: "For every agent, which steps it takes by itself and which it takes only after a person approved exactly that. Steps that an agent cannot take are left out.", query: true, destructive: false, needs: [], fields: {} },
   "approvals.policies": { title: "Actions that need approval", about: "Which actions of agents and programs a person has to approve first, for the organization and for each place you can see, and which actions can be named.", query: true, destructive: false, needs: [], fields: {} },
   "approvals.set_for_agent": { title: "Set what an agent asks first", about: "Says which steps this one agent takes only after a person approved exactly that, wherever it works. Only a person who answers for the agent, or who manages the organization, can do this.", query: false, destructive: false, needs: ["agent","operations","reason"], fields: {"agent":"text","operations":"texts","reason":"text"} },
+  "approvals.set_for_agents": { title: "Set which agents ask first", about: "Says for one kind of step which agents take it only after a person approved exactly that, and which decide by themselves. What else each of them asks first stays. Only a person who answers for all of these agents, or who manages the organization, can do this.", query: false, destructive: false, needs: ["step","reason"], fields: {"step":"text","ask":"texts","alone":"texts","reason":"text"} },
+  "approvals.set_for_new": { title: "Set what new agents ask first", about: "Says which steps an agent takes only after a person approved exactly that, from the day it is added. Agents that are there already do not change. Whoever answers for a new agent can change it for that one. Only a person who manages the organization can do this.", query: false, destructive: false, needs: ["operations","reason"], fields: {"operations":"texts","reason":"text"} },
   "approvals.set_policy": { title: "Set which actions need approval", about: "Says which actions of agents and programs wait until a person has approved exactly that action. Only a person who manages the place can do this.", query: false, destructive: false, needs: ["place","operations","reason"], fields: {"place":"text","operations":"texts","reason":"text"} },
   "assistant.answer": { title: "Let it pass on, or not", about: "Lets your own agent send exactly this text to where it says, or not. From then on it can send words that you wrote yourself to that place without asking.", query: false, destructive: false, needs: ["handed","text","agree"], fields: {"handed":"text","text":"text","agree":"flag"} },
   "assistant.begin": { title: "Get an agent of your own", about: "Makes an agent that works for you, and opens the direct conversation with it. It reads what the organization can read and changes nothing by itself. It hands work to other agents and workflows, and asks you before words go to a place for the first time.", query: false, destructive: false, needs: ["name"], fields: {"name":"text","dollars_a_month":"json"} },
@@ -27465,6 +27535,7 @@ export const events: Record<string, string> = {
   "approval.agent_set": "A person changed what one agent has to ask for before it does it.",
   "approval.answered": "A person approved or refused one action, or the request lapsed.",
   "approval.asked": "Something needs a person's approval before it is done.",
+  "approval.new_agents_set": "A person changed what a new agent has to ask for before it does it.",
   "approval.policy_set": "A person changed which actions need an approval.",
   "approval.used": "An approved action was done. The approval does not count again.",
   "assistant.changed": "Something changed about someone's own agent: it began or ended, handed on work, or was given a standing request.",

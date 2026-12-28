@@ -18,7 +18,7 @@ test("one list shows every agent, also those that work elsewhere, and what each 
   await goTo(page, "Agents");
   await page.getByRole("navigation", { name: "Which part" }).getByRole("link", { name: "Agents", exact: true }).click();
   const row = (name: string) => page.locator(".roster > .row").filter({ has: page.getByRole("link", { name, exact: true }) });
-  await expect(row("Newcomer")).toContainText("Nothing on record");
+  await expect(page.locator(".roster-group").filter({ has: page.getByRole("heading", { name: /^Nothing on record/ }) })).toContainText("Newcomer");
   await say(page, "Nothing that Newcomer did is recorded yet. The page says that, and not that it does nothing.");
 
   await grinder.use("tickets_claim", { ticket: stone });

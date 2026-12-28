@@ -308,6 +308,19 @@ pub fn settings() -> Settings {
         ),
         s(
             Of::Organization,
+            "new-agents-ask",
+            "What new agents ask first",
+            "What an agent does only after a person approved it, from the day it is added.",
+            "approve alone permission default start agent",
+            &["approvals.set_for_new"],
+            |v, _| {
+                let n = approvals::for_new(v)?.len();
+                some(n, count(n, "step", "steps", "New agents ask nobody first"))
+            },
+            |_| "/agents/alone".into(),
+        ),
+        s(
+            Of::Organization,
             "agent-programs",
             "Agent programs",
             "Programs of your own that agents work with, in place of the built-in one.",
@@ -791,6 +804,7 @@ mod tests {
         "account.set_recovery_code",
         "agents.set_limit",
         "approvals.set_for_agent",
+        "approvals.set_for_agents",
         "assistant.set_standing",
         "chat.set_quiet",
         "chat.set_shared_members",
