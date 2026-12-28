@@ -25,8 +25,26 @@ export async function pause(page: Page): Promise<void> {
   // The others go on meanwhile, so this is longer than it would take alone.
   if (left < 500) await page.waitForTimeout((500 - left) * 30);
 }
+/** Longer than anything takes on one page, also with others at work beside it. */
+const STILL = 5 * 60_000;
+const watched = new WeakMap<Page, NodeJS.Timeout>();
+/**
+ * Closes a page that stands still, after saying which one it is. What waited for it then fails, and names the
+ * step it was at. Otherwise it waits until the time for all pages is over, and nobody learns where.
+ */
+function watch(page: Page, path: string): void {
+  if (!watched.has(page)) page.once("close", () => clearTimeout(watched.get(page)));
+  clearTimeout(watched.get(page));
+  const still = async () => {
+    const answer = await Promise.race([page.evaluate(() => document.readyState).catch(String), new Promise((r) => setTimeout(r, 5000, "nothing"))]);
+    console.log(`${path} stood still for ${STILL / 60_000} minutes. Asked for its state, it says: ${answer}.`);
+    await page.close();
+  };
+  watched.set(page, setTimeout(() => void still(), STILL));
+}
 /** Opens an address inside the organization. */
 export async function visit(page: Page, path: string): Promise<void> {
+  watch(page, path);
   await pause(page);
   await open(page, path);
 }
