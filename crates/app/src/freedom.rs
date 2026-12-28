@@ -15,6 +15,16 @@ use tickets::model::Ticket;
 pub fn ways() -> Ways {
     Ways { policies, eras, more }
 }
+/// How the changes turned out that an agent took part in and that are merged, for `approvals::Ways`.
+pub fn changes(v: &View, agent: &str) -> Result<Vec<approvals::TurnedOut>, Fault> {
+    let all = ::freedom::latest(v, agent, Work::Change, approvals::COUNTED)?;
+    Ok(all.into_iter().map(|o| approvals::TurnedOut { bad_at: o.bad_at(), at: o.at, subject: o.subject }).collect())
+}
+/// Since when an agent is what it is. From the beginning if it never changed, or if nobody can tell.
+pub fn same_since(v: &View, agent: &str) -> Result<u64, Fault> {
+    let all = eras(v, agent)?;
+    Ok(if all.len() > 1 { all[0].at } else { 0 })
+}
 fn terms(v: &View, p: Policy) -> Result<Terms, Fault> {
     let place = Scope::repo(&p.repo);
     let repo = v.get::<Repo>(&p.repo)?.map(|r| r.name).unwrap_or_default();
@@ -89,7 +99,8 @@ pub fn connect(r: Registry) -> Registry {
     r.follower("freedom", wants, hear)
 }
 fn wants(_: &View, e: &Event) -> Result<bool, Fault> {
-    let known = ["pull.merged", "pull.reverted", "ticket.closed", "spot_check.looked", "agent.saved"];
+    let known =
+        ["pull.merged", "pull.reverted", "ticket.closed", "spot_check.looked", "agent.saved", "ticket.cause_named"];
     Ok(known.contains(&e.kind.as_str()))
 }
 fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
@@ -115,6 +126,13 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         }
         "pull.reverted" => match pull()? {
             Some(p) => ::freedom::reverted(tx, &p.subject()),
+            None => Ok(()),
+        },
+        "ticket.cause_named" => match pull()? {
+            Some(p) => {
+                let is = tickets::cause::brought_a_fault(tx, p.id)?;
+                ::freedom::brought(tx, &p.subject(), is)
+            }
             None => Ok(()),
         },
         "ticket.closed" => {

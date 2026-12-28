@@ -124,6 +124,88 @@ fn a_good_record_speaks_for_more_and_bad_results_take_it_away_until_a_person_giv
     assert_eq!(row(&show(&mut l, &bot.member))["alone"], false);
 }
 
+fn step(l: &mut Lab, agent: &str, name: &str) -> Value {
+    let boss = l.boss.clone();
+    let x = l.ask(&boss, "approvals.of_agent", json!({ "agent": agent })).unwrap();
+    let one = x["steps"].as_array().unwrap().iter().find(|s| s["name"] == name).unwrap().clone();
+    // Both pages say the same.
+    let all = l.ask(&boss, "approvals.of_agents", json!({})).unwrap();
+    let of = all["agents"].as_array().unwrap().iter().find(|a| a["agent"] == agent).unwrap().clone();
+    let same = of["steps"].as_array().unwrap().iter().find(|s| s["name"] == name).unwrap().clone();
+    assert_eq!(one["record"], same["record"]);
+    one
+}
+
+#[test]
+fn a_fault_that_a_change_brought_counts_and_a_record_proposes_who_asks_before_merging() {
+    let mut l = Lab::new(Arc::new(MemStore::default()));
+    let (boss, bot) = (l.boss.clone(), l.member("Bot", "agent", "write"));
+    for n in 1..=6 {
+        merge(&mut l, &bot, n);
+    }
+    revert(&mut l, 6);
+    let merges = step(&mut l, &bot.member, "step:merge");
+    assert_eq!((&merges["record"]["merged"], &merges["record"]["bad"]), (&json!(6), &json!(1)));
+    assert_eq!(merges["record"]["propose"], Value::Null, "one bad change is no reason yet");
+
+    // Someone says that another one brought a fault. Then two of six went badly.
+    let bug = l
+        .ask(
+            &boss,
+            "tickets.create",
+            json!({ "team": "core", "title": "Wrong total", "type": "bug", "unrelated": true }),
+        )
+        .unwrap()["id"]
+        .clone();
+    let name = |l: &mut Lab, pull: u64, not: bool| {
+        let boss = l.boss.clone();
+        l.ask(&boss, "tickets.name_cause", json!({ "ticket": bug, "pull": pull, "not": not })).unwrap();
+        follow(l);
+        step(l, &bot.member, "step:merge")["record"].clone()
+    };
+    let r = name(&mut l, 3, false);
+    assert_eq!((&r["bad"], &r["over"], &r["propose"]), (&json!(2), &json!(["pull:6", "pull:3"]), &json!("asks")));
+    let whole = row(&show(&mut l, &bot.member));
+    assert_eq!(
+        (&whole["now"]["brought"], &whole["now"]["bad"], &whole["says"]),
+        (&json!(1), &json!(2), &json!("less"))
+    );
+    // It was another one, and then none of them.
+    assert_eq!(name(&mut l, 2, false)["over"], json!(["pull:6", "pull:2"]));
+    assert_eq!(name(&mut l, 2, true)["bad"], 1);
+    assert_eq!(name(&mut l, 2, false)["propose"], "asks");
+
+    // A person has it ask. What went before does not come up again, and good work since speaks for less asking.
+    let set = |l: &mut Lab, operations: Value| {
+        l.now += 1_000;
+        let boss = person(&l.boss.clone());
+        let input = json!({ "agent": bot.member, "operations": operations, "reason": "Two of six went badly." });
+        l.ask(&boss, "approvals.set_for_agent", input).unwrap();
+        l.now += 1_000;
+    };
+    set(&mut l, json!(["step:merge"]));
+    let asks = step(&mut l, &bot.member, "step:merge");
+    assert_eq!((&asks["stand"], &asks["record"]), (&json!("asks"), &Value::Null));
+    for n in 8..28 {
+        assert_eq!(
+            step(&mut l, &bot.member, "step:merge")["record"]["propose"],
+            Value::Null,
+            "too few to say anything"
+        );
+        let i = propose(&mut l, &bot, n);
+        l.ask(&boss, "pulls.merge", i).unwrap();
+        follow(&l);
+    }
+    let good = step(&mut l, &bot.member, "step:merge")["record"].clone();
+    assert_eq!((&good["merged"], &good["bad"], &good["propose"]), (&json!(20), &json!(0), &json!("alone")));
+    // Another step that is decided meanwhile changes nothing for this one.
+    set(&mut l, json!(["step:merge", "step:publish"]));
+    assert_eq!(step(&mut l, &bot.member, "step:merge")["record"], good);
+    set(&mut l, json!(["step:publish"]));
+    let free = step(&mut l, &bot.member, "step:merge");
+    assert_eq!((&free["stand"], &free["record"]), (&json!("alone"), &Value::Null));
+}
+
 /// An agent that Plumbline runs, with the text that it goes by.
 fn describe(l: &mut Lab, agent: Option<&str>, instructions: &str) -> String {
     let boss = person(&l.boss.clone());

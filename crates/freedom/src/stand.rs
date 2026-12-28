@@ -131,6 +131,7 @@ pub fn ended(tx: &mut Tx, e: Ended) -> Result<(), Fault> {
         reverted_at: None,
         looked: None,
         looked_at: None,
+        brought_at: None,
     })
 }
 /// It was taken back.
@@ -149,6 +150,19 @@ pub fn looked(tx: &mut Tx, subject: &str, accept: bool) -> Result<(), Fault> {
         (o.looked, o.looked_at) = (Some(accept), Some(now));
         !accept
     })
+}
+/// Someone says that it brought a fault, or nobody says so any more.
+pub fn brought(tx: &mut Tx, subject: &str, is: bool) -> Result<(), Fault> {
+    let now = tx.now();
+    each(tx, subject, |o| {
+        o.brought_at = is.then(|| o.brought_at.unwrap_or(now));
+        false
+    })
+}
+/// The latest work of one kind that is over, newest first.
+pub fn latest(v: &View, agent: &str, work: Work, most: usize) -> Result<Vec<Outcome>, Fault> {
+    let all = v.by::<Outcome>("agent", &(agent,), None, most)?.items;
+    Ok(all.into_iter().filter(|o| o.work == work).collect())
 }
 fn each(tx: &mut Tx, subject: &str, change: impl Fn(&mut Outcome) -> bool) -> Result<(), Fault> {
     for mut o in tx.list::<Outcome>(&(subject,), None, usize::MAX)?.items {

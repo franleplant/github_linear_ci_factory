@@ -101,7 +101,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
             admin::policy::RULES,
             chat::standing::rules::<objects::Product>(),
         ]))
-        .with(approvals::Ways { tools: approve::tools })
+        .with(approvals::Ways { tools: approve::tools, changes: freedom::changes, same_since: freedom::same_since })
         .with(exchanges::areas())
         .with(weakened::watch())
         .with(agents::flags::Versions(pulls::versions))

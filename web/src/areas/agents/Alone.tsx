@@ -5,8 +5,9 @@ import { Link } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { Ops, StepOfAgents } from "../../api/ops.gen";
 import { fromServer, inOrder, list, number, plural, t } from "../../text";
-import { Form, FormButton, Loaded, Reference, Section, SelectField, TextField, Time, useMembers, usePlaces, Who } from "../../ui";
+import { Form, FormButton, Loaded, Reference, Section, SelectField, StatusMark, TextField, Time, useMembers, usePlaces, Who } from "../../ui";
 import { AreaPage } from "./AreaPage";
+import { went, WentBadly } from "./Record";
 import { toolName } from "./tools";
 
 type OneAgent = Ops["approvals.of_agents"]["output"]["agents"][number];
@@ -70,6 +71,8 @@ function OneStep(p: { step: StepOfAgents; agents: OneAgent[]; sponsors: boolean 
   const places = usePlaces();
   // What was ticked or unticked since the page was opened. The rest is as the server says.
   const [ticked, setTicked] = useState<Map<string, boolean>>(new Map());
+  // The reason that the record gives, once someone goes by it.
+  const [because, setBecause] = useState("");
   const did = useRead("activity.list", { kinds: step.events, limit: 200 }).data?.changes;
   const last = useMemo(() => {
     const found = new Map<string, { subject: string; at: number }>();
@@ -87,8 +90,47 @@ function OneStep(p: { step: StepOfAgents; agents: OneAgent[]; sponsors: boolean 
   const all = free.length > 0 && free.every(asks);
   const tick = (which: typeof rows, on: boolean) => setTicked((now) => new Map([...now, ...which.map((x): [string, boolean] => [x.a.agent, on])]));
   const [ask, alone] = [changed.filter(asks).map((x) => x.a.agent), changed.filter((x) => !asks(x)).map((x) => x.a.agent)];
+  const speaks = free.flatMap((x) => (x.is.record?.propose ? [{ ...x, record: x.is.record }] : []));
+  const left = speaks.filter((x) => asks(x) !== (x.record.propose === "asks"));
+  const goByIt = () => {
+    setTicked((now) => new Map([...now, ...speaks.map((x): [string, boolean] => [x.a.agent, x.record.propose === "asks"])]));
+    setBecause(speaks.map((x) => t("{agent}: {record}.", { agent: x.name, record: went(x.record) })).join(" "));
+  };
+  const reset = () => {
+    setTicked(new Map());
+    setBecause("");
+  };
   return (
     <>
+      {speaks.length > 0 && (
+        <div className="alone-speaks" role="region" aria-label={t("What the record speaks for")}>
+          {(["asks", "alone"] as const).map((what) => {
+            const of = speaks.filter((x) => x.record.propose === what);
+            return (
+              of.length > 0 && (
+                <div key={what}>
+                  <p>{what === "asks" ? <StatusMark mark="warn" tone="bad">{t("The record speaks for asking first")}</StatusMark> : <StatusMark mark="done" tone="good">{t("The record speaks for letting these decide")}</StatusMark>}</p>
+                  <ul className="small">
+                    {of.map((x) => (
+                      <li key={x.a.agent}>
+                        <strong>
+                          <bdi>{x.name}</bdi>
+                        </strong>{" "}
+                        {went(x.record)} <WentBadly over={x.record.over} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            );
+          })}
+          {left.length > 0 && (
+            <button type="button" className="button" onClick={goByIt}>
+              {t("Go by the record")}
+            </button>
+          )}
+        </div>
+      )}
       <p className="small muted">{t("Tick those that ask a person first. The others do this alone.")}</p>
       {free.length > 1 && (
         <label className="check-line alone-all">
@@ -114,7 +156,9 @@ function OneStep(p: { step: StepOfAgents; agents: OneAgent[]; sponsors: boolean 
                 <bdi>{x.name}</bdi>
               </label>
               <span className="alone-last finger small muted">
-                {x.last && (
+                {x.is.record ? (
+                  went(x.is.record)
+                ) : x.last && (
                   <>
                     {t("Last:")} <Reference subject={x.last.subject} plain /> <Time at={x.last.at} style="age" />
                   </>
@@ -146,11 +190,11 @@ function OneStep(p: { step: StepOfAgents; agents: OneAgent[]; sponsors: boolean 
             about={step.name}
             submit={t("Save")}
             input={(form) => ({ step: step.name, ask, alone, reason: String(form.get("reason")) })}
-            onDone={() => setTicked(new Map())}
-            onCancel={() => setTicked(new Map())}
+            onDone={reset}
+            onCancel={reset}
             cancel={t("Leave as it was")}
           >
-            <TextField key={ask.length > 0 ? "ask" : "alone"} name="reason" label={t("Why")} required defaultValue={ask.length > 0 ? t("I want to look at each of these first.") : t("I do not need to look at each of these any more.")} />
+            <TextField key={because || (ask.length > 0 ? "ask" : "alone")} name="reason" label={t("Why")} required defaultValue={because || (ask.length > 0 ? t("I want to look at each of these first.") : t("I do not need to look at each of these any more."))} />
           </Form>
         </div>
       )}
@@ -184,7 +228,7 @@ export function Alone() {
               const agents = which.filter((a) => wanted.every((w) => (members.get(a.agent)?.name ?? "").toLowerCase().includes(w)));
               const counted = x.steps.map((step) => {
                 const of = agents.flatMap((a) => a.steps.filter((s) => s.name === step.name));
-                return { step, asks: of.filter((s) => s.own || s.stand === "asks").length, all: of.length };
+                return { step, speaks: agents.filter((a) => a.can_change && a.steps.some((s) => s.name === step.name && s.record?.propose)).length, asks: of.filter((s) => s.own || s.stand === "asks").length, all: of.length };
               });
               const nobody = counted.filter((c) => c.all === 0);
               if (x.agents.length === 0) return <p className="muted">{t("There are no agents yet.")}</p>;
@@ -208,7 +252,7 @@ export function Alone() {
                   <div className="alone-steps">
                     {counted
                       .filter((c) => c.all > 0)
-                      .map(({ step, asks, all }) => (
+                      .map(({ step, asks, all, speaks }) => (
                         <details key={step.name} open={open === step.name} onToggle={(e) => {
                             const is = e.currentTarget.open;
                             setOpen((now) => (is ? step.name : now === step.name ? undefined : now));
@@ -217,6 +261,7 @@ export function Alone() {
                             <strong>{fromServer(step.title)}</strong>
                             <span className="alone-count">{all > asks ? plural(all - asks, { one: "{n} alone", other: "{n} alone" }) : t("none alone")}</span>
                             <span className="alone-count muted">{asks > 0 && plural(asks, { one: "{n} asks first", other: "{n} ask first" })}</span>
+                            <span className="alone-decide">{speaks > 0 && <StatusMark mark="paused" tone="wait">{plural(speaks, { one: "{n} to decide", other: "{n} to decide" })}</StatusMark>}</span>
                           </summary>
                           {open === step.name && <OneStep step={step} agents={agents} sponsors={which !== mine} />}
                         </details>

@@ -131,13 +131,22 @@ fn lately(v: &View, m: &Member, from: u64) -> Result<Vec<Did>, Fault> {
             by_pull.extend(p.closes.iter().filter(|_| p.links_count).cloned());
             let at = p.landed.as_ref().map(|l| l.at).or(p.closed_at).unwrap_or(p.created_at);
             let became = became(v, &p)?;
-            all.push(Did { about: p.subject(), title: p.title, became, said: None, cost: None, at });
+            let brought = became == Became::Merged && tickets::cause::brought_a_fault(v, p.id)?;
+            all.push(Did { about: p.subject(), title: p.title, became, said: None, cost: None, at, brought });
         }
     }
     for t in v.by::<Ticket>("assignee", &(&m.id, true), None, MOST)?.items {
         let Some(at) = t.closed_at.filter(|_| !by_pull.contains(&t.id)) else { continue };
         let became = if t.category == Category::Done { Became::Done } else { Became::Dropped };
-        all.push(Did { about: format!("ticket:{}", t.id), title: t.title, became, said: None, cost: None, at });
+        all.push(Did {
+            about: format!("ticket:{}", t.id),
+            title: t.title,
+            became,
+            said: None,
+            cost: None,
+            at,
+            brought: false,
+        });
     }
     let sessions = v.as_system("each is shown as far as they may see its run, below", |v| {
         v.by::<Session>("agent", &(&m.id,), None, MOST)
@@ -163,6 +172,7 @@ fn lately(v: &View, m: &Member, from: u64) -> Result<Vec<Did>, Fault> {
             said: said.map(|o| excerpt(&o.summary, BEGINNING)).filter(|s| !s.is_empty()),
             cost: Some(s.cost.saturating_add(s.lent)),
             at: s.ended_at.unwrap_or(s.started_at),
+            brought: false,
         });
     }
     all.retain(|d| d.at >= from || d.became == Became::Open);

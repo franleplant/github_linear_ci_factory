@@ -38,6 +38,17 @@ pub struct Outcome {
     /// A person looked at it afterwards, and whether they would have accepted it.
     pub looked: Option<bool>,
     pub looked_at: Option<u64>,
+    /// Since when someone says that it brought a fault. No policy counts this, because it is not what a
+    /// person agreed to there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brought_at: Option<u64>,
+}
+impl Outcome {
+    /// When it last turned out badly.
+    pub fn bad_at(&self) -> Option<u64> {
+        let disliked = self.looked_at.filter(|_| self.looked == Some(false));
+        [self.reverted_at, disliked, self.brought_at].into_iter().flatten().max()
+    }
 }
 impl Record for Outcome {
     const TABLE: &'static str = "agent_outcome";

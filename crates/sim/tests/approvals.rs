@@ -288,6 +288,39 @@ fn whoever_answers_for_an_agent_says_what_it_asks_first_and_answers_it() {
 }
 
 #[test]
+fn what_people_answered_speaks_for_letting_an_agent_decide_and_a_refusal_speaks_against_it() {
+    let mut s = Set::new();
+    let (bot, boss) = (s.bot.clone(), person(&s.l.boss));
+    let input = json!({ "agent": bot.member, "operations": ["step:ticket"], "reason": "We get to know it." });
+    s.l.ask(&boss, "approvals.set_for_agent", input).unwrap();
+    let record = |s: &mut Set| {
+        let all = s.l.ask(&boss, "approvals.of_agent", json!({ "agent": bot.member })).unwrap();
+        all["steps"].as_array().unwrap().iter().find(|x| x["name"] == "step:ticket").unwrap()["record"].clone()
+    };
+    let ask = |s: &mut Set, n: u32, option: u64| {
+        let new = json!({ "team": "core", "title": format!("Idea {n}"), "unrelated": true });
+        no(s.l.ask(&bot, "tickets.create", new.clone()));
+        let a = s.open().remove(0);
+        s.answer(&boss, &a, option).unwrap();
+        if option == 0 {
+            s.l.ask(&bot, "tickets.create", new).unwrap();
+        }
+    };
+    for n in 1..20 {
+        ask(&mut s, n, 0);
+    }
+    let few = record(&mut s);
+    assert_eq!((&few["approved"], &few["refused"], &few["propose"]), (&json!(19), &json!(0), &Value::Null));
+    ask(&mut s, 20, 0);
+    assert_eq!(record(&mut s)["propose"], "alone");
+    for n in 21..23 {
+        ask(&mut s, n, 1);
+    }
+    let mixed = record(&mut s);
+    assert_eq!((&mixed["approved"], &mixed["refused"], &mixed["propose"]), (&json!(20), &json!(2), &Value::Null));
+}
+
+#[test]
 fn an_agent_cannot_have_another_one_do_what_it_has_to_ask_for() {
     let mut s = Set::new();
     let (bot, boss) = (s.bot.clone(), person(&s.l.boss));
