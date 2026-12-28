@@ -152,7 +152,9 @@ function Proposal(p: { repo: string | undefined; from: string; into: string; chi
   const named = /(?:^|\/)((?=\d*[a-z])[0-9a-z]{5,12})-[^/]*$/.exec(p.from)?.[1];
   const ticket = useGlance(named ? `ticket:${named}` : "");
   const read = useRead("code.compare", { repo: p.repo ?? "", from: p.into, to: p.from }, p.repo !== undefined && p.from !== p.into);
-  if (read.isLoading || ticket.isLoading) return null;
+  // Only the first answer is waited for, also when it is that there is no such ticket. It is asked for
+  // again whenever something happens, and what someone has typed in the form would be gone.
+  if ([read, ticket].some((x) => x.isLoading && !x.isFetched)) return null;
   const commits = read.data?.commits ?? [];
   return p.children((commits.length === 1 ? commits[0]?.title : ticket.data?.title) ?? "", named && ticket.data ? [`ticket:${named}`] : []);
 }

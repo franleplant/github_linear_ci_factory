@@ -111,7 +111,8 @@ fn goals(v: &View, r: &Reader, since: u64) -> Result<Vec<GoalMoved>, Fault> {
     for p in theirs(v, r)? {
         let about = format!("project:{}", p.id);
         let stuck = p.state != ProjectState::Paused && !p.state.over();
-        let stuck = stuck && projects::movement(v, &p)?.stand == GoalStand::Stuck;
+        let now = projects::movement(v, &p)?;
+        let stuck = stuck && now.stand == GoalStand::Stuck && now.after.is_empty();
         let mut g = GoalMoved { about, title: p.name, done: 0, added: 0, open: 0, stuck, finished: Vec::new() };
         for t in v.by::<Ticket>("project", &(&p.id,), None, usize::MAX)?.items {
             g.added += u64::from(t.created_at > since);

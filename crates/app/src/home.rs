@@ -654,7 +654,8 @@ fn stuck_goals(v: &View, me: &str, known: &[Need]) -> Result<Vec<Need>, Fault> {
             continue;
         }
         let now = projects::movement(v, &p)?;
-        if now.stand != GoalStand::Stuck {
+        // One that comes after another waits for that one, whose lead is told.
+        if now.stand != GoalStand::Stuck || !now.after.is_empty() {
             continue;
         }
         let is_known = |s: &String| known.iter().any(|n| n.about == *s || n.others.contains(s));

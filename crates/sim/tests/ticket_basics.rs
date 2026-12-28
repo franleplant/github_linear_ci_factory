@@ -230,6 +230,7 @@ fn a_ticket_waits_on_dates_changes_runs_decisions_and_other_teams() {
         about: vec![],
         origin: None,
         finished_at: None,
+        began_at: None,
     };
     let system = |f: Change| {
         o.engine.system("r", "the other areas", o.now.get(), move |tx| f(tx).map(|()| Value::Null)).unwrap();

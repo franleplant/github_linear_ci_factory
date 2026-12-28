@@ -10,7 +10,9 @@ import { Customers, NewCustomer, OneCustomer } from "./Customers";
 import { Cycles, OneCycle, SetUpCycles } from "./Cycles";
 import { Dashboards, NewDashboard, OneDashboard, Wall } from "./Dashboards";
 import { OneDirection } from "./Direction";
+import { LeaveOut } from "./LeaveOut";
 import { OneProject } from "./Project";
+import { Moved, Reason } from "./Slip";
 import { Insights } from "./Insights";
 import { ProjectFields, fieldsOf, useTeams } from "./fields";
 import { Doubted, HowItStands, Late, Standing, isOver, likely } from "./state";
@@ -97,7 +99,8 @@ function ProjectRows(p: { label: string; projects: Short[] }) {
               </span>
             </Link>
             <Doubted now={s.now} />
-            <Late late={s.likely_late} />
+            <Late late={s.slip?.late} />
+            <Reason now={s.now} slip={s.slip} />
             {full && (s.project.wanted ?? 0) > 0 && <span className="meta">{plural(s.project.wanted ?? 0, { one: "1 customer wants it", other: "{n} customers want it" })}</span>}
           </span>
           <Standing now={s.now} over={isOver(s.project)} />
@@ -152,8 +155,9 @@ function Roadmap(p: { dates?: boolean }) {
                         <>
                           <Standing now={s.now} />
                           <Doubted now={s.now} />
-                          <Late late={s.likely_late} />
-                          {s.project.after.length > 0 && <span className="muted">{t("After {projects}", { projects: s.project.after.map((a) => name.get(a) ?? a).join(", ") })}</span>}
+                          <Late late={s.slip?.late} />
+                          <Reason now={s.now} slip={s.slip} />
+                          {s.project.after.length > 0 && (s.now.after ?? []).length === 0 && <span className="muted">{t("After {projects}", { projects: s.project.after.map((a) => name.get(a) ?? a).join(", ") })}</span>}
                         </>
                       ),
                     })),
@@ -199,6 +203,7 @@ function LaneName(p: { lane: Lane }) {
       </Link>
       <Standing now={p.lane.now} over={x.over} />
       <Doubted now={p.lane.now} />
+      <Late late={p.lane.late} />
     </span>
   );
 }
@@ -239,7 +244,14 @@ function OneInitiative() {
             title={x.name}
             crumbs={[{ name: t("Plans"), to: "/plans" }]}
             status={<Standing now={lane.now} over={x.over} />}
-            facts={x.target ? <span>{t("Target {day}", { day: dayName(x.target) })}</span> : undefined}
+            facts={
+              x.target ? (
+                <>
+                  <span>{t("Target {day}", { day: dayName(x.target) })}</span>
+                  <Late late={lane.late} />
+                </>
+              ) : undefined
+            }
             more={
               <>
                 <SteerButton of={`initiative:${id}`} />
@@ -261,6 +273,7 @@ function OneInitiative() {
             <Steered of={`initiative:${id}`} />
             {x.goal && <Said text={x.goal} />}
             {x.over_by && <p className="ticket-meta muted">{rich("{who} marked it as over", { who: <By key="who" of={x.over_by} /> })}</p>}
+            {(lane.moved ?? []).length > 0 && <Moved moved={lane.moved ?? []} />}
             {lane.projects.length > 0 && (
               <Section title={t("Where it stands")}>
                 <HowItStands now={lane.now} over={x.over} />
@@ -350,6 +363,7 @@ export function Plans() {
   return (
     <Routes>
       <Route path="p/:id" element={<OneProject />} />
+      <Route path="p/:id/less" element={<LeaveOut />} />
       <Route path="d/:id" element={<OneDirection />} />
       <Route path="i/:id" element={<OneInitiative />} />
       <Route path="c/:id" element={<OneCycle />} />

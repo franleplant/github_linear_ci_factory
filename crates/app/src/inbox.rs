@@ -604,9 +604,25 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         }
         "project.update_posted" => "There is an update on how this project is going.",
         "project.ended" => "This project ended.",
+        "project.changed" => return target_date(tx, h),
         _ => return Ok(()),
     };
     news(tx, h, &e.subject, &e.scope, what)
+}
+
+/// Whoever leads a project hears that someone else moved the date it aims for. A project whose date
+/// moves with every delay always looks as if it were in time.
+fn target_date(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let key = (h.event.subject.clone(), h.seq);
+    let Some(moved) = tx.get::<tickets::slip::TargetMoved>(&key)? else { return Ok(()) };
+    let id = h.event.subject.strip_prefix("project:").unwrap_or_default().to_owned();
+    let Some(lead) = tx.get::<Project>(&id)?.and_then(|p| p.lead) else { return Ok(()) };
+    let what = match &moved.to {
+        Some(to) if *to > moved.from => "Someone moved the target date of this project of yours back.",
+        Some(_) => "Someone set an earlier target date for this project of yours.",
+        None => "Someone took the target date off this project of yours.",
+    };
+    tell(tx, h, &lead, Why::Yours, &notice(h, Kind::Outcome, what))
 }
 
 fn target(h: &Happened) -> String {

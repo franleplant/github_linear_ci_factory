@@ -319,6 +319,96 @@ fn a_forecast_rests_on_past_weeks_and_says_what_delays_it() {
     assert_eq!((out["likely_late"].clone(), &out["delays"][0]["title"]), (json!(true), &json!("Base")));
 }
 
+/// PLAN-6, PLAN-9: what was added, how long an answer took and who moved the date are said, and what is
+/// left out is out of the forecast, off the hands of agents, and can be taken back.
+#[test]
+fn a_late_project_says_by_how_much_and_why_and_what_is_left_out_can_be_taken_back() {
+    let o = Org::new();
+    let helper = {
+        let id = text(&o.ok("access.add_member", json!({ "name": "Helper", "kind": "agent" }))["id"]);
+        let who = json!({ "member": id });
+        o.ok("access.give", json!({ "place": "team:core", "to": who, "level": "write" }));
+        Actor::member(&id, "mcp")
+    };
+    let ana = o.person("Ana");
+    o.ok("access.give", json!({ "place": "team:core", "to": { "member": ana.member }, "level": "write" }));
+    let goal =
+        text(&o.ok("initiatives.create", json!({ "name": "Grow", "teams": ["core"], "target": "1970-02-20" }))["id"]);
+    let set = json!({ "initiative": goal, "start": "1970-01-01", "target": "1970-02-10", "lead": ana.member });
+    let p = o.project("Launch", set);
+    // Whoever leads it can change it, without being in its team.
+    o.at(&ana, "projects.edit", json!({ "project": p, "goal": "Sell it." })).unwrap();
+    let get = || o.ok("projects.get", json!({ "project": p }));
+    let first: Vec<String> = (0..4).map(|n| o.ticket(&format!("First {n}"), json!({ "project": p }))).collect();
+    assert_eq!(get()["slip"], json!({ "late": null, "grown": null, "waited": null, "moved": [] }));
+
+    // One a week, while an agent adds three more and a question waits.
+    let question = json!({ "conversation": format!("ticket:{}", first[3]), "question": "Which bank?", "options": [{ "label": "A" }, { "label": "B" }], "about": [format!("ticket:{}", first[3])] });
+    let asked = text(&o.at(&helper, "decisions.ask", question).unwrap()["id"]);
+    let more: Vec<String> = (0..3)
+        .map(|n| {
+            o.now.set((7 * n + 5) * DAY);
+            o.finish(&first[usize::try_from(n).unwrap()]);
+            let new = json!({ "team": "core", "title": format!("More {n}"), "project": p, "unrelated": true });
+            text(&o.at(&helper, "tickets.create", new).unwrap()["id"])
+        })
+        .collect();
+    o.now.set(28 * DAY); // 1970-01-29
+    let out = get();
+    let grown = &out["slip"]["grown"];
+    assert_eq!((&grown["before"], &grown["tickets"]), (&json!(4), &json!(more)));
+    assert_eq!(grown["adders"], json!([{ "member": helper.member, "tickets": 3 }]));
+    let waited = &out["slip"]["waited"];
+    assert_eq!((&waited["on"], &waited["until"]), (&json!(format!("decision:{asked}")), &Value::Null));
+    // Four are left at one a week: 28 days from now, and 12 were left.
+    assert_eq!(out["slip"]["late"]["at_least"], json!(16), "{}", out["forecast"]);
+    let lanes = o.ok("initiatives.roadmap", json!({}));
+    assert_eq!(lanes[0]["late"]["at_least"], json!(6), "{}", lanes[0]);
+    o.now.set(29 * DAY);
+    o.ok("decisions.answer", json!({ "decision": asked, "option": 0 }));
+    assert_eq!(get()["slip"]["waited"]["until"], json!(29 * DAY));
+
+    // Trying it changes nothing. What others wait on cannot go alone.
+    o.waits(&more[1], &more[0]);
+    let without = |ids: &[&String]| o.ok("projects.without", json!({ "project": p, "tickets": ids }));
+    let alone = without(&[&more[0]]);
+    assert_eq!(alone["needed"], json!([{ "ticket": more[0], "waits": more[1] }]));
+    assert!(o.no("projects.leave_out", json!({ "project": p, "tickets": [more[0]] })).contains("both or neither"));
+    let tried = without(&[&more[0], &more[1], &more[2]]);
+    assert_eq!((&tried["left"], &tried["needed"]), (&json!(1), &json!([])));
+    assert_eq!(tried["late"]["at_least"], json!(0), "it can be in time again");
+    assert_eq!(get()["progress"]["tickets"], json!(7));
+
+    // What someone works on stays.
+    o.at(&helper, "tickets.claim", json!({ "ticket": more[2] })).unwrap();
+    assert!(o.no("projects.leave_out", json!({ "project": p, "tickets": more })).contains("Someone works on"));
+    assert_eq!(get()["progress"]["tickets"], json!(7), "all or nothing");
+    o.ok("projects.leave_out", json!({ "project": p, "tickets": [more[0], more[1]] }));
+    let out = get();
+    assert_eq!((&out["progress"]["tickets"], out["left_out"].as_array().unwrap().len()), (&json!(5), 2));
+    assert_eq!(o.get(&more[0])["category"], json!("backlog"));
+    o.ok("projects.take_back", json!({ "project": p, "tickets": [more[0]] }));
+    assert_eq!((&o.get(&more[0])["category"], &o.get(&more[0])["project"]), (&json!("not_started"), &json!(p)));
+    assert_eq!(get()["left_out"].as_array().unwrap().len(), 1);
+
+    // Whoever leads it hears that an agent moved the date, and the page keeps what it was.
+    o.ok(
+        "access.give",
+        json!({ "place": format!("project:{p}"), "to": { "member": helper.member }, "level": "write" }),
+    );
+    o.at(&helper, "projects.edit", json!({ "project": p, "target": "1970-06-01" })).unwrap();
+    let moved = get()["slip"]["moved"][0].clone();
+    assert_eq!((&moved["from"], &moved["to"]), (&json!("1970-02-10"), &json!("1970-06-01")));
+    assert_eq!(moved["by"]["member"], json!(helper.member));
+    while world::follow(&o.engine, "r", o.now.get()).unwrap() {}
+    let inbox = o.at(&ana, "inbox.list", json!({})).unwrap().to_string();
+    assert!(inbox.contains("moved the target date of this project of yours back"), "{inbox}");
+
+    // One that comes after another waits for that one, and is not stuck.
+    let next = o.project("Next", json!({ "after": [p] }));
+    assert_eq!(o.ok("projects.get", json!({ "project": next }))["now"]["after"], json!([format!("project:{p}")]));
+}
+
 #[test]
 fn the_roadmap_puts_projects_under_the_goals_they_serve() {
     let o = Org::new();

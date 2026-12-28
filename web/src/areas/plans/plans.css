@@ -120,3 +120,13 @@
   .project-rows.few > .row > :nth-child(n) { grid-row: 1; grid-column: auto; justify-self: start; }
 }
 .wish-about { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); }
+.why-late { list-style: none; padding: 0; display: grid; gap: var(--s2); }
+.may-be-late { font-weight: 400; }
+.reason .reference svg { display: none; }
+.target-moves { list-style: none; padding: 0; display: grid; gap: var(--s1); }
+.project-title > .reason { flex-basis: 100%; white-space: normal; }
+.to-leave { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.to-leave > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-block-size: var(--row); border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+.to-leave > li > label { flex: 1 1 12rem; display: flex; align-items: center; gap: var(--s3); min-block-size: var(--row); }
+.leave-bar { inline-size: 100%; }
+.leave-bar > .stacked { flex: 1 1 14rem; gap: 0; }

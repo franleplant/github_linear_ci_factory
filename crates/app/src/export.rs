@@ -119,6 +119,7 @@ fn work() -> Vec<Kind> {
         "submissions" t::intake::Submission, "", "What came in through forms.";
         "submission-messages" t::intake::Exchange, "by", "What was said to and by whoever sent a form.";
         "cycles" t::cycles::Cycle, "", "Cycles.";
+        "target-dates" t::slip::TargetMoved, "by", "Changes of the date that a project or a goal aims for.";
         "cycle-plans" t::insights::Planned, "by", "What was planned for a cycle.";
         "directions" t::direction::Direction, "", "Changes of direction: goals that were changed, and work that was stopped or taken up again.";
         "direction-parts" t::direction::DirectionPart, "", "What each change of direction meant for each ticket.";

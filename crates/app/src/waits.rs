@@ -27,6 +27,7 @@ pub fn on_run(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             about: vec![],
             origin: None,
             finished_at: None,
+            began_at: None,
         };
         tickets::outside::changed(tx, new)
     })
@@ -70,6 +71,7 @@ pub fn on_decision(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         about: d.about,
         origin,
         finished_at: None,
+        began_at: None,
     };
     tx.as_system(why, |tx| {
         tickets::outside::changed(tx, new)?;
