@@ -37,6 +37,22 @@ select:not([multiple], [size]):dir(rtl) { background-position: left 10px top cal
 .check { display: grid; grid-template-columns: auto 1fr; gap: var(--s1) var(--s2); align-items: center; }
 .check input { inline-size: 18px; block-size: 18px; accent-color: var(--chalk); }
 .check .hint { grid-column: 2; }
+/* What a name means waits behind a mark beside it. The mark is larger to a finger than it looks. */
+.labelled { display: inline-flex; align-items: center; gap: 2px; min-inline-size: 0; }
+.field .labelled > :is(label, .label) { font-size: var(--small); font-weight: 500; }
+.field .labelled > label .muted { font-weight: 400; }
+.tip { display: inline-flex; }
+.tip-mark { position: relative; display: inline-grid; place-items: center; inline-size: 24px; block-size: 24px; margin-block: -4px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: help; }
+.tip-mark .lucide { inline-size: 14px; block-size: 14px; }
+.tip-mark:is(:hover, [aria-expanded="true"]) { color: var(--text); }
+@media (pointer: coarse) { .tip-mark::after { content: ""; position: absolute; inset: -10px; } }
+.tip-box { position: fixed; inset: auto; margin: 0; inline-size: max-content; max-inline-size: min(320px, calc(100vw - 16px)); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--text); box-shadow: var(--lift); font: 400 var(--small)/1.45 var(--font); letter-spacing: 0; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+/* More about a row. The pointer goes through it to the rows below. */
+.peek { position: absolute; }
+.peek-box:popover-open { display: grid; gap: var(--s1); }
+.peek-box { max-inline-size: min(420px, calc(100vw - 16px)); pointer-events: none; }
+.peek-box .fact-list { gap: var(--s1); }
+.peek-box .fact-list > div { grid-template-columns: 96px minmax(0, 1fr); }
 .found-name { display: inline-flex; align-items: center; gap: 6px; min-inline-size: 0; }
 .found-name svg { flex: none; inline-size: 14px; block-size: 14px; color: var(--muted); }
 .things-chosen { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
@@ -253,25 +269,37 @@ a.row-main:focus-visible { outline: none; }
 .page > .dock { margin-block-start: auto; }
 .page > * { min-inline-size: 0; }
 /* What it is about shows once its parts are there, so that none of them pushes another down. See settled.ts. */
-.page[data-settling] > :not(header, .tabs, .slim) { opacity: 0; }
+.page[data-settling] > :not(header, .head, .tabs, .slim) { opacity: 0; }
 /* It grows with what is in it, so here that takes no room yet. */
 .dialog-body[data-settling] { min-block-size: 40vh; }
 .dialog-body[data-settling] > * { display: none; }
 .page > .folded { --between: var(--s4); }
-.page:not([data-wide="true"]) > :not(header, .tabs, .dock, .slim) { max-inline-size: 1180px; }
+.page:not([data-wide="true"]) > :not(header, .head, .tabs, .dock, .slim) { max-inline-size: 1180px; }
 .page > .notice:not(.boxed, :has(.rows)) { max-inline-size: 60ch; }
 /* What it is, as large as its length allows. */
-.page > .band { flex: none; margin-inline: calc(-1 * var(--pad)); padding: 24px var(--pad) 4px; }
-.band > div { display: grid; gap: var(--s1); min-inline-size: 0; }
-.band h1, .coming p { max-inline-size: 26ch; font: 700 2.125rem/1.04 var(--poster); font-stretch: 76%; letter-spacing: -0.012em; text-wrap: balance; overflow-wrap: anywhere; }
-.coming p, .band[data-length="some"] h1 { max-inline-size: 40ch; font-size: 1.75rem; line-height: 1.06; }
-.band[data-length="long"] h1 { max-inline-size: 56ch; font-size: 1.5rem; line-height: 1.12; letter-spacing: -0.005em; }
+.page > .band, .head > .band { flex: none; margin-inline: calc(-1 * var(--pad)); padding: 14px var(--pad) 2px; }
+/* The title and what matters about it are one line where they fit, so that the page begins higher up. */
+.band > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s5); min-inline-size: 0; }
+.band > div > .crumbs { flex-basis: 100%; }
+.band .facts { margin-block-start: 0; }
+.band h1, .coming p { max-inline-size: 26ch; font: 700 1.75rem/1.1 var(--poster); font-stretch: 76%; letter-spacing: -0.012em; text-wrap: balance; overflow-wrap: anywhere; }
+.coming p, .band[data-length="some"] h1 { max-inline-size: 60ch; font-size: 1.625rem; line-height: 1.1; }
+.band[data-length="long"] h1 { max-inline-size: 72ch; font-size: 1.375rem; line-height: 1.12; letter-spacing: -0.005em; }
 .band[data-length="endless"] h1 { max-inline-size: 90ch; font-size: 1.125rem; line-height: 1.25; font-stretch: 88%; letter-spacing: 0; text-wrap: wrap; }
 .band .status { font-weight: 600; font-size: var(--body); white-space: normal; }
-.page > .tabs { flex: none; position: sticky; inset-block-start: 0; z-index: 5; margin-inline: calc(-1 * var(--pad)); margin-block-start: calc(-1 * var(--s5)); padding-inline: calc(var(--pad) - 14px); background: var(--bg); border-block-end: 1px solid var(--line); }
+.page > .tabs, .head > .tabs { flex: none; position: sticky; inset-block-start: 0; z-index: 5; margin-inline: calc(-1 * var(--pad)); margin-block-start: calc(-1 * var(--s5)); padding-inline: calc(var(--pad) - 14px); background: var(--bg); border-block-end: 1px solid var(--line); }
 /* What the title and the tabs cover at the top once someone scrolls, and the bar at the bottom. What stays in view beside or above the content keeps clear of it. */
+/* A list, or anything that is not one object: its name and its tabs are one line, which stays. */
+.head { display: contents; }
+@media (min-width: 721px) {
+  .head { position: sticky; z-index: 5; inset-block-start: 0; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s5); margin-inline: calc(-1 * var(--pad)); padding-inline: var(--pad); background: var(--bg); }
+  .head:has(> .tabs) { border-block-end: 1px solid var(--line); }
+  .head > .band { margin: 0; padding-block: 9px; padding-inline: 0; }
+  .head > .tabs { position: static; margin: 0; padding: 0; border: 0; background: none; }
+  .head > .tabs:not(:has(> .tabs-rare)) { flex: 0 1 auto; min-inline-size: 0; }
+}
 .page { --slim: 40px; --above: 0px; --over: calc(var(--above) + 46px); --under: 62px; }
-.page:not(:has(> .tabs)) { --over: var(--above); }
+.page:not(:has(> .tabs, > .head > .tabs)) { --over: var(--above); }
 .object { --over: calc(var(--above) + var(--slim) + 46px); }
 .object:not(:has(> .tabs)) { --over: calc(var(--above) + var(--slim)); }
 .object[data-gone="true"] > .tabs { inset-block-start: var(--slim); }
@@ -293,7 +321,7 @@ a.row-main:focus-visible { outline: none; }
 /* With no next step, a bar for what is rarely needed would only take room. It stands beside the title. */
 .page { position: relative; }
 .dock:not(:has(> .onward, > .actions > :not(.page-rest))) { position: absolute; inset-block: 12px auto; inset-inline-end: calc(var(--pad) - 10px); margin: 0; padding: 0; border: 0; background: none; }
-.page:has(> .dock:not(:has(> .onward, > .actions > :not(.page-rest)))) > .band { padding-inline-end: 140px; }
+.page:has(> .dock:not(:has(> .onward, > .actions > :not(.page-rest)))) > .band, .page:has(> .dock:not(:has(> .onward, > .actions > :not(.page-rest)))) > .head { padding-inline-end: 140px; }
 .dock:not(:has(> .onward, > .actions > :not(.page-rest))) .page-rest-list:not([hidden]) { inset-block: calc(100% + 4px) auto; inset-inline: auto 0; }
 .onward { display: flex; gap: 2px; }
 .onward :disabled { opacity: 0.35; cursor: default; }
@@ -309,7 +337,7 @@ a.row-main:focus-visible { outline: none; }
 
 /* What an object says on the left, and what is known about it beside that. */
 .object .columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s6); }
-.object .main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); align-content: start; min-inline-size: 0; }
+.object .main { --between: 28px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--between); align-content: start; min-inline-size: 0; }
 .object .columns { flex: 1; margin-block: calc(-1 * var(--s5)) calc(-1 * var(--s5)); }
 .object .columns > * { padding-block: var(--s5) var(--s6); }
 .object .columns > aside { display: grid; gap: var(--s5); align-content: start; padding-inline-start: var(--s5); border-inline-start: 1px solid var(--line); }
@@ -438,17 +466,20 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
 .said th, .said td { padding: 5px var(--s3); border: 1px solid var(--line); text-align: start; }
 .said img { max-inline-size: 100%; block-size: auto; }
 
-@media (max-height: 500px) { .slim { display: none; } .page > .tabs, .object[data-gone="true"] > .tabs, .dock { position: static; } }
+@media (max-height: 500px) { .slim { display: none; } .head, .page > .tabs, .head > .tabs, .object[data-gone="true"] > .tabs, .dock { position: static; } }
 /* The page behind a dialog covers nothing of it. Room kept for it would scroll it whenever something near the
    edge is brought into view, and a list that belongs to a field in the dialog would go with it. */
 html:has(.overlay .dialog) { scroll-padding-block: 0; }
 @media (max-width: 720px) {
   .page { --pad: var(--s4); gap: var(--s4); }
-  .page > .band { padding-block: var(--s2) var(--s4); }
-  .band h1 { font-size: 2rem; }
-  .coming p, .band[data-length="some"] h1 { font-size: 1.625rem; }
-  .band[data-length="long"] h1 { font-size: 1.375rem; }
-  .page > .tabs { inset-block-start: var(--above); margin-block-start: calc(-1 * var(--s4)); }
+  .object .main { --between: 20px; }
+  .object .columns { margin-block-start: calc(-1 * var(--s4)); }
+  .object .columns > .main { padding-block-start: var(--s4); }
+  .page > .band, .head > .band { padding-block: var(--s1) var(--s4); }
+  .band h1 { font-size: 1.625rem; }
+  .coming p, .band[data-length="some"] h1 { font-size: 1.375rem; }
+  .band[data-length="long"] h1 { font-size: 1.1875rem; }
+  .page > .tabs, .head > .tabs { inset-block-start: var(--above); margin-block-start: calc(-1 * var(--s4)); }
   .page { --slim: 54px; --above: 44px; --under: calc(118px + env(safe-area-inset-bottom)); }
   .object[data-gone="true"] > .tabs { inset-block-start: calc(var(--above) + var(--slim)); }
   .slim { inset-block-start: var(--above); margin-block-end: calc(-1 * var(--s4)); }
@@ -457,7 +488,7 @@ html:has(.overlay .dialog) { scroll-padding-block: 0; }
   .slim .facts { flex: none; }
   .dock { inset-block-end: calc(57px + env(safe-area-inset-bottom)); padding-block: var(--s2); gap: var(--s1); }
   .dock:not(:has(> .onward, > .actions > :not(.page-rest))) { inset-block: 0 auto; }
-  .page:has(> .dock:not(:has(> .onward, > .actions > :not(.page-rest)))) > .band { padding-inline-end: 64px; }
+  .page:has(> .dock:not(:has(> .onward, > .actions > :not(.page-rest)))) :is(.band) { padding-inline-end: 64px; }
   .dock .button, .dock .icon-button { min-block-size: 44px; }
   .dock > .onward > .icon-button, .dock .keys { display: none; }
   .dock .button.quiet { padding-inline: 10px; }
@@ -565,6 +596,10 @@ html:has(.overlay .dialog) { scroll-padding-block: 0; }
 .pull-rows .row > .status { white-space: normal; }
 .pull-title { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); min-inline-size: 0; }
 .pull-title > .row-main { flex: 0 1 auto; min-inline-size: 0; }
+/* What the evidence lacks stands below each other at the end, not wherever a title ends. */
+.few .pull-title:not(:has(> :nth-child(3))) { flex-wrap: nowrap; }
+.few .pull-title:not(:has(> :nth-child(3))) > .row-main { flex: 1; }
+.few .pull-title:not(:has(> :nth-child(3))) > :not(.row-main) { flex: none; min-inline-size: 104px; }
 .pull-repo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pull-by { min-inline-size: 0; }
 /* Where there is room, one line for each, so that more of them are seen at once. */
@@ -591,6 +626,8 @@ html:has(.overlay .dialog) { scroll-padding-block: 0; }
   .pull-rows .row > .pull-by { grid-column: 1 / -1; grid-row: 3; }
   .pull-rows.aged .row > .pull-by { grid-column-end: 5; }
   .pull-rows .row > .pull-repo { grid-column: 2; grid-row: 2; max-inline-size: 14ch; }
+  .pull-rows.few.plain-state:not(.aged) .row > .pull-by { grid-column: 3 / -1; grid-row: 2; }
+  .few .pull-title:not(:has(> :nth-child(3))) > :not(.row-main) { min-inline-size: 0; }
   /* What waits for the reader says no state, so its number stands beside whose it is. */
   .pull-rows.few.aged .row > .mono:first-child { grid-row: 3; }
   .pull-rows.few.aged .row > .pull-by { grid-column-start: 2; }

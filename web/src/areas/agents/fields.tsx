@@ -3,16 +3,19 @@
 import { Plus, X } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { t } from "../../text";
-import type { Option } from "../../ui";
+import { Hint, type Option } from "../../ui";
 
-type Shared = { label: string; hint?: string | undefined; problem?: string | undefined };
+type Shared = { label: string; hint?: string | undefined; tell?: string | undefined; problem?: string | undefined };
 
 export function Labelled(p: Shared & { children: (id: string) => ReactNode }) {
   const id = useId();
   return (
     <div className="field">
-      <label htmlFor={id}>{p.label}</label>
-      {p.hint && <p className="hint">{p.hint}</p>}
+      <span className="labelled">
+        <label htmlFor={id}>{p.label}</label>
+        <Hint of={p.label}>{p.hint}</Hint>
+      </span>
+      {p.tell && <p className="hint">{p.tell}</p>}
       {p.children(id)}
       {p.problem && <p className="refusal">{p.problem}</p>}
     </div>
@@ -22,7 +25,7 @@ type OfText = Shared & { value: string; onChange: (value: string) => void; mono?
 export function Line(p: OfText) {
   const list = useId();
   return (
-    <Labelled label={p.label} hint={p.hint} problem={p.problem}>
+    <Labelled label={p.label} hint={p.hint} tell={p.tell} problem={p.problem}>
       {(id) => {
         const shared = { id, value: p.value, required: p.required, placeholder: p.placeholder, dir: p.mono ? "ltr" : "auto", spellCheck: !p.mono, className: p.mono ? "mono" : undefined };
         if (p.rows) return <textarea {...shared} rows={p.rows} onChange={(e) => p.onChange(e.target.value)} />;
@@ -45,14 +48,14 @@ export function Line(p: OfText) {
 /** A number, or nothing. */
 export function Amount(p: Shared & { value: number | null | undefined; onChange: (value: number | null) => void; least?: number; any?: boolean; without?: string }) {
   return (
-    <Labelled label={p.label} hint={p.hint} problem={p.problem}>
+    <Labelled label={p.label} hint={p.hint} tell={p.tell} problem={p.problem}>
       {(id) => <input id={id} type="number" min={p.least ?? 0} step={p.any ? "any" : 1} placeholder={p.without} value={p.value ?? ""} onChange={(e) => p.onChange(e.target.value.trim() === "" ? null : Number(e.target.value))} />}
     </Labelled>
   );
 }
 export function Choose<T extends string>(p: Shared & { value: T; options: (Option & { value: T })[]; onChange: (value: T) => void }) {
   return (
-    <Labelled label={p.label} hint={p.hint} problem={p.problem}>
+    <Labelled label={p.label} hint={p.hint} tell={p.tell} problem={p.problem}>
       {(id) => (
         <select id={id} value={p.value} onChange={(e) => p.onChange(e.target.value as T)}>
           {!p.options.some((o) => o.value === p.value) && <option value={p.value}>{p.value || t("Choose one")}</option>}
@@ -71,8 +74,10 @@ export function Tick(p: { label: ReactNode; hint?: string; value: boolean; onCha
   return (
     <div className="check">
       <input id={id} type="checkbox" checked={p.value} onChange={(e) => p.onChange(e.target.checked)} />
-      <label htmlFor={id}>{p.label}</label>
-      {p.hint && <p className="hint">{p.hint}</p>}
+      <span className="labelled">
+        <label htmlFor={id}>{p.label}</label>
+        <Hint of={p.label}>{p.hint}</Hint>
+      </span>
     </div>
   );
 }

@@ -91,7 +91,7 @@ function Report(p: { all: Happened }) {
       onDone={(d) => void go(`/docs/d/${d.id}`)}
     >
       <TextField name="title" label={t("Title")} required maxLength={200} defaultValue={t("What happened from {from} to {to}", { from: shortDate(since), to: shortDate(Date.now()) })} />
-      <SelectField name="team" label={t("Who reads it")} hint={t("Whoever can read there can read it. Names of what they may not see are left out.")} options={teams} />
+      <SelectField name="team" label={t("Who reads it")} tell={t("Whoever can read there can read it. Names of what they may not see are left out.")} options={teams} />
       <p className="hint">{t("You get a document with what is on this page, to change and add to.")}</p>
     </FormButton>
   );
@@ -113,7 +113,7 @@ function Happenings(p: { since: number }) {
   // It has its place from the start. If it came later, everything below would move under whoever is about to press it.
   const what = !all ? "" : said.length === 0 ? t("Nothing that needs a word.") : `${list(said)}.`;
   return (
-    <p className="home-since" title={t("From {day}, {time}", { day: shortDate(p.since), time: clock(p.since) })}>
+    <p className="home-since" title={`${what} ${t("From {day}, {time}", { day: shortDate(p.since), time: clock(p.since) })}`}>
       <Link to="/home/away">{t("Since you were away")}</Link>
       <span className="muted">{what}</span>
     </p>

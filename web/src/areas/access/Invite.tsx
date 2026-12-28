@@ -65,7 +65,7 @@ export function Invite(p: { email?: string; name?: string; team?: string }) {
       </FormButton>
       <Dialog open={link !== ""} label={t("Your invitation link")} onClose={() => setLink("")}>
         <div className="dialog-body">
-          <Copyable label={t("Link")} hint={t("It is not shown again. If it gets lost, withdraw the invitation and make another.")} value={link} />
+          <Copyable label={t("Link")} tell={t("It is not shown again. If it gets lost, withdraw the invitation and make another.")} value={link} />
         </div>
       </Dialog>
     </>

@@ -6,8 +6,8 @@ import { RefusalText, TextField } from "../ui";
 import { Copyable } from "../ui/secret";
 import { Step } from "./Step";
 
-export function CodeField(p: { label: string; hint?: string }) {
-  return <TextField name="code" label={p.label} {...(p.hint ? { hint: p.hint } : {})} required autoFocus autoComplete="one-time-code" mono />;
+export function CodeField(p: { label: string; tell?: string }) {
+  return <TextField name="code" label={p.label} {...(p.tell ? { tell: p.tell } : {})} required autoFocus autoComplete="one-time-code" mono />;
 }
 
 /** Signs in with a password, and then a code from the app that goes with it. */
@@ -76,7 +76,7 @@ export function NewPasswordStep(p: { name?: string; onDone: (recovery: string | 
       }
       onBack={p.onBack}
     >
-      <TextField name="password" label={t("New password")} hint={t("At least 10 characters. A few unrelated words are good.")} type="password" required autoFocus autoComplete="new-password" />
+      <TextField name="password" label={t("New password")} tell={t("At least 10 characters. A few unrelated words are good.")} type="password" required autoFocus autoComplete="new-password" />
       <div className="field">
         <span className="label">{t("Scan this with an authenticator app")}</span>
         <Square text={app.address} label={t("Code to scan with an authenticator app")} />

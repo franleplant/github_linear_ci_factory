@@ -104,7 +104,7 @@ export function Connect() {
                 cancel={t("Do not allow")}
                 onCancel={() => void answer({ error: "access_denied" })}
               >
-                <SelectField name="level" label={t("What it can do")} hint={t("It can never do more than you can.")} options={levels} defaultValue={r.access} />
+                <SelectField name="level" label={t("What it can do")} tell={t("It can never do more than you can.")} options={levels} defaultValue={r.access} />
                 <SelectField
                   name="place"
                   label={t("Where")}

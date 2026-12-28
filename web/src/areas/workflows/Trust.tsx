@@ -117,9 +117,9 @@ function Told(p: { proofs: Proofs }) {
           ))}
           <details open={!shown} className="workflows-values">
             <summary>{t("The values by themselves")}</summary>
-            <Copyable label={t("Issuer")} value={issuer} hint={t("Who vouches. Some call it the provider.")} />
-            <Copyable label={t("Audience")} value={service} hint={t("Whom it is for. Nobody else accepts it.")} />
-            <Copyable label={t("Subject")} value={one.subject} hint={t("Compare it in full. It is never given to anything else, also not to a new branch or workflow with the same name.")} />
+            <Copyable label={t("Issuer")} value={issuer} tell={t("Who vouches. Some call it the provider.")} />
+            <Copyable label={t("Audience")} value={service} tell={t("Whom it is for. Nobody else accepts it.")} />
+            <Copyable label={t("Subject")} value={one.subject} tell={t("Compare it in full. It is never given to anything else, also not to a new branch or workflow with the same name.")} />
           </details>
         </>
       )}

@@ -13,7 +13,8 @@ export { Follow, canFollow, followWord, useFollowChoices } from "./follow";
 export { ThingsField, mention, namedLike } from "./find";
 export { type Naming, type Offer, Offers, namingAt, usePeople, useThings } from "./naming";
 export { fill } from "./kept";
-export { CheckField, Form, FormButton, HereAgain, useKept, type Option, Part, Picker, SelectField, TextField } from "./form";
+export { CheckField, Form, Hint, FormButton, HereAgain, useKept, type Option, Part, Picker, SelectField, TextField } from "./form";
+
 export { Given } from "./given";
 export { More, Row, Rows, Tabs } from "./list";
 export { type Choice, Menu } from "./menu";
@@ -36,6 +37,7 @@ export { SteerButton, Steered, SteeringCard } from "./steer";
 export { UNDO_SECONDS, toast } from "./toast";
 export { OutcomeOf, PartlyMark, RunMark, outcomeIn, runStates, useRunFlags } from "./run";
 export { EVERYONE, Avatar, By, Named, NamesLead, Who, WhoByName, useMembers, useNames } from "./who";
+export { Peek, Tip } from "./tip";
 export { Questions } from "./questions";
 export { WishMark } from "./wish";
 export { yoursFirst } from "./teams";

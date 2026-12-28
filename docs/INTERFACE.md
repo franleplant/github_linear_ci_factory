@@ -113,6 +113,16 @@ For each part of a page, ask what someone does differently because they saw it. 
 - What is behind Details or the three dots keeps its key and its place in the command menu. Those who use something often do not need the button.
 - Details stay as someone left them, on every page. "Show everything right away" under Appearance opens all of it, for those who want that.
 
+### What waits behind a mark
+
+A page has few words, and each helps someone decide or act.
+
+- What explains a field or a section is a `Tip`: a small mark beside its name that opens under the pointer, with the keyboard, and by a tap. Give a field `hint`, and a `Section` `about`.
+- What someone has to know before they act is written out. Give a field `tell`: who will read it, what cannot be undone, what is shown only once. What stops work or warns is never in a tip.
+- What a list leaves out of a row is a `Peek`, shown to whoever stays on the row. With a finger the row opens instead, so a `Peek` holds only what the page of the row says too.
+- Say a state once. If a heading or a mark says it, no sentence below repeats it, and a value that every row shares is in none of them.
+- In a list, what stands still comes first, and numbers stand below each other.
+
 ## Building a page
 
 | For | Use |

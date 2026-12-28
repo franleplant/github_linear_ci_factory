@@ -9,8 +9,7 @@ import { alertHere, canAlert, isHere, noLongerHere } from "./closed";
 export function Devices() {
   const read = useRead("inbox.devices", {});
   return (
-    <Section title={t("While Plumbline is closed")}>
-      <p className="muted">{t("A phone or computer can alert you when no tab is open, about what is ticked under Browser. What it is about shows only if you choose that. Then a decision with two options can be answered from the alert.")}</p>
+    <Section title={t("While Plumbline is closed")} about={t("A phone or computer can alert you when no tab is open, about what is ticked under Browser. What it is about shows only if you choose that. Then a decision with two options can be answered from the alert.")}>
       <Loaded read={read}>
         {({ items, public_key: key }) => (
           <>

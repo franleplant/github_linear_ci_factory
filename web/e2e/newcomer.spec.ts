@@ -15,7 +15,7 @@ test("whoever may only read is not offered what would be refused, and is once th
   await expect(page.getByText("You are in no team yet.")).toBeVisible();
   await page.screenshot({ path: "../evidence-out/newcomer-now.png" });
   await page.getByRole("link", { name: "See what agents do" }).click();
-  await expect(page.getByRole("heading", { name: "Who works on what" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Agents", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Stop all agents" })).toHaveCount(0);
   await open(page, "plans");
   await expect(page.getByRole("link", { name: "Roadmap" })).toBeVisible();
@@ -36,7 +36,7 @@ test("whoever may only read is not offered what would be refused, and is once th
   const guest = await owner.use("access_set_role", { member: id, role: "guest" });
   expect(guest).toBeTruthy();
   await open(page, "agents");
-  await expect(page.getByRole("heading", { name: "Who works on what" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Agents", level: 1 })).toBeVisible();
   await expect(page.getByText("There is no such place here")).toHaveCount(0);
   await open(page, "settings");
   await expect(page.getByRole("heading", { name: "Your own" })).toBeVisible();

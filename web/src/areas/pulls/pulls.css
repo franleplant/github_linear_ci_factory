@@ -12,6 +12,12 @@
 .about, .causes { gap: var(--s1); overflow-wrap: anywhere; }
 .needs > li { display: grid; gap: var(--s1); padding-block-end: var(--s3); border-block-end: 1px solid var(--line); }
 .needs > li > p, .needs > li > .about { padding-inline-start: 20px; }
+/* What it is called stands beside it, so that one thing takes one line. */
+@media (min-width: 721px) {
+  .needed-first:has(> .needs) { grid-template-columns: max-content minmax(0, 1fr); column-gap: var(--s4); align-items: start; }
+  .needed-first:has(> .needs) > h2 { min-block-size: 28px; align-content: center; }
+  .needed-first:has(> .needs) > :not(h2) { grid-column: 2; }
+}
 .needs summary { display: flex; align-items: center; min-block-size: 28px; cursor: pointer; list-style: none; }
 .needs summary::-webkit-details-marker { display: none; }
 .needs summary::after { content: ""; margin-inline-start: var(--s2); border-block: 4px solid transparent; border-inline-start: 5px solid var(--muted); }

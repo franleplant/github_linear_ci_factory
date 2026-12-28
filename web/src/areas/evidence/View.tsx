@@ -46,7 +46,7 @@ function Warning(p: { of: CheckWarning; on: string; here: string; open: boolean 
             </div>
           ) : (
             !p.on.startsWith("compare:") && <FormButton op="evidence.accept_warning" input={(f) => ({ on: p.on, warning: w.id, why: String(f.get("why")) })}>
-              <TextField name="why" label={t("Why this is right")} hint={t("Everyone who reads this change later sees it.")} rows={3} required />
+              <TextField name="why" label={t("Why this is right")} tell={t("Everyone who reads this change later sees it.")} rows={3} required />
             </FormButton>
           )}
         </details>

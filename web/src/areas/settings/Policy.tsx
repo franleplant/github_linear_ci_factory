@@ -54,11 +54,11 @@ function PolicyForm(p: { place: string; now: PolicyAllows | undefined }) {
         reason: String(f.get("reason")),
       })}
     >
-      <CheckField name="closed" label={t("Nothing is public")} hint={t("What is public now is open to members only, for as long as this holds.")} defaultChecked={now?.public === false} />
+      <CheckField name="closed" label={t("Nothing is public")} tell={t("What is public now is open to members only, for as long as this holds.")} defaultChecked={now?.public === false} />
       <SelectField name="agents" label={t("What agents may do at most")} options={levels} defaultValue={now?.agents?.level ?? "manage"} />
       {org && <CheckField name="managers" label={t("Only people who manage the organization add agents")} defaultChecked={now?.agents?.added_by_managers ?? false} />}
       <CheckField name="limited" label={t("Workflows and agents reach only these addresses")} defaultChecked={now?.reach != null} />
-      <TextField name="reach" label={t("Addresses")} hint={t("Such as registry.npmjs.org or *.npmjs.org, one on each line. With none, nothing outside can be reached.")} rows={3} mono defaultValue={now?.reach?.join("\n") ?? ""} />
+      <TextField name="reach" label={t("Addresses")} tell={t("Such as registry.npmjs.org or *.npmjs.org, one on each line. With none, nothing outside can be reached.")} rows={3} mono defaultValue={now?.reach?.join("\n") ?? ""} />
       <CheckField name="people" label={t("Nothing merges without a person")} defaultChecked={now?.unattended?.allowed === false} />
       <SelectField name="risk" label={t("What may merge without a person at most")} options={risks} defaultValue={now?.unattended?.risk ?? "high"} />
       <TextField name="files" type="number" label={t("Most files in such a change")} defaultValue={now?.unattended?.files ? String(now.unattended.files) : ""} />
@@ -76,8 +76,7 @@ function PolicyForm(p: { place: string; now: PolicyAllows | undefined }) {
 function EveryBranch(p: { yours: boolean }) {
   const read = useRead("code.rules", { repo: every.id });
   return (
-    <Section title={t("Branches of every repository")} actions={p.yours && <RuleForm repo={every} />}>
-      <p className="muted">{t("These rules hold in every repository, also in those that come later. A repository can add rules of its own to them.")}</p>
+    <Section title={t("Branches of every repository")} about={t("These rules hold in every repository, also in those that come later. A repository can add rules of its own to them.")} actions={p.yours && <RuleForm repo={every} />}>
       <Loaded read={read} empty={(r) => r.rules.length === 0 && <p>{t("No rules yet.")}</p>}>
         {(r) => (
           <div className="rules">

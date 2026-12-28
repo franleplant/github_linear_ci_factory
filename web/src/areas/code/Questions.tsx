@@ -27,7 +27,7 @@ function Ask(p: { repo: RepoView; about: string }) {
     >
       {p.about && <Said text={p.about} />}
       <TextField name="title" label={t("Title")} hint={t("The question in one line.")} required autoFocus maxLength={200} />
-      <TextField name="text" label={t("Details")} hint={t("What you tried, what happened, and what you expected. Markdown works here. Everyone can read it.")} rows={7} required />
+      <TextField name="text" label={t("Details")} tell={t("What you tried, what happened, and what you expected. Markdown works here. Everyone can read it.")} rows={7} required />
       <CheckField name="open" label={t("This is a discussion, without one answer")} />
     </FormButton>
   );

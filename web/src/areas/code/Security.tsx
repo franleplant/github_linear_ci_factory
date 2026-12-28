@@ -16,7 +16,7 @@ function Allow(p: { repo: RepoView; secret?: string }) {
   return (
     <FormButton op="code.allow_secret" label={p.secret ? t("Allow") : t("Allow what was refused")} submit={t("Allow credential")} input={(form) => ({ repo: p.repo.id, secret: p.secret ?? String(form.get("secret")).trim(), reason: String(form.get("reason")) })}>
       {!p.secret && <TextField name="secret" label={t("Code")} hint={t("The 16 characters from the refusal. When it names several, one code stands for all of them.")} required mono autoFocus />}
-      <TextField name="reason" label={t("Why it does no harm")} hint={t("Such as: it was replaced, or it opens only an example. This stays on record.")} required rows={2} autoFocus={Boolean(p.secret)} />
+      <TextField name="reason" label={t("Why it does no harm")} tell={t("Such as: it was replaced, or it opens only an example. This stays on record.")} required rows={2} autoFocus={Boolean(p.secret)} />
     </FormButton>
   );
 }

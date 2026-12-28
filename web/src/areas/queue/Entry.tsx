@@ -32,7 +32,7 @@ function Priority(p: { row: QueueRow }) {
             ? t("It stays at place {n}, because it passes only those with a lower priority, and each only so many times.", { n: read.data.place })
             : `${t("It goes from place {from} to {to}.", { from: read.data.place, to: read.data.to })} ${plural(read.data.retested, { one: "{n} entry has to be tested again.", other: "{n} entries have to be tested again." })}`)}
       </p>
-      <TextField name="reason" label={t("Reason")} hint={t("It is kept in the history of this entry.")} maxLength={1000} required />
+      <TextField name="reason" label={t("Reason")} tell={t("It is kept in the history of this entry.")} maxLength={1000} required />
     </>
   );
 }
@@ -47,7 +47,7 @@ function Again(p: { row: Detail }) {
     return (
       <FormButton op="queue.allow_try" icon={<RotateCcw aria-hidden="true" />} input={(form) => ({ pull: pull.id, reason: String(form.get("reason")) })}>
         <p>{t("It can then be queued once more with the same contents. If that fails too, it has to change.")}</p>
-        <TextField name="reason" label={t("Reason")} hint={t("Such as a failure of the machines that run checks. It is kept on record.")} maxLength={1000} required />
+        <TextField name="reason" label={t("Reason")} tell={t("Such as a failure of the machines that run checks. It is kept on record.")} maxLength={1000} required />
       </FormButton>
     );
   const lost = p.row.lost;
@@ -62,7 +62,7 @@ function Again(p: { row: Detail }) {
             </li>
           ))}
         </ul>
-        <TextField name="reason" label={t("Reason")} hint={t("Such as what replaced them. It is kept on record.")} maxLength={1000} required />
+        <TextField name="reason" label={t("Reason")} tell={t("Such as what replaced them. It is kept on record.")} maxLength={1000} required />
       </FormButton>
     );
   if (!pull) return null;
@@ -80,7 +80,7 @@ function Actions(p: { row: Detail }) {
       </FormButton>
       <FormButton op="queue.remove" icon={<LogOut aria-hidden="true" />} input={(form) => ({ entry: entry.id, reason: String(form.get("reason") ?? "").trim() || null })}>
         <p>{entry.private ? t("What is private stays so and leaves its own queue too. Those who work on it can queue it again.") : t("What is behind it is tested again without it. The pull request stays open and can be queued again.")}</p>
-        <TextField name="reason" label={t("Reason")} hint={entry.private ? t("Everyone who can read this repository can read it here.") : t("Shown to its author.")} maxLength={1000} />
+        <TextField name="reason" label={t("Reason")} tell={entry.private ? t("Everyone who can read this repository can read it here.") : t("Shown to its author.")} maxLength={1000} />
       </FormButton>
     </>
   );

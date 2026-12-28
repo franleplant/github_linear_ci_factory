@@ -105,7 +105,7 @@ export function LevelSelect(p: { place: string; to: Subject; name: string; level
             }}
           >
             <p>{t("{name} has: {before}. From now on: {after}.", { name: p.name, before: levels[p.level], after: levels[less] })}</p>
-            <TextField name="why" label={t("Why")} hint={t("Whoever loses access is shown this and your name.")} maxLength={500} autoFocus />
+            <TextField name="why" label={t("Why")} tell={t("Whoever loses access is shown this and your name.")} maxLength={500} autoFocus />
           </Form>
         )}
       </Dialog>

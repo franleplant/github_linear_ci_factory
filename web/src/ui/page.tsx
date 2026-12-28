@@ -15,6 +15,7 @@ import { setPrefs, usePrefs } from "./prefs";
 import { useSettled } from "./settled";
 import { Notice, Waiting } from "./states";
 import { type Connection, Reference, addressOf, useAreas } from "./things";
+import { Tip } from "./tip";
 import { toast } from "./toast";
 import { called, here, onTheWay, pageOf, shapesOf } from "./trail";
 import { NamesLead } from "./who";
@@ -126,16 +127,19 @@ export function Page(p: { title: string; crumbs?: Crumb[]; /** The one that peop
   useSettled(page);
   return (
     <div ref={page} className="page" data-wide={p.wide} data-area={p.area}>
-      <header className="band" data-length={lengthOf(p.title)}>
-        <div>
-          {p.crumbs && <Crumbs crumbs={p.crumbs} />}
-          <h1 ref={title} tabIndex={-1}>
-            <bdi>{p.title}</bdi>
-          </h1>
-          {p.facts && <div className="facts">{p.facts}</div>}
-        </div>
-      </header>
-      {p.tabs}
+      {/* Where there is room, its name and its tabs are one line. */}
+      <div className="head">
+        <header className="band" data-length={lengthOf(p.title)}>
+          <div>
+            {p.crumbs && <Crumbs crumbs={p.crumbs} />}
+            <h1 ref={title} tabIndex={-1}>
+              <bdi>{p.title}</bdi>
+            </h1>
+            {p.facts && <div className="facts">{p.facts}</div>}
+          </div>
+        </header>
+        {p.tabs}
+      </div>
       {p.children}
       <footer className="dock">
         <div className="actions">
@@ -350,7 +354,7 @@ export function ObjectPage(p: {
  * `id` is for links to it from elsewhere on the page. With `folded` only its title shows, and what it
  * comes to in `note`: for what answers a question that most who come here do not have.
  */
-export function Section(p: { title: string; id?: string; actions?: ReactNode; folded?: boolean; note?: ReactNode; children: ReactNode }) {
+export function Section(p: { title: string; id?: string; /** What it means, behind a mark beside the title. */ about?: ReactNode; actions?: ReactNode; folded?: boolean; note?: ReactNode; children?: ReactNode }) {
   const { full } = usePrefs();
   const { hash } = useLocation();
   if (p.folded)
@@ -363,6 +367,7 @@ export function Section(p: { title: string; id?: string; actions?: ReactNode; fo
         </summary>
         <section>
           {p.actions && <div className="actions">{p.actions}</div>}
+          {p.about && <p className="muted small">{p.about}</p>}
           {p.children}
         </section>
       </details>
@@ -370,7 +375,10 @@ export function Section(p: { title: string; id?: string; actions?: ReactNode; fo
   return (
     <section id={p.id}>
       <header>
-        <h2>{p.title}</h2>
+        <span className="labelled">
+          <h2>{p.title}</h2>
+          {p.about && <Tip about={p.title}>{p.about}</Tip>}
+        </span>
         {p.note && <span className="noted muted">{p.note}</span>}
         {p.actions}
       </header>

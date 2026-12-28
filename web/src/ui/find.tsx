@@ -4,6 +4,7 @@ import { useDeferredValue, useId, useState } from "react";
 import { ComboBox, Input, ListBox, ListBoxItem, Popover } from "react-aria-components";
 import { call, useRead } from "../api/client";
 import type { Member } from "../api/ops.gen";
+import { Tip } from "./tip";
 import { t } from "../text";
 import { useGlance, useKind, useKinds } from "./things";
 
@@ -86,14 +87,16 @@ export function ThingsField(p: { name: string; label: string; hint?: string; kin
         allowsEmptyCollection={text.trim().length > 1}
         menuTrigger="input"
       >
-        <span className="label" aria-hidden="true">
-          {p.label} {!p.required && <span className="muted">{t("optional")}</span>}
+        <span className="labelled">
+          <span className="label" aria-hidden="true">
+            {p.label} {!p.required && <span className="muted">{t("optional")}</span>}
+          </span>
+          {p.hint && (
+            <Tip about={p.label} id={`${id}-hint`}>
+              {p.hint}
+            </Tip>
+          )}
         </span>
-        {p.hint && (
-          <p className="hint" id={`${id}-hint`}>
-            {p.hint}
-          </p>
-        )}
         <Input placeholder={t("Type to find")} dir="auto" />
         <Popover className="popover">
           <ListBox<Choice> className="options" renderEmptyState={() => text.trim() && <p className="nothing">{found.isFetching || exact.isFetching ? t("Loading") : t("Nothing matches.")}</p>}>

@@ -66,7 +66,7 @@ function SaveForm(p: { repo: RepoView; branch: Branch; from: string; changes: ()
         mono
         required
         defaultValue={branch.protected ? slug(p.title) : branch.name}
-        hint={branch.protected ? t("Rules protect {branch}, so this goes on a new branch. You can then propose it as a pull request.", { branch: branch.name }) : t("Write another name to put this on a new branch, leave {branch} as it is, and propose the change as a pull request.", { branch: branch.name })}
+        tell={branch.protected ? t("Rules protect {branch}, so this goes on a new branch. You can then propose it as a pull request.", { branch: branch.name }) : t("Write another name to put this on a new branch, leave {branch} as it is, and propose the change as a pull request.", { branch: branch.name })}
       />
     </Form>
   );

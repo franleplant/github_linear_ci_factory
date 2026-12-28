@@ -91,13 +91,13 @@ export const words = (x: FormDataEntryValue | null): string[] =>
     .filter(Boolean);
 
 /** Members and teams, chosen one by one. Those chosen go with the form, under `into`. */
-function SubjectsField(p: { into: string; label: string; hint: string; now: Subject[] }) {
+function SubjectsField(p: { into: string; label: string; tell: string; now: Subject[] }) {
   const [chosen, setChosen] = useState(p.now.map(keyOf));
   const options = useSubjects();
   return (
     <div className="subjects" data-own-state>
       <Picker label={p.label} options={options.filter((o) => !chosen.includes(o.value))} onPick={(key) => setChosen([...chosen, key])} />
-      <p className="hint">{p.hint}</p>
+      <p className="hint">{p.tell}</p>
       {chosen.length > 0 && (
         <ul>
           {chosen.map((key) => (
@@ -260,7 +260,7 @@ function ChecksField(p: { repo: Whose; now: string[]; chosen: string[] }) {
   };
   return (
     <div ref={field} className="rule-checks">
-      <TextField name="checks" label={t("Checks that have to pass")} hint={t("One on each line. They run on exactly what would be on the branch, and nobody can skip them.")} rows={2} defaultValue={p.now.join("\n")} mono />
+      <TextField name="checks" label={t("Checks that have to pass")} tell={t("One on each line. They run on exactly what would be on the branch, and nobody can skip them.")} rows={2} defaultValue={p.now.join("\n")} mono />
       {known.length > 0 && (
         <div role="group" aria-label={t("Checks that workflows here have")}>
           <span className="muted small" aria-hidden="true">{t("From workflows here")}</span>
@@ -326,7 +326,7 @@ function RuleFields(p: { repo: Whose; rule: Rule | undefined; asks: string[] }) 
     <div ref={fields} className="rule-fields" onChange={look}>
       <TextField name="pattern" label={t("Branches")} hint={t("A name such as main, or a pattern such as release/*")} defaultValue={r?.pattern ?? p.repo.default_branch} required mono autoFocus={p.asks.length === 0} />
       <SelectField name="push" label={t("Who can push directly")} defaultValue={named(r?.push) ? "named" : (r?.push ?? "nobody")} options={[...pushes, ["named", t("Only those chosen here")] as [string, string]].map(([value, name]) => ({ value, name }))} />
-      {named(now.push) && <SubjectsField into="pushers" label={t("Can push directly")} hint={t("They also need write access.")} now={named(r?.push) ? r.push.only : []} />}
+      {named(now.push) && <SubjectsField into="pushers" label={t("Can push directly")} tell={t("They also need write access.")} now={named(r?.push) ? r.push.only : []} />}
       <ChecksField repo={p.repo} now={checks} chosen={now.checks ?? []} />
       <NobodyGives repo={p.repo} checks={useDeferredValue(now.checks ?? [])} queue={now.queue ?? false} />
       <TextField name="approvals" label={t("Approvals")} type="number" defaultValue={String(r?.approvals ?? 0)} />
@@ -369,7 +369,7 @@ function RuleFields(p: { repo: Whose; rule: Rule | undefined; asks: string[] }) 
           <SelectField name="method" label={t("How pull requests go in")} defaultValue={r?.method ?? ""} options={[{ value: "", name: t("As fits the other rules") }, ...methods.map(([value, name]) => ({ value, name }))]} />
           <CheckField name="linear" label={t("No merge commits")} defaultChecked={r?.linear ?? false} />
           <CheckField name="signed" label={t("Only signed commits")} hint={t("By a member who has added their key, or made here on screen.")} defaultChecked={r?.signed ?? false} />
-          <CheckField name="allow_untrusted" label={t("Merge by itself also what came from outside")} hint={t("Contents that nobody with write access accepted can then run with this branch's secrets.")} defaultChecked={review?.allow_untrusted ?? false} />
+          <CheckField name="allow_untrusted" label={t("Merge by itself also what came from outside")} tell={t("Contents that nobody with write access accepted can then run with this branch's secrets.")} defaultChecked={review?.allow_untrusted ?? false} />
         </Part>
         <Part title={t("Checks from outside")} now={short.reported}>
           <ReportedField now={r?.reported ?? []} />
@@ -377,7 +377,7 @@ function RuleFields(p: { repo: Whose; rule: Rule | undefined; asks: string[] }) 
         <Part title={t("Exceptions")} now={short.exceptions}>
           <CheckField name="allow_rewrite" label={t("Commits can be taken off the branch")} defaultChecked={r?.allow_rewrite ?? false} />
           <CheckField name="allow_delete" label={t("The branch can be deleted")} defaultChecked={r?.allow_delete ?? false} />
-          <SubjectsField into="bypass" label={t("Can merge without approvals or evidence")} hint={t("They give a reason, which is recorded. Nobody can merge without the checks.")} now={r?.bypass ?? []} />
+          <SubjectsField into="bypass" label={t("Can merge without approvals or evidence")} tell={t("They give a reason, which is recorded. Nobody can merge without the checks.")} now={r?.bypass ?? []} />
         </Part>
       </div>
       <CheckField name="report_only" label={t("Only report")} hint={t("Try the rule first: it says what it would have refused, and refuses nothing.")} defaultChecked={r?.report_only ?? false} />

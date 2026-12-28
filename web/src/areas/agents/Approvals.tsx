@@ -148,8 +148,7 @@ function Requests(p: { title: string; items: ApprovalOut[] }) {
 function OneByOne() {
   const own = useRead("rules.list", {}).data?.rules.filter((r) => r.id.startsWith("asks_first:")) ?? [];
   return (
-    <Section title={t("For one agent only")} actions={<Link to="/agents/alone">{t("What agents do alone")}</Link>}>
-      <p className="muted">{t("What a single agent asks first is set on its page, or for many at once under What agents do alone.")}</p>
+    <Section title={t("For one agent only")} about={t("What a single agent asks first is set on its page, or for many at once under What agents do alone.")} actions={<Link to="/agents/alone">{t("What agents do alone")}</Link>}>
       {own.length > 0 && (
         <Rows label={t("For one agent only")}>
           {own.map((r) => (
@@ -180,8 +179,7 @@ export function Approvals() {
         {(x) => {
           const set = x.policies.filter((one) => one.operations.length > 0);
           return (
-            <Section title={t("Actions that wait for a person")} actions={<PolicyForm all={x} places={places} />}>
-              <p className="muted">{t("They hold for agents, runs and programs. What a person does on screen needs no approval.")}</p>
+            <Section title={t("Actions that wait for a person")} about={t("They hold for agents, runs and programs. What a person does on screen needs no approval.")} actions={<PolicyForm all={x} places={places} />}>
               {set.map((one) => (
                 <section key={one.place} className="approval-policy" aria-label={places.get(one.place) ?? one.place}>
                   <div className="approval-what">

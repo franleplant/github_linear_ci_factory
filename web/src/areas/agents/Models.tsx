@@ -109,7 +109,7 @@ function ConnectClaude(p: { primary?: boolean; first?: boolean; provider?: Provi
       onDone={tryIt}
       input={(form) => ({ kind: "anthropic", key: String(form.get("key")), ...(p.provider ? { provider: p.provider.id } : {}), ...(p.first ? allowed(form) : {}) })}
     >
-      <TextField name="key" type="password" label={t("API key")} hint={keyHint} required autoFocus mono />
+      <TextField name="key" type="password" label={t("API key")} tell={keyHint} required autoFocus mono />
       {p.first && <Allowed />}
     </FormButton>
   );

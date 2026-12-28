@@ -273,7 +273,7 @@ test("an agent is asked for evidence and supplies it, and what was asked for is 
     await open(page, path);
     const row = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: /cannot be given back a second time/ }) });
     await row.scrollIntoViewIfNeeded();
-    await expect(row.getByText("Nothing shows this yet. It is only said.")).toBeVisible();
+    await expect(row.getByText("No evidence")).toBeVisible();
     await say(page, "Nothing shows that this claim holds. Sam asks an agent to find out.");
     await row.getByRole("button", { name: "More for this claim" }).click();
     await page.getByRole("menuitem", { name: "Ask for stronger evidence" }).click();

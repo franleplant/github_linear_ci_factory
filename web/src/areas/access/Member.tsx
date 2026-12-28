@@ -247,7 +247,7 @@ export function OneMember() {
                 {can.change_role && (
                   <FormButton op="access.set_role" editing={`member:${m.id}`} input={(form) => ({ member: m.id, role: String(form.get("role")) as RoleName, why: String(form.get("why")) })}>
                     <SelectField name="role" label={t("Role")} options={roleOptions} defaultValue={m.role} />
-                    <TextField name="why" label={t("Why")} hint={t("If they can do less with it, they are shown this and your name.")} maxLength={500} />
+                    <TextField name="why" label={t("Why")} tell={t("If they can do less with it, they are shown this and your name.")} maxLength={500} />
                   </FormButton>
                 )}
               </>

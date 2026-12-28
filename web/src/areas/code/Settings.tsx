@@ -185,16 +185,14 @@ export function Settings(p: { repo: RepoView }) {
             <dd>{repo.delete_merged ? t("Deleted by themselves") : t("Kept until someone deletes them")}</dd>
           </dl>
         </section>
-        <Section title={t("Agent work")} actions={<SteerButton of={`repo:${repo.id}`} />}>
-          <p className="muted">{t("Pause, stop or reprioritize everything that agents do in this repository.")}</p>
+        <Section title={t("Agent work")} about={t("Pause, stop or reprioritize everything that agents do in this repository.")} actions={<SteerButton of={`repo:${repo.id}`} />}>
           <Steered of={`repo:${repo.id}`} />
         </Section>
         <PlaceAccess place={`repo:${repo.id}`} actions={manages && isActive && <ChangeVisibility key={repo.visibility} repo={repo} />} />
         <Mirrors repo={repo} />
         <Labels repo={repo} />
         {!repo.empty && !repo.fix_of && (
-          <Section title={t("Use as a template")} actions={<NewRepository from={repo} />}>
-            <p className="muted">{t("A new repository can begin with the files, rules, workflows and labels of this one, and without its history.")}</p>
+          <Section title={t("Use as a template")} about={t("A new repository can begin with the files, rules, workflows and labels of this one, and without its history.")} actions={<NewRepository from={repo} />}>
           </Section>
         )}
         <Forks repo={repo} />

@@ -87,7 +87,7 @@ function AddPull(p: { queue: QueueNow }) {
         options={free.map((x) => ({ value: String(x.pull.id), name: `#${x.pull.id} ${x.pull.title}` }))}
       />
       <CheckField name="stack" label={t("With the ones it builds on")} hint={t("All of them are tested as one and land in one move, or none does.")} />
-      <TextField name="bypass" label={t("Reason to merge without what is missing")} hint={t("Only for people whom the branch's rules name. It is tested all the same, and the reason is kept.")} maxLength={1000} />
+      <TextField name="bypass" label={t("Reason to merge without what is missing")} tell={t("Only for people whom the branch's rules name. It is tested all the same, and the reason is kept.")} maxLength={1000} />
     </FormButton>
   );
 }
@@ -115,7 +115,7 @@ function Control(p: { queue: QueueNow }) {
           >
             <p>{t("Testing goes on, and nothing merges. Whatever has passed merges when the freeze ends.")}</p>
             <TextField name="until" type="datetime-local" label={t("Until")} hint={t("In your own time zone.")} defaultValue={tomorrow()} required />
-            <TextField name="reason" label={t("Reason")} hint={t("Everyone with something in line sees it.")} maxLength={1000} required />
+            <TextField name="reason" label={t("Reason")} tell={t("Everyone with something in line sees it.")} maxLength={1000} required />
           </FormButton>
         ))}
       {access === "manage" &&
@@ -124,7 +124,7 @@ function Control(p: { queue: QueueNow }) {
         ) : (
           <FormButton op="queue.pause" icon={<Pause aria-hidden="true" />} input={(form) => ({ ...which, until: form.get("until") ? new Date(String(form.get("until"))).getTime() : null, reason: reasonOf(form) })}>
             <p>{t("Nothing new is tested or merged until the pause ends. Everyone keeps their place.")}</p>
-            <TextField name="reason" label={t("Reason")} hint={t("Everyone with something in line sees it.")} maxLength={1000} required autoFocus />
+            <TextField name="reason" label={t("Reason")} tell={t("Everyone with something in line sees it.")} maxLength={1000} required autoFocus />
             <TextField name="until" type="datetime-local" label={t("Until")} hint={t("In your own time zone. Leave it empty to pause until someone resumes the queue.")} />
           </FormButton>
         ))}
@@ -147,7 +147,7 @@ function Extend(p: { queue: QueueNow; op: "queue.pause" | "queue.freeze" }) {
     >
       <p>{t("An agent set this. From now on it is yours, and your reason is shown.")}</p>
       <TextField name="until" type="datetime-local" label={t("Until")} hint={t("In your own time zone.")} defaultValue={tomorrow()} required />
-      <TextField name="reason" label={t("Reason")} hint={t("Everyone with something in line sees it.")} maxLength={1000} required />
+      <TextField name="reason" label={t("Reason")} tell={t("Everyone with something in line sees it.")} maxLength={1000} required />
     </FormButton>
   );
 }

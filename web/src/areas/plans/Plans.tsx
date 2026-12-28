@@ -15,7 +15,7 @@ import { OneProject } from "./Project";
 import { Moved, Reason } from "./Slip";
 import { Insights } from "./Insights";
 import { ProjectFields, fieldsOf, useTeams } from "./fields";
-import { Doubted, HowItStands, Late, Standing, isOver, likely } from "./state";
+import { Doubted, HowItStands, Late, Standing, isOver, likely, waitsItsTurn } from "./state";
 import "./plans.css";
 
 type Lane = Ops["initiatives.roadmap"]["output"][number];
@@ -86,11 +86,15 @@ function Workers(p: { now: Movement }) {
   );
 }
 
+/** What stands still is why someone looks, so it comes first. Otherwise their order stays. */
+const need = (s: Short): number => (isOver(s.project) || waitsItsTurn(s.now) ? 3 : s.now.stand === "stuck" ? 0 : s.now.stand === "waits_for_person" ? 1 : 2);
+const byNeed = (all: Short[]): Short[] => [...all].sort((a, b) => need(a) - need(b));
+
 function ProjectRows(p: { label: string; projects: Short[] }) {
   const { full } = usePrefs();
   return (
     <Rows label={p.label} className={full ? "project-rows" : "project-rows few"}>
-      {p.projects.map((s) => (
+      {(full ? p.projects : byNeed(p.projects)).map((s) => (
         <li key={s.project.id} className="row">
           <span className="project-title">
             <Link className="row-main" to={`/plans/p/${s.project.id}`}>
@@ -105,7 +109,7 @@ function ProjectRows(p: { label: string; projects: Short[] }) {
           </span>
           <Standing now={s.now} over={isOver(s.project)} />
           {full && <span className="meta project-workers">{s.now.workers.length > 0 && <Workers now={s.now} />}</span>}
-          <Share percent={s.percent} label={s.tickets === 0 ? t("No tickets") : t("{n}% done", { n: s.percent })} />
+          <Share percent={s.percent} label={s.tickets === 0 ? t("No tickets") : full ? t("{n}% done", { n: s.percent }) : t("{n}%", { n: s.percent })} />
           {full && <span className="meta project-date">{s.forecast ? likely(s.forecast) : s.project.target ? t("Target {day}", { day: dayName(s.project.target) }) : t("No date")}</span>}
         </li>
       ))}

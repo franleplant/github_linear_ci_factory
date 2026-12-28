@@ -162,9 +162,9 @@ export function SayUnsure(p: { pull: number }) {
   const hint = t("One on each line.");
   return (
     <FormButton op="pulls.say_unsure" icon={<HelpCircle aria-hidden="true" />} submit={t("Save")} input={(form) => ({ pull: p.pull, assumed: lines(form, "assumed"), least_sure: lines(form, "least_sure"), tried: lines(form, "tried") })}>
-      <TextField name="assumed" label={t("What you assumed, because nobody had said")} hint={hint} autoFocus rows={3} />
-      <TextField name="least_sure" label={t("What you are least sure of")} hint={hint} rows={3} />
-      <TextField name="tried" label={t("What you tried and gave up, and why")} hint={hint} rows={3} />
+      <TextField name="assumed" label={t("What you assumed, because nobody had said")} tell={hint} autoFocus rows={3} />
+      <TextField name="least_sure" label={t("What you are least sure of")} tell={hint} rows={3} />
+      <TextField name="tried" label={t("What you tried and gave up, and why")} tell={hint} rows={3} />
     </FormButton>
   );
 }
