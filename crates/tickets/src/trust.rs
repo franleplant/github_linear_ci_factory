@@ -40,6 +40,13 @@ pub struct Checked {
     /// The version of the text they meant.
     pub version: u64,
 }
+impl Doc {
+    /// Whether a person stands for the text as it is now. What a program said for them does not
+    /// count: it has not read it with their eyes (ACC-11).
+    pub fn is_checked(&self) -> bool {
+        self.checked.as_ref().is_some_and(|c| c.version == self.version && c.by.client.is_none())
+    }
+}
 /// What others changed since someone read a document.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct News {
@@ -62,7 +69,8 @@ pub(crate) fn read_by_me(v: &View, document: &str) -> Result<Option<DocRead>, Fa
 }
 /// Whether a person began it or said that it is right.
 pub(crate) fn by_person(v: &View, d: &Doc) -> Result<bool, Fault> {
-    Ok(d.checked.is_some() || v.get::<Member>(&d.created_by.member)?.is_some_and(|m| !m.is_agent()))
+    Ok(d.checked.as_ref().is_some_and(|c| c.by.client.is_none())
+        || v.get::<Member>(&d.created_by.member)?.is_some_and(|m| !m.is_agent()))
 }
 /// Whoever else changed the text after a version, and when, latest first: at most so many edits.
 pub(crate) fn by_others(v: &View, d: &Doc, version: u64, most: usize) -> Result<Vec<(Author, u64)>, Fault> {
@@ -128,14 +136,11 @@ pub struct CheckIn {
     /// `false` takes back what was said before.
     pub right: bool,
 }
-operation!(Check: CheckIn => Doc, "documents.check", "Say document is right", "Says that a document is right as it is now, with your name. Readers and agents see it, and see when the text was changed afterwards. Only a person who can write there can say so.");
+operation!(Check: CheckIn => Doc, "documents.check", "Say document is right", "Says that a document is right as it is now, with your name. Readers and agents see it, and see when the text was changed afterwards. Only a person who can write there can say so. Said through a program, it is shown as that and does not count.");
 impl Command for Check {
     fn run(tx: &mut Tx, i: CheckIn) -> Result<Doc, Fault> {
         let mut d = documents::open(tx, &i.document)?;
-        let me = tx.actor().clone();
-        let person = tx.get::<Member>(&me.member)?.is_some_and(|m| m.is_active_person());
-        // Nor can a program that acts for a person: it has not read it with their eyes.
-        if !person || me.client.is_some() || me.run.is_some() {
+        if !tx.get::<Member>(&tx.actor().member)?.is_some_and(|m| m.is_active_person()) {
             return Err(Fault::refuse(
                 RefusalCode::Forbidden,
                 "Only a person can say that a document is right. Comment on it, and ask someone to look.",

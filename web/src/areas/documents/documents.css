@@ -81,4 +81,4 @@ blockquote.quote { padding-inline-start: var(--s3); border-inline-start: 2px sol
 @media (max-width: 720px) { .paper .tools { flex-wrap: nowrap; } .paper .tools:has(.with-selection) > .icon-button { display: none; } .paper .tools:has(.with-selection) .with-selection { margin-inline-start: 0; } .paper .tools .saving .status > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } }
 .last-change { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s1); }
 /* The square says that it is an agent, and its page for whom. */
-:is(.last-change, .since-line) .tag { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+:is(.last-change, .since-line) .who > .tag { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }

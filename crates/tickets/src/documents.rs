@@ -356,6 +356,9 @@ pub struct DocDetail {
     /// known.
     #[serde(default)]
     pub by_person: bool,
+    /// A person stands for the text as it is now.
+    #[serde(default)]
+    pub still_checked: bool,
     /// What others changed since you read it, if you had read it before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub news: Option<trust::News>,
@@ -367,6 +370,7 @@ impl Query for Get {
         Ok(DocDetail {
             place_name: name.unwrap_or_else(|| document.place.0.clone()),
             comments: v.by::<DocComment>("document", &(&document.id,), None, usize::MAX)?.items,
+            still_checked: document.is_checked(),
             news: trust::news(v, &document)?,
             by_person: trust::by_person(v, &document)?,
             can_write: document.archived_at.is_none() && v.level(&document.place)? >= Level::Write,
@@ -414,7 +418,7 @@ fn brief(v: &View, d: Doc) -> Result<DocBrief, Fault> {
         by_person: trust::by_person(v, &d)?,
         read: read.is_some(),
         changed_since_read,
-        still_checked: d.checked.as_ref().is_some_and(|c| c.version == d.version),
+        still_checked: d.is_checked(),
         checked: d.checked,
         id: d.id,
         title: d.title,

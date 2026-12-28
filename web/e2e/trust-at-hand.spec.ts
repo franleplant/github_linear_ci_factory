@@ -58,16 +58,16 @@ test("an agent changes what a person wrote, and the person puts one place back",
   await expect(paper).toContainText("up to 100 euros");
   await since.getByRole("button", { name: "This is right" }).tap();
   await expect(since).toHaveCount(0);
-  await expect(page.locator(".facts").getByText("Checked", { exact: true })).toBeVisible();
+  await expect(page.locator(".facts").getByText("Checked by")).toBeVisible();
 
   // The next change shows against what she stands for, also after she read it.
   await helper.use("documents_edit", { document: doc.id, append: "Kettles without a lid are not taken back." });
-  await expect(page.locator(".facts").getByText("Checked", { exact: true })).toHaveCount(0);
+  await expect(page.locator(".facts").getByText("Checked by")).toHaveCount(0);
   await expect(since).toContainText("it was changed later");
 
   // What only agents wrote asks for a person.
   const theirs = await helper.use("documents_create", { title: "Notes on kettle lids", team: "kettle-counter", text: "Lids fit all kettles.\n" });
   await open(page, `docs/d/${theirs.id}`);
   await page.getByRole("button", { name: "This is right" }).tap();
-  await expect(page.locator(".facts").getByText("Checked", { exact: true })).toBeVisible();
+  await expect(page.locator(".facts").getByText("Checked by")).toBeVisible();
 });

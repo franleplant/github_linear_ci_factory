@@ -3,7 +3,7 @@
 import { CircleCheck, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { call, useRead } from "../../api/client";
-import type { Doc, DocBrief, Ops } from "../../api/ops.gen";
+import type { Doc, Ops } from "../../api/ops.gen";
 import { fill, plural, rich, t } from "../../text";
 import { Act, By, Loaded, StatusMark, Time } from "../../ui";
 import { type Hunk, hunksOf } from "./hunks";
@@ -16,13 +16,13 @@ const PAUSE = 1500;
 /** More than these would push the text off the screen. */
 const FIRST = 5;
 
-/** The person who said that it is right as it is now. */
-export function StillChecked(p: { document: Pick<DocBrief, "checked" | "still_checked"> }) {
-  return p.document.checked && p.document.still_checked ? (
+/** A person said that it is right as it is now. */
+export function StillChecked(p: { by?: Doc["checked"] }) {
+  return (
     <StatusMark mark="done" tone="good">
-      {t("Checked")}
+      {p.by ? rich("Checked by {who} {when}", { who: <By key="who" of={p.by.by} />, when: <Time key="when" at={p.by.at} /> }) : t("Checked")}
     </StatusMark>
-  ) : null;
+  );
 }
 
 /**

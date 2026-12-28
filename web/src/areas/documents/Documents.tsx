@@ -65,7 +65,7 @@ export function DocumentRows(p: { label: string; documents: DocBrief[]; places?:
                 </span>
               )}
               {d.open_comments > 0 && <span>{plural(d.open_comments, { one: "1 comment", other: "{n} comments" })}</span>}
-              <StillChecked document={d} />
+              {d.still_checked && <StillChecked />}
               <By of={d.changed_by} />
               <Time at={d.changed_at} style="age" />
             </span>
@@ -304,14 +304,14 @@ function Shown(p: { d: DocDetail }) {
         subject={`document:${id}`}
         title={x.title}
         crumbs={[{ name: t("Documents"), to: "/docs" }]}
-        status={x.archived_at ? <Tag>{t("Put away")}</Tag> : <StillChecked document={{ ...x, still_checked: x.checked?.version === x.version }} />}
+        status={x.archived_at ? <Tag>{t("Put away")}</Tag> : x.checked?.version === x.version && <StillChecked by={x.checked} />}
         actions={asks && <Right document={x} />}
         facts={
           <>
             <Link to={project ? `/plans/p/${project}` : `/tickets/${team}`}>
               <bdi>{d.place_name}</bdi>
             </Link>
-            {!seen.news && <span className="last-change">{x.version === 0 ? rich("Written by {who} {when}", last) : rich("Changed by {who} {when}", last)}</span>}
+            {!seen.news && x.checked?.version !== x.version && <span className="last-change">{x.version === 0 ? rich("Written by {who} {when}", last) : rich("Changed by {who} {when}", last)}</span>}
             <Link to={`/docs/d/${id}/history`} className="to-history">
               <Clock aria-hidden="true" />
               {t("History")}

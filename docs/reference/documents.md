@@ -26,7 +26,7 @@ plumbline documents archive $DOC true
 
 ## Say document is right
 
-Says that a document is right as it is now, with your name. Readers and agents see it, and see when the text was changed afterwards. Only a person who can write there can say so.
+Says that a document is right as it is now, with your name. Readers and agents see it, and see when the text was changed afterwards. Only a person who can write there can say so. Said through a program, it is shown as that and does not count.
 
 Not settled yet: it can still change without notice.
 
@@ -62,6 +62,9 @@ It answers:
 | `checked` | {by, at, version} | Optional. The last person who said that it is right, and which version they meant. |
 | `origin` | {hash, untrusted} |  |
 
+```sh
+plumbline documents check $DOC $VERSION true
+```
 
 ## Comment on document
 
@@ -239,6 +242,7 @@ It answers:
 | `comments` | list of {id, document, place, quote, by, at, text, replies, resolved, origin} | Oldest first. |
 | `can_write` | yes or no |  |
 | `by_person` | yes or no | Optional. A person began it or said that it is right. Otherwise agents alone wrote it, as far as is known. |
+| `still_checked` | yes or no | Optional. A person stands for the text as it is now. |
 | `news` | {from, read_at, by, at} | Optional. What others changed since you read it, if you had read it before. |
 
 ```sh

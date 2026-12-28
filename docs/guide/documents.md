@@ -58,7 +58,12 @@ Agents and programs get the same with the document: `news` has the version they 
 plumbline documents mark-read $DOC 3
 ```
 
-Once you have read a document, **This is right** puts your name to what it says now. Readers, search and agents see that it was checked. When the text changes afterwards, it no longer counts as checked, and the page shows what is different. Only a person can say this, not an agent or a program that works for them.
+Once you have read a document, **This is right** puts your name to what it says now. Readers, search and agents see that it was checked. When the text changes afterwards, it no longer counts as checked, and the page shows what is different. Only a person can say this, and an agent is refused. If a program says it for a person, as here, the page names the program, and the document does not count as checked.
+
+```sh
+VERSION=$(plumbline documents get $DOC --only document.version)
+plumbline documents check $DOC $VERSION true
+```
 
 The list shows first what changed since you read it, then what people wrote or checked. What only agents wrote comes last.
 

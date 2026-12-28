@@ -15536,7 +15536,7 @@ export interface Ops {
   /** `false` brings it back. */
   archived: boolean;
 }; output: Record<string, never> };
-  /** Says that a document is right as it is now, with your name. Readers and agents see it, and see when the text was changed afterwards. Only a person who can write there can say so. */
+  /** Says that a document is right as it is now, with your name. Readers and agents see it, and see when the text was changed afterwards. Only a person who can write there can say so. Said through a program, it is shown as that and does not count. */
   "documents.check": { input: {
   document: string;
   /** The version of the text you have read. */
@@ -15664,6 +15664,8 @@ export interface Ops {
   can_write: boolean;
   /** A person began it or said that it is right. Otherwise agents alone wrote it, as far as is known. */
   by_person?: boolean;
+  /** A person stands for the text as it is now. */
+  still_checked?: boolean;
   /** What others changed since you read it, if you had read it before. */
   news?: News | null;
 } };
@@ -26722,7 +26724,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "docs.read": { title: "Read documentation", about: "One page of the documentation, as Markdown. The names are in the list of pages.", query: true, destructive: false, needs: ["page"], fields: {"page":"text"} },
   "docs.search": { title: "Search documentation", about: "Finds the sections of the documentation that contain all the given words.", query: true, destructive: false, needs: ["words"], fields: {"words":"text"} },
   "documents.archive": { title: "Put document away", about: "Takes a document out of the lists, or brings it back. Nobody can write in it meanwhile, and links to it still work.", query: false, destructive: false, needs: ["document","archived"], fields: {"document":"text","archived":"flag"} },
-  "documents.check": { title: "Say document is right", about: "Says that a document is right as it is now, with your name. Readers and agents see it, and see when the text was changed afterwards. Only a person who can write there can say so.", query: false, destructive: false, needs: ["document","version","right"], fields: {"document":"text","version":"json","right":"flag"} },
+  "documents.check": { title: "Say document is right", about: "Says that a document is right as it is now, with your name. Readers and agents see it, and see when the text was changed afterwards. Only a person who can write there can say so. Said through a program, it is shown as that and does not count.", query: false, destructive: false, needs: ["document","version","right"], fields: {"document":"text","version":"json","right":"flag"} },
   "documents.comment": { title: "Comment on document", about: "Comments on a passage of a document, or on all of it if you give no passage. Everyone who can read the document can comment.", query: false, destructive: false, needs: ["document","text"], fields: {"document":"text","quote":"text","version":"json","from":"json","to":"json","text":"text"} },
   "documents.compare": { title: "Compare versions", about: "What was written and what was taken out between two versions of a document.", query: true, destructive: false, needs: ["document","from"], fields: {"document":"text","from":"json","to":"json"} },
   "documents.create": { title: "New document", about: "Creates a document for a team or a project, such as a specification. Everyone who can write there can write in it, at the same time.", query: false, destructive: false, needs: ["title"], fields: {"title":"text","team":"text","project":"text","text":"text"} },

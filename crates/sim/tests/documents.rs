@@ -305,7 +305,15 @@ fn a_reader_is_shown_what_others_changed_since_and_a_person_stands_for_a_version
     assert_eq!(o.at(&bo, "documents.get", json!({ "document": id })).unwrap().get("news"), None);
     assert_eq!((brief(&bo)["read"].clone(), brief(&bo)["by_person"].clone()), (json!(false), json!(true)));
     let stand = json!({ "document": id, "version": 2, "right": true });
-    assert_eq!(o.at(&agent, "documents.check", stand).unwrap_err().code, RefusalCode::Forbidden);
+    assert_eq!(o.at(&agent, "documents.check", stand.clone()).unwrap_err().code, RefusalCode::Forbidden);
+
+    // What a program says for a person is kept with its name, and does not count.
+    let through = Actor { client: Some("notes".into()), ..me.clone() };
+    let said = o.at(&through, "documents.check", stand).unwrap();
+    assert_eq!(
+        (said["checked"]["by"]["client"].clone(), brief(&me)["still_checked"].clone()),
+        (json!("notes"), json!(false))
+    );
 
     // It never goes back, and never beyond what there is.
     for version in [99, 0] {
