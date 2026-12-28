@@ -381,3 +381,37 @@ fn whoever_answers_for_many_agents_sets_a_step_for_them_at_once_and_new_ones_beg
     let five = joins(&mut s, "Five");
     s.l.ask(&five, "tickets.create", new("By five")).unwrap();
 }
+
+#[test]
+fn what_an_agent_could_do_counts_wherever_its_access_comes_from() {
+    let mut s = Set::new();
+    let boss = person(&s.l.boss);
+    let agent = s.l.member("Six", "agent", "write");
+    let of = |s: &mut Set| {
+        let all = s.l.ask(&boss, "approvals.of_agents", json!({})).unwrap();
+        all["agents"].as_array().unwrap().iter().find(|a| a["agent"] == *agent.member).unwrap()["steps"].clone()
+    };
+    let step = |all: &Value, name: &str| all.as_array().unwrap().iter().find(|x| x["name"] == name).cloned();
+    assert_eq!(step(&of(&mut s), "step:ticket"), None, "it reads everywhere, and writes nowhere");
+
+    // Through a team inside another one, which was let into a third.
+    for team in ["outer", "inner"] {
+        s.l.ask(&boss, "access.create_team", json!({ "name": team, "handle": team })).unwrap();
+    }
+    s.l.ask(&boss, "access.place_team", json!({ "team": "inner", "inside": "outer" })).unwrap();
+    let to = json!({ "place": "team:core", "to": { "team": "outer" }, "level": "write" });
+    s.l.ask(&boss, "access.give", to).unwrap();
+    s.l.ask(&boss, "access.add_to_team", json!({ "team": "inner", "member": agent.member })).unwrap();
+    s.needs("team:core", &["step:ticket"]);
+    let ticket = step(&of(&mut s), "step:ticket").unwrap();
+    assert_eq!((&ticket["stand"], &ticket["asks_in"]), (&json!("alone"), &json!(["team:core"])));
+    assert_eq!(step(&of(&mut s), "step:access"), None);
+
+    // Whoever manages the organization was given nothing at any place, and can do it in all of them.
+    s.l.ask(&boss, "access.remove_from_team", json!({ "team": "inner", "member": agent.member })).unwrap();
+    assert_eq!(step(&of(&mut s), "step:ticket"), None);
+    s.l.ask(&boss, "access.set_role", json!({ "member": agent.member, "role": "admin" })).unwrap();
+    let all = of(&mut s);
+    assert_eq!(step(&all, "step:ticket").unwrap()["asks_in"], json!(["team:core"]));
+    assert_eq!(step(&all, "step:access").unwrap()["stand"], "alone");
+}
