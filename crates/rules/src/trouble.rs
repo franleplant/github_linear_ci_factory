@@ -5,6 +5,12 @@
 pub fn back_and_forth(turns: usize) -> bool {
     turns > 2
 }
+/// Whether lines that went back and forth do so again after a person settled it. `against`: this change
+/// takes away what the person said stands, if they said which one does. Doing what they said is no trouble,
+/// and doing the opposite once is enough. Otherwise it is counted anew, from when they spoke.
+pub fn goes_on(turns_since: usize, against: Option<bool>) -> bool {
+    against.unwrap_or(back_and_forth(turns_since))
+}
 /// Agents may write to each other this often without anything coming of it.
 pub const TALK: usize = 20;
 pub fn fruitless(messages: usize) -> bool {
@@ -36,6 +42,15 @@ mod proofs {
     fn a_change_made_undone_and_made_again_is_trouble() {
         let turns: usize = kani::any();
         assert_eq!(back_and_forth(turns), turns >= 3);
+    }
+
+    /// FAC-37. All counts: after a person said what stands, only what goes against it is trouble, however
+    /// often it went back and forth. Without that it is as before.
+    #[kani::proof]
+    fn doing_what_a_person_said_is_no_trouble() {
+        let turns: usize = kani::any();
+        assert!(goes_on(turns, Some(true)) && !goes_on(turns, Some(false)));
+        assert_eq!(goes_on(turns, None), back_and_forth(turns));
     }
 
     /// FAC-37. All counts: a rule that nobody follows is no trouble, nor is one that a single other agent

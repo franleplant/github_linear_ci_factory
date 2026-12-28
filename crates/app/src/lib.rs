@@ -108,6 +108,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(trouble::watch())
         .with(corrections::places())
         .with(agents::hands::ForTeams(corrections::for_teams))
+        .with(agents::hands::Settled(trouble::settled))
         .with(assistant::ways())
         .with(freedom::ways())
         .with(spotchecks::sources())

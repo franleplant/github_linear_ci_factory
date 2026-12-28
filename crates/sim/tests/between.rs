@@ -103,6 +103,59 @@ fn agents_that_undo_each_other_are_shown_until_a_person_says_what_stands() {
     }
 }
 
+/// A person says which one stands. Each agent gets that once, doing it is no trouble, and going against it
+/// is pointed out at once, with what was said before.
+#[test]
+fn what_a_person_said_stands_reaches_both_agents_and_is_watched_from_then_on() {
+    const PRICES: [&str; 2] = ["tea = 9\nsoap = 2\n", "tea = 11\nsoap = 2\n"];
+    let (mut l, one, two) = lab();
+    let boss = l.boss.clone();
+    let mut at = l.push(&boss, "main", &[], &[("prices.toml", PRICES[0])]);
+    let mut n = 0;
+    let mut set = |l: &mut Lab, who: &Actor, to: usize| {
+        n += 1;
+        l.now += 1000;
+        let head = l.push(who, &format!("pr-{n}"), &[at], &[("prices.toml", PRICES[to])]);
+        l.ask(&boss, "pulls.merge", json!({ "pull": n, "head": head })).unwrap();
+        at = l.tip("main").unwrap();
+        trouble(l)
+    };
+    set(&mut l, &one, 1);
+    set(&mut l, &two, 0);
+    let first = set(&mut l, &one, 1)[0]["id"].clone();
+    let person = Actor { in_person: true, ..boss.clone() };
+    let says = |l: &mut Lab, stands: &str| {
+        l.now += 1000;
+        let i = json!({ "trouble": first, "say": "Tea costs 9.", "stands": stands });
+        l.ask(&person, "trouble.settle", i)
+    };
+    says(&mut l, "pull:7").unwrap_err();
+    // The one that is not there now.
+    says(&mut l, "pull:2").unwrap();
+    let mine = |l: &mut Lab, a: &Actor| l.ask(a, "trouble.mine", json!({})).unwrap()["items"].clone();
+    let told = mine(&mut l, &one);
+    assert_eq!((&told[0]["say"], &told[0]["stands"]), (&json!("Tea costs 9."), &json!("pull:2")));
+    assert_eq!(told[0]["about"], "You and another agent changed the same lines of prices.toml back and forth.");
+    let read = json!({ "troubles": [first] });
+    assert_eq!(l.ask(&one, "trouble.heard", read.clone()).unwrap()["items"], json!([]));
+    // Someone who was not in it cannot say that they were.
+    let other = l.member("Other", "agent", "write");
+    assert_eq!(mine(&mut l, &other), json!([]));
+    l.ask(&other, "trouble.heard", read).unwrap();
+    let get = |l: &mut Lab, id: &Value| l.ask(&boss, "trouble.get", json!({ "trouble": id })).unwrap();
+    let heard = get(&mut l, &first)["settled"]["heard"].clone();
+    assert_eq!(heard.as_object().unwrap().keys().collect::<Vec<_>>(), [&one.member]);
+    assert_eq!(mine(&mut l, &two).as_array().unwrap().len(), 1);
+
+    assert_eq!(set(&mut l, &two, 0), Vec::<Value>::new(), "it does what was said");
+    let again = set(&mut l, &one, 1);
+    assert_eq!((again.len(), &again[0]["before"]["trouble"]), (1, &first));
+    assert_eq!(again[0]["before"]["settled"]["say"], "Tea costs 9.");
+    assert_eq!(get(&mut l, &first)["again"], again[0]["id"]);
+    let now = l.ask(&boss, "home.show", json!({})).unwrap().to_string();
+    assert!(now.contains("A person told them what to do, and it goes on."), "{now}");
+}
+
 /// What was put back by another agent did not last, so its numbers do not call it a success. Only the
 /// last one stands.
 #[test]
@@ -155,6 +208,42 @@ fn the_same_work_done_twice_is_shown_while_both_are_open() {
     }
     assert_eq!(trouble(&mut l)[0]["kind"], "twice");
     l.ask(&two, "pulls.close", json!({ "pull": 2 })).unwrap();
+    assert_eq!(trouble(&mut l), Vec::<Value>::new());
+}
+
+/// Two agents have a change each for one ticket. A person chooses one, which closes the other, and whoever
+/// goes on is not pointed out again.
+#[test]
+fn of_two_changes_for_one_ticket_a_person_keeps_one_and_the_other_is_closed() {
+    let (mut l, one, two) = lab();
+    let boss = l.boss.clone();
+    let team = json!({ "name": "Shop", "handle": "shop", "visibility": "organization" });
+    l.ask(&boss, "access.create_team", team).unwrap();
+    for a in [&one, &two] {
+        let give = json!({ "place": "team:shop", "to": { "member": a.member }, "level": "write" });
+        l.ask(&boss, "access.give", give).unwrap();
+    }
+    let ticket = l.ask(&boss, "tickets.create", json!({ "team": "shop", "title": "Cheaper tea" })).unwrap();
+    let main = l.push(&boss, "main", &[], &[("a", "1\n")]);
+    for (n, who) in [(1, &one), (2, &two)] {
+        l.push(who, &format!("pr-{n}"), &[main], &[("a", &format!("{n}{n}\n"))]);
+        l.ask(who, "pulls.edit", json!({ "pull": n, "closes": [ticket["id"]] })).unwrap();
+    }
+    let id = trouble(&mut l)[0]["id"].clone();
+    let person = Actor { in_person: true, ..boss.clone() };
+    let settle = |l: &mut Lab, more: Value| {
+        let mut i = json!({ "trouble": id, "say": "The first goes on.", "close_others": true });
+        i.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        l.ask(&person, "trouble.settle", i)
+    };
+    settle(&mut l, json!({})).unwrap_err();
+    settle(&mut l, json!({ "stands": "pull:1" })).unwrap();
+    let state = |l: &mut Lab, n: u64| l.ask(&boss, "pulls.get", json!({ "pull": n })).unwrap()["pull"]["state"].clone();
+    assert_eq!((state(&mut l, 1) == "closed", state(&mut l, 2) == "closed"), (false, true));
+    l.push(&one, "pr-1", &[main], &[("a", "111\n")]);
+    // Even if the other opens its own again to look something up.
+    l.ask(&two, "pulls.reopen", json!({ "pull": 2 })).unwrap();
+    l.push(&two, "pr-2", &[main], &[("a", "222\n")]);
     assert_eq!(trouble(&mut l), Vec::<Value>::new());
 }
 

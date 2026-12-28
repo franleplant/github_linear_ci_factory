@@ -35,6 +35,8 @@ pub struct Watch {
     pub cost: Cost,
     /// Notes that a change that merged did not last, so that nobody counts it as a success.
     pub undone: fn(&mut Tx, &str) -> Result<(), Fault>,
+    /// Closes a pull request, as the actor.
+    pub close: fn(&mut Tx, &str) -> Result<(), Fault>,
     /// Writes to these agents, as the actor.
     pub tell: fn(&mut Tx, &Trouble, &str) -> Result<(), Fault>,
     /// The lasting facts that agents saved and that still count, as far as the actor can read them.
@@ -110,7 +112,10 @@ pub(crate) fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             Act::Merged { into, pieces } => merged(tx, h.at, &did, into, pieces)?,
             Act::Does { tickets } => {
                 for (ticket, others) in tickets.iter().filter(|(_, others)| !others.is_empty()) {
-                    let signs = others.iter().chain([&did]).map(|d| sign(d, h.at, None)).collect();
+                    let signs: Vec<Sign> = others.iter().chain([&did]).map(|d| sign(d, h.at, None)).collect();
+                    if was_just_settled(tx, ticket, &signs, h.at)? {
+                        continue;
+                    }
                     note(tx, TroubleKind::Twice, ticket, &did.place, h.at, signs)?;
                 }
             }
@@ -159,8 +164,23 @@ fn note(tx: &mut Tx, kind: TroubleKind, about: &str, place: &Scope, at: u64, sig
     tx.emit(&t.place, &format!("trouble:{}", t.id), &crate::ops::Noticed { trouble: t.id.clone() })
 }
 
+/// A person decided about just these changes. Whoever goes on may push before the others closed theirs.
+fn was_just_settled(v: &View, ticket: &str, signs: &[Sign], at: u64) -> Result<bool, Fault> {
+    const DAY: u64 = 24 * 3_600_000;
+    let last = v.by::<Trouble>("about", &("Twice", ticket), None, 1)?.items.pop();
+    Ok(last.is_some_and(|t| {
+        t.settled.is_some_and(|s| at < s.at + DAY) && signs.iter().all(|s| t.signs.iter().any(|x| x.on == s.on))
+    }))
+}
+/// The latest time that a person settled how these lines went back and forth.
+fn settled(v: &View, into: &str, path: &str) -> Result<Option<Settled>, Fault> {
+    let all = v.by::<Trouble>("about", &("Undone", into), None, MOST)?.items;
+    let of_path = |t: &Trouble| t.signs.iter().any(|s| s.what.as_deref() == Some(path));
+    Ok(all.into_iter().filter(of_path).find_map(|t| t.settled))
+}
+
 fn merged(tx: &mut Tx, at: u64, did: &Did, into: &str, pieces: &[Piece]) -> Result<(), Fault> {
-    let mut signs: Vec<Sign> = Vec::new();
+    let (mut signs, mut back) = (Vec::<Sign>::new(), Vec::new());
     for p in pieces {
         let to_first = p.after < p.before;
         let (a, b) = if to_first { (&p.after, &p.before) } else { (&p.before, &p.after) };
@@ -172,17 +192,30 @@ fn merged(tx: &mut Tx, at: u64, did: &Did, into: &str, pieces: &[Piece]) -> Resu
         if t.turns.last().is_some_and(|(_, x)| *x == to_first) {
             t.turns.clear();
         }
+        let said = settled(tx, into, &p.path)?;
+        let stands = said.as_ref().and_then(|s| s.stands.as_ref());
+        // Which way leaves there what the person said stands.
+        let right = stands.and_then(|on| t.turns.iter().rev().find(|(x, _)| x.on == *on)).map(|(_, way)| *way);
         t.turns.push((sign(did, at, Some(p.path.clone())), to_first));
-        if rule::back_and_forth(t.turns.len()) {
+        let since = t.turns.iter().filter(|(x, _)| said.as_ref().is_none_or(|s| x.at > s.at)).count();
+        if rule::goes_on(since, right.map(|way| way != to_first)) {
             signs.extend(t.turns.iter().map(|(x, _)| x.clone()));
+        } else if right.is_some()
+            && let [.., (before, _), _] = t.turns.as_slice()
+        {
+            // As the person said. The one before did not last.
+            back.push(before.on.clone());
         }
         tx.put(&t)?;
+    }
+    let undone = tx.service::<Watch>()?.undone;
+    for on in back.iter().filter(|on| **on != did.on) {
+        undone(tx, on)?;
     }
     if signs.is_empty() {
         return Ok(());
     }
     // Only the last one stands.
-    let undone = tx.service::<Watch>()?.undone;
     for s in signs.iter().filter(|s| s.on != did.on) {
         undone(tx, &s.on)?;
     }
@@ -342,7 +375,7 @@ fn directs(tx: &mut Tx, at: u64, on: &str, by: &Author, text: &str) -> Result<()
             continue;
         }
         if let Some(mut t) = made_up(tx, &f)?.filter(|t| t.settled.is_none()) {
-            t.settled = Some(Settled { by: by.clone(), at });
+            t.settled = Some(Settled::elsewhere(by.clone(), at));
             tx.put(&t)?;
             tx.emit(&t.place, &format!("trouble:{}", t.id), &crate::ops::Noticed { trouble: t.id.clone() })?;
         }
