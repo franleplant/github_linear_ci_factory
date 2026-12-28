@@ -48,7 +48,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Answer for agent | access, agents | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Review access now | access | `access_start_review` | `plumbline access start-review` |
-| Team | access | `access_team` | `plumbline access team` |
+| Team | access, home | `access_team` | `plumbline access team` |
 | Teams | access, agents, chat, code, everywhere, evidence, home, outgoing, plans, programs, pulls, start, tickets, workflows | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
 | Who did this | access, everywhere, tickets | `access_who` | `plumbline access who` |
