@@ -84,7 +84,7 @@ test("a project shows how far it has come and what holds it up", { tag: "@film" 
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Open the shop");
   await page.getByRole("textbox", { name: "Goal" }).fill("Anyone can buy something and get it within a week.");
   await page.getByRole("combobox", { name: "Teams" }).press("ArrowDown");
-  await page.getByRole("option", { name: "Shop" }).click();
+  await page.getByRole("option", { name: "Shop", exact: true }).click();
   await page.getByLabel("Target date").fill(day(40));
   await page.getByRole("combobox", { name: "Part of the goal" }).selectOption("Sell to everyone in Europe");
   await page.getByRole("button", { name: "Add a milestone" }).click();

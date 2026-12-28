@@ -9,7 +9,7 @@ export const agents: Area = {
   name: t("Agents"),
   icon: Workflow,
   key: "a",
-  also: t("bots ai assistants what are the agents doing do who works on"),
+  also: t("bots ai assistants what the agents do"),
   starts: [
     { name: t("New agent"), also: t("create start add make bot"), to: "/agents/new" },
   ],
