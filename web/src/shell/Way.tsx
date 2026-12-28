@@ -66,7 +66,7 @@ export function WayBack(p: { way: Stop[]; marked: boolean; onFind: () => void })
   const name = useName();
   const last = p.way.at(-2);
   return (
-    <div className="way-back">
+    <div className="way-back" data-first={!last}>
       {last ? (
         <button type="button" data-area={last.area} aria-label={t("Back to {page}", { page: name(last) })} onClick={() => back(last)}>
           <ChevronLeft aria-hidden="true" className="flip" />

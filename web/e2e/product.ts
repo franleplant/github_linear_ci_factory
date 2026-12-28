@@ -14,12 +14,16 @@ export const open = (page: Page, path: string) => page.goto(`/${org}/${path}`);
 /** Goes to an area the way a person finds one that the menu does not show: through the page More. */
 export async function goTo(page: Page, name: string): Promise<void> {
   const menu = page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true });
+  await expect(menu.getByRole("link", { name: "More" })).toBeVisible();
   // Its number may stand beside a name in the menu.
   const there = menu.getByRole("link").filter({ has: page.getByText(name, { exact: true }) });
   if ((await there.count()) > 0) return void (await there.click());
   await menu.getByRole("link", { name: "More" }).click();
   await page.locator("#main .everything").getByRole("link", { name, exact: true }).click();
 }
+
+/** Presses the page that someone came through, on the edge that it folded into. */
+export const backTo = (page: Page, name: string) => page.getByRole("navigation", { name: "Where you came from" }).getByRole("button", { name }).click();
 
 /** An organization that nobody has put anything in. */
 export const EMPTY = "empty";

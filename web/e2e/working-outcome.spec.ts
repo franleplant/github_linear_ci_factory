@@ -46,13 +46,15 @@ test("a run says when only a part of the work was done, and when what its agent 
     await list.getByRole("link", { name: "Letter sorter says that tests passed, and none ran" }).click();
     const shown = page.getByRole("article");
     await expect(shown.getByText("Says that tests passed, but no command ran in this work.")).toBeVisible();
-    await say(page, "Sam finds it on Now as well, with what happened and a way to decide.");
+    await say(page, "Sam finds it in the inbox as well, with what happened and a way to decide.");
     await shown.getByRole("button", { name: "Decide" }).click();
     const form = page.getByRole("dialog");
     await form.getByLabel("What was it?").selectOption({ label: "A problem: it has to be repaired" });
     await form.getByLabel("Why").fill("There are no tests for letters. It must not say so.");
     await look(page);
     await form.getByRole("button", { name: "Decide" }).click();
+    await expect(form).toHaveCount(0);
+    await open(page, "home");
     await expect(list.getByRole("link", { name: "Letter sorter says that tests passed, and none ran" })).toHaveCount(0);
 
     await open(page, "workflows");

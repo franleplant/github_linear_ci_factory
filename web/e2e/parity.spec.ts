@@ -41,8 +41,10 @@ test("whatever is on screen can be copied as a call, and the call gives the same
     await expect(page.getByRole("dialog").getByRole("heading", { name: "What it shows" })).toBeVisible();
   };
   await open(page, "more");
-  await expect(page.locator(".everything a").first()).toBeVisible();
-  const names = await page.locator(".everything a").allTextContents();
+  await expect(page.locator(".everything a:visible").first()).toBeVisible();
+  const names = await page.locator(".everything a:visible").allTextContents();
+  // What the menu has is not on the page More again.
+  names.push("Inbox", "Tickets", "Pull requests", "Agents", "Chat", "Goals", "Code", "Workflows");
   expect(names.length).toBeGreaterThan(5);
   await say(page, "On every page, Sam can see how an agent would do the same.");
   // Every area, whichever there are.

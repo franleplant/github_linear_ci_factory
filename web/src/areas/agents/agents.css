@@ -320,7 +320,7 @@
 .alone-agents { list-style: none; margin: 0; padding: 0; }
 .alone-agents > li { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 300px) minmax(0, 1fr); align-items: center; gap: var(--s3); min-block-size: 34px; }
 .alone-last { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.alone-save { position: sticky; inset-block-end: var(--s4); z-index: 2; margin-block-start: var(--s4); padding: var(--s3) var(--s4); max-inline-size: 640px; border: 1px solid var(--edge); border-radius: var(--radius-large); background: var(--raised); box-shadow: var(--lift); }
+.alone-save { position: sticky; inset-block-end: calc(var(--under) + var(--s2)); z-index: 2; margin-block-start: var(--s4); padding: var(--s3) var(--s4); max-inline-size: 640px; border: 1px solid var(--edge); border-radius: var(--radius-large); background: var(--raised); box-shadow: var(--lift); }
 .alone-save form { padding: 0; }
 .alone-save > p { margin-block: 0 var(--s2); }
 @media (max-width: 760px) {
@@ -333,7 +333,6 @@
   .alone-agents > li { grid-template-columns: minmax(0, 1fr); row-gap: 0; padding-block: var(--s1); }
   .alone-agents > li > :is(.alone-note, .alone-last) { padding-inline-start: 26px; }
   .alone-agents > li > :empty { display: none; }
-  .alone-save { inset-block-end: calc(68px + env(safe-area-inset-bottom)); }
 }
 .approval-single > summary { cursor: pointer; font-size: var(--small); font-weight: 500; }
 

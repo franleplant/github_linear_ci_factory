@@ -72,7 +72,7 @@
 .triage-row:has([aria-current]) { background: var(--chosen); }
 .row.triage-row > * { grid-area: auto; margin: 0; }
 .triage-row .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.triage-open { position: sticky; inset-block-start: var(--s4); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); max-inline-size: 680px; }
+.triage-open { position: sticky; inset-block-start: calc(var(--over) + var(--s4)); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); max-inline-size: 680px; }
 .triage-open > h2 { font-size: var(--title); line-height: 1.3; overflow-wrap: anywhere; text-wrap: pretty; }
 .triage-open > h2 > a { text-decoration: none; }
 .triage-open > h2 > a:hover { text-decoration: underline; }

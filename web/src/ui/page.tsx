@@ -16,7 +16,7 @@ import { useSettled } from "./settled";
 import { Notice, Waiting } from "./states";
 import { type Connection, Reference, addressOf, useAreas } from "./things";
 import { toast } from "./toast";
-import { called, here, onTheWay, shapesOf } from "./trail";
+import { called, here, onTheWay, pageOf, shapesOf } from "./trail";
 import { NamesLead } from "./who";
 
 export type Crumb = { name: string; to: string };
@@ -64,7 +64,7 @@ function Crumbs(p: { crumbs: Crumb[] }) {
   const areas = useAreas();
   const shapes = useMemo(() => shapesOf(areas), [areas]);
   // An area is known by its color, and what someone came through is on screen already.
-  const crumbs = p.crumbs.filter((c) => !areas.some((a) => c.to === `/${a.path}`) && !onTheWay(c.to, shapes));
+  const crumbs = p.crumbs.filter((c) => !areas.some((a) => c.to === `/${a.path}` || (c.name === a.name && pageOf(c.to, shapes) === `/${a.path}`)) && !onTheWay(c.to, shapes));
   if (crumbs.length === 0) return null;
   return (
     <nav className="crumbs" aria-label={t("Where this is")}>
@@ -286,7 +286,10 @@ export function ObjectPage(p: {
         <div className="slim" inert>
           <div>
             <p dir="auto">{p.title}</p>
-            {p.status}
+            <div className="facts">
+              {p.status}
+              {p.facts}
+            </div>
           </div>
         </div>
       )}

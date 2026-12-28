@@ -6,7 +6,7 @@ For everyone who builds a screen. The parts are in `web/src/ui`, and `web/src/ar
 
 A precise tool that someone uses all day. It is calm, it is fast, and it shows little at a time: what you came for, and what needs you. Nothing on it is decoration: whatever is drawn says something, or it goes.
 
-**Only what matters stands out.** Ink on white, three weights of one typeface, and few lines. The one field of color is the head of the page, which says what kind of thing it is. Below it, a page with nothing wrong on it has almost no color. So when something is wrong, you see it before you read it.
+**Only what matters stands out.** Ink on white, three weights of one typeface, and few lines. A page with nothing wrong on it has no color at all. No area and no kind of thing has one of its own: its icon and its name say what it is. So when something is wrong, you see it before you read it.
 
 **One thing at a time.** A page shows what someone opened it for, what someone has to do about it, and one next step. Everything else is one click away: facts, connections, history, filters, and what is rarely done. See "What is shown, and what waits for a click".
 
@@ -39,9 +39,8 @@ All of it is in `web/src/ui/tokens.css`, by name. The check fails on raw colors 
 | | |
 |---|---|
 | **Color** | `--text`, `--muted`, `--line` on `--bg`, the page, with `--frame` around it and `--sunk` for what lies in it, such as code. `--hover` is under the pointer and `--chosen` is where you are: the open tab, the chosen row. `--edge` borders what can be typed in, and `--rim` what can be pressed. One blue, `--chalk`, for where the keyboard is and for the line a link leads to. It is never decoration and never a button. |
-| **Kinds** | Each kind of thing has a color: at the head of its page, on its edge, and in the menu. `data-area` gives it, as `--kind`, with `--ink` for what stands on it and `--kind-line` for a line of it on the page. They are one family of mineral colors, about equally light and equally strong, deep in the dark. A new one has to sit among the others: give it a hue in `tokens.css`, keep `--much` below 0.09, and look at all of them side by side, in both themes. |
-| **States** | `--good`, `--warn`, `--bad`, each with a `-soft` background. They only ever mean a state, and always come with a shape and a word (`StatusMark`, `Tag`). The shape has the color, and the word has it only when something is wrong. |
-| **Main action** | Ink, not color: `primary`. One on a page. |
+| **States** | `--good`, `--warn`, `--bad`, each with a `-soft` background. They only ever mean a state, and always come with a shape and a word (`StatusMark`, `Tag`). The shape has the color, and the word has it only when something is wrong. What goes on by itself has none, because it needs nobody. |
+| **Main action** | Ink, not color: `primary`. One on a page. The place that the menu marks is solid ink too, and nothing else is. |
 | **Type** | Geist, and Geist Mono for what a machine named: identifiers, paths, commits, output. The title of a page is in Archivo, narrow and bold, and smaller the longer it is. Weights 400, 500 for names, and 600 for titles. Sizes: `--tiny`, `--small`, `--body`, `--large`, `--title`. If you need a sixth, the page has too many levels. |
 | **Space** | `--s1` to `--s7`. Close together means belongs together. Separate with space first, then a hairline, and with a box only for something that can be picked up and moved. |
 | **Density** | Rows are 40 px and controls 34 px with a mouse, 56 and 44 with a finger. Use `--row` and `--control`, and that happens by itself. |

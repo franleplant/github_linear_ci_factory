@@ -5,7 +5,7 @@
 .button:active, .icon-button:active { transform: translateY(1px); }
 .button:disabled, .button[aria-disabled="true"] { opacity: 0.55; cursor: default; }
 .button.primary { background: var(--text); border-color: var(--text); color: var(--on-text); }
-.button.primary:hover { background: color-mix(in oklab, var(--text) 87%, var(--bg)); }
+.button.primary:hover { background: color-mix(in oklab, var(--text) 84%, var(--bg)); }
 .button.danger:hover { background: color-mix(in oklab, var(--bad) 88%, var(--text)); }
 .button.danger { background: var(--bad); border-color: var(--bad); color: var(--on-text); }
 .button.quiet { background: none; border-color: transparent; color: var(--muted); }
@@ -145,7 +145,7 @@ section > .notice > strong { font-size: var(--body); }
 .form .part + .part { margin-block-start: 0; }
 
 /* Stays in sight above the end of a long form, whichever field it is about. */
-.form > .clashes { position: sticky; inset-block-end: var(--s4); max-block-size: 46vh; overflow: auto; box-shadow: var(--lift); }
+.form > .clashes { position: sticky; inset-block-end: calc(var(--under, 0px) + var(--s4)); max-block-size: 46vh; overflow: auto; box-shadow: var(--lift); }
 .clash { display: grid; gap: var(--s2); inline-size: 100%; }
 .clash blockquote { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--warn); white-space: pre-wrap; overflow-wrap: anywhere; max-block-size: 12lh; overflow: auto; }
 .notice .clash .button { margin: 0; }
@@ -158,7 +158,8 @@ section > .notice > strong { font-size: var(--body); }
 .status { display: inline-flex; align-items: center; gap: 6px; font-size: var(--small); color: var(--muted); white-space: nowrap; }
 .status > svg { inline-size: 14px; block-size: 14px; flex: none; }
 /* The shape has the color. The word has it only where something is wrong. */
-.status[data-tone="active"] > svg, .status[data-tone="wait"] > svg { color: var(--warn); }
+/* What goes on by itself needs nobody, so it has no color. What waits for someone has. */
+.status[data-tone="wait"] > svg { color: var(--warn); }
 .status[data-tone="good"] > svg { color: var(--good); }
 .status[data-tone="bad"] { color: var(--bad); }
 .tag { display: inline-flex; align-items: center; padding: 0 6px; border-radius: 4px; background: var(--sunk); color: var(--muted); font-size: var(--tiny); font-weight: 500; line-height: 1.6; white-space: nowrap; }
@@ -173,7 +174,7 @@ section > .notice > strong { font-size: var(--body); }
 .who-page:hover bdi { text-decoration: underline; text-underline-offset: 3px; }
 .who > .tag { white-space: normal; overflow-wrap: anywhere; }
 .avatar { display: inline-grid; place-items: center; flex: none; inline-size: 18px; block-size: 18px; border-radius: 50%; font-size: 0.625rem; font-weight: 500; line-height: 1; background: var(--muted); color: var(--bg); }
-.avatar[data-kind="agent"] { border-radius: 5px; background: light-dark(#e3e3de, #373734); color: var(--muted); }
+.avatar[data-kind="agent"] { border-radius: 5px; background: light-dark(#e4e4e7, #37373b); color: var(--muted); }
 .avatar[data-large="true"] { inline-size: 36px; block-size: 36px; font-size: var(--large); }
 
 .reference { display: inline-flex; align-items: center; gap: 5px; max-inline-size: 100%; vertical-align: bottom; text-decoration: none; }
@@ -195,7 +196,7 @@ a.reference:hover > span:not(.status) { text-decoration-color: currentColor; }
 a.row-main::after { content: ""; position: absolute; inset: 0; }
 a.row-main:focus-visible { outline: none; }
 .row:has(a.row-main) { border-radius: var(--radius); }
-.row:has(a.row-main):hover { background: color-mix(in oklab, var(--kind, var(--hover)) 26%, var(--bg)); }
+.row:has(a.row-main):hover { background: var(--hover); }
 /* Where the keyboard is. */
 .row:has(a.row-main:focus-visible) { background: var(--chosen); box-shadow: inset 0 0 0 1.5px var(--chalk); }
 .row .name { font-size: 0.9375rem; font-weight: 550; letter-spacing: -0.005em; line-height: 1.35; overflow-wrap: anywhere; }
@@ -231,7 +232,7 @@ a.row-main:focus-visible { outline: none; }
 .tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .tabs a { display: inline-flex; align-items: center; gap: 6px; flex: none; min-block-size: 46px; padding-inline: 14px; text-decoration: none; color: var(--muted); font-weight: 500; white-space: nowrap; outline-offset: -3px; }
 .tabs a:hover { color: var(--text); }
-.tabs a[aria-current] { color: var(--text); font-weight: 600; box-shadow: inset 0 -3px var(--kind-line, var(--text)); }
+.tabs a[aria-current] { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px var(--text); }
 .tabs-rare { display: contents; }
 .tabs-rare > button { display: none; }
 .tabs-rare > div { display: contents; }
@@ -259,25 +260,28 @@ a.row-main:focus-visible { outline: none; }
 .page > .folded { --between: var(--s4); }
 .page:not([data-wide="true"]) > :not(header, .tabs, .dock, .slim) { max-inline-size: 1180px; }
 .page > .notice:not(.boxed, :has(.rows)) { max-inline-size: 60ch; }
-/* What it is, as large as its length allows, on the color of its kind. */
-.page > .band { flex: none; margin-inline: calc(-1 * var(--pad)); padding: 18px var(--pad) 16px; background: var(--kind); color: var(--ink); --muted: var(--ink-muted); --text: var(--ink); --rim: var(--ink-line); --line: var(--ink-line); --hover: var(--ink-soft); --chosen: var(--ink-soft); --sunk: var(--ink-soft); }
+/* What it is, as large as its length allows. */
+.page > .band { flex: none; margin-inline: calc(-1 * var(--pad)); padding: 24px var(--pad) 4px; }
 .band > div { display: grid; gap: var(--s1); min-inline-size: 0; }
 .band h1, .coming p { max-inline-size: 26ch; font: 700 2.125rem/1.04 var(--poster); font-stretch: 76%; letter-spacing: -0.012em; text-wrap: balance; overflow-wrap: anywhere; }
 .coming p, .band[data-length="some"] h1 { max-inline-size: 40ch; font-size: 1.75rem; line-height: 1.06; }
 .band[data-length="long"] h1 { max-inline-size: 56ch; font-size: 1.5rem; line-height: 1.12; letter-spacing: -0.005em; }
 .band[data-length="endless"] h1 { max-inline-size: 90ch; font-size: 1.125rem; line-height: 1.25; font-stretch: 88%; letter-spacing: 0; text-wrap: wrap; }
-.band .status, .band .status > svg { color: var(--ink); }
 .band .status { font-weight: 600; font-size: var(--body); white-space: normal; }
-.band .status[data-tone="bad"] { padding-block: 2px; padding-inline: 8px 10px; border-radius: 999px; background: var(--ink); color: var(--on-ink); }
-.band .status[data-tone="bad"] > svg { color: var(--bad-on-ink); }
-.band .tag { background: var(--ink-soft); color: var(--ink); }
 .page > .tabs { flex: none; position: sticky; inset-block-start: 0; z-index: 5; margin-inline: calc(-1 * var(--pad)); margin-block-start: calc(-1 * var(--s5)); padding-inline: calc(var(--pad) - 14px); background: var(--bg); border-block-end: 1px solid var(--line); }
-.object[data-gone="true"] > .tabs { inset-block-start: 40px; }
-/* Its name stays, on its color, once the title has scrolled away. It takes no room of its own. */
+/* What the title and the tabs cover at the top once someone scrolls, and the bar at the bottom. What stays in view beside or above the content keeps clear of it. */
+.page { --slim: 40px; --above: 0px; --over: calc(var(--above) + 46px); --under: 62px; }
+.page:not(:has(> .tabs)) { --over: var(--above); }
+.object { --over: calc(var(--above) + var(--slim) + 46px); }
+.object:not(:has(> .tabs)) { --over: calc(var(--above) + var(--slim)); }
+.object[data-gone="true"] > .tabs { inset-block-start: var(--slim); }
+/* Its name stays once the title has scrolled away. It takes no room of its own. */
 .slim { position: sticky; z-index: 6; inset-block-start: 0; flex: none; block-size: 0; margin-block-end: calc(-1 * var(--s5)); margin-inline: calc(-1 * var(--pad)); }
-.slim > div { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); block-size: 40px; padding-inline: var(--pad); background: var(--kind); color: var(--ink); }
+.slim > div { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); block-size: var(--slim); padding-inline: var(--pad); border-block-end: 1px solid var(--line); background: var(--bg); }
+.slim .facts { flex: 0 1 auto; flex-wrap: nowrap; min-inline-size: 0; overflow: hidden; white-space: nowrap; }
+.slim .facts > * { flex: none; }
+.slim p { flex: 0 1 auto; min-inline-size: 30%; }
 .slim p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 1.0625rem/1 var(--poster); font-stretch: 84%; line-height: 1.4; }
-.slim .status, .slim .status > svg { color: var(--ink); }
 /* What can be done here, always at the bottom, the next step first. */
 .dock { position: sticky; z-index: 6; inset-block-end: 0; flex: none; display: flex; align-items: center; gap: var(--s3); margin-inline: calc(-1 * var(--pad)); padding: 10px var(--pad); border-block-start: 1px solid var(--line); background: var(--bg); }
 .dock:not(:has(> .onward, > button, > .actions > *)) { display: none; }
@@ -289,7 +293,6 @@ a.row-main:focus-visible { outline: none; }
 /* With no next step, a bar for what is rarely needed would only take room. It stands beside the title. */
 .page { position: relative; }
 .dock:not(:has(> .onward, > .actions > :not(.page-rest))) { position: absolute; inset-block: 12px auto; inset-inline-end: calc(var(--pad) - 10px); margin: 0; padding: 0; border: 0; background: none; }
-.dock:not(:has(> .onward, > .actions > :not(.page-rest))) :is(.details-button, .page-rest > button) { --muted: var(--ink); --text: var(--ink); --hover: var(--ink-soft); --chosen: var(--ink-soft); }
 .page:has(> .dock:not(:has(> .onward, > .actions > :not(.page-rest)))) > .band { padding-inline-end: 140px; }
 .dock:not(:has(> .onward, > .actions > :not(.page-rest))) .page-rest-list:not([hidden]) { inset-block: calc(100% + 4px) auto; inset-inline: auto 0; }
 .onward { display: flex; gap: 2px; }
@@ -445,10 +448,13 @@ html:has(.overlay .dialog) { scroll-padding-block: 0; }
   .band h1 { font-size: 2rem; }
   .coming p, .band[data-length="some"] h1 { font-size: 1.625rem; }
   .band[data-length="long"] h1 { font-size: 1.375rem; }
-  .page > .tabs { inset-block-start: 44px; margin-block-start: calc(-1 * var(--s4)); }
-  .object[data-gone="true"] > .tabs { inset-block-start: 84px; }
-  .slim { inset-block-start: 44px; margin-block-end: calc(-1 * var(--s4)); }
-  .slim .status { display: none; }
+  .page > .tabs { inset-block-start: var(--above); margin-block-start: calc(-1 * var(--s4)); }
+  .page { --slim: 54px; --above: 44px; --under: calc(118px + env(safe-area-inset-bottom)); }
+  .object[data-gone="true"] > .tabs { inset-block-start: calc(var(--above) + var(--slim)); }
+  .slim { inset-block-start: var(--above); margin-block-end: calc(-1 * var(--s4)); }
+  .slim > div { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; }
+  .slim p { flex: none; }
+  .slim .facts { flex: none; }
   .dock { inset-block-end: calc(57px + env(safe-area-inset-bottom)); padding-block: var(--s2); gap: var(--s1); }
   .dock:not(:has(> .onward, > .actions > :not(.page-rest))) { inset-block: 0 auto; }
   .page:has(> .dock:not(:has(> .onward, > .actions > :not(.page-rest)))) > .band { padding-inline-end: 64px; }
@@ -718,9 +724,8 @@ li.trace-short > .status { color: var(--muted); }
 .produced { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
 
 /* What to do with everything that is chosen in a list. */
-.bulk { position: sticky; inset-block-end: var(--s4); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); inline-size: fit-content; max-inline-size: 100%; padding: var(--s2) var(--s3); border: 1px solid var(--edge); border-radius: var(--radius-large); background: var(--raised); box-shadow: var(--lift); }
+.bulk { position: sticky; inset-block-end: calc(var(--under, 0px) + var(--s2)); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); inline-size: fit-content; max-inline-size: 100%; padding: var(--s2) var(--s3); border: 1px solid var(--edge); border-radius: var(--radius-large); background: var(--raised); box-shadow: var(--lift); }
 /* Above the menu at the bottom of a phone. */
-@media (max-width: 720px) { .bulk { inset-block-end: calc(68px + env(safe-area-inset-bottom)); } }
 .seen-end { display: block; block-size: 1px; }
 .bulk > strong { padding-inline-end: var(--s2); }
 
