@@ -20,7 +20,7 @@ test("whoever publishes a version sees what waits for it, and a repair of an old
   const land = async (title: string, files: Record<string, string>, closes: string[] = []): Promise<number> => {
     const { commit } = (await boss.use("code_branches", { repo: code.id })).items.find((b: { name: string }) => b.name === "main");
     code.fetch();
-    const head = code.push(`lantern-${++n}`, files, title, commit, { token: helper.token, email: "agent@example.com" });
+    const head = code.push(`lantern-${++n}`, files, title, commit, { token: helper.token, email: "lantern@example.com" });
     const { pull } = await helper.use("pulls_create", { repo: code.id, branch: `lantern-${n}`, title, description: "As it was asked.", unsure: {} });
     if (closes.length > 0) await boss.use("pulls_edit", { pull: pull.id, closes });
     await boss.use("pulls_merge", { pull: pull.id, head });
