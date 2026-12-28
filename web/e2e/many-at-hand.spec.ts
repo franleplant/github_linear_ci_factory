@@ -60,7 +60,9 @@ test("a mistake that several agents repeat is corrected once for their team, and
   await expect(page.getByText("4 agents hear of it with the next thing they do here, also those at work already.")).toBeVisible();
   await page.getByRole("button", { name: "Keep exactly this" }).click();
   await expect(page.getByText("0 of 4 agents were told.")).toBeVisible();
-  await expect(page.getByText("It happened 3 times in the week before. Not once since.")).toBeVisible();
+  await expect(page.getByText("It happened 3 times in the week before.")).toBeVisible();
+  // What nobody heard yet cannot have helped.
+  await expect(page.getByText("Not once since.")).toHaveCount(0);
   const correction = page.url();
 
   // Each hears it with whatever it does next, and once is enough.
@@ -68,6 +70,7 @@ test("a mistake that several agents repeat is corrected once for their team, and
   for (const agent of [one, two, three]) expect((await agent.use("home_show", {}))._from_a_person.from_now_on).toEqual([says]);
   expect((await one.use("home_show", {}))._from_a_person).toBeUndefined();
   await expect(page.getByText("3 of 4 agents were told.")).toBeVisible();
+  await expect(page.getByText("It happened 3 times in the week before. Not once since.")).toBeVisible();
   await page.getByText("Not told yet").click();
   await expect(page.getByRole("group").filter({ hasText: "Not told yet" }).getByText("Ringer four")).toBeVisible();
 
