@@ -104,6 +104,13 @@ pub(crate) fn all(v: &View, repo: &Repo) -> Result<Vec<Release>, Fault> {
     all.sort_by_key(|r| (r.published_at.is_some(), std::cmp::Reverse(r.published_at.unwrap_or(r.made_at))));
     Ok(all)
 }
+/// The published ones of a repository, newest first. None if the reader cannot see it.
+pub fn published(v: &View, repo: &str) -> Result<Vec<Release>, Fault> {
+    let Some(repo) = v.get::<Repo>(&repo.to_owned())? else { return Ok(Vec::new()) };
+    let mut all = all(v, &repo)?;
+    all.retain(|r| r.published_at.is_some());
+    Ok(all)
+}
 /// The last published release that this commit has everything of. One for everyone says what is new
 /// since the last one for everyone, so for that early versions do not count. With a tag, one of this very commit does not count either: both
 /// say the same. Without one, there is nothing new since.

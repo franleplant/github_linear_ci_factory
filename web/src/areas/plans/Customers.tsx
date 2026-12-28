@@ -68,14 +68,14 @@ function RequestFields(p: { of?: CustomerRequest; customer?: string }) {
 const requestOf = (form: FormData) => ({ text: text(form, "text"), matters: text(form, "matters") as Matters, said_in: text(form, "said_in") as SaidIn, link: text(form, "link") || null });
 const links = (form: FormData): string[] => form.getAll("about").map(String);
 
-function OneRequest(p: { of: CustomerRequest; who?: ReactNode; canEdit: boolean }) {
+function OneRequest(p: { of: CustomerRequest; who?: ReactNode; canEdit: boolean; fault?: boolean | undefined }) {
   const { of: r } = p;
   const edit = { request: r.id, customer: r.customer };
   return (
     <li>
       <header>
         {p.who}
-        {r.matters === "blocking" ? <Tag tone="wait">{matters.blocking}</Tag> : <span className="muted small">{matters[r.matters]}</span>}
+        {r.matters === "blocking" ? <Tag tone="wait">{p.fault ? t("It stops their work") : matters.blocking}</Tag> : <span className="muted small">{matters[r.matters]}</span>}
         <span className="muted small">{saidIn[r.said_in]}</span>
         <span className="muted small">
           <Time at={r.at} />
@@ -129,18 +129,26 @@ function PlanIt(p: { of: CustomerRequest }) {
 /** So many are shown at once beside the work. What matters most to them comes first. */
 const FEW = 3;
 /** On a ticket or a goal: how many customers want it, and who, for those who may know. */
-export function WantedBy(p: { about: string }) {
+export function WantedBy(p: { about: string; /** It is about a fault, which they report and do not want. */ fault?: boolean }) {
   const [everyone, setEveryone] = useState(false);
   const all = useRead("customers.wanting", { about: p.about }).data;
   if (!all || (all.customers === 0 && !all.can_ask)) return null;
   return (
     <Section
       folded={all.customers === 0}
-      note={all.customers === 0 && t("Nobody has asked for it")}
-      title={all.customers > 0 ? plural(all.customers, { one: "1 customer wants this", other: "{n} customers want this" }) : t("Customers who want this")}
+      note={all.customers === 0 && (p.fault ? t("Nobody has reported it") : t("Nobody has asked for it"))}
+      title={
+        p.fault
+          ? all.customers > 0
+            ? plural(all.customers, { one: "1 customer reported this", other: "{n} customers reported this" })
+            : t("Customers who reported this")
+          : all.customers > 0
+            ? plural(all.customers, { one: "1 customer wants this", other: "{n} customers want this" })
+            : t("Customers who want this")
+      }
       actions={
         all.can_ask && (
-          <FormButton op="customers.ask" label={t("Record a request")} icon={<MessageSquareQuote aria-hidden="true" />} submit={t("Record")} input={(form) => ({ customer: text(form, "customer"), ...requestOf(form), about: [p.about] })}>
+          <FormButton op="customers.ask" label={p.fault ? t("Record a report") : t("Record a request")} icon={<MessageSquareQuote aria-hidden="true" />} submit={t("Record")} input={(form) => ({ customer: text(form, "customer"), ...requestOf(form), about: [p.about] })}>
             <RequestFields />
           </FormButton>
         )
@@ -150,7 +158,7 @@ export function WantedBy(p: { about: string }) {
         <>
           <ul className="wishes-of-customers">
             {all.requests.slice(0, everyone ? undefined : FEW).map((r) => (
-              <OneRequest key={r.request.id} of={r.request} who={<Reference subject={`customer:${r.request.customer}`} plain />} canEdit={all.can_ask} />
+              <OneRequest key={r.request.id} of={r.request} who={<Reference subject={`customer:${r.request.customer}`} plain />} canEdit={all.can_ask} fault={p.fault} />
             ))}
           </ul>
           {!everyone && all.requests.length > FEW && (

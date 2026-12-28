@@ -80,7 +80,8 @@ test("whoever publishes a version sees what waits for it, and a repair of an old
   await expect(page.getByRole("heading", { name: "Softer light Latest" })).toBeVisible();
   await expect(page.getByText("wait for a release")).toHaveCount(0);
   // The notes say each title once, and lead to the change.
-  await expect(page.locator(".said li").first()).toHaveText(/^Dim the lantern in three steps \(\s*\d+\s*\)$/);
+  await expect(page.locator(".said li").first()).toHaveText(/^Dim the lantern in three steps \(\s*\d+/);
+  await expect(page.locator(".said li").first().locator(".unseen")).toHaveText(/dim the lantern in three steps/);
   expect(await news()).toBe(1);
   await page.goto(`/${org}/tickets/t/${wish.id}`);
   await page.getByText("Released in").getByRole("link", { name: "v2.1.0" }).click();

@@ -3505,6 +3505,17 @@ Something a ticket waited on was cancelled and will not be done.
 | `other` | text |  |
 
 
+## ticket.cause_named
+
+Someone said which merged pull request brought what a ticket is about, or that it was not that one.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `pull` | number |  |
+| `brought` | yes or no |  |
+
+
 ## ticket.changed
 
 Someone edited a ticket.

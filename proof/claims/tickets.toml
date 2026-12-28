@@ -1360,3 +1360,39 @@ covers = "code"
 file = "web/e2e/quarter-at-hand.spec.ts"
 check = "whoever leads a late project sees why, leaves work out and takes one thing back"
 limits = "One project past its date, in Chromium with an emulated phone. With no weeks of history there is no forecast in it, so the new end date while choosing is shown by pictures of a made-up month only."
+
+[[claim]]
+supports = ["CI-13", "PLAN-17"]
+claim = "A bug names the versions that reached people before it was reported, with the change first that shares words with it, and those words. Someone can say which one it was, and taking a change back for the ticket says so as well."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/causes.rs"
+check = "a_fault_leads_to_the_version_and_the_change_that_brought_it"
+limits = "Two versions of one repository and two changes. The likely change is a guess from words, so one that says the same in other words, or in another language, is not put first. The deployments are written as records and not carried out."
+
+[[claim]]
+supports = ["CI-13", "PLAN-17"]
+claim = "In a repository that is deployed nowhere, its released versions say when people got a change."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/causes.rs"
+check = "a_released_version_counts_where_nothing_is_deployed"
+limits = "Two releases of one repository. Releases that were brought from elsewhere do not say what is in them, so nothing is named for those."
+
+[[claim]]
+supports = ["CI-13", "ACC-1"]
+claim = "Only those who can write in the team say what brought a fault, and whoever cannot see the repository learns nothing of its versions."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/causes.rs"
+check = "only_those_who_can_write_say_what_brought_it"
+limits = "One reader and one person without access. What they could conclude from the time of an answer is not looked at."
+
+[[claim]]
+supports = ["CI-13", "PLAN-17", "PR-16"]
+claim = "In the browser, a fault that a customer reported leads to the change that brought it, two presses propose to take it back, and whoever is in touch with the customer gets a message once the repair is deployed."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/broke-at-hand.spec.ts"
+check = "a fault that customers report leads to the change that brought it, and out again"
+limits = "One customer and three changes in one version, in Chromium. The deployment runs a command that does nothing. Rolling back is offered there and not pressed."

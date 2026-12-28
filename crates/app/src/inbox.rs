@@ -536,6 +536,13 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             let n = asks(h, Kind::Request, "This ticket was assigned to you.", "assigned");
             return tell(tx, h, &to, Why::Asked, &n);
         }
+        "ticket.cause_named" => {
+            let pull = e.data["pull"].as_u64().map(|id| tx.get::<Pull>(&id)).transpose()?.flatten();
+            let Some(p) = pull.filter(|_| e.data["brought"] == true) else { return Ok(()) };
+            let n = notice(h, Kind::Outcome, "Someone says that a change of yours brought this.");
+            tell(tx, h, &p.author.member, Why::Yours, &n)?;
+            return tell_sponsor_of(tx, h, &p.author.member, "Someone says that a change of your agent brought this.");
+        }
         // They began.
         "ticket.claimed" => return settled(tx, &e.subject, Some(&text(h, "holder")), |_| true),
         "ticket.taken_over" => {
@@ -1148,7 +1155,10 @@ fn automation(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
 }
 /// Tells whoever answers for the agent that this is about.
 fn tell_sponsor(tx: &mut Tx, h: &Happened, what: &str) -> Result<(), Fault> {
-    let Some(sponsor) = tx.get::<Member>(&text(h, "agent"))?.and_then(|m| m.sponsor) else { return Ok(()) };
+    tell_sponsor_of(tx, h, &text(h, "agent"), what)
+}
+fn tell_sponsor_of(tx: &mut Tx, h: &Happened, agent: &str, what: &str) -> Result<(), Fault> {
+    let Some(sponsor) = tx.get::<Member>(&agent.to_owned())?.and_then(|m| m.sponsor) else { return Ok(()) };
     let (to, why) = match sponsor {
         Subject::Member(m) => (vec![m], Why::Yours),
         Subject::Team(t) => (team(tx, &t)?, Why::Team(t)),

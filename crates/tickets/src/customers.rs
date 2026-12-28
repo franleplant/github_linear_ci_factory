@@ -699,7 +699,13 @@ pub(crate) fn moved(tx: &mut Tx, about: &str, is_over: bool) -> Result<(), Fault
 fn draft(tx: &mut Tx, about: &str, id: &str, requests: Vec<CustomerRequest>) -> Result<(), Fault> {
     let c = customer(tx, id)?;
     let words: Vec<String> = requests.iter().map(|r| format!("> {}", first_line(&r.text))).collect();
-    let text = format!("Hello {},\n\nyou asked us for this:\n\n{}\n\nIt is there now.", c.name, words.join("\n"));
+    let ticket = about.strip_prefix("ticket:").map(|t| tx.get::<Ticket>(&t.to_owned())).transpose()?.flatten();
+    // Nobody asks for a fault. They told of it.
+    let (asked, now) = match ticket.is_some_and(|t| t.kind == "bug") {
+        true => ("you told us about this", "It is fixed now."),
+        false => ("you asked us for this", "It is there now."),
+    };
+    let text = format!("Hello {},\n\n{asked}:\n\n{}\n\n{now}", c.name, words.join("\n"));
     let origin = match requests.iter().any(|r| r.origin.untrusted.is_some()) {
         true => tx.from_outside(|tx| tx.origin(&place(), &[&text], None))?,
         false => tx.origin(&place(), &[&text], None)?,

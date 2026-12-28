@@ -7,6 +7,7 @@ mod assistant;
 mod away;
 mod bridges;
 mod by_agents;
+mod causes;
 mod checks;
 mod corrections;
 mod dashboards;
@@ -118,6 +119,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(pulls::beyond())
         .with(tickets::customers::WorkflowOf(workflow_of))
         .with(tickets::customers::Shipped(reach::shipped))
+        .with(causes::causes())
         .with(reach::merged())
         .with(import::targets())
         .with(find::sources())

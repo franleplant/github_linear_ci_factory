@@ -1048,6 +1048,14 @@ pub fn in_trouble(v: &View) -> Result<Vec<Trouble>, Fault> {
     }
     Ok(all)
 }
+/// Whether the reader can roll it back now: it is what people have or get, and there was one before it.
+pub(crate) fn can_go_back(v: &View, t: &Target, d: &Deployment) -> Result<bool, Fault> {
+    let is_out = match &t.busy {
+        Some(b) => *b == d.id,
+        None => t.live.as_ref() == Some(&d.id),
+    };
+    Ok(is_out && Site { t: t.clone() }.facts(v, d)?.can_return && v.level(&d.place)? >= Level::Manage)
+}
 /// The members that its target names to approve it, none if everyone who manages the place can, and
 /// who cannot because they asked for it.
 pub fn approvers(v: &View, d: &Deployment) -> Result<(Vec<String>, Option<String>), Fault> {
