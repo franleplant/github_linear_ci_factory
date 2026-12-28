@@ -435,15 +435,17 @@ function NeedMore(p: { need: Need; brief: boolean }) {
   const { full } = usePrefs();
   const brief = p.brief && kind?.brief !== undefined;
   const [open, setOpen] = useState(full);
+  // With everything shown right away, the button for this is above already.
+  const steps = kind?.preview && !(full && p.brief);
   const waits = (need.holds_up.length > 0 && !need.same) || need.work > 0;
-  if (!waits && !brief && !kind?.preview) return null;
+  if (!waits && !brief && !steps) return null;
   return (
     <details className="folded" open={full} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
         <h3>{t("More about this")}</h3>
       </summary>
       <div className="home-more">
-        {kind?.preview && <div><Open about={need.about} label={t("See each step")} /></div>}
+        {steps && <div><Open about={need.about} label={t("See each step")} /></div>}
         {waits && (
           <dl className="home-holds">
             <dt>{t("Waiting for you")}</dt>
