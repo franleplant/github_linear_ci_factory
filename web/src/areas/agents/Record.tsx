@@ -44,8 +44,8 @@ export function AloneInShort() {
   const n = agents.filter((a) => a.can_change && a.steps.some((s) => s.record?.propose)).length;
   if (n === 0) return null;
   return (
-    <p className="speaks">
-      <StatusMark mark="paused" tone="wait">{plural(n, { one: "The record speaks for a change in what {n} agent does alone.", other: "The record speaks for a change in what {n} agents do alone." })}</StatusMark>{" "}
+    <p>
+      {plural(n, { one: "The record speaks for a change in what {n} agent does alone.", other: "The record speaks for a change in what {n} agents do alone." })}{" "}
       <Link to="/agents/alone">{t("Decide")}</Link>
     </p>
   );

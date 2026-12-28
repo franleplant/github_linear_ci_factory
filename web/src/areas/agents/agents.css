@@ -292,6 +292,7 @@
 .takes-change > .button:hover { color: var(--text); background: var(--hover); }
 [data-speaks] > .takes-change > .button { border-color: var(--edge); color: var(--text); }
 .speaks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); }
+.speaks > .status, .alone-speaks .status { white-space: normal; }
 .takes-why { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .takes-why > a { display: inline-flex; align-items: center; min-block-size: 24px; }
 @media (max-width: 760px) {
