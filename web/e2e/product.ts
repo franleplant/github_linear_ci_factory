@@ -22,6 +22,12 @@ export async function goTo(page: Page, name: string): Promise<void> {
   await page.locator("#main .everything").getByRole("link", { name, exact: true }).click();
 }
 
+/** Goes back from what was opened in the inbox to its list. */
+export async function toInbox(page: Page): Promise<void> {
+  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: /^Inbox/ }).click();
+  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+}
+
 /** Presses the page that someone came through, on the edge that it folded into. */
 export const backTo = (page: Page, name: string) => page.getByRole("navigation", { name: "Where you came from" }).getByRole("button", { name }).click();
 

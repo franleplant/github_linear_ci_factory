@@ -90,7 +90,7 @@ test("someone new gets from the invitation to a merged change", async ({ page, r
   await noor.getByRole("link", { name: "Open pull request" }).click();
   // The commit says what it is, and the branch says for which ticket.
   await expect(noor.getByLabel("Title")).toHaveValue("Spell receipt right");
-  await expect(noor.getByText("Spell the receipt right")).toBeVisible();
+  await expect(noor.locator(".page").getByText("Spell the receipt right")).toBeVisible();
   await noor.getByRole("button", { name: "Open pull request" }).click();
   await expect(noor.getByRole("heading", { name: "Spell receipt right" })).toBeVisible();
   await noor.getByRole("button", { name: /^Merge/ }).click();

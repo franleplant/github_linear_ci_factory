@@ -2,7 +2,7 @@
 // drawn without code, tried on a ticket, turned on, seen failing on Now, repaired, and run again.
 import { expect, test } from "./film";
 import { Mind } from "./mind";
-import { Agent, open, signIn } from "./product";
+import { Agent, backTo, open, signIn } from "./product";
 
 test.use({ video: "off", full: false });
 
@@ -60,7 +60,9 @@ test("someone automates work without a manual, and repairs it when it fails", as
     await page.getByRole("button", { name: "Test workflow" }).click();
     await expect(page.getByText("This was a test. Nothing outside of it changed.")).toBeVisible();
     await expect(page.getByText("This ticket does not have that label")).toBeVisible();
-    await page.getByRole("navigation", { name: "Where this is" }).getByRole("link", { name: "A ticket gets the label windy" }).click();
+    await backTo(page, "A ticket gets the label windy");
+    // It is there as it was left, which was at its test.
+    await page.getByRole("navigation", { name: "About this workflow" }).getByRole("link", { name: "Runs" }).click();
 
     await expect(page.getByText("Turn it on, and it starts with: A ticket gets the label windy")).toBeVisible();
     await page.getByRole("button", { name: "Turn on" }).click();

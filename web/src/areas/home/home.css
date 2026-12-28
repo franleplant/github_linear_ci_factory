@@ -51,6 +51,7 @@
 .home-agents { list-style: none; padding: 0; display: grid; gap: var(--s2); }
 .home-agent h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); font-size: var(--body); font-weight: 500; padding-block: var(--s1); }
 
+@media (max-width: 720px) { .home-row .name { -webkit-line-clamp: 4; } }
 @media (hover: none), (max-width: 720px) { .home-options .keys { display: none; } }
 /* What happened while someone was away: two columns, read from row to row. */
 .home-away { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--s5) var(--s6); align-items: start; margin-block-start: var(--s3); }

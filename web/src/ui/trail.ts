@@ -51,16 +51,20 @@ export function pageOf(to: string, shapes: Shapes): string {
   // A conversation is beside the list of them, like a repository is beside its files, so that is one page.
   return area === "code" && rest[0] ? `/code/${rest[0]}` : `/${area}`;
 }
+/** A form for something new. Once that is made, nobody wants to be back at the form. */
+export const isForm = (to: string): boolean => /\/new(-template)?\/?(?=[?#]|$)/.test(to);
 const areaOf = (page: string): string => page.split(/[/?]/)[1] ?? "";
 
 /**
  * The way after going to `to`. The first page of an area begins a new one. Going to a page that is on
- * the way already is going back to it.
+ * the way already is going back to it. What was made with a form stands after the page that the form was on.
  */
 export function gone(way: Stop[], to: string, how: "PUSH" | "REPLACE" | "POP", at: number | undefined, shapes: Shapes, list?: Beside[]): Stop[] {
   const page = pageOf(to, shapes);
   const area = areaOf(page);
-  const base = how === "REPLACE" ? way.slice(0, -1) : way;
+  const last = way.at(-1);
+  const left = last && last.page !== page && isForm(last.to) ? [...way.slice(0, -1), ...(isForm(last.page) ? [] : [{ page: last.page, to: last.page, area: last.area }])] : way;
+  const base = how === "REPLACE" ? way.slice(0, -1) : left;
   const before = base.findIndex((s) => s.page === page);
   const kept = before >= 0 ? base[before] : how === "REPLACE" ? way.at(-1) : undefined;
   const stop: Stop = { page, to, area, ...(at === undefined ? {} : { at }), ...(list ? { list } : kept?.list && (kept.page === page || how === "REPLACE") ? { list: kept.list } : {}) };

@@ -245,12 +245,15 @@ function useKeys() {
     const them = all();
     const i = them.findIndex((x) => x.dataset.pull === String(pull));
     const next = them[i + 1] ?? them[i - 1];
-    requestAnimationFrame(() => {
+    const on = () => {
+      // The dialog it was decided in keeps the focus until it is gone.
+      if (document.querySelector(".overlay")) return void requestAnimationFrame(on);
       if (!next?.isConnected) return;
       const { top } = next.getBoundingClientRect();
       if (top < TOP || top > innerHeight / 2) go(next);
       else next.focus({ preventScroll: true });
-    });
+    };
+    requestAnimationFrame(on);
   };
   return { box, after };
 }

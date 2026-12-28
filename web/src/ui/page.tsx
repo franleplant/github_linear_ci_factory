@@ -16,7 +16,7 @@ import { useSettled } from "./settled";
 import { Notice, Waiting } from "./states";
 import { type Connection, Reference, addressOf, useAreas } from "./things";
 import { toast } from "./toast";
-import { called, here, onTheWay, pageOf, shapesOf } from "./trail";
+import { called, here, isForm, onTheWay, pageOf, shapesOf } from "./trail";
 import { NamesLead } from "./who";
 
 export type Crumb = { name: string; to: string };
@@ -25,7 +25,7 @@ function useTitle(title: string, area?: string): void {
   useEffect(() => {
     document.title = [title, org(), "Plumbline"].filter(Boolean).join(" · ");
     const at = here();
-    if (at) called(at.page, title, area);
+    if (at && !(isForm(at.to) && !isForm(at.page))) called(at.page, title, area);
   }, [title, area]);
 }
 
@@ -205,7 +205,8 @@ const roomBeside = () => matchMedia("(min-width: 721px)").matches;
 /** Whether details are open. Where there is room beside the page, they stay as someone left them. */
 function useDetails(wide: boolean | undefined, begin: boolean | undefined): [boolean, () => void] {
   const { full, details } = usePrefs();
-  const [here, setHere] = useState(begin || full);
+  // On a phone they are a sheet over the page, which nobody wants to begin with.
+  const [here, setHere] = useState(roomBeside() && (begin || full));
   // Beside code there is no room, so there it is opened each time.
   const [beside, setBeside] = useState(false);
   if (wide) return [beside, () => setBeside(!beside)];
