@@ -3,6 +3,38 @@
 
 Everything that can be done with corrections. [The guide](../guide/corrections.md) explains how it fits together.
 
+## What you asked for before
+
+Whether you asked for much the same in your reviews of other changes by agents, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `corrections_asked_before` |
+| Command line | `plumbline corrections asked-before` |
+| API | `POST /api/v1/ORGANIZATION/corrections.asked_before` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `about` | text | The work that you asked to be changed, such as `pull:12`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `text` | text | Optional. What you asked for here and elsewhere too, in the words you used here. |
+| `before` | list of {about, agent, at} | Where else in the last 28 days, the latest first. |
+| `said` | {correction, state, told, unheard} | Optional. |
+
+```sh
+plumbline corrections asked-before pull:12
+```
+
 ## Change a correction
 
 Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.
@@ -45,7 +77,7 @@ It answers:
 | `given` | number | How many runs began with it, and the latest of them that you can read. |
 | `runs` | list of text |  |
 | `reach` | {told, waiting} | Optional. If it is kept for a team or for everyone. |
-| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior. |
+| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. |
 | `again_since` | number | How often people had to say much the same again since. |
 
 ```sh
@@ -93,7 +125,7 @@ It answers:
 | `given` | number | How many runs began with it, and the latest of them that you can read. |
 | `runs` | list of text |  |
 | `reach` | {told, waiting} | Optional. If it is kept for a team or for everyone. |
-| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior. |
+| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. |
 | `again_since` | number | How often people had to say much the same again since. |
 
 ```sh
@@ -170,7 +202,7 @@ It answers:
 | `given` | number | How many runs began with it, and the latest of them that you can read. |
 | `runs` | list of text |  |
 | `reach` | {told, waiting} | Optional. If it is kept for a team or for everyone. |
-| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior. |
+| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. |
 | `again_since` | number | How often people had to say much the same again since. |
 
 ```sh
@@ -271,7 +303,7 @@ It answers:
 | `given` | number | How many runs began with it, and the latest of them that you can read. |
 | `runs` | list of text |  |
 | `reach` | {told, waiting} | Optional. If it is kept for a team or for everyone. |
-| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior. |
+| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. |
 | `again_since` | number | How often people had to say much the same again since. |
 
 ```sh
@@ -320,7 +352,7 @@ It answers:
 | `given` | number | How many runs began with it, and the latest of them that you can read. |
 | `runs` | list of text |  |
 | `reach` | {told, waiting} | Optional. If it is kept for a team or for everyone. |
-| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior. |
+| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. |
 | `again_since` | number | How often people had to say much the same again since. |
 
 ```sh

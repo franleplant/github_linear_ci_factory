@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-821 views and actions. 768 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+822 views and actions. 769 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -350,6 +350,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| What you asked for before | agents | `corrections_asked_before` | `plumbline corrections asked-before` |
 | Change a correction | agents | `corrections_change` | `plumbline corrections change` |
 | Correction | agents | `corrections_get` | `plumbline corrections get` |
 | Say which corrections you read | Not on screen | `corrections_heard` | `plumbline corrections heard` |

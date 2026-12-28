@@ -8,6 +8,12 @@ On screen, choose Correct for good on a pull request, a run or a message of the 
 plumbline corrections propose pull:12 'Always round prices to whole cents.'   # refused, as no agent worked here yet
 ```
 
+If you ask for changes in a review and asked other agents for much the same in the last 28 days, the pull request says so, with Say it once for all of them. It also says when a correction says it already, and when the agent was told. In a program:
+
+```sh
+plumbline corrections asked-before pull:12
+```
+
 Only people correct an agent in this way. An agent keeps what it learns itself in its memory, or proposes a rule.
 
 ## Where it is kept
@@ -35,7 +41,7 @@ plumbline corrections list
 
 Each correction says how many runs began with it. If someone has to say much the same again, `before` names the earlier one and says whether the corrected run had been given it. If it had, make it a rule or a check instead. `against` names others that seem to say the opposite. Both go by the words, so they can miss some and be wrong.
 
-One for a team or for all agents says in `reach` who was told and who was not yet. If it is about odd behavior, `helped` says how often the same agents did that in the week before and since.
+One for a team or for all agents says in `reach` who was told and who was not yet. If it is about odd behavior, `helped` says how often the same agents did that in the week before and since. If it is about a pull request, `helped` counts the reviews in which people asked these agents for it, by their words, so it can miss some and be wrong. Comments on lines are not counted there.
 
 ## How agents hear of it
 

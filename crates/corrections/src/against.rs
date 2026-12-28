@@ -11,7 +11,13 @@ pub fn same(a: &str, b: &str) -> bool {
 /// They are about the same thing and do not say the same: only one of them says "not", or they name
 /// different numbers.
 pub fn against(a: &str, b: &str) -> bool {
-    same(a, b) && (says_no(a) != says_no(b) || numbers(a) != numbers(b))
+    // A number that only one of them names is mostly an example.
+    let (m, n) = (numbers(a), numbers(b));
+    same(a, b) && (says_no(a) != says_no(b) || (!m.is_empty() && !n.is_empty() && m != n))
+}
+/// They say the same, in other words.
+pub fn says_the_same(a: &str, b: &str) -> bool {
+    same(a, b) && !against(a, b)
 }
 fn says_no(t: &str) -> bool {
     const NO: [&str; 9] = ["not", "never", "no", "nobody", "none", "without", "avoid", "stop", "cannot"];
@@ -36,5 +42,6 @@ mod tests {
         assert!(against(one, "Do not round prices to whole cents."));
         assert!(against("Keep lines under 80 characters wide", "Keep lines under 120 characters wide."));
         assert!(!against(one, "Never print secrets in a log."));
+        assert!(!against(one, "Always round prices to whole cents, 12.345 could be anything."));
     }
 }

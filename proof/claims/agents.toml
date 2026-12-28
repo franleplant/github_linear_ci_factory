@@ -1095,6 +1095,24 @@ check = "a mistake that several agents repeat is corrected once for their team, 
 limits = "One team of four agents, which are scripts and no models."
 
 [[claim]]
+supports = ["FAC-32"]
+claim = "Whoever asks for changes in a review learns where they asked other agents for much the same in the last 28 days, and whether a correction says it already. Nobody else learns that. A correction about a pull request says how often people asked its agents for the same in the week before and since."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/corrections.rs"
+check = "a_remark_that_a_reviewer_repeats_can_be_said_once_and_is_counted_from_then_on"
+limits = "Three agents and one reviewer. It goes by English words, sentence by sentence, so some are missed and some are wrong. The last 500 reviews that ask for changes and the last 500 comments on lines are looked at, and only reviews are counted before and since."
+
+[[claim]]
+supports = ["FAC-32"]
+claim = "In the browser, a reviewer who asks a third agent for the same says it once for the team, sees whom it reaches, is told when an agent that heard it has to be asked again, and takes it back."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/same-remark.spec.ts"
+check = "a reviewer who asks several agents for the same says it once for all of them, and sees whether it helps"
+limits = "One team of four agents, which are scripts and no models. Remarks on lines are not tried here."
+
+[[claim]]
 supports = ["FAC-33"]
 claim = "Work that ended without a person having looked at it is picked by the share for its risk. Whoever took no part is asked, whoever took part may look only when nobody else can, and what they find is shown next to how much nobody looked at."
 level = "tested"

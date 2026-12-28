@@ -155,6 +155,14 @@ pub struct Start {
     /// All that it was told before its task.
     pub told: String,
 }
+/// Something that a person asked an agent to change, in one sentence of theirs.
+pub struct Asked {
+    /// The change, such as `pull:12`.
+    pub about: String,
+    pub agent: String,
+    pub at: u64,
+    pub text: String,
+}
 /// Whether a correction is where it was put.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -193,6 +201,8 @@ pub struct Places {
     pub stands: fn(&View, &Correction, &Kept) -> Result<Standing, Fault>,
     /// When some agents did the same as what was corrected, if Plumbline watches for that.
     pub like: fn(&View, &Correction, &BTreeSet<String>) -> Times,
+    /// What this person asked agents to change lately, the latest first, as far as the actor can read it.
+    pub asked: fn(&View, person: &str) -> Result<Vec<Asked>, Fault>,
     /// The run that began with this event, if it did.
     pub start: fn(&View, &Event) -> Result<Option<Start>, Fault>,
 }
