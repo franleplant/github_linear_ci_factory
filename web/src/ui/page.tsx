@@ -377,7 +377,7 @@ export function Section(p: { title: string; id?: string; /** What it means, behi
       <header>
         <span className="labelled">
           <h2>{p.title}</h2>
-          {p.about && <Tip about={p.title}>{p.about}</Tip>}
+          {p.about && <Tip>{p.about}</Tip>}
         </span>
         {p.note && <span className="noted muted">{p.note}</span>}
         {p.actions}

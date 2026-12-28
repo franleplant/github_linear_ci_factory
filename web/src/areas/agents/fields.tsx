@@ -13,7 +13,7 @@ export function Labelled(p: Shared & { children: (id: string) => ReactNode }) {
     <div className="field">
       <span className="labelled">
         <label htmlFor={id}>{p.label}</label>
-        <Hint of={p.label}>{p.hint}</Hint>
+        <Hint>{p.hint}</Hint>
       </span>
       {p.tell && <p className="hint">{p.tell}</p>}
       {p.children(id)}
@@ -76,7 +76,7 @@ export function Tick(p: { label: ReactNode; hint?: string; value: boolean; onCha
       <input id={id} type="checkbox" checked={p.value} onChange={(e) => p.onChange(e.target.checked)} />
       <span className="labelled">
         <label htmlFor={id}>{p.label}</label>
-        <Hint of={p.label}>{p.hint}</Hint>
+        <Hint>{p.hint}</Hint>
       </span>
     </div>
   );

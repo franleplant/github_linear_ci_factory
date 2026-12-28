@@ -31,11 +31,9 @@ type FieldProps = {
 /** The names of what describes a field, for the field itself. */
 const describes = (p: { hint?: ReactNode; tell?: ReactNode }, id: string): string | undefined => [p.tell && `${id}-tell`, p.hint && `${id}-hint`].filter(Boolean).join(" ") || undefined;
 /** The mark beside a label, with what it is for. */
-export function Hint(p: { of: ReactNode; id?: string; children: ReactNode }) {
+export function Hint(p: { id?: string; children: ReactNode }) {
   return p.children ? (
-    <Tip about={typeof p.of === "string" ? p.of : t("this field")} {...(p.id ? { id: p.id } : {})}>
-      {p.children}
-    </Tip>
+    <Tip {...(p.id ? { id: p.id } : {})}>{p.children}</Tip>
   ) : null;
 }
 
@@ -46,7 +44,7 @@ function Labelled(p: { label: ReactNode; hint?: ReactNode; tell?: ReactNode; id:
         <label htmlFor={p.id}>
           {p.label} {!p.required && !p.search && <span className="muted">{t("optional")}</span>}
         </label>
-        <Hint of={p.label} id={`${p.id}-hint`}>
+        <Hint id={`${p.id}-hint`}>
           {p.hint}
         </Hint>
       </span>
@@ -128,7 +126,7 @@ export function CheckField(p: { name: string; label: ReactNode; hint?: ReactNode
       <input type="checkbox" data-now={String(p.defaultChecked ?? false)} id={id} name={p.name} onChange={(e) => p.onChange?.(e.target.checked)} defaultChecked={p.defaultChecked} aria-describedby={describes(p, id)} />
       <span className="labelled">
         <label htmlFor={id}>{p.label}</label>
-        <Hint of={p.label} id={`${id}-hint`}>
+        <Hint id={`${id}-hint`}>
           {p.hint}
         </Hint>
       </span>

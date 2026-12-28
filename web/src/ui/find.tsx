@@ -92,7 +92,7 @@ export function ThingsField(p: { name: string; label: string; hint?: string; kin
             {p.label} {!p.required && <span className="muted">{t("optional")}</span>}
           </span>
           {p.hint && (
-            <Tip about={p.label} id={`${id}-hint`}>
+            <Tip id={`${id}-hint`}>
               {p.hint}
             </Tip>
           )}

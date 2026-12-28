@@ -47,7 +47,7 @@ function useShown(box: RefObject<HTMLElement | null>, by: () => Element | null |
  * A small mark that tells more about what is beside it. It opens under the pointer, with the keyboard,
  * and by a tap. It is for what explains. What stops, warns, or cannot be taken back is written on the page.
  */
-export function Tip(p: { /** What it is about, for those who hear it. */ about: string; id?: string; children: ReactNode }) {
+export function Tip(p: { id?: string; children: ReactNode }) {
   const own = useId();
   const id = p.id ?? own;
   const button = useRef<HTMLButtonElement>(null);
@@ -80,7 +80,8 @@ export function Tip(p: { /** What it is about, for those who hear it. */ about: 
         ref={button}
         type="button"
         className="tip-mark"
-        aria-label={t("About {what}", { what: p.about })}
+        // The name of a field stays that of the field alone, and what this says is heard with it.
+        aria-label={t("What this means")}
         aria-expanded={open}
         aria-describedby={id}
         onClick={(e) => {

@@ -14,7 +14,7 @@ test("an explanation opens under the pointer and with the keyboard, and Escape c
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("button", { name: /^New (goal|initiative)/ }).click();
   const form = page.getByRole("dialog");
-  const about = form.getByRole("button", { name: "About Goal" });
+  const about = form.getByRole("button", { name: "What this means" });
   const tip = page.getByRole("tooltip").filter({ hasText: goalSays });
   await expect(tip).toBeHidden();
   // Whoever hears the page hears it with the field, without opening anything.
@@ -52,7 +52,7 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "More actions" }).tap();
     await page.getByRole("button", { name: /^New (goal|initiative)/ }).tap();
     const form = page.getByRole("dialog");
-    await form.getByRole("button", { name: "About Goal" }).tap();
+    await form.getByRole("button", { name: "What this means" }).tap();
     const tip = page.getByRole("tooltip").filter({ hasText: goalSays });
     await expect(tip).toBeInViewport({ ratio: 1 });
     await form.getByLabel("Name").tap();

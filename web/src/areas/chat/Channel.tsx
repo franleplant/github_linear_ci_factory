@@ -37,7 +37,7 @@ function Toggle(p: { label: string; hint: string; on: boolean; set: (on: boolean
       />
       <span className="labelled">
         <label htmlFor={id}>{p.label}</label>
-        <Hint of={p.label} id={`${id}-hint`}>
+        <Hint id={`${id}-hint`}>
           {p.hint}
         </Hint>
       </span>
