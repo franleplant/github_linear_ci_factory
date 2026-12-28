@@ -4,7 +4,7 @@
 use crate::definition::{Definition, Hand};
 use crate::talk::{Tool, Use};
 use crate::work::Session;
-use kernel::{Fault, Member, Scope, View};
+use kernel::{Fault, Member, Scope, Tx, View};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -204,6 +204,22 @@ pub(crate) fn for_teams(v: &View, agent: &str) -> Result<String, Fault> {
         "\n\nWhat people said that every agent of your teams does. It counts like your own instructions, and where two \
          contradict each other, the later one counts:\n{lines}"
     ))
+}
+
+/// What people said to settle trouble that an agent was in, each with what that was, and notes that the
+/// agent got it. `crates/app` fills it in.
+#[derive(Clone, Copy)]
+pub struct Settled(pub fn(&mut Tx, &str) -> Result<Vec<(String, String)>, Fault>);
+pub(crate) fn settled(tx: &mut Tx, agent: &str) -> Result<String, Fault> {
+    let Ok(all) = tx.service::<Settled>().copied() else { return Ok(String::new()) };
+    let lines: String = (all.0)(tx, agent)?.iter().map(|(about, say)| format!("- {about} {say}\n")).collect();
+    Ok(if lines.is_empty() {
+        lines
+    } else {
+        format!(
+            "\n\nWhat a person said to settle something that you were in. It counts like your own instructions:\n{lines}"
+        )
+    })
 }
 
 /// The guidance for what a run is about, or for the repositories that the agent is given, if it can

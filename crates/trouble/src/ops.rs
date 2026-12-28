@@ -6,7 +6,7 @@ use kernel::op::RefusalCode;
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Serialize, JsonSchema)]
 pub struct Noticed {
@@ -89,6 +89,36 @@ pub struct TroubleOut {
     /// there gets. Only when you read one case.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kept: Vec<KeptRule>,
+    /// A person settled the same before, and it goes on.
+    #[serde(default)]
+    pub before: Option<SettledBefore>,
+    /// The case in which it went on after this one was settled.
+    #[serde(default)]
+    pub again: Option<String>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SettledBefore {
+    pub trouble: String,
+    pub settled: Settled,
+}
+/// The case settled last before this one, and the first after it, about the same.
+fn around(v: &View, t: &Trouble) -> Result<(Option<SettledBefore>, Option<String>), Fault> {
+    const LOOK: usize = 20;
+    let all = v.as_system(WHY, |v| v.by::<Trouble>("about", &(format!("{:?}", t.kind), &t.about), None, LOOK))?;
+    // Of a branch, only what is about the same files.
+    let same = |o: &Trouble| {
+        o.id != t.id
+            && (t.kind != TroubleKind::Undone || o.signs.iter().any(|s| t.signs.iter().any(|x| x.what == s.what)))
+    };
+    let (mut before, mut again) = (None, None);
+    for o in all.items.into_iter().filter(same) {
+        if t.settled.as_ref().is_some_and(|s| o.last > s.at) {
+            again = Some(o.id);
+        } else if let (None, Some(settled)) = (&before, o.settled.filter(|s| s.at <= t.last)) {
+            before = Some(SettledBefore { trouble: o.id, settled });
+        }
+    }
+    Ok((before, again))
 }
 /// With what is kept of a made-up rule.
 fn whole(v: &View, t: Trouble) -> Result<Option<TroubleOut>, Fault> {
@@ -136,6 +166,7 @@ fn shown(v: &View, t: Trouble) -> Result<Option<TroubleOut>, Fault> {
         return Ok(None);
     }
     let open = shows(v, &t)?;
+    let (before, again) = around(v, &t)?;
     let since = t.signs.first().map_or(t.at, |s| s.at);
     Ok(Some(TroubleOut {
         cost: v.as_system("only the sum, for those who answer for them", |v| (w.cost)(v, &t.agents, since))?,
@@ -152,6 +183,8 @@ fn shown(v: &View, t: Trouble) -> Result<Option<TroubleOut>, Fault> {
         settled: t.settled,
         can_pause,
         kept: Vec::new(),
+        before,
+        again,
     }))
 }
 
@@ -223,8 +256,15 @@ pub struct SettleTroubleIn {
     /// The facts from `kept` that no longer hold, with what you say as the reason.
     #[serde(default)]
     pub retire: Vec<String>,
+    /// Which one stands: the `on` of one of its `signs`, such as `pull:12`. Whoever changes that again is
+    /// pointed out at once, and doing what you said is not.
+    #[serde(default)]
+    pub stands: Option<String>,
+    /// If they do the same work twice: also closes the pull requests other than the one that stands.
+    #[serde(default)]
+    pub close_others: bool,
 }
-operation!(Settle: SettleTroubleIn => TroubleOut, "trouble.settle", "Tell these agents what to do", "Sends the agents involved a direct message from you, such as which of two results stands or that something is no rule, and ends this. If it shows again, it is listed again.", NEEDS_PERSON);
+operation!(Settle: SettleTroubleIn => TroubleOut, "trouble.settle", "Tell these agents what to do", "Tells the agents involved, such as which of two results stands or that something is no rule, and ends this. Each gets it with the next thing it does here, and as a direct message from you. If it shows again, it is listed again.", NEEDS_PERSON);
 impl Command for Settle {
     fn run(tx: &mut Tx, i: SettleTroubleIn) -> Result<TroubleOut, Fault> {
         let mut t = find(tx, &i.trouble)?;
@@ -236,6 +276,15 @@ impl Command for Settle {
         if i.say.trim().is_empty() {
             return Err(Fault::invalid("Say what they should do from now on. The agents only know what you write."));
         }
+        let stands = i.stands.as_ref();
+        if stands.is_some_and(|on| !was.signs.iter().any(|s| s.sign.on == *on)) {
+            return Err(Fault::invalid("What stands has to be one of its `signs`. Take its `on` from there."));
+        }
+        if i.close_others && (t.kind != TroubleKind::Twice || stands.is_none()) {
+            return Err(Fault::invalid(
+                "Say which pull request stands. The others for the same ticket are then closed.",
+            ));
+        }
         if !shows(tx, &t)? {
             return Err(Fault::refuse(
                 RefusalCode::Conflict,
@@ -246,11 +295,108 @@ impl Command for Settle {
         for f in &i.retire {
             (tx.service::<Watch>()?.retire)(tx, f, i.say.trim())?;
         }
-        t.settled = Some(Settled { by: tx.actor().author(), at: tx.now() });
+        if i.close_others {
+            let Watch { close, open, .. } = *tx.service::<Watch>()?;
+            let others: BTreeSet<String> = was.signs.into_iter().map(|s| s.sign.on).collect();
+            for on in others.iter().filter(|on| Some(*on) != stands) {
+                if open(tx, on)? {
+                    close(tx, on)?;
+                }
+            }
+        }
+        let (by, at, say) = (tx.actor().author(), tx.now(), Some(i.say.trim().to_owned()));
+        t.settled = Some(Settled { by, at, say, stands: i.stands, heard: BTreeMap::new() });
         tx.as_system("whether they may was just checked", |tx| {
             tx.put(&t)?;
             tx.emit(&t.place, &format!("trouble:{}", t.id), &Noticed { trouble: t.id.clone() })
         })?;
         whole(tx, t)?.ok_or_else(gone)
+    }
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct TroubleHeard {
+    pub trouble: String,
+}
+impl EventType for TroubleHeard {
+    const KIND: &'static str = "trouble.heard";
+    const ABOUT: &'static str = "An agent got what a person said to settle trouble that it was in.";
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct SettledForMeIn {}
+/// What a person said to settle trouble that you were in.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SettledForMe {
+    pub trouble: String,
+    /// What it was about.
+    pub about: String,
+    /// What holds from now on.
+    pub say: String,
+    /// Which one stands, if they said so, such as `pull:12`.
+    pub stands: Option<String>,
+    pub at: u64,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct AllSettledForMe {
+    pub items: Vec<SettledForMe>,
+}
+fn in_words(t: &Trouble) -> String {
+    let what = t.signs.iter().find_map(|s| s.what.as_deref()).unwrap_or("something");
+    match t.kind {
+        TroubleKind::Undone => format!("You and another agent changed the same lines of {what} back and forth."),
+        TroubleKind::Fruitless => "You and another agent wrote to each other a lot, and nothing came of it.".into(),
+        TroubleKind::Circle => "You and other agents waited for each other.".into(),
+        TroubleKind::Nothing => format!("You waited for {what}, which is not there or has ended."),
+        TroubleKind::Twice => format!("You and another agent have a change each for {}.", t.about),
+        TroubleKind::Spending => "You failed at the same thing again and again.".into(),
+        TroubleKind::Invented => "You and other agents followed a rule that nobody set.".into(),
+    }
+}
+/// What one agent has yet to hear.
+pub fn untold(v: &View, agent: &str) -> Result<Vec<SettledForMe>, Fault> {
+    let all = v.as_system("a person said it to this agent", |v| v.by::<Trouble>("untold", &(agent,), None, 20))?;
+    let since = v.now().saturating_sub(LATELY);
+    let one = |t: Trouble| {
+        let about = in_words(&t);
+        let s = t.settled.filter(|s| s.at >= since)?;
+        Some(SettledForMe { trouble: t.id, about, say: s.say?, stands: s.stands, at: s.at })
+    };
+    Ok(all.items.into_iter().filter_map(one).collect())
+}
+/// Notes that an agent got it.
+pub fn note_heard(tx: &mut Tx, agent: &str, id: &str) -> Result<(), Fault> {
+    let now = tx.now();
+    tx.as_system("only that it was told", |tx| {
+        let Some(mut t) = tx.get::<Trouble>(&id.to_owned())?.filter(|t| t.agents.contains(agent)) else {
+            return Ok(());
+        };
+        let Some(s) = t.settled.as_mut().filter(|s| s.say.is_some() && !s.heard.contains_key(agent)) else {
+            return Ok(());
+        };
+        s.heard.insert(agent.to_owned(), now);
+        tx.put(&t)?;
+        tx.emit(&t.place, &format!("trouble:{}", t.id), &TroubleHeard { trouble: t.id.clone() })
+    })
+}
+operation!(Mine: SettledForMeIn => AllSettledForMe, "trouble.mine", "What a person settled for you", "What a person said within a week to settle something that you and other agents were in, and that you have not said you read. Empty for people. With MCP it comes with the next answer by itself.");
+impl Query for Mine {
+    fn run(v: &View, _: SettledForMeIn) -> Result<AllSettledForMe, Fault> {
+        Ok(AllSettledForMe { items: untold(v, &v.actor().member)? })
+    }
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct HeardSettledIn {
+    /// Those of `trouble.mine` that you read.
+    pub troubles: Vec<String>,
+}
+operation!(Heard: HeardSettledIn => AllSettledForMe, "trouble.heard", "Say what you read of it", "Says that you read what a person settled, from `trouble.mine`, so that people see whom it reached. Answers with what is left. With MCP this happens by itself.");
+impl Command for Heard {
+    fn run(tx: &mut Tx, i: HeardSettledIn) -> Result<AllSettledForMe, Fault> {
+        let me = tx.actor().member.clone();
+        for t in &i.troubles {
+            note_heard(tx, &me, t)?;
+        }
+        Mine::run(tx, SettledForMeIn {})
     }
 }

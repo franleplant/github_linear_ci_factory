@@ -57,7 +57,8 @@ test("a person sees that agents undo each other's changes and wait for each othe
   await say(page, "It is also on Now, with what shows it.");
   await page.getByRole("button", { name: "Tell them what to do" }).click();
   const form = page.getByRole("dialog");
-  await form.getByLabel("Say which of the two stands.").fill("Tea costs 11. The sign is old, so change the sign.");
+  await form.getByRole("radio", { name: /Tea costs what the supplier asks, again/ }).check();
+  await form.getByLabel("What they are told").fill("Tea costs 11. The sign is old, so change the sign.");
   await say(page, "Sam decides which one stands. Both agents get this as a message.");
   await form.getByRole("button", { name: "Send" }).click();
   await expect(page.getByRole("link", { name: "Agents undo each other's changes in prices.toml" })).toHaveCount(0);

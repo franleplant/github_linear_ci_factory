@@ -2,7 +2,7 @@ use kernel::record::index;
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -35,9 +35,24 @@ pub struct Sign {
     pub what: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "TroubleSettled")]
 pub struct Settled {
     pub by: Author,
     pub at: u64,
+    /// What they said holds. None if they wrote it elsewhere, as a message or a rule.
+    #[serde(default)]
+    pub say: Option<String>,
+    /// Which one stands, if they said so, such as `pull:12`.
+    #[serde(default)]
+    pub stands: Option<String>,
+    /// The agents that got it with something they did here or at the start of a task, and when.
+    #[serde(default)]
+    pub heard: BTreeMap<String, u64>,
+}
+impl Settled {
+    pub(crate) fn elsewhere(by: Author, at: u64) -> Settled {
+        Settled { by, at, say: None, stands: None, heard: BTreeMap::new() }
+    }
 }
 /// A made-up rule that an agent also saved as a lasting fact. Agents that start on a ticket get it, long after
 /// those in the trouble were told that it is none.
@@ -81,10 +96,17 @@ impl Record for Trouble {
         sealed()
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        vec![
+        let mut all = vec![
             index("last", (u64::MAX - self.last, &self.id)),
             index("about", (format!("{:?}", self.kind), &self.about, u64::MAX - self.at, &self.id)),
-        ]
+        ];
+        // For whom there is something new to hear.
+        if let Some(s) = self.settled.as_ref().filter(|s| s.say.is_some()) {
+            all.extend(
+                self.agents.iter().filter(|a| !s.heard.contains_key(*a)).map(|a| index("untold", (a, s.at, &self.id))),
+            );
+        }
+        all
     }
 }
 pub(crate) fn sealed() -> Scope {

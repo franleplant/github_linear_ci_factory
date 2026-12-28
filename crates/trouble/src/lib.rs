@@ -32,9 +32,12 @@ pub use watch::{Act, Did, Named, Piece, Watch};
 use kernel::*;
 
 pub fn register(r: Registry) -> Registry {
-    r.query::<List>().query::<Get>().command::<Settle>().event::<Noticed>().follower(
-        "trouble",
-        watch::wants,
-        watch::hear,
-    )
+    r.query::<List>()
+        .query::<Get>()
+        .query::<Mine>()
+        .command::<Settle>()
+        .command::<Heard>()
+        .event::<Noticed>()
+        .event::<TroubleHeard>()
+        .follower("trouble", watch::wants, watch::hear)
 }
