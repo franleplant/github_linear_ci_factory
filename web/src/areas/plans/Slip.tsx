@@ -65,7 +65,7 @@ export function Reasons(p: { slip: Slip | undefined }) {
   if (!grown && !waited && moved.length === 0) return null;
   const long = waited ? Math.floor(((waited.until ?? now) - waited.since) / DAY) : 0;
   return (
-    <ul className="reasons">
+    <ul className="why-late">
       {waited && (
         <li>
           {waited.until

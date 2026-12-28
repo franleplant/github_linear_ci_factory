@@ -120,7 +120,7 @@
   .project-rows.few > .row > :nth-child(n) { grid-row: 1; grid-column: auto; justify-self: start; }
 }
 .wish-about { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); }
-.reasons { list-style: none; padding: 0; display: grid; gap: var(--s2); }
+.why-late { list-style: none; padding: 0; display: grid; gap: var(--s2); }
 .may-be-late { font-weight: 400; }
 .reason .reference svg { display: none; }
 .target-moves { list-style: none; padding: 0; display: grid; gap: var(--s1); }

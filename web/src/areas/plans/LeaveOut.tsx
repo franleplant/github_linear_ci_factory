@@ -103,6 +103,7 @@ function Choosing(p: { id: string; detail: Detail; tickets: Brief[] }) {
         <FormButton
           op="projects.edit"
           label={t("Move the target")}
+          editing={`project:${p.id}`}
           submit={t("Move the target")}
           input={(form) => ({ project: p.id, target: String(form.get("target")) })}
           onDone={() => void go(`/plans/p/${p.id}`)}
