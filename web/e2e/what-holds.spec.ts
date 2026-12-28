@@ -476,7 +476,7 @@ preview = { port = 3000, hours = 4 }
   await boss.use("code_create_release", { repo, tag: "v2", at: "main", title: "Give back a part", notes: "Clerks can give back a part of an order." });
   await open(page, "code/front-desk/releases");
   await say(page, "The change was merged and released. Whoever wants to know what is in the release sees what shows it.");
-  await page.getByText("1 pull request, with its evidence").click();
+  await page.getByText("Evidence for each").click();
   const evidence = page.locator("section", { has: page.getByRole("heading", { name: "Evidence", exact: true }) }).last();
   await expect(evidence.getByText(/claims are supported/)).toBeVisible();
   await expect(evidence.getByRole("link", { name: "The receipt says how much went back and how much was kept." })).toBeVisible();
