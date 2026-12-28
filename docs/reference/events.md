@@ -271,6 +271,16 @@ Someone chose an agent program, another version of one, or removed one.
 | `version` | number |  |
 
 
+## approval.agent_set
+
+A person changed what one agent has to ask for before it does it.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `version` | number |  |
+
+
 ## approval.answered
 
 A person approved or refused one action, or the request lapsed.

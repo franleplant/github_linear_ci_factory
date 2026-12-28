@@ -98,7 +98,6 @@ export function Freedom(p: { agent: string }) {
   const name = (place: string) => places.find((x) => x.value === place)?.name ?? place.slice(place.indexOf(":") + 1);
   return (
     <>
-      <h3>{t("Without a person")}</h3>
       <Loaded read={read}>
         {(x) =>
           x.rows.length === 0 ? (

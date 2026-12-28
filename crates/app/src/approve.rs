@@ -15,6 +15,7 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let text = |name: &str| e.data[name].as_str().unwrap_or_default().to_owned();
     match e.kind.as_str() {
         "approval.asked" => ask(tx, &text("approval")),
+        "member.removed" => approvals::gone(tx, &text("member")),
         "decision.answered" | "decision.expired" | "decision.withdrawn" => answered(tx, &text("decision")),
         "approval.answered" => {
             let id = text("approval");
@@ -28,10 +29,13 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     }
 }
 
-/// The people who manage the place and every place whose rule asks for it.
+/// The operations that an agent of Plumbline's own was given.
+pub fn tools(v: &View, agent: &str) -> Result<Option<Vec<String>>, Fault> {
+    Ok(v.get::<agents::ops::Agent>(&agent.to_owned())?.map(|a| a.definition.tools))
+}
+
+/// The people who can approve it.
 fn deciders(tx: &Tx, a: &Approval) -> Result<Vec<String>, Fault> {
-    let mut places = vec![a.place.clone()];
-    places.extend(a.rules.iter().filter_map(|r| r.split_once(':')).map(|(_, p)| Scope(p.into())));
     let sponsor = tx.get::<Member>(&a.by.member)?.and_then(|m| m.sponsor);
     let mut found = Vec::new();
     for m in tx.list::<Member>(&(), None, usize::MAX)?.items {
@@ -45,11 +49,7 @@ fn deciders(tx: &Tx, a: &Approval) -> Result<Vec<String>, Fault> {
                 }
                 continue;
             }
-            let mut all = true;
-            for p in &places {
-                all &= tx.level_for(&who, p)? >= Level::Manage;
-            }
-            if all {
+            if approvals::may_answer(tx, a, &m.id)? {
                 found.push(m.id);
             }
         }
@@ -77,7 +77,10 @@ fn ask(tx: &mut Tx, id: &str) -> Result<(), Fault> {
             about.push(to);
         }
     }
-    let action = match name_of(tx, &a, about.get(1))? {
+    // Something new has no page yet, so it goes by the name that it would get.
+    let new = ["title", "name"].iter().find_map(|f| a.input[*f].as_str()).filter(|n| !n.trim().is_empty());
+    let named = name_of(tx, &a, about.get(1))?.or_else(|| new.map(|n| chat::text::excerpt(n, 80)));
+    let action = match named {
         Some(name) => format!("{title}: “{name}”?"),
         None => format!("{title}?"),
     };
@@ -136,5 +139,23 @@ fn answered(tx: &mut Tx, id: &str) -> Result<(), Fault> {
         }
         (Outcome::Open, ..) => Ok(()),
         _ => approvals::lapse(tx, approval),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic)]
+mod tests {
+    #[test]
+    fn every_step_is_made_of_things_that_exist() {
+        let r = crate::registry();
+        for (name, events, operations) in approvals::made_of() {
+            for e in events {
+                assert!(r.events.contains_key(e), "{name}: there is no {e}");
+            }
+            for o in operations {
+                let o = r.ops.get(o).unwrap_or_else(|| panic!("{name}: there is no {o}"));
+                assert!(!o.is_query() && !o.needs_person, "{name}: {} never waits", o.name);
+            }
+        }
     }
 }

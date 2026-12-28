@@ -484,7 +484,11 @@ fn rule(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "rule.proposed" => {
             settled(tx, &e.subject, None, |w| w == "agree")?;
             let n = asks(h, Kind::Request, "This rule was proposed. It counts only if a person agrees.", "agree");
-            managers(tx, &e.scope)?.iter().try_for_each(|m| tell(tx, h, m, Why::Manages, &n))
+            // A rule for one agent is also for whoever answers for it to settle.
+            let rule = tx.get::<Proposal>(&text(h, "proposal"))?.and_then(|p| p.rule);
+            let also = rule.map_or(Ok(vec![]), |r| rulebook::others(tx, &r))?;
+            let all: std::collections::BTreeSet<_> = managers(tx, &e.scope)?.into_iter().chain(also).collect();
+            all.iter().try_for_each(|m| tell(tx, h, m, Why::Manages, &n))
         }
         "rule.proposal_closed" => {
             settled(tx, &e.subject, None, |w| w == "agree")?;

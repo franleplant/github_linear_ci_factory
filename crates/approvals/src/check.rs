@@ -74,10 +74,11 @@ pub(crate) fn check(tx: &mut Tx, operation: &'static str, input: &Value) -> Resu
     places.insert(Scope::org());
     let mut rules = Vec::new();
     for p in &places {
-        if tx.get::<Policy>(&p.0)?.is_some_and(|x| x.names(operation)) {
+        if tx.get::<Policy>(&p.0)?.is_some_and(|x| names(&x.operations, operation, tx.happened())) {
             rules.push(Policy::rule(p));
         }
     }
+    rules.extend(crate::agent::rules_for(tx, &who, operation, tx.happened())?);
     if rules.is_empty() {
         return Ok(());
     }
@@ -168,17 +169,30 @@ pub fn asked_with(tx: &mut Tx, id: &str, decision: &str) -> Result<(), Fault> {
     a.decision = Some(decision.into());
     tx.put(&a)
 }
-/// A person answered, themselves. An answer from someone who does not manage every place whose rule
-/// asks for it counts as none.
+/// Whether this person can approve it: they manage each place whose rule asks for it, and they answer for each
+/// agent whose own rule does, or manage the organization. What is about telling others needs only reading.
+pub fn may_answer(v: &View, a: &Approval, member: &str) -> Result<bool, Fault> {
+    let who = Actor::member(member, "web");
+    let level = |place: &str| v.level_for(&who, &Scope(place.into()));
+    let mut needs = Level::Read;
+    for r in &a.rules {
+        let (kind, id) = r.split_once(':').unwrap_or(("", "org"));
+        let may = if kind == crate::agent::RULE {
+            level("org")? >= Level::Manage || crate::agent::answer_for(v, id)?.iter().any(|m| m == member)
+        } else {
+            needs = Level::Manage;
+            level(id)? >= Level::Manage
+        };
+        if !may {
+            return Ok(false);
+        }
+    }
+    Ok(level(&a.place.0)? >= needs)
+}
+/// A person answered, themselves. An answer from someone who may not give it counts as none.
 pub fn answered(tx: &mut Tx, id: &str, approve: bool, by: &str, comment: &str) -> Result<(), Fault> {
     let Some(mut a) = tx.get::<Approval>(&id.to_owned())? else { return Ok(()) };
-    let who = Actor::member(by, "web");
-    let needs = if a.tells { Level::Read } else { Level::Manage };
-    let mut manages = tx.level_for(&who, &a.place)? >= needs;
-    for r in &a.rules {
-        let place = r.split_once(':').map_or("org", |(_, p)| p);
-        manages &= tx.level_for(&who, &Scope(place.into()))? >= Level::Manage;
-    }
+    let manages = may_answer(tx, &a, by)?;
     let is_person = tx.get::<Member>(&by.to_owned())?.is_some_and(|m| m.active && m.kind == MemberKind::Person);
     // Chat takes an answer to such a question only from a person who confirmed it themselves.
     let state = match rule::decide(a.state.into(), approve, Decider { is_person, in_person: true, manages }) {

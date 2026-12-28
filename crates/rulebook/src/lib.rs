@@ -65,6 +65,26 @@ pub struct Kind {
     /// What to give the first of `ops` for the same rule in another repository, for those that a
     /// repository has. Without the reason. None if this one stays behind.
     pub copy: Option<ToCopy>,
+    /// Who else can set and change the rule about this, besides whoever manages its place. It is given what
+    /// follows the name in [`Rule::id`].
+    pub also: Option<AlsoMay>,
+}
+type AlsoMay = fn(&View, &str) -> Result<Vec<String>, Fault>;
+/// Those who can change a rule without managing its place.
+pub fn others(v: &View, rule: &str) -> Result<Vec<String>, Fault> {
+    let (name, id) = rule.split_once(':').unwrap_or((rule, ""));
+    let also = v.service::<Kinds>()?.0.iter().find(|k| k.name == name).and_then(|k| k.also);
+    also.map_or(Ok(vec![]), |f| f(v, id))
+}
+/// Whether the actor can change a rule, or agree to one. That it takes a person is checked besides.
+pub(crate) fn may_change(v: &View, rule: Option<&String>, place: &Scope) -> Result<bool, Fault> {
+    let me = &v.actor().member;
+    Ok(v.level(place)? >= Level::Manage || rule.map_or(Ok(vec![]), |r| others(v, r))?.contains(me))
+}
+/// Refuses whoever cannot, and says who can.
+pub(crate) fn allow(v: &View, rule: Option<&String>, place: &Scope) -> Result<(), Fault> {
+    let is_one = rule.map_or(Ok(vec![]), |r| others(v, r))?.contains(&v.actor().member);
+    if is_one && v.actor().in_person { Ok(()) } else { v.allow(Action::ChangeRules, place) }
 }
 pub struct Kinds(pub Vec<Kind>);
 impl Kinds {
@@ -85,7 +105,7 @@ pub struct Saving<'a> {
 }
 /// Keeps who set a rule and why. Refuses whoever may not, and a rule without a reason.
 pub fn saved(tx: &mut Tx, s: Saving) -> Result<(), Fault> {
-    tx.allow(Action::ChangeRules, &s.place)?;
+    allow(tx, Some(&s.id), &s.place)?;
     let step = Step {
         version: s.version,
         reason: Some(reason(s.reason)?),
@@ -98,8 +118,11 @@ pub fn saved(tx: &mut Tx, s: Saving) -> Result<(), Fault> {
     let mut steps = before.map(|r| r.steps).unwrap_or_default();
     steps.push(step);
     let r = Rule { id: s.id, place: s.place, steps };
-    tx.put(&r)?;
-    tx.emit(&r.place, &r.subject(), &RuleChanged { rule: r.id.clone(), version: s.version, ended: s.removed })?;
+    let e = RuleChanged { rule: r.id.clone(), version: s.version, ended: s.removed };
+    tx.as_system("who may set it was just checked", |tx| {
+        tx.put(&r)?;
+        tx.emit(&r.place, &r.subject(), &e)
+    })?;
     ops::drop_others(tx, &r)
 }
 /// A rule that came into force outside Plumbline's own forms, such as in a file of a repository.

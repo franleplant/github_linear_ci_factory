@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDefinition, Member, Ops, Scope } from "../../api/ops.gen";
 import { fromServer, plural, rich, t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, MessageButton, Notice, ObjectPage, Questions, Row, Rows, Said, Section, SelectField, Side, StatusMark, SteerButton, Steered, Tag, TakenAway, TextField, Time, Who, useNames, usePlaces, useTeams } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, MessageButton, Notice, ObjectPage, Part, Questions, Row, Rows, Said, Section, SelectField, Side, StatusMark, SteerButton, Steered, Tag, TakenAway, TextField, Time, Who, useNames, usePlaces, useTeams } from "../../ui";
 import { Explain } from "../access/Explain";
 import { ChangeSponsor, EditProfile, TeamsAndAccess } from "../access/Member";
 import { Tokens } from "../access/Tokens";
@@ -21,6 +21,7 @@ import { Memory } from "./Memory";
 import { Freedom, FreedomWarns } from "./Freedom";
 import { Quality } from "./Quality";
 import { Retire, WhyRetired } from "./Retire";
+import { AsksInShort, Steps } from "./Steps";
 import { toolName } from "./tools";
 
 type AgentPage = Ops["agents.get"]["output"];
@@ -48,7 +49,9 @@ function May(p: { d: AgentDefinition | undefined; who: Known | undefined; agent:
   const { d, who } = p;
   const tools = d?.tools ?? [];
   return (
-    <Section title={t("What it may do")} folded note={<FreedomWarns agent={p.agent} />}>
+    <Section title={t("What it may do")} folded note={<><AsksInShort agent={p.agent} /> <FreedomWarns agent={p.agent} /></>}>
+      <Steps agent={p.agent} />
+      <h3>{t("What it can use")}</h3>
       {!d ? (
         <p>{t("Plumbline does not run this agent. It works in its own program, joins with an access token, and can only do what it was given access to.")}</p>
       ) : tools.length === 0 ? (
@@ -62,7 +65,9 @@ function May(p: { d: AgentDefinition | undefined; who: Known | undefined; agent:
       )}
       {who && <TeamsAndAccess of={who} />}
       {d && <p className="small muted">{t("In a workflow it is also held to what the workflow, whoever owns that, and whoever asked for the work can do.")}</p>}
-      <Freedom agent={p.agent} />
+      <Part title={t("How its work turned out")} now={t("Its record")}>
+        <Freedom agent={p.agent} />
+      </Part>
       {who?.member.active && (
         <>
           <h3>{t("Can it do this, and why?")}</h3>

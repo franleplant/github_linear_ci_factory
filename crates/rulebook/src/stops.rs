@@ -38,7 +38,14 @@ pub fn behind(v: &View, rules: &[String]) -> Result<Vec<Behind>, Fault> {
             title: (kind.now)(v, &r)?.title,
             reason: last.reason.clone(),
             agreed_by: last.agreed_by.clone(),
-            can_change: v.who_manages(&r.place)?.into_iter().map(|m| m.id).collect(),
+            can_change: {
+                // Who is closest to it first.
+                let mut all = crate::others(v, id)?;
+                all.extend(
+                    v.who_manages(&r.place)?.into_iter().map(|m| m.id).filter(|m| !all.contains(m)).collect::<Vec<_>>(),
+                );
+                all
+            },
             rule: id.clone(),
         });
     }

@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 pub struct Policy {
     /// `org` for everywhere, or a place such as `repo:k3f9a`.
     pub place: Scope,
-    /// Names such as `pulls.merge`, or `chat.*` for a whole area.
+    /// Names such as `pulls.merge`, `chat.*` for a whole area, or `step:publish` for a kind of step.
     pub operations: BTreeSet<String>,
     /// Goes up by one with each change.
     pub version: u64,
@@ -21,10 +21,13 @@ impl Policy {
     pub fn rule(place: &Scope) -> String {
         format!("approval_policy:{}", place.0)
     }
-    pub fn names(&self, operation: &str) -> bool {
-        let area = operation.split_once('.').map_or(operation, |(a, _)| a);
-        self.operations.contains(operation) || self.operations.contains(&format!("{area}.*"))
-    }
+}
+/// Whether a rule names an operation, or a step that was taken with it.
+pub(crate) fn names(rule: &BTreeSet<String>, operation: &str, happened: &[Event]) -> bool {
+    let area = operation.split_once('.').map_or(operation, |(a, _)| a);
+    rule.contains(operation)
+        || rule.contains(&format!("{area}.*"))
+        || rule.iter().any(|o| crate::steps::named(o).is_some_and(|k| k.is_in(happened)))
 }
 impl Record for Policy {
     const TABLE: &'static str = "approval_policy";
@@ -149,6 +152,7 @@ macro_rules! events {
 }
 events! {
     PolicySet "approval.policy_set" "A person changed which actions need an approval." { place: Scope, version: u64 }
+    AsksFirstSet "approval.agent_set" "A person changed what one agent has to ask for before it does it." { agent: String, version: u64 }
     ApprovalAsked "approval.asked" "Something needs a person's approval before it is done." { approval: String, operation: String, run: Option<String> }
     ApprovalAnswered "approval.answered" "A person approved or refused one action, or the request lapsed." { approval: String, state: State }
     ApprovalUsed "approval.used" "An approved action was done. The approval does not count again." { approval: String }

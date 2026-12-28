@@ -73,6 +73,7 @@ fn organization() -> Vec<Kind> {
         "agent-pauses" kernel::AgentHold, "by", "Agents that are paused, and why.";
         "approvals" approvals::Approval, "by", "What agents asked to be approved, and what people answered.";
         "approval-rules" approvals::Policy, "", "What agents may do only with a person's approval.";
+        "asks-first" approvals::AsksFirst, "", "What one agent does only with a person's approval.";
         "stopped-by-rules" rulebook::Stop, "by", "What a rule stopped someone from doing, and how often.";
         "rules" rulebook::Rule, "", "Rules for how work is done.";
         "rule-proposals" rulebook::Proposal, "by", "Rules that were proposed.";

@@ -201,3 +201,103 @@ fn a_request_is_read_by_those_who_can_read_where_it_would_happen() {
     no(s.l.ask(&ben, "approvals.get", which));
     assert_eq!(s.l.ask(&ben, "approvals.list", json!({})).unwrap()["items"], json!([]));
 }
+
+#[test]
+fn whoever_answers_for_an_agent_says_what_it_asks_first_and_answers_it() {
+    let mut s = Set::new();
+    let (bot, boss) = (s.bot.clone(), person(&s.l.boss));
+    let (ada, ben) = (person(&s.l.ada), person(&s.l.ben));
+    // Ada writes in the team and manages nothing. She answers for the agent.
+    s.l.ask(&boss, "access.set_sponsor", json!({ "agent": bot.member, "sponsor": { "member": ada.member } })).unwrap();
+    let new = |title: &str| json!({ "team": "core", "title": title, "unrelated": true });
+    s.l.ask(&bot, "tickets.create", new("By itself")).unwrap();
+    let set = |steps: &[&str]| json!({ "agent": bot.member, "operations": steps, "reason": "It added forty tickets in a day" });
+    let stand = |s: &mut Set, who: &Actor, step: &str| {
+        let all = s.l.ask(who, "approvals.of_agent", json!({ "agent": bot.member })).unwrap();
+        let one = all["steps"].as_array().unwrap().iter().find(|x| x["name"] == step).unwrap().clone();
+        (one["stand"].as_str().unwrap().to_owned(), one, all["can_change"].as_bool().unwrap())
+    };
+    assert_eq!((stand(&mut s, &ada, "step:ticket").0.as_str(), stand(&mut s, &ada, "step:ticket").2), ("alone", true));
+    assert_eq!(
+        (stand(&mut s, &ben, "step:delete").0.as_str(), stand(&mut s, &ben, "step:delete").2),
+        ("cannot", false)
+    );
+
+    // Not the agent, not a program of hers, and not someone else.
+    for who in [&person(&bot), &Actor { in_person: false, ..ada.clone() }, &ben] {
+        no(s.l.ask(who, "approvals.set_for_agent", set(&["step:ticket"])));
+    }
+    no(s.l.ask(&ada, "approvals.set_for_agent", set(&["step:nonsense"])));
+    s.l.ask(&ada, "approvals.set_for_agent", set(&["step:ticket"])).unwrap();
+    let (now, one, _) = stand(&mut s, &ben, "step:ticket");
+    assert_eq!((now.as_str(), &one["own"]), ("asks", &json!(true)));
+    assert_eq!(one["behind"][0]["reason"], "It added forty tickets in a day");
+    assert_eq!(
+        (&one["behind"][0]["agreed_by"], &one["behind"][0]["can_change"][0]),
+        (&json!(ada.member), &json!(ada.member))
+    );
+
+    // It holds for this agent, and not for others.
+    let other = s.l.member("Other", "agent", "write");
+    let to = json!({ "place": "team:core", "to": { "member": other.member }, "level": "write" });
+    s.l.ask(&boss, "access.give", to).unwrap();
+    s.l.ask(&other, "tickets.create", new("By another")).unwrap();
+    let r = no(s.l.ask(&bot, "tickets.create", new("Asked for")));
+    assert!(r.message.contains("needs a person's approval") && r.message.contains("forty tickets"), "{}", r.message);
+    // What it does besides goes on.
+    s.rename(&bot, "Still by itself").unwrap();
+
+    // Ada is asked and can answer, without managing the team. Ben cannot.
+    let a = s.open().remove(0);
+    let asked = s.l.ask(&ada, "decisions.get", json!({ "decision": a["decision"] })).unwrap();
+    assert_eq!(asked["can_answer"], true, "{asked}");
+    no(s.answer(&ben, &a, 0));
+    s.answer(&ada, &a, 0).unwrap();
+    s.l.ask(&bot, "tickets.create", new("Asked for")).unwrap();
+    no(s.l.ask(&bot, "tickets.create", new("Asked for again")));
+
+    // A rule for the team besides needs someone who manages the team as well.
+    s.needs("team:core", &["tickets.create"]);
+    no(s.l.ask(&bot, "tickets.create", new("Both")));
+    let both = s.open().into_iter().find(|a| a["input"]["title"] == "Both").unwrap();
+    assert_eq!(both["rules"].as_array().unwrap().len(), 2, "{both}");
+    no(s.answer(&ada, &both, 0));
+    s.answer(&boss, &both, 0).unwrap();
+    s.needs("team:core", &[]);
+
+    // The agent can propose to be let go on by itself. She agrees, and can take that back.
+    let input = json!({ "agent": bot.member, "operations": [] });
+    let wish = json!({ "op": "approvals.set_for_agent", "input": input, "reason": "All forty were wanted" });
+    let p = s.l.ask(&bot, "rules.propose", wish).unwrap();
+    let agree = json!({ "proposal": p["id"], "version": 1 });
+    no(s.l.ask(&person(&bot), "rules.agree", agree.clone()));
+    no(s.l.ask(&ben, "rules.agree", agree.clone()));
+    s.l.ask(&ada, "rules.agree", agree).unwrap();
+    s.l.ask(&bot, "tickets.create", new("By itself again")).unwrap();
+    assert_eq!(stand(&mut s, &ada, "step:ticket").0, "alone");
+
+    // The rule ends with the agent.
+    s.l.ask(&ada, "approvals.set_for_agent", set(&["step:ticket"])).unwrap();
+    let listed = |s: &mut Set| {
+        let all = s.l.ask(&boss, "rules.list", json!({})).unwrap();
+        all["rules"].as_array().unwrap().iter().filter(|r| r["reads"]["title"] == "What Bot asks first").count()
+    };
+    assert_eq!(listed(&mut s), 1);
+    s.l.ask(&boss, "access.remove_member", json!({ "member": bot.member })).unwrap();
+    assert_eq!(listed(&mut s), 0);
+}
+
+#[test]
+fn an_agent_cannot_have_another_one_do_what_it_has_to_ask_for() {
+    let mut s = Set::new();
+    let (bot, boss) = (s.bot.clone(), person(&s.l.boss));
+    let set = json!({ "agent": bot.member, "operations": ["step:ticket"], "reason": "Ask me" });
+    s.l.ask(&boss, "approvals.set_for_agent", set).unwrap();
+    let new = json!({ "team": "core", "title": "Through another", "unrelated": true });
+    let helper = s.l.member("Helper", "agent", "write");
+    let to = json!({ "place": "team:core", "to": { "member": helper.member }, "level": "write" });
+    s.l.ask(&boss, "access.give", to).unwrap();
+    let helps = Actor { helps: vec![bot.member.clone()], ..helper.clone() };
+    assert!(no(s.l.ask(&helps, "tickets.create", new.clone())).message.contains("Ask me"));
+    s.l.ask(&helper, "tickets.create", new).unwrap();
+}

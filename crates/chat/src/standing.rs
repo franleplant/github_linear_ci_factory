@@ -592,6 +592,7 @@ pub const fn rules<O: Objects>() -> rulebook::Kind {
         set: set::<O>,
         now,
         copy: None,
+        also: None,
     }
 }
 fn read<T: serde::de::DeserializeOwned>(input: &Value) -> Result<T, Fault> {

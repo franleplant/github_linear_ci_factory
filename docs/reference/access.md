@@ -40,7 +40,7 @@ It answers:
 ```sh
 GRACE=$(plumbline access add-member "Grace" person --only id)
 ADA=$(plumbline access add-member "Ada" agent --about "Fixes what users report" --only id)
-HELPER=$(plumbline access add-member Helper agent --about "Answers questions" --only id)
+SCOUT=$(plumbline access add-member Scout agent --about "Looks for bugs" --only id)
 ```
 
 ## Add to team
@@ -626,6 +626,7 @@ It answers:
 | `paused` | yes or no | The agent can do nothing until someone becomes its sponsor. |
 | `teams` | list of text | The teams they are in that you can see. |
 | `access` | list of {scope, subject, level} | What they were given, where you can see it. |
+| `given` | list of {place, by, at} | Optional. Who gave them that, where it is still found among the latest changes of the place. |
 | `taken` | {scope, from, had, out_of_team, by, at, why, origin} | Optional. Who took away what their role gave them, and why, for themselves and those who manage members. |
 | `sponsors` | list of {id, name, kind, role, sponsor, created_by, changed_by, account, active} | The agents they answer for. |
 | `can` | {edit, change_role, remove, sponsor} | What you can do here. |

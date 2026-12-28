@@ -19,6 +19,7 @@ export const said: Record<string, string | null> = {
   "account.signed_out": t("{who} signed a device out"),
   "account.way_in_added": t("{who} added a way to sign in"),
   "account.way_in_removed": t("{who} removed a way to sign in"),
+  "approval.agent_set": t("{who} changed what it has to ask a person for"),
   "agent.changed_by_agent": null,
   "agent.compared": t("{who} had two versions do the same past tasks"),
   "agent.draft_moved": null,

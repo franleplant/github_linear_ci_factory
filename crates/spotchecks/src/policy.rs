@@ -7,7 +7,7 @@ use serde_json::Value;
 event!(PolicyChanged "spot_check.policy_changed" "Someone changed how much of the work that no person looked at is picked for one.");
 
 pub const RULES: rulebook::Kind =
-    rulebook::Kind { name: "spot_checks", ops: &[SetPolicy::NAME], about, set, now, copy: Some(copy) };
+    rulebook::Kind { name: "spot_checks", ops: &[SetPolicy::NAME], about, set, now, copy: Some(copy), also: None };
 fn read(input: &Value) -> Result<SetSpotChecksIn, Fault> {
     serde_json::from_value(input.clone())
         .map_err(|e| Fault::invalid(format!("This does not say how much to pick: {e}.")))

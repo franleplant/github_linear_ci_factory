@@ -13,6 +13,7 @@ test("a person approves exactly one action of an agent, after reading what it wo
   await page.getByRole("button", { name: "Name actions" }).click();
   const form = page.getByRole("dialog");
   await form.getByLabel("Where").selectOption({ label: "Warranty" });
+  if (await form.locator(".approval-single:not([open])").count()) await form.getByText("Single actions").click();
   await form.locator("summary", { hasText: /^Tickets/ }).click();
   await form.getByRole("checkbox", { name: "Edit ticket" }).check();
   await form.getByLabel("Why").fill("A customer's words were lost when a title was changed.");
