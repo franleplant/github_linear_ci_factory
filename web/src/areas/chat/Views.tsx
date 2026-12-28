@@ -477,7 +477,7 @@ export function Decisions() {
             )
           }
         >
-          {(r) => now.isLoading ? <Waiting /> : (
+          {(r) => now.isLoading && !now.isFetched ? <Waiting /> : (
             <>
               <h2 className="unseen">{t("Decisions")}</h2>
               <ul className="excerpts">
