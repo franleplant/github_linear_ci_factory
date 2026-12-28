@@ -65,15 +65,18 @@ impl Org {
         );
         self.me("agents.save", json!({ "text": text }))["agent"]["id"].as_str().unwrap().into()
     }
+    fn work(&self) {
+        let e = &self.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, self.now.get()).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", self.now.get()).unwrap())
+        {}
+    }
     /// Has the agent do something about the repository. Gives the run and what the agent was told first.
     fn task(&self, agent: &str) -> (String, String) {
         self.script.says(vec![vec![("finish", json!({ "outcome": "done", "summary": "Did it." }))]]);
         let place = format!("repo:{}", self.repo);
         self.me("agents.assign", json!({ "agent": agent, "task": "Set the prices.", "place": place }));
-        let e = &self.engine;
-        while e.registry().timers.keys().any(|kind| e.ring("r", kind, self.now.get()).unwrap())
-            || e.registry().workers.values().any(|work| work(e, "r", self.now.get()).unwrap())
-        {}
+        self.work();
         let run = self.me("runs.list", json!({ "place": place }))["items"][0]["id"].as_str().unwrap().to_owned();
         let told = self.me("agents.transcript", json!({ "run": run, "at": 0 }))["items"].to_string();
         (run, told)
@@ -150,6 +153,36 @@ fn an_agent_is_corrected_without_naming_a_piece_of_its_work() {
     o.at(&agent, "corrections.propose", say).unwrap_err();
     let person = o.person("Reader", "read");
     o.at(&o.owner, "corrections.propose", json!({ "about": format!("agent:{person}"), "text": SAYS })).unwrap_err();
+}
+
+/// What a person said to end trouble that an agent was in is told at the start of its next task, once.
+#[test]
+fn an_agent_that_runs_here_begins_with_what_a_person_settled_for_it() {
+    let o = Org::new();
+    let agent = o.agent();
+    let other = o.me("access.add_member", json!({ "name": "Other", "kind": "agent", "role": "member" }));
+    let talk = o.ok(&agent, "chat.open_direct", json!({ "members": [other["id"]] }));
+    let talk = format!("channel:{}", talk["id"].as_str().unwrap());
+    let says = json!({ "conversation": talk, "text": "I am waiting for pull:99 to merge." });
+    o.ok(&agent, "chat.post", says);
+    while world::follow(&o.engine, "r", o.now.get()).unwrap() {}
+    let trouble = o.me("trouble.list", json!({}))["items"][0].clone();
+    assert_eq!(trouble["kind"], "nothing");
+    let end = "There is no such change. Go on without it.";
+    o.me("trouble.settle", json!({ "trouble": trouble["id"], "say": end }));
+    let heard = || o.me("trouble.get", json!({ "trouble": trouble["id"] }))["settled"]["heard"].clone();
+    assert_eq!(heard(), json!({}));
+    // The message to it is what it works on next, and what was settled stands among its instructions.
+    o.script.says(vec![vec![("finish", json!({ "outcome": "done", "summary": "Read it." }))]]);
+    o.work();
+    let told = || o.script.heard.lock().unwrap().last().unwrap().system.clone();
+    let said = format!(
+        "It counts like your own instructions:\n- You waited for pull:99, which is not there or has ended. {end}"
+    );
+    assert!(told().contains(&said), "{}", told());
+    assert!(heard()[&agent].is_u64());
+    o.task(&agent);
+    assert!(!told().contains(end));
 }
 
 /// Kept in the guidance of a repository, it is a pull request like any other, and holds once that merged.

@@ -9,7 +9,7 @@ import { Act, By, CheckField, Facts, FormButton, Loaded, NamesLead, Notice, Obje
 import { AreaPage } from "./AreaPage";
 import { CorrectForGood } from "./Corrections";
 import { useSharedObstacles } from "./AtWork";
-import { TroubleRow, Troubles } from "./Trouble";
+import { SettledTroubles, TroubleRow, Troubles } from "./Trouble";
 import { toolName } from "./tools";
 
 const kinds: Record<FlagKind, { many: string; why: string; watches: string }> = {
@@ -246,7 +246,7 @@ function AllFlags(p: { which: string }) {
           )}
         </Loaded>
       </Section>
-      {!decided && <Troubles />}
+      {decided ? <SettledTroubles /> : <Troubles />}
       {!decided && unasked.length > 0 && (
         <Section id="unasked" title={t("Nobody asked for this")}>
           <p className="muted">{t("As far as the record shows, no person, ticket or goal is behind this work. Open it to say that you want it, or to stop it or take it back.")}</p>

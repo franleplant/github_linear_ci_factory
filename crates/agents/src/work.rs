@@ -628,6 +628,8 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
     system += &(guides + &hands::for_teams(tx, &m.id)? + &memory);
     if s.rehearses {
         system += compare::ABOUT;
+    } else {
+        system += &hands::settled(tx, &m.id)?;
     }
     add(tx, &mut s, Part::Began { system, task })?;
     if s.program.is_some() {

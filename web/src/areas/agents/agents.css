@@ -460,6 +460,8 @@
 .agent-state > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 5px; }
 .correction-places { display: grid; gap: var(--s2); margin: 0; padding: 0; border: 0; }
 .correction-places label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s2); }
+.trouble-said { margin: 0; padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.trouble-reads { flex-basis: 100%; margin-inline-start: var(--s5); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--small); }
 .roster-group[open]:not(:last-child) { margin-block-end: var(--s5); }
 .agent-asked { flex-basis: 100%; display: grid; justify-items: start; gap: var(--s2); min-inline-size: 0; }
 .agent-asked q { overflow-wrap: anywhere; }
