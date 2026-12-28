@@ -153,7 +153,7 @@ const SMALL: [&str; 44] = [
 ];
 
 /// The sentences of a text, as they were written.
-fn sentences(text: &str) -> impl Iterator<Item = &str> {
+pub fn sentences(text: &str) -> impl Iterator<Item = &str> {
     let ends = |w: &str| w.ends_with(['.', '!', '?', ';']);
     text.lines().flat_map(move |line| {
         let mut all = Vec::new();
