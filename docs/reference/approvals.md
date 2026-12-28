@@ -282,6 +282,9 @@ It answers:
 | `operations` | list of text | Steps such as `step:publish`, and operations as in a rule for a place. |
 | `version` | number | Goes up by one with each change. |
 
+```sh
+plumbline approvals set-for-new '["step:publish"]' "We get to know an agent first"   # refused
+```
 
 ## Set which actions need approval
 

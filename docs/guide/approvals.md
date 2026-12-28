@@ -59,6 +59,7 @@ A new agent asks nobody first, unless someone who manages the organization says 
 
 ```sh
 plumbline approvals for-new
+plumbline approvals set-for-new '["step:publish"]' "We get to know an agent first"   # refused
 plumbline rules propose approvals.set_for_new '{"operations": ["step:publish", "step:access", "step:delete"]}' "We get to know an agent first"
 ```
 
