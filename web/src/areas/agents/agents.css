@@ -405,8 +405,8 @@
 .roster-group h2 { font-size: var(--body); font-weight: 600; margin-block: var(--s4) var(--s1); }
 .roster-waits { list-style: none; padding: 0; display: grid; gap: var(--s1); }
 .roster > .row { display: grid; grid-template-columns: 20px minmax(0, 1.3fr) minmax(0, 1.2fr) 130px 130px 76px 76px; column-gap: var(--s3); align-items: center; }
-@media (min-width: 1001px) { .roster.few > .row { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1.2fr) 150px 48px; } }
-@media (min-width: 1001px) { .roster.made > .row { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1.2fr) 130px 150px 48px; } }
+@media (min-width: 1001px) { .roster.few > .row { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1.2fr) 150px 76px; } }
+@media (min-width: 1001px) { .roster.made > .row { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1.2fr) 130px 150px 76px; } }
 .roster-group > summary { display: grid; grid-template-columns: 12px minmax(0, 1fr) minmax(0, 1.8fr); align-items: center; gap: var(--s2); min-block-size: 44px; cursor: pointer; border-block-end: 1px solid var(--line); list-style: none; }
 .roster-group > summary::-webkit-details-marker { display: none; }
 .roster-group > summary::before { content: ""; inline-size: 0; border-block: 4px solid transparent; border-inline-start: 6px solid var(--muted); }
@@ -422,7 +422,6 @@
 .roster-work > a { display: inline-flex; align-items: center; min-block-size: 24px; }
 .roster-sponsor { min-inline-size: 0; overflow: hidden; }
 .roster-cost, .roster-age { text-align: end; }
-.roster-age { white-space: nowrap; }
 @media (max-width: 1000px) {
   .roster > .row { grid-template-columns: 20px minmax(0, 1fr) auto; row-gap: 2px; padding-block: 10px; }
   .roster > .row > * { grid-column: 2 / -1; }
