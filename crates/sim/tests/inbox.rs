@@ -1739,6 +1739,107 @@ fn whoever_was_away_sees_what_happened_without_them() {
     assert!(o.at(&o.boss, "home.away", json!({ "since": 9_999_999 })).is_err());
 }
 
+/// NAV-13: a change that turned out badly comes first and says what shows it, one that nothing stands out
+/// about is told apart from both, and an answer that someone changed is there once, as it holds now.
+#[test]
+fn whoever_was_away_sees_how_what_happened_turned_out() {
+    let o = Org::new();
+    let (repo, main) = o.repo();
+    let [ada, eve] = ["Ada", "Eve"].map(|n| o.add(n, "person"));
+    let bot = o.add("Scout", "agent");
+    for a in [&ada, &bot] {
+        o.give(&format!("repo:{repo}"), a, "write");
+        o.give("team:core", a, "write");
+    }
+    let since = o.now.get();
+    o.now.set(since + 1000);
+    let merge = |branch: &str| {
+        let asked = o.ticket(json!({ "title": format!("Asked for {branch}") }));
+        let head = o.push(&repo, &bot, branch, Some(main), &[(branch, "2")]);
+        let input = json!({ "repo": repo, "branch": branch, "title": branch, "description": "Why.", "unsure": {}, "closes": [asked] });
+        let p = o.ok(&bot, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+        o.ok(&bot, "evidence.add_claim", json!({ "on": format!("pull:{p}"), "text": "It answers faster." }));
+        o.ok(&bot, "pulls.merge", json!({ "pull": p, "head": head }));
+        p
+    };
+    let [faulty, back, fine] = ["faulty", "back", "fine"].map(merge);
+    let alone = || o.ok(&o.boss, "home.away", json!({ "since": since }))["alone"].clone();
+    assert_eq!((&alone()["ordinary"], &alone()["wrong"]), (&json!(3), &json!(0)));
+
+    let bug = o.ticket(json!({ "title": "It is slow", "type": "bug" }));
+    o.ok(&ada, "tickets.name_cause", json!({ "ticket": bug, "pull": faulty }));
+    let revert = o.ok(&ada, "pulls.revert", json!({ "pull": back, "reason": "It is not wanted." }));
+    let revert = revert.get("pull").unwrap_or(&revert).clone();
+    o.ok(&ada, "pulls.merge", json!({ "pull": revert["id"], "head": revert["head"] }));
+    let all = alone();
+    let line = |n: usize| {
+        let l = &all["lines"][n];
+        (l["about"].clone(), l["wrong"] == true, l["ordinary"] == true, l["see"].clone())
+    };
+    assert_eq!(line(0), (json!(format!("pull:{faulty}")), true, false, json!(format!("ticket:{bug}"))));
+    let by = json!(format!("pull:{}", revert["id"]));
+    assert_eq!(line(1), (json!(format!("pull:{back}")), false, false, by));
+    assert_eq!(line(2), (json!(format!("pull:{fine}")), false, true, Value::Null));
+    assert_eq!((&all["ordinary"], &all["wrong"]), (&json!(1), &json!(1)));
+    // Once the fault is repaired it is nothing that still stands.
+    let epoch = o.ok(&ada, "tickets.claim", json!({ "ticket": bug }))["hold"]["epoch"].clone();
+    o.ok(&ada, "tickets.finish", json!({ "ticket": bug, "epoch": epoch }));
+    assert_eq!((&alone()["wrong"], &alone()["ordinary"]), (&json!(0), &json!(1)));
+
+    // Ada answers, Eve cannot, and then Ada thinks better of it.
+    let input = json!({
+        "conversation": format!("ticket:{bug}"), "question": "Which one?",
+        "options": [{ "label": "Yes" }, { "label": "No" }], "ask": [o.boss.member, ada.member],
+    });
+    let d = o.ok(&bot, "decisions.ask", input)["id"].clone();
+    o.ok(&ada, "decisions.answer", json!({ "decision": d, "option": 1 }));
+    let decided = |who: &Actor| o.ok(who, "home.away", json!({ "since": since }))["decided"]["lines"].clone();
+    let first = decided(&o.boss)[0].clone();
+    assert_eq!((&first["answer"], &first["can_change"]), (&json!("No"), &json!(true)));
+    let new = o.ok(&ada, "decisions.change", json!({ "decision": d, "option": 0 }))["id"].clone();
+    let lines = decided(&o.boss);
+    assert_eq!(lines.as_array().unwrap().len(), 1, "{lines}");
+    let about = json!(format!("decision:{}", new.as_str().unwrap()));
+    assert_eq!((&lines[0]["about"], &lines[0]["answer"]), (&about, &json!("Yes")));
+    assert_eq!((decided(&ada), decided(&eve)), (json!([]), json!([])));
+}
+
+/// NAV-13: a short look does not lose what happened over a long absence. Reading it does.
+#[test]
+fn what_happened_while_someone_was_away_stays_until_they_read_it() {
+    const HOUR: u64 = 60 * 60_000;
+    let o = Org::new();
+    let ada = o.add("Ada", "person");
+    let show = || o.ok(&ada, "home.show", json!({}))["away_since"].clone();
+    let begins = || o.ok(&ada, "home.away", json!({}))["since"].clone();
+    let look = |after: u64| {
+        o.now.set(o.now.get() + after);
+        o.ok(&ada, "home.look", json!({}));
+        o.now.get()
+    };
+    look(48 * HOUR);
+    look(HOUR);
+    let left = look(HOUR);
+    assert_eq!(show(), Value::Null, "an hour is not long");
+    look(48 * HOUR);
+    assert_eq!((show(), begins()), (json!(left), json!(left)));
+    // A glance, and back an hour later, and after another night.
+    look(HOUR);
+    look(12 * HOUR);
+    assert_eq!((show(), begins()), (json!(left), json!(left)));
+    o.ok(&ada, "home.caught_up", json!({}));
+    assert_eq!((show(), begins()), (Value::Null, json!(left)), "it can still be read again in this visit");
+    let before = look(HOUR / 4);
+    assert_eq!((show(), begins()), (Value::Null, json!(left)));
+    look(12 * HOUR);
+    assert_eq!((show(), begins()), (json!(before), json!(before)));
+    // Whoever never reads it is not shown months at once.
+    look(15 * 24 * HOUR);
+    let last = look(HOUR);
+    look(13 * 24 * HOUR);
+    assert_eq!((show(), begins()), (json!(last), json!(last)));
+}
+
 /// NAV-13: what an agent deployed while nobody looked, and what the work of that time cost.
 #[test]
 fn whoever_was_away_sees_what_was_deployed_without_a_person_and_what_was_spent() {

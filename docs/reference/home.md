@@ -48,7 +48,7 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `since` | number | Optional. Milliseconds since 1970. Your last visit, if left out. |
+| `since` | number | Optional. Milliseconds since 1970. If left out, when you were last here before you were away for long, or before this visit. |
 | `whole` | waits\|decided\|alone\|flags | Optional. Show up to 200 lines of this part, and not only its first few. |
 
 It answers:
@@ -56,18 +56,40 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `since` | number |  |
-| `waits` | {lines, more, at_least} | What waits for you now, whenever it began. |
-| `decided` | {lines, more, at_least} | What was decided without you, and by whom or by which default. |
+| `waits` | {lines, more, at_least, wrong, ordinary} | What waits for you now, whenever it began. |
+| `decided` | {lines, more, at_least, wrong, ordinary} | What was decided without you, and by whom or by which default. |
 | `goals` | list of {about, title, done, added, open, stuck, finished} | The goals you lead or follow that moved or are stuck: first those that are stuck, then those that moved most. |
 | `more_goals` | number |  |
 | `done` | number | How many tickets of all these goals were finished, also of those left out. |
 | `stuck` | number | How many of all these goals are stuck, also of those left out. |
-| `alone` | {lines, more, at_least} | What merged or was deployed with no person involved. First what nobody asked for, then what claims nothing, then what changes a lot. |
-| `flags` | {lines, more, at_least} | Flags on work of agents that you may see, those still open first. |
+| `alone` | {lines, more, at_least, wrong, ordinary} | What merged or was deployed with no person involved. First what turned out badly, then what nobody asked for, what claims nothing, what changes a lot, and what was taken back since. Last what has nothing about it that stands out. |
+| `flags` | {lines, more, at_least, wrong, ordinary} | Flags on work of agents that you may see, those still open first. |
 | `spent` | {cost, runs, since} | What the runs that you can see took. |
 
 ```sh
 plumbline home away
+```
+
+## Say that you caught up
+
+Says that you read what happened while you were away, so that `home.show` does not point to it any more. Until your next visit, `home.away` still begins where it did.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `home_caught_up` |
+| Command line | `plumbline home caught-up` |
+| API | `POST /api/v1/ORGANIZATION/home.caught_up` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `last_visit` | number | When your last visit was, in milliseconds since 1970. |
+
+```sh
+plumbline home caught-up
 ```
 
 ## How much needs you
@@ -136,6 +158,7 @@ It answers:
 | `more_landed` | yes or no | There may be more than is shown. |
 | `last_visit` | number | When your last visit was, in milliseconds since 1970. `home.look` begins a new one. |
 | `first_visit` | yes or no | You have never been here before this visit. Then `last_visit` is a day before it. |
+| `away_since` | number | Optional. You were away for more than eight hours since then, in milliseconds since 1970, and have not said with `home.caught_up` that you read what happened. `home.away` tells it. |
 | `teams` | list of text | The handles of the teams you are in, by name. |
 
 ```sh

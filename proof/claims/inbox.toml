@@ -463,6 +463,33 @@ limits = "One story in one browser."
 completes = true
 
 [[claim]]
+supports = ["NAV-13"]
+claim = "Of what merged with no person involved, a change that is said to have brought a fault that is still there comes first and leads to it, one that was taken back leads to what took it back, and one about which nothing stands out is told apart. A decision that was changed since is there once, as it holds now."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "whoever_was_away_sees_how_what_happened_turned_out"
+limits = "Three changes and one question. That checks fail since a change merged, that its evidence speaks against it, and what became of a deployment are not tried here. A fault counts only once someone named the change that brought it."
+
+[[claim]]
+supports = ["NAV-13"]
+claim = "What happened over a long absence is told until the person has read it, however often they look in between, and for two weeks at most."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "what_happened_while_someone_was_away_stays_until_they_read_it"
+limits = "One person. Having the page open counts as having read it."
+
+[[claim]]
+supports = ["NAV-13"]
+claim = "In the browser, whoever was away sees what went wrong first, what nothing stands out about as one line, and changes an answer that someone else gave from there."
+level = "tested"
+covers = "code"
+file = "web/e2e/turned-out-at-hand.spec.ts"
+check = "whoever was away sees which changes went wrong, which can be left, and changes an answer from there"
+limits = "Three changes and one question, in one browser."
+
+[[claim]]
 supports = ["NAV-13", "NAV-15"]
 claim = "Among the changes that merged with no person involved, those that nobody asked for come first and say so, then those that claim nothing, then large ones, and the whole list can be read."
 level = "tested"

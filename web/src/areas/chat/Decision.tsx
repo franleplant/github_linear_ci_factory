@@ -198,8 +198,31 @@ function Told(p: { decision: Decision }) {
     </p>
   );
 }
+/** For a list that says how a question ended: decides it differently from there. */
+export function ChangeIt(p: { id: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="link finger" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        {t("Change the answer")}
+      </button>
+      <Dialog open={open} label={t("Change the answer")} onClose={() => setOpen(false)}>
+        {open && <ChangeOf id={p.id} onClose={() => setOpen(false)} />}
+      </Dialog>
+    </>
+  );
+}
+function ChangeOf(p: { id: string; onClose: () => void }) {
+  const read = useRead("decisions.get", { decision: p.id });
+  return (
+    <Loaded read={read}>
+      {({ decision }) => <ChangeAnswer decision={decision} asks onClose={p.onClose} />}
+    </Loaded>
+  );
+}
 /** Another answer in one step. The first one stays on record. */
-function ChangeAnswer(p: { decision: Decision; onClose: () => void }) {
+/** `asks`: the question is not on the page behind it. */
+function ChangeAnswer(p: { decision: Decision; asks?: boolean; onClose: () => void }) {
   const { decision: d } = p;
   const [at, setAt] = useState(d.chosen ?? 0);
   const other = d.options.length;
@@ -213,6 +236,11 @@ function ChangeAnswer(p: { decision: Decision; onClose: () => void }) {
       onDone={p.onClose}
       input={(f) => ({ decision: d.id, option: at, comment: String(f.get("comment")), ...(at === other ? { own_words: String(f.get("own")) } : {}) })}
     >
+      {p.asks && (
+        <p>
+          <strong dir="auto">{d.question}</strong>
+        </p>
+      )}
       <p className="muted">{t("Whoever asked is told. What was done since the first answer stays as it is.")}</p>
       <fieldset className="asking">
         <legend>{t("Answer")}</legend>

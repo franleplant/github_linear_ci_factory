@@ -802,6 +802,14 @@ export type AwayLine = {
   by?: Author | null;
   /** Milliseconds since 1970. */
   at: number;
+  /** It turned out badly, and that still stands. */
+  wrong?: boolean;
+  /** Nothing about it stands out, of what Plumbline can tell. Whoever has little time can leave it. */
+  ordinary?: boolean;
+  /** What shows what became of it, such as the ticket of the fault that it brought. */
+  see?: string | null;
+  /** You can still decide it differently, with `decisions.change`. */
+  can_change?: boolean;
 };
 export type AwayPart = {
   lines: (AwayLine)[];
@@ -809,6 +817,10 @@ export type AwayPart = {
   more: number;
   /** There can be even more, because not everything from so long ago was looked at. */
   at_least?: boolean;
+  /** How many of all of them turned out badly, and that still stands. They come first. */
+  wrong?: number;
+  /** How many of all of them have nothing about them that stands out. They come last. */
+  ordinary?: number;
 };
 export type AwaySpent = {
   /** In millionths of a dollar. */
@@ -17418,7 +17430,7 @@ export interface Ops {
 } };
   /** What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out. */
   "home.away": { input: {
-  /** Milliseconds since 1970. Your last visit, if left out. */
+  /** Milliseconds since 1970. If left out, when you were last here before you were away for long, or before this visit. */
   since?: number | null;
   /** Show up to 200 lines of this part, and not only its first few. */
   whole?: AwayWhole | null;
@@ -17435,12 +17447,17 @@ export interface Ops {
   done: number;
   /** How many of all these goals are stuck, also of those left out. */
   stuck: number;
-  /** What merged or was deployed with no person involved. First what nobody asked for, then what claims nothing, then what changes a lot. */
+  /** What merged or was deployed with no person involved. First what turned out badly, then what nobody asked for, what claims nothing, what changes a lot, and what was taken back since. Last what has nothing about it that stands out. */
   alone: AwayPart;
   /** Flags on work of agents that you may see, those still open first. */
   flags: AwayPart;
   /** What the runs that you can see took. */
   spent: AwaySpent;
+} };
+  /** Says that you read what happened while you were away, so that `home.show` does not point to it any more. Until your next visit, `home.away` still begins where it did. */
+  "home.caught_up": { input: Record<string, never>; output: {
+  /** When your last visit was, in milliseconds since 1970. */
+  last_visit: number;
 } };
   /** How many things need you now. Quicker than reading them all. */
   "home.count": { input: Record<string, never>; output: {
@@ -17470,6 +17487,8 @@ export interface Ops {
   last_visit: number;
   /** You have never been here before this visit. Then `last_visit` is a day before it. */
   first_visit: boolean;
+  /** You were away for more than eight hours since then, in milliseconds since 1970, and have not said with `home.caught_up` that you read what happened. `home.away` tells it. */
+  away_since?: number | null;
   /** The handles of the teams you are in, by name. */
   teams: (string)[];
 } };
@@ -27291,6 +27310,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "holds.list": { title: "Legal holds", about: "What is kept despite deletion and retention, with who decided it, when and why. Only owners who are people can see it. What was kept is not shown here: an export of the organization with private conversations has it.", query: true, destructive: false, needs: [], fields: {} },
   "home.agents": { title: "Who works on what", about: "What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
   "home.away": { title: "Since you were away", about: "What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out.", query: true, destructive: false, needs: [], fields: {"since":"json","whole":"text"} },
+  "home.caught_up": { title: "Say that you caught up", about: "Says that you read what happened while you were away, so that `home.show` does not point to it any more. Until your next visit, `home.away` still begins where it did.", query: false, destructive: false, needs: [], fields: {} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what merged since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
   "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what merged since your last visit.", query: true, destructive: false, needs: [], fields: {} },

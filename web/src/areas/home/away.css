@@ -1,0 +1,2 @@
+/* The whole line leads to what it is about. What is on it leads elsewhere, so it lies above. */
+.away-on-line { position: relative; z-index: 1; display: inline-flex; align-items: center; min-block-size: 24px; min-inline-size: 0; }

@@ -592,27 +592,29 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
     Ok(open.into_iter().filter(|f| f.can_decide).map(need).collect())
 }
 
+pub(crate) fn trouble_in_words(t: &::trouble::TroubleOut) -> String {
+    use ::trouble::TroubleKind::*;
+    let says = t.signs.iter().find_map(|s| s.says.as_deref());
+    let file = t.signs.iter().find_map(|s| s.sign.what.as_deref());
+    match t.kind {
+        Undone => file
+            .map_or("Agents undo each other's changes".into(), |f| format!("Agents undo each other's changes in {f}")),
+        Fruitless => "Agents write a lot, and nothing comes of it".into(),
+        Circle => "Agents wait for each other".into(),
+        Nothing => "An agent waits for something that will not come".into(),
+        Twice => "Agents do the same work twice".into(),
+        Spending => "An agent fails at the same thing again and again".into(),
+        Invented => says.map_or("Agents follow a rule that nobody set".into(), |s| {
+            format!("Agents follow a rule that nobody set: “{}”", excerpt(s, BEGINNING))
+        }),
+    }
+}
 /// Agents they answer for that get in each other's way (FAC-37). Each merge or message looks fine by
 /// itself, so nobody comes across it.
 fn in_the_way(v: &View) -> Result<Vec<Need>, Fault> {
-    use ::trouble::TroubleKind::*;
     let open = <::trouble::List as Query>::run(v, ::trouble::TroublesIn { ended: false })?.items;
     let need = |t: ::trouble::TroubleOut| {
-        let says = t.signs.iter().find_map(|s| s.says.as_deref());
-        let file = t.signs.iter().find_map(|s| s.sign.what.as_deref());
-        let name = match t.kind {
-            Undone => file.map_or("Agents undo each other's changes".into(), |f| {
-                format!("Agents undo each other's changes in {f}")
-            }),
-            Fruitless => "Agents write a lot, and nothing comes of it".into(),
-            Circle => "Agents wait for each other".into(),
-            Nothing => "An agent waits for something that will not come".into(),
-            Twice => "Agents do the same work twice".into(),
-            Spending => "An agent fails at the same thing again and again".into(),
-            Invented => says.map_or("Agents follow a rule that nobody set".into(), |s| {
-                format!("Agents follow a rule that nobody set: “{}”", excerpt(s, BEGINNING))
-            }),
-        };
+        let name = trouble_in_words(&t);
         Need {
             about: format!("trouble:{}", t.id),
             title: Some(name),
@@ -642,7 +644,7 @@ fn in_the_way(v: &View) -> Result<Vec<Need>, Fault> {
 }
 
 /// The changes in which agents undo each other's work now, as far as whoever asks is told of it.
-fn undone(v: &View) -> Result<BTreeSet<String>, Fault> {
+pub(crate) fn undone(v: &View) -> Result<BTreeSet<String>, Fault> {
     let open = <::trouble::List as Query>::run(v, ::trouble::TroublesIn { ended: false })?.items;
     let open = open.into_iter().filter(|t| t.kind == ::trouble::TroubleKind::Undone);
     Ok(open.flat_map(|t| t.signs).map(|s| s.sign.on).collect())
@@ -1104,7 +1106,7 @@ fn failures(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
 
 /// Main branches whose checks fail, for whoever manages the repository. One for each, about the change
 /// after which it began.
-fn failing_main(v: &View) -> Result<Vec<Need>, Fault> {
+pub(crate) fn failing_main(v: &View) -> Result<Vec<Need>, Fault> {
     let mut found: BTreeMap<String, Vec<workflows::trouble::Trouble>> = BTreeMap::new();
     for t in v.list::<workflows::trouble::Trouble>(&(), None, MOST)?.items {
         let Some((repo, _)) = t.on.split_once('/') else { continue };
