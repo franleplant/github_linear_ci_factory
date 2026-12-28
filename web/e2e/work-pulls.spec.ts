@@ -390,6 +390,12 @@ test("a repository says what every pull request has to tell, and the form asks f
   await expect(page.getByRole("textbox", { name: "What changes" })).toBeFocused();
   await page.getByRole("textbox", { name: "What changes" }).fill("The march is played at 96 beats, because the parade kept falling behind.");
   await page.getByRole("textbox", { name: "How to undo it" }).fill("Take this change back. Nothing else depends on it.");
+  // The branch looks as if it were named after a ticket. There is none, and that is asked again
+  // whenever something happens elsewhere. What she typed stays.
+  const again = page.waitForResponse((r) => r.request().postData()?.includes("slower") === true || r.url().includes("slower"));
+  await boss.use("tickets_create", { team: "core", title: "Polish the big drum", unrelated: true });
+  await again;
+  await expect(page.getByRole("textbox", { name: "How to undo it" })).toHaveValue("Take this change back. Nothing else depends on it.");
   await shot(page, "template-filled");
   await look(page);
   await page.getByRole("button", { name: "Open pull request" }).click();

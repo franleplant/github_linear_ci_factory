@@ -31,6 +31,7 @@ pub mod projects;
 pub mod proposals;
 pub mod recurring;
 pub mod remarks;
+pub mod slip;
 pub mod standing;
 pub mod targets;
 pub mod templates;
@@ -197,6 +198,9 @@ pub fn register(r: Registry) -> Registry {
         .query::<projects::Get>()
         .query::<projects::List>()
         .query::<projects::TicketsOf>()
+        .query::<slip::TryWithout>()
+        .command::<slip::LeaveOut>()
+        .command::<slip::TakeBack>()
         .command::<projects::CreateInitiative>()
         .command::<projects::EditInitiative>()
         .query::<projects::GetInitiative>()

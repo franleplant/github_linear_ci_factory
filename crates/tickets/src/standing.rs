@@ -96,6 +96,10 @@ pub struct Movement {
     pub quiet_since: Option<u64>,
     /// What was typed about it disagrees with this.
     pub doubt: Option<Doubt>,
+    /// Projects that have to be done before this one and are not, such as `project:…`. Nobody is late
+    /// to begin until then.
+    #[serde(default)]
+    pub after: Vec<String>,
 }
 
 /// What is counted over the tickets of a project, or of every project of a larger goal.
@@ -194,6 +198,7 @@ impl Count {
             on_agents: self.on_agents.into_iter().take(NAMED).collect(),
             ready: self.ready,
             blocked: self.blocked,
+            after: vec![],
         }
     }
 }

@@ -126,6 +126,11 @@ export type Actor = {
   /** The suggestion of a model that the member agreed to by doing this (NAV-12). Only set by Plumbline, once it has compared the two. */
   suggested?: string | null;
 };
+/** Who added tickets to a project after it began, and how many of those are still in it. */
+export type Adder = {
+  member: string;
+  tickets: number;
+};
 /** An address as it is shown. */
 export type AddressView = {
   id: string;
@@ -3557,6 +3562,17 @@ export type Group = {
 export type GroupBy = "status" | "assignee" | "priority" | "type" | "label" | "project" | "milestone" | "cycle" | "parent" | "team" | {
   field: string;
 };
+/** How a project grew after it began. */
+export type Grown = {
+  /** The day after its first ticket was there or its start date, whichever is later. */
+  since: number;
+  /** How many tickets it had then. */
+  before: number;
+  /** Those that came since and are still in it. */
+  tickets: (string)[];
+  /** Who added them, those who added most first. */
+  adders: (Adder)[];
+};
 /** Something that one's own agent asked of someone else. */
 export type HandedOut = {
   id: string;
@@ -4117,6 +4133,10 @@ export type Lane = {
   /** The average of its projects, by how many tickets they have. */
   percent: number;
   projects: (ProjectBrief)[];
+  /** By how much it is likely to miss its target, by the project that ends last. Absent if it is likely to be in time, or aims for no date. */
+  late?: Lateness | null;
+  /** Every change of its target date, the first one first. */
+  moved?: (TargetMoved)[];
 };
 /** The last time a person did something in a part. */
 export type LastLook = {
@@ -4138,6 +4158,13 @@ export type Late = {
   object?: string | null;
   /** When it happened. Milliseconds since 1970. */
   at: number;
+};
+/** How many days after its target something will be done. */
+export type Lateness = {
+  /** If the coming weeks go like the good ones of the past. 0 if it can still be in time. */
+  at_least: number;
+  /** If they go like the bad ones. Absent where too little has been finished to say. */
+  at_most?: number | null;
 };
 /** A message that waits for its time. */
 export type Later = {
@@ -5039,6 +5066,8 @@ export type Movement = {
   quiet_since?: number | null;
   /** What was typed about it disagrees with this. */
   doubt?: Doubt | null;
+  /** Projects that have to be done before this one and are not, such as `project:…`. Nobody is late to begin until then. */
+  after?: (string)[];
 };
 /** What a value in the input stands for. */
 export type Named = {
@@ -5703,6 +5732,8 @@ export type ProjectBrief = {
   tickets: number;
   forecast?: Forecast | null;
   likely_late: boolean;
+  /** By how much it is likely to miss its target, and what moved it away from the plan. */
+  slip?: Slip;
 };
 /** What the lead tells everyone now and then. */
 export type ProjectReport = {
@@ -7348,7 +7379,7 @@ export type ScanFinding = {
 export type Scope = string;
 /** How the plan changed after it began. */
 export type ScopeChange = {
-  /** From when on it counts: the first day of the project or cycle, or its first ticket. */
+  /** From when on it counts: the first day of the cycle. For a project, once a day has passed since its first ticket was there, and since it was to begin. */
   since: number;
   /** The work that was there at that time. */
   before: number;
@@ -7646,6 +7677,15 @@ export type Sitting = {
   /** Characters written and taken out. */
   added: number;
   removed: number;
+};
+/** What moved the end of a project away from the plan. */
+export type Slip = {
+  /** How late it is likely to be. Absent if it is likely to be in time, or aims for no date. */
+  late?: Lateness | null;
+  grown?: Grown | null;
+  waited?: WaitedLong | null;
+  /** Every change of its target date, the first one first. What it was at first is `from` there. */
+  moved: (TargetMoved)[];
 };
 export type SortBy = "priority" | "created" | "updated" | "due" | "title" | "estimate" | "wanted";
 /** A place that was read before something was remembered. */
@@ -8050,6 +8090,12 @@ export type StepWorkbench = {
   /** It stops after so many hours, also while it is used. 8 if left out, and 24 at most. What was not pushed is there when it is opened again. */
   hours?: number | null;
 };
+/** A ticket that cannot be left out alone. */
+export type StillNeeded = {
+  ticket: string;
+  /** The ticket that stays in the project and waits on it. */
+  waits: string;
+};
 /** A still picture. */
 export type StillPicture = {
   file: string;
@@ -8180,6 +8226,18 @@ export type Target = {
   answer_hours?: number | null;
   /** It has to be closed within this many hours. */
   resolve_hours?: number | null;
+};
+/** The date that a project or a goal aims for was changed. */
+export type TargetMoved = {
+  /** `project:…` or `initiative:…`. */
+  of: string;
+  seq: number;
+  at: number;
+  by: Author;
+  /** `YYYY-MM-DD`. */
+  from: string;
+  /** Absent if it aims for no date any more. */
+  to?: string | null;
 };
 export type TargetNow = {
   target: DeployTarget;
@@ -8476,6 +8534,13 @@ export type TicketGroup = {
   /** The sum of their estimates. */
   estimate: number;
   tickets: (Brief)[];
+};
+/** A ticket that was in a project and was taken out of it, and is not done elsewhere. */
+export type TicketLeftOut = {
+  ticket: Brief;
+  at: number;
+  /** Whoever took it out. */
+  member: string;
 };
 /** An unfinished ticket and what it waits on among the others shown. */
 export type TicketNode = {
@@ -9065,6 +9130,14 @@ export type WaitStep = {
   when?: string | null;
   /** The step fails if the event has not come by then. */
   at_most_minutes?: number | null;
+};
+/** The longest time that its work waited for the answer to a question. */
+export type WaitedLong = {
+  /** `decision:…`. */
+  on: string;
+  since: number;
+  /** Absent while it still waits. */
+  until?: number | null;
 };
 /** What keeps a pull request from merging, in short, for lists (PR-1). `needed` on the pull request itself says all of it. */
 export type WaitsFor = {
@@ -17875,6 +17948,10 @@ export interface Ops {
   /** The average of its projects, by how many tickets they have. */
   percent: number;
   projects: (ProjectBrief)[];
+  /** By how much it is likely to miss its target, by the project that ends last. Absent if it is likely to be in time, or aims for no date. */
+  late?: Lateness | null;
+  /** Every change of its target date, the first one first. */
+  moved?: (TargetMoved)[];
   version: number;
 } };
   /** Every larger goal and its projects, whether each moves, waits for a person or is stuck, with their dates, what each has to wait for, and when each is likely to be done. */
@@ -19212,7 +19289,7 @@ export interface Ops {
   /** The team that leads it first, then others that work on it. */
   teams: (string)[];
   goal?: string | null;
-  /** The person who leads it. */
+  /** The person who leads it. They can change it from then on, if whoever names them may give access. */
   lead?: string | null;
   state?: ProjectState | null;
   /** `YYYY-MM-DD`. */
@@ -19260,7 +19337,7 @@ export interface Ops {
   /** All of its teams, the one that leads it first. */
   teams?: (string)[] | null;
   goal?: string | null;
-  /** The person who leads it. */
+  /** The person who leads it. They can change it from then on, if whoever names them may give access. */
   lead?: string | null;
   state?: ProjectState | null;
   /** `YYYY-MM-DD`. */
@@ -19325,7 +19402,17 @@ export interface Ops {
   version: number;
   /** Tickets that were proposed for it and that nobody has decided about, latest first. */
   proposals: (ProposalBrief)[];
+  /** By how much it is likely to miss its target, and what moved it away from the plan. */
+  slip?: Slip;
+  /** Open tickets that were taken out of it, latest first. */
+  left_out?: (TicketLeftOut)[];
 } };
+  /** Takes tickets that nobody works on out of a project and puts them in the backlog, so that nobody begins them and the project ends sooner. The project keeps a list of them, and they can be taken back. */
+  "projects.leave_out": { input: {
+  project: string;
+  /** Open tickets of the project, 500 at most. */
+  tickets: (string)[];
+}; output: Record<string, never> };
   /** Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others. */
   "projects.list": { input: {
   /** Only those this team works on. */
@@ -19352,10 +19439,31 @@ export interface Ops {
   text: string;
   origin: Origin;
 } };
+  /** Puts tickets that were left out back into the project, ready to be taken. */
+  "projects.take_back": { input: {
+  project: string;
+  /** Open tickets of the project, 500 at most. */
+  tickets: (string)[];
+}; output: Record<string, never> };
   /** Every ticket in a project that you can see, also closed ones. */
   "projects.tickets": { input: {
   project: string;
 }; output: (Brief)[] };
+  /** When a project would likely be done if you left these tickets out of it, before you decide. Changes nothing. */
+  "projects.without": { input: {
+  project: string;
+  /** Open tickets of the project, 500 at most. */
+  tickets: (string)[];
+}; output: {
+  /** How many open tickets stay. */
+  left: number;
+  /** Absent where too little has been finished to say. */
+  forecast?: Forecast | null;
+  /** Absent if it would likely be in time. */
+  late?: Lateness | null;
+  /** Those that others wait on, which stay. Leave out both or neither. */
+  needed: (StillNeeded)[];
+} };
   /** Asks for a goal to be broken into linked tickets. An agent proposes them, and nothing is created until someone accepts the proposal. */
   "proposals.ask": { input: {
   /** The team the tickets are for. Taken from `ticket` if left out. */
@@ -26934,9 +27042,12 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "projects.create": { title: "New project", about: "Creates a project for one or more teams, with a goal and, if you like, dates, milestones, and projects that come first.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts"} },
   "projects.edit": { title: "Edit project", about: "Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project.", query: false, destructive: false, needs: ["project"], fields: {"project":"text","name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts","clear":"texts"} },
   "projects.get": { title: "Project", about: "A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
+  "projects.leave_out": { title: "Leave out of project", about: "Takes tickets that nobody works on out of a project and puts them in the backlog, so that nobody begins them and the project ends sooner. The project keeps a list of them, and they can be taken back.", query: false, destructive: false, needs: ["project","tickets"], fields: {"project":"text","tickets":"texts"} },
   "projects.list": { title: "Projects", about: "Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others.", query: true, destructive: false, needs: [], fields: {"team":"text","over":"flag","after":"text"} },
   "projects.post_update": { title: "Post update", about: "Says how a project is going, for everyone who follows it.", query: false, destructive: false, needs: ["project","health","text"], fields: {"project":"text","health":"text","text":"text"} },
+  "projects.take_back": { title: "Take back into project", about: "Puts tickets that were left out back into the project, ready to be taken.", query: false, destructive: false, needs: ["project","tickets"], fields: {"project":"text","tickets":"texts"} },
   "projects.tickets": { title: "Tickets of project", about: "Every ticket in a project that you can see, also closed ones.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
+  "projects.without": { title: "Project without some tickets", about: "When a project would likely be done if you left these tickets out of it, before you decide. Changes nothing.", query: true, destructive: false, needs: ["project","tickets"], fields: {"project":"text","tickets":"texts"} },
   "proposals.ask": { title: "Break down a goal", about: "Asks for a goal to be broken into linked tickets. An agent proposes them, and nothing is created until someone accepts the proposal.", query: false, destructive: false, needs: ["goal"], fields: {"team":"text","goal":"text","ticket":"text","project":"text","writer":"text"} },
   "proposals.create": { title: "New tickets from proposal", about: "Creates everything in a proposal in one step. If it was made for a ticket or a project, what is created becomes part of that. It can also give all of it to an agent, which starts on each ticket once nothing holds it up.", query: false, destructive: false, needs: ["proposal"], fields: {"proposal":"text","give_to":"text"} },
   "proposals.drop": { title: "Drop proposal", about: "Puts a proposal aside without creating anything. It can still be read.", query: false, destructive: false, needs: ["proposal"], fields: {"proposal":"text"} },

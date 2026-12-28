@@ -561,6 +561,10 @@ pub struct Outside {
     /// When it finished. Kept here, whatever is reported.
     #[serde(default)]
     pub finished_at: Option<u64>,
+    /// When it was first reported. Kept here, whatever is reported. Absent for those from before it was
+    /// kept.
+    #[serde(default)]
+    pub began_at: Option<u64>,
 }
 impl Record for Outside {
     const TABLE: &'static str = "ticket_outside";

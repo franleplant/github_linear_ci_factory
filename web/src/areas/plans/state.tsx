@@ -1,7 +1,7 @@
 // How projects look wherever they appear.
-import type { Doubt, Forecast, Health, Movement, ProjectState, Project, GoalStand } from "../../api/ops.gen";
+import type { Doubt, Forecast, Health, Lateness, Movement, ProjectState, Project, GoalStand } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { type Mark, Notice, References, StatusMark, Tag, Time, type Tone, Who } from "../../ui";
+import { type Mark, References, StatusMark, Tag, Time, type Tone, Who } from "../../ui";
 import { dayName } from "../tickets/state";
 
 export const states: Record<ProjectState, { mark: Mark; name: string; tone?: Tone }> = {
@@ -35,10 +35,14 @@ const doubts: Record<Doubt, string> = {
   is_finished: t("Said to be in trouble, but finished"),
 };
 
+/** Another project has to be done first, and nobody works on this one. */
+export const waitsItsTurn = (now: Movement): boolean => (now.after ?? []).length > 0 && (now.stand === "stuck" || now.stand === "not_begun");
+
 /** How a goal stands by what happened to its tickets. What someone typed about it is shown elsewhere, as theirs. */
 export function Standing(p: { now: Movement; over?: boolean }) {
-  // One that is over only stands out when the record disagrees.
-  const { mark, name, tone } = p.over && !p.now.doubt ? { mark: "done" as const, name: t("Over"), tone: undefined } : stands[p.now.stand];
+  // One that is over only stands out when the record disagrees, and one that comes after another is not stuck.
+  const { mark, name, tone } =
+    p.over && !p.now.doubt ? { mark: "done" as const, name: t("Over"), tone: undefined } : waitsItsTurn(p.now) ? { mark: "paused" as const, name: t("Comes later"), tone: undefined } : stands[p.now.stand];
   return (
     <StatusMark mark={mark} {...(tone ? { tone } : {})}>
       {name}
@@ -50,13 +54,21 @@ export const Doubted = (p: { now: Movement }) => (p.now.doubt && p.now.doubt !==
 
 /** Why a goal stands as it does, and who works on it. */
 export function HowItStands(p: { now: Movement; over: boolean }) {
-  const { stand, workers, silent = [], waiting, waits_for, on_agents, ready, blocked, quiet_since, doubt } = p.now;
+  const { stand, workers, silent = [], waiting, waits_for, on_agents, ready, blocked, quiet_since, doubt, after = [] } = p.now;
+  const later = waitsItsTurn(p.now);
   return (
     <div className="stacked names-only">
-      {doubt && (
-        <Notice title={doubts[doubt]}>
-          <p>{t("What someone set or said is kept as theirs. This comes from what happened to its tickets.")}</p>
-        </Notice>
+      {/* That it is stuck stands beside its name already. */}
+      {doubt && doubt !== "is_stuck" && (
+        <p>
+          <strong>{doubts[doubt]}.</strong> <span className="muted">{t("What someone set or said is kept as theirs. This comes from what happened to its tickets.")}</span>
+        </p>
+      )}
+      {later && !p.over && (
+        <div className="stacked">
+          <p>{t("Nobody works on it, because this has to be done first:")}</p>
+          <References subjects={after} />
+        </div>
       )}
       {waiting > 0 && (
         <div className="stacked">
@@ -81,7 +93,7 @@ export function HowItStands(p: { now: Movement; over: boolean }) {
           ))}
         </p>
       ) : (
-        !p.over && ["stuck", "not_begun", "moves"].includes(stand) && (
+        !p.over && !later && ["stuck", "not_begun", "moves"].includes(stand) && (
           <p className="ticket-meta muted">
             <span>{t("Nobody works on it now.")}</span>
             {ready > 0 && <span>{plural(ready, { one: "1 ticket is ready to be taken.", other: "{n} tickets are ready to be taken." })}</span>}
@@ -90,7 +102,7 @@ export function HowItStands(p: { now: Movement; over: boolean }) {
           </p>
         )
       )}
-      {quiet_since && !p.over && stand === "stuck" && (
+      {quiet_since && !p.over && !later && stand === "stuck" && (
         <p className="muted">
           {t("Something last moved")} <Time at={quiet_since} />
         </p>
@@ -102,5 +114,12 @@ export function HowItStands(p: { now: Movement; over: boolean }) {
 export const likely = (f: Forecast): string =>
   f.early === f.late ? t("Likely done around {day}", { day: dayName(f.early) }) : t("Likely done between {early} and {late}", { early: dayName(f.early), late: dayName(f.late) });
 
-/** Said only where the numbers and the target disagree. */
-export const Late = (p: { late: boolean }) => (p.late ? <Tag tone="wait">{t("Likely late")}</Tag> : null);
+/** By how much something misses its target even if the coming weeks go well. */
+export const howLate = (late: Lateness): string =>
+  late.at_least === 0
+    ? t("May be late")
+    : late.at_least < 14
+      ? plural(late.at_least, { one: "At least 1 day late", other: "At least {n} days late" })
+      : plural(Math.floor(late.at_least / 7), { one: "At least 1 week late", other: "At least {n} weeks late" });
+/** Said only where the numbers and the target disagree, and loudly only where it can no longer be in time. */
+export const Late = (p: { late: Lateness | null | undefined }) => (!p.late ? null : p.late.at_least > 0 ? <Tag tone="wait">{howLate(p.late)}</Tag> : <span className="muted small may-be-late">{howLate(p.late)}</span>);

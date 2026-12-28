@@ -98,7 +98,9 @@ pub fn pull_reverted(tx: &mut Tx, id: &str) -> Result<(), Fault> {
 
 /// A run or decision that tickets may wait on is new, or has changed.
 pub fn changed(tx: &mut Tx, mut new: Outside) -> Result<(), Fault> {
-    let old = tx.get::<Outside>(&new.key())?.filter(|o| o.finished);
+    let old = tx.get::<Outside>(&new.key())?;
+    new.began_at = old.as_ref().map_or(Some(tx.now()), |o| o.began_at);
+    let old = old.filter(|o| o.finished);
     let was = old.is_some();
     new.finished_at = new.finished.then(|| old.and_then(|o| o.finished_at).unwrap_or(tx.now()));
     tx.put(&new)?;

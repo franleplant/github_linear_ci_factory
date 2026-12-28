@@ -368,7 +368,10 @@ fn every_number_of_a_report_is_the_tickets_it_names() {
     // Three were made ten days ago; one is done.
     assert_eq!(r["ages"][1]["open"]["value"], json!(2));
 
-    // The plan of a project, and what became of it.
+    // The plan of a project, and what became of it. What comes and goes on its first day is the plan.
+    let d = o.ticket("D", json!({ "estimate": 2, "project": project }));
+    o.ok("tickets.update", json!({ "ticket": d, "clear": ["project"] }));
+    o.pass(2 * DAY);
     for (t, p) in [(&a, json!(project)), (&c, json!(project))] {
         o.ok("tickets.update", json!({ "ticket": t, "project": p }));
     }

@@ -8,6 +8,7 @@ use crate::dates::{self, DAY};
 use crate::direction::Direction;
 use crate::model::*;
 use crate::ops::{self, briefs};
+use crate::slip::{self, Lateness, Slip, TargetMoved, TicketLeftOut};
 use crate::standing::{Count, Movement, typed, typed_goal};
 use crate::{links, operation, views};
 use kernel::access::{Grant, Place};
@@ -279,7 +280,7 @@ pub(crate) fn leave_milestones(tx: &mut Tx, project: &str, gone: &[String]) -> R
 pub struct ProjectFields {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub goal: Option<String>,
-    /// The person who leads it.
+    /// The person who leads it. They can change it from then on, if whoever names them may give access.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lead: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -362,6 +363,16 @@ fn apply(tx: &mut Tx, p: &mut Project, f: ProjectFields) -> Result<(), Fault> {
     }
     Ok(())
 }
+/// Whoever is to lead a project can change it. Only someone who may give access to it gives them that.
+fn let_lead_write(tx: &mut Tx, p: &Project) -> Result<(), Fault> {
+    let Some(lead) = &p.lead else { return Ok(()) };
+    if tx.level(&p.scope())? < Level::Manage
+        || tx.level_for(&Actor::member(lead, "system"), &p.scope())? >= Level::Write
+    {
+        return Ok(());
+    }
+    tx.put(&Grant { scope: p.scope(), subject: Subject::Member(lead.clone()), level: Level::Write })
+}
 /// Whether `from` has to come after `on`, directly or through others.
 fn waits_on(tx: &mut Tx, from: &str, on: &str) -> Result<bool, Fault> {
     tx.as_system("a circle through projects the actor cannot see is still a circle", |v| {
@@ -427,6 +438,7 @@ impl Command for Create {
             wanted: 0,
         };
         apply(tx, &mut p, i.set)?;
+        let_lead_write(tx, &p)?;
         p.origin = tx.origin(&p.scope(), &[&p.name, &p.goal], None)?;
         tx.put(&p)?;
         tx.emit(&p.scope(), &p.subject(), &ProjectCreated { project: p.id.clone() })?;
@@ -511,6 +523,9 @@ pub(crate) fn edit(tx: &mut Tx, i: EditIn, because: Option<&Direction>) -> Resul
         p.teams = teams;
     }
     apply(tx, &mut p, i.set)?;
+    if p.lead != was_like.lead {
+        let_lead_write(tx, &p)?;
+    }
     if p.state != was {
         (p.state_by, p.state_at) = (Some(tx.actor().author()), Some(tx.now()));
     }
@@ -534,6 +549,7 @@ pub(crate) fn edit(tx: &mut Tx, i: EditIn, because: Option<&Direction>) -> Resul
     leave_milestones(tx, &p.id, &gone)?;
     p.origin = tx.origin(&p.scope(), &[&p.name, &p.goal], Some(&p.origin))?;
     p.changed_at = tx.now();
+    slip::target_moved(tx, &p.scope(), was_like.target.as_ref(), p.target.as_ref())?;
     if p.goal != was_like.goal {
         crate::direction::goal_changed(tx, &was_like, &p, because)?;
     }
@@ -687,7 +703,7 @@ fn pace(all: &[Ticket], now: u64) -> Vec<u64> {
     weeks
 }
 type Outlook = (Option<Forecast>, Vec<LikelyDelay>);
-fn outlook(v: &View, p: &Project, all: &[Ticket], seen: &mut BTreeSet<String>) -> Result<Outlook, Fault> {
+pub(crate) fn outlook(v: &View, p: &Project, all: &[Ticket], seen: &mut BTreeSet<String>) -> Result<Outlook, Fault> {
     let now = v.now();
     let mut delays = Vec::new();
     let open: Vec<Ticket> = all.iter().filter(|t| counts(t) && !t.category.is_closed()).cloned().collect();
@@ -808,6 +824,12 @@ pub struct ProjectStanding {
     pub version: u64,
     /// Tickets that were proposed for it and that nobody has decided about, latest first.
     pub proposals: Vec<crate::proposals::ProposalBrief>,
+    /// By how much it is likely to miss its target, and what moved it away from the plan.
+    #[serde(default)]
+    pub slip: Slip,
+    /// Open tickets that were taken out of it, latest first.
+    #[serde(default)]
+    pub left_out: Vec<TicketLeftOut>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct MilestoneStanding {
@@ -842,11 +864,14 @@ impl Query for Get {
             let its: Vec<Ticket> = all.iter().filter(|t| t.milestone.as_ref() == Some(&m.id)).cloned().collect();
             milestones.push(MilestoneStanding { milestone: m.clone(), progress: progress(v, &its, 0)? });
         }
-        let likely_late = is_late(&p, forecast.as_ref());
+        let slip = slip::slip(v, &p, &all, forecast.as_ref())?;
+        let likely_late = slip.late.is_some();
         let mut count = Count::default();
         count.add(v, &all)?;
         Ok(ProjectStanding {
-            now: count.movement(typed(&p), likely_late, v.now()),
+            now: Movement { after: comes_after(v, &p)?, ..count.movement(typed(&p), likely_late, v.now()) },
+            slip,
+            left_out: slip::left_out(v, &p)?,
             progress: progress(v, &all, hidden)?,
             likely_late,
             forecast,
@@ -871,6 +896,9 @@ pub struct ProjectBrief {
     pub tickets: u32,
     pub forecast: Option<Forecast>,
     pub likely_late: bool,
+    /// By how much it is likely to miss its target, and what moved it away from the plan.
+    #[serde(default)]
+    pub slip: Slip,
 }
 operation!(List: ListIn => Page<ProjectBrief>, "projects.list", "Projects", "Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others.");
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -888,21 +916,28 @@ pub struct ListIn {
 pub fn movement(v: &View, p: &Project) -> Result<Movement, Fault> {
     let mut count = Count::default();
     count.add(v, &tickets_of(v, &p.id)?.0)?;
-    Ok(count.movement(typed(p), false, v.now()))
+    Ok(Movement { after: comes_after(v, p)?, ..count.movement(typed(p), false, v.now()) })
 }
-fn is_late(p: &Project, forecast: Option<&Forecast>) -> bool {
-    matches!((forecast, &p.target), (Some(f), Some(t)) if f.late > *t)
+/// The projects that have to be done before it and are not, as far as the reader can see them.
+fn comes_after(v: &View, p: &Project) -> Result<Vec<String>, Fault> {
+    if p.state.over() {
+        return Ok(vec![]);
+    }
+    let before = p.after.iter().map(|id| v.get::<Project>(id)).collect::<Result<Vec<_>, _>>()?;
+    Ok(before.into_iter().flatten().filter(|o| !o.state.over()).map(|o| o.subject()).collect())
 }
 fn short(v: &View, p: Project) -> Result<(ProjectBrief, Count), Fault> {
     let (all, hidden) = tickets_of(v, &p.id)?;
     let done = progress(v, &all, hidden)?;
     let forecast = if p.state.over() { None } else { outlook(v, &p, &all, &mut BTreeSet::from([p.id.clone()]))?.0 };
-    let likely_late = is_late(&p, forecast.as_ref());
+    let slip = slip::slip(v, &p, &all, forecast.as_ref())?;
+    let likely_late = slip.late.is_some();
     let (mut count, mut its) = (Count::default(), Count::default());
     count.add(v, &all)?;
     its.join(&count);
     let brief = ProjectBrief {
-        now: its.movement(typed(&p), likely_late, v.now()),
+        now: Movement { after: comes_after(v, &p)?, ..its.movement(typed(&p), likely_late, v.now()) },
+        slip,
         percent: done.percent,
         tickets: done.tickets,
         likely_late,
@@ -983,7 +1018,7 @@ impl Query for GetInitiative {
             open.add(short(v, p)?);
         }
         let version = v.version(&format!("initiative:{}", i.initiative))?;
-        Ok(InitiativeNow { lane: open.close(v.now()), version })
+        Ok(InitiativeNow { lane: open.close(v)?, version })
     }
 }
 operation!(EditInitiative: EditInitiativeIn => Initiative, "initiatives.edit", "Edit goal", "Changes what you give and leaves the rest.");
@@ -1011,6 +1046,7 @@ impl Command for EditInitiative {
         if let Some(g) = i.goal {
             x.goal = g;
         }
+        let had = x.target.clone();
         if let Some(d) = i.target {
             x.target = if d.is_empty() { None } else { dates::parse(&d).map(|_| Some(d))? };
         }
@@ -1018,6 +1054,7 @@ impl Command for EditInitiative {
             x.over = over;
             x.over_by = over.then(|| tx.actor().author());
         }
+        slip::target_moved(tx, &x.scope(), had.as_ref(), x.target.as_ref())?;
         x.origin = tx.origin(&x.scope(), &[&x.name, &x.goal], Some(&x.origin))?;
         tx.put(&x)?;
         tx.emit(&x.scope(), &format!("initiative:{}", x.id), &InitiativeChanged { initiative: x.id.clone() })?;
@@ -1036,6 +1073,13 @@ pub struct Lane {
     /// The average of its projects, by how many tickets they have.
     pub percent: u32,
     pub projects: Vec<ProjectBrief>,
+    /// By how much it is likely to miss its target, by the project that ends last. Absent if it is
+    /// likely to be in time, or aims for no date.
+    #[serde(default)]
+    pub late: Option<Lateness>,
+    /// Every change of its target date, the first one first.
+    #[serde(default)]
+    pub moved: Vec<TargetMoved>,
 }
 /// A lane while its projects are added up.
 #[derive(Default)]
@@ -1049,16 +1093,26 @@ impl Open {
         self.projects.push(p);
         self.count.join(&count);
     }
-    fn close(self, now: u64) -> Lane {
+    fn close(self, v: &View) -> Result<Lane, Fault> {
+        let now = v.now();
         let n: u64 = self.projects.iter().map(|p| u64::from(p.tickets)).sum();
         let sum: u64 = self.projects.iter().map(|p| u64::from(p.tickets) * u64::from(p.percent)).sum();
         let typed = self.initiative.as_ref().map(typed_goal).unwrap_or_default();
-        Lane {
+        let moved = self.initiative.as_ref().map(|x| slip::moves(v, &x.scope())).transpose()?.unwrap_or_default();
+        // It ends with the last of its projects. Those without a forecast only say that it is not yet.
+        let goal = self.initiative.as_ref().filter(|x| !x.over);
+        let going = self.projects.iter().any(|p| !p.project.state.over());
+        let ends = |f: fn(&Forecast) -> &String| self.projects.iter().filter_map(|p| p.forecast.as_ref()).map(f).max();
+        let target = goal.filter(|_| going).and_then(|x| x.target.as_ref());
+        let late = slip::lateness(target, ends(|f| &f.early), ends(|f| &f.late), now)?;
+        Ok(Lane {
+            late,
+            moved,
             initiative: self.initiative,
             now: self.count.movement(typed, false, now),
             percent: u32::try_from(sum.checked_div(n).unwrap_or(0)).unwrap_or(0),
             projects: self.projects,
-        }
+        })
     }
 }
 operation!(Roadmap: RoadmapIn => Vec<Lane>, "initiatives.roadmap", "Roadmap", "Every larger goal and its projects, whether each moves, waits for a person or is stuck, with their dates, what each has to wait for, and when each is likely to be done.");
@@ -1088,10 +1142,10 @@ impl Query for Roadmap {
                 None => alone.add(s),
             }
         }
-        let mut all: Vec<Lane> = goals.into_values().map(|g| g.close(v.now())).collect();
+        let mut all: Vec<Lane> = goals.into_values().map(|g| g.close(v)).collect::<Result<_, _>>()?;
         all.sort_by_key(|l| l.initiative.as_ref().map(|x| (x.target.is_none(), x.target.clone(), x.name.clone())));
         if !alone.projects.is_empty() {
-            all.push(alone.close(v.now()));
+            all.push(alone.close(v)?);
         }
         Ok(all)
     }
