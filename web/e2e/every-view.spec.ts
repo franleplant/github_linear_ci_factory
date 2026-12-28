@@ -104,7 +104,12 @@ async function offers(page: Page): Promise<Set<string>> {
         const text = keys.reduce((t, k) => (t.trim().endsWith(k) ? t.trim().slice(0, -k.length) : t), (e as HTMLElement).innerText);
         const name = e.getAttribute("aria-label") || label || text || e.getAttribute("title") || "";
         // A count at the end, or how long ago it was, may have changed since the other screen was read, and so may what is new.
-        const still = name.replaceAll(/\s+/g, " ").replaceAll(/\b(\d+ \w+ ago|\d+ ?(sec|min|[smhdw])|now|yesterday)\b/gi, "").replace(/( \d+)? \d+ new messages?$/, "");
+        const still = name
+          .replaceAll(/\s+/g, " ")
+          .replaceAll(/\b(\d+ \w+ ago|\d+ ?(sec|min|[smhdw])|now|yesterday)\b/gi, "")
+          .replace(/( \d+)? \d+ new messages?$/, "")
+          // It says how many were in sight for a while, and this looks at each screen only in passing.
+          .replace(/^Approve (this|these) \d+$/, "Approve those you have seen");
         return still.trim() ? [still.trim().replaceAll(/ +/g, " ").replace(/ \d+$/, "")] : [];
       }),
     );
