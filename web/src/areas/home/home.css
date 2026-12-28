@@ -12,6 +12,8 @@
 .row.home-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; gap: 1px 12px; align-items: start; }
 .home-kind { inline-size: 20px; block-size: 20px; color: var(--muted); }
 @media (max-width: 720px) { .row.home-row { grid-template-columns: 20px minmax(0, 1fr) auto; } .home-row > .home-what { grid-column: 2 / -1; grid-row: 2; } .home-row > .home-brief { grid-row: 3; } }
+/* In the last column whether or not something stands before it, so that all of them line up. */
+.home-row > .home-age { grid-column: -2 / -1; grid-row: 1; }
 .home-what { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); color: var(--muted); font-size: var(--small); }
 .home-brief { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--small); }
 
