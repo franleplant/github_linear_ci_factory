@@ -435,7 +435,7 @@ export function Discussion(p: { subject: string }) {
   return (
     <div className="discussion">
       <Asking.Provider value={asked ?? null}>
-        <Conversation conversation={p.subject} at={n} inline empty={<p className="muted">{t("Nothing said yet. What is written here can also be followed in a channel.")}</p>} />
+        <Conversation conversation={p.subject} at={n} inline empty={false} />
       </Asking.Provider>
     </div>
   );

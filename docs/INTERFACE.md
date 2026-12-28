@@ -94,6 +94,7 @@ For each part of a page, ask what someone does differently because they saw it. 
 
 - **What stops work or warns is never behind a click** (NAV-12). A refusal, a hold, a weaker check, a flag, a question: give it as `needs`, or put it in the page above everything else.
 - **What is closed says what it holds**, with a number where there is one: "Critical code 3".
+- **Each thing is said once.** What the heading of a group says is not said again on its rows, and what has nothing in it is left out, unless people would look for it there. Several rows of one kind among others are one row that says how many.
 - `actions` holds the next step for this person now, and usually only one. If there is none, it is empty.
 - What is behind Details or the three dots keeps its key and its place in the command menu. Those who use something often do not need the button.
 - Details stay as someone left them, on every page. "Show everything right away" under Appearance opens all of it, for those who want that.

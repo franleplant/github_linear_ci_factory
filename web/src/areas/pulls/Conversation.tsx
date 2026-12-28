@@ -20,7 +20,7 @@ export function Intent(p: { detail: Detail }) {
         <p className="linked">
           <span className="muted">{x.state === "merged" ? t("Closed") : t("Closes")}</span>
           {x.closes.map((c) => (
-            <Reference key={c} subject={`ticket:${c}`} />
+            <Reference key={c} subject={`ticket:${c}`} plain />
           ))}
         </p>
       )}
