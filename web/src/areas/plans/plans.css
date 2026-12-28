@@ -124,6 +124,8 @@
 .may-be-late { font-weight: 400; }
 .reason .reference svg { display: none; }
 .target-moves { list-style: none; padding: 0; display: grid; gap: var(--s1); }
+/* Both names are links of their own, so each is large enough for a finger. */
+.project-title:has(> .reason a) > .row-main { min-block-size: 24px; align-content: center; }
 .project-title > .reason { flex-basis: 100%; white-space: normal; }
 .to-leave { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 .to-leave > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-block-size: var(--row); border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }

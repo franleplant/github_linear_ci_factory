@@ -23,7 +23,7 @@ export function Reason(p: { now: Movement; slip: Slip | undefined }) {
   const quiet = p.now.stand === "stuck" && p.now.quiet_since ? Math.floor((now - p.now.quiet_since) / DAY) : 0;
   if (!first && !late && by < 7) return null;
   return (
-    <span className="muted small reason">
+    <span className="muted small reason finger">
       {first ? (
         rich("After {project}", { project: <Reference key="project" subject={first} plain /> })
       ) : waited && !waited.until ? (
