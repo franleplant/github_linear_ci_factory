@@ -290,6 +290,7 @@
 .takes-change > .button { background: none; border-color: transparent; color: var(--muted); }
 .takes-change > .button:hover { color: var(--text); background: var(--hover); }
 .takes-why { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.takes-why > a { display: inline-flex; align-items: center; min-block-size: 24px; }
 @media (max-width: 760px) {
   .takes-steps > .row { grid-template-columns: minmax(0, 1fr) auto; }
   .takes-steps > .row > .name { grid-area: 1 / 1; }

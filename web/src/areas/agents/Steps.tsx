@@ -65,7 +65,7 @@ export function Steps(p: { agent: string }) {
                         <span className="muted">{t("Alone")}</span>
                       )}
                     </span>
-                    <span className="takes-last small muted">
+                    <span className="takes-last finger small muted">
                       {last && (
                         <>
                           {t("Last:")} <Reference subject={last.subject} plain /> <Time at={last.at} style="age" />
@@ -74,7 +74,7 @@ export function Steps(p: { agent: string }) {
                     </span>
                     <span className="takes-change">{x.can_change && (s.own || s.behind.length === 0 || s.asks_in.length > 0) && <Change of={x} step={s} />}</span>
                     {s.behind.map((b) => (
-                      <span key={b.rule} className="takes-why small muted">
+                      <span key={b.rule} className="takes-why finger small muted">
                         <Who id={b.agreed_by} />: <bdi>{b.reason ?? t("No reason given")}</bdi> <Link to={page(b.rule)}>{t("Open the rule")}</Link>
                       </span>
                     ))}

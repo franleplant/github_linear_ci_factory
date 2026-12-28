@@ -7,13 +7,13 @@ test.use({ video: "off", full: false });
 
 test("whoever answers for an agent has it ask before it publishes, in two presses, and approves what it shows", async ({ browser, request }) => {
   const boss = Agent.owner(request);
-  await boss.use("access_create_team", { handle: "ovens", name: "Ovens" });
+  await boss.use("access_create_team", { handle: "bakehouse", name: "Bakehouse" });
   const code = await Code.create(boss, "oven-app", { "README.md": "# Oven\n" });
   const place = `repo:${code.id}`;
   const [baker, other] = [await Agent.at(request, "Oven helper", place), await Agent.at(request, "Crumb helper", place)];
   // Ada answers for the agent. She writes in the repository and manages nothing.
   const ada = await member(browser, "Ada Ovens");
-  for (const to of [{ place, level: "write" }, { place: "team:ovens", level: "write" }]) await asSam(request, "access_give", { ...to, to: { member: ada.id } });
+  for (const to of [{ place, level: "write" }, { place: "team:bakehouse", level: "write" }]) await asSam(request, "access_give", { ...to, to: { member: ada.id } });
   await asSam(request, "access_set_sponsor", { agent: baker.id, sponsor: { member: ada.id } });
   const version = (tag: string) => ({ repo: code.id, tag, at: "main", title: `Oven ${tag}`, notes: "Bakes evenly." });
   await baker.use("code_create_release", version("v1.0.0"));
