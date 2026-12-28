@@ -875,6 +875,33 @@ check = "a person approves exactly one action of an agent, after reading what it
 limits = "One action of an outside agent, in Chrome."
 
 [[claim]]
+supports = ["FAC-9", "FAC-28"]
+claim = "Whoever answers for an agent sets which steps only this agent asks first, and answers it, without managing the place. Not the agent, a program or anyone else. Where the place has a rule too, someone who manages the place has to approve. The agent can propose to end the rule, and it ends with the agent."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/approvals.rs"
+check = "whoever_answers_for_an_agent_says_what_it_asks_first_and_answers_it"
+limits = "Adding tickets, as one of eight steps. A sponsor that is a team is not tried. Pushing straight to a branch is not merging, and is up to the rules of the branch."
+
+[[claim]]
+supports = ["FAC-9", "FAC-10"]
+claim = "An agent that has to ask before a step cannot have a helper take it instead."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/approvals.rs"
+check = "an_agent_cannot_have_another_one_do_what_it_has_to_ask_for"
+limits = "One helper and one step. An agent that asks another one in a message, which then does it for itself, is not held back. Agents that it added are covered by the same code and not tried here."
+
+[[claim]]
+supports = ["FAC-9", "ACC-7"]
+claim = "The page of an agent says which steps it takes alone, which it asks first and why, and which it cannot take. Two presses have it ask before it publishes, and other agents go on."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/asks-at-hand.spec.ts"
+check = "whoever answers for an agent has it ask before it publishes, in two presses, and approves what it shows"
+limits = "One step of an outside agent, in Chrome, and at 320 pixels wide."
+
+[[claim]]
 supports = ["CODE-18", "ACC-12"]
 claim = "An agent that an agent added, directly or through others, does no more than each of them may, spends from their budgets too, and pauses with them together with its work under way. That ends when a person who manages the organization takes it over, exactly as they read it."
 level = "tested"

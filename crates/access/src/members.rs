@@ -109,6 +109,26 @@ fn circle(view: &View) -> Result<Option<BTreeSet<String>>, Fault> {
         Ok(Some(known))
     })
 }
+/// Who last said what someone may do in a place.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct GivenBy {
+    pub place: Scope,
+    pub by: Author,
+    /// Milliseconds since 1970.
+    pub at: u64,
+}
+/// How far back in the changes of one place is looked for who gave access.
+const LOOKS_BACK: usize = 200;
+fn given(view: &View, member: &str, access: &[Grant]) -> Result<Vec<GivenBy>, Fault> {
+    let to = serde_json::to_value(Subject::Member(member.into()))?;
+    let mut all = Vec::new();
+    for g in access {
+        let seen = view.history(&g.scope.0, None, LOOKS_BACK)?;
+        let last = seen.into_iter().find(|h| h.event.kind == "access.given" && h.event.data["to"] == to);
+        all.extend(last.map(|h| GivenBy { place: g.scope.clone(), by: h.actor.author(), at: h.at }));
+    }
+    Ok(all)
+}
 fn grants_of(view: &View, who: &Subject) -> Result<Vec<Grant>, Fault> {
     let mut all = view.by::<Grant>("subject", &who.parts(), None, usize::MAX)?.items;
     all.retain(|g| g.level > Level::None);
@@ -165,6 +185,9 @@ pub struct MemberPage {
     pub teams: Vec<String>,
     /// What they were given, where you can see it.
     pub access: Vec<Grant>,
+    /// Who gave them that, where it is still found among the latest changes of the place.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub given: Vec<GivenBy>,
     /// Who took away what their role gave them, and why, for themselves and those who manage members.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taken: Option<Taken>,
@@ -192,6 +215,7 @@ impl Query for Get {
         let may_know = actor.is_some_and(|a| a.id == member.id) || view.level(&Scope::org())? >= Level::Manage;
         let taken = if may_know { view.taken_from(&member.id, &Scope::org(), Level::Read)? } else { None };
         Ok(MemberPage {
+            given: given(view, &member.id, &access)?,
             taken,
             about: about.map(|p| p.about).unwrap_or_default(),
             paused: member.active && view.is_paused(&member)?,

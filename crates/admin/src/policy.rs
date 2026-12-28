@@ -242,7 +242,7 @@ fn rule_id(place: &Scope) -> String {
 }
 /// Policy, for proposing a change and for the page that lists all rules.
 pub const RULES: rulebook::Kind =
-    rulebook::Kind { name: "policy", ops: &[Set::NAME], about, set, now, copy: Some(copy) };
+    rulebook::Kind { name: "policy", ops: &[Set::NAME], about, set, now, copy: Some(copy), also: None };
 
 fn read(input: &Value) -> Result<SetPolicyIn, Fault> {
     serde_json::from_value(input.clone()).map_err(|e| Fault::invalid(format!("This is not a policy: {e}.")))

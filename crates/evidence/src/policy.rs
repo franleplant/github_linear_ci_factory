@@ -93,7 +93,7 @@ fn rule_id(repo: &str) -> String {
 }
 /// These settings, for proposing a change and for the page that lists all rules.
 pub const RULES: rulebook::Kind =
-    rulebook::Kind { name: "evidence_policy", ops: &[Set::NAME], about, set, now, copy: Some(copy) };
+    rulebook::Kind { name: "evidence_policy", ops: &[Set::NAME], about, set, now, copy: Some(copy), also: None };
 
 fn read(input: &Value) -> Result<SetIn, Fault> {
     serde_json::from_value(input.clone())

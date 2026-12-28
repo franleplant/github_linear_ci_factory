@@ -93,11 +93,13 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
             file_rules::CRITICAL_CODE,
             agents::flags::RULES,
             approvals::RULES,
+            approvals::RULES_FOR_AGENTS,
             ::spotchecks::RULES,
             ::assistants::RULES,
             admin::policy::RULES,
             chat::standing::rules::<objects::Product>(),
         ]))
+        .with(approvals::Ways { tools: approve::tools })
         .with(exchanges::areas())
         .with(weakened::watch())
         .with(agents::flags::Versions(pulls::versions))

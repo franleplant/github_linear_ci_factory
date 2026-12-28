@@ -1188,7 +1188,7 @@ fn rule_id(repo: &str, branch: &str) -> String {
 }
 /// These settings, for proposing a change and for the page that lists all rules.
 pub const RULES: rulebook::Kind =
-    rulebook::Kind { name: "queue", ops: &[Set::NAME], about, set, now, copy: Some(copy) };
+    rulebook::Kind { name: "queue", ops: &[Set::NAME], about, set, now, copy: Some(copy), also: None };
 
 fn read(input: &Value) -> Result<SetIn, Fault> {
     serde_json::from_value(input.clone())

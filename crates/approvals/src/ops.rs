@@ -29,6 +29,8 @@ pub struct PoliciesOut {
     pub policies: Vec<Policy>,
     /// Operations that a rule can name.
     pub operations: Vec<Named>,
+    /// Kinds of steps that a rule can name instead. Each covers every way to take it.
+    pub steps: Vec<crate::steps::Step>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "NamedOperation")]
@@ -45,7 +47,7 @@ impl Query for Policies {
         // What only a person can do needs no approval besides.
         let ops = v.registry().ops.values().filter(|o| !o.is_query() && !o.needs_person && !is_beyond(o.name));
         let named = |o: &op::OpInfo| Named { name: o.name.into(), title: o.title.into(), destructive: o.destructive };
-        Ok(PoliciesOut { policies, operations: ops.map(named).collect() })
+        Ok(PoliciesOut { policies, operations: ops.map(named).collect(), steps: crate::steps::all() })
     }
 }
 /// Asking a person cannot itself wait for a person.
@@ -58,7 +60,8 @@ fn is_beyond(operation: &str) -> bool {
 pub struct SetPolicyIn {
     /// `org` for everywhere, or a place such as `repo:k3f9a`.
     pub place: Scope,
-    /// All of them, such as `pulls.merge`, or `chat.*` for a whole area. None ends the rule.
+    /// All of them, such as `pulls.merge`, `chat.*` for a whole area, or `step:publish` for a kind of
+    /// step. None ends the rule.
     pub operations: BTreeSet<String>,
     /// Why, for whoever has to wait.
     pub reason: String,
@@ -85,7 +88,14 @@ fn sensible(v: &View, i: &SetPolicyIn) -> Result<(), Fault> {
     if i.place != Scope::org() && v.get::<kernel::access::Place>(&i.place.0)?.is_none() {
         return Err(Fault::not_found("such place"));
     }
-    for name in &i.operations {
+    knows(v, &i.operations)
+}
+/// Refuses names of what is not there, or cannot wait.
+pub(crate) fn knows(v: &View, operations: &BTreeSet<String>) -> Result<(), Fault> {
+    for name in operations {
+        if crate::steps::named(name).is_some() {
+            continue;
+        }
         let known = match name.strip_suffix(".*") {
             Some(area) => v.registry().ops.keys().any(|o| o.split('.').next() == Some(area)),
             None => v.registry().ops.get(name.as_str()).is_some_and(|o| !o.is_query()),
@@ -171,7 +181,7 @@ impl Query for List {
 
 /// For proposing such a rule, and for the page that lists all rules.
 pub const RULES: rulebook::Kind =
-    rulebook::Kind { name: "approval_policy", ops: &[SetPolicy::NAME], about, set, now, copy: Some(copy) };
+    rulebook::Kind { name: "approval_policy", ops: &[SetPolicy::NAME], about, set, now, copy: Some(copy), also: None };
 
 fn read(input: &Value) -> Result<SetPolicyIn, Fault> {
     serde_json::from_value(input.clone())
@@ -196,18 +206,22 @@ fn copy(v: &View, r: &rulebook::Rule, to: &str) -> Result<Option<Value>, Fault> 
     let place = Scope::repo(to);
     Ok(own.map(|p| serde_json::json!(SetPolicyIn { place, operations: p.operations, reason: String::new() })))
 }
+/// What naming one thing means, in a sentence.
+pub(crate) fn say(v: &View, name: &str) -> String {
+    match (crate::steps::named(name), v.registry().ops.get(name)) {
+        (Some(k), _) => format!("A person approves each time before an agent {}", k.before),
+        (_, Some(op)) => format!("{} waits until a person approved exactly that", op.title),
+        _ => format!("Everything in {} waits until a person approved exactly that", name.trim_end_matches(".*")),
+    }
+}
 fn reads(v: &View, place: &Scope, operations: &BTreeSet<String>) -> Result<rulebook::Reads, Fault> {
     let name = v.get::<kernel::access::Place>(&place.0)?.map(|p| p.name);
     let title = match name.filter(|_| *place != Scope::org()) {
         Some(n) => format!("Approvals in {n}"),
         None => "Approvals everywhere".into(),
     };
-    let one = |o: &String| match v.registry().ops.get(o.as_str()) {
-        Some(op) => format!("{} waits until a person approved exactly that", op.title),
-        None => format!("Everything in {} waits until a person approved exactly that", o.trim_end_matches(".*")),
-    };
     // Each stands for itself, because a change shows only those that come and go.
-    let mut says: Vec<_> = operations.iter().map(one).collect();
+    let mut says: Vec<_> = operations.iter().map(|o| say(v, o)).collect();
     if operations.is_empty() {
         says = vec!["This rule ends.".into()];
     }

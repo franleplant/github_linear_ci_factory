@@ -5,7 +5,7 @@ import { Link, useParams } from "react-router";
 import { titleOf, useAll, useRead } from "../../api/client";
 import { type ApprovalOut, type ApprovalPolicy, type ApprovalState, type OpName, type Ops, ops } from "../../api/ops.gen";
 import { fromServer, list, plural, t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, Page, Reference, Rows, Said, Section, SelectField, StatusMark, TextField, Time, Who, useAreas } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, TextField, Time, Who, useAreas } from "../../ui";
 import { areaName, toolName } from "./tools";
 
 type ApprovalPolicies = Ops["approvals.policies"]["output"];
@@ -34,14 +34,14 @@ function grouped<T>(all: T[], by: (one: T) => string): Map<string, T[]> {
 }
 
 /** Such as `Tickets: Cancel ticket, Edit ticket`, with each area named once. */
-function byArea(operations: string[]): string {
-  const areas = grouped(operations, (o) => o.split(".")[0] ?? "");
-  return [...areas]
-    .map(([area, all]) => {
+function byArea(operations: string[], steps: ApprovalPolicies["steps"]): string {
+  const named = steps.filter((s) => operations.includes(s.name)).map((s) => fromServer(s.title));
+  const areas = grouped(operations.filter((o) => !o.startsWith("step:")), (o) => o.split(".")[0] ?? "");
+  const others = [...areas].map(([area, all]) => {
       const every = all.find((o) => o.endsWith(".*"));
       return every ? toolName(every) : t("{area}: {actions}", { area: areaName(area), actions: list(all.map((o) => (o in ops ? titleOf(o as OpName) : o))) });
-    })
-    .join("; ");
+  });
+  return [...(named.length > 0 ? [list(named)] : []), ...others].join("; ");
 }
 
 /** Where a rule holds, by name. */
@@ -61,8 +61,7 @@ function Actions(p: { all: ApprovalPolicies["operations"]; chosen: string[] }) {
     return { area, all: [...all].sort((a, b) => Number(b.destructive) - Number(a.destructive)), fits, some: all.filter(isChosen).length };
   });
   return (
-    <fieldset className="approval-actions">
-      <legend>{t("Actions that wait for a person")}</legend>
+    <fieldset className="approval-actions" aria-label={t("Single actions")}>
       <TextField name="find" type="search" label={t("Find an action")} placeholder={t("Such as merge, delete or tickets")} onChange={setText} />
       <div>
         {areas.map(({ area, all, fits, some }) => (
@@ -96,7 +95,19 @@ function PolicyForm(p: { all: ApprovalPolicies; of?: ApprovalPolicy; places: Map
       input={(form) => ({ place: p.of?.place ?? String(form.get("place")), operations: form.getAll("operation").map(String), reason: String(form.get("reason")) })}
     >
       {!p.of && <SelectField name="place" label={t("Where")} options={free.map(([value, name]) => ({ value, name }))} />}
-      <Actions all={p.all.operations} chosen={p.of?.operations ?? []} />
+      <fieldset className="approval-actions">
+        <legend>{t("Steps that wait for a person")}</legend>
+        {p.all.steps.map((s) => (
+          <label key={s.name} className="check-line">
+            <input type="checkbox" name="operation" value={s.name} defaultChecked={p.of?.operations.includes(s.name) ?? false} />
+            <span>{fromServer(s.title)}</span>
+          </label>
+        ))}
+      </fieldset>
+      <details className="approval-single" open={p.of?.operations.some((o) => !o.startsWith("step:")) ?? false}>
+        <summary>{t("Single actions")}</summary>
+        <Actions all={p.all.operations} chosen={p.of?.operations ?? []} />
+      </details>
       <TextField name="reason" label={t("Why")} hint={t("Whoever has to wait reads it.")} rows={2} required />
     </FormButton>
   );
@@ -133,6 +144,23 @@ function Requests(p: { title: string; items: ApprovalOut[] }) {
   );
 }
 
+/** Agents that ask first by a rule of their own, which is set on their page. */
+function OneByOne() {
+  const own = useRead("rules.list", {}).data?.rules.filter((r) => r.id.startsWith("asks_first:")) ?? [];
+  return (
+    <Section title={t("For one agent only")}>
+      <p className="muted">{t("What a single agent asks first is set on its page, under What it may do.")}</p>
+      {own.length > 0 && (
+        <Rows label={t("For one agent only")}>
+          {own.map((r) => (
+            <Row key={r.id} to={r.reads.address} title={fromServer(r.reads.title)} meta={plural(r.reads.says.length, { one: "{n} step", other: "{n} steps" })} />
+          ))}
+        </Rows>
+      )}
+    </Section>
+  );
+}
+
 export function Approvals() {
   const policies = useRead("approvals.policies", {});
   const list = useAll("approvals.list", {});
@@ -161,7 +189,7 @@ export function Approvals() {
                       <h3>
                         <Link to={`/agents/rule/${encodeURIComponent(`approval_policy:${one.place}`)}`}><bdi>{places.get(one.place) ?? one.place}</bdi></Link>
                       </h3>
-                      <p className="muted">{byArea(one.operations)}</p>
+                      <p className="muted">{byArea(one.operations, x.steps)}</p>
                     </div>
                     <PolicyForm key={one.version} all={x} of={one} places={places} />
                   </div>
@@ -171,6 +199,7 @@ export function Approvals() {
           );
         }}
       </Loaded>
+      <OneByOne />
     </Page>
   );
 }
@@ -178,7 +207,9 @@ export function Approvals() {
 /** A value of the input, as it was given. */
 const shown = (v: unknown): string => (typeof v === "string" ? v : JSON.stringify(v, null, 2));
 /** What a field names, where it names an object by its id. */
-const NAMES: Record<string, string> = { ticket: "ticket", pull: "pull", project: "project", initiative: "initiative", cycle: "cycle", document: "document", agent: "agent", workflow: "workflow", run: "run" };
+const NAMES: Record<string, string> = { ticket: "ticket", pull: "pull", project: "project", initiative: "initiative", cycle: "cycle", document: "document", agent: "agent", workflow: "workflow", run: "run", repo: "repo" };
+/** Fields whose name alone says too little. */
+const FIELDS: Record<string, string> = { repo: t("Repository"), at: t("From") };
 
 /** Exactly what the action is given. Where it edits a ticket, what stands there now is beside it. */
 function Given(p: { of: ApprovalOut }) {
@@ -194,7 +225,7 @@ function Given(p: { of: ApprovalOut }) {
         const before = now?.[name];
         return (
           <div key={name}>
-            <dt>{fromServer(name.charAt(0).toUpperCase() + name.slice(1).replaceAll("_", " "))}</dt>
+            <dt>{FIELDS[name] ?? fromServer(name.charAt(0).toUpperCase() + name.slice(1).replaceAll("_", " "))}</dt>
             <dd dir="auto">
               {kind && (typeof value === "string" || typeof value === "number") ? <Reference subject={`${kind}:${value}`} /> : shown(value)}
               {before != null && before !== "" && name !== "ticket" && shown(before) !== shown(value) && (

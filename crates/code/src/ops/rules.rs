@@ -223,8 +223,15 @@ pub fn marks_id(repo: &str) -> String {
     format!("{MARKED}:{repo}")
 }
 /// These rules, for proposing them and for the page that lists all rules.
-pub const RULES: rulebook::Kind =
-    rulebook::Kind { name: "branch_rule", ops: &[SetRule::NAME, RemoveRule::NAME], about, set, now, copy: Some(copy) };
+pub const RULES: rulebook::Kind = rulebook::Kind {
+    name: "branch_rule",
+    ops: &[SetRule::NAME, RemoveRule::NAME],
+    about,
+    set,
+    now,
+    copy: Some(copy),
+    also: None,
+};
 
 fn about(v: &View, op: &str, input: &Value) -> Result<rulebook::About, Fault> {
     if op == RemoveRule::NAME {

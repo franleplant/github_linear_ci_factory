@@ -397,6 +397,7 @@ export type AgentStep = {
   /** The most this step may cost, in dollars, within the run's limit. The run's limit if left out. */
   dollars?: number | null;
 };
+export type AgentStepStand = "alone" | "asks" | "cannot";
 /** The emergency stop of a place (FAC-17). */
 export type AgentStop = {
   place: Scope;
@@ -408,6 +409,20 @@ export type AgentTaken = {
   /** The terminal, for `previews.get`. */
   terminal: string;
   by: Author;
+};
+export type AgentTakesStep = {
+  /** What a rule names it by, such as `step:publish`. */
+  name: string;
+  title: string;
+  stand: AgentStepStand;
+  /** Kinds of changes that `activity.list` knows, to see when it last did this. */
+  events: (string)[];
+  /** This agent's own rule names it. */
+  own: boolean;
+  /** Places where a rule for everyone there has it ask, as far as you can see them. */
+  asks_in: (Scope)[];
+  /** Why it has to ask, and who can change that. */
+  behind: (RuleBehind)[];
 };
 export type AgentTests = "not_run" | "passed" | "failed";
 /** Who added an agent and what it added, for its page. */
@@ -591,12 +606,18 @@ export type ApprovalOut = {
 export type ApprovalPolicy = {
   /** `org` for everywhere, or a place such as `repo:k3f9a`. */
   place: Scope;
-  /** Names such as `pulls.merge`, or `chat.*` for a whole area. */
+  /** Names such as `pulls.merge`, `chat.*` for a whole area, or `step:publish` for a kind of step. */
   operations: (string)[];
   /** Goes up by one with each change. */
   version: number;
 };
 export type ApprovalState = "refused" | "waiting" | "approved" | "used" | "lapsed";
+/** A kind of step that a rule can name. */
+export type ApprovalStep = {
+  /** What a rule names it by, such as `step:publish`. */
+  name: string;
+  title: string;
+};
 /** A repository that someone takes over from another organization. */
 export type Arrival = {
   /** The repository it becomes. */
@@ -3514,6 +3535,13 @@ export type GivenBefore = {
   by?: Author | null;
   /** What the team, repository or channel is called where it was asked. */
   place?: string | null;
+  /** Milliseconds since 1970. */
+  at: number;
+};
+/** Who last said what someone may do in a place. */
+export type GivenBy = {
+  place: Scope;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
 };
@@ -10044,6 +10072,8 @@ export interface Ops {
   teams: (string)[];
   /** What they were given, where you can see it. */
   access: (Grant)[];
+  /** Who gave them that, where it is still found among the latest changes of the place. */
+  given?: (GivenBy)[];
   /** Who took away what their role gave them, and why, for themselves and those who manage members. */
   taken?: Taken | null;
   /** The agents they answer for. */
@@ -11216,24 +11246,51 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** Which steps an agent takes by itself, which it takes only after a person approved exactly that, and which it cannot take, with the rule behind each. */
+  "approvals.of_agent": { input: {
+  agent: string;
+}; output: {
+  agent: string;
+  steps: (AgentTakesStep)[];
+  /** What its own rule names besides those steps, such as `tickets.update`. */
+  others: (string)[];
+  /** You can set what this agent asks first. */
+  can_change: boolean;
+} };
   /** Which actions of agents and programs a person has to approve first, for the organization and for each place you can see, and which actions can be named. */
   "approvals.policies": { input: Record<string, never>; output: {
   policies: (ApprovalPolicy)[];
   /** Operations that a rule can name. */
   operations: (NamedOperation)[];
+  /** Kinds of steps that a rule can name instead. Each covers every way to take it. */
+  steps: (ApprovalStep)[];
+} };
+  /** Says which steps this one agent takes only after a person approved exactly that, wherever it works. Only a person who answers for the agent, or who manages the organization, can do this. */
+  "approvals.set_for_agent": { input: {
+  agent: string;
+  /** All of them, such as `step:publish` or `tickets.update`. None ends the rule. */
+  operations: (string)[];
+  /** Why, for whoever wonders later. The agent is told too. */
+  reason: string;
+}; output: {
+  agent: string;
+  /** Steps such as `step:publish`, and operations as in a rule for a place. */
+  operations: (string)[];
+  /** Goes up by one with each change. */
+  version: number;
 } };
   /** Says which actions of agents and programs wait until a person has approved exactly that action. Only a person who manages the place can do this. */
   "approvals.set_policy": { input: {
   /** `org` for everywhere, or a place such as `repo:k3f9a`. */
   place: Scope;
-  /** All of them, such as `pulls.merge`, or `chat.*` for a whole area. None ends the rule. */
+  /** All of them, such as `pulls.merge`, `chat.*` for a whole area, or `step:publish` for a kind of step. None ends the rule. */
   operations: (string)[];
   /** Why, for whoever has to wait. */
   reason: string;
 }; output: {
   /** `org` for everywhere, or a place such as `repo:k3f9a`. */
   place: Scope;
-  /** Names such as `pulls.merge`, or `chat.*` for a whole area. */
+  /** Names such as `pulls.merge`, `chat.*` for a whole area, or `step:publish` for a kind of step. */
   operations: (string)[];
   /** Goes up by one with each change. */
   version: number;
@@ -26658,7 +26715,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.workflow_comparisons": { title: "Comparisons of a workflow", about: "Which versions of a workflow were compared with each other, the latest first.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text"} },
   "approvals.get": { title: "One approval", about: "What an agent or program wants to do, exactly, what would happen, which rule asks for an approval, and what a person said.", query: true, destructive: false, needs: ["approval"], fields: {"approval":"text"} },
   "approvals.list": { title: "Approvals", about: "What agents and programs asked to be approved, those that wait first, then the latest first.", query: true, destructive: false, needs: [], fields: {"waiting":"flag","after":"text"} },
+  "approvals.of_agent": { title: "What an agent asks first", about: "Which steps an agent takes by itself, which it takes only after a person approved exactly that, and which it cannot take, with the rule behind each.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "approvals.policies": { title: "Actions that need approval", about: "Which actions of agents and programs a person has to approve first, for the organization and for each place you can see, and which actions can be named.", query: true, destructive: false, needs: [], fields: {} },
+  "approvals.set_for_agent": { title: "Set what an agent asks first", about: "Says which steps this one agent takes only after a person approved exactly that, wherever it works. Only a person who answers for the agent, or who manages the organization, can do this.", query: false, destructive: false, needs: ["agent","operations","reason"], fields: {"agent":"text","operations":"texts","reason":"text"} },
   "approvals.set_policy": { title: "Set which actions need approval", about: "Says which actions of agents and programs wait until a person has approved exactly that action. Only a person who manages the place can do this.", query: false, destructive: false, needs: ["place","operations","reason"], fields: {"place":"text","operations":"texts","reason":"text"} },
   "assistant.answer": { title: "Let it pass on, or not", about: "Lets your own agent send exactly this text to where it says, or not. From then on it can send words that you wrote yourself to that place without asking.", query: false, destructive: false, needs: ["handed","text","agree"], fields: {"handed":"text","text":"text","agree":"flag"} },
   "assistant.begin": { title: "Get an agent of your own", about: "Makes an agent that works for you, and opens the direct conversation with it. It reads what the organization can read and changes nothing by itself. It hands work to other agents and workflows, and asks you before words go to a place for the first time.", query: false, destructive: false, needs: ["name"], fields: {"name":"text","dollars_a_month":"json"} },
@@ -27403,6 +27462,7 @@ export const events: Record<string, string> = {
   "agent.taken_over": "A person took over an agent that an agent had added or changed.",
   "agent.worked": "An agent went a step further in a run.",
   "agent_program.changed": "Someone chose an agent program, another version of one, or removed one.",
+  "approval.agent_set": "A person changed what one agent has to ask for before it does it.",
   "approval.answered": "A person approved or refused one action, or the request lapsed.",
   "approval.asked": "Something needs a person's approval before it is done.",
   "approval.policy_set": "A person changed which actions need an approval.",

@@ -59,7 +59,7 @@ pub fn rule_out(v: &View, r: Rule) -> Result<Option<RuleOut>, Fault> {
     Ok(Some(RuleOut {
         reads: (kind.now)(v, &r)?,
         to_confirm: last.reason.is_none() || !is_here,
-        can_change: v.level(&r.place)? >= Level::Manage,
+        can_change: may_change(v, Some(&r.id), &r.place)?,
         questions: v.list::<Question>(&(&r.id,), None, MOST)?.items,
         stopped: stops::of(v, &r.id)?,
         rule: r,
@@ -80,7 +80,7 @@ pub fn proposal_out(v: &View, p: Proposal) -> Result<ProposalOut, Fault> {
         now: rule.filter(|r| r.in_force().is_some()).map(|r| (kind.now)(v, &r)).transpose()?,
         reads: reads.unwrap_or_default(),
         out_of_date,
-        can_agree: p.state == ProposalState::Open && !out_of_date && v.level(&p.place)? >= Level::Manage,
+        can_agree: p.state == ProposalState::Open && !out_of_date && may_change(v, p.rule.as_ref(), &p.place)?,
         proposal: p,
     })
 }
@@ -263,10 +263,10 @@ impl Command for Agree {
     fn run(tx: &mut Tx, i: AgreeIn) -> Result<RuleOut, Fault> {
         let found = tx.get::<Proposal>(&i.proposal)?;
         let mut p = found.ok_or_else(|| Fault::not_found("such proposal"))?;
-        tx.allow(Action::ChangeRules, &p.place)?;
+        allow(tx, p.rule.as_ref(), &p.place)?;
         rule::agrees(Agreeing {
             in_person: tx.actor().in_person,
-            may_change: tx.level(&p.place)? >= Level::Manage,
+            may_change: may_change(tx, p.rule.as_ref(), &p.place)?,
             open: p.state == ProposalState::Open,
             shown: i.version,
             text: p.version,
@@ -289,7 +289,7 @@ impl Command for Agree {
         if let Some(s) = r.steps.last_mut() {
             s.proposed_by = p.by.clone();
         }
-        tx.put(&r)?;
+        tx.as_system("whoever agreed may set it, and that was just checked", |tx| tx.put(&r))?;
         p.rule = Some(id);
         if r.in_force().is_none() {
             p.state = ProposalState::CarriedOut;
@@ -323,7 +323,7 @@ impl Command for Decline {
         let mut p = open(tx, &i.proposal)?;
         let own = p.by.member == tx.actor().member;
         if !own {
-            tx.allow(Action::ChangeRules, &p.place)?;
+            allow(tx, p.rule.as_ref(), &p.place)?;
         }
         let why = reason(&i.reason)?;
         close(tx, &mut p, if own { ProposalState::Dropped } else { ProposalState::Declined }, why)?;
@@ -349,14 +349,17 @@ operation!(Confirm: ConfirmIn => RuleOut, "rules.confirm", "Confirm a rule", "Sa
 impl Command for Confirm {
     fn run(tx: &mut Tx, i: ConfirmIn) -> Result<RuleOut, Fault> {
         let mut r = standing(tx, &i.rule)?;
-        tx.allow(Action::ChangeRules, &r.place)?;
+        allow(tx, Some(&r.id), &r.place)?;
         let Some(last) = r.last().cloned() else { return Err(Fault::not_found("such rule")) };
         let why = i.reason.or(last.reason.clone()).unwrap_or_default();
         let step = Step { reason: Some(reason(&why)?), agreed_by: tx.actor().member.clone(), at: tx.now(), ..last };
         let version = step.version;
         r.steps.push(step);
-        tx.put(&r)?;
-        tx.emit(&r.place, &r.subject(), &RuleChanged { rule: r.id.clone(), version, ended: false })?;
+        let e = RuleChanged { rule: r.id.clone(), version, ended: false };
+        tx.as_system("who may change it was just checked", |tx| {
+            tx.put(&r)?;
+            tx.emit(&r.place, &r.subject(), &e)
+        })?;
         shown(tx, r)
     }
 }
@@ -407,16 +410,17 @@ operation!(Answer: AnswerIn => RuleOut, "rules.answer", "Answer a question about
 impl Command for Answer {
     fn run(tx: &mut Tx, i: AnswerIn) -> Result<RuleOut, Fault> {
         let r = standing(tx, &i.rule)?;
-        tx.require(&r.place, Level::Manage)?;
+        if !may_change(tx, Some(&r.id), &r.place)? {
+            tx.require(&r.place, Level::Manage)?;
+        }
         let q = tx.get::<Question>(&(r.id.clone(), i.question))?;
         let mut q = q.ok_or_else(|| Fault::not_found("such question"))?;
         q.answer = Some(Closed { by: tx.actor().author(), at: tx.now(), reason: words(&i.text)? });
-        tx.put(&q)?;
-        tx.emit(
-            &r.place,
-            &r.subject(),
-            &RuleQuestioned { rule: r.id.clone(), question: q.id.clone(), answered: true },
-        )?;
+        let e = RuleQuestioned { rule: r.id.clone(), question: q.id.clone(), answered: true };
+        tx.as_system("whoever can change a rule can answer for it", |tx| {
+            tx.put(&q)?;
+            tx.emit(&r.place, &r.subject(), &e)
+        })?;
         shown(tx, r)
     }
 }

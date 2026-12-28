@@ -27,7 +27,24 @@ An agent or a program can propose it:
 plumbline rules propose approvals.set_policy '{"place": "team:core", "operations": ["tickets.*"]}' "Tickets were closed by mistake"
 ```
 
-`tickets.*` stands for everything in that area, also what is added later.
+`tickets.*` stands for everything in that area, also what is added later. `step:publish` stands for a kind of step, whichever way it is taken. There are eight: `step:merge`, `step:publish`, `step:plan`, `step:ticket`, `step:document`, `step:access`, `step:automate` and `step:delete`.
+
+## Have one agent ask first
+
+A rule for a place holds for every agent there. To have only one agent ask, wherever it works, open its page. What it may do says which steps it takes alone, which it asks first, and which it cannot take.
+
+```sh
+SCOUT=$(plumbline access add-member Scout agent --about "Looks for bugs" --only id)
+plumbline approvals of-agent $SCOUT
+```
+
+Whoever answers for the agent sets this, and so can whoever manages the organization. The same people are asked when the agent wants to go on. It also holds for agents that this one added, and for those that help it.
+
+```sh
+plumbline approvals set-for-agent $SCOUT '["step:publish"]' "Shops update on the same day"   # refused
+```
+
+An agent can propose to do a step alone again, with `rules propose` and `approvals.set_for_agent`. It counts once one of those people agrees.
 
 ## What an agent sees
 
@@ -44,6 +61,7 @@ An approval is for one action of one agent, and counts once. It lapses after a d
 
 ## What it does not cover
 
+- Pushing straight to a branch is not merging. The rules of the branch decide who can do that.
 - Deployments have approvals of their own, set on the target.
 - What an agent does on its machine, or with a connected service, cannot be named here. Limit that with what the agent is allowed to use.
 - The request lists what the action does itself, and not everything that other rules or workflows do because of it.

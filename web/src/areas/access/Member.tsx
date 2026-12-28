@@ -7,6 +7,7 @@ import { inOrder, number, plural, t } from "../../text";
 import {
   Act,
   Avatar,
+  By,
   Facts,
   FormButton,
   Loaded,
@@ -21,9 +22,10 @@ import {
   SelectField,
   Side,
   StatusMark,
-  TakenAway,
   Tag,
+  TakenAway,
   TextField,
+  Time,
   levels,
   subjectFrom,
   useGlance,
@@ -161,11 +163,11 @@ function Remove(p: { member: Member; agents: number; onDone: (stay: boolean) => 
 }
 
 /** A place they were given access to, by its name if you can see it. */
-function Reached(p: { place: string; level: string }) {
+function Reached(p: { place: string; level: string; given: React.ReactNode }) {
   const { kind } = useKind(p.place);
   const { data } = useGlance(p.place);
   // Not every place has a page of its own.
-  return <Row title={data?.title ?? p.place} {...(kind ? { to: `/at/${p.place}` } : {})} meta={p.level} />;
+  return <Row title={data?.title ?? p.place} {...(kind ? { to: `/at/${p.place}` } : {})} meta={<>{p.level}{p.given}</>} />;
 }
 
 /** The teams someone is in, and the places they were given access to. */
@@ -173,17 +175,22 @@ export function TeamsAndAccess(p: { of: Ops["access.member"]["output"] }) {
   const teams = useTeams();
   const { member: m, teams: inside, access } = p.of;
   const level = (x: LevelName) => levels[m.role === "guest" && x === "manage" ? "write" : x];
+  // Whoever wonders why someone can do something asks next who let them.
+  const given = (place: string) => {
+    const g = p.of.given?.find((x) => x.place === place);
+    return g && <span className="given-by"> <By of={g.by} /> <Time at={g.at} /></span>;
+  };
   if (inside.length + access.length === 0) return <p className="muted">{t("Nothing of their own, beyond what their role gives them.")}</p>;
   return (
     <Rows label={t("Teams and access")}>
       {inside.map((x) => {
-        const given = access.find((g) => g.scope === `team:${x}`);
-        return <Row key={x} to={`/members/t/${x}`} title={teams.get(x) ?? x} meta={[t("In the team"), given && level(given.level)].filter(Boolean).join(" · ")} />;
+        const own = access.find((g) => g.scope === `team:${x}`);
+        return <Row key={x} to={`/members/t/${x}`} title={teams.get(x) ?? x} meta={<>{[t("In the team"), own && level(own.level)].filter(Boolean).join(" · ")}{given(`team:${x}`)}</>} />;
       })}
       {access
         .filter((g) => !inside.some((x) => g.scope === `team:${x}`))
         .map((g) => (
-          <Reached key={g.scope} place={g.scope} level={level(g.level)} />
+          <Reached key={g.scope} place={g.scope} level={level(g.level)} given={given(g.scope)} />
         ))}
     </Rows>
   );

@@ -6,16 +6,24 @@
 //! the same operation with the same input, by the same agent in the same run, while nothing that it
 //! touches has changed, and once. The decision is `rules::approval`.
 //!
+//! A rule holds for everyone in a place, or for one agent wherever it works ([`AsksFirst`]). It can also
+//! name a kind of step, such as publishing a version ([`Step`]).
+//!
 //! Asking people belongs to chat. `crates/app` turns a request into a question, and its answer into
 //! [`answered`].
 
+#[macro_use]
+mod ops;
+mod agent;
 mod check;
 mod model;
-mod ops;
+mod steps;
 
-pub use check::{WAITS, answered, ask_to_tell, asked_with, lapse, may_tell, redo_of, told};
+pub use agent::*;
+pub use check::{WAITS, answered, ask_to_tell, asked_with, lapse, may_answer, may_tell, redo_of, told};
 pub use model::*;
 pub use ops::*;
+pub use steps::{Step, made_of};
 
 use kernel::Registry;
 
@@ -23,8 +31,11 @@ pub fn register(r: Registry) -> Registry {
     r.query::<Policies>()
         .query::<Get>()
         .query::<List>()
+        .query::<OfAgentSteps>()
         .command::<SetPolicy>()
+        .command::<SetForAgent>()
         .event::<PolicySet>()
+        .event::<AsksFirstSet>()
         .event::<ApprovalAsked>()
         .event::<ApprovalAnswered>()
         .event::<ApprovalUsed>()

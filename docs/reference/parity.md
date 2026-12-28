@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-812 views and actions. 759 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+814 views and actions. 761 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -77,7 +77,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Activity | activity | `activity_list` | `plumbline activity list` |
+| Activity | activity, agents | `activity_list` | `plumbline activity list` |
 
 ## agent_programs
 
@@ -134,7 +134,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | One approval | agents | `approvals_get` | `plumbline approvals get` |
 | Approvals | agents | `approvals_list` | `plumbline approvals list` |
+| What an agent asks first | agents | `approvals_of_agent` | `plumbline approvals of-agent` |
 | Actions that need approval | agents | `approvals_policies` | `plumbline approvals policies` |
+| Set what an agent asks first | agents | `approvals_set_for_agent` | `plumbline approvals set-for-agent` |
 | Set which actions need approval | agents | `approvals_set_policy` | `plumbline approvals set-policy` |
 
 ## assistant
@@ -1223,6 +1225,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Let agent go on. Ends every pause of this agent that someone set by hand. If something else holds it, such as nobody answering for it or an agent that added it, it stays paused, and the answer says so.
 - Take over its machine. Opens a terminal on the machine that an agent works on now, with its files and its network. The agent waits until you hand it back. Its access is not there, and no secrets are. What is typed and shown is kept in the log of its step.
 - Take over agent. Accepts an agent as it stands. The agents that added or changed it do not count any more, so it no longer pauses with them or spends from their budgets. From then on it can do at most what you can do now.
+- Set what an agent asks first. Says which steps this one agent takes only after a person approved exactly that, wherever it works. Only a person who answers for the agent, or who manages the organization, can do this.
 - Set which actions need approval. Says which actions of agents and programs wait until a person has approved exactly that action. Only a person who manages the place can do this.
 - Let it pass on, or not. Lets your own agent send exactly this text to where it says, or not. From then on it can send words that you wrote yourself to that place without asking.
 - Get an agent of your own. Makes an agent that works for you, and opens the direct conversation with it. It reads what the organization can read and changes nothing by itself. It hands work to other agents and workflows, and asks you before words go to a place for the first time.

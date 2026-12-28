@@ -790,6 +790,7 @@ mod tests {
         "access.set_sponsor",
         "account.set_recovery_code",
         "agents.set_limit",
+        "approvals.set_for_agent",
         "assistant.set_standing",
         "chat.set_quiet",
         "chat.set_shared_members",

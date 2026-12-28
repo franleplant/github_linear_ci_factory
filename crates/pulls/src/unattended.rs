@@ -730,8 +730,15 @@ fn rule_id(id: &str) -> String {
     format!("unattended_policy:{id}")
 }
 /// These policies, for proposing them and for the page that lists all rules.
-pub const RULES: rulebook::Kind =
-    rulebook::Kind { name: "unattended_policy", ops: &[Set::NAME, Remove::NAME], about, set, now, copy: Some(copy) };
+pub const RULES: rulebook::Kind = rulebook::Kind {
+    name: "unattended_policy",
+    ops: &[Set::NAME, Remove::NAME],
+    about,
+    set,
+    now,
+    copy: Some(copy),
+    also: None,
+};
 
 fn read<T: serde::de::DeserializeOwned>(input: &Value) -> Result<T, Fault> {
     serde_json::from_value(input.clone())
