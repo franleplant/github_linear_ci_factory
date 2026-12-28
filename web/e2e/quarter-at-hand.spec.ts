@@ -10,17 +10,17 @@ test.use({ video: "off", full: false });
 
 test("whoever leads a late project sees why, leaves work out and takes one thing back", async ({ browser, request }) => {
   const boss = Agent.owner(request);
-  await boss.use("access_create_team", { name: "Ferry", handle: "ferry", visibility: "organization" });
+  await boss.use("access_create_team", { name: "Ferry", handle: "crossing", visibility: "organization" });
   const lead = await member(browser, "Imke Ferry");
-  await asSam(request, "access_give", { place: "team:ferry", to: { member: lead.id }, level: "manage" });
-  const goal = await boss.use("initiatives_create", { name: "Cross in the rain", teams: ["ferry"], target: day(60) });
-  const { id: project } = await boss.use("projects_create", { name: "Dry decks", goal: "Nobody gets wet.", teams: ["ferry"], lead: lead.id, initiative: goal.id, state: "active", target: day(-9) });
-  const cabins = await boss.use("projects_create", { name: "Warm cabins", teams: ["ferry"], lead: lead.id, initiative: goal.id, after: [project], state: "active" });
-  await boss.use("tickets_create", { team: "ferry", title: "Heat the ferry cabins", project: cabins.id, unrelated: true });
-  const make = async (title: string): Promise<string> => (await boss.use("tickets_create", { team: "ferry", title, project, unrelated: true })).id;
+  await asSam(request, "access_give", { place: "team:crossing", to: { member: lead.id }, level: "manage" });
+  const goal = await boss.use("initiatives_create", { name: "Cross in the rain", teams: ["crossing"], target: day(60) });
+  const { id: project } = await boss.use("projects_create", { name: "Dry decks", goal: "Nobody gets wet.", teams: ["crossing"], lead: lead.id, initiative: goal.id, state: "active", target: day(-9) });
+  const cabins = await boss.use("projects_create", { name: "Warm cabins", teams: ["crossing"], lead: lead.id, initiative: goal.id, after: [project], state: "active" });
+  await boss.use("tickets_create", { team: "crossing", title: "Heat the ferry cabins", project: cabins.id, unrelated: true });
+  const make = async (title: string): Promise<string> => (await boss.use("tickets_create", { team: "crossing", title, project, unrelated: true })).id;
   const [roof, , paint, flags] = [await make("Mend the ferry roof"), await make("Seal the ferry doors"), await make("Paint the ferry roof"), await make("Hang the ferry flags")];
   await boss.use("tickets_link", { ticket: paint, kind: "blocked_by", other: roof });
-  const helper = await Agent.join(request, "Ferry helper", "ferry");
+  const helper = await Agent.join(request, "Ferry helper", "crossing");
   await helper.use("tickets_claim", { ticket: roof });
   // Someone else than its lead moves the date, and it is still not enough.
   await boss.use("projects_edit", { project, target: day(-2) });
