@@ -18,7 +18,7 @@ test("an explanation opens under the pointer and with the keyboard, and Escape c
   const tip = page.getByRole("tooltip").filter({ hasText: goalSays });
   await expect(tip).toBeHidden();
   // Whoever hears the page hears it with the field, without opening anything.
-  await expect(form.getByLabel("Goal", { exact: true })).toHaveAccessibleDescription(goalSays);
+  await expect(form.getByRole("textbox", { name: "Goal optional" })).toHaveAccessibleDescription(goalSays);
 
   await about.hover();
   await expect(tip).toBeVisible();
