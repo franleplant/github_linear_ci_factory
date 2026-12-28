@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-818 views and actions. 765 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+821 views and actions. 768 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -427,7 +427,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Where it is live | everywhere | `deployments_reach` | `plumbline deployments reach` |
 | Report health | Not on screen | `deployments_report` | `plumbline deployments report` |
 | Resume deployment | workflows | `deployments_resume` | `plumbline deployments resume` |
-| Roll back deployment | workflows | `deployments_roll_back` | `plumbline deployments roll-back` |
+| Roll back deployment | tickets, workflows | `deployments_roll_back` | `plumbline deployments roll-back` |
 | Withdraw deployment | workflows | `deployments_withdraw` | `plumbline deployments withdraw` |
 
 ## directions
@@ -1070,7 +1070,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Accept text | tickets | `tickets_accept` | `plumbline tickets accept` |
 | Change many tickets | tickets | `tickets_apply` | `plumbline tickets apply` |
+| What a change brought | pulls | `tickets_brought_by` | `plumbline tickets brought-by` |
 | Cancel ticket | tickets | `tickets_cancel` | `plumbline tickets cancel` |
+| What may have brought it | tickets | `tickets_causes` | `plumbline tickets causes` |
 | Take ticket | tickets | `tickets_claim` | `plumbline tickets claim` |
 | Take next ticket | Not on screen | `tickets_claim_next` | `plumbline tickets claim-next` |
 | Conflicts | tickets | `tickets_conflicts` | `plumbline tickets conflicts` |
@@ -1088,6 +1090,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Link tickets | tickets | `tickets_link` | `plumbline tickets link` |
 | Tickets | tickets, workflows | `tickets_list` | `plumbline tickets list` |
 | Move to another team | tickets | `tickets_move` | `plumbline tickets move` |
+| Say what brought it | tickets | `tickets_name_cause` | `plumbline tickets name-cause` |
 | Write note | tickets | `tickets_note` | `plumbline tickets note` |
 | Notes | tickets | `tickets_notes` | `plumbline tickets notes` |
 | Get tickets for offline use | Not on screen | `tickets_pull` | `plumbline tickets pull` |

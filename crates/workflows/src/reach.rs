@@ -1,7 +1,7 @@
 //! Whether what was merged has reached the people who depend on it: a merged change is only there for
 //! them once what runs in production has it (CI-13).
 
-use crate::deploy::{Deployment, LOOK_BACK, Target};
+use crate::deploy::{self, Deployment, LOOK_BACK, Target};
 use crate::in_code::Repositories;
 use crate::model::DeploymentState;
 use crate::ops::operation;
@@ -67,6 +67,33 @@ pub fn reach(v: &View, l: &Landed) -> Result<Vec<Reach>, Fault> {
             deployment = Some(b);
         }
         all.push(Reach { target, is_there, deployment });
+    }
+    Ok(all)
+}
+/// A version that began to reach people in production.
+pub struct Out {
+    pub detail: deploy::Detail,
+    /// The reader may take it back, and there is something to go back to.
+    pub can_go_back: bool,
+    pub went_back: bool,
+}
+/// What began to go out in production before this time, the newest of each target first.
+pub fn went_out(v: &View, before: u64, most: usize) -> Result<Vec<Out>, Fault> {
+    let mut all = Vec::new();
+    for t in v.list::<Target>(&(), None, usize::MAX)?.items.into_iter().filter(Target::is_production) {
+        let mut found = 0;
+        for d in v.by::<Deployment>("target", &(&t.place.0, &t.name), None, LOOK_BACK)?.items {
+            if d.began_at.is_none_or(|at| at > before) {
+                continue;
+            }
+            let can_go_back = deploy::can_go_back(v, &t, &d)?;
+            let went_back = matches!(d.state, DeploymentState::RolledBack);
+            all.push(Out { detail: deploy::detail(v, d)?, can_go_back, went_back });
+            found += 1;
+            if found == most {
+                break;
+            }
+        }
     }
     Ok(all)
 }

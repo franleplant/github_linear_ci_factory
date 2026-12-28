@@ -54,18 +54,28 @@ export function StaysWithout(p: { reverts: number }) {
   );
 }
 
-export function Revert(p: { pull: number }) {
+/** From the page of a ticket that this change brought, it says why by itself and closes that ticket. */
+export function Revert(p: { pull: number; why?: { ticket: string; reason: string; customers: number } }) {
   const go = useNavigate();
+  const { why } = p;
   return (
     <FormButton
       op="pulls.revert"
       icon={<Undo2 aria-hidden="true" />}
-      input={(form) => ({ pull: p.pull, reason: String(form.get("reason")), closes: form.getAll("closes").map((c) => String(c).replace("ticket:", "")) })}
+      input={(form) => ({ pull: p.pull, reason: String(form.get("reason")), closes: why ? [why.ticket] : form.getAll("closes").map((c) => String(c).replace("ticket:", "")) })}
       onDone={(r) => void go(home(r.pull.id))}
     >
       <Before pull={p.pull} />
-      <TextField name="reason" label={t("Why it has to go")} required autoFocus rows={3} />
-      <ThingsField name="closes" label={t("Tickets this settles")} hint={t("Such as the one that says what is wrong.")} kinds={["ticket"]} />
+      <TextField name="reason" label={t("Why it has to go")} required autoFocus rows={3} defaultValue={why?.reason ?? ""} />
+      {why ? (
+        <p className="muted">
+          {why.customers > 0
+            ? t("This ticket is done once that merges. When it reaches the customers who reported it, whoever is in touch with them gets a message to send.")
+            : t("This ticket is done once that merges.")}
+        </p>
+      ) : (
+        <ThingsField name="closes" label={t("Tickets this settles")} hint={t("Such as the one that says what is wrong.")} kinds={["ticket"]} />
+      )}
     </FormButton>
   );
 }

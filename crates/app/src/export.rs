@@ -103,6 +103,7 @@ fn work() -> Vec<Kind> {
         "tickets" t::model::Ticket, "created_by", "Tickets.";
         "ticket-dependencies" t::model::Block, "", "Which ticket holds up which.";
         "ticket-relations" t::model::Relation, "", "Other links between tickets.";
+        "ticket-causes" t::cause::NamedCause, "by", "Which pull request brought what a ticket is about.";
         "ticket-waits" t::model::Await, "", "What else a ticket waits for.";
         "ticket-links" t::model::Outside, "", "What a ticket links to elsewhere.";
         "ticket-pull-requests" t::model::Pull, "", "Which pull request is for which ticket.";

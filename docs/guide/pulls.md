@@ -278,6 +278,25 @@ If a later change altered the same lines, nothing is made, and the answer names 
 plumbline pulls revert $PULL "Nobody bought any cake."
 ```
 
+### Find the change that brought a fault
+
+For a ticket of the type `bug`, Plumbline names the last versions that reached people before it was reported, each with its changes. Those that share words with the ticket, or with what customers said about it, come first, with those words. That is a guess, so read the change before you take it back. Where a repository is deployed to no [production target](deployments.md#say-what-counts-as-production), its releases count.
+
+```sh
+FAULT=$(plumbline tickets create core "The cake is stale" --type bug --unrelated --only id)
+plumbline tickets causes $FAULT
+```
+
+Say which one it was. Both pages show it, and whoever made the change hears of it, as does whoever answers for the agent that did:
+
+```sh
+plumbline tickets name-cause $FAULT $PULL
+plumbline tickets brought-by $PULL
+plumbline tickets name-cause $FAULT $PULL --not
+```
+
+You need not say it if you take the change back for that ticket: name it with `--closes`, and it follows from that. The quickest way to end a fault is to [roll back](deployments.md) the deployment. That takes back all that went out with it, and leaves it in the code.
+
 ## Clear away branches that are done
 
 A branch is done once all that is on it has merged and nothing open builds on it. This lists each branch with the pull request it was last proposed with, and marks those as `done`.

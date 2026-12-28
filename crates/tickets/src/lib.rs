@@ -6,6 +6,7 @@
 
 pub mod arrive;
 pub mod bulk;
+pub mod cause;
 pub mod compact;
 pub mod context;
 pub mod customers;
@@ -211,6 +212,9 @@ pub fn register(r: Registry) -> Registry {
         .command::<direction::Alter>()
         .command::<direction::Agree>()
         .command::<direction::Drop>()
+        .query::<cause::MayHave>()
+        .command::<cause::Name>()
+        .query::<cause::BroughtBy>()
         .query::<overlap::List>()
         .command::<overlap::Settle>()
         .timer("tickets.cycle", cycles::ring)
@@ -219,7 +223,8 @@ pub fn register(r: Registry) -> Registry {
         .timer("tickets.date", links::date_came)
         .timer("tickets.temporary", temporary::over);
     let r = labels::register(r);
-    let r = dashboards::register_events(customers::register_events(overlap::register_events(r)));
+    let r =
+        dashboards::register_events(customers::register_events(overlap::register_events(cause::register_events(r))));
     let r = direction::register_events(documents::register_events(r));
     let r = targets::register_events(recurring::register_events(intake::register_events(r)));
     let r = projects::register_events(cycles::register_events(views::register_events(r)));

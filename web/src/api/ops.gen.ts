@@ -4130,6 +4130,13 @@ export type KeptRule = {
 };
 /** What a change does, for rules that ask for evidence of some changes only. */
 export type KindOfChange = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost" | "critical_code";
+/** What brought it, as someone said or as the pull request that took it back shows. */
+export type KnownCause = {
+  change: Suspect;
+  /** Who said so. Absent if it follows from a pull request that takes the change back and closes the ticket. */
+  said_by?: Author | null;
+  said_at?: number | null;
+};
 export type Label = {
   name: string;
   /** When to use it. */
@@ -5119,6 +5126,15 @@ export type Named = {
   value: string;
   about: string;
   title: string;
+};
+/** Somebody said that this merged pull request brought what the ticket is about. */
+export type NamedCause = {
+  ticket: string;
+  team: string;
+  pull: number;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
 };
 export type NamedFile = {
   path: string;
@@ -8265,6 +8281,28 @@ export type SummaryTime = {
   /** It begins with what happened since the one before, as `home.away` shows it. It then goes out even if nothing else is in it. */
   away?: boolean;
 };
+/** A merged pull request that may have brought it. */
+export type Suspect = {
+  /** Such as `pull:12`. */
+  pull: string;
+  title: string;
+  by?: Author | null;
+  /** Words that both the ticket, or a customer who reported it, and this change use, and that few of the other changes use. Empty if nothing points at this one. */
+  words: (string)[];
+  critical?: (SuspectTouches)[];
+  /** The pull request that takes it back, or that did. */
+  revert?: string | null;
+  /** That one is merged. */
+  taken_back?: boolean;
+  /** You may take it back with `pulls.revert`, and nobody has begun to. */
+  can_revert?: boolean;
+};
+/** Critical code that a change touches. */
+export type SuspectTouches = {
+  path: string;
+  /** In the words of the repository. */
+  reason?: string | null;
+};
 export type TagView = {
   name: string;
   /** A commit, or a tag object that says more about one. */
@@ -9278,6 +9316,24 @@ export type Week = {
   by_people: Figure;
   by_agents: Figure;
   reopened: Figure;
+};
+/** The version that a deployment brought to people, or that was released. */
+export type WentOut = {
+  repo: string;
+  /** When people began to get it. Milliseconds since 1970. */
+  at: number;
+  deployment?: string | null;
+  /** Where it was deployed. */
+  target?: string | null;
+  /** You may roll the deployment back, and there is a version to go back to. */
+  can_go_back?: boolean;
+  /** It went back already. */
+  went_back?: boolean;
+  /** The release of this version, such as `v1.5.0`, and its id. */
+  tag?: string | null;
+  release?: string | null;
+  /** The likely ones first. */
+  changes: (Suspect)[];
 };
 export type What = "folder" | "file" | "program" | "link" | "submodule";
 export type Whereabouts = {
@@ -24036,6 +24092,14 @@ export interface Ops {
   /** The identifiers of the tickets that were given a name. */
   names: Record<string, string>;
 } };
+  /** The tickets whose cause is this merged pull request, as someone said or because taking it back closes them. */
+  "tickets.brought_by": { input: {
+  /** The number of a pull request. */
+  pull: number;
+}; output: {
+  /** Such as `ticket:k3f9`, as far as you may see them. */
+  tickets: (string)[];
+} };
   /** Closes a ticket without doing it. Whoever waits on it is told. */
   "tickets.cancel": { input: {
   ticket: string;
@@ -24114,6 +24178,18 @@ export interface Ops {
   changed?: Record<string, number>;
   /** Someone who manages the place hid what it says (ADM-13). */
   hidden?: Hidden | null;
+} };
+  /** For a bug, the versions that reached people shortly before it was reported, with their changes. Those that share words with the ticket come first, with the words. That is a guess: read the change before you take it back with `pulls.revert`. */
+  "tickets.causes": { input: {
+  ticket: string;
+}; output: {
+  /** When it was first reported, by the ticket or by a customer. What went out later is left out. */
+  reported_at: number;
+  cause?: KnownCause | null;
+  /** The last versions that reached people before then, newest first. */
+  went_out: (WentOut)[];
+  /** You may say what brought it. */
+  can_name: boolean;
 } };
   /** Takes a ticket that is ready and assigns it to you, so that nobody else works on it. Keep `hold.epoch` of the answer: writing a note, releasing and finishing ask for it. */
   "tickets.claim": { input: {
@@ -24727,6 +24803,16 @@ export interface Ops {
   changed?: Record<string, number>;
   /** Someone who manages the place hid what it says (ADM-13). */
   hidden?: Hidden | null;
+} };
+  /** Says which merged pull request brought what a ticket is about. Both pages show it, and whoever made the change hears of it. It changes no code: use `pulls.revert` for that. */
+  "tickets.name_cause": { input: {
+  ticket: string;
+  /** The number of the merged pull request. */
+  pull: number;
+  /** It was not that one after all. Takes back what was said. */
+  not?: boolean;
+}; output: {
+  cause?: NamedCause | null;
 } };
   /** Records where the work on a ticket stands, for whoever continues it: progress, findings, and what to do next. Only the holder can, and it keeps the hold. */
   "tickets.note": { input: {
@@ -27407,7 +27493,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tests.unreliable": { title: "Unreliable tests", about: "Tests that passed and failed on the same contents, with who looks after each and whether it is set aside. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
   "tickets.accept": { title: "Accept text", about: "Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.apply": { title: "Change many tickets", about: "Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["changes"], fields: {"team":"text","changes":"json"} },
+  "tickets.brought_by": { title: "What a change brought", about: "The tickets whose cause is this merged pull request, as someone said or because taking it back closes them.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it. Whoever waits on it is told.", query: false, destructive: false, needs: ["ticket","reason"], fields: {"ticket":"text","reason":"text","epoch":"json"} },
+  "tickets.causes": { title: "What may have brought it", about: "For a bug, the versions that reached people shortly before it was reported, with their changes. Those that share words with the ticket come first, with the words. That is a guess: read the change before you take it back with `pulls.revert`.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.claim": { title: "Take ticket", about: "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. Keep `hold.epoch` of the answer: writing a note, releasing and finishing ask for it.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","minutes":"json"} },
   "tickets.claim_next": { title: "Take next ticket", about: "Takes the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you.", query: false, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","labels":"texts","abilities":"texts","minutes":"json"} },
   "tickets.conflicts": { title: "Conflicts", about: "Edits made offline that could not be combined with what others did, oldest first. Nothing of them is lost.", query: true, destructive: false, needs: [], fields: {"team":"text","ticket":"text","after":"text"} },
@@ -27425,6 +27513,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.link": { title: "Link tickets", about: "Links a ticket to another, or makes it wait on a pull request, a run, or a decision. Refused if work would then wait on itself in a circle.", query: false, destructive: false, needs: ["ticket","kind","other"], fields: {"ticket":"text","kind":"text","other":"text","epoch":"json"} },
   "tickets.list": { title: "Tickets", about: "Tickets without their texts: open ones most urgent first and then oldest first, or closed ones latest first. Name a team, a project, a cycle, a parent, or an assignee to look in.", query: true, destructive: false, needs: [], fields: {"team":"text","closed":"flag","filter":"json","temporary":"flag","limit":"json","after":"text"} },
   "tickets.move": { title: "Move to another team", about: "Moves a ticket to another team. Its identifier, links and history stay. Fields the new team does not have are dropped.", query: false, destructive: false, needs: ["ticket","team"], fields: {"ticket":"text","team":"text","epoch":"json"} },
+  "tickets.name_cause": { title: "Say what brought it", about: "Says which merged pull request brought what a ticket is about. Both pages show it, and whoever made the change hears of it. It changes no code: use `pulls.revert` for that.", query: false, destructive: false, needs: ["ticket","pull"], fields: {"ticket":"text","pull":"json","not":"flag"} },
   "tickets.note": { title: "Write note", about: "Records where the work on a ticket stands, for whoever continues it: progress, findings, and what to do next. Only the holder can, and it keeps the hold.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json","progress":"text","findings":"text","next":"text"} },
   "tickets.notes": { title: "Notes", about: "The notes on a ticket, latest first. The first says where the work stands now.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","after":"text"} },
   "tickets.pull": { title: "Get tickets for offline use", about: "Every ticket of a team with its links, or only what changed since you last asked. Keep `position` and send it next time, and with edits made in between.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","since":"json","after":"text"} },
@@ -27846,6 +27935,7 @@ export const events: Record<string, string> = {
   "ticket.assigned": "A ticket was assigned to someone, or to no one.",
   "ticket.at_risk": "A ticket is close to missing a target of its team.",
   "ticket.blocker_cancelled": "Something a ticket waited on was cancelled and will not be done.",
+  "ticket.cause_named": "Someone said which merged pull request brought what a ticket is about, or that it was not that one.",
   "ticket.changed": "Someone edited a ticket.",
   "ticket.claimed": "Someone claimed a ticket and holds it.",
   "ticket.closed": "A ticket was finished, cancelled, or closed as a duplicate.",

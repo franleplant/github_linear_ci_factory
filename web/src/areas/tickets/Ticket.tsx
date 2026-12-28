@@ -9,6 +9,7 @@ import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPag
 import { SpotCheck } from "../agents/SpotChecks";
 import { Moderate, Order } from "../moderation/parts";
 import { CameBefore } from "./Before";
+import { WhatBroughtIt } from "./Cause";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
 import { Exchange } from "./Outside";
@@ -752,6 +753,7 @@ export function One() {
               </Notice>
             )}
             {x.description ? <Said text={x.description} /> : !d.compact && <p className="muted">{t("No description.")}</p>}
+            {x.type === "bug" && <WhatBroughtIt ticket={x} />}
             <Overlapping about={`ticket:${x.id}`} />
             <Criteria ticket={x} pulls={d.pulls} />
             {d.pulls.length > 0 && (
@@ -773,7 +775,7 @@ export function One() {
                 <Reaches subject={`ticket:${x.id}`} when={d.pulls.some((pull) => pull.state === "merged")} />
               </Section>
             )}
-            <WantedBy about={`ticket:${x.id}`} />
+            <WantedBy about={`ticket:${x.id}`} fault={x.type === "bug"} />
             <EvidenceOf subject={`ticket:${x.id}`} />
             {d.from_outside && <Exchange ticket={x} from={d.from_outside} />}
             {mine !== undefined && <ItsBranch detail={d} />}

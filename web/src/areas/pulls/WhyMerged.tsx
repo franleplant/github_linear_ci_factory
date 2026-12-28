@@ -42,6 +42,21 @@ function Condition(p: { what: MergeCondition; waived: boolean }) {
   return <>{rich("{who} accepted its content, which came from outside", { who: <Who id={what.content_accepted.by} /> })}</>;
 }
 
+/** What went wrong with it, as someone said on the page of a ticket. */
+function Brought(p: { pull: number }) {
+  const tickets = useRead("tickets.brought_by", { pull: p.pull }).data?.tickets ?? [];
+  if (tickets.length === 0) return null;
+  return (
+    <p className="reaches finger">
+      <StatusMark mark="warn" tone="wait">
+        {t("Said to have brought")}
+      </StatusMark>
+      {tickets.map((x) => (
+        <Reference key={x} subject={x} plain />
+      ))}
+    </p>
+  );
+}
 export function WhyMerged(p: { detail: Detail }) {
   const { landed, repo, into } = p.detail.pull;
   const name = useRead("code.repository", { repo }, landed != null).data?.name;
@@ -61,6 +76,7 @@ export function WhyMerged(p: { detail: Detail }) {
         )}
       </p>
       <Reaches subject={`pull:${p.detail.pull.id}`} />
+      <Brought pull={p.detail.pull.id} />
       {landed.bypass && (
         <p className="let-through">
           <StatusMark mark="warn" tone="wait">

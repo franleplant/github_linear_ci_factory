@@ -101,6 +101,36 @@ It answers:
 plumbline tickets apply '[{"create": {"name": "form", "title": "Change the form"}}, {"create": {"title": "Announce it", "blocked_by": ["$form"]}}]' --team core
 ```
 
+## What a change brought
+
+The tickets whose cause is this merged pull request, as someone said or because taking it back closes them.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_brought_by` |
+| Command line | `plumbline tickets brought-by` |
+| API | `POST /api/v1/ORGANIZATION/tickets.brought_by` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number | The number of a pull request. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `tickets` | list of text | Such as `ticket:k3f9`, as far as you may see them. |
+
+```sh
+plumbline tickets brought-by $PULL
+```
+
 ## Cancel ticket
 
 Closes a ticket without doing it. Whoever waits on it is told.
@@ -173,6 +203,39 @@ It answers:
 plumbline tickets cancel $OTHER "The release was called off"
 plumbline tickets cancel $ID "No longer wanted" --preview
 plumbline tickets cancel $ID "No longer wanted" --expect ticket:$ID@$VERSION
+```
+
+## What may have brought it
+
+For a bug, the versions that reached people shortly before it was reported, with their changes. Those that share words with the ticket come first, with the words. That is a guess: read the change before you take it back with `pulls.revert`.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_causes` |
+| Command line | `plumbline tickets causes` |
+| API | `POST /api/v1/ORGANIZATION/tickets.causes` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `reported_at` | number | When it was first reported, by the ticket or by a customer. What went out later is left out. |
+| `cause` | {change, said_by, said_at} | Optional. |
+| `went_out` | list of {repo, at, deployment, target, can_go_back, went_back, tag, release, changes} | The last versions that reached people before then, newest first. |
+| `can_name` | yes or no | You may say what brought it. |
+
+```sh
+plumbline tickets causes $FAULT
 ```
 
 ## Take ticket
@@ -932,6 +995,37 @@ It answers:
 
 ```sh
 plumbline tickets move $LATER refunds
+```
+
+## Say what brought it
+
+Says which merged pull request brought what a ticket is about. Both pages show it, and whoever made the change hears of it. It changes no code: use `pulls.revert` for that.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_name_cause` |
+| Command line | `plumbline tickets name-cause` |
+| API | `POST /api/v1/ORGANIZATION/tickets.name_cause` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `pull` | number | The number of the merged pull request. |
+| `not` | yes or no | Optional. It was not that one after all. Takes back what was said. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `cause` | {ticket, team, pull, by, at} | Optional. |
+
+```sh
+plumbline tickets name-cause $FAULT $PULL
+plumbline tickets name-cause $FAULT $PULL --not
 ```
 
 ## Write note
