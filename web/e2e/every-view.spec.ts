@@ -272,24 +272,28 @@ test("every view can be used with the keyboard alone, and shows where it is", as
     });
     const reached = new Set<string>();
     // Focus may start in the middle of the page, and what scrolls by itself, such as long code, takes a press too.
-    // So go on until all are reached, at most twice around.
-    // What only came meanwhile, such as the messages about a run, takes presses as well.
-    let more = 0;
-    for (let i = 0; i < 2 * (wanted.presses + more) + 3 && reached.size < wanted.stops; i++) {
+    // So go on until all are reached, at most twice around. What came to the page meanwhile, such as the discussion
+    // of a run, makes the way longer, up to a limit, because activity has no end.
+    let came = 0;
+    for (let i = 0; i < 2 * (wanted.presses + Math.min(came, 40)) + 3 && reached.size < wanted.stops; i++) {
       // A terminal needs Tab itself, and says below it which key leads out.
       if (await page.evaluate(() => document.activeElement?.closest(".terminal-screen") != null)) await page.keyboard.press("F6");
       await page.keyboard.press("Tab");
-      more = await page.evaluate(() => document.querySelectorAll(":is(a[href], button, input, select, textarea, summary, [tabindex='0']):not([data-stop], :disabled, [tabindex='-1'], [inert] *, [aria-hidden=true] *)").length);
       const at = await page.evaluate(() => {
         const e = document.activeElement as HTMLElement | null;
-        if (!e?.dataset.stop) return null;
+        if (!e?.dataset.stop) {
+          const isNew = e !== null && e !== document.body && !e.dataset.came;
+          if (isNew) e.dataset.came = "yes";
+          return isNew;
+        }
         const marked = (x: Element | null) => {
           const s = x && getComputedStyle(x);
           return Boolean(s && ((s.outlineStyle !== "none" && s.outlineWidth !== "0px") || s.boxShadow.includes("inset")));
         };
         return { stop: e.dataset.stop, marked: marked(e) || marked(e.closest(".row, .composer")), what: e.outerHTML.slice(0, 120) };
       });
-      if (!at) continue;
+      if (at === true) came++;
+      if (typeof at === "boolean") continue;
       reached.add(at.stop);
       expect.soft(at.marked, `${path}: focus does not show on ${at.what}`).toBe(true);
     }
