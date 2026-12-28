@@ -1,5 +1,5 @@
 import { expect, look, say, test } from "./film";
-import { Agent, org, signIn } from "./product";
+import { Agent, org, signIn, toInbox } from "./product";
 
 test("the same question from several agents is answered once, and one can be left out", { tag: "@film" }, async ({ page, request }) => {
   const boss = Agent.owner(request);
@@ -34,12 +34,15 @@ test("the same question from several agents is answered once, and one can be lef
   await open.getByRole("checkbox", { name: /^Answer Tongs/ }).uncheck();
   await say(page, "Sam does not want the church gate melted, and leaves that one out.");
   await open.getByRole("button", { name: /Melt it/ }).click();
+  await toInbox(page);
   await expect(row).toContainText("Only you were asked to decide this.");
   await say(page, "Two agents have their answer. The third question is still there, by itself.");
   await row.getByRole("link").click();
   await expect(open.locator(".home-options li", { hasText: "Melt it" })).toContainText("You answered this for Foundry");
   await open.getByRole("radio", { name: /^Keep it/ }).check();
   await open.getByRole("button", { name: /Keep it/ }).click();
+  await expect(page.getByText(/^Answered: Keep it/)).toBeVisible();
+  await toInbox(page);
   await expect(row).toHaveCount(0);
   const chosen = async (name: string) => (await agents[name]!.use("decisions_get", { decision: asked[name] })).decision.chosen as number;
   expect([await chosen("Anvil"), await chosen("Bellows"), await chosen("Tongs")]).toEqual([0, 0, 1]);

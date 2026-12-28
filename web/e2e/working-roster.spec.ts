@@ -60,7 +60,7 @@ test("one list shows every agent, also those that work elsewhere, and what each 
   await look(page);
   await page.screenshot({ path: "../evidence-out/retire.png" });
   await dialog.getByRole("button", { name: "Retire agent" }).click();
-  await expect(page.getByText("Retired", { exact: true })).toBeVisible();
+  await expect(page.locator(".band").getByText("Retired", { exact: true })).toBeVisible();
   await expect(page.getByText("Grinder can bake too").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Retire agent" })).toHaveCount(0);
   await say(page, "Its access ended at once. What it did stays here, under its name.");

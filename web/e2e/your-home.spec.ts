@@ -1,7 +1,7 @@
 import { expect, look, say, test } from "./film";
 import { Code } from "./machine";
 import { member } from "./person";
-import { Agent, open as go, org, signIn, signInToEmpty } from "./product";
+import { Agent, open as go, org, signIn, signInToEmpty, toInbox } from "./product";
 
 test.beforeAll(async ({ request }) => {
   // After a failure this starts again, and the team is there already.
@@ -26,19 +26,10 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
 
   await page.context().addCookies(cookies);
   await go(page, "home");
-  await expect(page.getByRole("heading", { name: "Now", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
   const waiting = page.getByRole("list", { name: "Agents wait for you" }).getByRole("listitem").filter({ hasText: "Choose a winch" });
   const open = page.getByRole("article");
-  // The first one is open beside the list.
-  await expect(open.getByRole("heading").first()).toHaveText((await page.locator("main ul.rows > li").first().locator("a.row-main").textContent()) ?? "");
-  await waiting.getByRole("link").click();
-  await expect(open.getByRole("heading").first()).toHaveText("Choose a winch for the jetty");
-  await expect(open).toContainText("Porter");
-  await expect(open).toContainText("1 ticket waits for it");
-  // What the work is stands there too, so Sam need not open the ticket to know.
-  await expect(open).toContainText("The old one slips when it rains.");
-  await expect(open).toContainText("It lifts two tonnes in the rain");
-  await expect(open.getByRole("link", { name: "Fit the winch" })).toBeVisible();
+  const title = page.getByRole("heading", { level: 1 });
   await expect(page.getByRole("list", { name: "holding nobody up" }).getByRole("listitem").filter({ hasText: "storm flag" })).toContainText("Urgent");
   await say(page, "This is what needs Sam now. An agent, Porter, cannot go on without a decision about the winch, so that comes first.");
   await say(page, "The storm flag is urgent, but it holds nobody up, so it comes after.");
@@ -46,15 +37,31 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   // J goes through all of the lists as one.
   const at = page.locator("main ul.rows a.row-main:focus");
   await page.keyboard.press("j");
+  await expect(at).toHaveText("Choose a winch for the jetty");
+  await page.keyboard.press("j");
   await expect(at).not.toHaveText("Choose a winch for the jetty");
-  await expect(open.getByRole("heading").first()).toHaveText((await at.textContent()) ?? "");
   await page.keyboard.press("k");
-  await expect(open.getByRole("heading").first()).toHaveText("Choose a winch for the jetty");
+  await expect(at).toHaveText("Choose a winch for the jetty");
+  await waiting.getByRole("link").click();
+  await expect(title).toHaveText("Choose a winch for the jetty");
+  await expect(open).toContainText("Porter");
+  await expect(open).toContainText("1 ticket waits for it");
+  // What the work is stands there too, so Sam need not open the ticket to know.
+  await expect(open).toContainText("The old one slips when it rains.");
+  await expect(open).toContainText("It lifts two tonnes in the rain");
+  await expect(open.getByRole("link", { name: "Fit the winch" })).toBeVisible();
+  // The one after it in the list is a key away, and so is the way back.
+  await page.keyboard.press("]");
+  await expect(title).not.toHaveText("Choose a winch for the jetty");
+  await page.keyboard.press("[");
+  await expect(title).toHaveText("Choose a winch for the jetty");
 
   await say(page, "Sam chooses a winch, takes the ticket and finishes it, all from here.");
   await open.getByRole("button", { name: "Take ticket" }).click();
-  await expect(waiting).toContainText("You are working on this ticket.");
+  await expect(open).toContainText("You are working on this ticket.");
   await open.getByRole("button", { name: "Finish" }).click();
+  await expect(title).not.toHaveText("Choose a winch for the jetty");
+  await toInbox(page);
   await expect(waiting).toHaveCount(0);
   await say(page, "It left the list by itself. Nothing has to be ticked off.");
 
@@ -85,6 +92,8 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await page.keyboard.press("1");
   await expect(grease).toBeFocused();
   await page.keyboard.press("Enter");
+  await expect(page.getByText("Answered: Grease it")).toBeVisible();
+  await toInbox(page);
   await expect(asked).toHaveCount(0);
   await agent.use("chat_post", { conversation: `channel:${channel}`, text: `@member:${me} thank you, I am on it.` });
   const wrote = page.getByRole("list", { name: "holding nobody up" }).getByRole("listitem").filter({ hasText: "thank you, I am on it." });
@@ -92,6 +101,8 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await say(page, "Porter answers. What is said to Sam is here too, until it is read.");
   await wrote.getByRole("link").click();
   await open.getByRole("button", { name: /^Mark as read/ }).click();
+  await expect(open.filter({ hasText: "thank you, I am on it." })).toHaveCount(0);
+  await toInbox(page);
   await expect(wrote).toHaveCount(0);
 
   const porter = page.locator(".home-agent").filter({ hasText: "Porter" });
@@ -117,6 +128,7 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await expect(open.getByRole("link", { name: "Review" })).toBeVisible();
   await expect(open.getByRole("button")).toHaveCount(0);
   await say(page, "Porter asks Sam for a review. A change is not approved from here, because Sam should look at it first.");
+  await toInbox(page);
   await boss.use("pulls_merge", { pull: pull.id, head });
   const landed = page.getByRole("list", { name: "Merged since your last visit" }).getByRole("listitem").filter({ hasText: "Fit the winch to the jetty" });
   await expect(landed).toContainText("Your agent's work");
@@ -129,13 +141,13 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   // Counted for Sam in person. Both are asked again until they agree, because a merge can still change something.
   await expect(async () => {
     needs = (await (await page.request.post(`/api/v1/${org}/home.count`, { data: {} })).json()).output.needs;
-    await expect(side.getByRole("link", { name: /^Now/ }).locator(".badge")).toHaveText(String(needs), { timeout: 500 });
+    await expect(side.getByRole("link", { name: /^Inbox/ }).locator(".badge")).toHaveText(String(needs), { timeout: 500 });
   }).toPass({ timeout: 10_000 });
   await boss.use("tickets_cancel", { ticket: flag, reason: "The storm is over." });
   await expect(page.getByText("Hoist the storm flag")).toHaveCount(0);
-  await expect(side.getByRole("link", { name: /^Now/ }).locator(".badge")).toHaveText(String(needs - 1));
-  await side.getByRole("link", { name: "Work" }).click();
-  await expect(side.getByRole("link", { name: /^Now/ }).locator(".badge")).toHaveText(String(needs - 1));
+  await expect(side.getByRole("link", { name: /^Inbox/ }).locator(".badge")).toHaveText(String(needs - 1));
+  await side.getByRole("link", { name: "Tickets" }).click();
+  await expect(side.getByRole("link", { name: /^Inbox/ }).locator(".badge")).toHaveText(String(needs - 1));
 });
 
 test("on a phone what needs someone opens in place of the list, and answering leads on", async ({ page, request }) => {
@@ -165,7 +177,7 @@ test("on a phone what needs someone opens in place of the list, and answering le
   await expect(row).toBeHidden();
   await look(page);
   await page.screenshot({ path: "../evidence-out/home-phone.png" });
-  await open.getByRole("link", { name: "Back to the list" }).click();
+  await toInbox(page);
   await expect(row).toBeVisible();
   await row.getByRole("link").click();
   await open.getByRole("radio", { name: "Wood" }).check();
@@ -173,7 +185,7 @@ test("on a phone what needs someone opens in place of the list, and answering le
   // It says so, and what else needs someone is there in its place, or that nothing does.
   await expect(page.getByText("Answered: Wood")).toBeVisible();
   await expect(open.filter({ hasText: "Do we burn oil" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Now", exact: true })).toBeVisible();
+  await toInbox(page);
   await expect(row).toHaveCount(0);
 });
 

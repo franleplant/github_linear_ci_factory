@@ -153,7 +153,7 @@
 .match-lines mark { border-radius: 2px; background: var(--chalk-soft); color: inherit; box-shadow: 0 1px 0 var(--chalk); }
 .without-names { min-inline-size: 0; }
 .with-names { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--s4); align-items: start; }
-.names { position: sticky; inset-block-start: var(--s4); max-block-size: calc(100dvh - 2 * var(--s5)); overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.names { position: sticky; inset-block-start: calc(var(--over) + var(--s4)); max-block-size: calc(100dvh - var(--over) - var(--under) - var(--s6)); overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .names form { display: flex; align-items: center; gap: var(--s2); }
 .names form .field { flex: 1; min-inline-size: 0; }
 .names section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }

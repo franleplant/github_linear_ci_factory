@@ -93,7 +93,7 @@ export function OneCycle() {
             subject={`cycle:${id}`}
             title={cycleName(id)}
             crumbs={[
-              { name: t("Plans"), to: "/plans" },
+              { name: t("Goals"), to: "/plans" },
               { name: t("Cycles"), to: `/plans/cycles/${c.team}` },
             ]}
             status={c.is_current ? <Tag tone="active">{t("Now")}</Tag> : <Tag>{c.ended ? t("Over") : t("To come")}</Tag>}

@@ -3,7 +3,7 @@
 //
 // A new area needs no line here. It is then listed under "Set up once", which is right for
 // settings. An area that people come back to every day belongs to one of the places.
-import { Bot, House, type LucideIcon, MessagesSquare, Rocket } from "lucide-react";
+import { Bot, CircleDot, Code, GitPullRequest, Inbox, type LucideIcon, MessagesSquare, Target, Workflow } from "lucide-react";
 import { areas } from "./areas";
 import { t } from "./text";
 import type { Area } from "./ui";
@@ -16,23 +16,25 @@ export type Place = {
   leads: Area;
   /** What it holds besides, one step deeper. */
   holds: Area[];
-  /** Those of them that people go to every day. The menu shows them while someone is there, and the rest are on More. */
-  daily: Area[];
+  /** One of the few that a phone has in its bar. */
+  phone: boolean;
 };
 
-/** The first of `paths` that exists leads, so that a place moves to the better page the day it lands. */
-function place(id: string, name: string, icon: LucideIcon, leads: string[], daily: string[], rarely: string[] = []): Place[] {
-  const known = [...new Set([...leads, ...daily, ...rarely])].flatMap((path) => areas.filter((a) => a.path === path));
-  const [first, ...rest] = known;
-  return first && leads.includes(first.path) ? [{ id, name, icon, leads: first, holds: rest, daily: rest.filter((a) => daily.includes(a.path)) }] : [];
+function place(id: string, name: string, icon: LucideIcon, leads: string, holds: string[] = [], phone = false): Place[] {
+  const first = areas.find((a) => a.path === leads);
+  return first ? [{ id, name, icon, leads: first, holds: areas.filter((a) => holds.includes(a.path)), phone }] : [];
 }
 
-/** In the order of the menu. */
+/** In the order of the menu, in the words that people know from other tools. */
 export const places: Place[] = [
-  ...place("now", t("Now"), House, ["home"], [], ["inbox", "search"]),
-  ...place("work", t("Work"), Rocket, ["plans"], ["tickets", "pulls", "code"], ["queue", "evidence", "docs"]),
-  ...place("agents", t("Agents"), Bot, ["agents", "activity"], ["workflows", "activity"]),
-  ...place("talk", t("Talk"), MessagesSquare, ["chat"], []),
+  ...place("inbox", t("Inbox"), Inbox, "home", ["inbox", "search"], true),
+  ...place("tickets", t("Tickets"), CircleDot, "tickets", [], true),
+  ...place("pulls", t("Pull requests"), GitPullRequest, "pulls", ["queue", "evidence"], true),
+  ...place("agents", t("Agents"), Bot, "agents", ["activity"], true),
+  ...place("chat", t("Chat"), MessagesSquare, "chat", ["docs"], true),
+  ...place("goals", t("Goals"), Target, "plans"),
+  ...place("code", t("Code"), Code, "code"),
+  ...place("workflows", t("Workflows"), Workflow, "workflows"),
 ];
 
 /** What no place holds, which is what is set up once. */

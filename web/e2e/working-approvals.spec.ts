@@ -25,7 +25,7 @@ test("a person approves exactly one action of an agent, after reading what it wo
 
   const change = { ticket: ticket.id, title: "Transformer fault" };
   await expect(bot.use("tickets_update", change)).rejects.toThrow(/needs a person's approval.*A customer's words were lost/s);
-  await page.getByRole("navigation", { name: "Main screens" }).getByRole("link", { name: /^Now/ }).click();
+  await page.getByRole("navigation", { name: "Main screens" }).getByRole("link", { name: /^Inbox/ }).click();
   await page.getByRole("link", { name: /Edit ticket: “Lamp hums after a week”/ }).click();
   await expect(page.locator(".home-open")).toContainText("Transformer fault");
   await expect(page.locator(".home-open")).toContainText("Now: Lamp hums after a week");

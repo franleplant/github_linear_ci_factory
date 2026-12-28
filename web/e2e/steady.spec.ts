@@ -97,10 +97,11 @@ test("the page behind a dialog stays, also when something near its edge is broug
   // It is so near the edge that a page with room for its bars would move.
   expect(await one.evaluate((o) => innerHeight - o.getBoundingClientRect().bottom)).toBeLessThan(80);
   const before = (await one.boundingBox())?.y;
+  const behind = await page.evaluate(() => scrollY);
   // As a screen reader does with what it reads.
   await one.evaluate((o) => o.scrollIntoView({ block: "nearest" }));
   await page.waitForTimeout(100);
-  expect(await page.evaluate(() => scrollY)).toBe(0);
+  expect(await page.evaluate(() => scrollY)).toBe(behind);
   expect((await one.boundingBox())?.y).toBe(before);
   await one.click();
   await expect(form.getByRole("combobox", { name: "Assign to" })).toHaveValue("Beachcomber");
@@ -127,7 +128,7 @@ test("what is said beside each name is in a column", async ({ page, request }) =
   await expect(page.getByRole("menuitem", { name: "Delete" })).toBeVisible();
 });
 
-test("on a phone Details stands beside the way back", async ({ page, request }) => {
+test("on a phone Details stands beside the next step, within reach of a thumb", async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const boss = Agent.owner(request);
   await boss.use("access_create_team", { name: "Treadmill", handle: "treadmill" });
@@ -136,8 +137,9 @@ test("on a phone Details stands beside the way back", async ({ page, request }) 
   await open(page, `tickets/t/${id}`);
   const details = page.getByRole("button", { name: "Details" });
   await expect(details).toBeVisible();
-  const [a, b] = [await details.boundingBox(), await page.getByRole("navigation", { name: "Where this is" }).boundingBox()];
+  const [a, b] = [await details.boundingBox(), await page.locator(".dock").getByRole("button", { name: /^Take ticket/ }).boundingBox()];
   expect(Math.abs((a?.y ?? 0) + (a?.height ?? 0) / 2 - (b?.y ?? 0) - (b?.height ?? 0) / 2)).toBeLessThan(8);
+  expect(a?.y).toBeGreaterThan(844 / 2);
   await details.click();
   await expect(page.getByRole("button", { name: /^Copy link/ })).toBeVisible();
 });

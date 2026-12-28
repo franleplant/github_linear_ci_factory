@@ -48,14 +48,14 @@ test("many things of one kind are one line, and the numbers count lines", async 
   await expect(page.getByTitle("2 things need you").first()).toBeVisible();
   await page.getByText("Yours, and holding nobody up").click();
   await page.getByText("3 finished pieces of work to spot-check").first().click();
+  await expect(page.getByRole("heading", { name: "3 finished pieces of work to spot-check", level: 1 })).toBeVisible();
   const all = page.getByRole("article");
-  await expect(all.getByRole("heading", { name: "3 finished pieces of work to spot-check" })).toBeVisible();
   for (const name of hers) await expect(all.getByRole("link", { name })).toBeVisible();
   await page.screenshot({ path: "../evidence-out/told-spot-checks.png" });
 
   await page.goto(`/${org}/inbox`);
-  await expect(page.getByTitle("1 thing in your inbox").first()).toBeVisible();
-  const rows = page.getByRole("list", { name: "Inbox" }).locator(".inbox-item");
+  await expect(page.getByRole("navigation", { name: "Kinds of notifications" }).getByRole("link", { name: /^Open/ })).toContainText("1");
+  const rows = page.getByRole("list", { name: "Notifications" }).locator(".inbox-item");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("2 more ask the same.");
 });

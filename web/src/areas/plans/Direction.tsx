@@ -295,7 +295,7 @@ function Shown(p: { of: DirectionOut }) {
       subject={`direction:${x.id}`}
       title={directionTitle(x.kind, d.project)}
       crumbs={[
-        { name: t("Plans"), to: "/plans" },
+        { name: t("Goals"), to: "/plans" },
         { name: d.project, to: `/plans/p/${x.project}` },
       ]}
       status={<DirectionMark state={x.state} />}

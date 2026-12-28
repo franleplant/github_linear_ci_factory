@@ -12,9 +12,9 @@ test("a page shows what someone came for, and keeps the rest one click away", { 
   await signIn(page);
   await open(page, `tickets/t/${glaze}`);
   await say(page, "A ticket shows what it is, where it stands, and one next step.");
-  const header = page.locator(".object > header");
-  for (const name of [/^Take ticket/, /^Details/]) await expect(header.getByRole("button", { name })).toBeVisible();
-  await expect(header.getByRole("button")).toHaveCount(2);
+  const dock = page.locator(".object > .dock");
+  for (const name of [/^Take ticket/, /^Details/]) await expect(dock.getByRole("button", { name })).toBeVisible();
+  await expect(dock.getByRole("button")).toHaveCount(2);
   const details = page.getByRole("complementary", { name: "Details" });
   await expect(details).toBeHidden();
   await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeHidden();
@@ -22,7 +22,7 @@ test("a page shows what someone came for, and keeps the rest one click away", { 
   await page.screenshot({ path: "../evidence-out/one-click-ticket.png" });
 
   await say(page, "Everything else is behind Details, also from the keyboard with a full stop.");
-  await header.getByRole("button", { name: "Details" }).click();
+  await dock.getByRole("button", { name: "Details" }).click();
   await expect(details.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
   await expect(details.getByRole("button", { name: "Copy link" })).toBeVisible();
   await look(page);
@@ -33,7 +33,7 @@ test("a page shows what someone came for, and keeps the rest one click away", { 
   await expect(details).toBeVisible();
   await page.keyboard.press(".");
   await expect(details).toBeHidden();
-  await expect(header.getByRole("button", { name: "Details" })).toHaveAttribute("aria-expanded", "false");
+  await expect(dock.getByRole("button", { name: "Details" })).toHaveAttribute("aria-expanded", "false");
 
   await say(page, "The key of an action works while its button is out of sight.");
   await page.keyboard.press("e");

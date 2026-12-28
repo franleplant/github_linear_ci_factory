@@ -91,6 +91,6 @@ test("whoever finds main broken sees which change did it, what was built on it, 
   await expect(main.getByText("This was taken back")).toBeVisible();
   expect((await boss.use("tickets_get", { ticket: bug.id })).ticket.category).toBe("done");
   await open(page, "home");
-  await expect(page.getByRole("heading", { level: 1, name: "Now" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
   await expect(page.getByText("The checks of main in syrup fail")).toHaveCount(0);
 });

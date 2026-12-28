@@ -573,7 +573,7 @@ test("the title and what is missing stay in view, also on a phone", async ({ pag
     await expect(what.getByText("In review")).toBeInViewport();
     await expect(what.getByText("Needs 1 more approval")).toBeInViewport();
   };
-  await top(page.locator(".object > header"));
+  await top(page.locator(".slim"));
   await page.setViewportSize({ width: 390, height: 844 });
   await top(page.locator(".slim"));
   await shot(page, "phone-read");

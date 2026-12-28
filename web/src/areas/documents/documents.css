@@ -1,6 +1,6 @@
 /* The text of a document reads the same while it is written as when it is only read. */
 .paper { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); max-inline-size: 76ch; }
-.paper .tools { position: sticky; inset-block-start: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding-block: var(--s2); border-block-end: 1px solid var(--line); background: var(--bg); }
+.paper .tools { position: sticky; inset-block-start: var(--over); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding-block: var(--s2); border-block-end: 1px solid var(--line); background: var(--bg); }
 .paper .with-selection { display: flex; gap: 2px; margin-inline-start: var(--s2); }
 .paper .saving { display: flex; align-items: center; margin-inline-start: auto; font-size: var(--small); }
 .paper .cm-editor { min-block-size: 45vh; }
@@ -70,7 +70,7 @@ blockquote.quote { padding-inline-start: var(--s3); border-inline-start: 2px sol
 .compared del { background: var(--bad-soft); text-decoration-color: var(--bad); }
 @media (max-width: 720px) { .versions { grid-template-columns: minmax(0, 1fr); gap: var(--s5); } .paper .cm-editor .cm-content { font-size: 1rem; } }
 /* What is in a long text stays beside it, however far down one reads. */
-@media (min-width: 1101px) { .object .columns > aside:has(.contents) { position: sticky; inset-block-start: 0; align-self: start; block-size: 100dvh; overflow-y: auto; padding-block-end: var(--s5); } }
+@media (min-width: 1101px) { .object .columns > aside:has(.contents) { position: sticky; inset-block-start: var(--over); align-self: start; block-size: calc(100dvh - var(--over) - var(--under)); overflow-y: auto; padding-block-end: var(--s5); } }
 .to-comments { min-block-size: 24px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline var(--rim); text-underline-offset: 3px; cursor: pointer; }
 /* What others changed: one line, and each place on asking. */
 .since { display: grid; gap: var(--s4); max-inline-size: 76ch; margin-block-end: calc(-1 * var(--s4)); }

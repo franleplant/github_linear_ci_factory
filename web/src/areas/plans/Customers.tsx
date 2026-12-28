@@ -237,7 +237,7 @@ function Page(p: { of: CustomerDetail; onGone: () => void }) {
       subject={`customer:${c.id}`}
       title={c.name}
       crumbs={[
-        { to: "/plans", name: t("Plans") },
+        { to: "/plans", name: t("Goals") },
         { to: "/plans/customers", name: t("Customers") },
       ]}
       actions={

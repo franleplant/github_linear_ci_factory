@@ -20,7 +20,7 @@ test("J11: one person steers many agents", { tag: "@film" }, async ({ page, requ
   await say(page, "And what the agents cost that Plumbline runs itself.");
   await page.screenshot({ path: "../evidence-out/monday-away.png" });
 
-  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Now" }).click();
+  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Inbox" }).click();
   // A goal that nothing happens on, and changes whose reviewers never came, are told without looking for them.
   await expect(page.locator(".home-row").filter({ hasText: "Stuck: Learn from what people say" })).toBeVisible();
   await expect(page.locator(".home-row").filter({ hasText: "changes wait for agents that have not reviewed them" })).toHaveCount(1);
