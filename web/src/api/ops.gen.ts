@@ -684,6 +684,13 @@ export type AskedBefore = {
   /** Milliseconds since 1970. */
   at: number;
 };
+/** Another change of an agent for which the same was asked. */
+export type AskedElsewhere = {
+  about: string;
+  agent: string;
+  /** Milliseconds since 1970. */
+  at: number;
+};
 /** What a question is for, as far as the reader may see it. */
 export type AskedFor = {
   /** The ticket that it was asked for, such as `ticket:k3f9`. */
@@ -1845,7 +1852,7 @@ export type CorrectionOut = {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -3676,7 +3683,7 @@ export type Happened = {
 export type Has = "file" | "decision" | "reaction" | "link";
 /** How the lead says it is going. What the numbers say is shown beside it. */
 export type Health = "on_track" | "at_risk" | "off_track";
-/** How often agents did what was corrected. */
+/** How often agents did what was corrected. For a pull request, how often people asked for it in reviews, since then only those of agents that had heard it. */
 export type Helped = {
   /** In the week before a person agreed. */
   before: number;
@@ -7390,6 +7397,15 @@ export type SaidAbout = {
   at: number;
   why: string;
   origin: Origin;
+};
+/** A correction that says it already. */
+export type SaidAlready = {
+  correction: string;
+  state: CorrectionState;
+  /** When the agent was told, if it is for many and the agent was. */
+  told?: number | null;
+  /** It is for many, and the agent has yet to hear it, with the next thing it does here. */
+  unheard: boolean;
 };
 /** Where they said it. */
 export type SaidIn = "chat" | "email" | "form" | "service" | "elsewhere";
@@ -14073,6 +14089,17 @@ export interface Ops {
   "connections.services": { input: Record<string, never>; output: {
   items: (OutsideService)[];
 } };
+  /** Whether you asked for much the same in your reviews of other changes by agents, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong. */
+  "corrections.asked_before": { input: {
+  /** The work that you asked to be changed, such as `pull:12`. */
+  about: string;
+}; output: {
+  /** What you asked for here and elsewhere too, in the words you used here. */
+  text?: string | null;
+  /** Where else in the last 28 days, the latest first. */
+  before: (AskedElsewhere)[];
+  said?: SaidAlready | null;
+} };
   /** Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet. */
   "corrections.change": { input: {
   correction: string;
@@ -14109,7 +14136,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -14149,7 +14176,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -14203,7 +14230,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -14267,7 +14294,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -14308,7 +14335,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -27062,6 +27089,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "connections.list": { title: "Connections", about: "The outside services that are connected and that you can use, with the tools each gives agents. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
   "connections.receive": { title: "Receive from a service", about: "For connected services: says that something happened there, which can start workflows. It is let in by its signature and needs no account.", query: false, destructive: false, needs: ["connection","headers","body"], fields: {"connection":"text","headers":"json","body":"text"} },
   "connections.services": { title: "Services to connect", about: "The outside services that can be connected, what each needs, and which tools agents then have.", query: true, destructive: false, needs: [], fields: {} },
+  "corrections.asked_before": { title: "What you asked for before", about: "Whether you asked for much the same in your reviews of other changes by agents, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
   "corrections.change": { title: "Change a correction", about: "Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.", query: false, destructive: false, needs: ["correction","text"], fields: {"correction":"text","text":"text"} },
   "corrections.get": { title: "Correction", about: "One correction: its exact text, where it can be kept and which agents it would reach there, or where it is kept and which runs were given it.", query: true, destructive: false, needs: ["correction"], fields: {"correction":"text"} },
   "corrections.heard": { title: "Say which corrections you read", about: "Says that you read these corrections of `corrections.mine`, so that people see whom they reached. With MCP this happens by itself.", query: false, destructive: false, needs: ["corrections"], fields: {"corrections":"texts"} },

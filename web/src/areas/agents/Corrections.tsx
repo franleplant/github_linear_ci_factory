@@ -36,26 +36,72 @@ function Place(p: { at: KeptAt; team?: string | null | undefined }) {
 }
 
 /** Says what should hold from now on, because of this work of an agent. */
-export function Correct(p: { about: string; onClose: () => void }) {
+export function Correct(p: { about: string; /** What they wrote already. */ text?: string | undefined; onClose: () => void }) {
   const go = useNavigate();
   return (
     <Form op="corrections.propose" submit={t("Choose where to keep it")} input={(form) => ({ about: p.about, text: String(form.get("text")) })} onCancel={p.onClose} onDone={(c) => void go(`/agents/correction/${c.id}`)}>
-      <TextField name="text" label={t("What should the agent do from now on?")} hint={t("Write it as you would tell the agent. It reads exactly this before every task.")} rows={3} maxLength={1000} required autoFocus />
+      <TextField name="text" label={t("What should the agent do from now on?")} hint={t("Write it as you would tell the agent. It reads exactly this before every task.")} rows={3} maxLength={1000} required autoFocus defaultValue={p.text ?? ""} />
     </Form>
   );
 }
-export function CorrectForGood(p: { about: string }) {
+export function CorrectForGood(p: { about: string; text?: string | undefined; label?: string }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return (
     <>
       <button type="button" className="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        {t("Correct for good")}
+        {p.label ?? t("Correct for good")}
       </button>
       <Dialog open={open} label={t("Correct for good")} onClose={close}>
-        <Correct about={p.about} onClose={close} />
+        <Correct about={p.about} text={p.text} onClose={close} />
       </Dialog>
     </>
+  );
+}
+
+/**
+ * Where a reviewer just asked for changes: that they asked other agents for much the same, with the way to
+ * say it once for all of them, or that a correction says it already. Nothing the first time.
+ */
+export function AskedBefore(p: { about: string; /** The whole review, if it is on the screen. */ review?: string }) {
+  const x = useRead("corrections.asked_before", { about: p.about }).data;
+  if (!x) return null;
+  const { said, before, text } = x;
+  if (said)
+    return (
+      <div className="agent-asked">
+        <p>
+          {said.state === "holds"
+            ? said.unheard
+              ? t("A correction says this already. The agent hears it with the next thing it does here.")
+              : said.told
+                ? rich("The agent was told this already ({when}).", { when: <Time key="when" at={said.told} /> })
+                : t("A correction says this already.")
+            : t("You wrote this down for good, but it does not hold yet.")}{" "}
+          <Link to={`/agents/correction/${said.correction}`}>{said.state === "proposed" ? t("Choose where to keep it") : t("See whether it helps")}</Link>
+        </p>
+      </div>
+    );
+  if (before.length === 0 || !text) return null;
+  const agents = new Set(before.map((b) => b.agent)).size;
+  const shown = before.slice(0, 3);
+  return (
+    <div className="agent-asked">
+      <p>
+        {plural(agents, { one: "You asked {n} agent for much the same before:", other: "You asked {n} agents for much the same before:" })}{" "}
+        {/* Under a short review it is clear which sentence that is. */}
+        {(!p.review || p.review.length > 120) && <q dir="auto">{text}</q>}
+      </p>
+      <ul className="plain">
+        {shown.map((b) => (
+          <li key={b.about} className="finger">
+            <Reference subject={b.about} plain /> <Who id={b.agent} />
+          </li>
+        ))}
+        {before.length > shown.length && <li className="muted small">{t("and {n} more", { n: number(before.length - shown.length) })}</li>}
+      </ul>
+      <CorrectForGood about={p.about} text={text} label={t("Say it once for all of them")} />
+    </div>
   );
 }
 
@@ -209,9 +255,10 @@ function Reached(p: { agents: string[]; merges: boolean }) {
   );
 }
 
-function Choose(p: { of: CorrectionOut }) {
+/** `asked`: the agents who were asked for the same, all of whom it should reach. */
+function Choose(p: { of: CorrectionOut; asked: string[] }) {
   const { choices, text, id } = p.of;
-  const first = choices.find((c) => c.may);
+  const first = choices.find((c) => c.may && p.asked.every((a) => c.reaches.includes(a))) ?? choices.find((c) => c.may);
   const [at, setAt] = useState(first && key(first));
   const chosen = choices.find((c) => key(c) === at);
   const reach = (c: Choice) => plural(c.reaches.length, { one: "reaches {n} agent", other: "reaches {n} agents" });
@@ -234,6 +281,13 @@ function Choose(p: { of: CorrectionOut }) {
       </fieldset>
       {chosen && (
         <>
+          {p.asked.length > 1 && (
+            <p>
+              {p.asked.every((a) => chosen.reaches.includes(a))
+                ? plural(p.asked.length, { one: "It reaches the {n} agent that you asked.", other: "It reaches all {n} agents that you asked." })
+                : t("It reaches only {n} of the {all} agents that you asked.", { n: number(p.asked.filter((a) => chosen.reaches.includes(a)).length), all: number(p.asked.length) })}
+            </p>
+          )}
           {chosen.at !== "memory" && chosen.at !== "instructions" && <Reached agents={chosen.reaches} merges={typeof chosen.at === "object" && "guidance" in chosen.at} />}
           <Act op="corrections.keep" input={{ correction: id, at: chosen.at, team: chosen.team ?? null, text }} label={t("Keep exactly this")} primary />
         </>
@@ -243,11 +297,18 @@ function Choose(p: { of: CorrectionOut }) {
   );
 }
 
+const since = (n: number, told: boolean) => {
+  if (told) return n === 0 ? t("Not once since they were told.") : plural(n, { one: "{n} time since they were told.", other: "{n} times since they were told." });
+  return n === 0 ? t("Not once since.") : plural(n, { one: "{n} time since.", other: "{n} times since." });
+};
 /** Who heard it, and whether the same went on. */
 function Outcome(p: { of: CorrectionOut }) {
+  const { of } = p;
   const { reach, helped, again_since: again, state } = p.of;
   if (state !== "holds" || !(reach || helped || again > 0)) return null;
   const all = reach ? reach.told.length + reach.waiting.length : 0;
+  // Of a pull request it counts what people asked for, and only of agents that had heard it.
+  const asks = of.about.startsWith("pull:");
   return (
     <Section title={t("Did it help?")}>
       {reach && (
@@ -257,8 +318,11 @@ function Outcome(p: { of: CorrectionOut }) {
       )}
       {helped && (
         <p>
-          {plural(helped.before, { one: "It happened {n} time in the week before.", other: "It happened {n} times in the week before." })}{" "}
-          <strong>{helped.since === 0 ? t("Not once since.") : plural(helped.since, { one: "{n} time since.", other: "{n} times since." })}</strong>
+          {asks
+            ? plural(helped.before, { one: "People asked for it in {n} review in the week before.", other: "People asked for it in {n} reviews in the week before." })
+            : plural(helped.before, { one: "It happened {n} time in the week before.", other: "It happened {n} times in the week before." })}{" "}
+          {/* What nobody heard cannot have helped. */}
+          {(helped.since > 0 || reach?.told.length !== 0) && <strong>{since(helped.since, reach != null && asks)}</strong>}
         </p>
       )}
       {again > 0 && <p>{plural(again, { one: "People had to say much the same {n} more time.", other: "People had to say much the same {n} more times." })}</p>}
@@ -280,6 +344,10 @@ function Outcome(p: { of: CorrectionOut }) {
 export function OneCorrection() {
   const { id = "" } = useParams();
   const read = useRead("corrections.get", { correction: id });
+  const about = read.data?.about ?? "";
+  const open = read.data?.state === "proposed";
+  const asked = useRead("corrections.asked_before", { about }, open);
+  const who = read.data ? [...new Set([read.data.agent, ...(asked.data?.before ?? []).map((b) => b.agent)])] : [];
   return (
     <Loaded read={read}>
       {(x) => (
@@ -324,7 +392,7 @@ export function OneCorrection() {
           )}
           {x.against.length > 0 && (
             <Notice title={t("Another correction seems to say the opposite")}>
-              <p>{t("The agent would read both. Change or retire one of them.")}</p>
+              <p>{t("An agent that gets both would read both. Change or retire one of them.")}</p>
               {x.against.map((c) => (
                 <p key={c}>
                   <Reference subject={`correction:${c}`} />
@@ -332,7 +400,7 @@ export function OneCorrection() {
               ))}
             </Notice>
           )}
-          {x.state === "proposed" && <Choose key={x.text} of={x} />}
+          {x.state === "proposed" && !asked.isLoading && <Choose key={x.text} of={x} asked={who} />}
           <Outcome of={x} />
           <Facts
             facts={[

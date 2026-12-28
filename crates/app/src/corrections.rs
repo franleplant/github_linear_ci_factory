@@ -4,8 +4,9 @@ use crate::exchanges::is_agent;
 use ::chat::model::Message;
 use ::code::model::{HEADS, Ref, Repo};
 use ::code::ops::edit::{Edit, EditIn, FileEdit};
-use ::corrections::{Choice, Correction, Kept, KeptAt, Places, Standing, Start, Work, agents_of};
+use ::corrections::{Asked, Choice, Correction, Kept, KeptAt, Places, Standing, Start, Work, agents_of, told_at};
 use ::pulls::Pull;
+use ::trouble::heard::sentences;
 use ::trouble::{self as trouble, TroubleKind};
 use agents::definition::Definition;
 use agents::hands::{Library, NAMES};
@@ -13,7 +14,8 @@ use agents::memory;
 use agents::ops::{Agent, AgentVersion, Save, SaveIn, may_change};
 use agents::work::{Entry, Part, Session};
 use kernel::*;
-use pulls::model::State;
+use pulls::comments::Thread;
+use pulls::model::{Review, State};
 use pulls::ops::{Create, CreateIn};
 use rulebook::{Proposal, ProposalState};
 use serde_json::json;
@@ -21,7 +23,7 @@ use std::collections::BTreeSet;
 use workflows::model::Run;
 
 pub fn places() -> Places {
-    Places { work, choices, keep, change, stands, like, start }
+    Places { work, choices, keep, change, stands, like, asked, start }
 }
 
 fn work(v: &View, about: &str) -> Result<Option<Work>, Fault> {
@@ -271,8 +273,68 @@ fn like(v: &View, c: &Correction, who: &BTreeSet<String>) -> Result<Option<Vec<u
     match c.about.split_once(':') {
         Some(("flag", id)) => agents::flags::same_kind(v, id, who),
         Some(("trouble", id)) => trouble::same_kind(v, id, who),
+        Some(("pull", _)) => asked_again(v, c, who),
         _ => Ok(None),
     }
+}
+
+/// How many reviews and comments are looked at.
+const LOOKED_AT: usize = 500;
+const DAY: u64 = 24 * 3_600_000;
+
+/// What people asked for in reviews of these agents' changes, in words like those of the correction, from
+/// a week before it was kept, and from then on only of agents that had heard it. Not known if nobody ever
+/// did, as it was corrected for another reason.
+fn asked_again(v: &View, c: &Correction, who: &BTreeSet<String>) -> Result<Option<Vec<u64>>, Fault> {
+    let Some(kept) = c.kept.as_ref().map(|k| k.when) else { return Ok(None) };
+    let last = u64::MAX - kept.saturating_add(7 * DAY);
+    let mut pulls = BTreeSet::new();
+    let mut all = Vec::new();
+    for r in v.by_from::<Review>("asked", &(), &(last,), LOOKED_AT)?.items {
+        if r.at < kept.saturating_sub(7 * DAY) {
+            break;
+        }
+        if !sentences(&r.text).any(|s| ::corrections::says_the_same(s, &c.text)) {
+            continue;
+        }
+        let Some(w) = work(v, &format!("pull:{}", r.pull))?.filter(|w| who.contains(&w.agent)) else { continue };
+        let knew = !c.is_for_many() || told_at(v, c, &w.agent)?.is_some_and(|t| t <= r.at);
+        // Asked twice about one version of a change, it is one time.
+        if (r.at < kept || knew) && pulls.insert((r.pull, r.version)) {
+            all.push(r.at);
+        }
+    }
+    Ok((!all.is_empty()).then_some(all))
+}
+/// One entry for each sentence of a review that asks for changes, and of a comment on lines.
+fn asked(v: &View, person: &str) -> Result<Vec<Asked>, Fault> {
+    let since = v.now().saturating_sub(28 * DAY);
+    let mut said = Vec::new();
+    for r in v.by::<Review>("asked", &(), None, LOOKED_AT)?.items {
+        if r.by.member == person && r.at >= since {
+            said.push((r.pull, r.at, r.text));
+        }
+    }
+    for t in v.by::<Thread>("asked", &(), None, LOOKED_AT)?.items {
+        if t.by.member == person && t.at >= since {
+            let m = v.by::<Message>("id", &(&t.id,), None, 1)?.items.pop();
+            said.extend(m.map(|m| (t.pull, t.at, m.text)));
+        }
+    }
+    said.sort_by_key(|(_, at, _)| std::cmp::Reverse(*at));
+    let mut agents = std::collections::BTreeMap::new();
+    let mut all = Vec::new();
+    for (pull, at, text) in said {
+        let about = format!("pull:{pull}");
+        if !agents.contains_key(&pull) {
+            agents.insert(pull, work(v, &about)?.map(|w| w.agent));
+        }
+        if let Some(Some(agent)) = agents.get(&pull) {
+            let one = |s: &str| Asked { about: about.clone(), agent: agent.clone(), at, text: s.to_owned() };
+            all.extend(sentences(&text).filter(|s| !s.is_empty()).map(one));
+        }
+    }
+    Ok(all)
 }
 /// What holds for an agent because of its teams, for the start of its task.
 pub fn for_teams(v: &View, agent: &str) -> Result<Vec<String>, Fault> {

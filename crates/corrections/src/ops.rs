@@ -68,7 +68,8 @@ pub struct Reach {
     pub told: BTreeSet<String>,
     pub waiting: BTreeSet<String>,
 }
-/// How often agents did what was corrected.
+/// How often agents did what was corrected. For a pull request, how often people
+/// asked for it in reviews, since then only those of agents that had heard it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Helped {
     /// In the week before a person agreed.
@@ -92,12 +93,12 @@ pub struct CorrectionOut {
     pub runs: Vec<String>,
     /// If it is kept for a team or for everyone.
     pub reach: Option<Reach>,
-    /// If Plumbline watches for what was corrected, such as odd behavior.
+    /// If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews.
     pub helped: Option<Helped>,
     /// How often people had to say much the same again since.
     pub again_since: usize,
 }
-fn state(v: &View, c: &Correction) -> Result<CorrectionState, Fault> {
+pub(crate) fn state(v: &View, c: &Correction) -> Result<CorrectionState, Fault> {
     Ok(match (&c.ended, &c.kept) {
         (Some(_), _) => CorrectionState::Retired,
         (None, None) => CorrectionState::Proposed,
@@ -112,21 +113,38 @@ fn state(v: &View, c: &Correction) -> Result<CorrectionState, Fault> {
     })
 }
 /// Others about the same agent that count, or would.
-fn others(v: &View, c: &Correction) -> Result<Vec<Correction>, Fault> {
-    let mut all = v.as_system(WHY, |v| v.by::<Correction>("agent", &(&c.agent,), None, MOST))?.items;
-    all.extend(told::for_agent(v, &c.agent)?.into_iter().filter(|o| o.agent != c.agent));
-    Ok(all.into_iter().filter(|o| o.id != c.id && o.ended.is_none()).collect())
+pub(crate) fn others(v: &View, agent: &str, besides: Option<&str>) -> Result<Vec<Correction>, Fault> {
+    let mut all = v.as_system(WHY, |v| v.by::<Correction>("agent", &(agent,), None, MOST))?.items;
+    all.extend(told::for_agent(v, agent)?.into_iter().filter(|o| o.agent != agent));
+    Ok(all.into_iter().filter(|o| Some(o.id.as_str()) != besides && o.ended.is_none()).collect())
 }
-fn out(v: &View, c: Correction) -> Result<CorrectionOut, Fault> {
-    let places = v.service::<Places>()?;
-    let mut opposed = Vec::new();
-    if c.ended.is_none() {
-        for o in others(v, &c)? {
-            if against(&o.text, &c.text) && v.level(&o.place)? >= Level::Read {
-                opposed.push(o.id);
+/// Others that seem to say the opposite to an agent that gets this one, or would.
+fn opposed(v: &View, c: &Correction, reaches: &BTreeSet<String>) -> Result<Vec<String>, Fault> {
+    let mut all = others(v, &c.agent, Some(&c.id))?;
+    let latest = v.as_system(WHY, |v| v.by::<Correction>("latest", &(), None, MOST))?.items;
+    for o in latest.into_iter().filter(|o| o.id != c.id && o.ended.is_none() && o.agent != c.agent) {
+        // One for another agent of the team counts, and so does one for a part of those it reaches.
+        if against(&o.text, &c.text) && !all.iter().any(|a| a.id == o.id) {
+            let (at, team) = match &o.kept {
+                Some(k) if o.is_for_many() => (&k.at, k.team.as_deref()),
+                _ => (&KeptAt::Memory, None),
+            };
+            let its = if o.is_for_many() { told::agents_of(v, at, team)? } else { BTreeSet::from([o.agent.clone()]) };
+            if !its.is_disjoint(reaches) {
+                all.push(o);
             }
         }
     }
+    let mut out = Vec::new();
+    for o in all {
+        if against(&o.text, &c.text) && v.level(&o.place)? >= Level::Read {
+            out.push(o.id);
+        }
+    }
+    Ok(out)
+}
+fn out(v: &View, c: Correction) -> Result<CorrectionOut, Fault> {
+    let places = v.service::<Places>()?;
     let given = v.as_system("counted. Each run is shown only to those who can read it", |v| {
         Ok(v.by::<Given>("correction", &(&c.id,), None, MOST)?.items)
     })?;
@@ -168,14 +186,19 @@ fn out(v: &View, c: Correction) -> Result<CorrectionOut, Fault> {
         let latest = v.as_system("counted", |v| v.by::<Correction>("latest", &(), None, MOST))?.items;
         again_since = latest.iter().filter(|o| o.again.as_ref() == Some(&c.id) && o.at >= since).count();
     }
+    let choices = if c.kept.is_none() && c.ended.is_none() { (places.choices)(v, &c)? } else { vec![] };
+    let mut reaches = BTreeSet::from([c.agent.clone()]);
+    reaches.extend(choices.iter().filter(|x| x.may && x.at == KeptAt::Team).flat_map(|x| x.reaches.iter().cloned()));
+    reaches.extend(reach.iter().flat_map(|r| r.told.iter().chain(&r.waiting).cloned()));
+    let against = if c.ended.is_none() { opposed(v, &c, &reaches)? } else { vec![] };
     Ok(CorrectionOut {
         reach,
         helped,
         again_since,
         state: state(v, &c)?,
-        choices: if c.kept.is_none() && c.ended.is_none() { (places.choices)(v, &c)? } else { vec![] },
+        choices,
         before,
-        against: opposed,
+        against,
         given: given.len(),
         runs,
         correction: c,
@@ -318,7 +341,7 @@ impl Command for Propose {
             kept: None,
             ended: None,
         };
-        for o in others(tx, &c)? {
+        for o in others(tx, &c.agent, None)? {
             let is_seen = tx.level(&o.place)? >= Level::Read;
             if is_seen
                 && same(&o.text, &c.text)

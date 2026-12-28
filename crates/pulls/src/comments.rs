@@ -26,6 +26,8 @@ pub fn register(r: Registry) -> Registry {
         .command::<Unresolve>()
         .command::<Promote>()
         .command::<Apply>()
+        .put_again::<Thread>("comments on lines by time", None)
+        .put_again::<Review>("reviews that ask for changes", None)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -139,6 +141,9 @@ impl Record for Thread {
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let mut all = vec![index("id", (&self.id,))];
         all.extend(self.topic.iter().map(|t| index("topic", (self.pull, &self.by.member, t))));
+        if self.by_person && self.on.is_some() {
+            all.push(index("asked", (u64::MAX - self.at,)));
+        }
         all
     }
     fn origins(&self) -> Vec<&Origin> {

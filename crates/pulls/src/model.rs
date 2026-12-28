@@ -524,6 +524,10 @@ impl Record for Review {
     fn scope(&self) -> Scope {
         Scope::repo(&self.repo)
     }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        let asks = self.verdict == Verdict::RequestChanges && self.by.run.is_none() && !self.text.is_empty();
+        if asks { vec![index("asked", (u64::MAX - self.at,))] } else { vec![] }
+    }
     fn origins(&self) -> Vec<&kernel::Origin> {
         vec![&self.origin]
     }

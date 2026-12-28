@@ -6,6 +6,7 @@ import { type Refused, useRead, useStart } from "../../api/client";
 import type { Changed, EvidenceBrief, Listed, Verdict } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { Act, ChangedLines, Counts, Dialog, FormButton, Keys, Loaded, Notice, Page, Repeated, Said, SeenEnd, Shows, StatusMark, Tag, TextField, Who, toast, useCommand, useInView } from "../../ui";
+import { AskedBefore } from "../agents/Corrections";
 import { piles, sawCode, useSitting } from "./Sitting";
 import { NextReview } from "./Yours";
 import { home, verdicts } from "./state";
@@ -144,6 +145,7 @@ function Settled(p: { of: Listed; how: Verdict | undefined; waits: boolean }) {
   const { pull } = p.of;
   const how = p.how && verdicts[p.how];
   return (
+    <>
     <p className="together-settled">
       <StatusMark mark={how?.mark ?? (p.waits ? "warn" : "empty")} {...(how?.tone ? { tone: how.tone } : p.waits ? { tone: "wait" as const } : {})}>
         {how?.name ?? (p.waits ? t("It changed, and needs a closer look now") : t("No longer waits for you"))}
@@ -152,6 +154,8 @@ function Settled(p: { of: Listed; how: Verdict | undefined; waits: boolean }) {
         {pull.title}
       </Link>
     </p>
+    {p.how === "request_changes" && <AskedBefore about={`pull:${pull.id}`} />}
+    </>
   );
 }
 
