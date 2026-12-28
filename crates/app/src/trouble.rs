@@ -293,12 +293,12 @@ fn close(tx: &mut Tx, pull: &str) -> Result<(), Fault> {
     <Close as Command>::run(tx, Which { pull }).map(drop)
 }
 /// What people settled for an agent and it has yet to hear, at the start of its task.
-pub fn settled(tx: &mut Tx, agent: &str) -> Result<Vec<(String, String)>, Fault> {
+pub fn settled(tx: &mut Tx, agent: &str) -> Result<Vec<String>, Fault> {
     let all = ::trouble::untold(tx, agent)?;
     for x in &all {
         ::trouble::note_heard(tx, agent, &x.trouble)?;
     }
-    Ok(all.into_iter().map(|x| (x.about, x.say)).collect())
+    Ok(all.into_iter().map(|x| format!("{} {}", x.about, x.say)).collect())
 }
 fn tell(tx: &mut Tx, t: &Trouble, say: &str) -> Result<(), Fault> {
     let members = t.agents.iter().cloned().collect();

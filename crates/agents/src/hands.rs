@@ -206,13 +206,13 @@ pub(crate) fn for_teams(v: &View, agent: &str) -> Result<String, Fault> {
     ))
 }
 
-/// What people said to settle trouble that an agent was in, each with what that was, and notes that the
+/// What people said to settle trouble that an agent was in, each after what that was, and notes that the
 /// agent got it. `crates/app` fills it in.
 #[derive(Clone, Copy)]
-pub struct Settled(pub fn(&mut Tx, &str) -> Result<Vec<(String, String)>, Fault>);
+pub struct Settled(pub fn(&mut Tx, &str) -> Result<Vec<String>, Fault>);
 pub(crate) fn settled(tx: &mut Tx, agent: &str) -> Result<String, Fault> {
     let Ok(all) = tx.service::<Settled>().copied() else { return Ok(String::new()) };
-    let lines: String = (all.0)(tx, agent)?.iter().map(|(about, say)| format!("- {about} {say}\n")).collect();
+    let lines: String = (all.0)(tx, agent)?.iter().map(|x| format!("- {x}\n")).collect();
     Ok(if lines.is_empty() {
         lines
     } else {
