@@ -487,6 +487,9 @@ html:has(.overlay .dialog) { scroll-padding-block: 0; }
   .toasts { inset-block-end: calc(68px + env(safe-area-inset-bottom)); }
 }
 
+/* An address in a button is longer than the narrowest screen. */
+@media (max-width: 400px) { :not(.dock) > :is(footer, .actions, .act) > .button { max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; } }
+
 /* A button that reads as a link, because it leads somewhere. */
 .link { padding: 0; border: 0; background: none; color: inherit; text-decoration: underline var(--edge); text-underline-offset: 3px; cursor: pointer; }
 .link:hover { text-decoration-color: currentColor; }
