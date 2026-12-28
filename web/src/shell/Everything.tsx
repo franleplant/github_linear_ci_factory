@@ -25,7 +25,7 @@ export function Everything(p: { settings: Setting[] }) {
   const fits = (name: string, group: string) => words.every((w) => `${name} ${group}`.toLowerCase().includes(w));
   const self = (a: Area, group: string) => fits(`${a.name} ${a.also ?? ""}`, group);
   const pagesOf = (a: Area) => (words.length === 0 ? [] : (a.pages ?? []).filter((x) => fits(`${x.name} ${x.also ?? ""}`, "")));
-  const groups = [...places.map((l) => ({ name: l.name, areas: [l.leads, ...l.holds] })), { name: t("Set up once"), areas: others }]
+  const groups = [{ name: t("Main screens"), areas: places.map((l) => l.leads) }, { name: t("Also every day"), areas: places.flatMap((l) => l.holds) }, { name: t("Set up once"), areas: others }]
     .map((g) => ({ ...g, areas: g.areas.filter((a) => self(a, g.name) || pagesOf(a).length > 0) }))
     .filter((g) => g.areas.length > 0);
   const you = t("You");

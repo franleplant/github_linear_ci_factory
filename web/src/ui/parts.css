@@ -1,6 +1,6 @@
 /* The shared parts in this folder. */
 .button, .icon-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-block-size: var(--control); border: 1px solid transparent; border-radius: var(--radius); background: none; cursor: pointer; font-weight: 500; white-space: nowrap; text-decoration: none; }
-.button { padding: 0 var(--s3); border-color: var(--rim); background: var(--bg); }
+.button { padding: 0 14px; border-color: var(--rim); background: var(--bg); }
 .button:hover { background: var(--hover); }
 .button:active, .icon-button:active { transform: translateY(1px); }
 .button:disabled, .button[aria-disabled="true"] { opacity: 0.55; cursor: default; }
@@ -61,7 +61,7 @@ input[type="range"]::-moz-range-thumb { inline-size: 12px; block-size: 12px; bor
 .modal.wide { inline-size: min(860px, 100%); }
 .dialog { outline: none; }
 .dialog > header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); padding-block: var(--s3); padding-inline: var(--s5) var(--s3); border-block-end: 1px solid var(--line); }
-.dialog > header h2 { font-size: var(--large); }
+.dialog > header h2 { font: 700 1.5rem/1.1 var(--poster); font-stretch: 78%; }
 .dialog-body { display: grid; gap: var(--s4); padding: var(--s5); }
 .dialog > footer { padding: 0 var(--s5) var(--s5); }
 .effects { padding-inline-start: var(--s4); }
@@ -182,8 +182,8 @@ a.reference:hover > span:not(.status) { text-decoration-color: currentColor; }
 .reference > span:not(.status) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Rows reach past the text of the page, so that what is under the pointer has room around it. */
-.rows { list-style: none; padding: 0; margin-inline: calc(-1 * var(--s2)); }
-.row { position: relative; display: flex; align-items: center; gap: var(--s3); min-block-size: var(--row); padding: 6px var(--s2); }
+.rows { list-style: none; padding: 0; margin-inline: calc(-1 * var(--s3)); }
+.row { position: relative; display: flex; align-items: center; gap: var(--s3); min-block-size: var(--row); padding: 9px var(--s3); }
 .row + .row::before { content: ""; position: absolute; inset-block-start: 0; inset-inline: var(--s2); block-size: 1px; background: var(--line); }
 .row > .mono { inline-size: 54px; flex: none; }
 .tabs + .rows { margin-block-start: calc(-1 * var(--s3)); }
@@ -193,10 +193,10 @@ a.reference:hover > span:not(.status) { text-decoration-color: currentColor; }
 a.row-main::after { content: ""; position: absolute; inset: 0; }
 a.row-main:focus-visible { outline: none; }
 .row:has(a.row-main) { border-radius: var(--radius); }
-.row:has(a.row-main):hover { background: var(--hover); }
+.row:has(a.row-main):hover { background: color-mix(in oklab, var(--kind, var(--hover)) 26%, var(--bg)); }
 /* Where the keyboard is. */
 .row:has(a.row-main:focus-visible) { background: var(--chosen); box-shadow: inset 0 0 0 1.5px var(--chalk); }
-.row .name { font-weight: 500; overflow-wrap: anywhere; }
+.row .name { font-size: 0.9375rem; font-weight: 550; letter-spacing: -0.005em; line-height: 1.35; overflow-wrap: anywhere; }
 .row .meta { color: var(--muted); font-size: var(--small); }
 .row .meta:empty { display: none; }
 .row-end { display: flex; align-items: center; gap: var(--s3); }
@@ -227,16 +227,16 @@ a.row-main:focus-visible { outline: none; }
 .inline-select { min-block-size: var(--control); padding-block: 0; padding-inline: 10px 26px; border: 1px solid var(--rim); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
 .avatar img { inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: inherit; }
 .tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-.tabs a { display: inline-flex; align-items: center; gap: 6px; flex: none; min-block-size: calc(var(--control) - 2px); padding-inline: 10px; border-radius: var(--radius); text-decoration: none; color: var(--muted); white-space: nowrap; outline-offset: -2px; }
-.tabs a:hover { background: var(--hover); }
-.tabs a[aria-current] { color: var(--text); background: var(--chosen); font-weight: 500; }
+.tabs a { display: inline-flex; align-items: center; gap: 6px; flex: none; min-block-size: 46px; padding-inline: 14px; text-decoration: none; color: var(--muted); font-weight: 500; white-space: nowrap; outline-offset: -3px; }
+.tabs a:hover { color: var(--text); }
+.tabs a[aria-current] { color: var(--text); font-weight: 600; box-shadow: inset 0 -4px var(--kind, var(--text)); }
 .tabs-rare { display: contents; }
 .tabs-rare > button { display: none; }
 .tabs-rare > div { display: contents; }
 @media (min-width: 721px) {
   .tabs:has(> .tabs-rare) { overflow: visible; }
   .tabs-rare { display: block; position: relative; }
-  .tabs-rare > button { display: inline-flex; align-items: center; gap: var(--s1); min-block-size: calc(var(--control) - 2px); padding-inline: 10px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer; }
+  .tabs-rare > button { display: inline-flex; align-items: center; gap: var(--s1); min-block-size: 46px; padding-inline: 14px; border: 0; background: none; color: var(--muted); font-weight: 500; cursor: pointer; }
   .tabs-rare > button:hover, .tabs-rare > button[aria-expanded="true"] { background: var(--hover); }
   .tabs-rare .lucide { inline-size: 14px; block-size: 14px; }
   .tabs-rare > div { position: absolute; z-index: 10; inset-block-start: calc(100% + 4px); inset-inline-start: 0; display: grid; min-inline-size: 180px; padding: var(--s1); border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: var(--lift); }
@@ -245,53 +245,75 @@ a.row-main:focus-visible { outline: none; }
 }
 .count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 
-.page { --pad: var(--s5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-content: start; padding: 0 var(--pad) var(--s7); }
+.page { --pad: var(--s6); display: flex; flex-direction: column; gap: var(--s5); padding: 0 var(--pad); }
+/* The page below its last part, so that what can be done is at the bottom of the screen on a short one too. */
+.page > .dock { margin-block-start: auto; }
 .page > * { min-inline-size: 0; }
 /* What it is about shows once its parts are there, so that none of them pushes another down. See settled.ts. */
-.page[data-settling] > :not(header, .tabs) { opacity: 0; }
+.page[data-settling] > :not(header, .tabs, .slim) { opacity: 0; }
 /* It grows with what is in it, so here that takes no room yet. */
 .dialog-body[data-settling] { min-block-size: 40vh; }
 .dialog-body[data-settling] > * { display: none; }
 .page > .folded { --between: var(--s4); }
-.page:not([data-wide="true"]) > :not(header, .tabs) { max-inline-size: 1180px; }
+.page:not([data-wide="true"]) > :not(header, .tabs, .dock, .slim) { max-inline-size: 1180px; }
 .page > .notice:not(.boxed, :has(.rows)) { max-inline-size: 60ch; }
-/* The title and the views of a page are lines across it. What the page is about starts under them. */
-.page > header, .page > .tabs { margin-inline: calc(-1 * var(--pad)); padding-inline: var(--pad); border-block-end: 1px solid var(--line); }
-.page > header { padding-block: 10px; min-block-size: 52px; }
-.page > .tabs { margin-block-start: calc(-1 * var(--s4)); padding-block: var(--s2); padding-inline: calc(var(--pad) - 10px); }
-.page:not(.object) > header h1 { font-size: var(--large); line-height: 1.35; letter-spacing: -0.01em; }
-.page > header { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s5); justify-content: space-between; align-items: center; }
-.page > header > div:first-child { display: grid; gap: 2px; min-inline-size: 0; flex: 1 1 160px; }
-.object > header { align-items: flex-start; padding-block: var(--s4); }
-.object > header > div:first-child { flex-basis: 320px; }
+/* What it is, as large as its length allows, on the color of its kind. */
+.page > .band { flex: none; margin-inline: calc(-1 * var(--pad)); padding: 26px var(--pad) 20px; background: var(--kind); color: var(--ink); color-scheme: light; --muted: var(--ink-muted); --text: var(--ink); --rim: var(--ink-line); --line: var(--ink-line); --hover: var(--ink-soft); --chosen: var(--ink-soft); --sunk: var(--ink-soft); }
+.band > div { display: grid; gap: var(--s1); min-inline-size: 0; }
+.band h1, .coming p { max-inline-size: 26ch; font: 700 2.5rem/1.02 var(--poster); font-stretch: 76%; letter-spacing: -0.012em; text-wrap: balance; overflow-wrap: anywhere; }
+.coming p, .band[data-length="some"] h1 { max-inline-size: 34ch; font-size: 2rem; line-height: 1.06; }
+.band[data-length="long"] h1 { max-inline-size: 56ch; font-size: 1.5rem; line-height: 1.12; letter-spacing: -0.005em; }
+.band[data-length="endless"] h1 { max-inline-size: 90ch; font-size: 1.125rem; line-height: 1.25; font-stretch: 88%; letter-spacing: 0; text-wrap: wrap; }
+.band .status, .band .status > svg { color: var(--ink); }
+.band .status { font-weight: 600; font-size: var(--body); white-space: normal; }
+.band .status[data-tone="bad"] { padding-block: 2px; padding-inline: 8px 10px; border-radius: 999px; background: var(--ink); color: var(--on-ink); }
+.band .status[data-tone="bad"] > svg { color: var(--bad-on-ink); }
+.band .tag { background: var(--ink-soft); color: var(--ink); }
+.page > .tabs { flex: none; position: sticky; inset-block-start: 0; z-index: 5; margin-inline: calc(-1 * var(--pad)); margin-block-start: calc(-1 * var(--s5)); padding-inline: calc(var(--pad) - 14px); background: var(--bg); border-block-end: 1px solid var(--line); }
+.object[data-gone="true"] > .tabs { inset-block-start: 40px; }
+/* Its name stays, on its color, once the title has scrolled away. It takes no room of its own. */
+.slim { position: sticky; z-index: 6; inset-block-start: 0; flex: none; block-size: 0; margin-block-end: calc(-1 * var(--s5)); margin-inline: calc(-1 * var(--pad)); }
+.slim > div { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); block-size: 40px; padding-inline: var(--pad); background: var(--kind); color: var(--ink); }
+.slim p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 1.0625rem/1 var(--poster); font-stretch: 84%; line-height: 1.4; }
+.slim .status, .slim .status > svg { color: var(--ink); }
+/* What can be done here, always at the bottom, the next step first. */
+.dock { position: sticky; z-index: 6; inset-block-end: 0; flex: none; display: flex; align-items: center; gap: var(--s3); margin-inline: calc(-1 * var(--pad)); padding: 10px var(--pad); border-block-start: 1px solid var(--line); background: var(--bg); }
+.dock:not(:has(> .onward, > button, > .actions > *)) { display: none; }
+.dock > .actions { flex: 1; min-inline-size: 0; }
+.dock .button { min-block-size: 40px; padding-inline: 16px; }
+.dock .icon-button { min-block-size: 40px; inline-size: 40px; }
+.dock .button.primary { padding-inline: 20px; font-size: var(--large); font-weight: 600; letter-spacing: -0.01em; }
+.dock .primary { order: -1; }
+.onward { display: flex; gap: 2px; }
+.onward :disabled { opacity: 0.35; cursor: default; }
+.dock .page-rest-list:not([hidden]) { inset-block: auto calc(100% + 6px); inset-inline: 0 auto; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
 .crumbs { display: flex; flex-wrap: wrap; color: var(--muted); font-size: var(--small); }
+/* The one before it is there already, to go back to. */
+.crumbs:has(> span:only-child) { display: none; }
 .crumbs > span { display: inline-flex; align-items: center; gap: 2px; }
 .crumbs a { text-decoration: none; padding-block: 3px; }
 .crumbs a:hover { color: var(--text); text-decoration: underline; }
 .crumbs .lucide { inline-size: 12px; block-size: 12px; }
-.facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); margin-block-start: var(--s1); font-size: var(--small); color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); margin-block-start: var(--s2); font-size: var(--body); color: var(--muted); }
+.facts:empty { display: none; }
 
 /* What an object says on the left, and what is known about it beside that. */
-.object .columns { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: var(--s6); }
+.object .columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s6); }
 .object .main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); align-content: start; min-inline-size: 0; }
-.object .columns { min-block-size: 70dvh; margin-block-start: calc(-1 * var(--s4)); }
-.object .columns > * { padding-block-start: var(--s5); }
+.object .columns { flex: 1; margin-block: calc(-1 * var(--s5)) calc(-1 * var(--s5)); }
+.object .columns > * { padding-block: var(--s5) var(--s6); }
 .object .columns > aside { display: grid; gap: var(--s5); align-content: start; padding-inline-start: var(--s5); border-inline-start: 1px solid var(--line); }
 .object .columns > aside[hidden] { display: none; }
-/* Its title, state and tabs stay in view. What is above the title scrolls away. */
-.object[data-sticky="true"] > header { position: sticky; z-index: 5; inset-block-start: -32px; background: var(--bg); }
-.object > header > .tabs { flex-basis: 100%; margin-inline: -10px; margin-block-end: calc(-1 * var(--s2)); }
-/* Beside the title, and so still there when the line above it has scrolled away. */
-.object[data-sticky="true"] > header > .actions { margin-block-start: 26px; }
-html:has(.object[data-sticky="true"]) { scroll-padding-block: 165px 40px; }
-.slim { display: none; }
-.object:not([data-gone="true"]) > header .once-gone { visibility: hidden; }
+html:has(.object) { scroll-padding-block: 110px 80px; }
+.band .once-gone { display: none; }
 .object[data-wide="true"] { max-inline-size: none; }
 .object .columns[data-alone="true"] { grid-template-columns: minmax(0, 1fr); }
 .object:not([data-wide="true"]) .columns[data-alone="true"] > .main { max-inline-size: 880px; }
-.object[data-wide="true"] .columns > aside { grid-row: 1; padding-inline-start: 0; border-inline-start: 0; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); align-items: start; }
-.page section { display: grid; gap: var(--s2); min-inline-size: 0; }
+/* Over the end of what needs all the width. */
+.object[data-wide="true"] .columns > aside:not([hidden]) { position: fixed; z-index: 5; inset-block: 0 61px; inset-inline-end: 0; inline-size: 360px; overflow: auto; padding: var(--s6) var(--s5); background: var(--raised); box-shadow: var(--lift); }
+.page section > header h2, .folded > summary > h2 { font-size: 1rem; letter-spacing: -0.008em; }
+.page section { display: grid; gap: var(--s1); min-inline-size: 0; }
 :where(.page section > *) { min-inline-size: 0; }
 .page section > header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); min-block-size: var(--control); }
 @media (max-width: 720px) { .page section > header { flex-wrap: wrap; } }
@@ -407,43 +429,33 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
 .said th, .said td { padding: 5px var(--s3); border: 1px solid var(--line); text-align: start; }
 .said img { max-inline-size: 100%; block-size: auto; }
 
-@media (max-width: 720px), (max-height: 500px) {
-  .object[data-sticky="true"] > header { position: relative; inset-block-start: 0; }
-  .object > header .once-gone { display: none; }
-  /* The header would cover too much. Its title, state and what is missing stay, and take no room of their own. */
-  .slim { display: block; position: sticky; z-index: 5; inset-block-start: 0; block-size: 0; margin-block-end: calc(-1 * var(--s4)); margin-inline: calc(-1 * var(--s4)); }
-  .slim > div { padding: var(--s2) var(--s4); border-block-end: 1px solid var(--line); background: var(--bg); }
-  .slim p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-  html:has(.object[data-sticky="true"]) { scroll-padding-block: 100px 80px; }
-}
+@media (max-height: 500px) { .slim { display: none; } .page > .tabs, .object[data-gone="true"] > .tabs, .dock { position: static; } }
 /* The page behind a dialog covers nothing of it. Room kept for it would scroll it whenever something near the
    edge is brought into view, and a list that belongs to a field in the dialog would go with it. */
 html:has(.overlay .dialog) { scroll-padding-block: 0; }
 @media (max-width: 720px) {
-  .page { --pad: var(--s4); padding-block-end: var(--s6); }
-  .page:not(.object) > header h1 { font-size: var(--title); letter-spacing: -0.017em; }
-  /* A short title and what can be done share a line. */
-  .page:not(.object) > header > div:first-child { flex-basis: auto; }
-  /* With more than one thing to do, the main one keeps its sign, so that all of it stays on one line. Its name is still read out. */
-  .page:not(.object) > header:not(:has(.crumbs)) > .actions:has(> :nth-child(2)) > .button.primary:has(> .lucide) { gap: 0; padding-inline: 0; inline-size: 40px; justify-content: center; font-size: 0; }
-  /* What the list is of can have a long name. That is cut, rather than moved to a line of its own. */
-  .page:not(.object) > header:has(> .actions .button bdi) { flex-wrap: nowrap; }
-  .page:not(.object) > header:has(> .actions .button bdi) > div:first-child { flex: none; }
-  .page:not(.object) > header > .actions:has(.button bdi) { flex-wrap: nowrap; min-inline-size: 0; }
-  .page:not(.object) > header > .actions > .button:has(bdi) { min-inline-size: 0; }
-  .page:not(.object) > header > .actions > .button bdi { overflow: hidden; text-overflow: ellipsis; }
+  .page { --pad: var(--s4); gap: var(--s4); }
+  .page > .band { padding-block: var(--s2) var(--s4); }
+  .band h1 { font-size: 2.125rem; }
+  .coming p, .band[data-length="some"] h1 { font-size: 1.75rem; }
+  .band[data-length="long"] h1 { font-size: 1.375rem; }
+  .page > .tabs { inset-block-start: 44px; margin-block-start: calc(-1 * var(--s4)); }
+  .object[data-gone="true"] > .tabs { inset-block-start: 84px; }
+  .slim { inset-block-start: 44px; margin-block-end: calc(-1 * var(--s4)); }
+  .slim .status { display: none; }
+  .dock { inset-block-end: calc(57px + env(safe-area-inset-bottom)); padding-block: var(--s2); gap: var(--s1); }
+  .dock .button, .dock .icon-button { min-block-size: 44px; }
+  .dock > .onward > .icon-button, .dock .keys { display: none; }
+  .dock .button.quiet { padding-inline: 10px; }
+  .dock > .details-button { inline-size: 44px; gap: 0; font-size: 0; }
+  .dock > .actions > .button, .dock .act > .button { padding-inline: 14px; }
+  html:has(.page) { scroll-padding-block: 140px 130px; }
   .object .columns { min-block-size: 0; }
   .object .columns > aside { padding-block-start: 0; padding-inline-start: 0; border-inline-start: 0; }
   .object .columns { grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
-  /* Below everything, nobody would see that they opened. */
-  .object .columns > aside { order: -1; padding-block-end: var(--s5); border-block-end: 1px solid var(--line); }
+  /* A sheet over the page, just above what opened it. */
+  .object .columns > aside:not([hidden]), .object[data-wide="true"] .columns > aside:not([hidden]) { position: fixed; z-index: 9; inset-inline: 0; inline-size: auto; inset-block: auto calc(118px + env(safe-area-inset-bottom)); max-block-size: 68dvh; overflow: auto; overscroll-behavior: contain; padding: var(--s5) var(--s4); border-radius: 16px 16px 0 0; background: var(--raised); box-shadow: var(--lift); }
   .facts .status { white-space: normal; }
-  /* Beside the way back, where it takes no line of its own. */
-  .object > header { position: relative; }
-  .object > header > .actions > .details-button { position: absolute; inset-block-start: 6px; inset-inline-end: calc(var(--pad) - 12px); }
-  .object > header .crumbs { padding-inline-end: 96px; }
-  .object > header > .actions:not(:has(> :not(.details-button))) { display: contents; }
-  .object[data-sticky="true"] > header > .actions { margin-block-start: 0; }
   /* On one line, a long name would push the rest off the screen. */
   .main .reference > span:not(.status) { white-space: normal; }
   .overlay { padding: var(--s4) var(--s2); }

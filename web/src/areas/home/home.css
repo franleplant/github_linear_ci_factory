@@ -1,33 +1,21 @@
-/* The list, and beside it the one that is open. A line parts them from top to bottom. */
-.home { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); min-block-size: calc(100dvh - 53px); margin-block: calc(-1 * var(--s4)) calc(-1 * var(--s7)); }
-.home-list { display: grid; align-content: start; gap: var(--s5); padding-block: var(--s3) var(--s7); padding-inline-end: var(--pad); border-inline-end: 1px solid var(--line); min-inline-size: 0; }
-/* Nothing waits, so nothing is open beside the list. */
-.home[data-calm="true"] { grid-template-columns: minmax(0, 88ch); align-content: start; }
-.home[data-calm="true"] > .home-list { border: 0; padding-inline-end: 0; }
-.home[data-calm="true"] > .home-list:empty { display: none; }
-.home-nothing { order: -1; display: grid; gap: var(--s6); }
+/* One list, and each thing in it opens like any other. */
+.home { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s6); max-inline-size: 1080px; padding-block-end: var(--s6); --between: var(--s6); }
+.home-nothing { display: grid; gap: var(--s6); }
 .home-needs { display: grid; gap: var(--s4); }
 .home-needs:empty { display: none; }
-.home-list section { gap: 0; }
-.home-list { --between: var(--s5); }
 .home-row .home-what:empty { display: none; }
 .home-row .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .home-needs > .folded { margin-block: 0; }
 .home-more { display: grid; gap: var(--s4); padding-block: var(--s2); }
-.home-list section > header h2, .home-list .folded h2, .home-open .folded h3 { font-size: var(--small); font-weight: 500; color: var(--muted); }
+.home-open .folded h3 { font-size: var(--small); font-weight: 500; color: var(--muted); }
 
-.row.home-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 1px 10px; align-items: start; padding-block: 9px 10px; }
-.home-kind { inline-size: 16px; block-size: 16px; margin-block-start: 2px; color: var(--muted); }
+.row.home-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 1px 12px; align-items: start; }
+.home-kind { inline-size: 20px; block-size: 20px; color: var(--muted); }
 .home-row > .home-what { grid-column: 2 / -1; }
 .home-what { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); color: var(--muted); font-size: var(--small); }
 .home-brief { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--small); }
-.home-row:has([aria-current]) { background: var(--chosen); }
 
-.home-open { position: sticky; inset-block-start: 0; align-self: start; display: grid; gap: var(--s3); inline-size: min(680px, 100%); margin-inline: auto; padding-block: var(--s4) var(--s6); padding-inline-start: var(--s6); }
-.home-open > h2 { font-size: var(--title); line-height: 1.3; letter-spacing: -0.015em; overflow-wrap: anywhere; text-wrap: pretty; }
-.home-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-block-size: var(--control); color: var(--muted); font-size: var(--small); }
-.home-back, .home-next { display: none; }
-.home-open > h2:focus { outline: none; }
+.home-open { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s4); max-inline-size: 760px; padding-block-end: var(--s6); font-size: 0.9375rem; }
 .home-said { margin: 0; padding-inline-start: var(--s3); border-inline-start: 2px solid var(--edge); overflow-wrap: anywhere; }
 /* What it is comes below what can be done, and the parts of it are apart from each other. */
 .home-open > section { margin-block-start: var(--s3); }
@@ -64,17 +52,6 @@
 .home-agent h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); font-size: var(--body); font-weight: 500; padding-block: var(--s1); }
 
 @media (hover: none), (max-width: 720px) { .home-options .keys { display: none; } }
-@media (max-width: 1000px) {
-  .home { grid-template-columns: minmax(0, 1fr); min-block-size: 0; }
-  .home-list { border: 0; padding-inline-end: 0; }
-  .home[data-open="true"] > .home-list, .home[data-open="false"] > article { display: none; }
-  .home[data-open="false"] .home-row:has([aria-current]) { background: none; }
-  .home-open { position: static; padding-inline-start: 0; }
-  .home-row .name { -webkit-line-clamp: 4; }
-  .home-next { display: inline-flex; margin-inline: auto calc(-1 * var(--s2)); }
-  .home-back { display: inline-flex; margin-inline-start: calc(-1 * var(--s2)); }
-}
-
 /* What happened while someone was away: two columns, read from row to row. */
 .home-away { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--s5) var(--s6); align-items: start; margin-block-start: var(--s3); }
 .home-since { display: grid; gap: 1px; justify-items: start; margin: 0; padding-block-end: var(--s3); border-block-end: 1px solid var(--line); font-size: var(--small); }

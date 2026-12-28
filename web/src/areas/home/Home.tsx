@@ -1,15 +1,15 @@
 // What needs someone now (NAV-2). The server decides the order: what may be going
 // wrong, then what people wait for, then agents, then other work, then the rest, each by how long. The one that is open
 // is beside the list, with everything it takes to settle it.
-import { ChevronLeft, ChevronRight, CircleHelp, MessageSquare } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { CircleHelp, MessageSquare } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useSearchParams } from "react-router";
 import { org, useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, SameQuestion } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
-import { Act, AskedFor, By, Day, InShort, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, Written, useBeside, useBrief, useCommand, useGlance, useKind, useMembers, useNames, useOpenBeside, usePrefs } from "../../ui";
+import { Act, AskedFor, By, Day, InShort, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Time, Who, WishMark, Written, useAreas, useBeside, useBrief, useCommand, useGlance, useKind, useMembers, useNames, usePrefs } from "../../ui";
 import { FreeToTake } from "../tickets/FreeToTake";
-import { NewTicket } from "../tickets/NewTicket";
+import { NewTicket, NewTicketHere } from "../tickets/NewTicket";
 import { Welcome } from "./Welcome";
 import { Reply } from "../chat/Reply";
 import { useSitting } from "../pulls/Sitting";
@@ -33,16 +33,14 @@ const REVIEWS = 5;
 type Held = keyof ReturnType<typeof headings>;
 
 const keyOf = (n: Item): string => (n.each ? `alike-${n.alike?.key}` : `${n.kind}-${n.about}`);
-const wide = () => matchMedia("(min-width: 1001px)").matches;
 
 /** Read up to a message, and not one message by itself: that is so where everything is said to them. */
 const isDirect = (n: Need): boolean => n.kind === "conversation" && n.about.startsWith("channel:") && n.actions.some((a) => a.op === "chat.mark_read" && (a.input as Ops["chat.mark_read"]["input"]).upto != null);
 
-/** One thing that needs someone. It opens beside the list, or on a phone in place of it. */
-function NeedRow(p: { need: Item; here: boolean; twin: boolean; onAgain: () => void }) {
+/** One thing that needs someone. It opens like everything else that is in a list. */
+function NeedRow(p: { need: Item; twin: boolean }) {
   const { need } = p;
   const { kind, id } = useKind(need.about);
-  const open = useOpenBeside("need");
   const name = useNames();
   const { full } = usePrefs();
   // In one line, without anything in it to press.
@@ -61,18 +59,7 @@ function NeedRow(p: { need: Item; here: boolean; twin: boolean; onAgain: () => v
   return (
     <li className="row home-row">
       <Icon aria-label={direct ? t("Direct message") : kind?.name} className="home-kind" />
-      <Link
-        className="row-main"
-        to={to}
-        aria-current={p.here || undefined}
-        // Going down the list with the keyboard opens each one, where there is room beside it.
-        onFocus={() => wide() && !p.here && open(keyOf(need))}
-        onClick={(e) => {
-          if (!wide() || !p.here || e.metaKey || e.ctrlKey) return;
-          e.preventDefault();
-          if (e.detail === 0) p.onAgain();
-        }}
-      >
+      <Link className="row-main" to={to}>
         <span className="name" dir="auto">
           {need.each ? <Asking of={need} each={need.each} /> : (need.title ?? id)}
         </span>
@@ -164,7 +151,7 @@ function Options(p: { need: Need }) {
         box.current?.querySelector<HTMLElement>(".home-do .button")?.click();
       }}
     >
-      <ul className="home-options" role="radiogroup" aria-labelledby="home-open-title">
+      <ul className="home-options" role="radiogroup" aria-label={t("Answer")}>
         {actions.map((a: NeedAction, i) => (
           <Option key={JSON.stringify(a.input)} action={a} n={i + 1} chosen={i === at} onChoose={() => choose(i)} />
         ))}
@@ -323,41 +310,36 @@ function Answering(p: { need: Need }) {
 }
 
 /** What needs someone, with all it takes to settle it. */
-function NeedOpen(p: { need: Item; at: number; all: Item[] }) {
-  const { need, at, all } = p;
-  const next = all[(at + 1) % all.length];
+function NeedOpen(p: { need: Item }) {
+  const { need } = p;
   const { kind, id } = useKind(need.about);
+  const name = useNames();
+  const workflow = useGlance(need.alike?.workflow ?? "").data?.title;
+  const area = useAreas().find((a) => kind && a.kinds?.includes(kind))?.path;
+  const who = workflow ?? (need.holds_up[0] ? name(need.holds_up[0]) : undefined);
+  const title = need.each && who && !need.each.every((n) => n.title === need.title) ? plural(need.each.length, { one: "{n} question from {who}", other: "{n} questions from {who}" }, { who }) : (need.title ?? id);
   return (
-    <article className="home-open" aria-labelledby="home-open-title">
-      <p className="home-line">
-        <Link className="icon-button home-back" to="." aria-label={t("Back to the list")}>
-          <ChevronLeft aria-hidden="true" />
-        </Link>
-        {kind && <span>{isDirect(need) ? t("Direct message") : kind.name}</span>}
-        <Time at={need.since} />
-        {need.urgent && (
-          <StatusMark mark="warn" tone="bad">
-            {t("Urgent")}
-          </StatusMark>
-        )}
-        {need.due && (
-          <Tag>
+    <Page
+      title={title}
+      area={area}
+      facts={
+        <>
+          {need.urgent && (
+            <StatusMark mark="warn" tone="bad">
+              {t("Urgent")}
+            </StatusMark>
+          )}
+          {kind && <span>{isDirect(need) ? t("Direct message") : kind.name}</span>}
+          <Time at={need.since} />
+          {need.due && (
             <span>
               {t("Due")} <Day day={need.due} />
             </span>
-          </Tag>
-        )}
-        {/* On a phone the list is not beside it. */}
-        {next && next !== need && (
-          <Link className="button quiet home-next" to={`?need=${encodeURIComponent(keyOf(next))}`} replace aria-label={t("Next. This is {n} of {all}.", { n: at + 1, all: all.length })}>
-            {t("{n} of {all}", { n: at + 1, all: all.length })}
-            <ChevronRight aria-hidden="true" />
-          </Link>
-        )}
-      </p>
-      <h2 id="home-open-title" dir="auto" tabIndex={-1}>
-        {need.each ? <Asking of={need} each={need.each} /> : (need.title ?? id)}
-      </h2>
+          )}
+        </>
+      }
+    >
+    <article className="home-open">
       {need.each ? (
         <>
           <p>
@@ -371,6 +353,7 @@ function NeedOpen(p: { need: Item; at: number; all: Item[] }) {
         <NeedBody need={need} />
       )}
     </article>
+    </Page>
   );
 }
 function NeedBody(p: { need: Need }) {
@@ -482,47 +465,32 @@ function useGroups(needs: Item[]): Group[] {
 }
 
 /**
- * The one that is open. It stays while others come and go above it, so nobody answers something
- * else than what they were reading. Once it is settled, the one that took its place opens.
+ * The one that the address asks for. Once it is settled, the one that took its place opens, and with
+ * nothing left the list says so.
  */
-function useOpen(needs: Item[]): { need: Item | undefined; at: number; asked: boolean } {
+function useOpen(needs: Item[]): Item | undefined {
   const [, setQuery] = useSearchParams();
   const asked = useBeside("need");
-  const last = useRef<{ key: string; index: number; asked: string | null } | null>(null);
-  const key = last.current?.asked === asked ? last.current.key : asked;
-  let index = needs.findIndex((n) => keyOf(n) === key);
-  if (index < 0) index = Math.min(last.current?.index ?? 0, needs.length - 1);
-  const need = needs[index];
-  if (need) last.current = { key: keyOf(need), index, asked };
-  const there = asked !== null && needs.some((n) => keyOf(n) === asked);
-  // A phone shows only what its address names, so that has to go on to the next one too.
-  const settled = useRef(false);
-  const next = settled.current && asked !== null && !there && need && !wide() ? keyOf(need) : undefined;
-  settled.current = there || next !== undefined;
+  const last = useRef<{ index: number; asked: string } | null>(null);
+  const index = needs.findIndex((n) => keyOf(n) === asked);
+  if (asked && index >= 0) last.current = { index, asked };
+  const settled = asked !== null && index < 0 && last.current?.asked === asked;
+  const next = settled ? needs[Math.min(last.current?.index ?? 0, needs.length - 1)] : undefined;
   useEffect(() => {
-    if (next) setQuery({ need: next }, { replace: true });
-  }, [next]);
-  return { need, at: index, asked: there || next !== undefined };
+    if (settled) setQuery(next ? { need: keyOf(next) } : {}, { replace: true });
+  }, [settled, next && keyOf(next)]);
+  return needs[index] ?? next;
 }
 
-function Needs(p: { groups: Group[]; more: number; open: Item | undefined }) {
+function Needs(p: { groups: Group[]; more: number }) {
   const all = headings();
-  const box = useRef<HTMLDivElement>(null);
-  const key = p.open && keyOf(p.open);
-  const before = useRef(key);
-  // What was settled took the focus with it. The next one gets it, so the keyboard goes on from there.
-  useEffect(() => {
-    if (before.current !== key && document.activeElement === document.body && wide()) box.current?.querySelector<HTMLElement>("[aria-current]")?.focus();
-    before.current = key;
-  }, [key]);
-  const enter = () => document.querySelector<HTMLElement>(".home-open :is(input:checked, .each-one input, textarea, .home-do .button)")?.focus();
   return (
-    <div ref={box} className="home-needs">
+    <div className="home-needs">
       {p.groups.map((g) => (
         <Section key={g.held} title={all[g.held]} {...(g.held === "nobody" && p.groups.length > 1 ? { folded: true, note: number(g.needs.length) } : {})}>
           <Rows label={all[g.held]}>
             {g.needs.map((n) => (
-              <NeedRow key={keyOf(n)} need={n} twin={g.needs.some((o) => o !== n && o.title === n.title)} here={keyOf(n) === key} onAgain={enter} />
+              <NeedRow key={keyOf(n)} need={n} twin={g.needs.some((o) => o !== n && o.title === n.title)} />
             ))}
           </Rows>
         </Section>
@@ -668,25 +636,7 @@ function Now() {
   // Nothing was set up yet.
   // Not if someone has gone elsewhere meanwhile, and this is only still shown until that page is here.
   if (teams.data?.items.length === 0 && location.pathname.endsWith("/home")) return <Navigate to="/start" replace />;
-  return (
-    <Page
-      title={t("Now")}
-      wide
-      more={
-        <>
-          <Link className="button quiet" to="away">
-            {t("Since you were away")}
-          </Link>
-          <Link className="button quiet" to="/inbox">
-            {t("Inbox")}
-            <InboxBadge />
-          </Link>
-        </>
-      }
-    >
-      <Loaded read={read}>{(home) => <Shown home={home} />}</Loaded>
-    </Page>
-  );
+  return <Loaded read={read}>{(home) => <Shown home={home} />}</Loaded>;
 }
 
 function Shown(p: { home: Screen }) {
@@ -699,29 +649,29 @@ function Shown(p: { home: Screen }) {
   const all = groups.flatMap((g) => g.needs);
   // Theirs, for as long as they are new.
   const first = home.first_visit ? home.teams[0] : undefined;
-  const { need, at, asked } = useOpen(all);
-  const shown = asked && need ? keyOf(need) : undefined;
-  const list = useRef(0);
-  // On a phone one takes the place of the other. Each question starts at its top, and the list is where it was.
-  const before = useRef(shown);
-  useLayoutEffect(() => {
-    if (before.current === shown || wide()) return;
-    before.current = shown;
-    scrollTo(0, shown ? 0 : list.current);
-    if (shown) document.getElementById("home-open-title")?.focus({ preventScroll: true });
-  }, [shown]);
+  const need = useOpen(all);
+  if (need) return <NeedOpen key={keyOf(need)} need={need} />;
   return (
-    <div className="home" data-open={asked} data-calm={!need}>
-      <div className="home-list" onClickCapture={() => (list.current = scrollY)}>
+    <Page
+      title={t("Inbox")}
+      actions={first ? undefined : <NewTicketHere />}
+      more={
+        <>
+          <Link className="button quiet" to="away">
+            {t("Since you were away")}
+          </Link>
+          <Link className="button quiet" to="/inbox">
+            {t("Notifications")}
+            <InboxBadge />
+          </Link>
+        </>
+      }
+    >
+      <div className="home">
         {!home.first_visit && <CaughtUp since={home.last_visit} />}
-        <Needs groups={groups} more={home.more} open={need} />
+        <Needs groups={groups} more={home.more} />
         {beyond.length > 1 && <MoreReviews />}
-        {home.landed.length > 0 && <Landed home={home} />}
-        {home.agents.length > 0 && <Agents home={home} />}
-      </div>
-      {need ? (
-        <NeedOpen key={keyOf(need)} need={need} at={at} all={all} />
-      ) : (
+        {all.length === 0 && (
         <div className="home-nothing">
           <Notice title={home.first_visit ? t("Welcome to {name}", { name: name ?? org() }) : t("Nobody waits for you")}>
             {home.first_visit && home.teams.length === 0 && <p>{t("You are in no team yet. Whoever invited you can put you in one.")}</p>}
@@ -747,7 +697,10 @@ function Shown(p: { home: Screen }) {
             <FreeToTake key={x} team={x} named />
           ))}
         </div>
-      )}
-    </div>
+        )}
+        {home.landed.length > 0 && <Landed home={home} />}
+        {home.agents.length > 0 && <Agents home={home} />}
+      </div>
+    </Page>
   );
 }

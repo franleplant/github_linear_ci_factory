@@ -16,12 +16,14 @@ import { Waiting } from "../ui/states";
 import { arrive, comeBack, useMyPlace } from "../ui/arrival";
 import { type Area, Areas, At, type Start } from "../ui/things";
 import { Toasts } from "../ui/toast";
+import { useWay } from "../ui/trail";
 import { Everything } from "./Everything";
 import { CommandMenu } from "./CommandMenu";
 import { Confirm } from "./Confirm";
 import { PlumbMark } from "./Mark";
 import { Switcher } from "./Switcher";
 import { Standing } from "./Standing";
+import { Coming, Spines, WayBack, noteList, useBackKey } from "./Way";
 import { Visitor } from "./Visitor";
 import { Appearance, ForAgents, Shortcuts } from "./dialogs";
 import "./shell.css";
@@ -84,30 +86,11 @@ function PlaceLink(p: { place: Place; here: boolean }) {
   const { place } = p;
   const { badge: Badge } = place.leads;
   return (
-    <Link to={`/${place.leads.path}`} className={p.here ? "active" : undefined} aria-current={p.here ? "true" : undefined}>
+    <Link to={`/${place.leads.path}`} data-area={place.leads.path} className={p.here ? "active" : undefined} aria-current={p.here ? "true" : undefined}>
       <place.icon aria-hidden="true" />
       <span>{place.name}</span>
-      {/* Only what it opens on: what is deeper would be a second number that means something else. */}
-      {Badge && !(p.here && place.daily.length) && <Badge />}
+      {Badge && <Badge />}
     </Link>
-  );
-}
-
-/** The pages of the place someone is in, one step away while they are there. */
-function Inside(p: { place: Place | undefined; className: string }) {
-  const path = useLocation().pathname.split("/")[1];
-  // Someone who came to a rarer one by a link sees where they are.
-  const shown = p.place?.holds.filter((a) => p.place?.daily.includes(a) || a.path === path) ?? [];
-  if (!p.place || shown.length === 0) return null;
-  return (
-    <nav className={p.className} aria-label={p.place.name}>
-      {[p.place.leads, ...shown].map((a) => (
-        <NavLink key={a.path} to={`/${a.path}`}>
-          <span>{a.name}</span>
-          {a.badge && <a.badge />}
-        </NavLink>
-      ))}
-    </nav>
   );
 }
 
@@ -121,7 +104,7 @@ function MoreLink() {
 }
 
 /** Starts each new page at its top, and tells screen readers that it changed. */
-function useArrival(): React.RefObject<HTMLElement | null> {
+function useArrival(page: string | undefined): React.RefObject<HTMLElement | null> {
   const main = useRef<HTMLElement>(null);
   const { pathname, hash, key } = useLocation();
   const how = useNavigationType();
@@ -134,14 +117,18 @@ function useArrival(): React.RefObject<HTMLElement | null> {
     }
     if (how === "POP" && comeBack(main.current, key)) return;
     if (!hash) arrive(main.current);
-  }, [pathname, hash]);
+  }, [pathname, hash, page]);
   return main;
 }
 
 function SignedIn(p: { me: Member }) {
   const live = useLive();
-  const main = useArrival();
   const area = useLocation().pathname;
+  const { way, back } = useWay(areas);
+  const at = way.at(-1);
+  const main = useArrival(at?.page);
+  const first = area.split("/")[1] ?? "";
+  useBackKey(way);
   const here = placeOf(area);
   const [open, setOpen] = useState<"find" | "keys" | "look" | "agents" | null>(null);
   const close = () => setOpen(null);
@@ -161,7 +148,7 @@ function SignedIn(p: { me: Member }) {
   useCommand(settings[3] ?? null);
   useCommand(settings[4] ?? null);
   return (
-    <div className="shell">
+    <div className="shell" onClickCapture={noteList}>
       {areas.map((a) => (
         <AreaKey key={a.path} area={a} />
       ))}
@@ -184,7 +171,6 @@ function SignedIn(p: { me: Member }) {
           ))}
           <MoreLink />
         </nav>
-        <Inside place={here} className="inside" />
         <footer>
           <Menu
             label={t("You and settings")}
@@ -199,16 +185,20 @@ function SignedIn(p: { me: Member }) {
           />
         </footer>
       </div>
-      <main id="main" ref={main} tabIndex={-1}>
+      <Spines way={way} />
+      <main id="main" ref={main} tabIndex={-1} data-area={at?.area ?? first} data-came={back ? "back" : way.length > 1 ? "in" : "fresh"}>
+        <WayBack way={way} onFind={() => setOpen("find")} />
         {!live && (
           <p className="offline" role="status">
             <CloudOff aria-hidden="true" />
             {t("Not connected. What you see may be out of date. It is tried again by itself.")}
           </p>
         )}
-        {live && <Trouble area={area.split("/")[1] ?? ""} />}
-        <Inside place={here} className="inside-top" />
-        <Standing key={area.split("/")[1]}>
+        {live && <Trouble area={first} />}
+        {/* What someone pressed is named at once, before the page itself is there. */}
+        <div key={at?.page} className="stage">
+        <Coming page={at?.page} />
+        <Standing key={first}>
           <Suspense fallback={<Waiting />}>
             <Routes>
               {areas.map((a) => (
@@ -234,15 +224,14 @@ function SignedIn(p: { me: Member }) {
             </Routes>
           </Suspense>
         </Standing>
+        </div>
       </main>
       <nav className="bar" aria-label={t("Main screens")}>
-        {places.map((l) => (
-          <PlaceLink key={l.id} place={l} here={l === here} />
-        ))}
-        <button type="button" onClick={() => setOpen("find")}>
-          <Search aria-hidden="true" />
-          <span>{t("Find")}</span>
-        </button>
+        {places
+          .filter((l) => l.phone)
+          .map((l) => (
+            <PlaceLink key={l.id} place={l} here={l === here} />
+          ))}
         <MoreLink />
       </nav>
       <CommandMenu open={open === "find"} onClose={() => setOpen((o) => (o === "find" ? null : o))} />

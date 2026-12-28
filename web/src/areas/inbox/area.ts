@@ -5,7 +5,7 @@ import { Badge } from "./Badge";
 
 export const inbox: Area = {
   path: "inbox",
-  name: t("Inbox"),
+  name: t("Notifications"),
   icon: Icon,
   key: "i",
   page: screen(() => import("./Pages").then((m) => m.Pages)),

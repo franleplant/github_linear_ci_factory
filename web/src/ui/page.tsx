@@ -1,8 +1,8 @@
 // How every page is laid out, so that the same thing is in the same place in all areas (NAV-1).
 import { useQueries } from "@tanstack/react-query";
-import { ChevronRight, Ellipsis, Link2, PanelRight, TriangleAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, Ellipsis, Link2, PanelRight, TriangleAlert } from "lucide-react";
 import { type ReactNode, type RefObject, Suspense, useEffect, useId, useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { org } from "../api/client";
 import { t } from "../text";
 import { useCommand } from "./commands";
@@ -16,14 +16,48 @@ import { useSettled } from "./settled";
 import { Notice, Waiting } from "./states";
 import { type Connection, Reference, addressOf, useAreas } from "./things";
 import { toast } from "./toast";
+import { called, here } from "./trail";
 import { NamesLead } from "./who";
 
 export type Crumb = { name: string; to: string };
 
-function useTitle(title: string): void {
+function useTitle(title: string, area?: string): void {
   useEffect(() => {
     document.title = [title, org(), "Plumbline"].filter(Boolean).join(" · ");
-  }, [title]);
+    const at = here();
+    if (at) called(at.page, title, area);
+  }, [title, area]);
+}
+
+/** A short title is as large as a poster. A long one still fits above what it is about. */
+const lengthOf = (title: string): string => (title.length <= 26 ? "short" : title.length <= 70 ? "some" : title.length <= 140 ? "long" : "endless");
+
+/** The one before and the one after this in the list it was opened from, so that nobody goes back to go on. */
+function Onward() {
+  const stop = here();
+  const go = useNavigate();
+  const list = stop?.list ?? [];
+  const at = list.findIndex((x) => x.to === stop?.to || x.to === stop?.page);
+  const before = at > 0 ? list[at - 1] : undefined;
+  const after = at >= 0 ? list[at + 1] : undefined;
+  const open = (x: { to: string; name: string }) => () => {
+    called(x.to, x.name);
+    void go(x.to, { replace: true });
+  };
+  useCommand(before ? { id: "onward:before", name: t("Previous in the list"), keys: "[", icon: <ChevronLeft aria-hidden="true" />, run: open(before) } : null);
+  useCommand(after ? { id: "onward:after", name: t("Next in the list"), keys: "]", icon: <ChevronRight aria-hidden="true" />, run: open(after) } : null);
+  if (!before && !after) return null;
+  return (
+    <div className="onward">
+      <button type="button" className="icon-button" disabled={!before} aria-label={t("Previous in the list")} title={before?.name} onClick={before && open(before)}>
+        <ChevronLeft aria-hidden="true" className="flip" />
+      </button>
+      <button type="button" className="button quiet" disabled={!after} title={after?.name} onClick={after && open(after)}>
+        {t("Next")}
+        <ChevronRight aria-hidden="true" className="flip" />
+      </button>
+    </div>
+  );
 }
 
 function Crumbs(p: { crumbs: Crumb[] }) {
@@ -80,29 +114,31 @@ export function Rest(p: { label?: string; children: ReactNode }) {
 }
 
 /** A page of an area: a list, settings, or anything that is not one object. */
-export function Page(p: { title: string; crumbs?: Crumb[]; /** The one that people come for, or two. */ actions?: ReactNode; /** All others, one click away. */ more?: ReactNode; tabs?: ReactNode; wide?: boolean; children: ReactNode }) {
-  useTitle(p.title);
+export function Page(p: { title: string; crumbs?: Crumb[]; /** The one that people come for, or two. */ actions?: ReactNode; /** All others, one click away. */ more?: ReactNode; tabs?: ReactNode; wide?: boolean; /** What it is about, under its title. */ facts?: ReactNode; /** Whose color it has, if it is about something of another area. */ area?: string | undefined; children: ReactNode }) {
+  useTitle(p.title, p.area);
   const title = useHeading(p.title);
   const page = useRef<HTMLDivElement>(null);
   useSettled(page);
   return (
-    <div ref={page} className="page" data-wide={p.wide}>
-      <header>
+    <div ref={page} className="page" data-wide={p.wide} data-area={p.area}>
+      <header className="band" data-length={lengthOf(p.title)}>
         <div>
           {p.crumbs && <Crumbs crumbs={p.crumbs} />}
           <h1 ref={title} tabIndex={-1}>
             <bdi>{p.title}</bdi>
           </h1>
+          {p.facts && <div className="facts">{p.facts}</div>}
         </div>
-        {(p.actions || p.more) && (
-          <div className="actions">
-            {p.actions}
-            {p.more && <Rest>{p.more}</Rest>}
-          </div>
-        )}
       </header>
       {p.tabs}
       {p.children}
+      <footer className="dock">
+        <div className="actions">
+          {p.actions}
+          {p.more && <Rest>{p.more}</Rest>}
+        </div>
+        <Onward />
+      </footer>
     </div>
   );
 }
@@ -225,20 +261,8 @@ export function ObjectPage(p: {
   useCommand({ id: "details", name: open ? t("Close details") : t("Open details"), keys: ".", icon: <PanelRight aria-hidden="true" />, run: toggle });
   useCommand({ id: "copy-link", name: t("Copy link"), keys: "y", icon: <Link2 aria-hidden="true" />, run: copy });
   return (
-    <article ref={page} className="page object" data-sticky={p.sticky} data-gone={p.sticky && gone} data-wide={p.wide}>
-      {p.sticky && gone && (
-        // Only seen on small screens, and says again what the header does.
-        <div className="slim" inert>
-          <div>
-            <p dir="auto">{p.title}</p>
-            <div className="facts">
-              {p.status}
-              {p.facts}
-            </div>
-          </div>
-        </div>
-      )}
-      <header>
+    <article ref={page} className="page object" data-gone={gone} data-wide={p.wide}>
+      <header className="band" data-length={lengthOf(p.title)}>
         <div>
           <Crumbs crumbs={p.crumbs} />
           <h1 ref={title} tabIndex={-1}>
@@ -251,17 +275,17 @@ export function ObjectPage(p: {
             </NamesLead>
           </div>
         </div>
-        <div className="actions">
-          {p.actions}
-          <button type="button" className="button quiet details-button" aria-expanded={open} aria-controls={details} aria-keyshortcuts="." onClick={toggle}>
-            <PanelRight aria-hidden="true" className="flip" />
-            {t("Details")}
-            <Warns />
-          </button>
-        </div>
-        {p.sticky && p.tabs}
       </header>
-      {!p.sticky && p.tabs}
+      {gone && (
+        // Says again what the header does, once that has scrolled away.
+        <div className="slim" inert>
+          <div>
+            <p dir="auto">{p.title}</p>
+            {p.status}
+          </div>
+        </div>
+      )}
+      {p.tabs}
       <div className="columns" data-alone={!open || p.wide}>
         <div className="main">
           {p.needs}
@@ -300,6 +324,16 @@ export function ObjectPage(p: {
           <Connected subject={p.subject} />
         </aside>
       </div>
+      {/* The next step is in the same place on every page. */}
+      <footer className="dock">
+        <div className="actions">{p.actions}</div>
+        <Onward />
+        <button type="button" className="button quiet details-button" aria-expanded={open} aria-controls={details} aria-keyshortcuts="." onClick={toggle}>
+          <PanelRight aria-hidden="true" className="flip" />
+          {t("Details")}
+          <Warns />
+        </button>
+      </footer>
     </article>
   );
 }

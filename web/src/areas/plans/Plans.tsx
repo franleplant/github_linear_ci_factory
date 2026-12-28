@@ -24,7 +24,7 @@ type Short = Lane["projects"][number];
 function Frame(p: { at: string; wide?: boolean; actions: ReactNode; more?: ReactNode; children: ReactNode }) {
   return (
     <Page
-      title={t("Plans")}
+      title={t("Goals")}
       wide={p.wide ?? false}
       actions={p.actions}
       more={p.more}
@@ -242,7 +242,7 @@ function OneInitiative() {
           <ObjectPage
             subject={`initiative:${id}`}
             title={x.name}
-            crumbs={[{ name: t("Plans"), to: "/plans" }]}
+            crumbs={[{ name: t("Goals"), to: "/plans" }]}
             status={<Standing now={lane.now} over={x.over} />}
             facts={
               x.target ? (

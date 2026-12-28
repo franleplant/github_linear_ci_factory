@@ -2,9 +2,20 @@
   The visual language. docs/INTERFACE.md explains it. Areas use these names and never raw colors
   or sizes, and `web/check/text.ts` fails on both.
 
-  Ink on white for almost everything. Blue shows where the keyboard is and marks links to a line.
-  Green, amber and red only ever mean a state.
+  Each kind of thing has a color, and it is the same wherever the thing is: at the head of its own
+  page, on the spine it folds into, and in the menu. What is on a page is ink on paper. Green, amber
+  and red only ever mean a state, so no kind has one of those by itself.
 */
+[data-area] { --hue: 95; --much: 0.012; }
+[data-area="home"], [data-area="inbox"], [data-area="search"] { --hue: 98; --much: 0.17; }
+[data-area="tickets"] { --hue: 258; --much: 0.115; }
+[data-area="pulls"], [data-area="queue"], [data-area="evidence"] { --hue: 152; --much: 0.14; }
+[data-area="agents"], [data-area="activity"] { --hue: 305; --much: 0.12; }
+[data-area="chat"], [data-area="docs"] { --hue: 205; --much: 0.105; }
+[data-area="plans"] { --hue: 58; --much: 0.135; }
+[data-area="code"] { --hue: 178; --much: 0.105; }
+[data-area="workflows"] { --hue: 345; --much: 0.115; }
+[data-area] { --kind: oklch(0.85 var(--much) var(--hue)); --kind-deep: oklch(0.78 var(--much) var(--hue)); }
 :root {
   color-scheme: light dark;
   /* The menu and what is around the page. The page itself is what is bright. */
@@ -45,20 +56,24 @@
   --shadow: 0 0 #0000;
   --lift: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 36px rgb(0 0 0 / 0.14);
 
+  /* What is written on the color of a kind, in the light and in the dark. */
+  --ink: #16160f; --ink-muted: rgb(22 22 15 / 0.72); --ink-line: rgb(22 22 15 / 0.2); --ink-soft: rgb(22 22 15 / 0.1); --on-ink: #ffffff; --bad-on-ink: #ff9d8c;
+
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 36px; --s7: 56px;
   --radius: 6px; --radius-large: 9px;
   /* Controls and rows. Fingers get more room, below. */
-  --control: 30px; --row: 36px;
+  --control: 34px; --row: 46px;
 
-  --tiny: 0.6875rem; --small: 0.75rem; --body: 0.8125rem; --large: 0.9375rem; --title: 1.25rem;
+  --tiny: 0.75rem; --small: 0.8125rem; --body: 0.875rem; --large: 1.0625rem; --title: 1.5rem;
   --font: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --poster: "Archivo Variable", var(--font);
   --mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --quick: 110ms; --settle: 220ms; --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 [data-theme="light"] { color-scheme: light; }
 [data-theme="dark"] { color-scheme: dark; }
-@media (pointer: coarse) { :root { --control: 44px; --row: 52px; } }
+@media (pointer: coarse) { :root { --control: 44px; --row: 56px; } }
 @media (max-width: 720px) { :root { --tiny: 0.75rem; --small: 0.8125rem; --body: 0.9375rem; --large: 1.0625rem; } }
 
 * { box-sizing: border-box; margin: 0; }

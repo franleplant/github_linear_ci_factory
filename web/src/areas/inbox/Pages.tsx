@@ -26,7 +26,7 @@ function View() {
   const here = views.some(([v]) => v === view) ? view : "open";
   return (
     <Page
-      title={t("Inbox")}
+      title={t("Notifications")}
       actions={here === "open" && <ClearAll />}
       tabs={<Tabs label={t("Parts of your inbox")} at={at(here)} tabs={views.map(([v, name]) => ({ to: at(v), name, ...(v === "open" ? { count: open } : {}) }))} />}
     >

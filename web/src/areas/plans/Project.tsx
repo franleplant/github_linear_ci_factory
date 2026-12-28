@@ -283,7 +283,7 @@ export function OneProject() {
             subject={`project:${id}`}
             title={x.name}
             crumbs={[
-              { name: t("Plans"), to: "/plans" },
+              { name: t("Goals"), to: "/plans" },
               { name: t("Projects"), to: "/plans/projects" },
             ]}
             status={<Standing now={d.now} over={isOver(x)} />}
