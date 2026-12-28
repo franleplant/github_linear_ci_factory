@@ -33,7 +33,7 @@ test("one page says what every agent works on, for which goal, and which of them
   await show();
   await expect(row("Plank")).toContainText("Saw the planks");
   await expect(row("Plank")).toContainText("It is working on this ticket.");
-  await expect(row("Rivet")).toContainText("Asked a question and waits for the answer");
+  await expect(row("Rivet")).toContainText("Asked");
   await expect(row("Rivet")).toContainText("Sam");
   await expect(part("Cannot go on").getByRole("listitem").filter({ hasText: "Rivet" })).toContainText("Cross the river dry");
   await expect(river).not.toContainText("Rivet");

@@ -132,3 +132,8 @@
 .to-leave > li > label { flex: 1 1 12rem; display: flex; align-items: center; gap: var(--s3); min-block-size: var(--row); }
 .leave-bar { inline-size: 100%; }
 .leave-bar > .stacked { flex: 1 1 14rem; gap: 0; }
+.made-of > summary { display: flex; align-items: center; gap: var(--s2); min-block-size: 28px; inline-size: fit-content; max-inline-size: 100%; cursor: pointer; list-style: none; }
+.made-of > summary::-webkit-details-marker { display: none; }
+.made-of > summary::before { content: ""; border-block: 4px solid transparent; border-inline-start: 5px solid var(--muted); }
+.made-of[open] > summary::before { rotate: 90deg; }
+.made-of > .figures { margin-block-start: var(--s2); }

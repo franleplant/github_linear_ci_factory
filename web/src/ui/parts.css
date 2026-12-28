@@ -102,6 +102,8 @@ input[type="range"]::-moz-range-thumb { inline-size: 12px; block-size: 12px; bor
 /* What is closed says so when something in it is wrong, as nobody would look otherwise. */
 .warns { display: none; color: var(--bad); }
 .object:has(aside[hidden] :is([data-tone="bad"]:not(.connected *), [role="alert"])) .details-button > .warns, .folded:not([open]):has(> section :is([data-tone="bad"], [role="alert"])) > summary > .warns { display: inline-flex; }
+/* What warns about it is said in words on the same line. */
+.folded:not([open]) > summary:has(.status[data-tone="bad"]) > .warns { display: none; }
 /* A part of a page of which only the name shows, until someone wants to know. */
 .noted { margin-inline: var(--s3) auto; }
 /* Several in a row are one list. `--between` is the gap of what they are in. */

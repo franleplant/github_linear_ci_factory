@@ -6,7 +6,7 @@ import { Link, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Category, DelayCause, Forecast, Health, Ops, ProjectState } from "../../api/ops.gen";
 import { number, plural, t } from "../../text";
-import { Act, By, Day, Facts, FormButton, Loaded, Menu, ObjectPage, Reference, RefusalText, Row, Rows, Said, Section, SelectField, Share, Side, StatusMark, SteerButton, Steered, TextField, Time, Who } from "../../ui";
+import { Act, By, Day, Facts, FormButton, Loaded, Menu, ObjectPage, Reference, RefusalText, Row, Rows, Said, Section, SelectField, Share, Side, StatusMark, SteerButton, Steered, TextField, Time, usePrefs, Who } from "../../ui";
 import { TicketRows, dayName, isClosed } from "../tickets/state";
 import { NewTicket } from "../tickets/NewTicket";
 import { AskForTickets } from "../tickets/Proposals";
@@ -20,9 +20,10 @@ import { Doubted, HowItStands, Late, Standing, healths, howLate, isOver, likely,
 
 type Detail = Ops["projects.get"]["output"];
 
-/** Where the number comes from, so nobody has to take it on trust. */
+/** How far it has come. What the number is made of is one press away, and what it leaves out stands beside it. */
 function Progress(p: { detail: Detail }) {
   const { progress: x, project } = p.detail;
+  const { full } = usePrefs();
   if (x.tickets === 0)
     return (
       <p className="muted">
@@ -31,13 +32,17 @@ function Progress(p: { detail: Detail }) {
     );
   return (
     <div className="stacked">
-      <Share percent={x.percent} label={t("{n} percent of the work can be shown to be done", { n: x.percent })} />
-      <ul className="figures">
-        <li>{t("{done} of {n} tickets done", { done: x.done, n: x.tickets })}</li>
-        {x.criteria > 0 && <li>{t("{done} of {n} criteria supported by evidence", { done: x.supported, n: x.criteria })}</li>}
-        {x.changes > 0 && <li>{t("{done} of {n} pull requests merged", { done: x.merged, n: x.changes })}</li>}
-        {x.hidden > 0 && <li>{plural(x.hidden, { one: "1 ticket is somewhere you cannot see, and not counted", other: "{n} tickets are somewhere you cannot see, and not counted" })}</li>}
-      </ul>
+      <details className="made-of" open={full}>
+        <summary>
+          <Share percent={x.percent} label={t("{n} percent of the work can be shown to be done", { n: x.percent })} />
+        </summary>
+        <ul className="figures">
+          <li>{t("{done} of {n} tickets done", { done: x.done, n: x.tickets })}</li>
+          {x.criteria > 0 && <li>{t("{done} of {n} criteria supported by evidence", { done: x.supported, n: x.criteria })}</li>}
+          {x.changes > 0 && <li>{t("{done} of {n} pull requests merged", { done: x.merged, n: x.changes })}</li>}
+          {x.hidden > 0 && <li>{plural(x.hidden, { one: "1 ticket is somewhere you cannot see, and not counted", other: "{n} tickets are somewhere you cannot see, and not counted" })}</li>}
+        </ul>
+      </details>
       {x.done_without_support.length > 0 && (
         <Section title={t("Marked done without the evidence")} folded note={number(x.done_without_support.length)}>
           <p>{t("These are done by their status, but not all of their acceptance criteria are supported. They count only for the part that is.")}</p>

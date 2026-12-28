@@ -410,6 +410,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
           ...many("impact", v.files, () => t("Impact")),
           ...many("from-people", p.people ? 1 : 0, () => t("From people")),
         ];
+        const code = v.files > 0 && <CodeToRead of={v} on={p.subject} here={p.subject} />;
         return (
           <div className="evidence">
             <div className="evidence-head">
@@ -448,7 +449,6 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
               }
             >
               <Asked of={v.asked} />
-              {v.claims.length + v.claims_not_shown === 0 && <p className="muted">{t("This change says nothing about what should hold.")}</p>}
               <ol className="claims">
                 {steady.current.sort(v.claims).map((c) => (
                   <Claim key={c.claim.id} of={c} on={p.subject} here={p.subject} repo={repo} checks={checks} author={p.author} settle={p.open?.get(c.claim.id)} tests={tests} />
@@ -482,11 +482,12 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
                 ))}
               </Section>
             )}
-            {v.files > 0 && <CodeToRead of={v} on={p.subject} here={p.subject} />}
+            {v.critical.shown.length > 0 && code}
             {v.files > 0 && <Impact of={v.impact} />}
             {p.people && <Section id="from-people" title={t("From people")}>{p.people}</Section>}
-            {(v.other_count > 0 || p.rest) && (
+            {(v.other_count > 0 || p.rest || v.files > 0) && (
               <Section title={t("Everything else")} folded>
+                {v.critical.shown.length === 0 && code}
                 <Rest of={v} />
                 {p.rest}
               </Section>

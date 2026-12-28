@@ -204,11 +204,24 @@ export function OpenFlags() {
         {shared.slice(0, 5).map((x) => (
           <ObstacleRow key={x.words} of={x} />
         ))}
-        {unasked.slice(0, 5).map((x) => (
-          <UnaskedRow key={x.first.about} of={x} among />
-        ))}
+        <UnaskedInShort all={unasked} />
       </Rows>
     </Section>
+  );
+}
+
+/** Among everything else that is odd, several agents that did this are one line, as with flags of one kind. */
+function UnaskedInShort(p: { all: ReturnType<typeof useUnasked> }) {
+  const [first, ...rest] = p.all;
+  if (!first) return null;
+  if (rest.length === 0) return <UnaskedRow of={first} among />;
+  const latest = Math.max(...p.all.map((x) => x.first.since));
+  return (
+    <Row
+      to="/agents/flags#unasked"
+      title={t("Agents did what nobody asked for")}
+      cells={[plural(p.all.length, { one: "{n} agent", other: "{n} agents" }), p.all.some((x) => x.first.merged) && t("Merged without a person"), <Time key="at" at={latest} style="age" />]}
+    />
   );
 }
 
@@ -234,7 +247,7 @@ function AllFlags(p: { which: string }) {
       </Section>
       {!decided && <Troubles />}
       {!decided && unasked.length > 0 && (
-        <Section title={t("Nobody asked for this")}>
+        <Section id="unasked" title={t("Nobody asked for this")}>
           <p className="muted">{t("As far as the record shows, no person, ticket or goal is behind this work. Open it to say that you want it, or to stop it or take it back.")}</p>
           <Rows label={t("Nobody asked for this")} cells={3}>
             {unasked.map((x) => (

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDoing } from "../../api/ops.gen";
-import { fromServer, inOrder, number, plural, t } from "../../text";
+import { fromServer, inOrder, number, plural, rich, t } from "../../text";
 import { Loaded, Reference, Rows, Section, StatusMark, Time, Who, useGlance, useKind } from "../../ui";
 
 type Doing = { agent: string; work: AgentDoing };
@@ -13,12 +13,13 @@ type Doing = { agent: string; work: AgentDoing };
 function Standing(p: { work: AgentDoing }) {
   const { work } = p;
   const halts = work.stuck || work.quiet_since != null;
+  const [first, ...others] = work.waits_for ?? [];
   return (
     <span className="who-works-standing">
       <StatusMark mark={work.stuck ? "paused" : halts ? "dashed" : "half"} tone={halts ? "wait" : "active"}>
-        {work.asked ? t("Asked a question and waits for the answer") : work.quiet_since != null ? t("Not heard from since") : fromServer(work.what)}
+        {work.asked ? first ? rich("Asked {who}", { who: <Who key="who" id={first} /> }) : t("Asked a question") : work.quiet_since != null ? t("Not heard from since") : fromServer(work.what)}
       </StatusMark>
-      {(work.waits_for ?? []).map((m) => (
+      {(work.asked ? others : (work.waits_for ?? [])).map((m) => (
         <Who key={m} id={m} />
       ))}
       {work.at && (
@@ -59,7 +60,7 @@ function Line(p: { doing: Doing; named?: boolean; goal?: boolean; noted?: boolea
         )}
         {p.goal && work.goal && (
           <span className="small muted">
-            <Reference subject={work.goal} plain />
+            <GoalName goal={work.goal} />
           </span>
         )}
         {p.noted && work.noted && (
@@ -140,7 +141,7 @@ function Goal(p: { goal: string; items: Doing[]; open: boolean }) {
       </summary>
       {p.goal && (
         <div className="connected">
-          <Reference subject={p.goal} />
+          <Reference subject={p.goal} plain />
         </div>
       )}
       <Some label={p.goal ? t("Work for a goal") : t("For no goal")} items={p.items} />
