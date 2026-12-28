@@ -28,6 +28,8 @@ From left to right, the screen is the way that someone came, and **each page of 
 2. **The edges are what they opened since**, folded, in order. The page that the menu marks is never one of them. So one step in there is no edge, and from the third page on there is one.
 3. **The page** is the only one that is live. Its path names only what is not already to its left.
 
+A form for something new is not a place to come back to: once the ticket or the agent is made, what is to its left is the list, or what the form was opened from.
+
 On a phone there is no room for edges. An arrow at the top leads back. It has a name beside it, except where that is what the bar at the bottom marks.
 
 `parted` in `web/src/ui/trail.ts` is this rule, and `web/check/trail.test.ts` holds it. An area does nothing for it: `kinds` says which addresses are pages of their own. Keys: U goes back, and `[` and `]` go to the previous and the next in the list that this was opened from.
