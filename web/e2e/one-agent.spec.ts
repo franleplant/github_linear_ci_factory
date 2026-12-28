@@ -43,7 +43,7 @@ test("the name of an agent on its pull request leads to what it is for, what cam
   const came = page.getByRole("list", { name: "What came of its work" });
   await expect(came.getByRole("listitem").filter({ hasText: "north gate" })).toContainText("Merged");
   await expect(came.getByRole("listitem").filter({ hasText: "south gate" })).toContainText("Closed");
-  await expect(page.getByText("Trim the lanterns of the west gate")).toHaveCount(1);
+  await expect(main.getByText("Trim the lanterns of the west gate")).toHaveCount(1);
   // What it may do and its access tokens are there, and closed.
   await expect(page.getByLabel("What they would do")).toBeHidden();
   await expect(page.getByRole("button", { name: "Create access token" })).toBeHidden();

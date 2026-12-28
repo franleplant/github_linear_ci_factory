@@ -21,6 +21,7 @@ test("an answer in one's own words, and a better one later, both reach the agent
 
   await page.context().addCookies(nora.cookies);
   await open(page, "home");
+  await page.locator(".home-row", { hasText: "Which lamps do we buy?" }).getByRole("link").click();
   const now = page.getByRole("article", { name: "Which lamps do we buy?" });
   // Its number chooses it, and there is somewhere to write at once.
   await now.getByRole("radio", { name: "Oil" }).focus();

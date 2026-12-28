@@ -349,7 +349,7 @@ function NeedOpen(p: { need: Item }) {
         </>
       }
     >
-    <article className="home-open">
+    <article className="home-open" aria-label={title}>
       {need.each ? (
         <>
           <p>

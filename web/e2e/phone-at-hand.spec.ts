@@ -1,6 +1,6 @@
 // Half an hour with one's agents, away from the desk, on a phone and with a finger (NAV-2, QUAL-7).
 import { expect, test } from "./film";
-import { Agent, open, signIn } from "./product";
+import { Agent, open, signIn, toInbox } from "./product";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, video: "off", full: false });
 
@@ -30,14 +30,14 @@ test("whoever leads agents answers, begins work, writes and stops one with a fin
   await expect(name).toBeVisible();
   expect(await name.evaluate((n) => n.scrollHeight <= n.clientHeight)).toBe(true);
   await row.getByRole("link").tap();
-  const title = page.locator("#home-open-title");
+  const title = page.getByRole("heading", { level: 1 });
   await expect(title).toContainText("May we open the hive");
   // Nothing has to be scrolled to answer. Who asks is one step away.
   await expect(page.getByRole("button", { name: /^Answer/ })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("checkbox", { name: /^Answer Drone/ })).toBeHidden();
   await page.getByText("Who asks this").tap();
   await expect(page.getByRole("checkbox", { name: /^Answer Drone/ })).toBeVisible();
-  const count = page.getByRole("link", { name: /^Next\. This is/ });
+  const count = page.getByRole("button", { name: "Next", exact: true });
   await expect(count).toBeVisible();
   await page.getByRole("button", { name: /^Answer/ }).tap();
   // It says that this was answered, and the next one is there from its top.
@@ -45,7 +45,7 @@ test("whoever leads agents answers, begins work, writes and stops one with a fin
   await expect(title).toBeVisible();
   await expect(title).not.toContainText("May we open the hive");
   await expect(title).toBeInViewport();
-  await page.getByRole("link", { name: "Back to the list" }).tap();
+  await toInbox(page);
   await expect(page.locator(".home-row", { hasText: "Do we plant clover?" })).toBeVisible();
   await expect(row).toHaveCount(0);
 

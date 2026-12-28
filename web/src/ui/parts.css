@@ -492,6 +492,8 @@ html:has(.overlay .dialog) { scroll-padding-block: 0; }
   .dock .button, .dock .icon-button { min-block-size: 44px; }
   .dock > .onward > .icon-button, .dock .keys { display: none; }
   .dock .button.quiet { padding-inline: 10px; }
+  /* A long name, such as that of a team, leaves room for the rest on its line. */
+  .dock .button > bdi { max-inline-size: 32vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dock > .details-button { inline-size: 44px; gap: 0; font-size: 0; }
   .dock > .actions > .button, .dock .act > .button { padding-inline: 14px; }
   html:has(.page) { scroll-padding-block: 140px 130px; }

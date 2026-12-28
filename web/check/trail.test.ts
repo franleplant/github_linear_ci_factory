@@ -50,3 +50,9 @@ test("where the menu does not have the first page itself, that is an edge too", 
 test("on the first page there is nothing to go back to", () => {
   deepStrictEqual(parted(walk("/tickets"), "/tickets"), { began: undefined, edges: [] });
 });
+
+test("whoever made something with a form goes back to the list, and not to the form", () => {
+  deepStrictEqual(walk("/tickets", "/tickets/new", "/tickets/t/ab1").map((s) => s.to), ["/tickets", "/tickets/t/ab1"]);
+  deepStrictEqual(walk("/pulls", "/pulls/12", "/code/new", "/code/app").map((s) => s.to), ["/pulls", "/pulls/12", "/code/app"]);
+  deepStrictEqual(walk("/home", "/pulls/12", "/tickets/t/ab1", "/pulls/new?branch=x", "/pulls/13").map((s) => s.to), ["/home", "/pulls/12", "/tickets/t/ab1", "/pulls/13"]);
+});

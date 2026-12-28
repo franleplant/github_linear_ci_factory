@@ -1,6 +1,6 @@
 // Many questions of one kind, such as the refunds that a workflow asks about, one below the other. Each has an
 // answer of its own. They are chosen first and given together, so that until then any can still be changed.
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { type Refused, useStart } from "../../api/client";
 import type { Need, Ops } from "../../api/ops.gen";
@@ -73,14 +73,18 @@ function One(p: { need: Need; /** The question is the same for all, and stands a
   );
 }
 
+/** What was chosen and not given yet, and what was read, for whoever goes back to the list in between. */
+const begun = new Map<string, { chosen: Record<string, number>; seen: string[] }>();
+
 export function Each(p: { item: Item & { each: Need[] } }) {
   const start = useStart();
   const box = useRef<HTMLDivElement>(null);
   const odd = useMemo(() => unlike(p.item.each), [p.item.each]);
   // What needs a look of its own comes first. The others keep their order, whatever is chosen.
   const all = [...p.item.each].sort((a, b) => Number(odd.has(b.about)) - Number(odd.has(a.about)));
-  const [chosen, setChosen] = useState<Record<string, number>>({});
-  const [seen, setSeen] = useState<string[]>([]);
+  const [chosen, setChosen] = useState(begun.get(p.item.about)?.chosen ?? {});
+  const [seen, setSeen] = useState(begun.get(p.item.about)?.seen ?? []);
+  useEffect(() => void begun.set(p.item.about, { chosen, seen }), [p.item.about, chosen, seen]);
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [first] = all;

@@ -286,7 +286,7 @@ function PageOf(p: { part: InboxPart; kind: NoticeKind | undefined; after: strin
       {(page) => (
         <div ref={list}>
           {items.length > 0 ? (
-            <Rows label={t("Inbox")}>
+            <Rows label={t("Notifications")}>
               {items.map((i) => (
                 <Item key={i.about} item={i} others={withSame(i).slice(1)} part={p.part} onHere={() => setHere(i.about)} doing={doing} />
               ))}
