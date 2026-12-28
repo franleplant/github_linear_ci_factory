@@ -15,6 +15,7 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let text = |name: &str| e.data[name].as_str().unwrap_or_default().to_owned();
     match e.kind.as_str() {
         "approval.asked" => ask(tx, &text("approval")),
+        "member.added" => approvals::begins(tx, &text("member")),
         "member.removed" => approvals::gone(tx, &text("member")),
         "decision.answered" | "decision.expired" | "decision.withdrawn" => answered(tx, &text("decision")),
         "approval.answered" => {

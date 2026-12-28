@@ -902,6 +902,33 @@ check = "whoever answers for an agent has it ask before it publishes, in two pre
 limits = "One step of an outside agent, in Chrome, and at 320 pixels wide."
 
 [[claim]]
+supports = ["FAC-9", "FAC-34"]
+claim = "Whoever answers for many agents has them ask first before one kind of step with one change, all or none, and what else each asks first stays. New agents begin with what whoever manages the organization set, and those that were there do not change."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/approvals.rs"
+check = "whoever_answers_for_many_agents_sets_a_step_for_them_at_once_and_new_ones_begin_with_what_was_set"
+limits = "Five agents and one step. Agents that were added by single sign-on are covered by the same event and not tried."
+
+[[claim]]
+supports = ["FAC-9", "FAC-34"]
+claim = "One page says for each kind of step how many agents take it alone and who took it last, and one form has all or some of them ask first."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/many-ask.spec.ts"
+check = "whoever answers for many agents sees who publishes alone, and has all of them ask first with one form"
+limits = "Four agents and one step, in Chrome, and at 320 pixels wide. Only the latest 200 changes of a kind are looked at for who did it last."
+
+[[claim]]
+supports = ["FAC-9"]
+claim = "Whoever manages the organization says what new agents ask first. The form for a new agent says so, and the page of one that was added says who set it and why."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/many-ask.spec.ts"
+check = "a new agent begins with what whoever manages the organization set, and its page says why"
+limits = "One new agent that works in a program of its own, in Chrome."
+
+[[claim]]
 supports = ["CODE-18", "ACC-12"]
 claim = "An agent that an agent added, directly or through others, does no more than each of them may, spends from their budgets too, and pauses with them together with its work under way. That ends when a person who manages the organization takes it over, exactly as they read it."
 level = "tested"

@@ -302,6 +302,15 @@ Something needs a person's approval before it is done.
 | `run` | text | Optional. |
 
 
+## approval.new_agents_set
+
+A person changed what a new agent has to ask for before it does it.
+
+| Field | Value | |
+|---|---|---|
+| `version` | number |  |
+
+
 ## approval.policy_set
 
 A person changed which actions need an approval.

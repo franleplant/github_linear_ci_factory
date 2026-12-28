@@ -16,11 +16,13 @@
 mod ops;
 mod agent;
 mod check;
+mod many;
 mod model;
 mod steps;
 
 pub use agent::*;
 pub use check::{WAITS, answered, ask_to_tell, asked_with, lapse, may_answer, may_tell, redo_of, told};
+pub use many::*;
 pub use model::*;
 pub use ops::*;
 pub use steps::{Step, made_of};
@@ -32,10 +34,15 @@ pub fn register(r: Registry) -> Registry {
         .query::<Get>()
         .query::<List>()
         .query::<OfAgentSteps>()
+        .query::<OfAgentsSteps>()
+        .query::<ForNew>()
         .command::<SetPolicy>()
         .command::<SetForAgent>()
+        .command::<SetForAgents>()
+        .command::<SetForNew>()
         .event::<PolicySet>()
         .event::<AsksFirstSet>()
+        .event::<NewAskFirstSet>()
         .event::<ApprovalAsked>()
         .event::<ApprovalAnswered>()
         .event::<ApprovalUsed>()

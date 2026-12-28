@@ -94,6 +94,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
             agents::flags::RULES,
             approvals::RULES,
             approvals::RULES_FOR_AGENTS,
+            approvals::RULES_FOR_NEW,
             ::spotchecks::RULES,
             ::assistants::RULES,
             admin::policy::RULES,
