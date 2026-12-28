@@ -1,8 +1,9 @@
 //! Releases (CODE-12): a tag with notes, files to download, and what went into it.
 
-use crate::brought::{self, Included};
+use crate::brought::{self, Included, Merge};
 use crate::gate::{self, Move, Through, current};
 use crate::model::{Pack, ReleaseChanged, ReleasePublished, Repo, TAGS};
+use crate::ops::releases::{ReleasedPlace, ReleasedWith};
 use crate::packs::{Packs, Reader, fault};
 use crate::{commits, signing};
 use ::files as kept;
@@ -12,7 +13,6 @@ use objects::{Commit, Kind, Object, Oid, Tag, walk};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use std::fmt::Write;
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -30,8 +30,12 @@ pub struct Release {
     pub commit: Option<Oid>,
     /// The release that it says what changed since.
     pub since: Option<String>,
-    /// The merged pull requests in it, as they were when it was published.
+    /// The merged pull requests in it, as they were when it was published. For a draft, what it
+    /// would have now.
     pub pulls: Vec<Included>,
+    /// How many commits in it came without a pull request.
+    #[serde(default)]
+    pub others: u64,
     pub made_by: Author,
     /// Milliseconds since 1970.
     pub made_at: u64,
@@ -74,7 +78,8 @@ pub(crate) fn contents(v: &View, repo: &Repo, s: &Reader, to: Oid, since: Option
     // Newest first, as the commits are, and each once.
     let mut listed = BTreeSet::new();
     let pulls = ids.iter().filter_map(|id| by.get(&id.to_string())).filter(|i| listed.insert(i.subject.clone()));
-    let pulls = pulls.cloned().collect();
+    let mut pulls: Vec<Included> = pulls.cloned().collect();
+    crate::notes::sort(&mut pulls);
     let others = new.into_iter().filter(|(id, c)| !by.contains_key(&id.to_string()) && c.parents.len() < 2).collect();
     Ok(Contents { pulls, others })
 }
@@ -99,47 +104,27 @@ pub(crate) fn all(v: &View, repo: &Repo) -> Result<Vec<Release>, Fault> {
     all.sort_by_key(|r| (r.published_at.is_some(), std::cmp::Reverse(r.published_at.unwrap_or(r.made_at))));
     Ok(all)
 }
-/// The last published release that this commit has everything of.
-pub(crate) fn before(v: &View, repo: &Repo, s: &Reader, to: Oid, not: &str) -> Result<Option<Release>, Fault> {
-    for r in all(v, repo)?.into_iter().filter(|r| r.published_at.is_some() && r.tag != not) {
+/// The last published release that this commit has everything of. One for everyone says what is new
+/// since the last one for everyone, so for that early versions do not count. With a tag, one of this very commit does not count either: both
+/// say the same. Without one, there is nothing new since.
+pub(crate) fn before(
+    v: &View,
+    repo: &Repo,
+    s: &Reader,
+    to: Oid,
+    not: &str,
+    early: bool,
+) -> Result<Option<Release>, Fault> {
+    let counts = |r: &Release| r.published_at.is_some() && r.tag != not && (early || !r.early);
+    for r in all(v, repo)?.into_iter().filter(counts) {
         if let Some(c) = r.commit
-            && c != to
+            && (c != to || not.is_empty())
             && walk::is_ancestor(s, c, to).map_err(fault)?
         {
             return Ok(Some(r));
         }
     }
     Ok(None)
-}
-
-/// A first version of the notes, to be edited by whoever publishes.
-pub(crate) fn notes(c: &Contents) -> String {
-    let mut out = String::new();
-    // What people wrote must not turn into markup of its own.
-    let plain = |t: &str| {
-        t.replace(['\\', '`', '*', '_', '[', ']', '<', '>', '|'], " ").split_whitespace().collect::<Vec<_>>().join(" ")
-    };
-    if !c.pulls.is_empty() {
-        out.push_str("## What changed\n\n");
-        for p in &c.pulls {
-            let _ = write!(out, "- {} ({}", plain(&p.title), p.subject);
-            for t in &p.tickets {
-                let _ = write!(out, ", {t}");
-            }
-            out.push_str(")\n");
-        }
-        out.push('\n');
-    }
-    if !c.others.is_empty() {
-        out.push_str(if c.pulls.is_empty() { "## What changed\n\n" } else { "## Without a pull request\n\n" });
-        for (id, c) in c.others.iter().take(200) {
-            let _ = writeln!(out, "- {} ({})", plain(c.title()), id.short());
-        }
-        if c.others.len() > 200 {
-            let _ = writeln!(out, "- and {} more", c.others.len() - 200);
-        }
-    }
-    out
 }
 
 pub(crate) fn tagged(v: &View, repo: &Repo, s: &Reader, tag: &str) -> Result<Option<Oid>, Fault> {
@@ -182,10 +167,11 @@ pub(crate) fn publish(tx: &mut Tx, repo: &Repo, mut r: Release, at: Option<Oid>)
             at
         }
     };
-    let last = before(tx, repo, &s, commit, &r.tag)?;
+    let last = before(tx, repo, &s, commit, &r.tag, r.early)?;
     let old = last.as_ref().and_then(|l| l.commit);
     // All of them are kept, and each reader is shown what they may see.
-    r.pulls = tx.as_system("shown filtered", |tx| Ok(contents(tx, repo, &s, commit, old)?.pulls))?;
+    let c = tx.as_system("shown filtered", |tx| contents(tx, repo, &s, commit, old))?;
+    (r.pulls, r.others) = (c.pulls, c.others.len() as u64);
     r.since = last.map(|l| l.id);
     r.commit = Some(commit);
     r.published_at = Some(tx.now());
@@ -201,4 +187,46 @@ pub(crate) fn save(tx: &mut Tx, r: &Release) -> Result<(), Fault> {
 }
 pub fn subject(r: &Release) -> String {
     format!("release:{}/{}", r.repo, r.id)
+}
+
+/// Whether anyone can have what merged, by the versions of the repositories it merged into. Those
+/// without a release are left out: there it is there for everyone once it is merged.
+pub fn with(v: &View, about: &str) -> Result<Vec<ReleasedPlace>, Fault> {
+    let mut places: Vec<ReleasedPlace> = Vec::new();
+    for Merge { repo, commit } in (v.service::<brought::Merged>()?.landed)(v, about)? {
+        let Some(repo) = v.get::<Repo>(&repo)? else { continue };
+        let mut all = all(v, &repo)?;
+        all.retain(|r| r.published_at.is_some());
+        let (Some(last), Ok(commit)) = (all.first(), commit.parse::<Oid>()) else { continue };
+        let last = last.clone();
+        let by = v.get::<brought::Brought>(&(repo.id.clone(), commit.to_string()))?.map(|b| b.by);
+        let has = |r: &Release| by.as_ref().is_some_and(|by| r.pulls.iter().any(|p| p.subject == *by));
+        let mut found: Vec<Release> = all.into_iter().filter(has).collect();
+        if found.is_empty() {
+            // Releases that were brought from elsewhere do not say what is in them.
+            let s = repo.reader(v)?;
+            if let Some(c) = last.commit
+                && walk::is_ancestor(&s, commit, c).map_err(fault)?
+            {
+                found.push(last);
+            }
+        }
+        let first = found.into_iter().min_by_key(|r| (r.early, r.published_at));
+        let release = first.map(|r| ReleasedWith {
+            at: r.published_at.unwrap_or(r.made_at),
+            id: r.id,
+            tag: r.tag,
+            title: r.title,
+            early: r.early,
+        });
+        // Of several pull requests in one repository, the one that is furthest behind counts.
+        let behind = |p: &ReleasedPlace| p.release.as_ref().map_or((true, true, u64::MAX), |r| (false, r.early, r.at));
+        let new = ReleasedPlace { repo: repo.id, release };
+        match places.iter_mut().find(|p| p.repo == new.repo) {
+            Some(old) if behind(&new) > behind(old) => *old = new,
+            Some(_) => {}
+            None => places.push(new),
+        }
+    }
+    Ok(places)
 }

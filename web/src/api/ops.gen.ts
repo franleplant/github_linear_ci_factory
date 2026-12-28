@@ -3946,6 +3946,22 @@ export type Included = {
   by: Author;
   /** The tickets it finished, such as `ticket:k3f9`. */
   tickets: (string)[];
+  /** How many customers asked for what it does. */
+  wanted?: number;
+  /** The code that it touches and that the repository marks as critical, with the reason given there. */
+  critical?: (IncludedCritical)[];
+  /** It touches only documentation and tests. */
+  is_slight?: boolean;
+  /** The pull request that it took back. */
+  reverts?: string | null;
+  /** How it counts in a release. Absent elsewhere, and in releases from before this was known. */
+  shown_as?: IncludedAs | null;
+};
+/** What a merged pull request is for those who use a release. */
+export type IncludedAs = "new" | "inside" | "taken_back";
+export type IncludedCritical = {
+  path: string;
+  reason?: string | null;
 };
 /** A larger goal that several projects serve. */
 export type Initiative = {
@@ -6601,14 +6617,28 @@ export type Release = {
   commit?: Oid | null;
   /** The release that it says what changed since. */
   since?: string | null;
-  /** The merged pull requests in it, as they were when it was published. */
+  /** The merged pull requests in it, as they were when it was published. For a draft, what it would have now. */
   pulls: (Included)[];
+  /** How many commits in it came without a pull request. */
+  others?: number;
   made_by: Author;
   /** Milliseconds since 1970. */
   made_at: number;
   /** Absent for a draft, which only those who can write see. */
   published_at?: number | null;
   origin: Origin;
+};
+export type ReleasedPlace = {
+  repo: string;
+  /** The first version with it, one for everyone before an early one. Absent while none has it. */
+  release?: ReleasedWith | null;
+};
+export type ReleasedWith = {
+  id: string;
+  tag: string;
+  title: string;
+  early: boolean;
+  at: number;
 };
 export type Remembered = {
   id: string;
@@ -12621,8 +12651,10 @@ export interface Ops {
   commit?: Oid | null;
   /** The release that it says what changed since. */
   since?: string | null;
-  /** The merged pull requests in it, as they were when it was published. */
+  /** The merged pull requests in it, as they were when it was published. For a draft, what it would have now. */
   pulls: (Included)[];
+  /** How many commits in it came without a pull request. */
+  others?: number;
   made_by: Author;
   /** Milliseconds since 1970. */
   made_at: number;
@@ -12777,16 +12809,24 @@ export interface Ops {
   /** Writes a first version of the notes for a release, from the pull requests and tickets merged since the one before. Saves nothing. */
   "code.draft_notes": { input: {
   repo: string;
-  /** The tag it will have. It need not exist yet. */
+  /** The tag it will have. It need not exist yet. While it is empty, `next` of the answer proposes one. */
   tag: string;
   /** The branch or commit to release, if the tag does not exist. */
   at?: string | null;
+  /** It is to be an early version, so it says what is new since the last early one too. */
+  early?: boolean;
 }; output: {
   commit: Oid;
   /** The tag of the release before it. Absent for the first one. */
   since?: string | null;
-  /** Markdown, from the titles of what was merged since. */
+  /** Markdown, from the titles of what was merged since. What is only work inside is counted, and what was taken back again is left out. */
   notes: string;
+  /** Every pull request merged since, also those that the notes leave out. */
+  pulls?: (Included)[];
+  /** How many commits came without a pull request. */
+  others?: number;
+  /** The tag that would follow the last one. Absent if that is no version. */
+  next?: string | null;
 } };
   /** Changes, adds, moves and deletes files as one signed commit, on a branch or on a new one. The rules for the branch apply, as with git push. To propose a change, give new_branch and open a pull request from it. */
   "code.edit": { input: {
@@ -12834,8 +12874,10 @@ export interface Ops {
   commit?: Oid | null;
   /** The release that it says what changed since. */
   since?: string | null;
-  /** The merged pull requests in it, as they were when it was published. */
+  /** The merged pull requests in it, as they were when it was published. For a draft, what it would have now. */
   pulls: (Included)[];
+  /** How many commits in it came without a pull request. */
+  others?: number;
   made_by: Author;
   /** Milliseconds since 1970. */
   made_at: number;
@@ -13003,8 +13045,10 @@ export interface Ops {
   commit?: Oid | null;
   /** The release that it says what changed since. */
   since?: string | null;
-  /** The merged pull requests in it, as they were when it was published. */
+  /** The merged pull requests in it, as they were when it was published. For a draft, what it would have now. */
   pulls: (Included)[];
+  /** How many commits in it came without a pull request. */
+  others?: number;
   made_by: Author;
   /** Milliseconds since 1970. */
   made_at: number;
@@ -13200,12 +13244,22 @@ export interface Ops {
 }; output: {
   moves: (Moved)[];
 } };
+  /** The first released version that has a merged pull request, or what closed a ticket. Later versions of the same line have it too. */
+  "code.released_in": { input: {
+  /** A pull request or a ticket, such as `pull:12` or `ticket:k3f9`. */
+  about: string;
+}; output: {
+  /** One for each repository that it changed and that has releases. Empty if it is not merged. */
+  places: (ReleasedPlace)[];
+} };
   /** The versions of a repository that were released, with notes, files, and the pull requests in each. */
   "code.releases": { input: {
   repo: string;
 }; output: {
   /** Drafts come first, for those who can write. Then the newest. */
   items: (Release)[];
+  /** The identifier of the newest version for everyone. A repair of an older version can be published after it. */
+  latest?: string | null;
 } };
   /** Stops recognizing a key, also for connecting to Git. Commits signed with it stay, and say that the key was removed. Administrators can remove anyone's. */
   "code.remove_key": { input: {
@@ -26708,7 +26762,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.describe_part": { title: "Describe a part", about: "Says in plain words what a part of a repository does. What a person wrote is only changed by a person. What a program wrote is marked as such, and either is marked as out of date once the code changes.", query: false, destructive: false, needs: ["repo","part","text"], fields: {"repo":"text","part":"text","text":"text"} },
   "code.diff": { title: "Changed lines", about: "The lines of one file that differ between two branches, tags or commits.", query: true, destructive: false, needs: ["repo","to","path"], fields: {"repo":"text","from":"text","to":"text","directly":"flag","path":"text","around":"json","ignore_space":"flag"} },
   "code.dismiss_vulnerability": { title: "Dismiss vulnerability", about: "Says that a known vulnerability does no harm in this repository, with a reason that stays on record. It stays dismissed when the version changes. Needs write access.", query: false, destructive: false, needs: ["repo","vulnerability","reason"], fields: {"repo":"text","vulnerability":"text","reason":"text"} },
-  "code.draft_notes": { title: "Draft release notes", about: "Writes a first version of the notes for a release, from the pull requests and tickets merged since the one before. Saves nothing.", query: true, destructive: false, needs: ["repo","tag"], fields: {"repo":"text","tag":"text","at":"text"} },
+  "code.draft_notes": { title: "Draft release notes", about: "Writes a first version of the notes for a release, from the pull requests and tickets merged since the one before. Saves nothing.", query: true, destructive: false, needs: ["repo","tag"], fields: {"repo":"text","tag":"text","at":"text","early":"flag"} },
   "code.edit": { title: "Edit files", about: "Changes, adds, moves and deletes files as one signed commit, on a branch or on a new one. The rules for the branch apply, as with git push. To propose a change, give new_branch and open a pull request from it.", query: false, destructive: false, needs: ["repo","message","changes"], fields: {"repo":"text","branch":"text","from":"text","new_branch":"text","message":"text","changes":"json"} },
   "code.edit_release": { title: "Edit release", about: "Changes the title, notes and files of a release, or publishes a draft. The tag of a published release stays as it is.", query: false, destructive: false, needs: ["repo","release","tag"], fields: {"repo":"text","release":"text","tag":"text","title":"text","notes":"text","early":"flag","files":"texts","publish":"flag"} },
   "code.edit_repository": { title: "Edit repository", about: "Renames a repository, changes its description or default branch, or has branches deleted once they merged. Links and Git addresses with the old name keep working.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","name":"text","description":"text","default_branch":"text","delete_merged":"flag"} },
@@ -26733,6 +26787,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.owners": { title: "Code owners", about: "Who owns which files, as said by .forge/owners or CODEOWNERS on a branch. The last line that covers a file decides. Owners are asked to review changes to it.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text"} },
   "code.part": { title: "Part of the map", about: "One part of a repository: what it does, the places that show what it uses and what uses it, what should always hold for it, its latest changes, and who last reviewed or approved something there.", query: true, destructive: false, needs: ["repo","part"], fields: {"repo":"text","part":"text"} },
   "code.push": { title: "Move branches", about: "Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push.", query: false, destructive: true, needs: ["repo","moves"], fields: {"repo":"text","moves":"json","all_or_nothing":"flag","received":"text"} },
+  "code.released_in": { title: "Which version has it", about: "The first released version that has a merged pull request, or what closed a ticket. Later versions of the same line have it too.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
   "code.releases": { title: "Releases", about: "The versions of a repository that were released, with notes, files, and the pull requests in each.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.remove_key": { title: "Remove key", about: "Stops recognizing a key, also for connecting to Git. Commits signed with it stay, and say that the key was removed. Administrators can remove anyone's.", query: false, destructive: true, needs: ["fingerprint"], fields: {"fingerprint":"text"} },
   "code.remove_rule": { title: "Remove branch rule", about: "Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: true, needs: ["repo","id","reason"], fields: {"repo":"text","id":"text","reason":"text"} },

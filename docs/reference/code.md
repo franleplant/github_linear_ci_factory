@@ -313,7 +313,7 @@ It answers:
 | `signed` | {state}\|{state, member, key}\|{state}\|{state, member, key}\|{state, key} |  |
 | `changes` | {files, total} | Against its first parent. |
 | `branches` | list of text | Branches that are exactly here now. |
-| `brought` | {subject, title, by, tickets} | Optional. The pull request that brought it, with its tickets. |
+| `brought` | {subject, title, by, tickets, wanted, critical, is_slight, reverts, shown_as} | Optional. The pull request that brought it, with its tickets. |
 
 ```sh
 plumbline code commit web $LAST
@@ -542,7 +542,8 @@ It answers:
 | `early` | yes or no | Try it before others rely on it. |
 | `commit` | text | Optional. The commit it is made of. Absent for a draft whose tag does not exist yet. |
 | `since` | text | Optional. The release that it says what changed since. |
-| `pulls` | list of {subject, title, by, tickets} | The merged pull requests in it, as they were when it was published. |
+| `pulls` | list of {subject, title, by, tickets, wanted, critical, is_slight, reverts, shown_as} | The merged pull requests in it, as they were when it was published. For a draft, what it would have now. |
+| `others` | number | Optional. How many commits in it came without a pull request. |
 | `made_by` | {member, client, run} |  |
 | `made_at` | number | Milliseconds since 1970. |
 | `published_at` | number | Optional. Absent for a draft, which only those who can write see. |
@@ -829,8 +830,9 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `repo` | text |  |
-| `tag` | text | The tag it will have. It need not exist yet. |
+| `tag` | text | The tag it will have. It need not exist yet. While it is empty, `next` of the answer proposes one. |
 | `at` | text | Optional. The branch or commit to release, if the tag does not exist. |
+| `early` | yes or no | Optional. It is to be an early version, so it says what is new since the last early one too. |
 
 It answers:
 
@@ -838,7 +840,10 @@ It answers:
 |---|---|---|
 | `commit` | text |  |
 | `since` | text | Optional. The tag of the release before it. Absent for the first one. |
-| `notes` | text | Markdown, from the titles of what was merged since. |
+| `notes` | text | Markdown, from the titles of what was merged since. What is only work inside is counted, and what was taken back again is left out. |
+| `pulls` | list of {subject, title, by, tickets, wanted, critical, is_slight, reverts, shown_as} | Optional. Every pull request merged since, also those that the notes leave out. |
+| `others` | number | Optional. How many commits came without a pull request. |
+| `next` | text | Optional. The tag that would follow the last one. Absent if that is no version. |
 
 ```sh
 plumbline code draft-notes shop v1.0
@@ -914,7 +919,8 @@ It answers:
 | `early` | yes or no | Try it before others rely on it. |
 | `commit` | text | Optional. The commit it is made of. Absent for a draft whose tag does not exist yet. |
 | `since` | text | Optional. The release that it says what changed since. |
-| `pulls` | list of {subject, title, by, tickets} | The merged pull requests in it, as they were when it was published. |
+| `pulls` | list of {subject, title, by, tickets, wanted, critical, is_slight, reverts, shown_as} | The merged pull requests in it, as they were when it was published. For a draft, what it would have now. |
+| `others` | number | Optional. How many commits in it came without a pull request. |
 | `made_by` | {member, client, run} |  |
 | `made_at` | number | Milliseconds since 1970. |
 | `published_at` | number | Optional. Absent for a draft, which only those who can write see. |
@@ -1219,7 +1225,8 @@ It answers:
 | `early` | yes or no | Try it before others rely on it. |
 | `commit` | text | Optional. The commit it is made of. Absent for a draft whose tag does not exist yet. |
 | `since` | text | Optional. The release that it says what changed since. |
-| `pulls` | list of {subject, title, by, tickets} | The merged pull requests in it, as they were when it was published. |
+| `pulls` | list of {subject, title, by, tickets, wanted, critical, is_slight, reverts, shown_as} | The merged pull requests in it, as they were when it was published. For a draft, what it would have now. |
+| `others` | number | Optional. How many commits in it came without a pull request. |
 | `made_by` | {member, client, run} |  |
 | `made_at` | number | Milliseconds since 1970. |
 | `published_at` | number | Optional. Absent for a draft, which only those who can write see. |
@@ -1635,6 +1642,36 @@ plumbline code push web '[{"name": "refs/heads/next", "to": "1111111111111111111
 plumbline code push web '[{"name": "refs/heads/finished"}]'
 ```
 
+## Which version has it
+
+The first released version that has a merged pull request, or what closed a ticket. Later versions of the same line have it too.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `code_released_in` |
+| Command line | `plumbline code released-in` |
+| API | `POST /api/v1/ORGANIZATION/code.released_in` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `about` | text | A pull request or a ticket, such as `pull:12` or `ticket:k3f9`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `places` | list of {repo, release} | One for each repository that it changed and that has releases. Empty if it is not merged. |
+
+```sh
+plumbline code released-in ticket:$TICKET
+```
+
 ## Releases
 
 The versions of a repository that were released, with notes, files, and the pull requests in each.
@@ -1657,7 +1694,8 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, repo, tag, title, notes, files, early, commit, since, pulls, made_by, made_at, published_at, origin} | Drafts come first, for those who can write. Then the newest. |
+| `items` | list of {id, repo, tag, title, notes, files, early, commit, since, pulls, others, made_by, made_at, published_at, origin} | Drafts come first, for those who can write. Then the newest. |
+| `latest` | text | Optional. The identifier of the newest version for everyone. A repair of an older version can be published after it. |
 
 ```sh
 plumbline code releases shop

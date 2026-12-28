@@ -120,6 +120,14 @@ export function useGlance(subject: string) {
   });
 }
 
+/** A title as it reads in a sentence: without the `fix(till):` that programmers put before it, and without marks. */
+const bare = (title: string): string =>
+  title
+    .replace(/^[a-z]+(\([^)]*\))?!?: /i, "")
+    .replaceAll(/[\s\\`*_[\]<>|]+/g, " ")
+    .trim()
+    .toLowerCase();
+
 /** A link to an object by its name, with its title and state. Says so if the reader cannot see it. Until that is known, it is marked as loading. */
 export function Reference(p: { subject: string; part?: string; plain?: boolean; /** What stands before it. A title that says the same is not said twice. */ said?: string }) {
   const { kind, id } = useKind(p.subject);
@@ -137,7 +145,7 @@ export function Reference(p: { subject: string; part?: string; plain?: boolean; 
   return (
     <Link className="reference" to={kind.to(id) + (p.part ? `#${p.part}` : "")} data-state={isPending ? "loading" : undefined}>
       <kind.icon aria-label={kind.name} />
-      {data && p.said?.includes(data.title) ? (
+      {data && p.said && bare(p.said).includes(bare(data.title)) ? (
         <span className="mono" aria-label={data.title}>
           {id}
         </span>

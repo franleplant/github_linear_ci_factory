@@ -170,6 +170,7 @@ pub fn registry() -> Registry {
     let r = security::register(r);
     let r = workflows::register(r)
         .reaction(reach::on_deployment)
+        .reaction(reach::on_release)
         .reaction(bridges::on_event)
         .timer(bridges::MENTIONED, bridges::begin);
     let r = convert::register(r);

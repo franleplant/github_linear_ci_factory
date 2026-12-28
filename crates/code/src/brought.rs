@@ -18,6 +18,44 @@ pub struct Included {
     pub by: kernel::Author,
     /// The tickets it finished, such as `ticket:k3f9`.
     pub tickets: Vec<String>,
+    /// How many customers asked for what it does.
+    #[serde(default)]
+    pub wanted: u64,
+    /// The code that it touches and that the repository marks as critical, with the reason given there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub critical: Vec<IncludedCritical>,
+    /// It touches only documentation and tests.
+    #[serde(default)]
+    pub is_slight: bool,
+    /// The pull request that it took back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reverts: Option<String>,
+    /// How it counts in a release. Absent elsewhere, and in releases from before this was known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_as: Option<IncludedAs>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct IncludedCritical {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+/// What a merged pull request is for those who use a release.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum IncludedAs {
+    New,
+    /// They will not notice it. Its title says so, as in `refactor: …`, or it touches only
+    /// documentation and tests.
+    Inside,
+    /// Taken back in the same release, or what took that back.
+    TakenBack,
+}
+
+/// Where a pull request came to a branch.
+pub struct Merge {
+    pub repo: String,
+    pub commit: String,
 }
 
 /// What the area of pull requests knows, connected in `crates/app`.
@@ -25,10 +63,12 @@ pub struct Included {
 pub struct Merged {
     /// What `pull:12` is, if the reader may know of it.
     pub about: fn(&View, &str) -> Result<Option<Included>, Fault>,
+    /// The repository and commit of each merge that `pull:12` or `ticket:k3f9` led to.
+    pub landed: fn(&View, &str) -> Result<Vec<Merge>, Fault>,
 }
 impl Default for Merged {
     fn default() -> Self {
-        Merged { about: |_, _| Ok(None) }
+        Merged { about: |_, _| Ok(None), landed: |_, _| Ok(Vec::new()) }
     }
 }
 
@@ -89,11 +129,15 @@ pub(crate) fn of(v: &View, repo: &Repo, commits: &[Oid]) -> Result<BTreeMap<Stri
 
 /// Leaves out tickets that the reader may not know about.
 pub(crate) fn seen(v: &View, mut i: Included) -> Result<Included, Fault> {
-    let mut tickets = Vec::new();
+    let (mut tickets, before) = (Vec::new(), i.tickets.len());
     for t in std::mem::take(&mut i.tickets) {
         if v.place_of(&t)?.is_some() {
             tickets.push(t);
         }
+    }
+    if tickets.len() < before {
+        // How many asked would tell of what is hidden.
+        i.wanted = 0;
     }
     i.tickets = tickets;
     Ok(i)

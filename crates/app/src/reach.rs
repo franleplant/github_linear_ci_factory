@@ -2,6 +2,9 @@
 //! them once what runs in production has it (CI-13, PLAN-17).
 
 use ::pulls::Pull;
+use code::brought::Merge;
+use code::ops::releases::ReleasedPlace;
+use code::releases::Release;
 use kernel::*;
 use std::collections::BTreeSet;
 use tickets::model::Ticket;
@@ -46,15 +49,41 @@ pub fn merged() -> Merged {
     Merged(of)
 }
 
+/// The same, for the versions that are released.
+pub fn commits(v: &View, about: &str) -> Result<Vec<Merge>, Fault> {
+    Ok(of(v, about)?.into_iter().map(|l| Merge { repo: l.repo, commit: l.commit }).collect())
+}
+
 /// Whether everything that closed this ticket runs wherever its repository is in production. What was
 /// done without code, or in a repository that Plumbline deploys nowhere, counts as there.
 pub fn shipped(v: &View, t: &Ticket) -> Result<bool, Fault> {
+    let mut is_deployed = false;
     for l in closing(v, t)?.iter().filter_map(landed) {
-        if reach(v, &l)?.iter().any(|r| !r.is_there) {
+        let places = reach(v, &l)?;
+        if places.iter().any(|r| !r.is_there) {
             return Ok(false);
         }
+        is_deployed |= !places.is_empty();
     }
-    Ok(true)
+    // What runs in production decides. Where nothing does, people get it with the next version.
+    let is_out = |p: &ReleasedPlace| p.release.as_ref().is_some_and(|r| !r.early);
+    Ok(is_deployed || code::releases::with(v, &t.subject())?.iter().all(is_out))
+}
+
+/// A version was published. Customers who waited for what is in it can be told now.
+pub fn on_release(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if e.kind != "release.published" {
+        return Ok(());
+    }
+    let text = |name: &str| e.data[name].as_str().unwrap_or_default().to_owned();
+    tx.as_system("whoever is in touch with a customer hears that it is there, whoever published it", |tx| {
+        let Some(r) = tx.get::<Release>(&(text("repo"), text("release")))? else { return Ok(()) };
+        let all: BTreeSet<String> = r.pulls.into_iter().flat_map(|p| p.tickets).collect();
+        for t in all {
+            tickets::customers::shipped(tx, t.trim_start_matches("ticket:"))?;
+        }
+        Ok(())
+    })
 }
 
 /// A version reached production, or was taken back. Customers who waited for what it has can be told

@@ -5,12 +5,14 @@
 use crate::objects::Product;
 use ::find::think::{For, Ready};
 use ::pulls::doubts::Answer;
+use ::pulls::model::Version;
 use ::pulls::model::{Review, Verdict};
 use ::pulls::others::{Chat, InShort, Others, Wait};
+use ::pulls::unattended::Risk;
 use ::pulls::{Pull, State};
 use agents::quality::Became;
 use chat::model::Message;
-use code::brought::{Included, Merged};
+use code::brought::{Included, IncludedCritical, Merged};
 use code::map::{Around, Holds, How, Seen};
 use code::model::{HEADS, Repo};
 use kernel::*;
@@ -176,16 +178,29 @@ pub fn may_push(v: &View, repo: &Repo, name: &str) -> Result<(), Fault> {
 
 /// What a commit's page, a line of code and a release say about the pull request behind them.
 pub fn merged() -> Merged {
-    Merged { about }
+    Merged { about, landed: crate::reach::commits }
 }
 fn about(v: &View, subject: &str) -> Result<Option<Included>, Fault> {
     let id = subject.strip_prefix("pull:").and_then(|id| id.parse::<u64>().ok());
     let pull = id.map(|id| v.get::<Pull>(&id)).transpose()?.flatten();
-    Ok(pull.map(|p| Included {
+    let Some(p) = pull else { return Ok(None) };
+    let mut wanted = 0;
+    for t in &p.closes {
+        wanted += v.get::<Ticket>(t)?.map_or(0, |t| u64::from(t.wanted));
+    }
+    let weight = v.get::<Version>(&(p.id, p.versions))?.and_then(|x| x.weight);
+    let is_slight = weight.as_ref().is_some_and(|w| w.risk == Risk::Low);
+    let because = weight.filter(|w| w.risk == Risk::High).map(|w| w.because).unwrap_or_default();
+    Ok(Some(Included {
         subject: p.subject(),
+        tickets: p.closes.iter().map(|t| format!("ticket:{t}")).collect(),
+        wanted,
+        critical: because.into_iter().map(|b| IncludedCritical { path: b.path, reason: b.reason }).collect(),
+        is_slight,
+        reverts: p.reverts.map(|id| format!("pull:{id}")),
+        shown_as: None,
         title: p.title,
         by: p.author,
-        tickets: p.closes.iter().map(|t| format!("ticket:{t}")).collect(),
     }))
 }
 

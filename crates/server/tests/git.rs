@@ -1000,7 +1000,7 @@ fn a_release_has_a_signed_tag_notes_from_what_changed_and_files() {
     let second = a.commit("two *bold*", "2");
     a.git(&["push", "-q", "origin", "main"]);
     let d = s.ask("code.draft_notes", json!({ "repo": "app", "tag": "v2", "at": "main" })).unwrap();
-    let notes = format!("## What changed\n\n- two bold ({})\n", &second[..10]);
+    let notes = format!("## What is new\n\n- Two bold ({})\n", &second[..10]);
     assert_eq!((&d["since"], &d["notes"]), (&json!("v1"), &json!(notes)));
 
     // A draft is for those who can write, and makes no tag.

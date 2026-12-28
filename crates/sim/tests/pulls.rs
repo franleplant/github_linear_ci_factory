@@ -852,6 +852,82 @@ fn a_line_leads_to_the_pull_request_and_tickets_behind_it() {
     assert_eq!(seen["pulls"][0]["tickets"], all);
 }
 
+/// CODE-12, PLAN-17: what waits for a release, what its notes say to those who use it, which version is
+/// the newest, and which one has a change.
+#[test]
+fn a_release_says_what_is_new_and_a_change_says_which_version_has_it() {
+    let o = Org::new();
+    let act = |op: &str, i: Value| o.ok(&o.boss, op, i);
+    let land = |branch: &str, title: &str, more: Value| {
+        let mut i = json!({ "title": title });
+        i.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let (p, head) = o.propose(&o.boss, branch, i);
+        o.merge(&o.boss, p, head).unwrap();
+        p
+    };
+    let later = std::cell::Cell::new(10);
+    let publish = |tag: &str, at: &str, more: Value| {
+        let mut i = json!({ "repo": o.repo, "tag": tag, "at": at });
+        i.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        // One after another, as they were published.
+        later.set(later.get() + 1);
+        o.at(later.get(), &o.boss, "code.create_release", i).unwrap()
+    };
+    let draft = |at: &str| act("code.draft_notes", json!({ "repo": o.repo, "tag": "", "at": at }));
+    let with = |about: String| act("code.released_in", json!({ "about": about }))["places"].clone();
+    let old = land("scan", "Sell by scanning", json!({}));
+    // Without a release of anything, it is there once it is merged.
+    assert_eq!((with(format!("pull:{old}")), &draft("main")["next"]), (json!([]), &Value::Null));
+    let first = publish("v1.4.0", "main", json!({}));
+    assert_eq!(with(format!("pull:{old}"))[0]["release"]["tag"], "v1.4.0");
+    let edit = |from: &Value, onto: &str, message: &str| {
+        let i = json!({ "repo": o.repo, "from": from, "new_branch": onto, "message": message, "changes": [{ "do": "add", "path": onto, "text": "x" }] });
+        act("code.edit", i)
+    };
+    edit(&first["commit"], "old", "Cut no line off");
+
+    let ann = act("customers.save", json!({ "name": "Acorn", "email": "ann@acorn.example" }))["id"].clone();
+    let invoice = o.ticket("Pay by invoice");
+    let ask = json!({ "customer": ann, "text": "We have no card.", "matters": "blocking", "said_in": "elsewhere", "about": [format!("ticket:{invoice}")] });
+    act("customers.ask", ask);
+    let news = || act("customers.get", json!({ "customer": ann }))["news"].as_array().unwrap().len();
+    let paid = land("invoice", "feat(pay): pay by *invoice*", json!({ "closes": [invoice] }));
+    land("basket", "refactor(core): split the basket", json!({}));
+    let dim = land("dim", "Dim the screen", json!({}));
+    let back = act("pulls.revert", json!({ "pull": dim, "reason": "Too dark." }))["pull"].clone();
+    o.merge(&o.boss, back["id"].as_u64().unwrap(), back["head"].as_str().unwrap().parse().unwrap()).unwrap();
+    land("beep", "Beep once", json!({}));
+
+    let d = draft("main");
+    let beep = d["pulls"][0]["subject"].as_str().unwrap();
+    let notes = format!(
+        "## What is new\n\n- Pay by invoice (pull:{paid})\n- Beep once ({beep})\n\nAlso one change behind the scenes.\n"
+    );
+    assert_eq!((&d["since"], &d["next"], &d["notes"]), (&json!("v1.4.0"), &json!("v1.5.0"), &json!(notes)));
+    let kinds: Vec<&Value> = d["pulls"].as_array().unwrap().iter().map(|p| &p["shown_as"]).collect();
+    assert_eq!(kinds, ["new", "taken_back", "taken_back", "inside", "new"]);
+    // It is done, and nobody has it yet, so the customer is not told.
+    assert_eq!((with(format!("ticket:{invoice}"))[0]["release"].clone(), news()), (Value::Null, 0));
+
+    // An early version is not for everyone, and the next one says all that is new since the last that was.
+    publish("v2.0.0-rc.1", "main", json!({ "early": true }));
+    assert_eq!((with(format!("ticket:{invoice}"))[0]["release"]["early"].clone(), news()), (json!(true), 0));
+    let new = publish("v2.0.0", "main", json!({ "notes": "Pay by invoice." }));
+    assert_eq!((&new["since"], new["pulls"].as_array().unwrap().len()), (&first["id"], 5));
+    assert_eq!((with(format!("ticket:{invoice}"))[0]["release"]["tag"].clone(), news()), (json!("v2.0.0"), 1));
+
+    let nothing = draft("main");
+    assert_eq!((&nothing["since"], &nothing["pulls"], &nothing["notes"]), (&json!("v2.0.0"), &json!([]), &json!("")));
+
+    // A repair of the old version comes out later, and is not the newest one.
+    assert_eq!(draft("old")["next"], "v1.4.1");
+    publish("v1.4.1", "old", json!({ "draft": true }));
+    let all = || act("code.releases", json!({ "repo": o.repo }));
+    assert_eq!((&all()["items"][0]["others"], &all()["items"][0]["since"]), (&json!(1), &first["id"]));
+    act("code.edit_release", json!({ "repo": o.repo, "release": "v1.4.1", "tag": "v1.4.1", "publish": true }));
+    assert_eq!((&all()["latest"], &all()["items"].as_array().unwrap().len()), (&new["id"], &4));
+}
+
 /// CODE-10: a rule can ask for more where critical code changes, and only there.
 #[test]
 fn critical_code_needs_the_approvals_that_its_rule_asks_for() {

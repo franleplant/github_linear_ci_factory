@@ -103,6 +103,7 @@ pub fn register(r: Registry) -> Registry {
         .query::<releases::Releases>()
         .query::<releases::GetRelease>()
         .query::<releases::DraftNotes>()
+        .query::<releases::Released>()
         .command::<releases::CreateRelease>()
         .command::<releases::EditRelease>()
         .command::<releases::DeleteRelease>()
