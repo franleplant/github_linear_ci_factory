@@ -69,7 +69,7 @@ test("a person reads and replies from a phone, and decides what an agent waits f
   await una.use("chat_post", { conversation: `thread:${message.id}`, text: "I can do the mornings." });
 
   await signIn(page);
-  await place(page, "Talk").tap();
+  await place(page, "Chat").tap();
   await page.getByRole("link", { name: /greenhouse/ }).first().tap();
   const said = page.getByRole("article").filter({ hasText: "The tomatoes need water" }).first();
   await expect(said).toBeVisible();
@@ -102,7 +102,7 @@ test("a person reads and replies from a phone, and decides what an agent waits f
     recommended: 0,
     ask: [me],
   });
-  await place(page, "Now").tap();
+  await place(page, "Inbox").tap();
   const asked = page.locator(".home-row", { hasText: "It freezes tonight" });
   await fits(page, "the first screen");
   await asked.getByRole("link").tap();

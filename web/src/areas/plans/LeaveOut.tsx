@@ -120,7 +120,7 @@ export function LeaveOut() {
   const read = useRead("projects.get", { project: id });
   const tickets = useRead("projects.tickets", { project: id });
   return (
-    <Page title={t("Choose what to leave out")} crumbs={[{ name: t("Plans"), to: "/plans" }, { name: read.data?.project.name ?? "", to: `/plans/p/${id}` }]}>
+    <Page title={t("Choose what to leave out")} crumbs={[{ name: t("Goals"), to: "/plans" }, { name: read.data?.project.name ?? "", to: `/plans/p/${id}` }]}>
       <Loaded read={read}>{(detail) => <Loaded read={tickets}>{(all) => <Choosing id={id} detail={detail} tickets={all} />}</Loaded>}</Loaded>
     </Page>
   );

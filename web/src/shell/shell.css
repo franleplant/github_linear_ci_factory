@@ -1,7 +1,7 @@
-.shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-block-size: 100dvh; }
+.shell { display: flex; align-items: stretch; min-block-size: 100dvh; }
 .skip { position: fixed; z-index: 40; inset-block-start: var(--s2); inset-inline-start: var(--s2); }
 .skip:not(:focus) { transform: translateY(-200%); }
-.side { position: sticky; inset-block-start: 0; block-size: 100dvh; display: flex; flex-direction: column; gap: var(--s4); padding: var(--s3) 10px; border-inline-end: 1px solid var(--line); background: var(--frame); overflow: auto; }
+.side { flex: 0 0 208px; position: sticky; inset-block-start: 0; block-size: 100dvh; display: flex; flex-direction: column; gap: var(--s4); padding: var(--s3) 10px; background: var(--frame); overflow: auto; }
 .side > header { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2); }
 .side > header strong { font-size: var(--body); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .switcher.button { flex: 1; min-inline-size: 0; justify-content: space-between; padding: 0 var(--s1); color: var(--text); font-weight: 600; }
@@ -11,22 +11,36 @@
 .find-button { justify-content: flex-start; padding-inline: var(--s2); border-color: var(--line); color: var(--muted); font-weight: 400; }
 .find-button .keys { margin-inline-start: auto; }
 .side nav { display: grid; gap: 1px; }
-.side nav a { position: relative; display: flex; align-items: center; gap: 10px; min-block-size: 30px; padding: 0 var(--s2); border-radius: var(--radius); text-decoration: none; color: var(--muted); }
+.side nav a { position: relative; display: flex; align-items: center; gap: 10px; min-block-size: 38px; padding: 0 10px; border-radius: var(--radius); text-decoration: none; color: var(--text); font-weight: 500; }
 .side nav a:hover { background: var(--chosen); }
-.side nav a.active { color: var(--text); font-weight: 500; background: var(--chosen); }
+.side nav a.active { background: var(--text); color: var(--on-text); font-weight: 600; }
+.side nav .deeper { margin-inline-start: auto; }
+.side nav .deeper + .badge { margin-inline-start: 0; }
+.bar .deeper { display: none; }
 .badge { min-inline-size: 18px; padding: 1px 5px; border-radius: 999px; background: var(--text); color: var(--on-text); font-size: var(--tiny); font-weight: 600; line-height: 1.4; text-align: center; font-variant-numeric: tabular-nums; }
-.side nav .badge { margin-inline-start: auto; background: none; color: var(--muted); font-size: inherit; font-weight: 400; }
+.side nav .badge { margin-inline-start: auto; background: none; color: inherit; font-size: inherit; }
 .side footer { margin-block-start: auto; }
 .side footer .button { inline-size: 100%; justify-content: flex-start; padding: 0 var(--s2); color: var(--text); }
-.shell > main { min-inline-size: 0; outline: none; background: var(--bg); }
+.shell > main { flex: 1; display: flex; flex-direction: column; min-inline-size: 0; outline: none; background: var(--bg); }
+.stage { flex: 1; display: flex; flex-direction: column; min-inline-size: 0; }
+.stage > * { flex: 1 0 auto; min-inline-size: 0; }
+
+/* The pages someone came through after the one in the menu. Each is its icon and its name, from top to bottom, and pressing it is going back. */
+.spines { flex: none; position: sticky; inset-block-start: 0; z-index: 7; display: flex; block-size: 100dvh; }
+.spine { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s3); inline-size: 46px; padding: 16px 0; border: 0; border-inline: 1px solid var(--rim) 0; background: var(--chosen); color: var(--muted); cursor: pointer; overflow: hidden; outline-offset: -4px; }
+.spine .lucide { inline-size: 18px; block-size: 18px; }
+.spine bdi { writing-mode: vertical-rl; min-block-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 1.125rem/1 var(--poster); font-stretch: 78%; letter-spacing: -0.005em; }
+.spine:hover { background: var(--rim); color: var(--text); inline-size: 62px; }
+.way-back { display: none; }
+.coming { display: none; }
+.coming:has(+ .waiting) { flex: none; display: block; padding: 24px var(--s6) var(--s5); }
+.coming + .waiting { padding: var(--s6); }
 .offline { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s4); background: var(--warn-soft); color: var(--text); font-size: var(--small); }
 .bar { display: none; }
-.side .inside { padding-block-start: var(--s2); border-block-start: 1px solid var(--line); }
-.side .inside { margin-block-start: calc(-1 * var(--s2)); }
-.inside-top { display: none; }
 .everything { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--s5) var(--s6); align-items: start; }
 .everything-list { list-style: none; padding: 0; margin-inline: calc(-1 * var(--s2)); }
 .everything-list button { border: 0; padding: 0; background: none; text-align: start; cursor: pointer; }
+@media (min-width: 721px) { .everything > [data-menu="true"] { display: none; } }
 .everything-find { inline-size: min(360px, 100%); }
 
 .command-menu .find { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s4); border-block-end: 1px solid var(--line); color: var(--muted); }
@@ -68,22 +82,33 @@
 .gate .mark { inline-size: 34px; block-size: 48px; }
 
 @media (max-width: 720px) {
-  .shell { grid-template-columns: minmax(0, 1fr); }
+  .shell { flex-direction: column; }
+  .spines { display: none; }
+  .way-back { flex: none; position: sticky; z-index: 8; inset-block-start: 0; display: flex; justify-content: space-between; background: var(--bg); color: var(--text); }
+  .way-back button { display: inline-flex; align-items: center; gap: 4px; min-inline-size: 0; min-block-size: 44px; padding-inline: 10px var(--s4); border: 0; background: none; font-weight: 600; outline-offset: -4px; }
+  .way-back button[data-area] { max-inline-size: 78%; border-end-end-radius: 0; }
+  .way-back bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .way-back button > .lucide { inline-size: 20px; block-size: 20px; }
+  .way-back .way-find { padding-inline: var(--s4); }
+  /* With nothing to go back to, the title takes that line, and only finding stands beside it. */
+  .shell > main { position: relative; }
+  .way-back[data-first="true"]:has(+ .stage > .page) { position: absolute; inset-inline-end: 0; background: none; }
+  .way-back[data-first="true"] + .stage > .page { --above: 0px; }
+  .way-back[data-first="true"] + .stage > .page > .band { padding-block-start: 10px; padding-inline-end: 64px; }
+  .way-back[data-first="true"] + .stage > .page > .dock:not(:has(> .onward, > .actions > :not(.page-rest))) { inset-inline-end: 48px; }
   .side { display: none; }
-  .shell > main { padding-block-end: calc(60px + env(safe-area-inset-bottom)); }
+  .shell > main { padding-block-end: calc(57px + env(safe-area-inset-bottom)); }
   .bar { position: fixed; z-index: 10; inset-inline: 0; inset-block-end: 0; display: flex; padding-block-end: env(safe-area-inset-bottom); border-block-start: 1px solid var(--line); background: var(--bg); }
-  .bar > * { flex: 1 1 0; min-inline-size: 0; display: grid; justify-items: center; align-content: center; gap: 2px; min-block-size: 56px; border: 0; background: none; color: var(--muted); text-decoration: none; font-size: 0.6875rem; font-weight: 500; outline-offset: -3px; }
+  .bar > * { flex: 1 1 auto; min-inline-size: 0; display: grid; justify-items: center; align-content: center; gap: 2px; min-block-size: 56px; border: 0; background: none; color: var(--muted); text-decoration: none; font-size: 0.6875rem; font-weight: 500; outline-offset: -3px; }
   .bar > * > span { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bar > * { position: relative; }
   .bar .badge { position: absolute; inset-block-start: 4px; inset-inline-start: calc(50% + 6px); }
   .bar .lucide { inline-size: 20px; block-size: 20px; }
-  .bar .active { color: var(--text); }
-  .inside-top { display: flex; gap: var(--s4); padding: 0 var(--s4); overflow-x: auto; scrollbar-width: none; border-block-end: 1px solid var(--line); }
+  .bar .active { color: var(--text); font-weight: 650; }
+  .bar .active > .lucide { box-sizing: content-box; padding: 3px 14px; margin-block: -3px; border-radius: 999px; background: var(--text); color: var(--on-text); }
   .visiting > header { flex-wrap: wrap; column-gap: var(--s3); row-gap: 0; padding-block-start: var(--s2); }
   .visiting > header nav { order: 1; flex-basis: 100%; }
   .visiting > header strong { flex: 1; }
-  .inside-top a { flex: none; display: flex; align-items: center; gap: 6px; min-block-size: 44px; color: var(--muted); text-decoration: none; outline-offset: -3px; }
-  .inside-top a.active { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px var(--text); }
   .shortcuts { columns: 1; }
   /* Its state stands under its name, so that the name has the whole line. */
   .command-menu .option { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 1px var(--s3); padding-block: var(--s2); }
@@ -93,6 +118,16 @@
   /* Coming to rest when the connection is back is part of the message. */
   .mark .bob { transition: rotate 900ms cubic-bezier(0.3, 1.9, 0.5, 1); }
   .mark[data-swinging="true"] .bob { animation: swing 1.5s ease-in-out infinite alternate; }
+  /* Going in, the page comes from where the link was read on to, and what it covers folds away. Going back is the reverse. */
+  .shell > main[data-came="in"] > .stage { animation: come-in 300ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .shell > main[data-came="back"] > .stage { animation: come-back 300ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .spine[data-last="true"] { animation: fold 340ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .spine[data-last="true"] > * { animation: fade-in 260ms 90ms backwards; }
+  .spine { transition: inline-size var(--quick) var(--ease), background var(--quick); }
+  @keyframes come-in { from { transform: translateX(min(22vw, 260px)); opacity: 0.2; } }
+  @keyframes come-back { from { transform: translateX(max(-14vw, -160px)); opacity: 0.2; } }
+  @keyframes fold { from { inline-size: min(26vw, 340px); } }
+  @keyframes fade-in { from { opacity: 0; } }
   .skip { transition: transform var(--quick); }
   @keyframes swing { from { rotate: 17deg; } to { rotate: -17deg; } }
 }
@@ -103,3 +138,5 @@
   gap: var(--s4);
   max-inline-size: 40rem;
 }
+@media (max-width: 1240px) { .spine:nth-last-child(n + 3) { display: none; } }
+@media (max-width: 960px) { .spine:nth-last-child(n + 2) { display: none; } .side { flex-basis: 172px; } }

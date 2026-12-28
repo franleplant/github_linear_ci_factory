@@ -3,7 +3,7 @@
 import { expect, test } from "./film";
 import { Mind } from "./mind";
 import { member } from "./person";
-import { Agent, asSam, open, org } from "./product";
+import { Agent, asSam, open, org, toInbox } from "./product";
 
 test.use({ video: "off", full: false });
 
@@ -86,6 +86,8 @@ act = { op = "chat.post", input = { conversation = "channel:${channel}", text = 
     await expect(one).toContainText("The order was paid with 24 euros.");
     await one.getByRole("radio", { name: /^Pay it back/ }).check();
     await one.getByRole("button", { name: "Answer Pay it back" }).click();
+    await expect(page.getByText("Answered: Pay it back")).toBeVisible();
+    await toInbox(page);
     await expect(rows).toHaveCount(1);
     await expect(rows).toContainText("Pay this kettle back?");
     const said = async () => (await as("chat.read", { conversation: `channel:${channel}` })).messages.length;

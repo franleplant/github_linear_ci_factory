@@ -3,7 +3,7 @@
 import { expect, test } from "./film";
 import { Mind } from "./mind";
 import { member } from "./person";
-import { Agent, asSam, open, org } from "./product";
+import { Agent, asSam, open, org, toInbox } from "./product";
 
 test.use({ video: "off", full: false });
 
@@ -108,9 +108,11 @@ act = { op = "tickets.create", input = { team = "lantern-shop", title = "Pay for
     await each.filter({ hasText: "Lantern flickers" }).getByRole("radio", { name: "Do not pay" }).check();
     // On a phone they open in place of the list, and what was chosen is still chosen.
     await page.setViewportSize({ width: 390, height: 700 });
+    await toInbox(page);
     await row.getByRole("link").click();
     await bar.getByRole("button", { name: "Give 6 answers" }).click();
     await expect(page.getByText("Answered: 2 × Do not pay, 4 × Pay it back")).toBeVisible();
+    await toInbox(page);
     await expect(row).toHaveCount(0);
 
     // Only the runs with a yes went on.

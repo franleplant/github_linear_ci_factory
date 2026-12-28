@@ -78,7 +78,7 @@ test("after a night away, Now begins with what happened, and after a short while
     await route.fulfill({ response: answer, json: body });
   });
   await signIn(page);
-  const now = page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: /^Now/ });
+  const now = page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: /^Inbox/ });
   await now.click();
   const main = page.getByRole("main");
   await expect(main.getByText(/tickets? finished/).first()).toBeVisible();
@@ -88,6 +88,6 @@ test("after a night away, Now begins with what happened, and after a short while
   hours = 1;
   await now.click();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Now", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
   await expect(main.getByText(/tickets? finished/)).toHaveCount(0);
 });

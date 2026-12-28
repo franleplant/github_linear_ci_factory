@@ -429,7 +429,7 @@ test("whoever opens another page with the keyboard is told its title", async ({ 
   await page.keyboard.press("Enter");
   await expect(heading("Read me out")).toBeFocused();
   // From the menu, which stays.
-  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Talk" }).focus();
+  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Chat" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("h1").first()).toBeFocused();
   // A tab keeps the focus, so that the next one is one key away.

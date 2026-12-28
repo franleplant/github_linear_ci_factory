@@ -498,7 +498,7 @@ export function DecisionPage() {
   const { id = "" } = useParams();
   const read = useRead("decisions.get", { decision: id });
   return (
-    <Page title={t("Decision")} crumbs={[{ name: t("Decisions"), to: "/chat/decisions" }]}>
+    <Page title={read.data?.decision.question ?? t("Decision")} crumbs={[{ name: t("Decisions"), to: "/chat/decisions" }]}>
       <Loaded read={read}>
         {(out) => (
           <ul className="excerpts">

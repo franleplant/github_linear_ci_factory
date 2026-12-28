@@ -2,7 +2,7 @@
 // drawn without code, tried on a ticket, turned on, seen failing on Now, repaired, and run again.
 import { expect, test } from "./film";
 import { Mind } from "./mind";
-import { Agent, open, signIn } from "./product";
+import { Agent, backTo, open, signIn } from "./product";
 
 test.use({ video: "off", full: false });
 
@@ -24,7 +24,7 @@ test("someone automates work without a manual, and repairs it when it fails", as
     // The idea, in the words it was had in.
     await open(page, "home");
     const idea = "When a ticket gets the label windy, let an agent look and tell kite-talk";
-    await expect(page.getByRole("heading", { name: "Now", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
     await page.keyboard.press("Control+k");
     await page.getByRole("combobox", { name: "Find, do or ask" }).fill(idea);
     await page.getByRole("option", { name: `New workflow “${idea}”` }).click();
@@ -60,7 +60,9 @@ test("someone automates work without a manual, and repairs it when it fails", as
     await page.getByRole("button", { name: "Test workflow" }).click();
     await expect(page.getByText("This was a test. Nothing outside of it changed.")).toBeVisible();
     await expect(page.getByText("This ticket does not have that label")).toBeVisible();
-    await page.getByRole("navigation", { name: "Where this is" }).getByRole("link", { name: "A ticket gets the label windy" }).click();
+    await backTo(page, "A ticket gets the label windy");
+    // It is there as it was left, which was at its test.
+    await page.getByRole("navigation", { name: "About this workflow" }).getByRole("link", { name: "Runs" }).click();
 
     await expect(page.getByText("Turn it on, and it starts with: A ticket gets the label windy")).toBeVisible();
     await page.getByRole("button", { name: "Turn on" }).click();
@@ -81,7 +83,7 @@ test("someone automates work without a manual, and repairs it when it fails", as
     await expect(runs.filter({ hasText: "The red kite" })).toHaveCount(1);
 
     // Now says it with the reason, and each step from there is the next thing to do.
-    await page.getByRole("navigation", { name: "Main screens" }).getByRole("link", { name: "Now" }).click();
+    await page.getByRole("navigation", { name: "Main screens" }).getByRole("link", { name: "Inbox" }).click();
     const fails = "The workflow “A ticket gets the label windy” fails";
     await page.getByRole("button", { name: fails }).or(page.getByRole("link", { name: fails })).first().click();
     await expect(page.getByText(/This workflow may not change things in/)).toContainText("kite-talk");
@@ -103,7 +105,7 @@ test("someone automates work without a manual, and repairs it when it fails", as
     const said = (await boss.use("chat_read", { conversation: `channel:${channel}` })).messages as { text?: string }[];
     expect(said.filter((m) => JSON.stringify(m).includes("The tail is too short")).length).toBe(2);
     await open(page, "home");
-    await expect(page.getByRole("heading", { name: "Now", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
     await expect(page.getByText(fails)).toHaveCount(0);
 
     // What runs at certain times is said by the day and the hour.

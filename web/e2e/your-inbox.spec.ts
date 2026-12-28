@@ -17,8 +17,8 @@ test("what needs someone reaches them once, says why, and leaves when it is deal
   const ask = async (title: string) => (await agent.use("tickets_create", { team: "floor", title, assignee: me })).id as string;
 
   await signIn(page);
-  await page.getByRole("main").getByRole("link", { name: "Inbox" }).click();
-  await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Notifications" }).click();
+  await expect(page.getByRole("heading", { name: "Notifications", exact: true })).toBeVisible();
   await expect(page.getByText("Nothing needs you")).toBeVisible();
   await say(page, "This is the inbox. Nothing needs Sam right now.");
 
@@ -45,8 +45,8 @@ test("what needs someone reaches them once, says why, and leaves when it is deal
   await page.getByRole("button", { name: /Tomorrow morning/ }).click();
   await expect(row("The side door")).toHaveCount(0);
 
-  const now = page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Now" });
-  const inbox = page.getByRole("main").getByRole("link", { name: "Inbox" });
+  const now = page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Inbox" });
+  const inbox = page.getByRole("main").getByRole("link", { name: "Notifications" });
   await now.click();
   await expect(inbox.locator(".badge")).toHaveText("1");
   await say(page, "Beside the inbox stands how many things are left in it.");
@@ -67,7 +67,7 @@ test("what needs someone reaches them once, says why, and leaves when it is deal
   await say(page, "What was cleared can be brought back for 90 days.");
   await page.getByRole("link", { name: "Put off", exact: true }).click();
   await expect(row("The side door")).toContainText("Back");
-  await page.getByRole("navigation", { name: "Parts of your inbox" }).getByRole("link", { name: /^Open/ }).click();
+  await page.getByRole("navigation", { name: "Kinds of notifications" }).getByRole("link", { name: /^Open/ }).click();
   await expect(row("The lamp over")).toBeVisible();
 
   await say(page, "Several things about one ticket are one item.");
@@ -171,12 +171,12 @@ test("what happened alike to many is one row, and is cleared as one", async ({ p
   }
   await page.context().addCookies(cookies);
   await page.goto(`/${org}/inbox`);
-  const rows = page.getByRole("list", { name: "Inbox" }).locator(".inbox-item");
+  const rows = page.getByRole("list", { name: "Notifications" }).locator(".inbox-item");
   const theirs = rows.filter({ hasText: "You answer for this agent now." });
   await expect(theirs).toHaveCount(1);
   await expect(theirs).toContainText("Shelf counter 4");
   // The number beside it says how many things there are, and not how many agents.
-  await expect(page.getByTitle("1 thing in your inbox").first()).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Kinds of notifications" }).getByRole("link", { name: /^Open/ })).toContainText("1");
   await theirs.getByRole("button", { name: "3 more like this" }).click();
   for (const n of [1, 2, 3]) await expect(theirs.getByRole("link", { name: `Shelf counter ${n}` })).toBeVisible();
   await page.screenshot({ path: "../evidence-out/inbox-alike.png" });

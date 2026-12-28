@@ -62,7 +62,7 @@ test.describe("on the first day", () => {
 
     // From any page, with one key, in their own team.
     await open(page, "home");
-    await expect(page.getByRole("heading", { name: "Now", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
     await page.keyboard.press("c");
     const form = page.getByRole("dialog", { name: "New ticket" });
     await expect(form.getByLabel("Team")).toHaveValue("patisserie");
@@ -83,7 +83,7 @@ test.describe("on the first day", () => {
     const box = page.getByRole("combobox", { name: "Find, do or ask" });
     for (const [words, offered] of [["write an issue", "New ticket"], ["my tickets", "Your tickets"], ["dark", "Appearance and language"], ["who can help me", "Help"], ["what do the agents do?", "Agents"], ["message ottilie", "New direct message"]] as const) {
       await open(page, "home");
-      await expect(page.getByRole("heading", { name: "Now", level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
       await page.keyboard.press("Control+k");
       await box.fill(words);
       // Where a sentence is enough to begin, the same is offered a second time with these words in it.
@@ -96,7 +96,7 @@ test.describe("on the first day", () => {
     await expect(page.getByText("You are in no channel yet")).toBeVisible();
     // What only those who manage the organization can do is not offered.
     await open(page, "home");
-    await expect(page.getByRole("heading", { name: "Now", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
     await page.keyboard.press("Control+k");
     await box.fill("invite");
     await expect(page.getByRole("option", { name: "Members" }).first()).toBeVisible();

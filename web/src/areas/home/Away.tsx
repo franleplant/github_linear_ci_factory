@@ -30,7 +30,7 @@ export function Away() {
   return (
     <Page
       title={t("Since you were away")}
-      crumbs={[{ name: t("Now"), to: "/home" }]}
+      crumbs={[{ name: t("Inbox"), to: "/home" }]}
       wide
       actions={read.data && <Report all={read.data} />}
       tabs={

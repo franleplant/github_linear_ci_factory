@@ -77,19 +77,20 @@ test("someone new gets from the invitation to a merged change", async ({ page, r
   git("-c", "user.name=Noor Velo", "-c", "user.email=noor.velo@example.com", "commit", "-qam", "Spell receipt right");
   expect(git("push", "origin", "HEAD")).toContain("Open a pull request for");
 
-  // The ticket knows, and Now has it as the next step.
+  // The ticket knows, and the inbox has it as the next step.
   await noor.goto(ticket);
   await expect(noor.getByRole("heading", { name: "Pushed, and without a pull request" })).toBeVisible();
   // A page stays unseen until all of it is there.
   await expect(noor.locator(".page[data-settling]")).toHaveCount(0);
   await noor.screenshot({ path: "../evidence-out/first-day-pushed.png" });
   await open(noor, "home");
+  await noor.getByRole("link", { name: "Spell the receipt right" }).click();
   await expect(noor.getByRole("button", { name: /^Open pull request/ })).toBeVisible();
   await noor.goto(ticket);
   await noor.getByRole("link", { name: "Open pull request" }).click();
   // The commit says what it is, and the branch says for which ticket.
   await expect(noor.getByLabel("Title")).toHaveValue("Spell receipt right");
-  await expect(noor.getByText("Spell the receipt right")).toBeVisible();
+  await expect(noor.locator(".page").getByText("Spell the receipt right")).toBeVisible();
   await noor.getByRole("button", { name: "Open pull request" }).click();
   await expect(noor.getByRole("heading", { name: "Spell receipt right" })).toBeVisible();
   await noor.getByRole("button", { name: /^Merge/ }).click();

@@ -260,7 +260,7 @@ function Page(p: { of: DashboardSeen }) {
       subject={`dashboard:${d.id}`}
       title={d.name}
       crumbs={[
-        { to: "/plans", name: t("Plans") },
+        { to: "/plans", name: t("Goals") },
         { to: "/plans/dashboards", name: t("Dashboards") },
       ]}
       facts={

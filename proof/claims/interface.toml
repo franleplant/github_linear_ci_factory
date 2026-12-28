@@ -560,7 +560,7 @@ limits = "One team, one agent that works elsewhere, one workflow and one ticket,
 
 [[claim]]
 supports = ["NAV-2", "NAV-5", "NAV-7"]
-claim = "From any page one letter begins a ticket, a name that was typed is taken with Enter, and whoever made it is still where they were, with a way to it. A file is found by its name. Going back leads to the same place in a list, and J goes on from there. On a phone the name of a list and what can be done with it share a line."
+claim = "From any page one letter begins a ticket, a name that was typed is taken with Enter, and whoever made it is still where they were, with a way to it. A file is found by its name. Going back leads to the same place in a list, and J goes on from there. On a phone what can be done with a list stands on one line at the bottom, within reach of a thumb."
 level = "tested"
 covers = "code"
 file = "web/e2e/speed-at-hand.spec.ts"

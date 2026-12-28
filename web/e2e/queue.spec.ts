@@ -1,7 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Code, type Files, Machine } from "./machine";
-import { asSam, Agent, open, signIn, goTo } from "./product";
+import { asSam, Agent, backTo, open, signIn, goTo } from "./product";
 
 /** A small shop. `check.sh` runs everything that adds up a price, for real. */
 const shop: Files = {
@@ -60,7 +60,7 @@ test("a bad combination never lands, and only the one responsible leaves the que
   await page.getByRole("dialog").getByRole("button", { name: "Add to merge queue" }).click();
   await expect(page.getByRole("heading", { name: rename.title })).toBeVisible();
   await say(page, "The first is in line. The queue waits for others to test it with.");
-  await page.getByRole("link", { name: "shop / main" }).click();
+  await backTo(page, "shop / main");
   await say(page, "Someone else queues the other two over MCP.");
   await s.boss.use("queue_add", { pull: receipt.id, head: receipt.head });
   await s.boss.use("queue_add", { pull: about.id, head: about.head });
@@ -138,7 +138,7 @@ test("an urgent fix goes ahead, and the queue can be paused and frozen for all t
   await expect(page.getByText("The front door does not close")).toBeVisible();
   await say(page, "It is first now. Who did it and why is part of its history.");
 
-  await page.getByRole("link", { name: "office / main" }).click();
+  await backTo(page, "office / main");
   await expect(page.locator(".queue-line .row").first()).toContainText("Fix the lock");
   await expect(page.locator(".queue-line .row").first()).toContainText("Urgent fix");
   await say(page, "The other two moved back, and the queue shows that they were held up.");

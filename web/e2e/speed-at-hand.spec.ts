@@ -109,18 +109,20 @@ test("whoever goes back is where they were in the list, and goes on from there",
   await expect(page.getByRole("heading", { name: "Pull requests", level: 1 })).toBeFocused();
 });
 
-test("on a phone what a list is and what can be done with it share a line", async ({ page, request }) => {
+test("on a phone what can be done with a list stands on one line within reach of a thumb", async ({ page, request }) => {
   // Also with a long name, which is cut.
   await Agent.owner(request).use("access_create_team", { name: "Lighthouse and harbour keepers", handle: "keepers" });
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);
   await open(page, "tickets/keepers");
-  await expect(page.getByRole("button", { name: "Lighthouse and harbour keepers" })).toBeVisible();
-  const title = page.getByRole("heading", { name: "Tickets", level: 1 });
+  await expect(page.getByRole("heading", { name: "Tickets", level: 1 })).toBeInViewport();
+  const team = page.getByRole("button", { name: "Lighthouse and harbour keepers" });
+  await expect(team).toBeVisible();
   const make = page.getByRole("button", { name: "New ticket" });
   await expect(make).toBeVisible();
-  const [a, b] = [await title.boundingBox(), await make.boundingBox()];
+  const [a, b] = [await team.boundingBox(), await make.boundingBox()];
   expect(Math.abs((a?.y ?? 0) + (a?.height ?? 0) / 2 - (b?.y ?? 0) - (b?.height ?? 0) / 2)).toBeLessThan(8);
+  expect(b?.y).toBeGreaterThan(844 / 2);
   expect((b?.x ?? 0) + (b?.width ?? 0)).toBeLessThanOrEqual(390);
   await make.click();
   await expect(page.getByRole("dialog", { name: "New ticket" }).getByLabel("Title")).toBeFocused();
