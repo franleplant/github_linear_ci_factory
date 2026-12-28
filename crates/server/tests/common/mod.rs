@@ -45,12 +45,13 @@ pub struct Side {
 
 /// What says that a person or a program did it, or is worked out from that: what people wrote counts
 /// for more in what is worth reading.
-const DIFFERS: [&str; 13] = [
+const DIFFERS: [&str; 14] = [
     "client",
     "client_name",
     "automatic",
     "by_person",
     "last_by_person",
+    "still_checked",
     "from_people",
     "highlights",
     "looked",
@@ -70,7 +71,10 @@ pub fn whoever_carried_it(answer: &Value) -> Value {
             Value::Object(o) => {
                 // Whoever wrote in a browser waits for an answer. A program that wrote for them does not.
                 let of_talk = o.get("kind").is_some_and(|k| k == "conversation");
-                let differs = |k: &str| DIFFERS.contains(&k) || (of_talk && k == "holds_up");
+                // A person stands for a document, and what a program said for them does not count.
+                let of_document = o.get("subject").and_then(Value::as_str).is_some_and(|s| s.starts_with("document:"));
+                let differs =
+                    |k: &str| DIFFERS.contains(&k) || (of_talk && k == "holds_up") || (of_document && k == "stands");
                 o.into_iter().filter(|(k, _)| !differs(k)).map(|(k, v)| (k, without(v))).collect()
             }
             Value::Array(a) => a.into_iter().map(without).collect(),
