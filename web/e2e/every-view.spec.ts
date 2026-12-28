@@ -273,10 +273,13 @@ test("every view can be used with the keyboard alone, and shows where it is", as
     const reached = new Set<string>();
     // Focus may start in the middle of the page, and what scrolls by itself, such as long code, takes a press too.
     // So go on until all are reached, at most twice around.
-    for (let i = 0; i < 2 * wanted.presses + 3 && reached.size < wanted.stops; i++) {
+    // What only came meanwhile, such as the messages about a run, takes presses as well.
+    let more = 0;
+    for (let i = 0; i < 2 * (wanted.presses + more) + 3 && reached.size < wanted.stops; i++) {
       // A terminal needs Tab itself, and says below it which key leads out.
       if (await page.evaluate(() => document.activeElement?.closest(".terminal-screen") != null)) await page.keyboard.press("F6");
       await page.keyboard.press("Tab");
+      more = await page.evaluate(() => document.querySelectorAll(":is(a[href], button, input, select, textarea, summary, [tabindex='0']):not([data-stop], :disabled, [tabindex='-1'], [inert] *, [aria-hidden=true] *)").length);
       const at = await page.evaluate(() => {
         const e = document.activeElement as HTMLElement | null;
         if (!e?.dataset.stop) return null;
