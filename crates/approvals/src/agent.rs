@@ -270,21 +270,38 @@ fn reach(v: &View, agent: &str) -> Result<Reach, Fault> {
     if r.any < Level::Manage {
         r.any = Level::None;
     }
-    for p in v.list::<Place>(&(), None, usize::MAX)?.items {
-        let level = v.level_for(&who, &p.scope)?;
+    for place in writes_where(v, agent, r.any)? {
+        let level = v.level_for(&who, &place)?;
         if level < Level::Write {
             continue;
         }
-        let kind = p.scope.0.split(':').next().unwrap_or_default();
+        let kind = place.0.split(':').next().unwrap_or_default();
         match kind {
             "team" | "project" => r.team = r.team.max(level),
             "repo" => r.repo = r.repo.max(level),
             _ => continue,
         }
         r.any = r.any.max(level);
-        r.places.insert(p.scope.0);
+        r.places.insert(place.0);
     }
     Ok(r)
+}
+/// The places where an agent could write at all: those that it or a team of its was given. Only whoever
+/// manages the organization writes in others too. To ask about every place for every agent takes seconds.
+fn writes_where(v: &View, agent: &str, in_all: Level) -> Result<BTreeSet<Scope>, Fault> {
+    if in_all >= Level::Manage {
+        return Ok(v.list::<Place>(&(), None, usize::MAX)?.items.into_iter().map(|p| p.scope).collect());
+    }
+    let mut out = BTreeSet::new();
+    let teams = v.teams_of(agent)?;
+    for s in teams.iter().map(|t| ("team", t.as_str())).chain([("member", agent)]) {
+        for g in v.by::<Grant>("subject", &s, None, usize::MAX)?.items {
+            if g.level >= Level::Write && !out.contains(&g.scope) && v.get::<Place>(&g.scope.0)?.is_some() {
+                out.insert(g.scope);
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// For proposing such a rule, and for the page that lists all rules.
