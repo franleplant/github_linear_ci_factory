@@ -13,7 +13,11 @@ export const open = (page: Page, path: string) => page.goto(`/${org}/${path}`);
 
 /** Goes to an area the way a person finds one that the menu does not show: through the page More. */
 export async function goTo(page: Page, name: string): Promise<void> {
-  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "More" }).click();
+  const menu = page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true });
+  // Its number may stand beside a name in the menu.
+  const there = menu.getByRole("link").filter({ has: page.getByText(name, { exact: true }) });
+  if ((await there.count()) > 0) return void (await there.click());
+  await menu.getByRole("link", { name: "More" }).click();
   await page.locator("#main .everything").getByRole("link", { name, exact: true }).click();
 }
 

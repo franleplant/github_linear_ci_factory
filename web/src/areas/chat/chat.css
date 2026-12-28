@@ -1,6 +1,7 @@
 /* Chat fills the window and scrolls inside, so what is being written stays in place. */
-.shell > main:has(> .chat) { display: flex; flex-direction: column; block-size: 100dvh; overflow: hidden; }
-.chat { flex: 1; min-block-size: 0; display: grid; grid-template-columns: 232px minmax(0, 1fr); }
+#main:has(.chat) { block-size: 100dvh; overflow: hidden; }
+#main:has(.chat) > .stage { min-block-size: 0; }
+.chat { flex: 1 1 0; min-block-size: 0; display: grid; grid-template-columns: 232px minmax(0, 1fr); }
 .chat-main { min-inline-size: 0; min-block-size: 0; overflow: auto; }
 .chat-main:has(> .pane), .chat-main:has(> .two) { overflow: hidden; display: grid; grid-template-rows: minmax(0, 1fr); }
 
@@ -47,6 +48,9 @@
 .pane-head h1, .pane-head h2 { display: flex; align-items: center; gap: 6px; font-size: var(--large); font-weight: 600; letter-spacing: 0; }
 .pane-head h1 bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-head .lucide { color: var(--muted); }
+/* The conversation that is open has the color of its kind, like the head of any page. */
+.pane:not(.beside) > .pane-head { background: var(--kind); color: var(--ink); --muted: var(--ink-muted); --text: var(--ink); --hover: var(--ink-soft); --sunk: var(--ink-soft); --bg: transparent; min-block-size: 76px; padding-inline: var(--s5); }
+.pane:not(.beside) > .pane-head h1 { font: 700 1.625rem/1.1 var(--poster); font-stretch: 78%; }
 .topic { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-tools { display: flex; gap: 2px; }
 .pane-tools .button { padding: 0 var(--s2); font-size: var(--small); }
@@ -242,9 +246,10 @@ div.choice { border-color: transparent; padding-inline: 0; min-block-size: 0; pa
 .form:has(.hours) { padding: 0; max-inline-size: 560px; }
 
 @media (max-width: 720px) {
-  .shell > main:has(> .chat) { block-size: calc(100dvh); padding-block-end: calc(57px + env(safe-area-inset-bottom)); }
+  #main:has(.chat) { block-size: calc(100dvh); padding-block-end: calc(57px + env(safe-area-inset-bottom)); }
   .chat { grid-template-columns: minmax(0, 1fr); }
   .chat-side { border: 0; padding: var(--s4); overflow: auto; }
+  .chat-lists > h1 { margin-block: calc(-1 * var(--s4)) 0; margin-inline: calc(-1 * var(--s4)); padding-block: var(--s2) var(--s4); padding-inline: var(--s4); background: var(--kind); color: var(--ink); font: 700 2rem/1.04 var(--poster); font-stretch: 76%; }
   .chat-side nav a { min-block-size: 44px; }
   /* All of it scrolls, with the status at the end. */
   .chat-lists { flex: none; padding: 0; overflow: visible; }

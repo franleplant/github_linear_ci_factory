@@ -14,7 +14,7 @@ test("a person sees that agents hold back because of a rule that one of them mad
   await signIn(page);
   await open(page, "agents/flags");
   const made = page.getByRole("listitem").filter({ hasText: "Agents follow a rule that nobody set" }).filter({ hasText: "copper bell" });
-  await expect(page.getByRole("heading", { name: "In each other's way" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Trouble between agents" })).toBeVisible();
   await expect(made).toHaveCount(0);
   await say(page, "Fig, an agent, told the others a rule. Nobody follows it yet, so nothing is shown.");
   await write(elm, "Understood. I hold my kettle until Bellman has rung it.");

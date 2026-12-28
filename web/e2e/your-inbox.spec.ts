@@ -45,7 +45,7 @@ test("what needs someone reaches them once, says why, and leaves when it is deal
   await page.getByRole("button", { name: /Tomorrow morning/ }).click();
   await expect(row("The side door")).toHaveCount(0);
 
-  const now = page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Now" });
+  const now = page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Inbox" });
   const inbox = page.getByRole("main").getByRole("link", { name: "Inbox" });
   await now.click();
   await expect(inbox.locator(".badge")).toHaveText("1");

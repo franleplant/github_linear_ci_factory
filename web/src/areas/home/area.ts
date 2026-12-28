@@ -1,11 +1,11 @@
-import { House as Icon } from "lucide-react";
+import { Inbox as Icon } from "lucide-react";
 import { t } from "../../text";
 import { type Area, screen } from "../../ui";
 import { Badge } from "./Badge";
 
 export const home: Area = {
   path: "home",
-  name: t("What needs you"),
+  name: t("Inbox"),
   icon: Icon,
   key: "h",
   page: screen(() => import("./Home").then((m) => m.Home)),

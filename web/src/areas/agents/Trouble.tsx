@@ -88,12 +88,12 @@ export function TroubleRow(p: { of: TroubleOut }) {
 export function Troubles() {
   const read = useRead("trouble.list", {});
   return (
-    <Section title={t("In each other's way")}>
+    <Section title={t("Trouble between agents")}>
       <Loaded read={read}>
         {(x) => (
           <>
             {x.items.length > 0 ? (
-              <Rows label={t("In each other's way")} cells={3}>
+              <Rows label={t("Trouble between agents")} cells={3}>
                 {x.items.map((i) => (
                   <TroubleRow key={i.id} of={i} />
                 ))}

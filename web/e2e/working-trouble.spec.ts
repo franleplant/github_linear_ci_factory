@@ -21,7 +21,7 @@ test("a person sees that agents undo each other's changes and wait for each othe
 
   await signIn(page);
   await open(page, "agents/flags");
-  const list = page.locator("section").filter({ has: page.getByRole("heading", { name: "In each other's way" }) });
+  const list = page.locator("section").filter({ has: page.getByRole("heading", { name: "Trouble between agents" }) });
   await expect(list).toBeVisible();
   await expect(list.getByRole("listitem").filter({ hasText: "Ivy" })).toHaveCount(0);
   await say(page, "One agent raised the price of tea, and another took it back. That happens, so nothing is shown.");

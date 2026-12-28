@@ -8,7 +8,7 @@ import { Standing, isOver } from "./state";
 
 export const plans: Area = {
   path: "plans",
-  name: t("Plans"),
+  name: t("Goals"),
   icon: Rocket,
   key: "l",
   also: t("goals projects roadmap epics milestones"),

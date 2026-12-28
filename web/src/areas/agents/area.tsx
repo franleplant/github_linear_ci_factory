@@ -48,7 +48,7 @@ export const agents: Area = {
     { kind: "flag", name: t("Odd behavior"), icon: Flag, to: (id) => `/agents/flag/${id}`, preview: lazy(() => import("./Flags").then((m) => ({ default: m.FlagInShort }))), look: async (id) => ({ title: (await call("flags.get", { flag: id })).title }) },
     {
       kind: "trouble",
-      name: t("In each other's way"),
+      name: t("Trouble between agents"),
       icon: Repeat,
       to: (id) => `/agents/trouble/${id}`,
       preview: lazy(() => import("./Trouble").then((m) => ({ default: m.TroubleInShort }))),

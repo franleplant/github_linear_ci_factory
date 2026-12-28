@@ -6,7 +6,7 @@ For everyone who builds a screen. The parts are in `web/src/ui`, and `web/src/ar
 
 A precise tool that someone uses all day. It is calm, it is fast, and it shows little at a time: what you came for, and what needs you. Nothing on it is decoration: whatever is drawn says something, or it goes.
 
-**Only what matters stands out.** Ink on white, three weights of one typeface, and few lines. A screen with nothing wrong on it has almost no color on it. So when something is wrong, you see it before you read it.
+**Only what matters stands out.** Ink on white, three weights of one typeface, and few lines. The one field of color is the head of the page, which says what kind of thing it is. Below it, a page with nothing wrong on it has almost no color. So when something is wrong, you see it before you read it.
 
 **One thing at a time.** A page shows what someone opened it for, what someone has to do about it, and one next step. Everything else is one click away: facts, connections, history, filters, and what is rarely done. See "What is shown, and what waits for a click".
 
@@ -18,6 +18,20 @@ A precise tool that someone uses all day. It is calm, it is fast, and it shows l
 
 **The mark swings when the product is not current.** The plumb bob in the corner hangs still while the page is live, and swings while the connection is gone.
 
+## Moving around
+
+There is one way to move around, for everything. Open a thing to go in. Press what is to its left to be back where you were, with the list as you left it.
+
+From left to right, the screen is the way that someone came, and **each page of it is said once**:
+
+1. **The menu marks where they began**: Inbox, Tickets, Goals. It stays marked while they are in something they opened from there, of whatever kind. It then has a small arrow, and pressing it is going back to it as it was left. What the menu does not have by itself, such as Members, is under More.
+2. **The edges are what they opened since**, folded, in order. The page that the menu marks is never one of them. So one step in there is no edge, and from the third page on there is one.
+3. **The page** is the only one that is live. Its path names only what is not already to its left.
+
+On a phone there is no room for edges. An arrow at the top leads back. It has a name beside it, except where that is what the bar at the bottom marks.
+
+`parted` in `web/src/ui/trail.ts` is this rule, and `web/check/trail.test.ts` holds it. An area does nothing for it: `kinds` says which addresses are pages of their own. Keys: U goes back, and `[` and `]` go to the previous and the next in the list that this was opened from.
+
 ## Language
 
 All of it is in `web/src/ui/tokens.css`, by name. The check fails on raw colors and on text sizes in pixels. All styles are loaded together, so it also fails when a selector of an area has no class in it that is only that area's. It would change other areas too.
@@ -25,11 +39,12 @@ All of it is in `web/src/ui/tokens.css`, by name. The check fails on raw colors 
 | | |
 |---|---|
 | **Color** | `--text`, `--muted`, `--line` on `--bg`, the page, with `--frame` around it and `--sunk` for what lies in it, such as code. `--hover` is under the pointer and `--chosen` is where you are: the open tab, the chosen row. `--edge` borders what can be typed in, and `--rim` what can be pressed. One blue, `--chalk`, for where the keyboard is and for the line a link leads to. It is never decoration and never a button. |
+| **Kinds** | Each kind of thing has a color: at the head of its page, on its edge, and in the menu. `data-area` gives it, as `--kind`, with `--ink` for what stands on it and `--kind-line` for a line of it on the page. They are one family of mineral colors, about equally light and equally strong, deep in the dark. A new one has to sit among the others: give it a hue in `tokens.css`, keep `--much` below 0.09, and look at all of them side by side, in both themes. |
 | **States** | `--good`, `--warn`, `--bad`, each with a `-soft` background. They only ever mean a state, and always come with a shape and a word (`StatusMark`, `Tag`). The shape has the color, and the word has it only when something is wrong. |
 | **Main action** | Ink, not color: `primary`. One on a page. |
-| **Type** | Geist, and Geist Mono for what a machine named: identifiers, paths, commits, output. Weights 400, 500 for names, and 600 for titles. Sizes: `--tiny`, `--small`, `--body`, `--large`, `--title`. If you need a sixth, the page has too many levels. |
+| **Type** | Geist, and Geist Mono for what a machine named: identifiers, paths, commits, output. The title of a page is in Archivo, narrow and bold, and smaller the longer it is. Weights 400, 500 for names, and 600 for titles. Sizes: `--tiny`, `--small`, `--body`, `--large`, `--title`. If you need a sixth, the page has too many levels. |
 | **Space** | `--s1` to `--s7`. Close together means belongs together. Separate with space first, then a hairline, and with a box only for something that can be picked up and moved. |
-| **Density** | Rows are 36 px and controls 30 px with a mouse, 52 and 44 with a finger. Use `--row` and `--control`, and that happens by itself. |
+| **Density** | Rows are 40 px and controls 34 px with a mouse, 56 and 44 with a finger. Use `--row` and `--control`, and that happens by itself. |
 | **Motion** | `--quick` for a change of color, `--settle` for something that arrives. Only to show where a thing came from or that it changed. Always inside `prefers-reduced-motion: no-preference`. |
 | **People and agents** | People are round and agents are square, everywhere (`Avatar`, `Who`). In a list the square says it alone, and the word is read out only. On the page of one thing and in messages the word is shown too, with who answers for the agent. |
 | **Icons** | `lucide-react`, 16 px, beside a word. Alone only in an `icon-button` with a label. |
@@ -72,9 +87,9 @@ export const tickets: Area = {
 
 ### Which place it belongs to
 
-A person directs agents and judges results, so the menu shows few places and not every area: Now, Work, Agents, and Talk. `web/src/places.ts` says what each opens on and holds. A new area appears by itself on the page More, under its place or under "Set up once". Before adding anything to a main screen, ask:
+A person directs agents and judges results, so the menu shows few places and not every area: Inbox, Tickets, Pull requests, Agents, Chat, Goals, Code, and Workflows. `web/src/places.ts` says what each opens on and holds. A new area appears by itself on the page More, under "Also every day" or "Set up once". Before adding anything to a main screen, ask:
 
-- Can only a person do it? Then it comes to them, on Now.
+- Can only a person do it? Then it comes to them, in the Inbox.
 - Can an agent do it? Then show the result, and not the tool.
 - Does it answer a doubt about something on screen? Then it opens from that thing: first why it is right, then how that is known, then exactly what happened.
 
@@ -104,7 +119,7 @@ For each part of a page, ask what someone does differently because they saw it. 
 | For | Use |
 |---|---|
 | A list, settings, a board | `Page` with `title`, `actions`, `tabs` |
-| One object | `ObjectPage`. State under the title, one next step at the top end, and conversation at the bottom. Facts, connections and all other actions are behind Details, which every area has in the same place, on the full stop key. |
+| One object | `ObjectPage`. State under the title, and conversation last. The next step is in the bar at the bottom, which is always on screen, with the previous and the next of the list. Where there is neither, Details stands beside the title and there is no bar. Facts, connections and all other actions are behind Details, which every area has in the same place, on the full stop key. |
 | Reading | `useRead(op, input)` in a `Loaded`. It stays current by itself. |
 | Lists | They come in pages of about 100. `useAll(op, input)` reads all of it, for choosing or finding a name. For a list that grows with every day of work, `useRead` and a `More`. A check finds screens that stop after the first page. |
 | One action | `Act`. It has the operation's name and key, is in the command menu, shows refusals, and can be copied as an MCP request. |

@@ -125,7 +125,7 @@ test("whoever releases sees what to look at first, how far it is, and what goes 
   await expect(page.getByText("Not on production yet")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Send to/ })).toHaveCount(0);
   await open(page, "home");
-  await expect(page.getByRole("heading", { level: 1, name: "Now" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
   await expect(page.getByText("Release the bakery")).toHaveCount(0);
 
   // One that goes back by itself says in the words of its check what was wrong.
