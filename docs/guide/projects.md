@@ -10,7 +10,7 @@ Name it, say which teams work on it, and what should be true when it is done. Th
 PROJECT=$(plumbline projects create "Faster checkout" --teams core --goal "Paying takes one page" --target 2030-06-28 --milestones '[{"name": "Try it with ten shops", "date": "2030-05-31"}]' --only id)
 ```
 
-A date is a year, month, and day. It is what you aim for, and Plumbline never moves it.
+A date is a year, month, and day. It is what you aim for, and Plumbline never moves it. When someone else does, the project keeps what it was, and its lead is told.
 
 Put tickets in it when you create them, or later.
 
@@ -37,6 +37,27 @@ plumbline projects post-update $PROJECT at_risk "The form is ready. Remembering 
 ```
 
 Agents can post updates too. Each says who wrote it.
+
+## When it is late
+
+```sh
+plumbline projects get $PROJECT --only slip
+```
+
+`late` says by how many days it is likely to miss its date, at least and at most. The rest says what moved it: tickets that were added after it began, and by whom (`grown`), the longest wait for an answer (`waited`), and every change of its date (`moved`).
+
+Then something has to go, or the date has to move. Try it before you decide: this changes nothing, and says when the project would likely be done without these tickets.
+
+```sh
+plumbline projects without $PROJECT $CARDS
+plumbline projects leave-out $PROJECT $CARDS
+```
+
+What you leave out goes to the backlog, so nobody begins it. A ticket that someone works on stays, and so does one that others in the project wait on. The project lists what was left out, and it can come back.
+
+```sh
+plumbline projects take-back $PROJECT $CARDS
+```
 
 ## Change it
 

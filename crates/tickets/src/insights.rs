@@ -120,7 +120,8 @@ pub struct Insights {
 /// How the plan changed after it began.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 pub struct ScopeChange {
-    /// From when on it counts: the first day of the project or cycle, or its first ticket.
+    /// From when on it counts: the first day of the cycle. For a project, once a day has passed since
+    /// its first ticket was there, and since it was to begin.
     pub since: u64,
     /// The work that was there at that time.
     pub before: u64,
@@ -250,9 +251,9 @@ fn scope(v: &View, i: &ReportIn) -> Result<Option<ScopeChange>, Fault> {
     };
     let all = v.by::<Planned>(name, &(&id,), None, usize::MAX)?.items;
     let since = match start {
-        Some(day) => crate::dates::start(crate::dates::parse(&day)?),
+        Some(day) if name == "cycle" => crate::dates::start(crate::dates::parse(&day)?),
         // Everything planned on the first day is what it began with.
-        None => all.first().map_or(v.now(), |p| p.at + DAY),
+        start => crate::slip::began(start.as_ref(), &all)?.unwrap_or(v.now()),
     };
     let mut s = ScopeChange { since, ..ScopeChange::default() };
     let work = |p: &Plan| {

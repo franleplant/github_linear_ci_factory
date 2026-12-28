@@ -140,7 +140,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `project` | {id, name, goal, teams, lead, state, start, target, milestones, initiative, after, health, created_by, created_at, changed_at, ended_at, state_by, state_at, wanted, origin} |  |
-| `now` | {stand, workers, silent, waiting, waits_for, on_agents, ready, blocked, quiet_since, doubt} | Whether it moves, waits for a person or is stuck, and who works on it. |
+| `now` | {stand, workers, silent, waiting, waits_for, on_agents, ready, blocked, quiet_since, doubt, after} | Whether it moves, waits for a person or is stuck, and who works on it. |
 | `progress` | {percent, tickets, done, done_without_support, criteria, supported, changes, merged, hidden} |  |
 | `forecast` | {early, late, because, left, weeks, of_teams, once} | Optional. Absent where too little has been finished to say. |
 | `likely_late` | yes or no | It is likely to be later than its target date. |
@@ -150,9 +150,35 @@ It answers:
 | `untrusted` | yes or no | Its text came from outside, and nobody here has accepted it. |
 | `version` | number |  |
 | `proposals` | list of {id, goal, state, writer} | Tickets that were proposed for it and that nobody has decided about, latest first. |
+| `slip` | {late, grown, waited, moved} | Optional. By how much it is likely to miss its target, and what moved it away from the plan. |
+| `left_out` | list of {ticket, at, member} | Optional. Open tickets that were taken out of it, latest first. |
 
 ```sh
+plumbline projects get $PROJECT --only slip
 plumbline projects get $PROJECT
+```
+
+## Leave out of project
+
+Takes tickets that nobody works on out of a project and puts them in the backlog, so that nobody begins them and the project ends sooner. The project keeps a list of them, and they can be taken back.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `projects_leave_out` |
+| Command line | `plumbline projects leave-out` |
+| API | `POST /api/v1/ORGANIZATION/projects.leave_out` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+| `tickets` | list of text | Open tickets of the project, 500 at most. |
+
+```sh
+plumbline projects leave-out $PROJECT $CARDS
 ```
 
 ## Projects
@@ -179,7 +205,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {project, now, percent, tickets, forecast, likely_late} |  |
+| `items` | list of {project, now, percent, tickets, forecast, likely_late, slip} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -221,6 +247,29 @@ It answers:
 plumbline projects post-update $PROJECT at_risk "The form is ready. Remembering cards waits for a review."
 ```
 
+## Take back into project
+
+Puts tickets that were left out back into the project, ready to be taken.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `projects_take_back` |
+| Command line | `plumbline projects take-back` |
+| API | `POST /api/v1/ORGANIZATION/projects.take_back` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+| `tickets` | list of text | Open tickets of the project, 500 at most. |
+
+```sh
+plumbline projects take-back $PROJECT $CARDS
+```
+
 ## Tickets of project
 
 Every ticket in a project that you can see, also closed ones.
@@ -241,4 +290,38 @@ It takes:
 
 ```sh
 plumbline projects tickets $PROJECT
+```
+
+## Project without some tickets
+
+When a project would likely be done if you left these tickets out of it, before you decide. Changes nothing.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `projects_without` |
+| Command line | `plumbline projects without` |
+| API | `POST /api/v1/ORGANIZATION/projects.without` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+| `tickets` | list of text | Open tickets of the project, 500 at most. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `left` | number | How many open tickets stay. |
+| `forecast` | {early, late, because, left, weeks, of_teams, once} | Optional. Absent where too little has been finished to say. |
+| `late` | {at_least, at_most} | Optional. Absent if it would likely be in time. |
+| `needed` | list of {ticket, waits} | Those that others wait on, which stay. Leave out both or neither. |
+
+```sh
+plumbline projects without $PROJECT $CARDS
 ```
