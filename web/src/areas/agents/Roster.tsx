@@ -22,7 +22,7 @@ const states: Record<RosterState, [string, Mark, Tone | undefined]> = {
 const order = Object.keys(states) as RosterState[];
 
 type Grouping = "state" | "sponsor" | "team" | "none";
-/** With hundreds of agents, who answers for them and their teams are compared first, and opened after. */
+/** With more of them, the groups say how many they hold, and open once someone chooses one. */
 const FEW = 30;
 const groupings: { value: Grouping; name: string }[] = [
   { value: "state", name: t("What they are doing") },
@@ -64,7 +64,8 @@ function AgentRow(p: { agent: Rostered; grouping: Grouping }) {
   const first = a.work[0];
   // Only what has a page of its own.
   const lately = useKind(a.last?.about ?? "").kind && a.last?.about;
-  const more = a.work.length - 1 + a.more;
+  // A ticket and the pull request that closes it are one piece of work, and have the same title.
+  const more = a.work.filter((w) => w.title !== first?.title).length + a.more;
   const s = a.member.sponsor;
   const teams = useTeams();
   const { full } = usePrefs();
@@ -232,35 +233,36 @@ export function AgentList() {
                   {t("No agent fits. Try fewer or other words.")}
                 </p>
               )}
-              {groupsOf(shown, grouping, sponsorName, teams).map((g) => {
-                const rows = (
-                  <Rows label={g.name} className={full ? "roster" : compared ? "roster made" : "roster few"}>
-                    {g.agents.map((a) => (
-                      <AgentRow key={a.member.id} agent={a} grouping={grouping} />
-                    ))}
-                  </Rows>
-                );
-                const title = (
-                  <h2>
-                    <bdi>{g.name}</bdi> <span className="muted tabular">{number(g.agents.length)}</span>
-                  </h2>
-                );
-                return compared ? (
-                  <details key={g.key} className="roster-group" open={shown.length <= FEW}>
-                    <summary>
-                      {title}
-                      <Sums agents={g.agents} />
-                    </summary>
-                    {rows}
-                  </details>
-                ) : (
-                  <section key={g.key} className="roster-group">
-                    {grouping !== "none" && title}
-                    {rows}
-                  </section>
-                );
-              })}
-              <p className="small muted">{t("Results and cost are of the last 28 days, as far as you can see them. What an agent that works elsewhere costs is not known here.")}</p>
+              <div className="roster-groups">
+                {groupsOf(shown, grouping, sponsorName, teams).map((g) => {
+                  const rows = (
+                    <Rows label={g.name} className={full ? "roster" : compared ? "roster made" : "roster few"}>
+                      {g.agents.map((a) => (
+                        <AgentRow key={a.member.id} agent={a} grouping={grouping} />
+                      ))}
+                    </Rows>
+                  );
+                  const title = (
+                    <h2>
+                      <bdi>{g.name}</bdi> <span className="muted tabular">{number(g.agents.length)}</span>
+                    </h2>
+                  );
+                  return grouping !== "none" ? (
+                    <details key={g.key} className="roster-group" open={shown.length <= FEW || (full && !compared)}>
+                      <summary>
+                        {title}
+                        {compared && <Sums agents={g.agents} />}
+                      </summary>
+                      {rows}
+                    </details>
+                  ) : (
+                    <section key={g.key} className="roster-group">
+                      {rows}
+                    </section>
+                  );
+                })}
+              </div>
+              {(full || compared) && <p className="small muted">{t("Results and cost are of the last 28 days, as far as you can see them. What an agent that works elsewhere costs is not known here.")}</p>}
             </>
           );
         }}

@@ -461,3 +461,4 @@
 .agent-state > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 5px; }
 .correction-places { display: grid; gap: var(--s2); margin: 0; padding: 0; border: 0; }
 .correction-places label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s2); }
+.roster-group[open]:not(:last-child) { margin-block-end: var(--s5); }

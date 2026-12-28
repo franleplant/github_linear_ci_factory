@@ -752,7 +752,7 @@ export function One() {
                 <Said text={x.reason} />
               </Notice>
             )}
-            {x.description ? <Said text={x.description} /> : !d.compact && <p className="muted">{t("No description.")}</p>}
+            {x.description ? <Said text={x.description} /> : !d.compact && x.summary && <p className="muted">{t("No description.")}</p>}
             {x.type === "bug" && <WhatBroughtIt ticket={x} />}
             <Overlapping about={`ticket:${x.id}`} />
             <Criteria ticket={x} pulls={d.pulls} />
