@@ -1,5 +1,6 @@
 //! Finding, holding, and finishing work.
 
+use crate::first;
 use crate::life::{self, lease_fault, load, may_move, mine, missing, not_paused, paused, take};
 use crate::links::{self, Shown};
 use crate::model::*;
@@ -33,9 +34,9 @@ impl Wanted {
     }
 }
 
-const ORDER: &str = "Most urgent first, then oldest. Tickets that are blocked, held, put off, or assigned to someone else are left out.";
+const ORDER: &str = "What is urgent first, then what belongs to a goal that someone put first and what that waits on. Within each by priority, then oldest. Tickets that are blocked, held, put off, or assigned to someone else are left out.";
 
-operation!(Ready: ReadyIn => ReadyOut, "tickets.ready", "Ready work", "Tickets that you can start now: not started, not held, not put off, and waiting on nothing. Most urgent first, then oldest.");
+operation!(Ready: ReadyIn => ReadyOut, "tickets.ready", "Ready work", "Tickets that you can start now: not started, not held, not put off, and waiting on nothing. Most urgent first, then oldest. A goal that someone put first goes before what is not urgent.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ReadyIn {
     /// Its handle, such as `core`. `access.teams` lists those you can see.
@@ -107,7 +108,19 @@ fn ready(v: &View, team: &str, limit: usize, fits: &dyn Fn(&Ticket) -> bool) -> 
             break;
         }
     }
-    found.sort_by_key(|t| (t.priority, t.created()));
+    // A goal that someone put first can have tickets further down than the answer reaches.
+    let ahead = first::ahead(v, team)?;
+    for id in ahead.keys().filter(|id| !found.iter().any(|t| t.id == **id)).collect::<Vec<_>>() {
+        let Some(t) = v.get::<Ticket>(id)?.map(|t| t.at(now)) else { continue };
+        if t.is_ready(now) && fits(&t) {
+            found.push(t);
+        }
+    }
+    let turn = |t: &Ticket| {
+        let first = ahead.get(&t.id).map(|a| a.0);
+        rules::tickets::turn(first.unwrap_or(t.priority), first.is_some())
+    };
+    found.sort_by_key(|t| (turn(t), t.created()));
     found.truncate(limit);
     Ok(found)
 }
@@ -227,16 +240,20 @@ pub struct ClaimNextIn {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ClaimNextOut {
     pub ticket: Option<Ticket>,
+    /// Why this one came before others, if its goal was put first and you can see that goal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub because: Option<String>,
 }
 impl Command for ClaimNext {
     fn run(tx: &mut Tx, i: ClaimNextIn) -> Result<ClaimNextOut, Fault> {
         tx.require(&Scope::team(&i.team), Level::Write)?;
         let me = tx.actor().member.clone();
         let Some(first) = ready(tx, &i.team, 1, &|t| i.wanted.fits(t, &me))?.pop() else {
-            return Ok(ClaimNextOut { ticket: None });
+            return Ok(ClaimNextOut { ticket: None, because: None });
         };
+        let because = first::because(tx, &first)?;
         let t = load(tx, &first.id)?;
-        Ok(ClaimNextOut { ticket: Some(take(tx, t, i.minutes)?) })
+        Ok(ClaimNextOut { ticket: Some(take(tx, t, i.minutes)?), because })
     }
 }
 

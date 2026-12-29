@@ -145,3 +145,12 @@
 .made-of > summary::before { content: ""; border-block: 4px solid transparent; border-inline-start: 5px solid var(--muted); }
 .made-of[open] > summary::before { rotate: 90deg; }
 .made-of > .figures { margin-block-start: var(--s2); }
+/* What putting a goal first means, before anyone does it. */
+.goes-first { display: grid; gap: var(--s4); }
+.goes-first section { display: grid; gap: var(--s1); }
+.goes-first h3 { font-size: var(--small); font-weight: 600; margin: 0; }
+.goes-first p { margin: 0; }
+.goes-first ul { list-style: none; padding: 0; margin: 0; max-block-size: 24vh; overflow: auto; }
+.goes-first li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px var(--s3); min-block-size: 32px; border-block-end: 1px solid var(--line); }
+.is-first { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding-block-end: var(--s3); border-block-end: 1px solid var(--line); }
+.is-first p { margin: 0; }

@@ -86,6 +86,18 @@ pub fn is_ready(s: Standing, now: u64) -> bool {
     matches!(s.category, NotStarted) && !s.held && s.put_off <= now && !s.waiting
 }
 
+/// Where a ready ticket stands in line, lowest first (TKT-9, FAC-34). What is urgent comes before
+/// everything, then what belongs to a goal that someone put first, then the rest. Within each, its
+/// own priority counts.
+pub fn turn(priority: u8, put_first: bool) -> (u8, u8) {
+    let group = match (priority, put_first) {
+        (0, _) => 0,
+        (_, true) => 1,
+        _ => 2,
+    };
+    (group, priority)
+}
+
 /// Whether an acceptance criterion has what its ticket asks for (TKT-3).
 pub fn criterion_met(needs_support: bool, needs_acceptance: bool, supported: bool, accepted: bool) -> bool {
     (!needs_support && !needs_acceptance) || (supported && (!needs_acceptance || accepted))
@@ -237,6 +249,17 @@ mod proofs {
         if ready && later >= now {
             assert!(is_ready(s, later));
         }
+    }
+
+    /// TKT-9, FAC-34. All cases: putting a goal first never moves its tickets back, never takes them
+    /// past something urgent, and keeps the order they have among themselves.
+    #[kani::proof]
+    fn putting_a_goal_first_keeps_its_own_order_and_lets_urgent_work_pass() {
+        let (a, b): (u8, u8) = (kani::any(), kani::any());
+        assert!(turn(a, true) <= turn(a, false));
+        assert!((turn(a, true) < turn(b, true)) == (a < b));
+        assert!((turn(a, false) < turn(b, false)) == (a < b));
+        assert!((turn(a, true) < turn(b, false)) == (b > 0));
     }
 
     /// PLAN-10. All cases: a ticket completes by itself exactly when something merged, nothing that

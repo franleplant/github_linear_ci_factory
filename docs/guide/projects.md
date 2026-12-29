@@ -30,6 +30,23 @@ plumbline projects list --team core
 
 How far it has come goes by merged changes and by acceptance criteria that evidence supports, not by what anyone says. The answer also names what is most likely to delay it, first the worst, and gives an earliest and latest week in which it is likely to be done. When too little has been finished to tell, there is no such range, instead of a guess.
 
+## Put it first
+
+When one project suddenly matters most, look at what putting it first would do: which of its tickets agents take next, what those wait on elsewhere, how many agents hold no ticket, and which projects wait longer. Then do it, and say why.
+
+```sh
+plumbline projects first $PROJECT
+plumbline projects put-first $PROJECT "The old checkout is switched off in two weeks"
+```
+
+Whoever takes the next ticket of its teams gets one of these, and reads why. No priority changes, so its tickets keep their own order, and one that you add later counts too. Urgent tickets of others still go ahead, and nobody has to drop what they hold. It ends at the time you give in `--until`, when the project is paused or over, or when someone says so.
+
+```sh
+plumbline projects not-first $PROJECT
+```
+
+## Say how you see it
+
 Tell everyone who follows the project how you see it.
 
 ```sh

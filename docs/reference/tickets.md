@@ -336,6 +336,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed, hidden} | Optional. |
+| `because` | text | Optional. Why this one came before others, if its goal was put first and you can see that goal. |
 
 ```sh
 plumbline tickets claim-next core
@@ -1204,7 +1205,7 @@ plumbline tickets put-off $LATER --until 1900000000000
 
 ## Ready work
 
-Tickets that you can start now: not started, not held, not put off, and waiting on nothing. Most urgent first, then oldest.
+Tickets that you can start now: not started, not held, not put off, and waiting on nothing. Most urgent first, then oldest. A goal that someone put first goes before what is not urgent.
 
 Changes nothing.
 

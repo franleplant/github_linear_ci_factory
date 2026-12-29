@@ -15,6 +15,7 @@ pub mod dashboards;
 pub mod dates;
 pub mod direction;
 pub mod documents;
+pub mod first;
 pub mod flow;
 pub mod given;
 pub mod insights;
@@ -206,6 +207,9 @@ pub fn register(r: Registry) -> Registry {
         .command::<projects::EditInitiative>()
         .query::<projects::GetInitiative>()
         .query::<projects::Roadmap>()
+        .query::<first::Get>()
+        .command::<first::Put>()
+        .command::<first::End>()
         .command::<direction::Propose>()
         .query::<direction::Get>()
         .query::<direction::List>()
@@ -227,6 +231,7 @@ pub fn register(r: Registry) -> Registry {
     let r = labels::register(r);
     let r =
         dashboards::register_events(customers::register_events(overlap::register_events(cause::register_events(r))));
+    let r = first::register_events(r);
     let r = direction::register_events(documents::register_events(r));
     let r = targets::register_events(recurring::register_events(intake::register_events(r)));
     let r = projects::register_events(cycles::register_events(views::register_events(r)));

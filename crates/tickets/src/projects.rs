@@ -6,6 +6,7 @@
 
 use crate::dates::{self, DAY};
 use crate::direction::Direction;
+use crate::first::{self, PutFirst};
 use crate::model::*;
 use crate::ops::{self, briefs};
 use crate::slip::{self, Lateness, Slip, TargetMoved, TicketLeftOut};
@@ -526,6 +527,9 @@ pub(crate) fn edit(tx: &mut Tx, i: EditIn, because: Option<&Direction>) -> Resul
     if p.lead != was_like.lead {
         let_lead_write(tx, &p)?;
     }
+    if p.state != was && !matches!(p.state, ProjectState::Planned | ProjectState::Active) {
+        crate::first::over(tx, &p)?;
+    }
     if p.state != was {
         (p.state_by, p.state_at) = (Some(tx.actor().author()), Some(tx.now()));
     }
@@ -830,6 +834,12 @@ pub struct ProjectStanding {
     /// Open tickets that were taken out of it, latest first.
     #[serde(default)]
     pub left_out: Vec<TicketLeftOut>,
+    /// Someone put it first, so agents take its tickets before others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first: Option<PutFirst>,
+    /// Other projects of its teams that were put first, such as `project:…`. Its own tickets wait for theirs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub goes_after: Vec<String>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct MilestoneStanding {
@@ -871,6 +881,8 @@ impl Query for Get {
         Ok(ProjectStanding {
             now: Movement { after: comes_after(v, &p)?, ..count.movement(typed(&p), likely_late, v.now()) },
             slip,
+            goes_after: first::before(v, &p)?,
+            first: first::now(v, &p.id)?,
             left_out: slip::left_out(v, &p)?,
             progress: progress(v, &all, hidden)?,
             likely_late,
@@ -899,6 +911,9 @@ pub struct ProjectBrief {
     /// By how much it is likely to miss its target, and what moved it away from the plan.
     #[serde(default)]
     pub slip: Slip,
+    /// Someone put it first, so agents take its tickets before others.
+    #[serde(default)]
+    pub first: bool,
 }
 operation!(List: ListIn => Page<ProjectBrief>, "projects.list", "Projects", "Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others.");
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -938,6 +953,7 @@ fn short(v: &View, p: Project) -> Result<(ProjectBrief, Count), Fault> {
     let brief = ProjectBrief {
         now: Movement { after: comes_after(v, &p)?, ..its.movement(typed(&p), likely_late, v.now()) },
         slip,
+        first: first::now(v, &p.id)?.is_some(),
         percent: done.percent,
         tickets: done.tickets,
         likely_late,

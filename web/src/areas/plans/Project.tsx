@@ -14,6 +14,7 @@ import { ProposalMark, titleOfGoal } from "../tickets/state";
 import { DocumentRows, NewDocument } from "../documents/Documents";
 import { WantedBy } from "./Customers";
 import { ChangeDirection, EarlierGoals, OpenDirections } from "./Direction";
+import { GoesFirstNow, PutFirst } from "./First";
 import { ProjectFields, cleared, fieldsOf, useTeams } from "./fields";
 import { Reasons } from "./Slip";
 import { Doubted, HowItStands, Late, Standing, healths, howLate, isOver, likely, states } from "./state";
@@ -299,7 +300,10 @@ export function OneProject() {
               </>
             }
             actions={
-              <ChangeDirection key={x.state} project={x} />
+              <>
+                {!d.first && !isOver(x) && x.state !== "paused" && <PutFirst project={x} />}
+                <ChangeDirection key={x.state} project={x} />
+              </>
             }
             more={
               <>
@@ -317,6 +321,7 @@ export function OneProject() {
             }
           >
             <Steered of={`project:${id}`} />
+            <GoesFirstNow first={d.first} after={d.goes_after} />
             <OpenDirections project={x} />
             {x.goal && <Said text={x.goal} />}
             <Proposed all={d.proposals} />

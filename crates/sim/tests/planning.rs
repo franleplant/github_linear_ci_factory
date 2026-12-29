@@ -756,3 +756,112 @@ fn a_change_of_direction_says_nothing_about_private_work() {
     assert_eq!(o.get(&secret)["category"], "not_started");
     assert_eq!(o.ok("projects.get", json!({ "project": p }))["project"]["state"], "active");
 }
+
+#[test]
+fn a_goal_that_was_put_first_gets_the_next_tickets_and_keeps_its_own_order() {
+    let o = Org::new();
+    let bot = text(&o.ok("access.add_member", json!({ "name": "Bot", "kind": "agent" }))["id"]);
+    o.ok("access.add_to_team", json!({ "team": "core", "member": bot }));
+    o.ok("access.give", json!({ "place": "team:core", "to": { "member": bot }, "level": "write" }));
+    let bot = Actor::member(&bot, "mcp");
+    let project = |name: &str| {
+        text(&o.ok("projects.create", json!({ "name": name, "teams": ["core"], "state": "active" }))["id"])
+    };
+    let (tax, cards) = (project("Tax"), project("Cards"));
+    let rates = o.ticket("Keep rates", json!({ "project": tax, "priority": 2 }));
+    let letters = o.ticket("Write letters", json!({ "project": tax, "priority": 4 }));
+    let print = o.ticket("Print the rate", json!({ "project": tax, "priority": 1 }));
+    let points = o.ticket("Count points", json!({ "project": cards, "priority": 1 }));
+    // What one of them waits on is nobody's goal, and at the bottom of a chain.
+    let (paper, driver) =
+        (o.ticket("Buy paper", json!({ "priority": 4 })), o.ticket("Driver", json!({ "priority": 3 })));
+    o.waits(&print, &paper);
+    o.waits(&paper, &driver);
+    let ready = || {
+        let all = o.ok("tickets.ready", json!({ "team": "core" }))["tickets"].clone();
+        all.as_array().unwrap().iter().map(|t| text(&t["id"])).collect::<Vec<_>>()
+    };
+    assert_eq!(ready(), [&*points, &rates, &driver, &letters]);
+
+    // Looking changes nothing, and says who waits longer.
+    let which = json!({ "project": tax });
+    let shown = o.ok("projects.first", which.clone());
+    assert_eq!((&shown["later"][0]["name"], &shown["later"][0]["ready"]), (&json!("Cards"), &json!(1)));
+    assert_eq!((&shown["needs"][0]["ticket"]["id"], &shown["needs"][0]["counts"]), (&json!(driver), &json!(true)));
+    assert_eq!((shown["free"].as_array().unwrap().len(), &shown["may"]), (1, &json!(true)));
+    assert_eq!(ready()[0], points);
+
+    let put = json!({ "project": tax, "why": "It begins in two weeks.", "until": 1000 });
+    assert!(o.at(&bot, "projects.put_first", put.clone()).unwrap_err().message.contains("Only a person"));
+    o.ok("projects.put_first", put);
+    // The driver is as pressing as the print that waits for it.
+    assert_eq!(ready(), [&*driver, &rates, &letters, &points]);
+    // One that is added later counts, and what is urgent elsewhere passes all of them.
+    let office = o.ticket("Ask the office", json!({ "project": tax }));
+    let fire = o.ticket("The till is down", json!({ "priority": 0 }));
+    assert_eq!(ready(), [&*fire, &driver, &rates, &office, &letters, &points]);
+    o.finish(&fire);
+    let priority = o.ok("tickets.get", json!({ "ticket": letters }))["ticket"]["priority"].clone();
+    assert_eq!(priority, 4);
+    let standing = |p: &str| o.ok("projects.get", json!({ "project": p }));
+    assert_eq!(standing(&tax)["first"]["why"], "It begins in two weeks.");
+    assert_eq!(standing(&cards)["goes_after"], json!([format!("project:{tax}")]));
+
+    // Whoever takes one is told why it came before others.
+    let mut said = Vec::new();
+    for _ in 0..4 {
+        let took = o.at(&bot, "tickets.claim_next", json!({ "team": "core" })).unwrap();
+        said.push((text(&took["ticket"]["id"]), took["because"].as_str().unwrap_or_default().to_owned()));
+    }
+    assert_eq!(said.iter().map(|s| &s.0).collect::<Vec<_>>(), [&driver, &rates, &office, &letters]);
+    assert_eq!(said[1].1, "This belongs to \"Tax\", which goes first now: It begins in two weeks.");
+    assert!(said[0].1.starts_with("This holds up \"Tax\""), "{}", said[0].1);
+
+    // It ends by itself, when someone says so, and with work on the goal.
+    let more = o.ticket("Add up", json!({ "project": tax }));
+    assert_eq!(ready(), [&*more, &points]);
+    o.now.set(1000);
+    assert_eq!(ready(), [&*points, &more]);
+    assert_eq!(standing(&tax).get("first"), None);
+    assert!(o.no("projects.not_first", which.clone()).contains("not put first"));
+    let again = json!({ "project": tax, "why": "Still." });
+    o.ok("projects.put_first", again.clone());
+    assert_eq!(ready(), [&*more, &points]);
+    o.ok("projects.not_first", which.clone());
+    assert_eq!(ready(), [&*points, &more]);
+    o.ok("projects.put_first", again.clone());
+    o.ok("projects.edit", json!({ "project": tax, "state": "paused" }));
+    assert_eq!(ready(), [&*points, &more]);
+    assert!(o.no("projects.put_first", again).contains("Take it up again"));
+}
+
+#[test]
+fn putting_a_goal_first_counts_only_where_that_person_may_change_tickets() {
+    let o = Org::new();
+    o.ok("access.create_team", json!({ "handle": "print", "name": "Print" }));
+    let p = o.ok("projects.create", json!({ "name": "Tax", "teams": ["core", "print"], "state": "active" }));
+    let ann = o.person("Ann");
+    for (place, level) in [("team:core", "write"), ("team:print", "read")] {
+        o.ok("access.give", json!({ "place": place, "to": { "member": ann.member }, "level": level }));
+    }
+    o.ok(
+        "access.give",
+        json!({ "place": format!("project:{}", text(&p["id"])), "to": { "member": ann.member }, "level": "write" }),
+    );
+    let make = |team: &str, title: &str, set: Value| {
+        let mut new = json!({ "team": team, "title": title, "unrelated": true });
+        new.as_object_mut().unwrap().extend(set.as_object().unwrap().clone());
+        text(&o.ok("tickets.create", new)["id"])
+    };
+    for team in ["core", "print"] {
+        make(team, &format!("Other in {team}"), json!({ "priority": 1 }));
+        make(team, &format!("Tax in {team}"), json!({ "priority": 3, "project": p["id"] }));
+    }
+    let next = |team: &str| o.ok("tickets.ready", json!({ "team": team }))["tickets"][0]["title"].clone();
+    let shown = o.at(&ann, "projects.put_first", json!({ "project": p["id"], "why": "Soon." })).unwrap();
+    assert_eq!((&shown["teams"], &shown["not"]), (&json!(["core"]), &json!(["print"])));
+    assert_eq!((next("core"), next("print")), (json!("Tax in core"), json!("Other in print")));
+    // Someone who may adds the rest, and what was there stays.
+    o.ok("projects.put_first", json!({ "project": p["id"], "why": "Everywhere." }));
+    assert_eq!((next("core"), next("print")), (json!("Tax in core"), json!("Tax in print")));
+}

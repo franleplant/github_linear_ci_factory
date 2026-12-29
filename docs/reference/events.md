@@ -1947,6 +1947,24 @@ A project was done or cancelled.
 | `state` | active\|paused\|done\|cancelled\|planned |  |
 
 
+## project.not_first
+
+A project is no longer put first.
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+
+
+## project.put_first
+
+A project was put first: agents take its tickets before others.
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+
+
 ## project.update_posted
 
 Someone said how a project is going.

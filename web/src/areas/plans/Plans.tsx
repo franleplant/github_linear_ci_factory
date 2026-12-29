@@ -4,7 +4,7 @@ import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { Movement, Ops } from "../../api/ops.gen";
 import { dayAt, plural, rich, t } from "../../text";
-import { By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Rows, Said, Section, SelectField, Share, SteerButton, Steered, Tabs, TextField, Timeline, Who, prefs, usePrefs, yoursFirst } from "../../ui";
+import { By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Rows, Said, Section, SelectField, Share, Tag, SteerButton, Steered, Tabs, TextField, Timeline, Who, prefs, usePrefs, yoursFirst } from "../../ui";
 import { dayName } from "../tickets/state";
 import { Customers, NewCustomer, OneCustomer } from "./Customers";
 import { Cycles, OneCycle, SetUpCycles } from "./Cycles";
@@ -86,8 +86,8 @@ function Workers(p: { now: Movement }) {
   );
 }
 
-/** What stands still is why someone looks, so it comes first. Otherwise their order stays. */
-const need = (s: Short): number => (isOver(s.project) || waitsItsTurn(s.now) ? 3 : s.now.stand === "stuck" ? 0 : s.now.stand === "waits_for_person" ? 1 : 2);
+/** What someone put first leads. What stands still is why someone looks, so it comes next. Otherwise their order stays. */
+const need = (s: Short): number => (s.first ? -1 : isOver(s.project) || waitsItsTurn(s.now) ? 3 : s.now.stand === "stuck" ? 0 : s.now.stand === "waits_for_person" ? 1 : 2);
 const byNeed = (all: Short[]): Short[] => [...all].sort((a, b) => need(a) - need(b));
 
 function ProjectRows(p: { label: string; projects: Short[] }) {
@@ -102,6 +102,7 @@ function ProjectRows(p: { label: string; projects: Short[] }) {
                 {s.project.name}
               </span>
             </Link>
+            {s.first && <Tag>{t("Goes first")}</Tag>}
             <Doubted now={s.now} />
             <Late late={s.slip?.late} />
             <Reason now={s.now} slip={s.slip} />
@@ -157,6 +158,7 @@ function Roadmap(p: { dates?: boolean }) {
                       late: s.likely_late,
                       note: (
                         <>
+                          {s.first && <Tag>{t("Goes first")}</Tag>}
                           <Standing now={s.now} />
                           <Doubted now={s.now} />
                           <Late late={s.slip?.late} />

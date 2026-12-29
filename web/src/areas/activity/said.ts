@@ -168,6 +168,8 @@ export const said: Record<string, string | null> = {
   "overlap.settled": null,
   "project.changed": t("{who} edited it"),
   "project.created": t("{who} created it"),
+  "project.put_first": t("{who} put it first"),
+  "project.not_first": t("{who} no longer puts it first"),
   "project.update_posted": t("{who} said how it is going"),
   "proposal.asked": t("{who} asked for tickets for a goal"),
   "proposal.dropped": t("{who} dropped it"),

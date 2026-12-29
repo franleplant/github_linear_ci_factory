@@ -3779,6 +3779,12 @@ export type HoldsForPart = {
   /** What it is about. Everything, if empty. */
   paths: (string)[];
 };
+/** Something it waits on that does not belong to it. */
+export type HoldsItUp = {
+  ticket: Brief;
+  /** It goes first too. Not where you cannot change tickets, or in a team that is not of the project. */
+  counts: boolean;
+};
 /** How far something has come, from what can be shown (PLAN-8). */
 export type HowFar = {
   /** In percent. Merged changes and supported criteria count. A status someone set counts only for tickets that have neither. Estimates weigh, and a ticket without one counts as 1. */
@@ -5834,6 +5840,8 @@ export type ProjectBrief = {
   likely_late: boolean;
   /** By how much it is likely to miss its target, and what moved it away from the plan. */
   slip?: Slip;
+  /** Someone put it first, so agents take its tickets before others. */
+  first?: boolean;
 };
 /** What the lead tells everyone now and then. */
 export type ProjectReport = {
@@ -6206,6 +6214,20 @@ export type Put = {
   at: number;
   remove?: number;
   insert?: string;
+};
+/** A project that someone put first, or the last time that someone did. */
+export type PutFirst = {
+  project: string;
+  why: string;
+  by: Author;
+  at: number;
+  /** When it ends by itself. Absent if it holds until someone ends it, or the project does. */
+  until?: number | null;
+  /** The teams it counts in: those of its teams whose tickets `by` could change. */
+  teams: (string)[];
+  ended_at?: number | null;
+  ended_by?: Author | null;
+  origin: Origin;
 };
 export type PutOffIn = {
   ticket: string;
@@ -9359,6 +9381,16 @@ export type WaitsFor = {
   waits: NeededFrom;
   /** How many more things it needs. */
   more: number;
+};
+/** Another project whose tickets wait longer while this one goes first. */
+export type WaitsLonger = {
+  project: string;
+  name: string;
+  lead?: string | null;
+  /** `YYYY-MM-DD`. */
+  target?: string | null;
+  /** How many of its tickets could be started now. */
+  ready: number;
 };
 /** Stronger support that someone asked for (EV-22). */
 export type WantedEvidence = {
@@ -19739,6 +19771,33 @@ export interface Ops {
   wanted?: number;
   origin: Origin;
 } };
+  /** Whether a project was put first, or what would happen if it were: which of its tickets agents take next, what they wait on elsewhere, how many agents are free, and which projects wait longer. Changes nothing. */
+  "projects.first": { input: {
+  project: string;
+}; output: {
+  /** Absent if it is not first now. The rest then says what would happen. */
+  first?: PutFirst | null;
+  /** Its tickets that someone can take now, in the order they are taken. */
+  ready: (Brief)[];
+  /** What they wait on that belongs to something else. */
+  needs: (HoldsItUp)[];
+  /** How many more such tickets there are that you cannot see. */
+  needs_unseen: number;
+  /** Agents of the teams that hold no ticket, and would take one next. */
+  free: (string)[];
+  /** How many agents of the teams hold one now. */
+  working: number;
+  /** Projects of the same teams whose tickets wait longer, the one with the most of them first. */
+  later: (WaitsLonger)[];
+  /** Others that were put first in the same teams, such as `project:…`. They share the first place. */
+  beside: (string)[];
+  /** The teams it counts in, or would. */
+  teams: (string)[];
+  /** Teams of the project where you cannot change tickets, so that nothing changes there. */
+  not: (string)[];
+  /** You can put it first, and end that. */
+  may: boolean;
+} };
   /** A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. */
   "projects.get": { input: {
   project: string;
@@ -19765,6 +19824,10 @@ export interface Ops {
   slip?: Slip;
   /** Open tickets that were taken out of it, latest first. */
   left_out?: (TicketLeftOut)[];
+  /** Someone put it first, so agents take its tickets before others. */
+  first?: PutFirst | null;
+  /** Other projects of its teams that were put first, such as `project:…`. Its own tickets wait for theirs. */
+  goes_after?: (string)[];
 } };
   /** Takes tickets that nobody works on out of a project and puts them in the backlog, so that nobody begins them and the project ends sooner. The project keeps a list of them, and they can be taken back. */
   "projects.leave_out": { input: {
@@ -19784,6 +19847,33 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** Has agents take tickets by their priority again, whichever project they belong to. Nobody has to drop what they hold. */
+  "projects.not_first": { input: {
+  project: string;
+}; output: {
+  /** Absent if it is not first now. The rest then says what would happen. */
+  first?: PutFirst | null;
+  /** Its tickets that someone can take now, in the order they are taken. */
+  ready: (Brief)[];
+  /** What they wait on that belongs to something else. */
+  needs: (HoldsItUp)[];
+  /** How many more such tickets there are that you cannot see. */
+  needs_unseen: number;
+  /** Agents of the teams that hold no ticket, and would take one next. */
+  free: (string)[];
+  /** How many agents of the teams hold one now. */
+  working: number;
+  /** Projects of the same teams whose tickets wait longer, the one with the most of them first. */
+  later: (WaitsLonger)[];
+  /** Others that were put first in the same teams, such as `project:…`. They share the first place. */
+  beside: (string)[];
+  /** The teams it counts in, or would. */
+  teams: (string)[];
+  /** Teams of the project where you cannot change tickets, so that nothing changes there. */
+  not: (string)[];
+  /** You can put it first, and end that. */
+  may: boolean;
+} };
   /** Says how a project is going, for everyone who follows it. */
   "projects.post_update": { input: {
   project: string;
@@ -19797,6 +19887,37 @@ export interface Ops {
   health: Health;
   text: string;
   origin: Origin;
+} };
+  /** Has agents take the tickets of a project, and what those wait on, before others of its teams. Priorities stay as they are, tickets added later count too, and urgent work still goes ahead. Nobody has to drop what they hold. Only a person can do it. */
+  "projects.put_first": { input: {
+  project: string;
+  /** Whoever takes one of its tickets reads it, and so do those whose work waits longer. */
+  why: string;
+  /** When it ends by itself, in milliseconds since 1970. Left out, it holds until someone ends it or the project is paused or over. */
+  until?: number | null;
+}; output: {
+  /** Absent if it is not first now. The rest then says what would happen. */
+  first?: PutFirst | null;
+  /** Its tickets that someone can take now, in the order they are taken. */
+  ready: (Brief)[];
+  /** What they wait on that belongs to something else. */
+  needs: (HoldsItUp)[];
+  /** How many more such tickets there are that you cannot see. */
+  needs_unseen: number;
+  /** Agents of the teams that hold no ticket, and would take one next. */
+  free: (string)[];
+  /** How many agents of the teams hold one now. */
+  working: number;
+  /** Projects of the same teams whose tickets wait longer, the one with the most of them first. */
+  later: (WaitsLonger)[];
+  /** Others that were put first in the same teams, such as `project:…`. They share the first place. */
+  beside: (string)[];
+  /** The teams it counts in, or would. */
+  teams: (string)[];
+  /** Teams of the project where you cannot change tickets, so that nothing changes there. */
+  not: (string)[];
+  /** You can put it first, and end that. */
+  may: boolean;
 } };
   /** Puts tickets that were left out back into the project, ready to be taken. */
   "projects.take_back": { input: {
@@ -24409,6 +24530,8 @@ export interface Ops {
   minutes?: number | null;
 }; output: {
   ticket?: Ticket | null;
+  /** Why this one came before others, if its goal was put first and you can see that goal. */
+  because?: string | null;
 } };
   /** Edits made offline that could not be combined with what others did, oldest first. Nothing of them is lost. */
   "tickets.conflicts": { input: {
@@ -25070,7 +25193,7 @@ export interface Ops {
   /** Someone who manages the place hid what it says (ADM-13). */
   hidden?: Hidden | null;
 } };
-  /** Tickets that you can start now: not started, not held, not put off, and waiting on nothing. Most urgent first, then oldest. */
+  /** Tickets that you can start now: not started, not held, not put off, and waiting on nothing. Most urgent first, then oldest. A goal that someone put first goes before what is not urgent. */
   "tickets.ready": { input: {
   /** Its handle, such as `core`. `access.teams` lists those you can see. */
   team: string;
@@ -27464,10 +27587,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "programs.set_rules": { title: "Set allowed programs", about: "Decides which programs people in this organization may connect. Programs that are connected and no longer allowed are disconnected at once.", query: false, destructive: true, needs: ["local"], fields: {"hosts":"texts","local":"flag"} },
   "projects.create": { title: "New project", about: "Creates a project for one or more teams, with a goal and, if you like, dates, milestones, and projects that come first.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts"} },
   "projects.edit": { title: "Edit project", about: "Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project.", query: false, destructive: false, needs: ["project"], fields: {"project":"text","name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts","clear":"texts"} },
+  "projects.first": { title: "What goes first", about: "Whether a project was put first, or what would happen if it were: which of its tickets agents take next, what they wait on elsewhere, how many agents are free, and which projects wait longer. Changes nothing.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.get": { title: "Project", about: "A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.leave_out": { title: "Leave out of project", about: "Takes tickets that nobody works on out of a project and puts them in the backlog, so that nobody begins them and the project ends sooner. The project keeps a list of them, and they can be taken back.", query: false, destructive: false, needs: ["project","tickets"], fields: {"project":"text","tickets":"texts"} },
   "projects.list": { title: "Projects", about: "Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others.", query: true, destructive: false, needs: [], fields: {"team":"text","over":"flag","after":"text"} },
+  "projects.not_first": { title: "No longer first", about: "Has agents take tickets by their priority again, whichever project they belong to. Nobody has to drop what they hold.", query: false, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.post_update": { title: "Post update", about: "Says how a project is going, for everyone who follows it.", query: false, destructive: false, needs: ["project","health","text"], fields: {"project":"text","health":"text","text":"text"} },
+  "projects.put_first": { title: "Put first", about: "Has agents take the tickets of a project, and what those wait on, before others of its teams. Priorities stay as they are, tickets added later count too, and urgent work still goes ahead. Nobody has to drop what they hold. Only a person can do it.", query: false, destructive: false, needs: ["project","why"], fields: {"project":"text","why":"text","until":"json"} },
   "projects.take_back": { title: "Take back into project", about: "Puts tickets that were left out back into the project, ready to be taken.", query: false, destructive: false, needs: ["project","tickets"], fields: {"project":"text","tickets":"texts"} },
   "projects.tickets": { title: "Tickets of project", about: "Every ticket in a project that you can see, also closed ones.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.without": { title: "Project without some tickets", about: "When a project would likely be done if you left these tickets out of it, before you decide. Changes nothing.", query: true, destructive: false, needs: ["project","tickets"], fields: {"project":"text","tickets":"texts"} },
@@ -27671,7 +27797,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.notes": { title: "Notes", about: "The notes on a ticket, latest first. The first says where the work stands now.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","after":"text"} },
   "tickets.pull": { title: "Get tickets for offline use", about: "Every ticket of a team with its links, or only what changed since you last asked. Keep `position` and send it next time, and with edits made in between.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","since":"json","after":"text"} },
   "tickets.put_off": { title: "Put off", about: "Keeps a ticket and its parts from being ready until a time. Anyone who holds it keeps it.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","until":"json"} },
-  "tickets.ready": { title: "Ready work", about: "Tickets that you can start now: not started, not held, not put off, and waiting on nothing. Most urgent first, then oldest.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","labels":"texts","abilities":"texts","member":"text","limit":"json"} },
+  "tickets.ready": { title: "Ready work", about: "Tickets that you can start now: not started, not held, not put off, and waiting on nothing. Most urgent first, then oldest. A goal that someone put first goes before what is not urgent.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","labels":"texts","abilities":"texts","member":"text","limit":"json"} },
   "tickets.release": { title: "Release", about: "Gives a ticket you hold back, so that someone else can take it. Leave a note first about where it stands.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json"} },
   "tickets.renew": { title: "Renew hold", about: "Keeps your hold on a ticket for longer. Editing the ticket and writing notes do so too.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json","minutes":"json"} },
   "tickets.reopen": { title: "Reopen", about: "Opens a closed ticket again. What waited on it waits again.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
@@ -27943,6 +28069,8 @@ export const events: Record<string, string> = {
   "project.changed": "A project was edited.",
   "project.created": "A project was created.",
   "project.ended": "A project was done or cancelled.",
+  "project.not_first": "A project is no longer put first.",
+  "project.put_first": "A project was put first: agents take its tickets before others.",
   "project.update_posted": "Someone said how a project is going.",
   "proof.given": "A step of a run was given a proof of who it is, for one service. It is renewed while the step runs.",
   "proposal.asked": "Someone asked for a goal to be broken into tickets. A workflow can start an agent on this.",

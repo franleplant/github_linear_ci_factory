@@ -1414,3 +1414,39 @@ covers = "code"
 file = "web/e2e/broke-at-hand.spec.ts"
 check = "a fault that customers report leads to the change that brought it, and out again"
 limits = "One customer and three changes in one version, in Chromium. The deployment runs a command that does nothing. Rolling back is offered there and not pressed."
+
+[[claim]]
+supports = ["FAC-34", "TKT-9"]
+claim = "Putting a goal first never moves its tickets back, never takes them past something urgent, and keeps the order they have among themselves."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/tickets.rs"
+check = "putting_a_goal_first_keeps_its_own_order_and_lets_urgent_work_pass"
+limits = "The rule that orders two tickets. That it is applied to the right tickets is tested by the claim below."
+
+[[claim]]
+supports = ["FAC-34", "TKT-9"]
+claim = "After a person puts a goal first, whoever takes the next ticket of its teams gets one of its tickets or one that they wait on, also one added later, and is told why. No priority changes, and it ends at its time, when someone says so, and when the project is paused."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "a_goal_that_was_put_first_gets_the_next_tickets_and_keeps_its_own_order"
+limits = "Seven tickets, one team and one agent. An agent that chooses a ticket itself instead of taking the next can still take any."
+
+[[claim]]
+supports = ["FAC-34"]
+claim = "Putting a goal first counts only in the teams where that person may change tickets, and says where it does not."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "putting_a_goal_first_counts_only_where_that_person_may_change_tickets"
+limits = "Two teams. Nobody is asked to agree for the other team; someone there has to put it first as well."
+
+[[claim]]
+supports = ["FAC-34"]
+claim = "Before a person puts a goal first, the page says which tickets agents take next, what those wait on elsewhere, how many agents are free, and which goals wait longer. Afterwards the goal and the others say so, and one press takes it back."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/goes-first.spec.ts"
+check = "one goal is put first, agents take its tickets next, and that is taken back"
+limits = "Two goals and one agent in Chromium, and in part at 320 pixels wide. How much sooner the goal is done is not said."
