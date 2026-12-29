@@ -16,6 +16,7 @@ pub mod flags;
 pub mod flow;
 pub mod hands;
 pub(crate) mod improve;
+pub mod lacks;
 pub mod mcp;
 pub mod memory;
 pub mod ops;
@@ -75,6 +76,7 @@ pub fn register(r: Registry) -> Registry {
     let r = memory::register(r);
     let r = tryout::register(providers::register(r));
     let r = outage::register(r);
+    let r = lacks::register(r);
     let r = quality::register(r);
     let r = ready::register(r);
     let r = connections::register(r);

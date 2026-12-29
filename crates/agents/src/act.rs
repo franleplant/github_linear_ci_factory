@@ -4,7 +4,7 @@
 
 use crate::talk::Use;
 use crate::work::{self, ACT, Wish};
-use crate::{flags, people};
+use crate::{flags, lacks, people};
 use kernel::op::{Refusal, RefusalCode};
 use kernel::{Actor, Engine, Fault, Request, Tx, View};
 use serde_json::Value;
@@ -90,6 +90,12 @@ fn waits_for_approval(engine: &Engine, realm: &str, w: &Wish, r: &Refusal, now: 
 fn refusal(r: Refusal) -> String {
     if r.detail["leaks"] == true && r.detail["from"].is_string() {
         return format!("{} To ask a person to approve exactly this, do the same with \"ask\": true.", r.message);
+    }
+    // What it may not see is refused as if it were not there.
+    let lacks = r.code == RefusalCode::NotFound && r.message.contains("access to it")
+        || r.code == RefusalCode::Forbidden && !r.detail["needs"].is_null();
+    if lacks {
+        return format!("{} {}", r.message, lacks::HINT);
     }
     if r.detail.is_null() { r.message } else { format!("{} {}", r.message, r.detail) }
 }

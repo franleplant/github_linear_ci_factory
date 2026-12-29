@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-835 views and actions. 779 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+839 views and actions. 782 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -92,8 +92,10 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Accept what an agent remembers | agents | `agents_accept_memory` | `plumbline agents accept-memory` |
+| What agents asked for | agents | `agents_access_asked` | `plumbline agents access-asked` |
 | Add ready-made workflow | agents | `agents_add_ready_made` | `plumbline agents add-ready-made` |
 | Apply improvement | agents | `agents_apply_improvement` | `plumbline agents apply-improvement` |
+| Ask for access | Not on screen | `agents_ask_access` | `plumbline agents ask-access` |
 | Assign a task to an agent | agents | `agents_assign` | `plumbline agents assign` |
 | Check an agent | agents | `agents_check` | `plumbline agents check` |
 | Compare versions of an agent | agents | `agents_compare` | `plumbline agents compare` |
@@ -106,6 +108,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Make an agent forget | agents | `agents_forget` | `plumbline agents forget` |
 | Agent | agents | `agents_get` | `plumbline agents get` |
 | Read a draft | agents | `agents_get_draft` | `plumbline agents get-draft` |
+| Give the access | agents | `agents_give_access` | `plumbline agents give-access` |
 | Hand its machine back | agents | `agents_hand_back` | `plumbline agents hand-back` |
 | Propose an improvement | agents | `agents_improve` | `plumbline agents improve` |
 | Propose an improvement to a workflow | agents | `agents_improve_workflow` | `plumbline agents improve-workflow` |
@@ -116,6 +119,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Pause agent | agents | `agents_pause` | `plumbline agents pause` |
 | Quality of work | agents | `agents_quality` | `plumbline agents quality` |
 | Ready-made workflows | agents | `agents_ready_made` | `plumbline agents ready-made` |
+| Refuse the access | agents, home | `agents_refuse_access` | `plumbline agents refuse-access` |
 | Let agent go on | agents | `agents_resume` | `plumbline agents resume` |
 | Save agent | agents | `agents_save` | `plumbline agents save` |
 | Change an agent's limit | agents | `agents_set_limit` | `plumbline agents set-limit` |

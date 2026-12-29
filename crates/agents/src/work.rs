@@ -10,6 +10,7 @@ use crate::definition::{Definition, Hand, millionths};
 use crate::event;
 use crate::flags;
 use crate::hands::{self, Guide};
+use crate::lacks;
 use crate::memory;
 use crate::ops::Agent;
 use crate::outage;
@@ -238,7 +239,7 @@ impl Session {
     }
     /// Whether all that it still waits for is what people have to answer.
     pub(crate) fn waits_for_people(&self) -> bool {
-        let asks = |id: &str| id.starts_with("decision:") || id.starts_with("approval:");
+        let asks = |id: &str| ["decision:", "approval:", "access:"].iter().any(|k| id.starts_with(k));
         let mut open = self.wanted.iter().filter(|w| w.result.is_none()).peekable();
         open.peek().is_some() && open.all(|w| w.awaits.as_deref().is_some_and(asks))
     }
@@ -793,6 +794,18 @@ pub fn tools(hands: &[Hand], helped: bool, memory: bool) -> Vec<Tool> {
             },
         }),
     ));
+    all.push(tool(
+        lacks::TOOL,
+        "Asks for access to a place, after you were refused something that your task needs there. You wait until someone gives it to you or refuses it. Ask for the least that is enough, and never for something you could also do without.",
+        json!({
+            "type": "object", "additionalProperties": false, "required": ["place", "level", "why"],
+            "properties": {
+                "place": text("Such as team:core or repo:web."),
+                "level": { "type": "string", "enum": ["read", "write", "manage"] },
+                "why": text("What your task needs it for, in a sentence for someone who did not watch."),
+            },
+        }),
+    ));
     if helped {
         all.push(tool(
             "helper",
@@ -1208,6 +1221,13 @@ fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
             "forget" if s.memory => match memory::drop_one(tx, &s, what.input["name"].as_str().unwrap_or_default())? {
                 Ok(()) => done("Forgotten.".into(), false),
                 Err(why) => done(why, true),
+            },
+            lacks::TOOL => match lacks::ask(tx, &s, &what)? {
+                Ok(id) => {
+                    s.wanted[n].awaits = Some(id);
+                    None
+                }
+                Err((said, failed)) => done(said, failed),
             },
             "helper" if s.helped => match own::help(tx, &s, &what)? {
                 Err(why) => done(why, true),

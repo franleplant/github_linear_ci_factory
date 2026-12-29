@@ -483,3 +483,8 @@
 .agent-asked { flex-basis: 100%; display: grid; justify-items: start; gap: var(--s2); min-inline-size: 0; }
 .agent-asked q { overflow-wrap: anywhere; }
 .agent-asked li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s3); }
+
+/* Access that an agent asked for, with why, and what someone can do about it. */
+.asked-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding-block: var(--s3); }
+.asked-what { display: grid; gap: 2px; flex: 1 1 280px; min-inline-size: 0; overflow-wrap: anywhere; }
+.asked-who { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); }
