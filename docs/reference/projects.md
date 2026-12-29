@@ -117,6 +117,46 @@ plumbline projects edit $PROJECT --after $NEXT   # refused
 plumbline projects edit $PROJECT --clear target
 ```
 
+## What goes first
+
+Whether a project was put first, or what would happen if it were: which of its tickets agents take next, what they wait on elsewhere, how many agents are free, and which projects wait longer. Changes nothing.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `projects_first` |
+| Command line | `plumbline projects first` |
+| API | `POST /api/v1/ORGANIZATION/projects.first` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `first` | {project, why, by, at, until, teams, ended_at, ended_by, origin} | Optional. Absent if it is not first now. The rest then says what would happen. |
+| `ready` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} | Its tickets that someone can take now, in the order they are taken. |
+| `needs` | list of {ticket, counts} | What they wait on that belongs to something else. |
+| `needs_unseen` | number | How many more such tickets there are that you cannot see. |
+| `free` | list of text | Agents of the teams that hold no ticket, and would take one next. |
+| `working` | number | How many agents of the teams hold one now. |
+| `later` | list of {project, name, lead, target, ready} | Projects of the same teams whose tickets wait longer, the one with the most of them first. |
+| `beside` | list of text | Others that were put first in the same teams, such as `project:…`. They share the first place. |
+| `teams` | list of text | The teams it counts in, or would. |
+| `not` | list of text | Teams of the project where you cannot change tickets, so that nothing changes there. |
+| `may` | yes or no | You can put it first, and end that. |
+
+```sh
+plumbline projects first $PROJECT
+```
+
 ## Project
 
 A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.
@@ -152,6 +192,8 @@ It answers:
 | `proposals` | list of {id, goal, state, writer} | Tickets that were proposed for it and that nobody has decided about, latest first. |
 | `slip` | {late, grown, waited, moved} | Optional. By how much it is likely to miss its target, and what moved it away from the plan. |
 | `left_out` | list of {ticket, at, member} | Optional. Open tickets that were taken out of it, latest first. |
+| `first` | {project, why, by, at, until, teams, ended_at, ended_by, origin} | Optional. Someone put it first, so agents take its tickets before others. |
+| `goes_after` | list of text | Optional. Other projects of its teams that were put first, such as `project:…`. Its own tickets wait for theirs. |
 
 ```sh
 plumbline projects get $PROJECT --only slip
@@ -205,12 +247,50 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {project, now, percent, tickets, forecast, likely_late, slip} |  |
+| `items` | list of {project, now, percent, tickets, forecast, likely_late, slip, first} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
 plumbline projects list --over
 plumbline projects list --team core
+```
+
+## No longer first
+
+Has agents take tickets by their priority again, whichever project they belong to. Nobody has to drop what they hold.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `projects_not_first` |
+| Command line | `plumbline projects not-first` |
+| API | `POST /api/v1/ORGANIZATION/projects.not_first` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `first` | {project, why, by, at, until, teams, ended_at, ended_by, origin} | Optional. Absent if it is not first now. The rest then says what would happen. |
+| `ready` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} | Its tickets that someone can take now, in the order they are taken. |
+| `needs` | list of {ticket, counts} | What they wait on that belongs to something else. |
+| `needs_unseen` | number | How many more such tickets there are that you cannot see. |
+| `free` | list of text | Agents of the teams that hold no ticket, and would take one next. |
+| `working` | number | How many agents of the teams hold one now. |
+| `later` | list of {project, name, lead, target, ready} | Projects of the same teams whose tickets wait longer, the one with the most of them first. |
+| `beside` | list of text | Others that were put first in the same teams, such as `project:…`. They share the first place. |
+| `teams` | list of text | The teams it counts in, or would. |
+| `not` | list of text | Teams of the project where you cannot change tickets, so that nothing changes there. |
+| `may` | yes or no | You can put it first, and end that. |
+
+```sh
+plumbline projects not-first $PROJECT
 ```
 
 ## Post update
@@ -245,6 +325,46 @@ It answers:
 
 ```sh
 plumbline projects post-update $PROJECT at_risk "The form is ready. Remembering cards waits for a review."
+```
+
+## Put first
+
+Has agents take the tickets of a project, and what those wait on, before others of its teams. Priorities stay as they are, tickets added later count too, and urgent work still goes ahead. Nobody has to drop what they hold. Only a person can do it.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `projects_put_first` |
+| Command line | `plumbline projects put-first` |
+| API | `POST /api/v1/ORGANIZATION/projects.put_first` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+| `why` | text | Whoever takes one of its tickets reads it, and so do those whose work waits longer. |
+| `until` | number | Optional. When it ends by itself, in milliseconds since 1970. Left out, it holds until someone ends it or the project is paused or over. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `first` | {project, why, by, at, until, teams, ended_at, ended_by, origin} | Optional. Absent if it is not first now. The rest then says what would happen. |
+| `ready` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} | Its tickets that someone can take now, in the order they are taken. |
+| `needs` | list of {ticket, counts} | What they wait on that belongs to something else. |
+| `needs_unseen` | number | How many more such tickets there are that you cannot see. |
+| `free` | list of text | Agents of the teams that hold no ticket, and would take one next. |
+| `working` | number | How many agents of the teams hold one now. |
+| `later` | list of {project, name, lead, target, ready} | Projects of the same teams whose tickets wait longer, the one with the most of them first. |
+| `beside` | list of text | Others that were put first in the same teams, such as `project:…`. They share the first place. |
+| `teams` | list of text | The teams it counts in, or would. |
+| `not` | list of text | Teams of the project where you cannot change tickets, so that nothing changes there. |
+| `may` | yes or no | You can put it first, and end that. |
+
+```sh
+plumbline projects put-first $PROJECT "The old checkout is switched off in two weeks"
 ```
 
 ## Take back into project

@@ -96,7 +96,7 @@ export function SteerButton(p: { of: string }) {
     >
       <SelectField name="kind" label={t("What to do with it")} options={kinds} onChange={(k) => setKind(k as SteerKind)} />
       {kind === "pause" && <SelectField name="hours" label={t("For how long")} options={lengths} />}
-      {kind === "priority" && <SelectField name="priority" label={t("New priority")} options={priorities} defaultValue="1" />}
+      {kind === "priority" && <SelectField name="priority" label={t("New priority")} options={priorities} defaultValue="1" {...(p.of.startsWith("project:") ? { tell: t("Every ticket gets the same priority, so the order they have now is lost. To bring this goal forward, put it first instead.") } : {})} />}
       <Covers of={p.of} kind={kind} />
       <TextField name="why" label={t("Why")} hint={t("The agents and whoever is asked see it.")} maxLength={500} required />
     </FormButton>
