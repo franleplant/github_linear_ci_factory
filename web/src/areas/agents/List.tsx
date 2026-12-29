@@ -1,5 +1,5 @@
 // The page of one agent. The list of all of them is in `Roster.tsx`.
-import { Pause, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
@@ -18,7 +18,9 @@ import { FlagsOf } from "./Flags";
 import { Improve } from "./Improve";
 import { CorrectionsOf } from "./Corrections";
 import { AllOfIt, Lately, Tally } from "./Lately";
+import { CostsMore, MayCost, useJump } from "./Jump";
 import { Memory } from "./Memory";
+import { PauseAgent } from "./Pause";
 import { Freedom, FreedomWarns } from "./Freedom";
 import { Quality } from "./Quality";
 import { Retire, WhyRetired } from "./Retire";
@@ -167,16 +169,6 @@ function AddedBy(p: { page: AgentPage }) {
   );
 }
 
-/** `because` is what the reason begins with, for someone who comes from what went wrong. */
-export function PauseAgent(p: { agent: string; elsewhere?: boolean; name?: string; because?: string }) {
-  return (
-    <FormButton op="agents.pause" icon={<Pause aria-hidden="true" />} label={p.name ? t("Pause {name}", { name: p.name }) : t("Pause")} submit={t("Pause")} input={(form) => ({ agent: p.agent, why: String(form.get("why")) })}>
-      <p>{p.elsewhere ? t("It can do nothing here until you let it go on. Its own program does not stop.") : t("It starts nothing new, and its runs wait. So does all that it added.")}</p>
-      <TextField name="why" label={t("Why")} hint={t("Whoever wonders why it does nothing reads it.")} rows={2} required autoFocus {...(p.because !== undefined && { defaultValue: p.because })} />
-    </FormButton>
-  );
-}
-
 /** Everything that holds it. It goes on when all of it is over. */
 function Holds(p: { page: AgentPage }) {
   const { member, can_pause } = p.page;
@@ -247,6 +239,7 @@ export function OneAgent() {
   const read = useRead("agents.get", { agent: id, ...(version ? { version } : {}) });
   const working = useRead("home.agents", { agent: id }).data?.agents[0]?.work;
   const who = useRead("access.member", { member: id }).data;
+  const jump = useJump(`agent:${id}`);
   const known = useRead("fleet.roster", { agent: id }).data?.agents[0];
   const versions = useRead("agents.versions", { agent: id }).data?.items ?? [];
   return (
@@ -300,7 +293,7 @@ export function OneAgent() {
                             [t("Thinks"), effortNames[d.effort ?? "medium"]],
                             ...(d.helpers?.length ? [[t("Can ask"), <bdi key="helpers">{d.helpers.join(", ")}</bdi>]] : []),
                             [t("One task"), d.limits?.dollars != null ? atMost(d.limits.dollars) : t("as the workflow allows")],
-                            [t("30 days"), d.limits?.dollars_a_month != null ? atMost(d.limits.dollars_a_month) : t("no limit of its own")],
+                            [t("All its tasks"), <MayCost key="all" agent={id} />],
                           ] as [string, React.ReactNode][])
                         : []),
                     ]}
@@ -330,6 +323,7 @@ export function OneAgent() {
             {version !== undefined && <Notice title={t("This is an earlier version")}>{t("The agent works by the latest one. To go back to this one, edit the agent and save this text again.")}</Notice>}
             {version === undefined && <Holds page={x} />}
             {version === undefined && <UsedUp page={x} />}
+            {version === undefined && jump && <CostsMore jump={jump} />}
             {version === undefined && x.member.active && x.no_model && <NoModel why={x.no_model} />}
             {version === undefined && x.member.active && d && <NoPlace page={x} d={d} />}
             {x.member.active && <Steered of={`agent:${id}`} />}
@@ -346,7 +340,7 @@ export function OneAgent() {
             </div>
             {version === undefined && <FlagsOf agent={id} />}
             {version === undefined && x.member.active && <WorkOf agent={id} />}
-            {version === undefined && x.member.active && !x.paused && <WhyWithout agent={id} />}
+            {version === undefined && x.member.active && !x.paused && !jump && <WhyWithout agent={id} />}
             {version === undefined && known && (
               <Section title={t("What came of its work")} actions={<AllOfIt agent={id} />}>
                 <Lately of={known} />

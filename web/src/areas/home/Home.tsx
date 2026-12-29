@@ -17,6 +17,7 @@ import { Badge as InboxBadge } from "../inbox/Badge";
 import { Away, CaughtUp } from "./Away";
 import { Each } from "./Each";
 import { LateNeed } from "../plans/LateSteps";
+import { JumpNeed } from "../agents/Jump";
 import { Line } from "./Line";
 import { type Item, gather, unlike } from "./alike";
 import "./home.css";
@@ -415,6 +416,10 @@ function NeedBody(p: { need: Need }) {
         <LateNeed project={id}>
           <Open about={need.about} />
         </LateNeed>
+      ) : need.actions.some((a) => a.op === "usage.expected") ? (
+        <JumpNeed of={need.about}>
+          <Open about={need.about} />
+        </JumpNeed>
       ) : (
         <div className="home-do">
           {/* The server says which operation it is, and has checked that it takes this. */}

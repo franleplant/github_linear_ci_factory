@@ -158,6 +158,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "claim" => evidence_wanted(tx, h),
         "export" => export(tx, h),
         "budget" => budget(tx, h),
+        "usage" => costs(tx, h),
         "moderation" => report(tx, h),
         "hold" => hold(tx, h),
         "access_review" => access_review(tx, h),
@@ -272,6 +273,30 @@ fn budget(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         tell(tx, h, &to, Why::Manages, &n)?;
     }
     Ok(())
+}
+/// Whoever answers for an agent or a workflow hears once that it costs far more than usual (ADM-3).
+fn costs(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    const COST: &str = "cost";
+    let about = &h.event.subject;
+    if h.event.kind != "usage.jumped" {
+        return settled(tx, about, None, |w| w == COST);
+    }
+    let what = "It costs far more than usual. Pause it, limit it, or say that this is expected.";
+    match about.split_once(':') {
+        Some(("workflow", w)) => tell_owner(tx, h, w, Kind::Outcome, what, Some(COST)),
+        Some(("agent", a)) => {
+            let Some(sponsor) = tx.get::<Member>(&a.to_owned())?.and_then(|m| m.sponsor) else { return Ok(()) };
+            let (to, why) = match sponsor {
+                Subject::Member(m) => (vec![m], Why::Yours),
+                Subject::Team(t) => (team(tx, &t)?, Why::Team(t)),
+            };
+            for m in to {
+                tell(tx, h, &m, why.clone(), &asks(h, Kind::Outcome, what, COST))?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
 }
 /// Those who manage a place hear of what was reported there. Reports about one thing are one item.
 fn report(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {

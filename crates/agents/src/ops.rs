@@ -391,6 +391,8 @@ fn budget(tx: &mut Tx, agent: &str, old: Option<&Definition>, new: &Definition) 
                 told: workflows::model::Told::Little,
             };
             let mut m = has.map_or(fresh, |m| m.at(tx.now()));
+            // Someone may have set it for each day or week.
+            m.period = Some(MONTH);
             m.set(m.budget().with_limit(millionths(d)));
             m.told = rules::budget::used(m.budget(), false).into();
             tx.put(&m)

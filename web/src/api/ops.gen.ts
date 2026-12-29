@@ -1896,6 +1896,15 @@ export type CostOfDay = {
   at: number;
   cost: Cost;
 };
+export type CostOfGoal = {
+  /** Such as `project:k3f9`. */
+  id: string;
+  /** Empty if you cannot see the goal. */
+  name: string;
+  cost: Cost;
+  /** Tickets of the goal that were done in these days, by anyone. */
+  done: number;
+};
 /** An approval, and whether it counts. */
 export type Counted = {
   review: number;
@@ -4162,6 +4171,22 @@ export type JudgedStage = "proposed" | "entering" | "tested";
 export type Judgement = {
   better: Better;
   by: Author;
+};
+/** Something that costs far more than it usually does. Amounts are in millionths of a dollar. */
+export type Jumped = {
+  /** `agent:…` or `workflow:…`. */
+  of: string;
+  name: string;
+  /** When that was noticed. */
+  at: number;
+  /** When the first such day began, in UTC. */
+  since: number;
+  /** What it cost on a day before, on days on which it cost anything. */
+  usual: number;
+  /** The most that it cost on a day since. */
+  most: number;
+  /** All that it cost since then, that day included. */
+  sum: number;
 };
 export type Kept = {
   at: KeptAt;
@@ -26085,6 +26110,8 @@ export interface Ops {
   place?: Scope | null;
   /** Up to today. 30 if left out, and 366 at most. */
   days?: number | null;
+  /** Only for this goal, such as `project:k3f9`: `goals` then has all that was ever spent on it. */
+  goal?: string | null;
 }; output: {
   all: Cost;
   /** The most expensive first, here and in the lists below. */
@@ -26094,11 +26121,20 @@ export interface Ops {
   agents: (CostOf)[];
   /** Whoever asked for the work or started it, or answers for the agent or workflow that did. */
   people: (CostOf)[];
+  /** The goals that runs worked for when they spent it. */
+  goals?: (CostOfGoal)[];
   /** The oldest first. Days that cost nothing are left out. */
   days: (CostOfDay)[];
   storage: Storage;
   /** Those that are most used up first. */
   budgets: (Budget)[];
+} };
+  /** Says that an agent or workflow is meant to cost as much as it does now. Nobody is told again unless a day costs twice as much as the dearest one so far, or four weeks have passed. Only a person can do it. */
+  "usage.expected": { input: {
+  /** `agent:…` or `workflow:…`. */
+  of: string;
+}; output: {
+  of: string;
 } };
   /** Time, cost, waiting time and results of runs, by workflow, place and day, with suggestions for reducing them. */
   "usage.get": { input: {
@@ -26115,6 +26151,14 @@ export interface Ops {
   /** The oldest first. Days without a run are left out. */
   by_day: (UsageOfDay)[];
   suggestions: (UsageSuggestion)[];
+} };
+  /** Agents and workflows that cost at least five times as much in one day as they usually do, and at least a dollar more. You see those that you answer for or manage, until someone pauses them, limits them, or says that it is expected. */
+  "usage.jumps": { input: {
+  /** Only this one, such as `agent:k3f9`. */
+  of?: string | null;
+}; output: {
+  /** What cost most first. */
+  items: (Jumped)[];
 } };
   /** A saved view: what it shows and how. */
   "views.get": { input: {
@@ -27936,8 +27980,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "trouble.list": { title: "Agents in each other's way", about: "Where agents that you answer for waste effort: they undo each other, do the same work twice, wait for each other or for nothing, or follow a rule that nobody set. It implies no fault, holds nothing up, and goes away by itself when it ends.", query: true, destructive: false, needs: [], fields: {"ended":"flag"} },
   "trouble.mine": { title: "What a person settled for you", about: "What a person said within a week to settle something that you and other agents were in, and that you have not said you read. Empty for people. With MCP it comes with the next answer by itself.", query: true, destructive: false, needs: [], fields: {} },
   "trouble.settle": { title: "Tell these agents what to do", about: "Tells the agents involved, such as which of two results stands or that something is no rule, and ends this. Each gets it with the next thing it does here, and as a direct message from you. If it shows again, it is listed again.", query: false, destructive: false, needs: ["trouble","say"], fields: {"trouble":"text","say":"text","retire":"texts","stands":"text","close_others":"flag"} },
-  "usage.costs": { title: "Costs", about: "What was spent on models and machines, by team, repository, workflow, agent and person, how much is stored, and how far budgets are used up.", query: true, destructive: false, needs: [], fields: {"place":"text","days":"json"} },
+  "usage.costs": { title: "Costs", about: "What was spent on models and machines, by team, repository, workflow, agent and person, how much is stored, and how far budgets are used up.", query: true, destructive: false, needs: [], fields: {"place":"text","days":"json","goal":"text"} },
+  "usage.expected": { title: "This cost is expected", about: "Says that an agent or workflow is meant to cost as much as it does now. Nobody is told again unless a day costs twice as much as the dearest one so far, or four weeks have passed. Only a person can do it.", query: false, destructive: false, needs: ["of"], fields: {"of":"text"} },
   "usage.get": { title: "Usage", about: "Time, cost, waiting time and results of runs, by workflow, place and day, with suggestions for reducing them.", query: true, destructive: false, needs: [], fields: {"place":"text","workflow":"text","days":"json"} },
+  "usage.jumps": { title: "Costs far more than usual", about: "Agents and workflows that cost at least five times as much in one day as they usually do, and at least a dollar more. You see those that you answer for or manage, until someone pauses them, limits them, or says that it is expected.", query: true, destructive: false, needs: [], fields: {"of":"text"} },
   "views.get": { title: "View", about: "A saved view: what it shows and how.", query: true, destructive: false, needs: ["view"], fields: {"view":"text"} },
   "views.graph": { title: "Graph of tickets", about: "What waits on what among the open tickets that fit, the longest chain of work that is left, and what finishing each ticket makes ready.", query: true, destructive: false, needs: [], fields: {"view":"text","look":"json","limit":"json"} },
   "views.list": { title: "Views", about: "The saved views you can use: your own and those shared with your teams. Pinned ones come first.", query: true, destructive: false, needs: [], fields: {"team":"text"} },
@@ -28378,6 +28424,8 @@ export const events: Record<string, string> = {
   "trouble.heard": "An agent got what a person said to settle trouble that it was in.",
   "trouble.noticed": "Agents get in each other's way, or a person settled it.",
   "unattended_policy.changed": "A policy for merging without a person was set, changed or removed.",
+  "usage.expected": "Someone said that what an agent or workflow costs now is expected, or did something about it.",
+  "usage.jumped": "An agent or workflow cost far more in one day than it usually does.",
   "view.pinned": "Someone pinned or unpinned a view.",
   "view.removed": "A view of tickets was removed.",
   "view.saved": "A view of tickets was saved or changed.",

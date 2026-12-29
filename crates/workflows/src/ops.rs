@@ -1422,7 +1422,13 @@ impl Command for SetBudget {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn run(tx: &mut Tx, i: SetBudgetIn) -> Result<Money, Fault> {
         let place = budget_place(tx, &i.budget)?;
-        tx.require(&place, Level::Manage)?;
+        // Whoever answers for an agent can change all else about it, and so what it may spend.
+        let is_person = || {
+            let me = tx.actor().member.clone();
+            Ok::<_, Fault>(tx.get::<Member>(&me)?.is_some_and(|m| m.is_active_person()))
+        };
+        let own = i.budget.starts_with("agent:") && is_person()? && crate::jumps::answers(tx, &i.budget)?;
+        tx.require(&place, if own { Level::Read } else { Level::Manage })?;
         if tx.actor().run.is_some() {
             return Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot change a budget. Ask a person to do it."));
         }
@@ -1458,7 +1464,7 @@ impl Command for SetBudget {
         m.period = period;
         m.set(m.budget().with_limit(limit));
         m.told = rules::budget::used(m.budget(), false).into();
-        tx.put(&m)?;
+        tx.as_system("they may set it, as checked above", |tx| tx.put(&m))?;
         tx.emit(&m.place, &format!("budget:{}", m.id), &BudgetSet { budget: m.id.clone() })?;
         if was_up {
             engine::until_renewed(tx, &m)?;

@@ -21,6 +21,7 @@ It takes:
 |---|---|---|
 | `place` | text | Optional. A team or repository, such as `team:core`. Everything you can see, if left out. |
 | `days` | number | Optional. Up to today. 30 if left out, and 366 at most. |
+| `goal` | text | Optional. Only for this goal, such as `project:k3f9`: `goals` then has all that was ever spent on it. |
 
 It answers:
 
@@ -32,13 +33,43 @@ It answers:
 | `workflows` | list of {id, name, cost} |  |
 | `agents` | list of {id, name, cost} |  |
 | `people` | list of {id, name, cost} | Whoever asked for the work or started it, or answers for the agent or workflow that did. |
+| `goals` | list of {id, name, cost, done} | Optional. The goals that runs worked for when they spent it. |
 | `days` | list of {at, cost} | The oldest first. Days that cost nothing are left out. |
 | `storage` | {at, places} |  |
 | `budgets` | list of {id, place, limit, spent, aside, period, since, told} | Those that are most used up first. |
 
 ```sh
+plumbline usage costs --goal project:roadmap
 plumbline usage costs --place team:core --days 7
 plumbline usage costs
+```
+
+## This cost is expected
+
+Says that an agent or workflow is meant to cost as much as it does now. Nobody is told again unless a day costs twice as much as the dearest one so far, or four weeks have passed. Only a person can do it.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `usage_expected` |
+| Command line | `plumbline usage expected` |
+| API | `POST /api/v1/ORGANIZATION/usage.expected` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `of` | text | `agent:…` or `workflow:…`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `of` | text |  |
+
+```sh
+plumbline usage expected agent:helper   # refused
 ```
 
 ## Usage
@@ -74,4 +105,34 @@ It answers:
 ```sh
 plumbline usage get --place team:core --days 7
 plumbline usage get
+```
+
+## Costs far more than usual
+
+Agents and workflows that cost at least five times as much in one day as they usually do, and at least a dollar more. You see those that you answer for or manage, until someone pauses them, limits them, or says that it is expected.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `usage_jumps` |
+| Command line | `plumbline usage jumps` |
+| API | `POST /api/v1/ORGANIZATION/usage.jumps` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `of` | text | Optional. Only this one, such as `agent:k3f9`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {of, name, at, since, usual, most, sum} | What cost most first. |
+
+```sh
+plumbline usage jumps
 ```
