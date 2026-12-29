@@ -86,6 +86,17 @@ pub fn forecast(weeks: &[u64], left: u64, chain: u64, alone: u64) -> Option<Rang
     Some(Range { early, late: late.max(early) })
 }
 
+/// The same where more work on it now than ever did in one of those weeks: early counts on all of them
+/// to stay, and late on none. `chain` and `alone` are those of [`forecast`], because more hands do not
+/// shorten what has to be done one after another.
+pub fn with_hands(r: Range, now: u64, then: u64, chain: u64, alone: u64) -> Range {
+    if then == 0 || now <= then {
+        return r;
+    }
+    let floor = chain.saturating_mul(alone).div_ceil(100).min(r.early);
+    Range { early: r.early.saturating_mul(then).div_ceil(now).max(floor), late: r.late }
+}
+
 /// How far one ticket has come, as a share: `(part, whole)`. What can be shown counts, and a status
 /// that someone set counts only when there is nothing better: no criteria and no changes.
 pub fn credit(done: bool, criteria: u64, supported: u64, changes: u64, merged: u64) -> (u64, u64) {
@@ -115,6 +126,9 @@ pub struct Facts {
     pub paused: u64,
     /// Open tickets that wait for a person's answer or review.
     pub waiting: u64,
+    /// Open tickets that nobody could begin, because someone decided what comes before them: other
+    /// work, a day, or a goal that goes first.
+    pub held_back: u64,
     /// When one was last begun, handed on or finished, or the holder of a silent one was last heard, or
     /// the agent asked.
     pub last_move: Option<u64>,
@@ -130,6 +144,7 @@ impl Facts {
             silent: self.silent.saturating_add(other.silent),
             paused: self.paused.saturating_add(other.paused),
             waiting: self.waiting.saturating_add(other.waiting),
+            held_back: self.held_back.saturating_add(other.held_back),
             last_move: self.last_move.max(other.last_move),
         }
     }
@@ -166,6 +181,11 @@ pub fn stand(f: Facts, now: u64) -> Stand {
         _ => Stand::Stuck,
     }
 }
+/// Whether a goal on which nothing happens only has to wait for its turn. Then there is nothing to
+/// repair here, and nobody is told that it is stuck.
+pub fn comes_later(f: Facts, s: Stand) -> bool {
+    matches!(s, Stand::Stuck | Stand::NotBegun) && f.silent == 0 && f.held_back >= f.open
+}
 
 /// What people typed about a goal.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -194,7 +214,7 @@ pub fn doubt(t: Typed, f: Facts, s: Stand, unsupported: bool, late: bool) -> Opt
     }
     match s {
         Stand::Moves if t.resting && f.working > 0 => Some(Doubt::IsWorkedOn),
-        Stand::Stuck if t.going || t.well => Some(Doubt::IsStuck),
+        Stand::Stuck if (t.going || t.well) && !comes_later(f, s) => Some(Doubt::IsStuck),
         Stand::Finished if t.badly => Some(Doubt::IsFinished),
         Stand::Finished => None,
         _ => (t.well && late).then_some(Doubt::IsLate),
@@ -238,7 +258,19 @@ mod proofs {
         let (open, done, working, waiting, silent, paused, last_move) = kani::any();
         kani::assume(working <= open && waiting <= open - working);
         kani::assume(silent <= open - working - waiting && paused <= open - working - waiting - silent);
-        Facts { open, done, working, waiting, silent, paused, last_move }
+        let held_back = kani::any();
+        kani::assume(held_back <= open);
+        Facts { open, done, working, waiting, silent, paused, held_back, last_move }
+    }
+    /// PLAN-7: a goal only comes later when nobody works on it, nobody was asked for anything, nobody
+    /// who holds its tickets is silent, and not one ticket that is left could be begun.
+    #[kani::proof]
+    fn a_goal_comes_later_only_when_nothing_of_it_could_be_begun() {
+        let (f, now) = (facts(), kani::any());
+        if comes_later(f, stand(f, now)) {
+            assert!(f.open > 0 && f.held_back == f.open);
+            assert!(f.working == 0 && f.waiting == 0 && f.paused == 0 && f.silent == 0);
+        }
     }
     /// PLAN-7: a goal is stuck only when work is left, nobody works on it, nobody was asked for
     /// anything, no work is paused, and nothing moved for a day, or for two hours where those who hold
@@ -268,7 +300,7 @@ mod proofs {
         assert!(match d {
             Some(Doubt::WorkIsLeft) => over && (f.open > 0 || unsupported),
             Some(Doubt::IsWorkedOn) => resting && f.working > 0,
-            Some(Doubt::IsStuck) => (going || well) && s == Stand::Stuck,
+            Some(Doubt::IsStuck) => (going || well) && s == Stand::Stuck && !comes_later(f, s),
             Some(Doubt::IsLate) => well && late && s != Stand::Finished,
             Some(Doubt::IsFinished) => badly && f.open == 0,
             None => true,
@@ -328,6 +360,17 @@ mod tests {
                 prop_assert!(all.early <= all.late);
                 prop_assert!(some.early <= all.early && some.late <= all.late);
             }
+        }
+        /// More hands only move the early end, and never by more than there are more of them.
+        #[test]
+        fn more_hands_only_bring_the_early_end_forward(
+            early in 0u64..500, more in 0u64..500, now in 0u64..40, then in 0u64..40, chain in 0u64..20, alone in 0u64..300
+        ) {
+            let r = Range { early, late: early + more };
+            let s = with_hands(r, now, then, chain, alone);
+            prop_assert!(s.early <= r.early && s.late == r.late);
+            prop_assert!(s.early * now.max(then) >= r.early * then);
+            prop_assert!(now > then || s == r);
         }
         /// Weeks that all went the same leave nothing to guess.
         #[test]

@@ -884,3 +884,102 @@ fn a_hidden_ticket_of_a_goal_that_goes_first_stays_hidden() {
     assert_eq!(first(&o.me()), (secret.clone(), "A secret name".into()));
     assert_eq!(first(&ann), (secret, "Hidden ticket".into()));
 }
+
+/// PLAN-7, FAC-34: a goal whose tickets wait for their turn is not called stuck, and says what comes
+/// before it. One of its tickets that could be begun is enough to call it stuck again.
+#[test]
+fn a_goal_that_waits_for_its_turn_is_not_stuck() {
+    let o = Org::new();
+    let goal = |name: &str| {
+        let p = o.project(name, json!({ "state": "active" }));
+        let t = o.ticket(&format!("{name} begun"), json!({ "project": p }));
+        o.finish(&t);
+        p
+    };
+    let (tax, cards, gift, stock) = (goal("Tax"), goal("Cards"), goal("Gift"), goal("Stock"));
+    let (rates, points) =
+        (o.ticket("Rates", json!({ "project": tax })), o.ticket("Points", json!({ "project": cards })));
+    let ribbon = o.ticket("Ribbon", json!({ "project": gift }));
+    let shelves = o.ticket("Shelves", json!({ "project": stock }));
+    o.waits(&ribbon, &points);
+    o.ok("tickets.put_off", json!({ "ticket": shelves, "until": 10 * DAY }));
+    o.now.set(3 * DAY);
+    let now = |p: &str| o.ok("projects.get", json!({ "project": p }))["now"].clone();
+    let list = || o.ok("projects.list", json!({}))["items"].clone();
+    let later = |p: &str| (now(p)["comes_later"].clone(), now(p)["behind"].clone(), now(p)["until"].clone());
+    let nothing = || json!([]);
+    // Nobody put anything first yet, so nobody decided that these wait.
+    for p in [&tax, &cards] {
+        assert_eq!((&now(p)["stand"], &now(p)["doubt"]), (&json!("stuck"), &json!("is_stuck")));
+        assert_eq!(later(p), (json!(false), nothing(), Value::Null));
+    }
+    assert_eq!(later(&gift), (json!(true), json!([format!("ticket:{points}")]), Value::Null));
+    assert_eq!(later(&stock), (json!(true), nothing(), json!(10 * DAY)));
+    assert_eq!(now(&gift)["doubt"], Value::Null);
+
+    o.ok("projects.put_first", json!({ "project": tax, "why": "It begins soon." }));
+    assert_eq!(later(&tax).0, json!(false));
+    assert_eq!(later(&cards), (json!(true), json!([format!("project:{tax}")]), Value::Null));
+    assert!(list().as_array().unwrap().iter().any(|p| p["now"]["comes_later"] == json!(true)));
+    // What is urgent does not wait, and neither does what the first goal needs.
+    let fire = o.ticket("Fire", json!({ "project": cards, "priority": 0 }));
+    assert_eq!(later(&cards).0, json!(false));
+    o.finish(&fire);
+    o.now.set(5 * DAY);
+    assert_eq!(later(&cards).0, json!(true));
+    o.waits(&rates, &points);
+    assert_eq!(later(&cards).0, json!(false));
+    assert_eq!(later(&tax), (json!(true), json!([format!("ticket:{points}")]), Value::Null));
+    // Once nothing of the first one is left, nobody waits for it.
+    let more = o.ticket("More points", json!({ "project": cards }));
+    o.finish(&points);
+    o.now.set(8 * DAY);
+    assert_eq!(later(&cards).0, json!(true));
+    o.finish(&rates);
+    assert_eq!((later(&cards).0, &now(&cards)["stand"]), (json!(false), &json!("stuck")));
+    o.ok("tickets.get", json!({ "ticket": more }));
+    // The day came, and nobody began.
+    o.now.set(12 * DAY);
+    assert_eq!((later(&stock).0, &now(&stock)["stand"]), (json!(false), &json!("stuck")));
+}
+
+/// PLAN-9: the early date knows that more work on a goal now than before, and nothing is said to be
+/// done before what was put off. Putting it first says how early it could be done.
+#[test]
+fn a_forecast_knows_how_many_work_on_it_now() {
+    let o = Org::new();
+    let p = o.project("Tax", json!({ "target": "1970-03-20" }));
+    let other = o.project("Cards", json!({}));
+    // One a week here, and three a week elsewhere.
+    for week in 0..6 {
+        o.now.set((week * 7 + 3) * DAY);
+        for project in [&p, &other, &other, &other] {
+            let t = o.ticket("Part", json!({ "project": project }));
+            o.ok("tickets.claim", json!({ "ticket": t }));
+            o.finish(&t);
+        }
+    }
+    o.now.set(42 * DAY + 10); // 1970-02-12
+    let rest: Vec<String> = (0..8).map(|n| o.ticket(&format!("Rest {n}"), json!({ "project": p }))).collect();
+    let get = || o.ok("projects.get", json!({ "project": p }));
+    let was = get();
+    assert_eq!((&was["forecast"]["early"], &was["slip"]["late"]["at_least"]), (&json!("1970-04-09"), &json!(20)));
+    // Eight at four a week.
+    assert_eq!(o.ok("projects.first", json!({ "project": p }))["soonest"], json!("1970-02-26"));
+
+    for (n, t) in rest.iter().take(4).enumerate() {
+        let who = o.person(&format!("Helper {n}"));
+        o.ok("access.give", json!({ "place": "team:core", "to": { "member": who.member }, "level": "write" }));
+        o.at(&who, "tickets.claim", json!({ "ticket": t })).unwrap();
+    }
+    let now = get();
+    let f = &now["forecast"];
+    // Four times as many as before. If they leave, it takes as long as it did.
+    assert_eq!((&f["early"], &f["late"]), (&json!("1970-02-26"), &json!("1970-04-09")), "{f}");
+    assert_eq!(f["more_hands"], json!({ "now": 4, "before": 1 }));
+    assert_eq!(now["slip"]["late"]["at_least"], json!(0));
+
+    o.ok("tickets.put_off", json!({ "ticket": rest[7], "until": 80 * DAY }));
+    let f = get()["forecast"].clone();
+    assert_eq!((&f["early"], &f["not_before"]), (&json!("1970-03-22"), &json!("1970-03-22")));
+}

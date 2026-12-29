@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { Brief, Category, FieldType, ProposalState, Ticket } from "../../api/ops.gen";
 import { useAll, useRead } from "../../api/client";
-import { dayAt, plural, rich, shortDate, t } from "../../text";
+import { dayAt, dayRange, plural, rich, shortDate, t } from "../../text";
 import { Facts, type Mark, Peek, Reference, Rows, StatusMark, Tag, Time, type Tone, Who, WishMark, useNames, usePrefs } from "../../ui";
 import { Choose } from "./Choose";
 import type { Flow } from "./types";
@@ -67,6 +67,8 @@ export function State(p: { ticket: Any }) {
 }
 
 export const dayName = (day: string): string => shortDate(new Date(`${day}T12:00:00`).getTime());
+const noon = (day: string): number => new Date(`${day}T12:00:00`).getTime();
+export const daysName = (from: string, to: string): string => (from === to ? dayName(from) : dayRange(noon(from), noon(to)));
 
 /** Shown of each ticket unless someone chose otherwise, and only where it is not as usual. */
 export const usualFields = ["priority", "labels", "criteria", "rolled_over", "wanted", "due"];

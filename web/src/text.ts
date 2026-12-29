@@ -91,6 +91,11 @@ export const shortDate = (at: number, now = Date.now()): string => {
   const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
   return date(locale(), { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }, at);
 };
+/** Two days with all that they share said once, such as "Jan 12 – 20, 2027". */
+export function dayRange(from: number, to: number, now = Date.now()): string {
+  const sameYear = [from, to].every((at) => new Date(at).getFullYear() === new Date(now).getFullYear());
+  return new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }).formatRange(from, to);
+}
 /** A moment in the viewer's language and time zone, with the parts that are asked for. */
 export const moment = (at: number, parts: Intl.DateTimeFormatOptions): string => date(locale(), parts, at);
 export const clock = (at: number): string => moment(at, { hour: "numeric", minute: "2-digit" });

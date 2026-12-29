@@ -5,7 +5,7 @@ import { useAll, useRead } from "../../api/client";
 import type { Movement, Ops } from "../../api/ops.gen";
 import { dayAt, plural, rich, t } from "../../text";
 import { By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Rows, Said, Section, SelectField, Share, Tag, SteerButton, Steered, Tabs, TextField, Timeline, Who, prefs, usePrefs, yoursFirst } from "../../ui";
-import { dayName } from "../tickets/state";
+import { dayName, daysName } from "../tickets/state";
 import { Customers, NewCustomer, OneCustomer } from "./Customers";
 import { Cycles, OneCycle, SetUpCycles } from "./Cycles";
 import { Dashboards, NewDashboard, OneDashboard, Wall } from "./Dashboards";
@@ -87,7 +87,7 @@ function Workers(p: { now: Movement }) {
 }
 
 /** What someone put first leads. What stands still is why someone looks, so it comes next. Otherwise their order stays. */
-const need = (s: Short): number => (s.first ? -1 : isOver(s.project) || waitsItsTurn(s.now) ? 3 : s.now.stand === "stuck" ? 0 : s.now.stand === "waits_for_person" ? 1 : 2);
+const need = (s: Short): number => (s.first ? -1 : isOver(s.project) || waitsItsTurn(s.now) ? 3 : s.now.stand === "finished" ? 4 : s.now.stand === "stuck" ? 0 : s.now.stand === "waits_for_person" ? 1 : 2);
 const byNeed = (all: Short[]): Short[] => [...all].sort((a, b) => need(a) - need(b));
 
 function ProjectRows(p: { label: string; projects: Short[] }) {
@@ -111,6 +111,7 @@ function ProjectRows(p: { label: string; projects: Short[] }) {
           <Standing now={s.now} over={isOver(s.project)} />
           {full && <span className="meta project-workers">{s.now.workers.length > 0 && <Workers now={s.now} />}</span>}
           <Share percent={s.percent} label={s.tickets === 0 ? t("No tickets") : full ? t("{n}% done", { n: s.percent }) : t("{n}%", { n: s.percent })} />
+          {!full && <span className="meta project-soon">{s.forecast && s.now.stand !== "finished" && !isOver(s.project) && t("Likely {day}", { day: daysName(s.forecast.early, s.forecast.late) })}</span>}
           {full && <span className="meta project-date">{s.forecast ? likely(s.forecast) : s.project.target ? t("Target {day}", { day: dayName(s.project.target) }) : t("No date")}</span>}
         </li>
       ))}
