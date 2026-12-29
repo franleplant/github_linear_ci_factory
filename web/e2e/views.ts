@@ -105,9 +105,11 @@ export async function views(page: Page, each = 5_000): Promise<View[]> {
 
 export async function settle(page: Page): Promise<void> {
   // Every view has one, and an address that leads on to another shows nothing for a moment.
-  await expect(page.locator("#main h1").first()).toBeVisible();
+  // Which page it is, because a check of all of them would not say.
+  const where = new URL(page.url()).pathname;
+  await expect(page.locator("#main h1").first(), `${where} has a heading`).toBeVisible();
   // A closed part begins to load when it is opened. Some addresses open a dialog, which stands beside the page.
-  await expect(page.locator(':is(#main, [role="dialog"]) [data-state="loading"]').filter({ visible: true })).toHaveCount(0);
+  await expect(page.locator(':is(#main, [role="dialog"]) [data-state="loading"]').filter({ visible: true }), `${where} still loads`).toHaveCount(0);
   // An editor shows what the server thinks of a draft a moment later.
   await expect(page.locator('#main [role="group"][aria-busy="true"]')).toHaveCount(0);
   // A page whose code is still on its way shows nothing yet, not even that it is loading.
