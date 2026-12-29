@@ -124,7 +124,8 @@ async function offers(page: Page): Promise<Set<string>> {
     const opened = new Map<Element, number>();
     return every.flatMap((menu, i) => {
       const list = menu.closest("ul, ol, table, [role=list]");
-      if (!menu.checkVisibility()) return [];
+      // Nor do those in activity and the audit log count, for the same reason as above.
+      if (!menu.checkVisibility() || menu.closest(".told, .audit")) return [];
       if (list) opened.set(list, (opened.get(list) ?? 0) + 1);
       return list && (opened.get(list) ?? 0) > most ? [] : [i];
     });
