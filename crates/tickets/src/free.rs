@@ -8,7 +8,7 @@ use crate::life::Pauses;
 use crate::links::{self, On};
 use crate::model::*;
 use crate::{operation, work};
-use kernel::access::TeamMember;
+use kernel::access::{Grant, TeamMember};
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -117,7 +117,7 @@ impl Query for Free {
             return Ok(out);
         }
         // Only teams that they can see.
-        let teams: Vec<String> = v
+        let teams: BTreeSet<String> = v
             .list_from::<Place>(&"team:", usize::MAX)?
             .items
             .into_iter()
@@ -154,23 +154,36 @@ impl Query for Free {
     }
 }
 /// The teams whose tickets an agent takes: those it is in, or else those where it can change tickets.
-fn theirs(v: &View, agent: &str, teams: &[String]) -> Result<Vec<String>, Fault> {
+fn theirs(v: &View, agent: &str, teams: &BTreeSet<String>) -> Result<BTreeSet<String>, Fault> {
     let who = Actor::member(agent, "api");
-    let is_in: Vec<String> =
-        v.by::<TeamMember>("member", &(agent,), None, usize::MAX)?.items.into_iter().map(|t| t.team).collect();
-    // Hundreds of agents times all teams takes long, so the rest is looked at only for those in none.
-    for own in [true, false] {
-        let mut can = Vec::new();
-        for t in teams.iter().filter(|t| is_in.contains(t) == own) {
-            if v.level_for(&who, &Scope::team(t))? >= Level::Write {
-                can.push(t.clone());
+    let writes = |all: BTreeSet<String>| {
+        let mut out = BTreeSet::new();
+        for t in all {
+            if teams.contains(&t) && v.level_for(&who, &Scope::team(&t))? >= Level::Write {
+                out.insert(t);
             }
         }
-        if !can.is_empty() {
-            return Ok(can);
-        }
+        Ok::<_, Fault>(out)
+    };
+    let is_in = v.by::<TeamMember>("member", &(agent,), None, usize::MAX)?.items.into_iter().map(|t| t.team).collect();
+    let own = writes(is_in)?;
+    if !own.is_empty() {
+        return Ok(own);
     }
-    Ok(vec![])
+    // Only whoever manages the organization writes in teams that neither it nor a team of its was given.
+    // To ask about every team for hundreds of agents takes long.
+    if v.level_for(&who, &Scope::org())? >= Level::Manage {
+        return writes(teams.clone());
+    }
+    let given = v.as_system("each is asked about above, and only teams that whoever asks can see count", |v| {
+        let mut all = BTreeSet::new();
+        for s in v.teams_of(agent)?.iter().map(|t| ("team", t.as_str())).chain([("member", agent)]) {
+            let its = v.by::<Grant>("subject", &s, None, usize::MAX)?.items;
+            all.extend(its.into_iter().filter_map(|g| g.scope.0.strip_prefix("team:").map(str::to_owned)));
+        }
+        Ok(all)
+    })?;
+    writes(given)
 }
 /// The first ticket that is planned and assigned to them.
 fn given(v: &View, agent: &str) -> Result<Option<Brief>, Fault> {
