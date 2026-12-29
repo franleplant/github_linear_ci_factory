@@ -203,7 +203,7 @@ a.reference:hover > span:not(.status) { text-decoration-color: currentColor; }
 /* Rows reach past the text of the page, so that what is under the pointer has room around it. */
 .rows { list-style: none; padding: 0; margin-inline: calc(-1 * var(--s3)); }
 .row { position: relative; display: flex; align-items: center; gap: var(--s3); min-block-size: var(--row); padding: 7px var(--s3); }
-.row + .row::before { content: ""; position: absolute; inset-block-start: 0; inset-inline: var(--s2); block-size: 1px; background: var(--line); }
+.row + .row::before { content: ""; position: absolute; inset-block-start: 0; inset-inline: var(--s3); block-size: 1px; background: var(--line); }
 .row > .mono { inline-size: 54px; flex: none; }
 .tabs + .rows { margin-block-start: calc(-1 * var(--s3)); }
 /* A long remark beside it wraps before the name does. */
