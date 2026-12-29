@@ -254,12 +254,13 @@ function Part(p: Around & { lines: Line[]; path: string }) {
   ));
 }
 
-/** Lines that changed, in groups with some around them. */
-export function ChangedLines(p: Around & { parts: Line[][]; path: string }) {
+/** Lines that changed, in groups with some around them. `pull` where several stand on one page, which may change the same file. */
+export function ChangedLines(p: Around & { parts: Line[][]; path: string; pull?: number }) {
+  const name = p.pull ? t("Changes in {path}, pull request {n}", { path: p.path, n: String(p.pull) }) : t("Changes in {path}", { path: p.path });
   let last = 0;
   const most = Math.max(...p.parts.flatMap((x) => x.slice(-1)).map((l) => Math.max(l.before ?? 0, l.after ?? 0)), 1);
   return (
-    <div className="code" data-split={p.split} dir="ltr" tabIndex={0} role="region" aria-label={t("Changes in {path}", { path: p.path })} style={{ "--digits": String(most).length } as React.CSSProperties}>
+    <div className="code" data-split={p.split} dir="ltr" tabIndex={0} role="region" aria-label={name} style={{ "--digits": String(most).length } as React.CSSProperties}>
       {p.parts.map((lines, i) => {
         const first = lines.find((l) => l.after != null)?.after ?? 1;
         const skipped = first - last - 1;
