@@ -1,13 +1,15 @@
 // Tests and films from the same script. `scripts/check.sh e2e` runs every script at full speed.
 // `scripts/record.sh` runs those tagged @film at a pace a person can follow: the pointer is seen
 // moving, text is typed, each change stays on screen, and captions say what is happening.
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { relative } from "node:path";
 import { type Locator, type Page, test as base, expect } from "@playwright/test";
 import type { EvidenceKind, EvidenceRecording } from "../src/api/ops.gen";
 
 export { expect };
 const filming = process.env.RECORD === "1";
+/** Where the parts of the tour go, which scripts/tour.sh joins into one film. */
+const tour = process.env.TOUR;
 
 const pace = {
   move: 700,
@@ -62,11 +64,14 @@ async function drawNow(page: Page, drawing: Drawing): Promise<void> {
         #ring.on { opacity:.45; transform:scale(1); transition:all 160ms; }
         #caption { position:absolute; left:50%; bottom:84px; transform:translateX(-50%); width:max-content; max-width:min(760px,86%); padding:12px 20px; border-radius:10px; background:#15171a; color:#fff; font:500 19px/1.4 system-ui,sans-serif; text-align:center; text-wrap:balance; box-shadow:0 6px 24px rgb(0 0 0/.3); }
         #caption:empty { display:none; }
+        /* Changes all the time, unseen, so that the browser never holds the last picture of a change back. */
+        #beat { position:absolute; left:0; top:0; width:1px; height:1px; background:#888; animation:beat 400ms steps(2) infinite; }
+        @keyframes beat { from { opacity:.01 } to { opacity:.05 } }
         #menu { position:absolute; padding:4px; border-radius:8px; background:#fff; color:#1d1c1a; font:14px/1.4 system-ui,sans-serif; box-shadow:0 8px 28px rgb(0 0 0/.3); }
         #menu:empty { display:none; }
         #menu div { padding:6px 10px; border-radius:5px; }
         #menu .chosen { background:#2443d0; color:#fff; }
-      </style><div id="menu"></div><div id="caption"></div>
+      </style><div id="beat"></div><div id="menu"></div><div id="caption"></div>
       <div id="pointer"><div id="ring"></div><svg width="26" height="26" viewBox="0 0 24 24" style="position:relative"><path d="M3 2l7.5 18 2.6-7.4L20.5 10z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg></div>`;
       document.documentElement.append(host);
     }
@@ -100,10 +105,44 @@ async function drawNow(page: Page, drawing: Drawing): Promise<void> {
   }, drawing);
 }
 
+type Reel = { frames: number[]; captions: { at: number; text: string }[]; quick: { from: number; to: number }[]; from: number; keep: () => void };
+const reels = new WeakMap<Page, Reel>();
+/** Keeps every picture that the browser draws, sharp and with its time. Playwright's own video is small and blurred. */
+async function roll(page: Page, folder: string): Promise<void> {
+  mkdirSync(folder, { recursive: true });
+  const session = await page.context().newCDPSession(page);
+  const reel: Reel = { frames: [], captions: [], quick: [], from: Date.now(), keep: () => writeFileSync(`${folder}/reel.json`, JSON.stringify({ ...reel, to: Date.now() })) };
+  reels.set(page, reel);
+  session.on("Page.screencastFrame", ({ data, sessionId, metadata }) => {
+    writeFileSync(`${folder}/${reel.frames.length}.jpg`, Buffer.from(data, "base64"));
+    reel.frames.push((metadata.timestamp ?? Date.now() / 1000) * 1000);
+    void session.send("Page.screencastFrameAck", { sessionId }).catch(() => undefined);
+  });
+  await session.send("Page.startScreencast", { format: "jpeg", quality: 92, maxWidth: 1920, maxHeight: 1080 });
+}
+/** The film of the tour begins here. What came before is left out. */
+export function begin(page: Page): void {
+  const reel = reels.get(page);
+  if (reel) reel.from = Date.now();
+}
+/** Waits for something that takes long. The tour shows it faster, and says so. */
+export async function quick<T>(page: Page, wait: () => Promise<T>): Promise<T> {
+  const from = Date.now();
+  const result = await wait();
+  reels.get(page)?.quick.push({ from, to: Date.now() });
+  return result;
+}
+
 /** Says what is happening, in one plain sentence, and leaves time to read it. */
 export async function say(page: Page, caption: string): Promise<void> {
   if (!filming) return;
   const stage = stageOf(page);
+  const reel = reels.get(page);
+  if (reel) {
+    // The tour has its captions below the picture.
+    reel.captions.push({ at: Date.now(), text: caption });
+    return wait(page, pace.read(caption));
+  }
   stage.caption = caption;
   stage.captions.push({ at: Date.now() - stage.began, text: caption });
   await draw(page, stage);
@@ -248,8 +287,11 @@ export const test = base.extend<{ full: boolean; opened: undefined }>({
     if (filming) {
       slowDown(page);
       stageOf(page);
+      if (tour) await roll(page, `${tour}/${/[^/]+(?=\.spec)/.exec(info.file)?.[0]}`);
     }
     await use(page);
+    reels.get(page)?.keep();
+    if (tour) return;
     if (filming && info.status === "passed") {
       await look(page);
       await wait(page, pace.end);

@@ -1,0 +1,14 @@
+{
+  "title": "Plumbline",
+  "about": "Code, tickets, CI, chat and agents in one place.",
+  "parts": [
+    { "file": "1-goal", "name": "A goal becomes work" },
+    { "file": "2-bug", "name": "A bug repairs itself" },
+    { "file": "3-evidence", "name": "Proof before code" },
+    { "file": "4-queue", "name": "The merge queue" },
+    { "file": "5-workflow", "name": "Your own workflow" },
+    { "file": "6-inbox", "name": "What needs you" }
+  ],
+  "end": "One place, for people and their agents.",
+  "honest": "In this film a script stood in for the AI model. The product, the commits, the containers, the tests and the merges were real."
+}
