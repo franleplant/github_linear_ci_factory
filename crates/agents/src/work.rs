@@ -21,7 +21,7 @@ use crate::providers::{self, Model, Provider};
 use crate::reach;
 use crate::talk::{Answer, Block, Done, Failure, Raw, Stop, Tool, Trouble, Turn, Use, Used};
 use crate::uses::{self, ModelUse};
-use crate::{at_limit, lacks};
+use crate::{at_limit, circles, lacks};
 use kernel::record::index;
 use kernel::*;
 use rules::agents::{self as rule, Move, Phase as P};
@@ -205,6 +205,12 @@ pub struct Session {
     pub failures: u64,
     /// How often its step had failed when this began.
     pub step_failures: u64,
+    /// What it did last, and how often that was the same.
+    #[serde(default)]
+    pub circle: circles::Going,
+    /// The line of its record in which it was asked to say where it is, because its money runs out.
+    #[serde(default)]
+    pub sums_up: Option<u64>,
     /// It stopped without saying how it went, and was asked.
     pub asked_how: bool,
     /// How often it was told that nothing shows what it did.
@@ -610,6 +616,8 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         guidance,
         failures: 0,
         step_failures: doing.steps[i].failures,
+        circle: circles::Going::default(),
+        sums_up: None,
         asked_how: false,
         owing: 0,
         plan: Vec::new(),
@@ -619,6 +627,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
     };
     if let Some(o) = &old {
         own::dismiss(tx, o)?;
+        circles::told(tx, &mut o.clone())?;
     }
     // What the attempt before had set aside for a request nobody waits for any more.
     if let Some(o) = old.filter(|o| o.phase == Phase::Thinking) {
@@ -888,9 +897,13 @@ fn ask(tx: &mut Tx, mut s: Session, delay: u64) -> Result<(), Fault> {
     for text in std::mem::take(&mut s.news) {
         add(tx, &mut s, Part::Told { by: None, text })?;
     }
+    if !s.told.is_empty() {
+        circles::told(tx, &mut s)?;
+    }
     for t in std::mem::take(&mut s.told) {
         add(tx, &mut s, Part::Told { by: Some(t.by), text: t.text })?;
     }
+    at_limit::comes_near(tx, &mut s)?;
     let mut input = s.known + s.fresh + AROUND;
     let wanted = s.model.output.min(WANTED);
     // Near the end of what the model can take in, it sums up what it knows and starts afresh.
@@ -1283,8 +1296,9 @@ fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
     if s.wanted.iter().any(|w| w.what.name == "browse" && w.result.as_ref().is_some_and(|r| r.picture.is_some())) {
         s.screen = Some(s.entries);
     }
-    let all = std::mem::take(&mut s.wanted).into_iter().filter_map(|w| w.result).collect();
-    add(tx, &mut s, Part::Results(all))?;
+    let all = std::mem::take(&mut s.wanted);
+    circles::did(tx, &mut s, &all)?;
+    add(tx, &mut s, Part::Results(all.into_iter().filter_map(|w| w.result).collect()))?;
     s.shift(Move::Acted)?;
     ask(tx, s, 0)
 }
@@ -1449,6 +1463,7 @@ fn end(tx: &mut Tx, mut s: Session, o: Outcome) -> Result<(), Fault> {
     let ok = o.outcome != How::Failed;
     s.shift(Move::End)?;
     s.ended_at = Some(tx.now());
+    circles::told(tx, &mut s)?;
     let left: Vec<Done> = std::mem::take(&mut s.wanted).into_iter().filter_map(|w| w.result).collect();
     if !left.is_empty() {
         add(tx, &mut s, Part::Results(left))?;

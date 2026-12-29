@@ -2,7 +2,7 @@
 //! waits for the same says the same, so that twenty agents that wait can be a few lines.
 
 use ::inbox::home::AgentWork;
-use agents::{at_limit, flow::AtWork, lacks, outage};
+use agents::{at_limit, circles, flow::AtWork, lacks, outage};
 use kernel::access::names::LevelName;
 use kernel::*;
 use workflows::model::{PauseCause, PausedBy};
@@ -40,6 +40,11 @@ fn hold(v: &View, agent: &str, r: &AtWork) -> Result<Option<Hold>, Fault> {
             None => "Access to a place that you cannot see".into(),
         };
         return Ok(Some(Hold { needs, who: lacks::who_answers(v, a)?, at: Some(a.subject()) }));
+    }
+    if r.circling && !r.blocked {
+        let who = at_limit::who_answers(v, &r.run, agent)?;
+        let needs = "Goes in circles, and needs to hear what to do".into();
+        return Ok(Some(Hold { needs, who, at: Some(circles::subject(&r.run)) }));
     }
     if !r.blocked {
         return Ok(None);

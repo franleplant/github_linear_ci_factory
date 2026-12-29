@@ -212,6 +212,16 @@ Someone let an agent spend more on one task.
 | `agent` | text |  |
 
 
+## agent.in_circles
+
+An agent does the same steps again and again, also after it was told, and whoever answers for it is asked what it should do.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `agent` | text |  |
+
+
 ## agent.judged
 
 A person said which version did a task better.
@@ -238,6 +248,16 @@ Something that an agent remembers was added, changed or removed.
 
 | Field | Value | |
 |---|---|---|
+| `agent` | text |  |
+
+
+## agent.out_of_circles
+
+An agent that did the same steps again and again does something else now, was told what to do, or ended.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
 | `agent` | text |  |
 
 

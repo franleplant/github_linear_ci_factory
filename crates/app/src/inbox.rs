@@ -70,6 +70,7 @@ pub(crate) fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "budget" => Some(budget_title(v, &id)?),
         "provider" => v.get::<agents::providers::Provider>(&id)?.map(|p| p.name),
         "access_ask" => agents::lacks::called(v, &id)?,
+        "circles" => v.get::<Run>(&id)?.map(|r| format!("{} goes in circles", r.name)),
         "task_cost" => v.get::<Run>(&id)?.map(|r| format!("Cost of {}", r.name)),
         "report" => Some("Reported content".into()),
         "hold" => Some("Legal hold".into()),
@@ -157,6 +158,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "rule" => rule(tx, h),
         "steering" => steering(tx, h),
         "agent" if h.event.kind.starts_with("agent.access_") => access_asked(tx, h),
+        "agent" if h.event.kind.ends_with("_circles") => circles(tx, h),
         "agent" if matches!(h.event.kind.as_str(), "agent.at_limit" | "agent.given_more") => at_limit(tx, h),
         "run" | "workflow" | "test" | "queue" | "agent" | "flag" => automation(tx, h),
         "deployment" => deployment(tx, h),
@@ -321,6 +323,20 @@ fn at_limit(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     let what = "A task of an agent cost all that it may, and waits. Give it more, or end it.";
     let n = Notice { about, ..asks(h, Kind::Request, what, MORE) };
     let whom = agents::at_limit::asks_whom(tx, &run, &text(h, "agent"))?;
+    whom.iter().try_for_each(|m| tell(tx, h, m, Why::Yours, &n))
+}
+/// An agent does the same again and again, although it was told. Whoever answers for it hears of it, once for all
+/// that do so meanwhile, until it does something else (FAC-37).
+fn circles(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    const CIRCLES: &str = "circles";
+    let run = text(h, "run");
+    let about = agents::circles::subject(&run);
+    if h.event.kind != "agent.in_circles" {
+        return settled(tx, &about, None, |w| w == CIRCLES);
+    }
+    let what = "An agent does the same again and again, and spends money on it. Tell it what to do, or end it.";
+    let n = Notice { about, ..asks(h, Kind::Request, what, CIRCLES) };
+    let whom = agents::circles::asks_whom(tx, &run)?;
     whom.iter().try_for_each(|m| tell(tx, h, m, Why::Yours, &n))
 }
 /// Whoever answers for an agent or a workflow hears once that it costs far more than usual (ADM-3).
@@ -1172,6 +1188,7 @@ fn automation(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     match e.kind.as_str() {
         "run.finished" => {
             at_limit(tx, h)?;
+            circles(tx, h)?;
             ran(tx, h)
         }
         "queue.unreliable_check" => {

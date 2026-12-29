@@ -229,6 +229,7 @@ const NOT_YET: &[(&str, &str)] = &[
     ("agents.give_access", "needs an agent that asked for access"),
     ("agents.give_more", "needs a task that cost all that it may"),
     ("agents.end_tasks", "needs a task that cost all that it may"),
+    ("agents.tell_these", "needs an agent at work, and here it finishes at once"),
     ("agents.refuse_access", "needs an agent that asked for access"),
     ("usage.expected", "needs an agent that cost money on several days, and guides take one"),
     ("chat.connect_channel", "needs a second organization, and guides have one"),

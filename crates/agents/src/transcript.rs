@@ -1,5 +1,6 @@
 //! Watching an agent, reading its record, and steering it (FAC-6, FAC-7, FAC-13).
 
+use crate::at_limit::DecidedTasks;
 use crate::ops::answers_for;
 use crate::talk::Used;
 use crate::work::{At, Entry, Milestone, Outcome, Part, Phase, Session, Told};
@@ -8,6 +9,7 @@ use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeSet;
 use workflows::definition::Kind;
 use workflows::doors::{self, Door};
 use workflows::model::{Money, Run, StepRun, StepState, Workflow, run_subject};
@@ -16,6 +18,7 @@ pub(crate) fn register(r: Registry) -> Registry {
     r.query::<Work>()
         .query::<Read>()
         .command::<Tell>()
+        .command::<TellThese>()
         .command::<Limit>()
         .command::<TakeOver>()
         .command::<HandBack>()
@@ -322,6 +325,33 @@ impl Command for Tell {
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
+pub struct TellTheseIn {
+    /// The runs in which they work.
+    pub runs: Vec<String>,
+    pub text: String,
+}
+operation!(TellThese: TellTheseIn => DecidedTasks, "agents.tell_these", "Tell several working agents", "Sends the same message to several agents while they work. Each reads it before it goes on thinking, and treats it as part of its task. If one of them cannot be told, none is.");
+impl Command for TellThese {
+    fn run(tx: &mut Tx, i: TellTheseIn) -> Result<DecidedTasks, Fault> {
+        let runs: BTreeSet<String> = i.runs.into_iter().collect();
+        if runs.is_empty() || runs.len() > 100 {
+            return Err(Fault::invalid("Name between 1 and 100 runs."));
+        }
+        for run in &runs {
+            let all = tx.as_system("whether they may is checked for each", |v| {
+                Ok(v.list::<Session>(&(run,), None, usize::MAX)?.items)
+            })?;
+            // Several can work in one run. It is meant for the one that goes in circles.
+            let at_work = all.into_iter().filter(|s| s.phase != Phase::Ended).max_by_key(|s| s.circle.asked());
+            let s = at_work.ok_or_else(|| Fault::not_found("agent at work in such a run"))?;
+            let work = WhichWork { run: run.clone(), at: s.at, item: s.item };
+            <Tell as Command>::run(tx, TellIn { work, text: i.text.clone() })?;
+        }
+        Ok(DecidedTasks { runs: runs.into_iter().collect() })
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AgentLimitIn {
     #[serde(flatten)]
     pub work: WhichWork,
@@ -336,6 +366,7 @@ impl Command for Limit {
             return Err(Fault::invalid("Give an amount from 0 to 1,000,000 dollars."));
         }
         s.limit = crate::definition::millionths(i.dollars);
+        s.sums_up = None;
         steered(tx, &run, &s)?;
         Ok(SteeredOut {})
     }

@@ -10,6 +10,7 @@ mod bridges;
 mod by_agents;
 mod causes;
 mod checks;
+mod circles;
 mod corrections;
 mod costs;
 mod dashboards;

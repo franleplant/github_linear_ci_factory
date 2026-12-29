@@ -106,6 +106,12 @@ pub fn room(p: &Price, input: u64, left: u64, wanted: u64, least: u64) -> Option
     (fits >= least).then_some(fits.min(wanted))
 }
 
+/// Whether an agent should say where it is, because what its task may cost is almost used up: a fifth is
+/// left, or less than twice what its next request can cost. Not if that is too little to answer at all.
+pub fn sums_up(limit: u64, left: u64, next: u64) -> bool {
+    left >= next && (left <= limit / 5 || left / 2 < next)
+}
+
 /// Whether an agent may do something now (FAC-3, FAC-14). `changes` is false for what only reads.
 pub fn may_use(granted: bool, changes: bool, untrusted_run: bool, listed_for_untrusted: bool) -> bool {
     granted && (!changes || !untrusted_run || listed_for_untrusted)

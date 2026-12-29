@@ -61,14 +61,19 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
 fn told(t: &TaskAtLimit) -> String {
     let parts = if t.parts > 0 { format!(", {} of {} parts done", t.done, t.parts) } else { String::new() };
     let mut all = vec![format!("{} spent{parts}.", dollars(t.cost))];
-    if let Some(said) = &t.said {
-        let whence = if t.untrusted { " (It read something from outside.)" } else { "" };
-        all.push(format!("“{said}”{whence}"));
+    if t.repeats.is_some() {
+        all.push("It went in circles.".into());
     }
+    all.extend(quoted(t.said.as_deref(), t.untrusted));
     all.join(" ")
 }
+/// What an agent said, with where it may come from.
+pub(crate) fn quoted(said: Option<&str>, untrusted: bool) -> Option<String> {
+    let whence = if untrusted { " (It read something from outside.)" } else { "" };
+    said.map(|said| format!("“{said}”{whence}"))
+}
 /// Cents, or what is less than one of them.
-fn dollars(millionths: u64) -> String {
+pub(crate) fn dollars(millionths: u64) -> String {
     if millionths > 0 && millionths < 10_000 {
         return "less than $0.01".into();
     }

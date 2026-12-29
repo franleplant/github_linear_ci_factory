@@ -301,10 +301,10 @@ export function WhoDoesWhat() {
     <Loaded read={read}>
       {({ agents, others }) => {
         const all = agents.flatMap(({ agent, work }) => work.map((w) => ({ agent, work: w }))).sort(longest);
-        const stuck = all.filter((d) => d.work.stuck);
+        const stuck = all.filter((d) => d.work.stuck || d.work.needs);
         const stopped = stuck.filter((d) => !d.work.needs);
-        const quiet = all.filter((d) => !d.work.stuck && d.work.quiet_since != null);
-        const going = all.filter((d) => !d.work.stuck && d.work.quiet_since == null);
+        const quiet = all.filter((d) => !stuck.includes(d) && d.work.quiet_since != null);
+        const going = all.filter((d) => !stuck.includes(d) && d.work.quiet_since == null);
         // So few that nobody has to choose what to look at.
         const FEW = 12;
         return (

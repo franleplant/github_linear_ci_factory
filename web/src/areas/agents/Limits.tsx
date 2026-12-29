@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useRead } from "../../api/client";
-import type { NeedAction, Ops, TaskAtLimit } from "../../api/ops.gen";
+import type { CirclingTask, NeedAction, Ops, TaskAtLimit } from "../../api/ops.gen";
 import { fromServer, t } from "../../text";
 import { Act, FormButton, Loaded, Reference, Section, TextField, Time, Who } from "../../ui";
 import { AreaPage } from "./AreaPage";
@@ -24,7 +24,7 @@ export function LimitNeed(p: { actions: NeedAction[]; children: ReactNode }) {
 }
 
 /** Cents say enough, if there are any. */
-const spent = (n: number) => dollars(n < 1e4 ? n : Math.round(n / 1e4) * 1e4);
+export const spent = (n: number) => dollars(n < 1e4 ? n : Math.round(n / 1e4) * 1e4);
 
 function More(p: { of: TaskAtLimit }) {
   const x = p.of;
@@ -36,7 +36,8 @@ function More(p: { of: TaskAtLimit }) {
   );
 }
 
-function One(p: { of: TaskAtLimit }) {
+/** A task of an agent that whoever answers for it decides about, with how far it is. */
+export function Task(p: { of: TaskAtLimit | CirclingTask; cost: string; also?: ReactNode; actions: ReactNode }) {
   const x = p.of;
   return (
     <li className="row asked-row">
@@ -44,19 +45,33 @@ function One(p: { of: TaskAtLimit }) {
         {x.about?.startsWith("ticket:") ? <Reference subject={x.about} plain /> : <Link to={`/workflows/run/${x.run}`} dir="auto">{x.name}</Link>}
         <span className="asked-who small muted">
           <Who id={x.agent} />
-          <span>{t("{cost} spent", { cost: spent(x.cost) })}</span>
+          <span>{p.cost}</span>
           {x.parts > 0 && <span>{t("{done} of {parts} parts done", { done: x.done, parts: x.parts })}</span>}
           <Time at={x.since} />
-          <Link to={`/workflows/run/${x.run}`} aria-label={t("What {name} did", { name: x.agent_name })}>{t("What it did")}</Link>
+          <Link to={`/agents/run/${x.run}`} aria-label={t("What {name} did", { name: x.agent_name })}>{t("What it did")}</Link>
         </span>
+        {p.also}
         {x.said && <q dir="auto">{x.said}</q>}
         {x.said && x.untrusted && <span className="small muted">{t("It read something from outside before it said this.")}</span>}
       </span>
-      <span className="actions">
-        <More of={x} />
-        <Act op="agents.end_tasks" input={{ runs: [x.run] }} of={x.agent_name} label={t("End it")} done={t("Ended.")} />
-      </span>
+      <span className="actions">{p.actions}</span>
     </li>
+  );
+}
+function One(p: { of: TaskAtLimit }) {
+  const x = p.of;
+  return (
+    <Task
+      of={x}
+      cost={t("{cost} spent", { cost: spent(x.cost) })}
+      also={x.repeats != null && <span className="small muted">{t("It went in circles.")}</span>}
+      actions={
+        <>
+          <More of={x} />
+          <Act op="agents.end_tasks" input={{ runs: [x.run] }} of={x.agent_name} label={t("End it")} done={t("Ended.")} />
+        </>
+      }
+    />
   );
 }
 

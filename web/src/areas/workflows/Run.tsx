@@ -196,11 +196,27 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
   const s = p.step;
   const [attempt, setAttempt] = useState<number>();
   const live = s.state === "running";
+  const { hash } = useLocation();
   const shown = attempt ?? s.attempt;
   const says = p.detail.definition.steps?.[s.at];
   const reported = s.kind === "agent" ? outcomeIn(s.output) : undefined;
   // With an earlier result there was no command here, so there is no log and nothing to open.
   const logs = !s.items && !s.would && !s.reused_from && (s.kind === "command" || s.kind === "agent") && s.attempt > 0;
+  const written = (
+    <>
+      {logs && s.attempt > 1 && (
+        <fieldset className="workflows-choice">
+          <legend className="unseen">{t("Attempt")}</legend>
+          {Array.from({ length: s.attempt }, (_, i) => i + 1).map((n) => (
+            <button key={n} type="button" aria-pressed={n === shown} onClick={() => setAttempt(n)}>
+              {t("Attempt {n}", { n })}
+            </button>
+          ))}
+        </fieldset>
+      )}
+      {logs && <Log key={shown} run={s.run} at={s.at} item={s.item} attempt={shown} live={live && shown === s.attempt} failed={s.state === "failed"} label={t("Log of {step}", { step: s.name })} />}
+    </>
+  );
   return (
     <div className="step-inside">
       {s.note && !s.reused_from && (
@@ -242,17 +258,20 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
           <Act op="runs.record_step" input={{ run: s.run, at: s.at, item: s.item, done: false }} label={t("It was not done")} />
         </div>
       )}
-      {logs && s.attempt > 1 && (
-        <fieldset className="workflows-choice">
-          <legend className="unseen">{t("Attempt")}</legend>
-          {Array.from({ length: s.attempt }, (_, i) => i + 1).map((n) => (
-            <button key={n} type="button" aria-pressed={n === shown} onClick={() => setAttempt(n)}>
-              {t("Attempt {n}", { n })}
-            </button>
-          ))}
-        </fieldset>
+      {s.kind === "agent" && logs && (
+        <p>
+          <Link className="button" to={`/agents/run/${s.run}`}>{t("See what it did")}</Link>
+        </p>
       )}
-      {logs && <Log key={shown} run={s.run} at={s.at} item={s.item} attempt={shown} live={live && shown === s.attempt} failed={s.state === "failed"} label={t("Log of {step}", { step: s.name })} />}
+      {/* What an agent did is in its record. The log has only what its commands wrote, which is often nothing. */}
+      {s.kind === "agent" && logs ? (
+        <details open={hash.startsWith("#log-")}>
+          <summary>{t("What its commands wrote")}</summary>
+          {written}
+        </details>
+      ) : (
+        written
+      )}
       {p.files.length > 0 && <Files files={p.files} />}
       {!s.items && (reported ? <OutcomeOf outcome={reported} heading="h3" /> : !(s.kind === "act" && s.state === "failed" && s.note) && !(s.kind === "ask" && s.would) && <Output value={s.output} />)}
     </div>

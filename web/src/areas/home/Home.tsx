@@ -18,6 +18,7 @@ import { Away, CaughtUp } from "./Away";
 import { Each } from "./Each";
 import { LateNeed } from "../plans/LateSteps";
 import { AskedNeed } from "../agents/Asked";
+import { CirclesNeed } from "../agents/Circles";
 import { LimitNeed } from "../agents/Limits";
 import { JumpNeed } from "../agents/Jump";
 import { Line } from "./Line";
@@ -426,6 +427,8 @@ function NeedBody(p: { need: Need }) {
         <LimitNeed actions={need.actions}>
           <Open about={need.about} label={need.actions.some((a) => ((a.input as { runs?: string[] }).runs ?? []).length > 1) ? t("Decide about each") : t("Give another amount")} />
         </LimitNeed>
+      ) : need.about.startsWith("circles:") ? (
+        <CirclesNeed actions={need.actions} />
       ) : need.actions.some((a) => a.op === "usage.expected") ? (
         <JumpNeed of={need.about}>
           <Open about={need.about} />
