@@ -736,6 +736,7 @@ pub fn pause(tx: &mut Tx, run: &str, cause: PauseCause, by: Option<Author>) -> R
             return Ok(false);
         }
         p.also.push(PausedBy { cause, by, at });
+        p.changed(at);
         doing.pause_changed(tx)?;
         return Ok(true);
     }
@@ -866,6 +867,9 @@ pub fn resume(tx: &mut Tx, run: &str, how: runs::End) -> Result<Result<(), Strin
             // The time that it was paused with others does not count towards the limit of a pause.
             p.until = p.until.saturating_add(tx.now().saturating_sub(s.at));
             p.steering = None;
+        }
+        if let Some(p) = kept.as_mut() {
+            p.changed(tx.now());
         }
         doing.run.pause = kept;
         doing.pause_changed(tx)?;
@@ -1643,7 +1647,7 @@ impl Doing {
         let was_cancelling = self.run.state == RunState::Cancelling;
         self.set(tx, to)?;
         let now = tx.now();
-        self.run.pause = Some(Pause {
+        let mut pause = Pause {
             cause,
             by,
             at: now,
@@ -1652,7 +1656,10 @@ impl Doing {
             was_cancelling,
             steering: None,
             told: false,
-        });
+            still_since: None,
+        };
+        pause.changed(now);
+        self.run.pause = Some(pause);
         self.run.note = cause.note().into();
         for i in 0..self.steps.len() {
             if self.steps[i].state == StepState::Running && !self.is_group(i)? {
@@ -1694,9 +1701,9 @@ impl Doing {
     pub fn go(&mut self, tx: &mut Tx) -> Result<(), Fault> {
         if self.run.state == RunState::Paused {
             let over = self.run.pause.as_ref().is_some_and(|p| p.until <= tx.now());
-            // One that is paused with others waits for as long as they do, and one that waits for a model until
-            // that answers.
-            let waits = self.is_steered() || self.run.pause.as_ref().is_some_and(|p| p.has(PauseCause::Model));
+            // One that is paused with others waits for as long as they do, and one that waits for nothing but a
+            // model until that answers.
+            let waits = self.is_steered() || self.run.pause.as_ref().is_some_and(|p| p.is_only(PauseCause::Model));
             if over && !waits && !self.emergency(tx)? {
                 return self.pause_is_over(tx);
             }

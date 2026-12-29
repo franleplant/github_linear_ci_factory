@@ -7488,6 +7488,8 @@ export type RunPause = {
   also?: (RunPausedBy)[];
   /** When it is cancelled if nobody resumes it. The clock stands still in an emergency stop. */
   until: number;
+  /** Since when nothing but a model that does not answer holds it. The clock stands still then too. */
+  still_since?: number | null;
   was_cancelling: boolean;
   /** The pause of many agents that paused it, as in `fleet.steering`. */
   steering?: string | null;

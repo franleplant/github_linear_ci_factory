@@ -355,6 +355,9 @@ pub struct Pause {
     pub also: Vec<PausedBy>,
     /// When it is cancelled if nobody resumes it. The clock stands still in an emergency stop.
     pub until: u64,
+    /// Since when nothing but a model that does not answer holds it. The clock stands still then too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub still_since: Option<u64>,
     pub was_cancelling: bool,
     /// The pause of many agents that paused it, as in `fleet.steering`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -371,6 +374,19 @@ impl Pause {
     }
     pub fn has(&self, cause: PauseCause) -> bool {
         self.cause == cause || self.also.iter().any(|b| b.cause == cause)
+    }
+    /// Nothing else holds the run.
+    pub fn is_only(&self, cause: PauseCause) -> bool {
+        self.all().iter().all(|b| b.cause == cause)
+    }
+    /// Its causes changed. The time that nothing but a model held the run does not count towards the limit
+    /// (WF-11).
+    pub fn changed(&mut self, now: u64) {
+        if self.is_only(PauseCause::Model) {
+            self.still_since.get_or_insert(now);
+        } else if let Some(since) = self.still_since.take() {
+            self.until = self.until.saturating_add(now.saturating_sub(since));
+        }
     }
     /// The same pause, kept by these causes. `None` if there are none.
     pub fn kept_by(self, mut causes: Vec<PausedBy>) -> Option<Self> {
