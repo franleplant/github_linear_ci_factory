@@ -206,34 +206,36 @@ function SignedIn(p: { me: Member }) {
         )}
         {live && <Trouble area={first} />}
         {/* What someone pressed is named at once, before the page itself is there. */}
-        <div key={at?.page} className="stage">
-        <Coming page={at?.page} />
-        <Standing key={first}>
-          <Suspense fallback={<Waiting />}>
-            <Routes>
-              {areas.map((a) => (
-                <Route key={a.path} path={`/${a.path}/*`} element={<a.page />} />
-              ))}
-              <Route path="/more" element={<Everything settings={settings} />} />
-              <Route path="/at/*" element={<At />} />
-              <Route path="/confirm/:op" element={<Confirm />} />
-              <Route path="/" element={<Navigate to={`/${start.path}`} replace />} />
-              <Route
-                path="*"
-                element={
-                  <Page title={t("Not here")}>
-                    <Notice title={t("There is no page at this address")}>
-                      <p>{t("Use the menu, or find what you were looking for.")}</p>
-                      <button type="button" className="button" onClick={() => setOpen("find")}>
-                        {t("Find")}
-                      </button>
-                    </Notice>
-                  </Page>
-                }
-              />
-            </Routes>
-          </Suspense>
-        </Standing>
+        <div key={at?.page} className="passage">
+          <div className="stage">
+            <Coming page={at?.page} />
+            <Standing key={first}>
+              <Suspense fallback={<Waiting />}>
+                <Routes>
+                  {areas.map((a) => (
+                    <Route key={a.path} path={`/${a.path}/*`} element={<a.page />} />
+                  ))}
+                  <Route path="/more" element={<Everything settings={settings} />} />
+                  <Route path="/at/*" element={<At />} />
+                  <Route path="/confirm/:op" element={<Confirm />} />
+                  <Route path="/" element={<Navigate to={`/${start.path}`} replace />} />
+                  <Route
+                    path="*"
+                    element={
+                      <Page title={t("Not here")}>
+                        <Notice title={t("There is no page at this address")}>
+                          <p>{t("Use the menu, or find what you were looking for.")}</p>
+                          <button type="button" className="button" onClick={() => setOpen("find")}>
+                            {t("Find")}
+                          </button>
+                        </Notice>
+                      </Page>
+                    }
+                  />
+                </Routes>
+              </Suspense>
+            </Standing>
+          </div>
         </div>
       </main>
       <nav className="bar" aria-label={t("Main screens")}>

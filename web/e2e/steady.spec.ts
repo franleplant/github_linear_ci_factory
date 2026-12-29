@@ -143,3 +143,39 @@ test("on a phone Details stands beside the next step, within reach of a thumb", 
   await details.click();
   await expect(page.getByRole("button", { name: /^Copy link/ })).toBeVisible();
 });
+
+test("nothing can be scrolled sideways while a page comes in or goes back", async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Sliding doors", handle: "sliding-doors" });
+  await boss.use("tickets_create", { team: "sliding-doors", title: "Oil the rail", unrelated: true });
+  await signIn(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as { widest: number; slid: number };
+    [w.widest, w.slid] = [0, 0];
+    const look = () => {
+      const { scrollWidth, clientWidth } = document.documentElement;
+      w.widest = Math.max(w.widest, scrollWidth - clientWidth);
+      const at = document.querySelector(".stage");
+      if (at && getComputedStyle(at).transform !== "none") w.slid++;
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  const seen = () => page.evaluate(() => {
+    const w = window as unknown as { widest: number; slid: number };
+    const was = { widest: w.widest, slid: w.slid > 0 };
+    [w.widest, w.slid] = [0, 0];
+    return was;
+  });
+  await open(page, "tickets/sliding-doors");
+  await page.waitForTimeout(400);
+  await seen();
+  await page.getByRole("link", { name: "Oil the rail" }).first().click();
+  await expect(page.getByRole("heading", { name: "Oil the rail", level: 1 })).toBeVisible();
+  await page.waitForTimeout(400);
+  expect(await seen(), "going in").toEqual({ widest: 0, slid: true });
+  await page.goBack();
+  await expect(page.getByRole("link", { name: "Oil the rail" }).first()).toBeVisible();
+  await page.waitForTimeout(400);
+  expect(await seen(), "going back").toEqual({ widest: 0, slid: true });
+});

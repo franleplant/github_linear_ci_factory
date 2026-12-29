@@ -22,7 +22,7 @@
 .side footer { margin-block-start: auto; }
 .side footer .button { inline-size: 100%; justify-content: flex-start; padding: 0 var(--s2); color: var(--text); }
 .shell > main { flex: 1; display: flex; flex-direction: column; min-inline-size: 0; outline: none; background: var(--bg); }
-.stage { flex: 1; display: flex; flex-direction: column; min-inline-size: 0; }
+.passage, .stage { flex: 1; display: flex; flex-direction: column; min-inline-size: 0; }
 .stage > * { flex: 1 0 auto; min-inline-size: 0; }
 
 /* The pages someone came through after the one in the menu. Each is its icon and its name, from top to bottom, and pressing it is going back. */
@@ -92,10 +92,10 @@
   .way-back .way-find { padding-inline: var(--s4); }
   /* With nothing to go back to, the title takes that line, and only finding stands beside it. */
   .shell > main { position: relative; }
-  .way-back[data-first="true"]:has(+ .stage > .page) { position: absolute; inset-inline-end: 0; background: none; }
-  .way-back[data-first="true"] + .stage > .page { --above: 0px; }
-  .way-back[data-first="true"] + .stage > .page > .band, .way-back[data-first="true"] + .stage > .page > .head > .band { padding-block-start: 10px; padding-inline-end: 64px; }
-  .way-back[data-first="true"] + .stage > .page > .dock:not(:has(> .onward, > .actions > :not(.page-rest))) { inset-inline-end: 48px; }
+  .way-back[data-first="true"]:has(+ .passage > .stage > .page) { position: absolute; inset-inline-end: 0; background: none; }
+  .way-back[data-first="true"] + .passage > .stage > .page { --above: 0px; }
+  .way-back[data-first="true"] + .passage > .stage > .page > .band, .way-back[data-first="true"] + .passage > .stage > .page > .head > .band { padding-block-start: 10px; padding-inline-end: 64px; }
+  .way-back[data-first="true"] + .passage > .stage > .page > .dock:not(:has(> .onward, > .actions > :not(.page-rest))) { inset-inline-end: 48px; }
   .side { display: none; }
   .shell > main { padding-block-end: calc(57px + env(safe-area-inset-bottom)); }
   .bar { position: fixed; z-index: 10; inset-inline: 0; inset-block-end: 0; display: flex; padding-block-end: env(safe-area-inset-bottom); border-block-start: 1px solid var(--line); background: var(--bg); }
@@ -119,13 +119,16 @@
   .mark .bob { transition: rotate 900ms cubic-bezier(0.3, 1.9, 0.5, 1); }
   .mark[data-swinging="true"] .bob { animation: swing 1.5s ease-in-out infinite alternate; }
   /* Going in, the page comes from where the link was read on to, and what it covers folds away. Going back is the reverse. */
-  .shell > main[data-came="in"] > .stage { animation: come-in 300ms cubic-bezier(0.16, 1, 0.3, 1); }
-  .shell > main[data-came="back"] > .stage { animation: come-back 300ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .shell > main[data-came="in"] .stage { animation: come-in 300ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .shell > main[data-came="back"] .stage { animation: come-back 300ms cubic-bezier(0.16, 1, 0.3, 1); }
+  /* Until it is there, it would stick out of the window, which could then be scrolled sideways. */
+  .shell > main:is([data-came="in"], [data-came="back"]) > .passage { animation: hold 300ms; }
   .spine[data-last="true"] { animation: fold 340ms cubic-bezier(0.16, 1, 0.3, 1); }
   .spine[data-last="true"] > * { animation: fade-in 260ms 90ms backwards; }
   .spine { transition: inline-size var(--quick) var(--ease), background var(--quick); }
   @keyframes come-in { from { transform: translateX(min(22vw, 260px)); opacity: 0.2; } }
   @keyframes come-back { from { transform: translateX(max(-14vw, -160px)); opacity: 0.2; } }
+  @keyframes hold { from, to { overflow-x: clip; } }
   @keyframes fold { from { inline-size: min(26vw, 340px); } }
   @keyframes fade-in { from { opacity: 0; } }
   .skip { transition: transform var(--quick); }
