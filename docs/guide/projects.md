@@ -76,6 +76,19 @@ What you leave out goes to the backlog, so nobody begins it. A ticket that someo
 plumbline projects take-back $PROJECT $CARDS
 ```
 
+Nobody has to look for this. Once a day it is worked out anew whether a project can still be done by its date. When it cannot, even if the coming weeks go well, whoever leads it finds it in their inbox and on [Now](home.md), or whoever created it if nobody leads it, or whoever answers for that agent. They are told once, and again only when it is twice as late and a week more. It leaves them when the date moves, when it can be in time again, or when a person says that the date stays:
+
+```sh
+plumbline projects edit $PROJECT --target 2026-01-15
+plumbline projects keep-target $PROJECT
+```
+
+That it is late is still shown to everyone, with who said that the date stays. Or give it a day that can hold:
+
+```sh
+plumbline projects edit $PROJECT --target 2030-06-28
+```
+
 ## Change it
 
 Only what you send changes. Lists replace the ones before, so send all of the milestones or teams. To empty a field, name it in `--clear`.

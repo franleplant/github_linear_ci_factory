@@ -156,7 +156,8 @@ pub(crate) fn record(
         status: t.status.clone(),
         cause,
         by: by.into(),
-    })
+    })?;
+    t.project.as_ref().map_or(Ok(()), |p| crate::late::watch(tx, p))
 }
 pub fn record_new(tx: &mut Tx, t: &Ticket) -> Result<(), Fault> {
     let by = tx.actor().member.clone();

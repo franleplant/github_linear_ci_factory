@@ -182,7 +182,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `project` | {id, name, goal, teams, lead, state, start, target, milestones, initiative, after, health, created_by, created_at, changed_at, ended_at, state_by, state_at, wanted, origin} |  |
-| `now` | {stand, workers, silent, waiting, waits_for, on_agents, ready, blocked, quiet_since, doubt, after, comes_later, behind, until} | Whether it moves, waits for a person or is stuck, and who works on it. |
+| `now` | {stand, workers, silent, waiting, waits_for, for_you, on_agents, ready, blocked, quiet_since, doubt, after, comes_later, behind, until} | Whether it moves, waits for a person or is stuck, and who works on it. |
 | `progress` | {percent, tickets, done, done_without_support, criteria, supported, changes, merged, hidden} |  |
 | `forecast` | {early, late, because, left, weeks, of_teams, once, more_hands, not_before} | Optional. Absent where too little has been finished to say. |
 | `likely_late` | yes or no | It is likely to be later than its target date. |
@@ -193,6 +193,7 @@ It answers:
 | `version` | number |  |
 | `proposals` | list of {id, goal, state, writer} | Tickets that were proposed for it and that nobody has decided about, latest first. |
 | `slip` | {late, grown, waited, moved} | Optional. By how much it is likely to miss its target, and what moved it away from the plan. |
+| `kept` | {by, at} | Optional. Someone knows that it will be late, and said that its target stays. |
 | `left_out` | list of {ticket, at, member} | Optional. Open tickets that were taken out of it, latest first. |
 | `first` | {project, why, by, at, until, teams, ended_at, ended_by, origin} | Optional. Someone put it first, so agents take its tickets before others. |
 | `goes_after` | list of text | Optional. Other projects of its teams that were put first, such as `project:…`. Its own tickets wait for theirs. |
@@ -200,6 +201,35 @@ It answers:
 ```sh
 plumbline projects get $PROJECT --only slip
 plumbline projects get $PROJECT
+```
+
+## Keep the target
+
+Says that a project keeps its target although it will be late, so that it no longer needs whoever leads it. Everyone still sees that it is late. It comes back only if the project gets much later or its target changes. Only a person can do it.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `projects_keep_target` |
+| Command line | `plumbline projects keep-target` |
+| API | `POST /api/v1/ORGANIZATION/projects.keep_target` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `by` | {member, client, run} |  |
+| `at` | number |  |
+
+```sh
+plumbline projects keep-target $PROJECT
 ```
 
 ## Leave out of project

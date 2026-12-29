@@ -22,6 +22,7 @@ pub mod given;
 pub mod insights;
 pub mod intake;
 pub mod labels;
+pub mod late;
 pub mod life;
 pub mod links;
 pub mod memory;
@@ -176,6 +177,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<trust::Check>()
         .timer("tickets.target", targets::ring)
         .timer("tickets.recurring", recurring::ring)
+        .timer("tickets.late", late::ring)
         .effect(intake::MAIL, |_, _, _| Ok(()))
         .command::<dashboards::Save>()
         .query::<dashboards::Get>()
@@ -204,6 +206,7 @@ pub fn register(r: Registry) -> Registry {
         .query::<slip::TryWithout>()
         .command::<slip::LeaveOut>()
         .command::<slip::TakeBack>()
+        .command::<late::Keep>()
         .command::<projects::CreateInitiative>()
         .command::<projects::EditInitiative>()
         .query::<projects::GetInitiative>()
@@ -234,7 +237,7 @@ pub fn register(r: Registry) -> Registry {
     let r = labels::register(r);
     let r =
         dashboards::register_events(customers::register_events(overlap::register_events(cause::register_events(r))));
-    let r = first::register_events(r);
+    let r = late::register_events(first::register_events(r));
     let r = direction::register_events(documents::register_events(r));
     let r = targets::register_events(recurring::register_events(intake::register_events(r)));
     let r = projects::register_events(cycles::register_events(views::register_events(r)));

@@ -1947,6 +1947,25 @@ A project was done or cancelled.
 | `state` | active\|paused\|done\|cancelled\|planned |  |
 
 
+## project.in_time
+
+A project that was going to be late can be done by its target again.
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+
+
+## project.late
+
+A project cannot be done by its target any more, even if the coming weeks go well.
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+| `target` | text |  |
+
+
 ## project.not_first
 
 A project is no longer put first.
@@ -1959,6 +1978,15 @@ A project is no longer put first.
 ## project.put_first
 
 A project was put first: agents take its tickets before others.
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+
+
+## project.target_kept
+
+Someone said that a project keeps its target, though it will be late.
 
 | Field | Value | |
 |---|---|---|

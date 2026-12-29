@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Category, DelayCause, Forecast, Health, Ops, ProjectState } from "../../api/ops.gen";
-import { number, plural, t } from "../../text";
+import { number, plural, rich, t } from "../../text";
 import { Act, By, Day, Facts, FormButton, Loaded, Menu, ObjectPage, Reference, RefusalText, Row, Rows, Said, Section, SelectField, Share, Side, StatusMark, SteerButton, Steered, TextField, Time, usePrefs, Who } from "../../ui";
 import { TicketRows, dayName, isClosed } from "../tickets/state";
 import { NewTicket } from "../tickets/NewTicket";
@@ -15,6 +15,7 @@ import { DocumentRows, NewDocument } from "../documents/Documents";
 import { WantedBy } from "./Customers";
 import { ChangeDirection, EarlierGoals, OpenDirections } from "./Direction";
 import { GoesFirstNow, PutFirst } from "./First";
+import { LateSteps } from "./LateSteps";
 import { ProjectFields, cleared, fieldsOf, useTeams } from "./fields";
 import { Reasons } from "./Slip";
 import { Doubted, HowItStands, Late, Standing, healths, howLate, isOver, likely, states } from "./state";
@@ -107,6 +108,7 @@ function LeftOut(p: { detail: Detail }) {
 function Outlook(p: { detail: Detail }) {
   const { forecast, delays, slip, project, progress } = p.detail;
   const isLate = cannotBeInTime(p.detail);
+  const me = useRead("access.me", {}).data?.id;
   // With nothing to do, any day would be a guess.
   if (progress.tickets === 0 && delays.length === 0) return null;
   return (
@@ -148,7 +150,9 @@ function Outlook(p: { detail: Detail }) {
           </ol>
         </>
       )}
-      {!isOver(project) && progress.tickets > progress.done && (
+      {p.detail.kept && isLate && <p className="muted">{rich("{who} said {time} that the target stays.", { who: <By key="who" of={p.detail.kept.by} />, time: <Time key="time" at={p.detail.kept.at} /> })}</p>}
+      {isLate && <LateSteps detail={p.detail} keeps={!p.detail.kept && project.lead === me} />}
+      {!isLate && !isOver(project) && progress.tickets > progress.done && (
         <p>
           <Link className="button" to={`/plans/p/${project.id}/less`}>
             <Scissors aria-hidden="true" />

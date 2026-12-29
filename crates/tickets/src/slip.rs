@@ -177,17 +177,25 @@ fn waited(v: &View, all: &[Ticket]) -> Result<Option<WaitedLong>, Fault> {
     }
     Ok(longest.map(|(_, w)| w))
 }
+/// By how much a project that is not over will miss its target. `all` are its tickets that count.
+pub(crate) fn late(
+    v: &View,
+    p: &Project,
+    all: &[Ticket],
+    forecast: Option<&Forecast>,
+) -> Result<Option<Lateness>, Fault> {
+    let left = all.iter().any(|t| counts(t) && !t.category.is_closed());
+    if !left && forecast.is_none_or(|f| f.once.is_none()) {
+        return Ok(None);
+    }
+    lateness(p.target.as_ref(), forecast.map(|f| &f.early), forecast.map(|f| &f.late), v.now())
+}
 /// `all` are its tickets that the reader can see.
 pub(crate) fn slip(v: &View, p: &Project, all: &[Ticket], forecast: Option<&Forecast>) -> Result<Slip, Fault> {
     if p.state.over() {
         return Ok(Slip { moved: moves(v, &p.scope())?, ..Slip::default() });
     }
-    let left = all.iter().any(|t| counts(t) && !t.category.is_closed());
-    let late = if left || forecast.is_some_and(|f| f.once.is_some()) {
-        lateness(p.target.as_ref(), forecast.map(|f| &f.early), forecast.map(|f| &f.late), v.now())?
-    } else {
-        None
-    };
+    let late = late(v, p, all, forecast)?;
     Ok(Slip { late, grown: grown(v, p, all)?, waited: waited(v, all)?, moved: moves(v, &p.scope())? })
 }
 

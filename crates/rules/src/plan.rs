@@ -97,6 +97,13 @@ pub fn with_hands(r: Range, now: u64, then: u64, chain: u64, alone: u64) -> Rang
     Range { early: r.early.saturating_mul(then).div_ceil(now).max(floor), late: r.late }
 }
 
+/// Whether someone is told that a goal will miss its day by at least so many days. `told` is by how many
+/// they heard before, for the same day. A goal gets a day later with every day on which nothing
+/// happens, so they hear it again only once it is twice as late and a week more.
+pub fn says_late(told: Option<u64>, days: u64) -> bool {
+    days > 0 && told.is_none_or(|t| days.checked_sub(t).is_some_and(|more| more >= t.max(7)))
+}
+
 /// How far one ticket has come, as a share: `(part, whole)`. What can be shown counts, and a status
 /// that someone set counts only when there is nothing better: no criteria and no changes.
 pub fn credit(done: bool, criteria: u64, supported: u64, changes: u64, merged: u64) -> (u64, u64) {
@@ -254,6 +261,21 @@ mod proofs {
         assert!((part == whole) == all);
     }
 
+    /// PLAN-9: nobody is told of a goal that can still be in time, everybody hears the first time that it
+    /// cannot, and what was told is not told again until it is twice as late and a week more.
+    #[kani::proof]
+    fn that_a_goal_is_late_is_said_once_and_again_only_when_it_is_much_later() {
+        let (told, days): (Option<u64>, u64) = kani::any();
+        let says = says_late(told, days);
+        assert!(!says || days > 0);
+        match told {
+            None => assert!(says == (days > 0)),
+            Some(t) => assert!(!says || (days >= t && days - t >= 7 && days / 2 >= t)),
+        }
+        // Whatever was just told is not told again.
+        assert!(!says || !says_late(Some(days), days));
+    }
+
     fn facts() -> Facts {
         let (open, done, working, waiting, silent, paused, last_move) = kani::any();
         kani::assume(working <= open && waiting <= open - working);
@@ -393,5 +415,19 @@ mod tests {
         assert_eq!(forecast(&[5, 5], 10, 0, 0), None);
         assert_eq!(forecast(&[0, 0, 0, 0], 10, 0, 0), None);
         assert_eq!(forecast(&[], 0, 0, 0), Some(Range { early: 0, late: 0 }));
+    }
+
+    /// Nothing happens on a goal for two years, and it gets a day later each day.
+    #[test]
+    fn a_goal_that_gets_later_each_day_is_told_eight_times_in_two_years() {
+        let mut told = None;
+        let mut on = Vec::new();
+        for days in 0..730 {
+            if says_late(told, days) {
+                told = Some(days);
+                on.push(days);
+            }
+        }
+        assert_eq!(on, [1, 8, 16, 32, 64, 128, 256, 512]);
     }
 }

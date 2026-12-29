@@ -16,6 +16,7 @@ import { useSitting } from "../pulls/Sitting";
 import { Badge as InboxBadge } from "../inbox/Badge";
 import { Away, CaughtUp } from "./Away";
 import { Each } from "./Each";
+import { LateNeed } from "../plans/LateSteps";
 import { Line } from "./Line";
 import { type Item, gather, unlike } from "./alike";
 import "./home.css";
@@ -410,6 +411,10 @@ function NeedBody(p: { need: Need }) {
         <Options need={need} />
       ) : need.kind === "conversation" && need.actions.some((a) => a.op === "chat.post") ? (
         <Answering need={need} />
+      ) : need.actions.some((a) => a.op === "projects.keep_target") ? (
+        <LateNeed project={id}>
+          <Open about={need.about} />
+        </LateNeed>
       ) : (
         <div className="home-do">
           {/* The server says which operation it is, and has checked that it takes this. */}
