@@ -12,7 +12,7 @@ if [ -z "${DATABASE_URL:-}" ]; then exec scripts/with-postgres.sh "$0" "$@"; fi
 cargo build -q --release -p server --features moved-clock
 (cd web && npm run -s build)
 files=$(mktemp -d)
-port=${PORT:-$((20000 + RANDOM % 9000))}
+port=${PORT:-$((20000 + RANDOM % 8000))}
 export E2E_ORG=acme E2E_URL="http://localhost:$port" PUBLIC_URL="http://localhost:$port" MAIL_DIR="$files/mail"
 export E2E_TOKEN DAY_CLOCK="$files/clock" DAY=1
 E2E_TOKEN=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')

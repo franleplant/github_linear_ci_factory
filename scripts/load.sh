@@ -19,7 +19,7 @@ cargo build -q --release -p server -p load
 target=${CARGO_TARGET_DIR:-target}/release
 bin=$(dirname "$(command -v initdb || ls /usr/lib/postgresql/*/bin/initdb | sort -V | tail -1)")
 dir=${KEEP:-$(mktemp -d /tmp/load.XXXXXX)}
-port=$((20000 + RANDOM % 9000))
+port=$((20000 + RANDOM % 4000))
 as() { if [ "$(id -u)" = 0 ]; then (cd / && setpriv --reuid=postgres --regid=postgres --clear-groups "$@"); else "$@"; fi; }
 server=
 stop() {
@@ -32,9 +32,9 @@ mkdir -p "$dir"
 [ "$(id -u)" != 0 ] || chown postgres "$dir"
 [ -d "$dir/data" ] || as "$bin/initdb" -D "$dir/data" -U plumbline -A trust >/dev/null
 as "$bin/pg_ctl" -D "$dir/data" -w -l "$dir/log" -o "-p $port -k $dir -c listen_addresses=127.0.0.1 -c shared_buffers=${BUFFERS:-3GB}" start >/dev/null
-export DATABASE_URL="postgres://plumbline@127.0.0.1:$port/postgres" ADVISORIES=off PUBLIC_URL="http://localhost:$((port + 9000))"
+export DATABASE_URL="postgres://plumbline@127.0.0.1:$port/postgres" ADVISORIES=off PUBLIC_URL="http://localhost:$((port + 4000))"
 "$target/load" fill "${size[@]}"
-"$target/server" serve --listen "127.0.0.1:$((port + 9000))" --files "$dir/files" --copies "$dir/copies" >"$dir/server.log" 2>&1 &
+"$target/server" serve --listen "127.0.0.1:$((port + 4000))" --files "$dir/files" --copies "$dir/copies" >"$dir/server.log" 2>&1 &
 server=$!
 for _ in $(seq 100); do curl -sf "$PUBLIC_URL/api/catalog" >/dev/null && break; sleep 0.2; done
 curl -sf "$PUBLIC_URL/api/catalog" >/dev/null || { echo "The server did not start:" >&2; tail "$dir/server.log" >&2; exit 1; }
