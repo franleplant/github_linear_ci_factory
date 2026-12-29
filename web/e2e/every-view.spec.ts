@@ -7,7 +7,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./film";
 import { Agent, org, signIn, signInToEmpty } from "./product";
 import { Keys, signUp } from "./person";
-import { pause, fits, settle, shape, views, visit } from "./views";
+import { explain, pause, fits, settle, shape, views, visit } from "./views";
 
 async function accessible(page: Page, where: string): Promise<void> {
   const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -101,7 +101,7 @@ async function offers(page: Page): Promise<Set<string>> {
       all.flatMap((e) => {
         // A button that opens a menu is not an offer by itself. What is in the menu is. Nor is a list of one
         // file beside that file. Activity and the audit log have no end, and how far each screen got says nothing about them.
-        if (!e.checkVisibility() || e.closest("[inert]") || e.closest(".change-list:not(:has(li ~ li))") || e.matches(":is(.told, .audit) :is(a, button)") || e.matches("[aria-haspopup=menu], [aria-haspopup=true], .tabs-rare > button")) return [];
+        if (!e.checkVisibility() || e.closest("[inert]") || e.closest(".change-list:not(:has(li ~ li))") || e.matches(":is(.told, .audit) :is(a, button, summary)") || e.matches("[aria-haspopup=menu], [aria-haspopup=true], .tabs-rare > button")) return [];
         const label = (e as HTMLInputElement).labels?.[0]?.innerText;
         // Without the key that does the same, which is only shown to those who have a keyboard.
         const keys = [...e.querySelectorAll<HTMLElement>("kbd, .keys")].map((k) => k.innerText);
@@ -146,6 +146,8 @@ test("everything that a view offers on a wide screen, it offers on a phone", asy
   const phone = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
   const small = await phone.newPage();
   await signIn(small);
+  // The phone stopped answering once, on a page that opens in half a second, and nobody knows why.
+  await explain(small);
   const seen = new Set<string>();
   // Where a wide screen has a list and what is chosen in it side by side, a phone has them on two pages. A
   // decision on the first page is one of those in chat.
