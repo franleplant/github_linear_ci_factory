@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, useParams } from "react-router";
 import { Nowhere } from "../../ui";
 import { Alone } from "./Alone";
+import { AskedList } from "./Asked";
 import { Approvals, OneApproval } from "./Approvals";
 import { BetweenList, OneExchange } from "./Between";
 import { EditAgent, NewAgent } from "./Editor";
@@ -35,6 +36,7 @@ export function Agents() {
       <Route path="run/:run" element={<Flow />} />
       <Route path="all" element={<AgentList />} />
       <Route path="alone" element={<Alone />} />
+      <Route path="asked" element={<AskedList />} />
       <Route path="new" element={<NewAgent />} />
       <Route path="a/:id" element={<OneAgent />} />
       <Route path="a/:id/edit" element={<EditAgent />} />

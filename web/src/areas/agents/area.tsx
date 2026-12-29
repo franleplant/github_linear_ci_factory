@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Bot, Cpu, Flag, Hand, PenLine, Repeat, Scale, SlidersHorizontal, Workflow } from "lucide-react";
+import { ArrowRightLeft, Bot, Cpu, Flag, Hand, KeyRound, PenLine, Repeat, Scale, SlidersHorizontal, Workflow } from "lucide-react";
 import { lazy } from "react";
 import { call } from "../../api/client";
 import { fromServer, t } from "../../text";
@@ -19,6 +19,7 @@ export const agents: Area = {
     { name: t("Between agents"), also: t("messages told each other"), to: "/agents/between" },
     { name: t("Rules"), also: t("instructions what agents must"), to: "/agents/rules" },
     { name: t("What agents do alone"), also: t("ask first approval permission publish merge new agents"), to: "/agents/alone" },
+    { name: t("What agents asked for"), also: t("access missing refused permission request"), to: "/agents/asked" },
     { name: t("Your own agent"), also: t("assistant"), to: "/agents/mine" },
     { name: t("Spot checks"), also: t("sample review"), to: "/agents/checks" },
     { name: t("Ready-made agents"), also: t("templates"), to: "/agents/ready" },
@@ -57,6 +58,16 @@ export const agents: Area = {
     { kind: "move", name: t("Moved work"), icon: ArrowRightLeft, to: (id) => `/agents/moved/${id}`, look: async (id) => ({ title: t("Work for {name}", { name: (await call("moves.get", { move: id })).agent_name }) }) },
     { kind: "correction", name: t("Correction"), icon: PenLine, to: (id) => `/agents/correction/${id}`, look: async (id) => ({ title: (await call("corrections.get", { correction: id })).text }) },
     { kind: "approval", name: t("Approval"), icon: Hand, to: (id) => `/agents/approval/${id}`, brief: lazy(() => import("./Approvals").then((m) => ({ default: m.ApprovalInShort }))), look: async (id) => ({ title: fromServer((await call("approvals.get", { approval: id })).title) }) },
+    {
+      kind: "access_ask",
+      name: t("Access for an agent"),
+      icon: KeyRound,
+      to: () => "/agents/asked",
+      look: async (id) => {
+        const x = (await call("agents.access_asked", {})).items.find((a) => a.id === id);
+        return { title: x ? t("Access to {place}", { place: x.place_name }) : t("Access for an agent") };
+      },
+    },
     {
       kind: "provider",
       name: t("Model provider"),

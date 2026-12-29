@@ -41,6 +41,36 @@ It answers:
 plumbline agents accept-memory $TRIAGE k3f9a   # refused
 ```
 
+## What agents asked for
+
+Access that agents you answer for asked for: what waits for an answer, and what was refused and can still be given.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_access_asked` |
+| Command line | `plumbline agents access-asked` |
+| API | `POST /api/v1/ORGANIZATION/agents.access_asked` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text | Optional. Only what this agent asked for. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, agent, agent_name, place, place_name, level, why, untrusted, at, refused, can_give, who_can, for_you} |  |
+
+```sh
+plumbline agents access-asked
+```
+
 ## Add ready-made workflow
 
 Creates a workflow that comes with the product, and the agents that work in it. You answer for both. It starts nothing until it is turned on.
@@ -102,6 +132,37 @@ It answers:
 
 ```sh
 plumbline agents apply-improvement k3f9a   # refused
+```
+
+## Ask for access
+
+For an agent that was refused something its task needs. Those who can give the access see it in their inbox, with your reason. Ask the same again later to learn what they said.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_ask_access` |
+| Command line | `plumbline agents ask-access` |
+| API | `POST /api/v1/ORGANIZATION/agents.ask_access` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `place` | text | Such as `team:core` or `repo:web`. |
+| `level` | none\|read\|write\|manage |  |
+| `why` | text | What your task needs it for, in a sentence for someone who did not watch. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `state` | waiting\|given\|refused |  |
+| `said` | text | What to do now. |
+
+```sh
+plumbline agents ask-access team:core write "The ticket asks for a change there"   # refused
 ```
 
 ## Assign a task to an agent
@@ -570,6 +631,34 @@ plumbline agents get-draft k3f9a   # refused
 plumbline agents get-draft $DRAFT
 ```
 
+## Give the access
+
+Gives agents exactly the access that they asked for, until you take it back. Work that waits for it goes on by itself. You need to answer for the agent, or manage the organization, and manage the place.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_give_access` |
+| Command line | `plumbline agents give-access` |
+| API | `POST /api/v1/ORGANIZATION/agents.give_access` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `asks` | list of text | The identifiers, as `agents.access_asked` shows them. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agents` | list of text | The agents that this was about. |
+
+```sh
+plumbline agents give-access '["ID"]'   # refused
+```
+
 ## Hand its machine back
 
 Closes the terminal on an agent's machine. The agent is told that you were there, and goes on.
@@ -873,6 +962,35 @@ It answers:
 
 ```sh
 plumbline agents ready-made
+```
+
+## Refuse the access
+
+Refuses agents the access that they asked for. They are told, go on without it, and cannot ask for the same again. You can still give it later.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_refuse_access` |
+| Command line | `plumbline agents refuse-access` |
+| API | `POST /api/v1/ORGANIZATION/agents.refuse_access` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `asks` | list of text | The identifiers, as `agents.access_asked` shows them. |
+| `why` | text | Optional. Why, or what to do instead. The agents are told. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agents` | list of text | The agents that this was about. |
+
+```sh
+plumbline agents refuse-access '["ID"]' --why "People order paper"   # refused
 ```
 
 ## Let agent go on

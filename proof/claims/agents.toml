@@ -2095,3 +2095,75 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "a_forgotten_pause_ends_also_if_the_model_does_not_answer"
 limits = "One run and the usual limit of three days, with made-up time."
+
+[[claim]]
+supports = ["FAC-8", "ACC-4"]
+claim = "An agent that lacks access to a place its task needs asks for it and waits. Whoever answers for the agent and manages the place has one line for all agents that lack the same, gives it in one step, and all of their work goes on where it had stopped."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "agents_that_lack_access_wait_and_go_on_once_a_person_gives_it"
+limits = "Two agents and one place, with a stand-in model that asks as it was told to. Whether a real model asks when it should, and not when it could do without, is not tested. An agent that works as a step of someone's workflow stays within what that workflow may do."
+
+[[claim]]
+supports = ["FAC-8"]
+claim = "Access that a person refused is not asked for again, the agent hears why and goes on without it, and the refusal stays in sight and can be turned around."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "access_that_a_person_refused_is_not_asked_for_again"
+limits = "Two agents and one place. Asking for another level at the same place is another request."
+
+[[claim]]
+supports = ["ACC-5", "ACC-7"]
+claim = "Nobody gives an agent access that they do not manage themselves. Where whoever answers for it does not have the access either, nobody is asked and the agent is told at once, and someone who has nothing to do with the agent sees no request."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "access_is_given_only_by_those_who_have_it"
+limits = "A sponsor with no, with write and with manage access, an owner and one more person. Sponsoring teams and private channels are not tried."
+
+[[claim]]
+supports = ["FAC-8"]
+claim = "A request for access ends when the agent gets the access in any other way, and when its run is stopped."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_request_ends_with_the_access_or_with_the_work"
+limits = "One agent whose description is changed, and one run that is cancelled."
+
+[[claim]]
+supports = ["ACC-4", "NAV-2"]
+claim = "In the browser, someone refuses one agent access with a reason, gives it to two others with one press after reading why each needs it and what it allows, sees their tickets get done, and gives it to the first after all."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/lacks-access.spec.ts"
+check = "agents that lack the same access wait for one answer, and go on by themselves"
+limits = "The script knows where to press. Nobody new to Plumbline has tried it."
+
+[[claim]]
+supports = ["FAC-8", "ACC-14"]
+claim = "If the run that asks for access has read untrusted content, no agent can give the access, and neither can a program that acts for a person. A person gives it with their own sign-in."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "only_a_person_gives_access_that_was_asked_for_after_reading_from_outside"
+limits = "One request, after reading a ticket by someone who may only read there. An agent that manages a place can still give access there in other ways, without the request. What an agent outside of Plumbline has read is not known, so its request is not marked."
+
+[[claim]]
+supports = ["ACC-14", "FAC-27"]
+claim = "A run that is shown why an agent asked for access is marked untrusted if the run that asked was, and what that run had read counts as read by it too."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_run_that_reads_why_access_was_asked_for_is_marked"
+limits = "One reader through agents.access_asked. The inbox takes the reasons from the same place and is not tried by itself."
+
+[[claim]]
+supports = ["ACC-14"]
+claim = "If two runs of an agent ask for the same access, and only the later one has read untrusted content, the request is marked as coming from a run that did."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_request_is_marked_if_a_later_run_that_asks_the_same_read_from_outside"
+limits = "Two runs of one agent. Giving refuses each marked request in the same way, which another test shows."

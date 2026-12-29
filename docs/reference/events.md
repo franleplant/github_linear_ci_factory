@@ -109,6 +109,28 @@ A passkey, password or email address was removed from an account.
 | `what` | text |  |
 
 
+## agent.access_answered
+
+An agent has the access that it asked for, or a person refused it.
+
+| Field | Value | |
+|---|---|---|
+| `ask` | text |  |
+| `agent` | text |  |
+| `given` | yes or no |  |
+
+
+## agent.access_asked
+
+An agent asked for access that its task needs.
+
+| Field | Value | |
+|---|---|---|
+| `ask` | text |  |
+| `agent` | text |  |
+| `run` | text | Optional. |
+
+
 ## agent.changed_by_agent
 
 An agent added another one, or changed what it is. Whoever answers for it is told.

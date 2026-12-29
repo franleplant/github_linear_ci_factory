@@ -371,6 +371,8 @@ async fn actions_with_consequences_say_so() {
             // Assigning a ticket does the same. Its run can be stopped, and the ticket given to someone else.
             "tickets.give",
             "tickets.give_out",
+            // Access that is taken back as easily. It is never less than there was.
+            "agents.give_access",
         ];
         if mild.contains(&op.name) {
             continue;

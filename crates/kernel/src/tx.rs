@@ -660,6 +660,13 @@ impl<'a> View<'a> {
     pub fn in_untrusted_run(&self) -> bool {
         self.tainted.get()
     }
+    /// Marks the run asking, because it is shown untrusted content that was read with [`Self::as_system`].
+    /// The kernel only sees what is read as the actor.
+    pub fn note_untrusted(&self) {
+        if self.actor.run.is_some() {
+            self.tainted.set(true);
+        }
+    }
     /// The same about any run, for deciding whether a step may have a secret (G14).
     pub fn is_untrusted_run(&self, run: &str) -> Result<bool, Fault> {
         Ok(self.state.get_raw(&untrusted_run(run))?.is_some())
