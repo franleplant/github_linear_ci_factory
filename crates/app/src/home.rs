@@ -109,6 +109,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     }
     all.extend(late_reviews(v, &me, teams)?);
     all.extend(stuck_goals(v, &me, &all)?);
+    all.extend(late_goals(v, &me, &all)?);
     // Whatever needs them anyway is there once, and marked.
     let known = all.iter().flat_map(|n| n.others.iter().chain([&n.about])).cloned().collect();
     all.extend(astray(v, &me, teams, &known)?);
@@ -667,6 +668,7 @@ fn stuck_goals(v: &View, me: &str, known: &[Need]) -> Result<Vec<Need>, Fault> {
             continue;
         }
         let said = last_words(v, &p.id, &now.silent)?;
+        let late = tickets::late::needs(v, &p, me)?.map(|n| format!(" {}", by_how_much(&n))).unwrap_or_default();
         let what = if said.is_some() {
             "Those who hold its tickets wrote this hours ago, and nothing was heard from them since."
         } else if !now.silent.is_empty() {
@@ -693,7 +695,7 @@ fn stuck_goals(v: &View, me: &str, known: &[Need]) -> Result<Vec<Need>, Fault> {
             title: Some(format!("Stuck: {}", p.name)),
             place: p.scope(),
             kind: NeedKind::Look,
-            what: what.into(),
+            what: format!("{what}{late}"),
             said,
             said_by: None,
             part_of: vec![],
@@ -711,6 +713,83 @@ fn stuck_goals(v: &View, me: &str, known: &[Need]) -> Result<Vec<Need>, Fault> {
         });
     }
     Ok(all)
+}
+
+/// Goals that cannot be done by their target any more, for whoever was told, until they do something about
+/// it or say that the target stays (PLAN-9). One that is stuck is there already, and says it too.
+fn late_goals(v: &View, me: &str, known: &[Need]) -> Result<Vec<Need>, Fault> {
+    let mut all = Vec::new();
+    for p in v.by::<Project>("over", &(false,), None, MOST)?.items {
+        if known.iter().any(|n| n.about == p.subject()) {
+            continue;
+        }
+        let Some(n) = tickets::late::needs(v, &p, me)? else { continue };
+        let keep = Action {
+            then: Some("It will be late, and everyone sees that. You hear of it again only if it gets much later or its target changes.".into()),
+            ..action("projects.keep_target", json!({ "project": p.id }))
+        };
+        all.push(Need {
+            about: p.subject(),
+            title: Some(format!("Late: {}", p.name)),
+            place: p.scope(),
+            kind: NeedKind::Look,
+            what: format!("{} {}", by_how_much(&n), why_late(v, &p)?).trim().into(),
+            said: None,
+            said_by: None,
+            part_of: vec![],
+            work: 0,
+            serves: None,
+            holds_up: vec![],
+            urgent: false,
+            due: Some(n.target),
+            since: n.since,
+            actions: vec![keep],
+            own_words: false,
+            same: vec![],
+            others: vec![],
+            alike: None,
+        });
+    }
+    Ok(all)
+}
+fn by_how_much(n: &tickets::late::NeedsThem) -> String {
+    match n.late.at_least {
+        1 => "It will be at least 1 day late, even if the coming weeks go well.".into(),
+        d => format!("It will be at least {d} days late, even if the coming weeks go well."),
+    }
+}
+/// The one thing that explains most, as far as they can see it.
+fn why_late(v: &View, p: &Project) -> Result<String, Fault> {
+    let slip = tickets::projects::slip_of(v, p)?;
+    let now = projects::movement(v, p)?;
+    if !now.for_you.is_empty() {
+        return Ok("It waits for you.".into());
+    }
+    if let Some(w) = slip.waited.filter(|w| w.until.is_none()) {
+        let days = v.now().saturating_sub(w.since) / tickets::dates::DAY;
+        return Ok(format!("It has waited {days} days for an answer."));
+    }
+    Ok(match slip.grown.filter(|g| g.tickets.len() > 1) {
+        Some(g) => {
+            format!("It grew from {} to {} tickets after it began.", g.before, g.before as usize + g.tickets.len())
+        }
+        None => String::new(),
+    })
+}
+/// Whether an open question or a change waits for whoever reads this.
+pub(crate) fn waits_for_me(v: &View, subject: &str) -> Result<bool, Fault> {
+    let me = &v.actor().member;
+    Ok(match subject.split_once(':') {
+        Some(("decision", id)) => match v.get::<Decision>(&id.to_owned())? {
+            Some(d) => ::chat::holding::waits_for(v, &d)?.contains(me) && may_answer(v, &d)?,
+            None => false,
+        },
+        Some(("pull", id)) => match id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten() {
+            Some(p) => still_to_review(v, &p)?.iter().any(|(who, _)| who == me),
+            None => false,
+        },
+        _ => false,
+    })
 }
 
 /// What those who hold tickets of a project and went silent found last, each thing once. It is often why

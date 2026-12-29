@@ -87,6 +87,9 @@ pub struct Movement {
     pub waiting: u32,
     /// What they wait for, such as `decision:…` or `pull:…`. The first few that the reader can see.
     pub waits_for: Vec<String>,
+    /// Those of them that wait for whoever reads this, among others or alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub for_you: Vec<String>,
     /// Changes that wait only for the review of an agent, such as `pull:…`. The first few that the
     /// reader can see.
     pub on_agents: Vec<String>,
@@ -129,6 +132,7 @@ pub struct Count {
     workers: BTreeSet<String>,
     silent: BTreeSet<String>,
     waits_for: BTreeSet<String>,
+    for_you: BTreeSet<String>,
     on_agents: BTreeSet<String>,
     ready: u32,
     blocked: u32,
@@ -192,7 +196,13 @@ impl Count {
                 self.facts.waiting += 1;
                 for a in asked.into_iter().filter(|a| a.by_agents.is_none()) {
                     // What they cannot read is counted and not named.
-                    self.waits_for.extend(readable(v, a)?);
+                    let Some(on) = readable(v, a)? else { continue };
+                    if let Ok(f) = v.service::<ForYou>()
+                        && (f.0)(v, &on)?
+                    {
+                        self.for_you.insert(on.clone());
+                    }
+                    self.waits_for.insert(on);
                 }
             }
             if t.hold.is_none() {
@@ -225,6 +235,7 @@ impl Count {
         self.workers.extend(other.workers.iter().cloned());
         self.silent.extend(other.silent.iter().cloned());
         self.waits_for.extend(other.waits_for.iter().cloned());
+        self.for_you.extend(other.for_you.iter().cloned());
         self.on_agents.extend(other.on_agents.iter().cloned());
         self.ready += other.ready;
         self.blocked += other.blocked;
@@ -244,6 +255,7 @@ impl Count {
             silent: self.silent.into_iter().collect(),
             waiting: u32::try_from(self.facts.waiting).unwrap_or(u32::MAX),
             waits_for: self.waits_for.into_iter().take(NAMED).collect(),
+            for_you: self.for_you.into_iter().take(NAMED).collect(),
             on_agents: self.on_agents.into_iter().take(NAMED).collect(),
             ready: self.ready,
             blocked: self.blocked,
@@ -306,6 +318,9 @@ fn outside(v: &View, project: &str, t: &Ticket) -> Result<Vec<String>, Fault> {
 }
 /// Says when something that a member did last shows, whatever it was for. `crates/app` fills it in.
 pub struct HeardFrom(pub fn(&View, &str) -> Result<Option<u64>, Fault>);
+/// Says whether a question or a change, such as `decision:…`, waits for whoever reads. `crates/app` fills
+/// it in.
+pub struct ForYou(pub fn(&View, &str) -> Result<bool, Fault>);
 /// Says since when a pull request waits for the review of agents, if it waits for no person.
 /// `crates/app` fills it in.
 pub struct ByAgents(pub fn(&View, &str) -> Result<Option<u64>, Fault>);

@@ -5,8 +5,9 @@ import { useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Brief, Ops } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, FormButton, Loaded, Notice, Page, Reference, Section, Tag, TextField } from "../../ui";
+import { Act, Loaded, Notice, Page, Reference, Section, Tag } from "../../ui";
 import { State, dayName, isClosed } from "../tickets/state";
+import { MoveTarget } from "./LateSteps";
 import { howLate, likely } from "./state";
 
 type Detail = Ops["projects.get"]["output"];
@@ -100,16 +101,7 @@ function Choosing(p: { id: string; detail: Detail; tickets: Brief[] }) {
             onDone={() => void go(`/plans/p/${p.id}`)}
           />
         )}
-        <FormButton
-          op="projects.edit"
-          label={t("Move the target")}
-          editing={`project:${p.id}`}
-          submit={t("Move the target")}
-          input={(form) => ({ project: p.id, target: String(form.get("target")) })}
-          onDone={() => void go(`/plans/p/${p.id}`)}
-        >
-          <TextField name="target" label={t("Target date")} type="date" required defaultValue={then?.forecast?.late ?? project.target ?? ""} hint={t("The project keeps what it was before.")} />
-        </FormButton>
+        <MoveTarget project={project} to={then?.forecast?.late} onDone={() => void go(`/plans/p/${p.id}`)} />
       </div>
     </>
   );

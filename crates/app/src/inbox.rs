@@ -614,11 +614,38 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             what
         }
         "project.update_posted" => "There is an update on how this project is going.",
-        "project.ended" => "This project ended.",
-        "project.changed" => return target_date(tx, h),
+        "project.ended" => {
+            settled(tx, &e.subject, None, |w| w == LATE)?;
+            "This project ended."
+        }
+        "project.changed" => {
+            let has = |f: &str| e.data["fields"].as_array().is_some_and(|a| a.iter().any(|x| x == f));
+            if has("target") || has("lead") {
+                settled(tx, &e.subject, None, |w| w == LATE)?;
+            }
+            return target_date(tx, h);
+        }
+        "project.late" => return late(tx, h),
+        "project.in_time" | "project.target_kept" => {
+            return settled(tx, &e.subject, None, |w| w == LATE).map(drop);
+        }
         _ => return Ok(()),
     };
     news(tx, h, &e.subject, &e.scope, what)
+}
+
+/// What a goal that will miss its target waits for: that whoever leads it does something about it.
+const LATE: &str = "late";
+/// Whoever leads a goal hears once that its target will not hold (PLAN-9).
+fn late(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let id = text(h, "project");
+    let Some(p) = tx.get::<Project>(&id)?.filter(|p| p.target.as_deref() == h.event.data["target"].as_str()) else {
+        return Ok(());
+    };
+    let Some(to) = tickets::late::hears(tx, &p)? else { return Ok(()) };
+    settled(tx, &h.event.subject, None, |w| w == LATE)?;
+    let what = "This goal cannot be done by its target any more, even if the coming weeks go well.";
+    tell(tx, h, &to, Why::Yours, &asks(h, Kind::Outcome, what, LATE))
 }
 
 /// Whoever leads a project hears that someone else moved the date it aims for. A project whose date

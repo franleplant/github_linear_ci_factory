@@ -443,6 +443,7 @@ impl Command for Create {
         p.origin = tx.origin(&p.scope(), &[&p.name, &p.goal], None)?;
         tx.put(&p)?;
         tx.emit(&p.scope(), &p.subject(), &ProjectCreated { project: p.id.clone() })?;
+        crate::late::watch(tx, &p.id)?;
         Ok(p)
     }
 }
@@ -559,6 +560,7 @@ pub(crate) fn edit(tx: &mut Tx, i: EditIn, because: Option<&Direction>) -> Resul
     }
     tx.put(&p)?;
     tx.emit(&p.scope(), &p.subject(), &ProjectChanged { project: p.id.clone(), fields })?;
+    crate::late::watch(tx, &p.id)?;
     if ended {
         tx.emit(&p.scope(), &p.subject(), &ProjectEnded { project: p.id.clone(), state: p.state })?;
     }
@@ -918,6 +920,9 @@ pub struct ProjectStanding {
     /// By how much it is likely to miss its target, and what moved it away from the plan.
     #[serde(default)]
     pub slip: Slip,
+    /// Someone knows that it will be late, and said that its target stays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<crate::late::KeptTarget>,
     /// Open tickets that were taken out of it, latest first.
     #[serde(default)]
     pub left_out: Vec<TicketLeftOut>,
@@ -972,6 +977,7 @@ impl Query for Get {
             goes_after: first::before(v, &p)?,
             first: first::now(v, &p.id)?,
             left_out: slip::left_out(v, &p)?,
+            kept: crate::late::kept(v, &p)?,
             progress: progress(v, &all, hidden)?,
             likely_late,
             forecast,
@@ -1021,6 +1027,10 @@ pub fn movement(v: &View, p: &Project) -> Result<Movement, Fault> {
     let after = comes_after(v, p)?;
     count.add(v, &p.id, &tickets_of(v, &p.id)?.0, !after.is_empty())?;
     Ok(Movement { after, ..count.movement(typed(p), false, v.now()) })
+}
+/// What moved its end away from the plan, as far as whoever asks can see its tickets.
+pub fn slip_of(v: &View, p: &Project) -> Result<Slip, Fault> {
+    slip::slip(v, p, &tickets_of(v, &p.id)?.0, None)
 }
 /// The projects that have to be done before it and are not, as far as the reader can see them.
 fn comes_after(v: &View, p: &Project) -> Result<Vec<String>, Fault> {

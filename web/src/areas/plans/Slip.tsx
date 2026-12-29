@@ -21,12 +21,12 @@ export function movedBy(moved: TargetMoved[]): number {
 export function Reason(p: { now: Movement; slip: Slip | undefined }) {
   const now = useNow();
   const { late, grown, waited, moved = [] } = p.slip ?? {};
-  const { silent = [], quiet_since, waits_for, until, stand } = p.now;
+  const { silent = [], quiet_since, waits_for, for_you = [], until, stand } = p.now;
   const turn = waitsItsTurn(p.now);
   const [first] = p.now.after ?? [];
   const [before] = p.now.behind ?? [];
   const isStuck = stand === "stuck" && !turn;
-  const [asked] = stand === "waits_for_person" ? waits_for : [];
+  const [asked] = stand === "waits_for_person" ? [...for_you, ...waits_for] : [];
   const by = movedBy(moved);
   const hours = quiet_since ? Math.floor((now - quiet_since) / HOUR) : 0;
   if (!first && !turn && !isStuck && !asked && !late && by < 7) return null;

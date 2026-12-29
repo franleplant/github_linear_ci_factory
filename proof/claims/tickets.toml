@@ -1452,6 +1452,42 @@ check = "one goal is put first, agents take its tickets next, and that is taken 
 limits = "Two goals and one agent in Chromium, and in part at 320 pixels wide. That the earliest day is the right one is not checked."
 
 [[claim]]
+supports = ["PLAN-9", "NAV-2"]
+claim = "Whoever leads a goal hears once that it cannot be done by its target any more, even if the coming weeks go well, by how much and why. The next days say nothing new. It is said again when it got much later, and it leaves them when the target moves, when a person says that it stays, or when the goal ends."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "whoever_leads_a_goal_hears_once_that_its_target_will_not_hold"
+limits = "One goal over four months of made-up time. It is looked at once a day, at midnight UTC, and only where a target is set. A goal that may be late and may be in time is not told. How often the forecast is right with real work is not known."
+
+[[claim]]
+supports = ["PLAN-9"]
+claim = "Nobody is told of a goal that can still be in time. The first time that it cannot is always said, and it is said again only when it is at least twice as late and a week more."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/plan.rs"
+check = "that_a_goal_is_late_is_said_once_and_again_only_when_it_is_much_later"
+limits = "The rule, for all numbers of days. That it is asked once a day, about the right goal and for the right person, is tested by the claim above."
+
+[[claim]]
+supports = ["PLAN-7"]
+claim = "A goal that waits for an answer says whether it waits for whoever reads it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "a_goal_says_whether_it_waits_for_whoever_reads"
+limits = "One question to one of two people. Reviews go by the same service and are not in this test."
+
+[[claim]]
+supports = ["PLAN-7", "PLAN-9"]
+claim = "The list of goals says that one waits for you, with the question. On the page of a late goal, whoever leads it says that its target stays, which stands there with their name, or moves it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/will-be-late.spec.ts"
+check = "a late goal waits for you, keeps its target, and then gets another"
+limits = "One goal past its target, in Chromium, and in part at 320 pixels wide. A goal is looked at only once a day, so that it comes to the inbox is not in it."
+
+[[claim]]
 supports = ["PLAN-7", "FAC-34"]
 claim = "A goal is said to come later only when nobody works on it, nobody was asked for anything, nobody who holds its tickets is silent, and not one ticket that is left could be begun."
 level = "checked_within_limits"

@@ -52,6 +52,11 @@ impl Org {
         input.as_object_mut().unwrap().extend(set.as_object().unwrap().clone());
         text(&self.ok("tickets.create", input)["id"])
     }
+    /// Rings the bells that are due, and tells whoever has to hear of what happened.
+    fn advance(&self) {
+        while self.engine.ring("r", "tickets.late", self.now.get()).unwrap() {}
+        while world::follow(&self.engine, "r", self.now.get()).unwrap() {}
+    }
     fn finish(&self, id: &str) {
         self.ok("tickets.finish", json!({ "ticket": id, "anyway": "It is done" }));
     }
@@ -982,4 +987,118 @@ fn a_forecast_knows_how_many_work_on_it_now() {
     o.ok("tickets.put_off", json!({ "ticket": rest[7], "until": 80 * DAY }));
     let f = get()["forecast"].clone();
     assert_eq!((&f["early"], &f["not_before"]), (&json!("1970-03-22"), &json!("1970-03-22")));
+}
+
+/// PLAN-9: whoever leads a goal hears once that its target will not hold, with what they can do, and
+/// again only if it gets much later. It leaves them once they say that the target stays, move it, or it
+/// can be in time again.
+#[test]
+fn whoever_leads_a_goal_hears_once_that_its_target_will_not_hold() {
+    let o = Org::new();
+    let (rosa, omar) = (o.person("Rosa"), o.person("Omar"));
+    for m in [&rosa, &omar] {
+        o.ok("access.add_to_team", json!({ "team": "core", "member": m.member }));
+    }
+    o.now.set(DAY * 9 / 10);
+    // The 41st day after the clock begins.
+    let p = o.project("Tax", json!({ "state": "active", "target": "1970-02-11", "lead": rosa.member }));
+    let done: Vec<String> = (0..8).map(|i| o.ticket(&format!("Part {i}"), json!({ "project": p }))).collect();
+    let left: Vec<String> = (0..2).map(|i| o.ticket(&format!("Left {i}"), json!({ "project": p }))).collect();
+    for (i, t) in done.iter().enumerate() {
+        o.now.set(i as u64 * DAY * 7 / 2 + 2 * DAY);
+        o.finish(t);
+    }
+    let on = |day: u64| {
+        // Each day by itself, because a bell rings for one day.
+        while o.now.get() / DAY < day {
+            o.now.set((o.now.get() / DAY + 1) * DAY + 5);
+            o.advance();
+        }
+    };
+    let told = |who: &Actor| -> Vec<String> {
+        o.advance();
+        let all = o.at(who, "inbox.list", json!({})).unwrap();
+        let of = |i: &Value| list(&i["notifications"]).iter().map(|n| text(&n["what"])).collect::<Vec<_>>();
+        list(&all["items"]).iter().filter(|i| i["about"] == json!(format!("project:{p}"))).flat_map(of).collect()
+    };
+    let needs = |who: &Actor| -> Vec<Value> {
+        let all = o.at(who, "home.show", json!({})).unwrap();
+        let late = |n: &&Value| n["title"].as_str().is_some_and(|t| t.starts_with("Late: "));
+        list(&all["needs"]).iter().filter(late).cloned().collect()
+    };
+    on(28);
+    assert_eq!((told(&rosa), needs(&rosa)), (vec![], vec![]), "it can still be in time");
+    // Someone adds as much again as was there.
+    for i in 0..10 {
+        o.ticket(&format!("More {i}"), json!({ "project": p }));
+    }
+    // Somebody is at it, so that it is not stuck.
+    let busy = |days: u64| {
+        for _ in 0..days {
+            on(o.now.get() / DAY + 1);
+            let _ = o.at(&omar, "tickets.release", json!({ "ticket": left[0] }));
+            o.at(&omar, "tickets.claim", json!({ "ticket": left[0], "minutes": 1440 })).unwrap();
+        }
+    };
+    busy(1);
+    let what = "This goal cannot be done by its target any more, even if the coming weeks go well.";
+    assert_eq!(told(&rosa), [what]);
+    let need = &needs(&rosa)[0];
+    let says = text(&need["what"]);
+    assert!(says.contains("days late, even if the coming weeks go well."), "{says}");
+    assert!(says.ends_with("It grew from 10 to 20 tickets after it began."), "{says}");
+    assert_eq!((&need["due"], &need["actions"][0]["op"]), (&json!("1970-02-11"), &json!("projects.keep_target")));
+    assert_eq!((told(&omar), needs(&omar)), (vec![], vec![]), "it is not theirs");
+    let times = || {
+        o.advance();
+        let all = o.at(&rosa, "inbox.list", json!({})).unwrap();
+        let of = |i: &Value| list(&i["notifications"])[0]["times"].as_u64();
+        list(&all["items"]).iter().find(|i| i["about"] == json!(format!("project:{p}"))).and_then(of)
+    };
+    // The next days say nothing new.
+    busy(3);
+    assert_eq!((times(), needs(&rosa).len()), (Some(1), 1));
+
+    // It stays as it is, and that settles it, but everyone still sees that it is late.
+    o.at(&omar, "projects.keep_target", json!({ "project": p })).unwrap();
+    assert_eq!((times(), needs(&rosa).len()), (None, 0));
+    let shown = o.ok("projects.get", json!({ "project": p }));
+    assert_eq!(shown["kept"]["by"]["member"], json!(omar.member));
+    assert!(shown["slip"]["late"]["at_least"].as_u64().unwrap() > 0);
+    busy(3);
+    assert_eq!(times(), None);
+    // Much later, it is said again.
+    busy(70);
+    assert_eq!((times(), needs(&rosa).len()), (Some(1), 1));
+
+    // Another day begins anew: it can hold, so nothing needs them.
+    o.at(&rosa, "projects.edit", json!({ "project": p, "target": "1970-12-31" })).unwrap();
+    assert_eq!((times(), needs(&rosa).len()), (None, 0));
+    busy(2);
+    assert_eq!((times(), needs(&rosa).len()), (None, 0));
+    assert!(o.no("projects.keep_target", json!({ "project": p })).contains("can still be done by its target"));
+    // And one that cannot hold is said, until enough is left out.
+    o.at(&rosa, "projects.edit", json!({ "project": p, "target": "1970-04-01" })).unwrap();
+    busy(1);
+    assert_eq!((times(), needs(&rosa).len()), (Some(1), 1));
+    o.ok("projects.edit", json!({ "project": p, "state": "cancelled" }));
+    assert_eq!((told(&rosa), needs(&rosa).len()), (vec!["This project ended.".to_owned()], 0));
+}
+
+/// PLAN-7: a goal says whether what it waits for waits for whoever reads it.
+#[test]
+fn a_goal_says_whether_it_waits_for_whoever_reads() {
+    let o = Org::new();
+    let (rosa, omar) = (o.person("Rosa"), o.person("Omar"));
+    for m in [&rosa, &omar] {
+        o.ok("access.add_to_team", json!({ "team": "core", "member": m.member }));
+    }
+    let p = o.project("Refunds", json!({ "state": "active", "lead": rosa.member }));
+    let t = o.ticket("Limit", json!({ "project": p }));
+    let ask = json!({ "conversation": format!("ticket:{t}"), "question": "How much?", "options": [{ "label": "20" }, { "label": "50" }], "ask": [rosa.member], "about": [format!("ticket:{t}")] });
+    let d = text(&o.ok("decisions.ask", ask)["id"]);
+    let now = |who: &Actor| o.at(who, "projects.get", json!({ "project": p })).unwrap()["now"].clone();
+    let it = json!([format!("decision:{d}")]);
+    assert_eq!((&now(&rosa)["waits_for"], &now(&rosa)["for_you"]), (&it, &it));
+    assert_eq!((&now(&omar)["waits_for"], &now(&omar)["for_you"]), (&it, &Value::Null));
 }

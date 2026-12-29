@@ -4209,6 +4209,11 @@ export type KeptRule = {
   /** You may end it. */
   can_retire: boolean;
 };
+/** Someone knows that it will be late, and said that its target stays. */
+export type KeptTarget = {
+  by: Author;
+  at: number;
+};
 /** What a change does, for rules that ask for evidence of some changes only. */
 export type KindOfChange = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost" | "critical_code";
 /** What brought it, as someone said or as the pull request that took it back shows. */
@@ -5194,6 +5199,8 @@ export type Movement = {
   waiting: number;
   /** What they wait for, such as `decision:…` or `pull:…`. The first few that the reader can see. */
   waits_for: (string)[];
+  /** Those of them that wait for whoever reads this, among others or alone. */
+  for_you?: (string)[];
   /** Changes that wait only for the review of an agent, such as `pull:…`. The first few that the reader can see. */
   on_agents: (string)[];
   /** Tickets that anyone could start now. */
@@ -19890,12 +19897,21 @@ export interface Ops {
   proposals: (ProposalBrief)[];
   /** By how much it is likely to miss its target, and what moved it away from the plan. */
   slip?: Slip;
+  /** Someone knows that it will be late, and said that its target stays. */
+  kept?: KeptTarget | null;
   /** Open tickets that were taken out of it, latest first. */
   left_out?: (TicketLeftOut)[];
   /** Someone put it first, so agents take its tickets before others. */
   first?: PutFirst | null;
   /** Other projects of its teams that were put first, such as `project:…`. Its own tickets wait for theirs. */
   goes_after?: (string)[];
+} };
+  /** Says that a project keeps its target although it will be late, so that it no longer needs whoever leads it. Everyone still sees that it is late. It comes back only if the project gets much later or its target changes. Only a person can do it. */
+  "projects.keep_target": { input: {
+  project: string;
+}; output: {
+  by: Author;
+  at: number;
 } };
   /** Takes tickets that nobody works on out of a project and puts them in the backlog, so that nobody begins them and the project ends sooner. The project keeps a list of them, and they can be taken back. */
   "projects.leave_out": { input: {
@@ -27688,6 +27704,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "projects.edit": { title: "Edit project", about: "Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project.", query: false, destructive: false, needs: ["project"], fields: {"project":"text","name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts","clear":"texts"} },
   "projects.first": { title: "What goes first", about: "Whether a project was put first, or what would happen if it were: which of its tickets agents take next, what they wait on elsewhere, how many agents are free, and which projects wait longer. Changes nothing.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.get": { title: "Project", about: "A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
+  "projects.keep_target": { title: "Keep the target", about: "Says that a project keeps its target although it will be late, so that it no longer needs whoever leads it. Everyone still sees that it is late. It comes back only if the project gets much later or its target changes. Only a person can do it.", query: false, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.leave_out": { title: "Leave out of project", about: "Takes tickets that nobody works on out of a project and puts them in the backlog, so that nobody begins them and the project ends sooner. The project keeps a list of them, and they can be taken back.", query: false, destructive: false, needs: ["project","tickets"], fields: {"project":"text","tickets":"texts"} },
   "projects.list": { title: "Projects", about: "Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others.", query: true, destructive: false, needs: [], fields: {"team":"text","over":"flag","after":"text"} },
   "projects.not_first": { title: "No longer first", about: "Has agents take tickets by their priority again, whichever project they belong to. Nobody has to drop what they hold.", query: false, destructive: false, needs: ["project"], fields: {"project":"text"} },
@@ -28170,8 +28187,11 @@ export const events: Record<string, string> = {
   "project.changed": "A project was edited.",
   "project.created": "A project was created.",
   "project.ended": "A project was done or cancelled.",
+  "project.in_time": "A project that was going to be late can be done by its target again.",
+  "project.late": "A project cannot be done by its target any more, even if the coming weeks go well.",
   "project.not_first": "A project is no longer put first.",
   "project.put_first": "A project was put first: agents take its tickets before others.",
+  "project.target_kept": "Someone said that a project keeps its target, though it will be late.",
   "project.update_posted": "Someone said how a project is going.",
   "proof.given": "A step of a run was given a proof of who it is, for one service. It is renewed while the step runs.",
   "proposal.asked": "Someone asked for a goal to be broken into tickets. A workflow can start an agent on this.",

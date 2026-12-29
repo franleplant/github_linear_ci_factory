@@ -42,7 +42,7 @@ export const waitsItsTurn = (now: Movement): boolean => Boolean(now.comes_later)
 export function Standing(p: { now: Movement; over?: boolean }) {
   // One that is over only stands out when the record disagrees, and one that comes after another is not stuck.
   const { mark, name, tone } =
-    p.over && !p.now.doubt ? { mark: "done" as const, name: t("Over"), tone: undefined } : waitsItsTurn(p.now) ? { mark: "paused" as const, name: t("Comes later"), tone: undefined } : stands[p.now.stand];
+    p.over && !p.now.doubt ? { mark: "done" as const, name: t("Over"), tone: undefined } : waitsItsTurn(p.now) ? { mark: "paused" as const, name: t("Comes later"), tone: undefined } : p.now.stand === "waits_for_person" && (p.now.for_you ?? []).length > 0 ? { ...stands.waits_for_person, name: t("Waits for you") } : stands[p.now.stand];
   return (
     <StatusMark mark={mark} {...(tone ? { tone } : {})}>
       {name}
@@ -54,7 +54,7 @@ export const Doubted = (p: { now: Movement }) => (p.now.doubt && p.now.doubt !==
 
 /** Why a goal stands as it does, and who works on it. */
 export function HowItStands(p: { now: Movement; over: boolean }) {
-  const { stand, workers, silent = [], waiting, waits_for, on_agents, ready, blocked, quiet_since, doubt, after = [], behind = [], until } = p.now;
+  const { stand, workers, silent = [], waiting, waits_for, for_you = [], on_agents, ready, blocked, quiet_since, doubt, after = [], behind = [], until } = p.now;
   // A goal that goes first is named above already.
   const work = behind.filter((s) => !s.startsWith("project:"));
   const later = waitsItsTurn(p.now);
@@ -87,8 +87,12 @@ export function HowItStands(p: { now: Movement; over: boolean }) {
       )}
       {waiting > 0 && (
         <div className="stacked">
-          <p>{plural(waiting, { one: "1 ticket waits for a person's answer or review.", other: "{n} tickets wait for a person's answer or review." })}</p>
-          <References subjects={waits_for} />
+          <p>
+            {waits_for.length > 0 && waits_for.every((s) => for_you.includes(s))
+              ? plural(waiting, { one: "1 ticket waits for your answer or review.", other: "{n} tickets wait for your answer or review." })
+              : plural(waiting, { one: "1 ticket waits for a person's answer or review.", other: "{n} tickets wait for a person's answer or review." })}
+          </p>
+          <References subjects={[...for_you, ...waits_for.filter((s) => !for_you.includes(s))]} />
         </div>
       )}
       {on_agents.length > 0 && (
