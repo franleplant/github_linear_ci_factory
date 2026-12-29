@@ -343,7 +343,7 @@ impl Command for Think {
             let room = rule::room(&price, input, left, wanted, wanted.min(work::LEAST));
             let most = rule::most(&price, input, room.unwrap_or(wanted));
             let reserved = match room {
-                None if most > rest => Err("step:".to_owned()),
+                None if most > rest => Err(engine::TASK.to_owned()),
                 _ => engine::reserve(tx, &run, &own, most)?,
             };
             let draws = reserved.map_err(|_| {

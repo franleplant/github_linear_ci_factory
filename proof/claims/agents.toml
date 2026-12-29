@@ -2098,12 +2098,12 @@ limits = "One run and the usual limit of three days, with made-up time."
 
 [[claim]]
 supports = ["FAC-8", "ACC-4"]
-claim = "An agent that lacks access to a place its task needs asks for it and waits. Whoever answers for the agent and manages the place has one line for all agents that lack the same, gives it in one step, and all of their work goes on where it had stopped."
+claim = "An agent that lacks access to a place its task needs asks for it and waits. Whoever answers for the agent and manages the place has one line for all agents that lack the same, gives it in one step, and all of their work goes on where it had stopped. That person hears of it once, also when several ask at the same moment."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "agents_that_lack_access_wait_and_go_on_once_a_person_gives_it"
-limits = "Two agents and one place, with a stand-in model that asks as it was told to. Whether a real model asks when it should, and not when it could do without, is not tested. An agent that works as a step of someone's workflow stays within what that workflow may do."
+limits = "Two agents that ask at the same moment at one place, with a stand-in model that asks as it was told to. Whether a real model asks when it should, and not when it could do without, is not tested. An agent that works as a step of someone's workflow stays within what that workflow may do."
 
 [[claim]]
 supports = ["FAC-8"]
@@ -2178,13 +2178,31 @@ check = "whoever_looks_sees_what_agents_wait_for_and_whether_that_is_them"
 limits = "Missing access, a pause by hand and a model that does not answer. An emergency stop, a pause of many agents, and a workflow without an owner are said in the same way and are not tried."
 
 [[claim]]
-supports = ["FAC-21"]
-claim = "Work that is paused because it reached what it may cost says that it needs more money, and names whoever answers for the agent."
+supports = ["FAC-16", "FAC-21"]
+claim = "Tasks that cost all that they may wait for whoever answers for the agent. That person hears of it once, sees all of them as one line, and gives more in one step. Each task then goes on to its end, although resuming it alone meets the same limit again. Nobody else can give more, and the agent cannot either. An amount that does not cover the next step is refused."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
-check = "work_that_ran_out_of_money_says_whom_it_waits_for"
-limits = "The limit of one task. Nobody gets a line in the inbox about it yet, and resuming the run meets the same limit again."
+check = "tasks_that_cost_all_they_may_go_on_once_whoever_answers_gives_more"
+limits = "Tasks that were given to an agent directly. An agent that works with a program of its own is refused its next request and does not wait."
+
+[[claim]]
+supports = ["FAC-16"]
+claim = "Whoever answers for an agent can end a task that cost all that it may instead. It stops, and nobody is asked about it again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_task_that_is_not_worth_more_is_ended_in_one_step"
+limits = "One task that was not about a ticket."
+
+[[claim]]
+supports = ["FAC-16", "FAC-21"]
+claim = "Work that waits because a budget it shares with others is used up is for those who manage that budget, and cannot be helped by giving more to the task."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "work_that_lacks_a_shared_budget_waits_for_those_who_manage_it"
+limits = "The budget of a team. Those of a repository, a workflow, an agent and the organization go the same way and are not tried."
 
 [[claim]]
 supports = ["FAC-21", "NAV-2"]
@@ -2194,3 +2212,21 @@ covers = "code"
 file = "web/e2e/waits-for-whom.spec.ts"
 check = "the overview of agents puts what waits for you first, once for all that wait for the same"
 limits = "Three agents that work outside of Plumbline and ask questions. The script knows where to press. Nobody new to Plumbline has tried it."
+
+[[claim]]
+supports = ["FAC-16"]
+claim = "In the browser, whoever answers for three agents that cost all that they may sees one line with what came of each. One is ended on its own, one press gives the other two more, and both finish their tickets."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/costs-all-it-may.spec.ts"
+check = "tasks that cost all they may are one line, and go on or end with one press"
+limits = "A stand-in model with prices that reach the limit fast. Whether what the agent said last is enough to judge by, for someone who did not see the work, is not known."
+
+[[claim]]
+supports = ["FAC-16"]
+claim = "If an agent that is a step in a workflow cost all that it may, whoever answers for the workflow is asked and can give more. Whoever answers only for the agent cannot."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_step_that_cost_all_it_may_is_decided_by_whoever_owns_the_workflow"
+limits = "A workflow with one step, where the agent had the lower limit. Several agents at once in one run are not tried."

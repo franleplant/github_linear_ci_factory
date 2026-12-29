@@ -8,6 +8,7 @@
 
 pub mod act;
 pub(crate) mod added;
+pub mod at_limit;
 pub mod compare;
 pub mod connections;
 pub mod definition;
@@ -76,7 +77,7 @@ pub fn register(r: Registry) -> Registry {
     let r = memory::register(r);
     let r = tryout::register(providers::register(r));
     let r = outage::register(r);
-    let r = lacks::register(r);
+    let r = at_limit::register(lacks::register(r));
     let r = quality::register(r);
     let r = ready::register(r);
     let r = connections::register(r);

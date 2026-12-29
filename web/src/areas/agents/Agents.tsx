@@ -8,6 +8,7 @@ import { EditAgent, NewAgent } from "./Editor";
 import { FlagList, OneFlag } from "./Flags";
 import { Flow } from "./Flow";
 import { OneAgent } from "./List";
+import { LimitList } from "./Limits";
 import { Mine } from "./Mine";
 import { OneMove } from "./Moved";
 import { Improvement } from "./Improve";
@@ -37,6 +38,7 @@ export function Agents() {
       <Route path="all" element={<AgentList />} />
       <Route path="alone" element={<Alone />} />
       <Route path="asked" element={<AskedList />} />
+      <Route path="limits" element={<LimitList />} />
       <Route path="new" element={<NewAgent />} />
       <Route path="a/:id" element={<OneAgent />} />
       <Route path="a/:id/edit" element={<EditAgent />} />

@@ -7,6 +7,7 @@ import type { Artifact, LikelyCause, Ops, Run, RunPauseCause, StepRun } from "..
 import { fromServer, number, plural, rich, shortDate, t } from "../../text";
 import { About, Act, By, EvidenceOf, Facts, Loaded, More, ObjectPage, OutcomeOf, PartlyMark, Preview, Reference, RunMark, Said, Section, Side, StatusMark, Tag, Time, Who, outcomeIn, useNow } from "../../ui";
 import { CorrectionsOfRun } from "../agents/Corrections";
+import { RunAtLimit } from "../agents/Limits";
 import { Cause, Commit, Lasted, PlaceName, PlainLink, Told, Took, Untrusted, dollars, eventOf, itemName, inPlace, size } from "./common";
 import { Log, lineAddress } from "./Log";
 import { StepMark } from "./marks";
@@ -28,12 +29,15 @@ const pauses: Record<RunPauseCause, string> = {
   author: t("Paused, because an agent that added or changed what runs here is paused or gone"),
 };
 
+/** An agent in it cost all that its task may, so that only more for this task helps. */
+const isAtLimit = (r: Run): boolean => r.pause?.short === "step:" || r.pause?.short === `run:${r.id}`;
+
 /** Everything that keeps it paused, which has to be gone before it goes on (LIFE-4). */
-function Paused(p: { pause: NonNullable<Run["pause"]> }) {
+function Paused(p: { pause: NonNullable<Run["pause"]>; atLimit: boolean }) {
   const all = [p.pause, ...(p.pause.also ?? [])];
   const one = (c: (typeof all)[number]) => (
     <>
-      <span>{pauses[c.cause]}</span> {c.by && <By of={c.by} />}
+      <span>{c.cause === "budget" && p.atLimit ? t("Paused, because it cost all that it may") : pauses[c.cause]}</span> {c.by && <By of={c.by} />}
       {c.cause === "steered" && p.pause.steering && <> <Reference subject={`steering:${p.pause.steering}`} plain /></>}
     </>
   );
@@ -53,7 +57,7 @@ function Paused(p: { pause: NonNullable<Run["pause"]> }) {
         </>
       )}
       {all.every((c) => c.cause !== "emergency" && c.cause !== "steered") && all.some((c) => c.cause !== "model") && (
-        <p className="muted">{rich("If nobody resumes it, it is cancelled {when}", { when: <Time at={p.pause.until} /> })}</p>
+        <p className="muted">{p.atLimit ? rich("If nobody gives it more, it is cancelled {when}", { when: <Time at={p.pause.until} /> }) : rich("If nobody resumes it, it is cancelled {when}", { when: <Time at={p.pause.until} /> })}</p>
       )}
     </div>
   );
@@ -378,7 +382,7 @@ function Actions(p: { detail: Detail }) {
   if (!over(run.state))
     return (
       <>
-        {run.state === "paused" ? <Act op="runs.resume" input={{ run: run.id }} primary /> : run.state !== "cancelling" && <Act op="runs.pause" input={{ run: run.id }} expect={expect} />}
+        {run.state === "paused" ? <RunAtLimit run={isAtLimit(run) ? run.id : undefined}><Act op="runs.resume" input={{ run: run.id }} primary /></RunAtLimit> : run.state !== "cancelling" && <Act op="runs.pause" input={{ run: run.id }} expect={expect} />}
         {run.state !== "cancelling" && <Act op="runs.cancel" input={{ run: run.id }} />}
       </>
     );
@@ -499,7 +503,7 @@ export function OneRun() {
             }
           >
             {run.pause && !over(run.state) && (
-              <Paused pause={run.pause} />
+              <Paused pause={run.pause} atLimit={isAtLimit(run)} />
             )}
             {refused && <Refused step={refused} run={run} />}
             {run.note && !run.pause && !refused && (

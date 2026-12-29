@@ -31,6 +31,8 @@ export const said: Record<string, string | null> = {
   "agent.let_go": t("{who} ended a cause for which it was paused"),
   "agent.memory_changed": t("{who} changed what it remembers"),
   "agent.access_asked": t("{who} asked for access that its task needs"),
+  "agent.at_limit": t("A task of an agent cost all that it may"),
+  "agent.given_more": t("{who} let an agent spend more on a task"),
   "agent.access_answered": t("A request for access was answered"),
   "agent.paused": t("{who} paused it"),
   "agent.sponsor_changed": t("{who} made someone else accountable for it"),

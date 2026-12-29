@@ -218,7 +218,7 @@ It answers:
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, also, until, still_since, was_cancelling, steering, told} | Optional. |
+| `pause` | {cause, by, at, also, until, still_since, was_cancelling, steering, short, told} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_at` | number | Optional. |
@@ -234,6 +234,36 @@ It answers:
 
 ```sh
 RUN=$(plumbline agents assign $TRIAGE "Find tickets about the same thing" --place team:core --dollars 0.2 --only id)
+```
+
+## Tasks at their limit
+
+Tasks of agents that cost all that they may and wait for you: what each cost, how far it is, and what it said last.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_at_limit` |
+| Command line | `plumbline agents at-limit` |
+| API | `POST /api/v1/ORGANIZATION/agents.at_limit` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `run` | text | Optional. Only this run. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {run, agent, agent_name, name, about, cost, limit, more, done, parts, said, untrusted, since, until, for_you} |  |
+
+```sh
+plumbline agents at-limit
 ```
 
 ## Check an agent
@@ -494,6 +524,34 @@ It answers:
 DRAFT=$(plumbline agents draft agent "Answer questions about our refund rules" --only id)
 ```
 
+## End these tasks
+
+Ends tasks that cost all that they may, instead of giving more. What the agents did stays, and their tickets are free for others.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_end_tasks` |
+| Command line | `plumbline agents end-tasks` |
+| API | `POST /api/v1/ORGANIZATION/agents.end_tasks` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `runs` | list of text | The runs, as `agents.at_limit` shows them. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `runs` | list of text |  |
+
+```sh
+plumbline agents end-tasks '["RUN"]'   # refused
+```
+
 ## Flow of work
 
 All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost.
@@ -657,6 +715,35 @@ It answers:
 
 ```sh
 plumbline agents give-access '["ID"]'   # refused
+```
+
+## Give more
+
+Lets agents spend more on tasks that cost all that they may. Each goes on where it stopped, and only this task gets more. The budgets of the agent, team and organization still hold.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_give_more` |
+| Command line | `plumbline agents give-more` |
+| API | `POST /api/v1/ORGANIZATION/agents.give_more` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `runs` | list of text | The runs, as `agents.at_limit` shows them. |
+| `dollars` | number | Optional. How much more each may cost. As much as it had in the beginning if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `runs` | list of text |  |
+
+```sh
+plumbline agents give-more '["RUN"]' --dollars 2   # refused
 ```
 
 ## Hand its machine back
