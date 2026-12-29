@@ -342,12 +342,17 @@ function useFit(what: unknown) {
     };
     fit();
     window.addEventListener("resize", fit);
-    // Names of tickets arrive after the numbers.
-    const seen = new ResizeObserver(fit);
+    // Names of tickets arrive after the numbers. In the next frame, because fitting changes what is observed.
+    let next = 0;
+    const seen = new ResizeObserver(() => {
+      cancelAnimationFrame(next);
+      next = requestAnimationFrame(fit);
+    });
     for (const tile of el.querySelectorAll(".tile")) seen.observe(tile);
     return () => {
       window.removeEventListener("resize", fit);
       seen.disconnect();
+      cancelAnimationFrame(next);
     };
   }, [what]);
   return box;

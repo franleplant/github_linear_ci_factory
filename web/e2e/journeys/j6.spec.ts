@@ -1,6 +1,6 @@
 import { expect, look, say, test } from "../film";
 import { Project } from "../git";
-import { Agent, asSam, goTo, signIn } from "../product";
+import { Agent, asSam, backTo, goTo, signIn } from "../product";
 import { Runner, eventually, openShop, shopFiles } from "./workshop";
 
 /** The workflow of the shop without its film, which says nothing here. It takes a while, so that the group can be seen before it fails, and longer in a recording. */
@@ -53,7 +53,7 @@ test("J6: a bad combination never lands", { tag: "@film" }, async ({ page, reque
     await page.getByRole("option", { name: /Keep the whole tea/ }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Add to merge queue" }).click();
     await expect(page.getByRole("heading", { name: whole.title })).toBeVisible();
-    await page.getByRole("link", { name: "teahouse-line / main" }).click();
+    await backTo(page, "teahouse-line / main");
     await say(page, "Sam put the first in line on screen. Two agents add theirs over MCP.");
     for (const p of [dearest, about]) await p.agent.use("queue_add", { pull: p.id, head: p.head });
     await expect(page.getByRole("heading", { name: "Being tested together" })).toBeVisible();
