@@ -50,7 +50,9 @@ export async function furnish(request: APIRequestContext): Promise<string[]> {
   const writer = await Agent.at(request, "Keeper of the logbook", `repo:${code.id}`);
   const { id: sam } = await boss.use("access_me", {});
   for (const page of ["fog", "oil", "wind", "storms"]) {
-    code.push(`note-${page}`, { [`docs/${page}.md`]: `What we know about ${page}.\n` }, `Write about ${page}`, "origin/main", { token: writer.token, email: "logbook@example.com" });
+    // Two of them change the same file.
+    const also = page === "storms" ? { "docs/fog.md": "Storms take the fog away.\n" } : {};
+    code.push(`note-${page}`, { [`docs/${page}.md`]: `What we know about ${page}.\n`, ...also }, `Write about ${page}`, "origin/main", { token: writer.token, email: "logbook@example.com" });
     const { pull } = await writer.use("pulls_create", { unsure: {}, repo: code.id, branch: `note-${page}`, title: `Write down what we know about ${page}`, description: "Asked for." });
     await writer.use("pulls_ask_review", { pull: pull.id, who: [{ member: sam }] });
   }

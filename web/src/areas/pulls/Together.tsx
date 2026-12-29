@@ -39,7 +39,7 @@ function OneFile(p: { pull: number; file: Changed; onShown: () => void }) {
             ) : d.parts.length === 0 ? (
               <p className="nothing">{t("No lines differ. It was moved, or whether it can be run changed.")}</p>
             ) : (
-              <ChangedLines parts={d.parts} path={file.path} />
+              <ChangedLines parts={d.parts} path={file.path} pull={p.pull} />
             )}
             {d.cut && <p className="nothing">{t("There are more changed lines than can be shown here.")}</p>}
           </>
