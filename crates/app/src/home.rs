@@ -2,6 +2,7 @@
 //! `inbox::home`.
 
 use crate::by_agents::{self, still_to_review};
+use crate::holds;
 use crate::objects;
 use ::chat::Serves;
 use ::chat::alike::together;
@@ -2106,8 +2107,8 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
         let known = all.iter_mut().find(|w| r.about.as_ref() == Some(&w.about) || made.as_ref() == Some(&w.about));
         match known {
             Some(w) => {
-                line_of.insert(r.run, w.about.clone());
-                w.at = r.at;
+                line_of.insert(r.run.clone(), w.about.clone());
+                w.at = r.at.clone();
                 // A run is watched by itself.
                 if w.quiet_since.take().is_some() {
                     w.what = "It is working on this ticket.".into();
@@ -2116,13 +2117,14 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
                     (w.what, w.stuck) = (NO_MODEL.into(), true);
                 }
                 if r.blocked {
-                    (w.what, w.stuck) = ("It goes on once a person did something.".into(), true);
+                    (w.what, w.stuck) = (ONCE.into(), true);
                 }
+                holds::say(v, agent, &r, w)?;
             }
             None => {
                 let what = match () {
                     () if r.no_model => NO_MODEL,
-                    () if r.blocked => "It goes on once a person did something.",
+                    () if r.blocked => ONCE,
                     () => "It is working on this.",
                 };
                 // Which of many, such as the change that a reviewer looks at.
@@ -2134,10 +2136,12 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
                 };
                 let of = of.filter(|of| !r.name.contains(of.as_str()));
                 let name = of.map_or(r.name.clone(), |of| format!("{}: {of}", r.name));
-                all.push(AgentWork {
-                    at: r.at,
+                let mut w = AgentWork {
+                    at: r.at.clone(),
                     ..work(subject.clone(), Some(name), what, r.blocked || r.no_model, r.since)
-                });
+                };
+                holds::say(v, agent, &r, &mut w)?;
+                all.push(w);
                 line_of.insert(r.run, subject);
             }
         }
@@ -2152,19 +2156,30 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
             Some(w) => {
                 (w.what, w.stuck, w.waits_for, w.asked) = (WAITS.into(), true, waits_for, Some(d.subject()));
                 w.quiet_since = None;
+                w.for_you = w.waits_for.contains(&v.actor().member);
                 w.noted = Some(excerpt(&d.question, BEGINNING));
+                w.needs.clone_from(&w.noted);
             }
             None => {
                 let part_of = part_of(v, &tickets_of(&d.about))?;
                 let title = Some(excerpt(&d.question, BEGINNING));
-                let w = work(d.subject(), title, WAITS, true, d.asked_at);
-                all.push(AgentWork { waits_for, asked: Some(d.subject()), goal: goal(&part_of), ..w });
+                let w = work(d.subject(), title.clone(), WAITS, true, d.asked_at);
+                let for_you = waits_for.contains(&v.actor().member);
+                all.push(AgentWork {
+                    needs: title,
+                    for_you,
+                    waits_for,
+                    asked: Some(d.subject()),
+                    goal: goal(&part_of),
+                    ..w
+                });
             }
         }
     }
     all.sort_by_key(|w| (!w.stuck, w.since));
     Ok(all)
 }
+const ONCE: &str = "It goes on once a person did something.";
 const NO_MODEL: &str = "It waits for a model that does not answer.";
 /// The first of these that this run made.
 fn made_in(v: &View, all: &[AgentWork], run: &str) -> Result<Option<String>, Fault> {
@@ -2190,6 +2205,8 @@ fn work(about: String, title: Option<String>, what: &str, stuck: bool, since: u6
         what: what.into(),
         stuck,
         waits_for: vec![],
+        needs: None,
+        for_you: false,
         asked: None,
         at: None,
         noted: None,

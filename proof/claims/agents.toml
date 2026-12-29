@@ -2167,3 +2167,30 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "a_request_is_marked_if_a_later_run_that_asks_the_same_read_from_outside"
 limits = "Two runs of one agent. Giving refuses each marked request in the same way, which another test shows."
+
+[[claim]]
+supports = ["FAC-21"]
+claim = "For each agent that cannot go on, the overview says what it waits for and whom that takes, and whether that is whoever looks. All that wait for the same say the same. Someone who cannot see the place that an agent lacks access to is not told which one it is."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "whoever_looks_sees_what_agents_wait_for_and_whether_that_is_them"
+limits = "Missing access, a pause by hand and a model that does not answer. An emergency stop, a pause of many agents, and a workflow without an owner are said in the same way and are not tried."
+
+[[claim]]
+supports = ["FAC-21"]
+claim = "Work that is paused because it reached what it may cost says that it needs more money, and names whoever answers for the agent."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "work_that_ran_out_of_money_says_whom_it_waits_for"
+limits = "The limit of one task. Nobody gets a line in the inbox about it yet, and resuming the run meets the same limit again."
+
+[[claim]]
+supports = ["FAC-21", "NAV-2"]
+claim = "In the browser, the overview of agents shows what waits for whoever looks first, once for two agents that ask the same, and one press leads to the answer that settles both. What waits for someone else is under what others have to do, with their name."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/waits-for-whom.spec.ts"
+check = "the overview of agents puts what waits for you first, once for all that wait for the same"
+limits = "Three agents that work outside of Plumbline and ask questions. The script knows where to press. Nobody new to Plumbline has tried it."

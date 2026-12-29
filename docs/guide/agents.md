@@ -161,6 +161,12 @@ plumbline agents flow --days 14
 plumbline agents quality --agent $TRIAGE
 ```
 
+`home agents` says what each agent works on. If one cannot go on, it says what it waits for, whom that takes, and whether that is you. The overview of agents shows the same: what waits for you comes first, and all that wait for the same are one line.
+
+```sh
+plumbline home agents
+```
+
 ## See what one remembers
 
 An agent keeps what it learned from one task to the next, with where each thing came from. You see what comes from places you can read. You can correct an entry, or make it forget one or all of them.

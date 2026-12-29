@@ -187,7 +187,13 @@ pub struct AgentWork {
     /// The members whom it waits for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waits_for: Vec<String>,
-    /// The question it asked and has no answer to, such as `decision:x7k2`.
+    /// What it cannot go on without, in a few words. All that waits for the same says the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<String>,
+    /// Whoever asks is one of those it waits for.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub for_you: bool,
+    /// Where that is answered: the question it asked, such as `decision:x7k2`, or what it asked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked: Option<String>,
     /// The step of its plan it is at, in its own words.

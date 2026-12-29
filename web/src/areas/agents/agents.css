@@ -236,6 +236,26 @@
   .who-works-age { grid-column: 2; }
 }
 
+/* What agents wait for: that, which of them, whom it takes, and since when. */
+.who-needs-row, .row.who-needs-row { display: grid; grid-template-columns: minmax(0, 1fr) 180px auto 48px; gap: 2px var(--s3); align-items: center; }
+.who-needs-who, .who-needs-for { min-inline-size: 0; overflow: hidden; }
+.who-needs-for { display: flex; gap: var(--s3); min-inline-size: 160px; }
+.who-needs-row .tag { display: none; }
+.who-needs-row > .who-works-age { grid-column: -2; }
+/* Each of them has to be done by itself, so the line opens. Its mark stands beside the names. */
+.row.who-needs-many { display: block; }
+.row.who-needs-many:hover { background: none; }
+.who-needs-many > .who-works-goal { border: 0; }
+.who-needs-many > .who-works-goal > summary { position: relative; display: grid; gap: 2px var(--s3); min-block-size: 24px; }
+.who-needs-many > .who-works-goal > summary::before { position: absolute; inset-inline-start: calc(-1 * var(--s3)); inset-block-start: 8px; }
+.who-needs-many > .who-works-goal > summary > .muted { margin-inline-start: 0; }
+@media (max-width: 720px) {
+  .who-needs-row, .row.who-needs-row { grid-template-columns: minmax(0, 1fr) auto 48px; }
+  .who-needs-row > :is(.row-main, .name) { grid-column: 1 / -2; }
+  .who-needs-row > .who-works-age { grid-row: 1; }
+  .who-needs-for { min-inline-size: 0; }
+}
+
 /* Who has no work: the team, why, and what ends it. */
 .row.free-row { display: grid; grid-template-columns: 180px minmax(0, 1fr) auto; gap: 2px var(--s3); align-items: center; }
 .free-who { display: grid; justify-items: start; min-inline-size: 0; }

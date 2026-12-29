@@ -33,15 +33,13 @@ test("one page says what every agent works on, for which goal, and which of them
   await show();
   await expect(row("Plank")).toContainText("Saw the planks");
   await expect(row("Plank")).toContainText("It is working on this ticket.");
-  await expect(row("Rivet")).toContainText("Asked");
-  await expect(row("Rivet")).toContainText("Sam");
-  await expect(part("Cannot go on").getByRole("listitem").filter({ hasText: "Rivet" })).toContainText("Cross the river dry");
+  await expect(part("Waiting for you").getByRole("listitem").filter({ hasText: "Rivet" })).toContainText("Which color should the railing have?");
   await expect(river).not.toContainText("Rivet");
   await say(page, "These agents run in programs elsewhere. Plumbline shows all the same what each works on, and for which goal.");
-  await say(page, "Rivet cannot go on, so it comes first. It waits for Sam.");
+  await say(page, "Rivet cannot go on without an answer from Sam, so that comes first.");
   await page.screenshot({ path: "../evidence-out/who-works-on-what.png", fullPage: true });
-  await row("Rivet").getByRole("link", { name: "Paint the railing" }).click();
-  await expect(page.getByText("Which color should the railing have?").first()).toBeVisible();
+  await row("Rivet").getByRole("link", { name: "Which color should the railing have?" }).click();
+  await expect(page.getByRole("article").getByRole("button", { name: "Answer" })).toBeVisible();
   await look(page);
 
   await open(page, "home");
