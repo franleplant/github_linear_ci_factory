@@ -2068,3 +2068,30 @@ covers = "code"
 file = "web/e2e/one-cause.spec.ts"
 check = "a model that refuses its key holds work up, and what several agents could not do is one line"
 limits = "The script knows where to press, and replaces the key by the API. Whether the reasons of several agents are the same is for a person to see: what they wrote is not compared by meaning."
+
+[[claim]]
+supports = ["FAC-2", "LIFE-4"]
+claim = "A model that answers again while an emergency stop holds the work that waited for it no longer holds that work, so all of it goes on once the stop is lifted."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_model_that_answers_again_during_a_stop_no_longer_holds_what_was_stopped"
+limits = "One run, one emergency stop, and a provider whose key is replaced. A budget, a missing owner and a pause of all agent work take the same way and are not tried here."
+
+[[claim]]
+supports = ["FAC-2"]
+claim = "If something else held all the work that waits for a model when it was to be tried again, it is tried again after that is over."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_model_is_tried_again_after_a_stop"
+limits = "One run and one emergency stop. It can take up to 15 minutes after the stop until the model is tried."
+
+[[claim]]
+supports = ["WF-11"]
+claim = "The time limit of a pause stands still only while nothing but a model that does not answer holds the run. Once a person pauses it too, the limit runs, and the run is cancelled at its end."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_forgotten_pause_ends_also_if_the_model_does_not_answer"
+limits = "One run and the usual limit of three days, with made-up time."

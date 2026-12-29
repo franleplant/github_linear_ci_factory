@@ -52,7 +52,7 @@ function Paused(p: { pause: NonNullable<Run["pause"]> }) {
           <p>{t("It goes on when none of them is left.")}</p>
         </>
       )}
-      {all.every((c) => c.cause !== "emergency" && c.cause !== "steered" && c.cause !== "model") && (
+      {all.every((c) => c.cause !== "emergency" && c.cause !== "steered") && all.some((c) => c.cause !== "model") && (
         <p className="muted">{rich("If nobody resumes it, it is cancelled {when}", { when: <Time at={p.pause.until} /> })}</p>
       )}
     </div>

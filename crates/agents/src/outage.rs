@@ -91,9 +91,15 @@ fn ring(tx: &mut Tx, o: &Outage) -> Result<(), Fault> {
 
 /// The runs that wait for a model and for nothing else, the one that waits longest first.
 pub fn waiting(v: &View, o: &Outage) -> Result<Vec<(Run, Session)>, Fault> {
+    let mut all = held(v, o)?;
+    all.retain(|(r, _)| flow::waits_for_model(r));
+    Ok(all)
+}
+/// The runs that wait for a model, also those that something else holds too.
+fn held(v: &View, o: &Outage) -> Result<Vec<(Run, Session)>, Fault> {
     let mut all = Vec::new();
     for r in v.by::<Run>("open", &(), None, usize::MAX)?.items {
-        if !flow::waits_for_model(&r) {
+        if !r.pause.as_ref().is_some_and(|p| p.has(PauseCause::Model)) {
             continue;
         }
         let sessions = v.list::<Session>(&(&r.id,), None, usize::MAX)?.items;
@@ -118,9 +124,14 @@ fn again(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
         if by.is_some_and(|r| !r.state.is_final() && r.pause.is_none()) {
             return ring(tx, &o);
         }
-        let Some((first, _)) = waiting(tx, &o)?.into_iter().next() else {
-            // They were stopped, or something else holds them too. The next that gets no answer begins this anew.
+        let held = held(tx, &o)?;
+        if held.is_empty() {
+            // They were stopped. The next that gets no answer begins this anew.
             return end(tx, &o);
+        }
+        let Some((first, _)) = held.into_iter().find(|(r, _)| flow::waits_for_model(r)) else {
+            // Something else holds all of them too, so none can try before that is over.
+            return ring(tx, &o);
         };
         (o.tries, o.by) = (o.tries + 1, Some(first.id.clone()));
         if !o.told && tx.now().saturating_sub(o.since) >= SOON {
@@ -141,7 +152,8 @@ pub(crate) fn ends(tx: &mut Tx, provider: &str, model: Option<&str>) -> Result<(
             None => tx.list::<Outage>(&(provider,), None, usize::MAX)?.items,
         };
         for o in all {
-            let waited = waiting(tx, &o)?;
+            // For those that something else holds too, only this is over.
+            let waited = held(tx, &o)?;
             end(tx, &o)?;
             for (r, _) in waited {
                 engine::over(tx, &r, PauseCause::Model)?;

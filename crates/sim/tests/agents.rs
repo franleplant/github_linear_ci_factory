@@ -2768,3 +2768,92 @@ fn work_waits_for_a_model_that_does_not_answer_and_goes_on_by_itself() {
     settle(now + 73 * 60 * MINUTE);
     assert_eq!(titles(now + 73 * 60 * MINUTE, &rosa), ["3 agents stopped before 6 tickets were finished"]);
 }
+
+/// Work of an agent whose model does not answer.
+struct Down {
+    o: Org,
+    agent: Value,
+}
+impl Down {
+    fn new() -> Self {
+        let o = Org::new().with_a_model();
+        let agent = o.agent(&o.owner, TOOLS).unwrap()["agent"]["id"].clone();
+        o.script.answers(|_| finish());
+        Self { o, agent }
+    }
+    fn settle(&self, now: u64) {
+        let e = &self.o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+    }
+    fn at(&self, now: u64, op: &str, input: Value) -> Value {
+        self.o.at(now, &self.o.owner, op, input).unwrap()
+    }
+    fn is_down(&self, down: bool) {
+        *self.o.script.down.lock().unwrap() = down.then_some(Trouble::Key);
+    }
+    /// A run that waits for the model from `now` on.
+    fn begin(&self, now: u64) -> Value {
+        self.is_down(true);
+        let task = json!({ "agent": self.agent, "task": "Go.", "place": "team:core" });
+        let run = self.at(now, "agents.assign", task)["id"].clone();
+        self.settle(now);
+        assert_eq!(self.run(now, &run)["pause"]["cause"], "model");
+        run
+    }
+    fn run(&self, now: u64, run: &Value) -> Value {
+        self.at(now, "runs.get", json!({ "run": run }))["run"].clone()
+    }
+    fn stop(&self, now: u64) {
+        self.at(now, "agents.stop_all", json!({ "place": "team:core" }));
+    }
+    fn lift(&self, now: u64) {
+        self.at(now, "agents.lift_stop", json!({ "place": "team:core", "resume": true }));
+        self.settle(now);
+    }
+}
+const HOUR: u64 = 3_600_000;
+
+/// FAC-2, LIFE-4: everything is stopped while someone replaces the key, and goes on after that.
+#[test]
+fn a_model_that_answers_again_during_a_stop_no_longer_holds_what_was_stopped() {
+    let d = Down::new();
+    let run = d.begin(10);
+    d.stop(10);
+    d.is_down(false);
+    let p = d.at(20, "providers.list", json!({}))["items"][0]["id"].clone();
+    d.at(20, "providers.connect", json!({ "provider": p, "kind": "compatible", "key": "another-secret-key" }));
+    d.settle(20);
+    let held = d.run(20, &run);
+    assert_eq!((&held["state"], &held["pause"]["cause"]), (&json!("paused"), &json!("emergency")), "{held}");
+    d.lift(30);
+    assert_eq!(d.run(30, &run)["state"], "succeeded");
+}
+
+/// FAC-2: while something else holds all that waits for a model, none can try it. Afterwards one does.
+#[test]
+fn a_model_is_tried_again_after_a_stop() {
+    let d = Down::new();
+    let run = d.begin(10);
+    d.stop(10);
+    d.settle(2 * HOUR);
+    d.is_down(false);
+    d.lift(2 * HOUR);
+    d.settle(3 * HOUR);
+    assert_eq!(d.run(3 * HOUR, &run)["state"], "succeeded");
+}
+
+/// WF-11: the limit of a pause stands still only while nothing but the model holds the run.
+#[test]
+fn a_forgotten_pause_ends_also_if_the_model_does_not_answer() {
+    let d = Down::new();
+    let run = d.begin(10);
+    d.settle(100 * HOUR);
+    assert_eq!(d.run(100 * HOUR, &run)["state"], "paused");
+    d.at(100 * HOUR, "runs.pause", json!({ "run": run }));
+    d.settle(171 * HOUR);
+    assert_eq!(d.run(171 * HOUR, &run)["state"], "paused");
+    d.settle(173 * HOUR);
+    assert_eq!(d.run(173 * HOUR, &run)["state"], "cancelled");
+}

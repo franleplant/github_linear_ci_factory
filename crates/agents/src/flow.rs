@@ -232,7 +232,7 @@ pub fn at_work(v: &View, agent: &str) -> Result<Vec<AtWork>, Fault> {
 
 /// Nothing holds it but a model that does not answer.
 pub fn waits_for_model(r: &Run) -> bool {
-    r.pause.as_ref().is_some_and(|p| p.all().iter().all(|b| b.cause == PauseCause::Model))
+    r.pause.as_ref().is_some_and(|p| p.is_only(PauseCause::Model))
 }
 
 fn item(v: &View, r: Run, cost: u64) -> Result<FlowItem, Fault> {
