@@ -606,7 +606,7 @@ fn there(v: &View, host: &str, share: &str) -> Result<Option<There>, Fault> {
 /// Brings the host in line with what the partner wants. False if there is no such offer.
 fn grant_wish<O: Objects>(tx: &mut Tx, share: &str, w: &Wish) -> Result<bool, Fault> {
     let Some(mut s) = tx.get::<Shared>(&share.to_owned())?.filter(|s| s.hash == w.hash) else { return Ok(false) };
-    if s.with.as_ref().is_some_and(|p| *p != w.partner) || (s.with.is_none() && (s.ended || w.over)) {
+    if s.with.as_ref().is_some_and(|p| *p != w.partner) || (s.with.is_none() && s.ended) {
         return Ok(false);
     }
     let first = s.with.is_none();
@@ -615,7 +615,9 @@ fn grant_wish<O: Objects>(tx: &mut Tx, share: &str, w: &Wish) -> Result<bool, Fa
         return part_with_strangers::<O>(tx, &w.partner).map(|()| true);
     }
     if w.over {
-        end(tx, Shared { wish: w.n, ..s })?;
+        // Also if they took it up and left before this was heard of. Forgetting it would let their older
+        // wish in, should that still be on its way, and nothing would ever end it.
+        end(tx, Shared { with: Some(w.partner.clone()), name: w.name.clone(), wish: w.n, ..s })?;
         return part_with_strangers::<O>(tx, &w.partner).map(|()| true);
     }
     let before = s.clone();
