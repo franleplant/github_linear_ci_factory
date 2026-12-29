@@ -2140,3 +2140,30 @@ covers = "code"
 file = "web/e2e/lacks-access.spec.ts"
 check = "agents that lack the same access wait for one answer, and go on by themselves"
 limits = "The script knows where to press. Nobody new to Plumbline has tried it."
+
+[[claim]]
+supports = ["FAC-8", "ACC-14"]
+claim = "If the run that asks for access has read untrusted content, no agent can give the access, and neither can a program that acts for a person. A person gives it with their own sign-in."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "only_a_person_gives_access_that_was_asked_for_after_reading_from_outside"
+limits = "One request, after reading a ticket by someone who may only read there. An agent that manages a place can still give access there in other ways, without the request. What an agent outside of Plumbline has read is not known, so its request is not marked."
+
+[[claim]]
+supports = ["ACC-14", "FAC-27"]
+claim = "A run that is shown why an agent asked for access is marked untrusted if the run that asked was, and what that run had read counts as read by it too."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_run_that_reads_why_access_was_asked_for_is_marked"
+limits = "One reader through agents.access_asked. The inbox takes the reasons from the same place and is not tried by itself."
+
+[[claim]]
+supports = ["ACC-14"]
+claim = "If two runs of an agent ask for the same access, and only the later one has read untrusted content, the request is marked as coming from a run that did."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_request_is_marked_if_a_later_run_that_asks_the_same_read_from_outside"
+limits = "Two runs of one agent. Giving refuses each marked request in the same way, which another test shows."

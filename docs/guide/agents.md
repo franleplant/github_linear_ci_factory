@@ -116,6 +116,8 @@ plumbline decisions list
 
 An agent that was refused something its task needs asks for the access and waits, at no cost. Whoever answers for it has one line in the inbox, however many agents lack the same, with why each needs it and what it could do then. Someone who answers for the agent, or manages the organization, and also manages the place, gives it there. The work goes on by itself, and the agent has the access until you take it back.
 
+If the agent had read something from outside that nobody accepted, the line says so, because its reason may come from there. Only a person can give the access then, with their own sign-in, and no other agent.
+
 ```sh
 plumbline agents access-asked
 ```

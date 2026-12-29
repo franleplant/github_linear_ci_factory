@@ -13,7 +13,11 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
     for a in lacks::known(v)?.into_iter().filter(|a| a.refused.is_none() && a.for_you) {
         same.entry((a.place.clone(), word(a.level), a.can_give)).or_default().push(a);
     }
-    Ok(same.into_iter().map(|((_, level, can_give), all)| line(&all, level, can_give)).collect())
+    let mut lines = Vec::new();
+    for ((place, level, can_give), all) in same {
+        lines.push(line(&all, level, can_give, v.level(&place)? >= Level::Manage));
+    }
+    Ok(lines)
 }
 fn word(l: LevelName) -> &'static str {
     match Level::from(l) {
@@ -22,7 +26,7 @@ fn word(l: LevelName) -> &'static str {
         _ => "read",
     }
 }
-fn line(all: &[AccessAskOut], level: &str, can_give: bool) -> Need {
+fn line(all: &[AccessAskOut], level: &str, can_give: bool, manages: bool) -> Need {
     let first = &all[0];
     let place = &first.place_name;
     let agents: BTreeSet<String> = all.iter().map(|a| a.agent.clone()).collect();
@@ -46,7 +50,13 @@ fn line(all: &[AccessAskOut], level: &str, can_give: bool) -> Need {
             [one] => one.clone(),
             [some @ .., last] => format!("{} or {last}", some.join(", ")),
         };
-        what = format!("You cannot give it, because you do not manage {place}. {who} can. {what}");
+        what = if manages {
+            format!(
+                "Only a person can give it, because something from outside was read before asking. {who} can. {what}"
+            )
+        } else {
+            format!("You cannot give it, because you do not manage {place}. {who} can. {what}")
+        };
     }
     let reason = |a: &AccessAskOut| {
         let why = a.why.clone().unwrap_or_else(|| "You may not see why.".into());
