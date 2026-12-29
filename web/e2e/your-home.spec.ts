@@ -53,6 +53,8 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   // The one after it in the list is a key away, and so is the way back.
   await page.keyboard.press("]");
   await expect(title).not.toHaveText("Choose a winch for the jetty");
+  // The name is there before the page is, and the key works once the page is.
+  await expect(page.getByRole("button", { name: "Previous in the list" })).toBeEnabled();
   await page.keyboard.press("[");
   await expect(title).toHaveText("Choose a winch for the jetty");
 
