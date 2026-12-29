@@ -2,7 +2,7 @@
 import { globSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { BrowserContext, Page, Request } from "@playwright/test";
+import type { BrowserContext, CDPSession, Page, Request } from "@playwright/test";
 import { expect, test } from "./film";
 import { open, org, signIn } from "./product";
 
@@ -28,6 +28,23 @@ export async function pause(page: Page): Promise<void> {
 /** Longer than anything takes on one page, also with others at work beside it. */
 const STILL = 5 * 60_000;
 const watched = new WeakMap<Page, NodeJS.Timeout>();
+const inside = new WeakMap<Page, CDPSession>();
+/** Has Chromium say where the script of this page is, if it ever stops answering. All pages take a quarter longer with it. */
+export async function explain(page: Page): Promise<void> {
+  const session = await page.context().newCDPSession(page);
+  await session.send("Debugger.enable");
+  inside.set(page, session);
+}
+async function busyWith(page: Page): Promise<string> {
+  const session = inside.get(page);
+  if (!session) return "";
+  const stopped = new Promise<string>((says) =>
+    session.once("Debugger.paused", ({ callFrames }) => says(callFrames.slice(0, 12).map((f) => `${f.functionName || "?"} ${f.url.split("/").at(-1)}:${f.location.lineNumber + 1}:${f.location.columnNumber}`).join(", "))),
+  );
+  void session.send("Debugger.pause").catch(() => undefined);
+  const where = await Promise.race([stopped, new Promise<string>((r) => setTimeout(r, 3000, ""))]);
+  return where ? ` Its script is at ${where}.` : " No script runs in it.";
+}
 /**
  * Closes a page that stands still, after saying which one it is. What waited for it then fails, and names the
  * step it was at. Otherwise it waits until the time for all pages is over, and nobody learns where.
@@ -37,7 +54,7 @@ function watch(page: Page, path: string): void {
   clearTimeout(watched.get(page));
   const still = async () => {
     const answer = await Promise.race([page.evaluate(() => document.readyState).catch(String), new Promise((r) => setTimeout(r, 5000, "nothing"))]);
-    console.log(`${path} stood still for ${STILL / 60_000} minutes. Asked for its state, it says: ${answer}.`);
+    console.log(`${path} stood still for ${STILL / 60_000} minutes. Asked for its state, it says: ${answer}.${answer === "nothing" ? await busyWith(page) : ""}`);
     await page.close();
   };
   watched.set(page, setTimeout(() => void still(), STILL));
