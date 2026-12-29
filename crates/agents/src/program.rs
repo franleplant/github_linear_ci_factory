@@ -481,6 +481,9 @@ fn heard(tx: &mut Tx, w: &Wish, result: Result<(Answer, Value), Failure>) -> Res
     engine::spend(tx, &of, &s.agent, &std::mem::take(&mut t.draws), most, cost)?;
     let trouble = result.as_ref().err().filter(|f| f.trouble != Trouble::Invalid).map(|f| f.why.clone());
     providers::answered(tx, &s.provider, trouble.as_deref())?;
+    if result.is_ok() {
+        crate::outage::ends(tx, &s.provider, Some(&s.model.name))?;
+    }
     t.body = None;
     let mine = t.attempt == s.attempt && s.phase != Phase::Ended;
     if mine {

@@ -236,6 +236,7 @@ fn automation() -> Vec<Kind> {
         "workbench-secrets" w::entrusted::Entrusted, "by", "Who may have which secret in their workbenches, without its value.";
         "connections" a::connections::Connection, "connected_by", "Connected services, without their keys.";
         "model-providers" a::providers::Provider, "connected_by", "Connected model providers, without their keys.";
+        "model-outages" a::outage::Outage, "", "Models that do not answer now, while work waits for them.";
         "model-uses" a::uses::Uses, "", "Which parts of Plumbline may send content to a model.";
         "agents" a::ops::Agent, "", "How agents are set up.";
         "agent-versions" a::ops::AgentVersion, "by", "The same as it was before.";

@@ -266,6 +266,8 @@ pub enum PauseCause {
     Author,
     /// All agent work for its goal, project, team or repository is paused (FAC-34).
     Steered,
+    /// A model that an agent in it needs does not answer. It goes on by itself once that does (FAC-2).
+    Model,
 }
 /// There was at most one once, written without a list.
 fn one_or_more<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
@@ -290,6 +292,7 @@ impl PauseCause {
             PauseCause::Parent => "Paused together with the run that started it.",
             PauseCause::Author => "Paused, because an agent that added or changed what runs here is paused or gone.",
             PauseCause::Steered => "Paused together with all agent work here.",
+            PauseCause::Model => "Paused, because a model does not answer. It goes on by itself once that does.",
         }
     }
     /// What has to happen before the run can go on.
@@ -312,6 +315,9 @@ impl PauseCause {
             PauseCause::Steered => {
                 "All agent work here is paused, and this run goes on when that is resumed. See fleet.steerings."
             }
+            PauseCause::Model => {
+                "A model that this run needs does not answer. The run goes on by itself once that does. See providers.list."
+            }
         }
     }
 }
@@ -325,6 +331,7 @@ impl From<PauseCause> for rules::runs::Cause {
             PauseCause::Parent => Self::Parent,
             PauseCause::Author => Self::Author,
             PauseCause::Steered => Self::Steered,
+            PauseCause::Model => Self::Model,
         }
     }
 }

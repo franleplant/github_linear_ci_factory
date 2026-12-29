@@ -285,6 +285,7 @@ impl Command for Connect {
         }
         tx.put(&p)?;
         tx.emit(&Scope::org(), &subject(&p), &ProviderSet { provider: p.id.clone() })?;
+        crate::outage::ends(tx, &p.id, None)?;
         if let Some(on) = i.uses {
             uses::set(tx, on)?;
         }
@@ -318,6 +319,8 @@ impl Command for Disconnect {
             None => Ok(()),
         })?;
         tx.emit(&Scope::org(), &subject(&p), &ProviderGone { provider: p.id.clone() })?;
+        // What waited for it thinks with another, or says what is missing.
+        crate::outage::ends(tx, &p.id, None)?;
         Ok(p)
     }
 }

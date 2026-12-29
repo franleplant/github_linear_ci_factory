@@ -57,6 +57,7 @@ pub fn desk() -> Desk {
             "customer",
             "trouble",
             "queue",
+            "provider",
         ],
         doing,
         finished,
@@ -108,6 +109,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
         all.extend(ticket(v, &me, t)?);
     }
     all.extend(late_reviews(v, &me, teams)?);
+    all.extend(crate::outage::needs(v, &me)?);
     all.extend(stuck_goals(v, &me, &all)?);
     all.extend(late_goals(v, &me, &all)?);
     all.extend(crate::costs::needs(v)?);
@@ -164,71 +166,151 @@ fn broken_down(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
     Ok(all)
 }
 
-/// Tickets they gave to an agent that stopped before they were finished, or that could not begin. One
-/// thing often stops many of them, so all of one agent's that went the same way are one line (ACC-4).
-fn unfinished(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
-    /// So many are named.
-    const FIRST: usize = 8;
-    let mut alike = BTreeMap::<(String, bool), Vec<(Given, Ticket)>>::new();
+/// Tickets they gave to an agent that stopped before they were finished, or that could not begin, and with
+/// which nobody goes on.
+fn left(v: &View, me: &str) -> Result<Vec<(Given, Ticket)>, Fault> {
+    let mut all = Vec::new();
     for g in v.by::<Given>("stopped", &(me,), None, MOST)?.items {
         let t = v.get::<Ticket>(&g.ticket)?.map(|t| t.at(v.now()));
-        let Some(t) = t.filter(|t| g.still_waits(t)) else { continue };
-        alike.entry((g.agent.clone(), g.not_started.is_some())).or_default().push((g, t));
-    }
-    let mut all = Vec::new();
-    for ((agent, _), mut its) in alike {
-        its.sort_by_key(|(_, t)| (t.priority, t.created()));
-        let (g, t) = &its[0];
-        let Some(m) = v.get::<Member>(&agent)? else { continue };
-        let what = match &g.not_started {
-            Some(_) => format!("{} could not start on this.", m.name),
-            None => format!("{} stopped before this was finished.", m.name),
-        };
-        let (title, what, said) = if its.len() == 1 {
-            let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop();
-            let said = g.not_started.clone().or(note.map(|n| excerpt(&n.findings, BEGINNING)));
-            (t.title.clone(), what, said)
-        } else {
-            let mut each: Vec<String> = its.iter().take(FIRST).map(|(_, t)| format!("- #{}", t.id)).collect();
-            each.extend((its.len() > FIRST).then(|| "- …".into()));
-            let (name, n) = (&m.name, its.len());
-            let (title, what) = match &g.not_started {
-                Some(why) => (format!("{name} could not start on {n} tickets"), why.clone()),
-                None => (
-                    format!("{name} stopped before {n} tickets were finished"),
-                    "You gave it these, and nobody goes on with them now.".into(),
-                ),
-            };
-            (title, what, Some(each.join("\n")))
-        };
-        let said = said.filter(|s| !s.trim().is_empty());
-        let goals = part_of(v, &its.iter().map(|(_, t)| t.id.clone()).collect::<Vec<_>>())?;
-        let more: Vec<&String> = its[1..].iter().map(|(_, t)| &t.id).collect();
-        let label = if more.is_empty() { "Give it again" } else { "Give all of them again" };
-        let again = action("tickets.give", json!({ "ticket": t.id, "agent": agent, "more": more }));
-        all.push(Need {
-            about: t.subject(),
-            title: Some(title),
-            place: t.scope(),
-            kind: NeedKind::Look,
-            what,
-            said,
-            said_by: None,
-            part_of: goals.into_iter().filter(|g| !g.starts_with("ticket:")).collect(),
-            work: 0,
-            serves: None,
-            holds_up: vec![],
-            urgent: false,
-            due: None,
-            since: its.iter().map(|(g, _)| g.ended.unwrap_or(g.at)).max().unwrap_or(g.at),
-            actions: vec![Action { label: Some(label.into()), ..again }],
-            own_words: false,
-            same: vec![],
-            others: vec![],
-            alike: None,
-        });
+        all.extend(t.filter(|t| g.still_waits(t)).map(|t| (g, t)));
     }
     Ok(all)
+}
+/// What one agent left, with why.
+struct Left {
+    agent: Member,
+    not_started: bool,
+    /// The most urgent first.
+    its: Vec<(Given, Ticket)>,
+    why: Vec<String>,
+}
+impl Left {
+    fn tickets(&self) -> String {
+        /// So many are named.
+        const FIRST: usize = 8;
+        let named: Vec<String> = self.its.iter().take(FIRST).map(|(_, t)| format!("#{}", t.id)).collect();
+        named.join(" ") + if self.its.len() > FIRST { " …" } else { "" }
+    }
+    fn since(&self) -> u64 {
+        self.its.iter().map(|(g, _)| g.ended.unwrap_or(g.at)).max().unwrap_or_default()
+    }
+}
+/// Why an agent stopped on a ticket, in its own words or those of its run.
+fn why_left(v: &View, g: &Given, t: &Ticket) -> Result<Option<String>, Fault> {
+    let mut why = g.not_started.clone();
+    if let Some(run) = g.run.as_ref().filter(|_| why.is_none())
+        && v.may_know_run(run)?
+    {
+        let steps = v.list::<workflows::model::StepRun>(&(run,), None, MOST)?.items;
+        let step = steps.into_iter().rfind(|s| s.kind == workflows::definition::Kind::Agent);
+        why = step.map(|s| match s.output["summary"].as_str() {
+            Some(said) if !said.trim().is_empty() => said.to_owned(),
+            _ => s.note,
+        });
+    }
+    let noted = v.list::<Note>(&(&t.id,), None, 1)?.items.pop().map(|n| n.findings);
+    let said = why.filter(|w| !w.trim().is_empty()).or(noted).filter(|w| !w.trim().is_empty());
+    // On one line, because it stands in a list.
+    Ok(said.map(|w| excerpt(&w.split_whitespace().collect::<Vec<_>>().join(" "), BEGINNING)))
+}
+/// One thing often stops many tickets and many agents, so what one agent left is one line, and so is what
+/// many left, with the reason of each (ACC-4).
+fn unfinished(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    /// So many agents are one line, whatever stopped them. Fewer are if the same did.
+    const MANY: usize = 3;
+    let mut by_agent = BTreeMap::<(bool, String), Vec<(Given, Ticket)>>::new();
+    for (g, t) in left(v, me)? {
+        by_agent.entry((g.not_started.is_some(), g.agent.clone())).or_default().push((g, t));
+    }
+    let mut all = Vec::new();
+    for ((not_started, agent), mut its) in by_agent {
+        let Some(agent) = v.get::<Member>(&agent)? else { continue };
+        its.sort_by_key(|(_, t)| (t.priority, t.created()));
+        let mut why = Vec::new();
+        for (g, t) in &its {
+            why.extend(why_left(v, g, t)?.filter(|w| !why.contains(w)));
+        }
+        why.truncate(2);
+        all.push(Left { agent, not_started, its, why });
+    }
+    let mut needs = Vec::new();
+    for not_started in [false, true] {
+        let some: Vec<Left> = all.extract_if(.., |l| l.not_started == not_started).collect();
+        let same = some.len() > 1 && some.iter().all(|l| !l.why.is_empty() && l.why == some[0].why);
+        if same || some.len() >= MANY {
+            needs.push(of_many(v, some)?);
+        } else {
+            for l in some {
+                needs.push(of_one(v, l)?);
+            }
+        }
+    }
+    Ok(needs)
+}
+fn of_one(v: &View, l: Left) -> Result<Need, Fault> {
+    let (name, n) = (&l.agent.name, l.its.len());
+    let (g, t) = &l.its[0];
+    let more: Vec<&String> = l.its[1..].iter().map(|(_, t)| &t.id).collect();
+    let label = if more.is_empty() { "Give it again" } else { "Give all of them again" };
+    let again = action("tickets.give", json!({ "ticket": t.id, "agent": g.agent, "more": more }));
+    let (title, what) = match (n, l.not_started) {
+        (1, true) => (t.title.clone(), format!("{name} could not start on this.")),
+        (1, false) => (t.title.clone(), format!("{name} stopped before this was finished.")),
+        (_, true) => (format!("{name} could not start on {n} tickets"), "You gave it these.".into()),
+        (_, false) => (
+            format!("{name} stopped before {n} tickets were finished"),
+            "You gave it these, and nobody goes on with them now.".into(),
+        ),
+    };
+    let mut said = l.why.clone();
+    said.extend((n > 1).then(|| l.tickets()));
+    lost(v, title, what, said.join("\n\n"), &[l], Action { label: Some(label.into()), ..again })
+}
+fn of_many(v: &View, all: Vec<Left>) -> Result<Need, Fault> {
+    /// As many as can be given out in one step.
+    const STEP: usize = 100;
+    let each = |l: &Left| {
+        let why = if l.why.is_empty() { "It did not say why.".into() } else { l.why.join(" / ") };
+        let n = l.its.len();
+        format!("- **{}**, {n} {}: {why}", l.agent.name, if n == 1 { "ticket" } else { "tickets" })
+    };
+    let said: Vec<String> = all.iter().map(each).collect();
+    let (agents, n) = (all.len(), all.iter().map(|l| l.its.len()).sum::<usize>());
+    let title = match all[0].not_started {
+        true => format!("{agents} agents could not start on {n} tickets"),
+        false => format!("{agents} agents stopped before {n} tickets were finished"),
+    };
+    let to = all.iter().filter(|l| l.agent.active).flat_map(|l| &l.its).take(STEP);
+    let to: Vec<_> = to.map(|(g, t)| json!({ "ticket": t.id, "agent": g.agent })).collect();
+    let label = if to.len() < n { format!("Give {} of them again", to.len()) } else { "Give all of them again".into() };
+    let again = Action { label: Some(label), ..action("tickets.give_out", json!({ "to": to })) };
+    let what = "Put right what stopped them first, or it stops them again.".into();
+    lost(v, title, what, said.join("\n"), &all, again)
+}
+fn lost(v: &View, title: String, what: String, said: String, all: &[Left], again: Action) -> Result<Need, Fault> {
+    let first = &all[0].its[0].1;
+    let ids: Vec<String> = all.iter().flat_map(|l| &l.its).map(|(_, t)| t.id.clone()).collect();
+    Ok(Need {
+        about: first.subject(),
+        title: Some(title),
+        place: first.scope(),
+        kind: NeedKind::Look,
+        what,
+        said: Some(said).filter(|s| !s.trim().is_empty()),
+        said_by: None,
+        part_of: part_of(v, &ids)?.into_iter().filter(|g| !g.starts_with("ticket:")).collect(),
+        work: 0,
+        serves: None,
+        holds_up: vec![],
+        urgent: false,
+        due: None,
+        since: all.iter().map(Left::since).max().unwrap_or_default(),
+        actions: vec![again],
+        own_words: false,
+        same: vec![],
+        others: vec![],
+        alike: None,
+    })
 }
 
 /// Longer letters are read, and sent, on the customer's page.
@@ -655,11 +737,24 @@ pub(crate) fn undone(v: &View) -> Result<BTreeSet<String>, Fault> {
 /// anyway is left out, because the goal goes on once they did that.
 fn stuck_goals(v: &View, me: &str, known: &[Need]) -> Result<Vec<Need>, Fault> {
     let mut all = Vec::new();
+    // They have a line of their own, which says why nothing is heard of them.
+    let no_model = crate::outage::quiet(v)?;
+    let mut stopped = BTreeMap::<String, u32>::new();
+    for (_, t) in left(v, me)? {
+        *stopped.entry(t.project.unwrap_or_default()).or_default() += u32::from(t.is_ready(v.now()));
+    }
     for p in v.by::<Project>("over", &(false,), None, MOST)?.items {
         if p.lead.as_deref() != Some(me) || p.state == ProjectState::Paused {
             continue;
         }
         let now = projects::movement(v, &p)?;
+        if !now.silent.is_empty() && now.silent.iter().all(|a| no_model.contains(a)) {
+            continue;
+        }
+        // Agents stopped on all that is ready, and that is a line already.
+        if now.silent.is_empty() && now.ready > 0 && stopped.get(&p.id).is_some_and(|n| *n >= now.ready) {
+            continue;
+        }
         // One whose turn has not come waits for another, whose lead is told, or for a day.
         if !now.is_stuck() || !now.after.is_empty() {
             continue;
@@ -2015,12 +2110,19 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
                 if w.quiet_since.take().is_some() {
                     w.what = "It is working on this ticket.".into();
                 }
+                if r.no_model {
+                    (w.what, w.stuck) = (NO_MODEL.into(), true);
+                }
                 if r.blocked {
                     (w.what, w.stuck) = ("It goes on once a person did something.".into(), true);
                 }
             }
             None => {
-                let what = if r.blocked { "It goes on once a person did something." } else { "It is working on this." };
+                let what = match () {
+                    () if r.no_model => NO_MODEL,
+                    () if r.blocked => "It goes on once a person did something.",
+                    () => "It is working on this.",
+                };
                 // Which of many, such as the change that a reviewer looks at.
                 let of = match &r.about {
                     Some(about) if about.starts_with("ticket:") || about.starts_with("pull:") => {
@@ -2030,7 +2132,10 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
                 };
                 let of = of.filter(|of| !r.name.contains(of.as_str()));
                 let name = of.map_or(r.name.clone(), |of| format!("{}: {of}", r.name));
-                all.push(AgentWork { at: r.at, ..work(subject.clone(), Some(name), what, r.blocked, r.since) });
+                all.push(AgentWork {
+                    at: r.at,
+                    ..work(subject.clone(), Some(name), what, r.blocked || r.no_model, r.since)
+                });
                 line_of.insert(r.run, subject);
             }
         }
@@ -2058,6 +2163,7 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
     all.sort_by_key(|w| (!w.stuck, w.since));
     Ok(all)
 }
+const NO_MODEL: &str = "It waits for a model that does not answer.";
 /// The first of these that this run made.
 fn made_in(v: &View, all: &[AgentWork], run: &str) -> Result<Option<String>, Fault> {
     for w in all {

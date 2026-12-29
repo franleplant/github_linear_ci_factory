@@ -182,6 +182,8 @@ export const said: Record<string, string | null> = {
   "provider.connected": t("{who} connected it, or changed how"),
   "provider.disconnected": t("{who} disconnected it"),
   "provider.tried": null,
+  "provider.silent": t("A model did not answer for a while, and work waited for it"),
+  "provider.answers": t("Nothing waits for it any more"),
   "provider.uses_changed": t("{who} changed what may send content to a model"),
   "question.answered": t("{who} marked an answer, or took the mark away"),
   "question.asked": t("{who} asked"),

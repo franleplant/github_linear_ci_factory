@@ -189,7 +189,10 @@ fn works_in(v: &View, r: &Run, agent: &str) -> Result<bool, Fault> {
 pub fn ended(tx: &mut Tx, run: &str) -> Result<(), Fault> {
     let Some(r) = tx.get::<Run>(&run.to_owned())? else { return Ok(()) };
     match r.cause.event["data"]["ticket"].as_str() {
-        Some(ticket) => given::ended(tx, ticket, run, r.state == RunState::Cancelled),
+        Some(ticket) => {
+            let on_purpose = r.state == RunState::Cancelled && r.note != workflows::engine::PAUSED_TOO_LONG;
+            given::ended(tx, ticket, run, on_purpose)
+        }
         None => Ok(()),
     }
 }

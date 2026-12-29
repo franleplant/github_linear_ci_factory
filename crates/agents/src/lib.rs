@@ -19,6 +19,7 @@ pub(crate) mod improve;
 pub mod mcp;
 pub mod memory;
 pub mod ops;
+pub mod outage;
 pub mod owed;
 pub mod own;
 pub mod pause;
@@ -73,6 +74,7 @@ pub fn register(r: Registry) -> Registry {
     let r = own::register(r);
     let r = memory::register(r);
     let r = tryout::register(providers::register(r));
+    let r = outage::register(r);
     let r = quality::register(r);
     let r = ready::register(r);
     let r = connections::register(r);

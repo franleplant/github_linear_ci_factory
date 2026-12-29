@@ -2054,6 +2054,16 @@ Tickets were proposed for a goal, or the proposal was edited.
 | `proposal` | text |  |
 
 
+## provider.answers
+
+Nothing waits for a model any more, because it answers again, its settings were changed, or the work was stopped.
+
+| Field | Value | |
+|---|---|---|
+| `provider` | text |  |
+| `model` | text |  |
+
+
 ## provider.connected
 
 A model provider was connected, or its settings were changed.
@@ -2070,6 +2080,16 @@ A model provider was disconnected.
 | Field | Value | |
 |---|---|---|
 | `provider` | text |  |
+
+
+## provider.silent
+
+A model has not answered for a while, and work waits for it.
+
+| Field | Value | |
+|---|---|---|
+| `provider` | text |  |
+| `model` | text |  |
 
 
 ## provider.tried
