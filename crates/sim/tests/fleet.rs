@@ -279,6 +279,52 @@ fn what_an_agent_did_last_is_known_long_after_and_a_paused_one_is_not_at_work() 
     assert!(seen["work"][0]["what"].as_str().unwrap().contains("paused"), "{seen}");
 }
 
+/// FAC-21: an agent that is in no team takes tickets where it was let in, wherever that comes from.
+#[test]
+fn an_agent_in_no_team_is_listed_where_its_access_comes_from() {
+    let o = Org::new();
+    let boss = &o.boss;
+    for name in ["outer", "inner", "shop", "safe"] {
+        o.ok(boss, "access.create_team", json!({ "handle": name, "name": name }));
+    }
+    let agent = o.add("Six", "agent");
+    // The team that it is listed in, if there is one.
+    let listed = || {
+        let all = o.ok(boss, "tickets.free_agents", json!({ "agent": agent.member }));
+        assert_eq!(all["agents"], json!(1));
+        let teams: Vec<String> =
+            all["teams"].as_array().unwrap().iter().map(|t| t["team"].as_str().unwrap().to_owned()).collect();
+        assert_eq!(teams.is_empty(), all["no_team"] == json!([agent.member]), "{all}");
+        teams
+    };
+    assert_eq!(listed(), Vec::<String>::new(), "it reads everywhere, and writes nowhere");
+    let give = |place: &str, to: Value, level: &str| {
+        o.ok(boss, "access.give", json!({ "place": place, "to": to, "level": level }));
+    };
+    give("team:shop", json!({ "member": agent.member }), "read");
+    assert_eq!(listed(), Vec::<String>::new());
+    give("team:shop", json!({ "member": agent.member }), "write");
+    assert_eq!(listed(), ["shop"]);
+    give("team:shop", json!({ "member": agent.member }), "none");
+    assert_eq!(listed(), Vec::<String>::new());
+
+    // Through a team inside another one, which was let into a third.
+    o.ok(boss, "access.place_team", json!({ "team": "inner", "inside": "outer" }));
+    give("team:safe", json!({ "team": "outer" }), "write");
+    o.ok(boss, "access.add_to_team", json!({ "team": "inner", "member": agent.member }));
+    assert_eq!(listed(), ["inner"], "its own team comes first");
+    for t in ["inner", "outer"] {
+        give(&format!("team:{t}"), json!({ "team": t }), "read");
+    }
+    assert_eq!(listed(), ["safe"]);
+
+    // Whoever manages the organization was given nothing at any place, and can do it in all of them.
+    o.ok(boss, "access.remove_from_team", json!({ "team": "inner", "member": agent.member }));
+    assert_eq!(listed(), Vec::<String>::new());
+    o.ok(boss, "access.set_role", json!({ "member": agent.member, "role": "admin" }));
+    assert_eq!(listed().len(), 1);
+}
+
 /// FAC-21, TKT-9: whoever answers for many agents sees which have no work, why, and gives them some.
 #[test]
 fn agents_without_work_are_listed_with_the_reason_and_given_tickets_in_one_step() {
