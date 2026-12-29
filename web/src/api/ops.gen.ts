@@ -34,6 +34,32 @@ export type AcceptedMatch = {
   /** A hash of the claim's words, what the check states, and what the match says about it. */
   of: string;
 };
+/** Access that an agent asked for, as whoever asks may see it. */
+export type AccessAskOut = {
+  id: string;
+  agent: string;
+  agent_name: string;
+  place: Scope;
+  place_name: string;
+  level: LevelName;
+  /** Why, in the words of the agent. Absent if you may not see what it reads and does. */
+  why?: string | null;
+  /** It had read something from outside that nobody accepted, so its reason may come from there. */
+  untrusted: boolean;
+  at: number;
+  refused?: AccessRefused | null;
+  /** You can give it. You can refuse it if you answer for the agent. */
+  can_give: boolean;
+  /** Some of those who can give it, if you cannot. */
+  who_can: (string)[];
+  /** It is for you to answer. If not, whoever answers for the agent can do it. */
+  for_you: boolean;
+};
+export type AccessRefused = {
+  by: Author;
+  at: number;
+  why?: string | null;
+};
 export type AccessReview = {
   id: string;
   kinds: (ReviewedKind)[];
@@ -60,6 +86,8 @@ export type AccessReviewOut = {
   /** How much of it waits for you. */
   yours: number;
 };
+/** How it stands with access that an agent asked for. */
+export type AccessState = "waiting" | "given" | "refused";
 export type ActStep = {
   /** Any operation, such as `tickets.create`. */
   op: string;
@@ -10866,6 +10894,13 @@ export interface Ops {
   at: number;
   seq: number;
 } };
+  /** Access that agents you answer for asked for: what waits for an answer, and what was refused and can still be given. */
+  "agents.access_asked": { input: {
+  /** Only what this agent asked for. */
+  agent?: string | null;
+}; output: {
+  items: (AccessAskOut)[];
+} };
   /** Creates a workflow that comes with the product, and the agents that work in it. You answer for both. It starts nothing until it is turned on. */
   "agents.add_ready_made": { input: {
   /** Which one, by its `id`. */
@@ -10896,6 +10931,18 @@ export interface Ops {
   waits_for?: (Scope)[];
   /** It waits until a person accepts it, as every new version of this workflow does. */
   waits: boolean;
+} };
+  /** For an agent that was refused something its task needs. Those who can give the access see it in their inbox, with your reason. Ask the same again later to learn what they said. */
+  "agents.ask_access": { input: {
+  /** Such as `team:core` or `repo:web`. */
+  place: Scope;
+  level: LevelName;
+  /** What your task needs it for, in a sentence for someone who did not watch. */
+  why: string;
+}; output: {
+  state: AccessState;
+  /** What to do now. */
+  said: string;
 } };
   /** Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done. */
   "agents.assign": { input: {
@@ -11202,6 +11249,14 @@ export interface Ops {
   /** Which agent it improves, and the runs that went wrong. */
   improves?: Improves | null;
 } };
+  /** Gives agents exactly the access that they asked for, until you take it back. Work that waits for it goes on by itself. You need to answer for the agent, or manage the organization, and manage the place. */
+  "agents.give_access": { input: {
+  /** The identifiers, as `agents.access_asked` shows them. */
+  asks: (string)[];
+}; output: {
+  /** The agents that this was about. */
+  agents: (string)[];
+} };
   /** Closes the terminal on an agent's machine. The agent is told that you were there, and goes on. */
   "agents.hand_back": { input: {
   run: string;
@@ -11337,6 +11392,16 @@ export interface Ops {
   /** Workflows that you can add as they are, with the agents that work in them. Once added, they are yours to change. */
   "agents.ready_made": { input: Record<string, never>; output: {
   items: (ReadyMadeWorkflow)[];
+} };
+  /** Refuses agents the access that they asked for. They are told, go on without it, and cannot ask for the same again. You can still give it later. */
+  "agents.refuse_access": { input: {
+  /** The identifiers, as `agents.access_asked` shows them. */
+  asks: (string)[];
+  /** Why, or what to do instead. The agents are told. */
+  why?: string | null;
+}; output: {
+  /** The agents that this was about. */
+  agents: (string)[];
 } };
   /** Ends every pause of this agent that someone set by hand. If something else holds it, such as nobody answering for it or an agent that added it, it stays paused, and the answer says so. */
   "agents.resume": { input: {
@@ -27263,8 +27328,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agent_programs.remove": { title: "Remove an agent program", about: "Agents cannot begin work with it any more. What is under way goes on.", query: false, destructive: true, needs: ["name"], fields: {"name":"text"} },
   "agent_programs.set": { title: "Choose an agent program", about: "Lets agents work with a program of your own, such as a command line coding agent, in place of the built-in one. You choose its exact version, and it stays at that until a person chooses another. Only a person who manages the organization can do this.", query: false, destructive: false, needs: ["name","image","command","speaks"], fields: {"name":"text","image":"text","command":"text","speaks":"text"} },
   "agents.accept_memory": { title: "Accept what an agent remembers", about: "Says that something an agent learned from outside can be relied on. Until a person does this, trusted runs do not use it.", query: false, destructive: false, needs: ["agent","memory"], fields: {"agent":"text","memory":"text"} },
+  "agents.access_asked": { title: "What agents asked for", about: "Access that agents you answer for asked for: what waits for an answer, and what was refused and can still be given.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
   "agents.add_ready_made": { title: "Add ready-made workflow", about: "Creates a workflow that comes with the product, and the agents that work in it. You answer for both. It starts nothing until it is turned on.", query: false, destructive: false, needs: ["ready_made"], fields: {"ready_made":"text","team":"text","repo":"text","channel":"text","zone":"text","turn_on":"flag"} },
   "agents.apply_improvement": { title: "Apply improvement", about: "Puts a proposed change to an agent or a workflow in force, exactly as it was compared with the version there is. All tasks of the comparison have to be over, and what it changes must not have changed since.", query: false, destructive: false, needs: ["comparison"], fields: {"comparison":"text"} },
+  "agents.ask_access": { title: "Ask for access", about: "For an agent that was refused something its task needs. Those who can give the access see it in their inbox, with your reason. Ask the same again later to learn what they said.", query: false, destructive: false, needs: ["place","level","why"], fields: {"place":"text","level":"text","why":"text"} },
   "agents.assign": { title: "Assign a task to an agent", about: "Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done.", query: false, destructive: false, needs: ["agent","task"], fields: {"agent":"text","task":"text","about":"text","place":"text","dollars":"json"} },
   "agents.check": { title: "Check an agent", about: "Finds the mistakes in the description of an agent without saving it, and turns its text into a form or a form into text.", query: true, destructive: false, needs: [], fields: {"text":"text","definition":"json"} },
   "agents.compare": { title: "Compare versions of an agent", about: "Has two versions of an agent do the same past tasks again, to compare how they went, what they cost and how long they took. They only rehearse: nothing they do is kept. It costs what the models cost, for each version and task.", query: false, destructive: false, needs: ["agent","first"], fields: {"agent":"text","first":"json","second":"json","draft":"text","tasks":"texts","most":"json","dollars":"json"} },
@@ -27277,6 +27344,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.forget": { title: "Make an agent forget", about: "Removes one thing that an agent remembers, or everything that you can see of it. It cannot be brought back.", query: false, destructive: true, needs: ["agent"], fields: {"agent":"text","memory":"text"} },
   "agents.get": { title: "Agent", about: "One agent: how it should work, its model, what it may use and where, its limits, and who answers for it.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","version":"json"} },
   "agents.get_draft": { title: "Read a draft", about: "What became of a workflow or an agent that you had written from a description.", query: true, destructive: false, needs: ["draft"], fields: {"draft":"text"} },
+  "agents.give_access": { title: "Give the access", about: "Gives agents exactly the access that they asked for, until you take it back. Work that waits for it goes on by itself. You need to answer for the agent, or manage the organization, and manage the place.", query: false, destructive: false, needs: ["asks"], fields: {"asks":"texts"} },
   "agents.hand_back": { title: "Hand its machine back", about: "Closes the terminal on an agent's machine. The agent is told that you were there, and goes on.", query: false, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json"} },
   "agents.improve": { title: "Propose an improvement", about: "Has a model read what went wrong in the latest tasks of an agent and propose a change to its text. Read it with agents.get_draft. Nothing changes: give the draft to agents.compare to have it do past tasks beside the version in force, and a person can then put it in force.", query: false, destructive: false, needs: ["agent"], fields: {"agent":"text","model":"text"} },
   "agents.improve_workflow": { title: "Propose an improvement to a workflow", about: "Has a model read what went wrong in the latest runs of a workflow and propose a change to its text. Read it with agents.get_draft. Nothing changes: give the draft to agents.compare_workflow to have it do past runs again beside the version in force, and a person decides then.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text","model":"text"} },
@@ -27287,6 +27355,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.pause": { title: "Pause agent", about: "Stops one agent until a person lets it go on. It starts nothing new and can do nothing here, its runs wait, and so do the agents and workflows that it added. If it works in a program of its own, that program does not stop.", query: false, destructive: false, needs: ["agent","why"], fields: {"agent":"text","why":"text"} },
   "agents.quality": { title: "Quality of work", about: "What became of the changes that a workflow or an agent made: how many were merged, taken back, sent back by a reviewer or abandoned, about how much time people spent on them, and what a merged change cost. Only work in places you can read is counted.", query: true, destructive: false, needs: [], fields: {"workflow":"text","agent":"text","weeks":"json"} },
   "agents.ready_made": { title: "Ready-made workflows", about: "Workflows that you can add as they are, with the agents that work in them. Once added, they are yours to change.", query: true, destructive: false, needs: [], fields: {} },
+  "agents.refuse_access": { title: "Refuse the access", about: "Refuses agents the access that they asked for. They are told, go on without it, and cannot ask for the same again. You can still give it later.", query: false, destructive: false, needs: ["asks"], fields: {"asks":"texts","why":"text"} },
   "agents.resume": { title: "Let agent go on", about: "Ends every pause of this agent that someone set by hand. If something else holds it, such as nobody answering for it or an agent that added it, it stays paused, and the answer says so.", query: false, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "agents.save": { title: "Save agent", about: "Creates an agent from its text or its form, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there.", query: false, destructive: false, needs: [], fields: {"agent":"text","text":"text","definition":"json","sponsor":"json"} },
   "agents.set_limit": { title: "Change an agent's limit", about: "Changes the most a working agent may cost in this step. The budgets of its run, workflow, team and organization still hold.", query: false, destructive: false, needs: ["run","at","dollars"], fields: {"run":"text","at":"json","item":"json","dollars":"json"} },
@@ -28052,6 +28121,8 @@ export const events: Record<string, string> = {
   "account.signed_out": "A device was signed out.",
   "account.way_in_added": "A passkey, password or email address was added to an account.",
   "account.way_in_removed": "A passkey, password or email address was removed from an account.",
+  "agent.access_answered": "An agent has the access that it asked for, or a person refused it.",
+  "agent.access_asked": "An agent asked for access that its task needs.",
   "agent.changed_by_agent": "An agent added another one, or changed what it is. Whoever answers for it is told.",
   "agent.compared": "Two versions of an agent or a workflow began to do the same past tasks, to compare them.",
   "agent.draft_moved": "A workflow or an agent that is being written from a description got further.",

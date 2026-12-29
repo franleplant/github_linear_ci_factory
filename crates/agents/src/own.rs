@@ -119,6 +119,20 @@ fn workflow(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope, rehearsal: bool) 
     Ok(w)
 }
 
+/// What an agent does for itself goes on with what the agent is now, after someone gave it more.
+pub(crate) fn as_it_is_now(tx: &mut Tx, run: &str, agent: &str) -> Result<(), Fault> {
+    let Some(r) = tx.get::<Run>(&run.to_owned())? else { return Ok(()) };
+    let own = tx.get::<Workflow>(&r.workflow)?.is_some_and(|w| w.of_agent.as_deref() == Some(agent));
+    let (Some(m), Some(a)) = (tx.get::<Member>(&agent.to_owned())?, tx.get::<Agent>(&agent.to_owned())?) else {
+        return Ok(());
+    };
+    if !own || r.rehearsal {
+        return Ok(());
+    }
+    let w = workflow(tx, &m, &a, &r.place, false)?;
+    tx.put(&Run { version: w.version, ..r })
+}
+
 /// Something for an agent to do that did not come through [`Assign`], such as being mentioned.
 pub struct Task {
     /// The agent's identifier or name.

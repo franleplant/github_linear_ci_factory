@@ -25,6 +25,7 @@ mod guides;
 mod home;
 mod import;
 mod inbox;
+mod lacks;
 mod moderation;
 mod moves;
 mod outage;

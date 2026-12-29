@@ -21,6 +21,7 @@ import { AllOfIt, Lately, Tally } from "./Lately";
 import { CostsMore, MayCost, useJump } from "./Jump";
 import { Memory } from "./Memory";
 import { PauseAgent } from "./Pause";
+import { AskedBy } from "./Asked";
 import { Freedom, FreedomWarns } from "./Freedom";
 import { Quality } from "./Quality";
 import { Retire, WhyRetired } from "./Retire";
@@ -67,6 +68,7 @@ function May(p: { d: AgentDefinition | undefined; who: Known | undefined; agent:
         </ul>
       )}
       {who && <TeamsAndAccess of={who} />}
+      <AskedBy agent={p.agent} />
       {d && <p className="small muted">{t("In a workflow it is also held to what the workflow, whoever owns that, and whoever asked for the work can do.")}</p>}
       <Part title={t("How its work turned out")} now={t("Its record")}>
         <Freedom agent={p.agent} />

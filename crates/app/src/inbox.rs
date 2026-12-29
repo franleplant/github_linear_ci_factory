@@ -69,6 +69,7 @@ pub(crate) fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "export" => Some("Export".into()),
         "budget" => Some(budget_title(v, &id)?),
         "provider" => v.get::<agents::providers::Provider>(&id)?.map(|p| p.name),
+        "access_ask" => agents::lacks::called(v, &id)?,
         "report" => Some("Reported content".into()),
         "hold" => Some("Legal hold".into()),
         "advisory" => v.get::<code::advice::Advice>(&id)?.map(|a| a.text.title),
@@ -154,6 +155,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "question" => topic(tx, h),
         "rule" => rule(tx, h),
         "steering" => steering(tx, h),
+        "agent" if h.event.kind.starts_with("agent.access_") => access_asked(tx, h),
         "run" | "workflow" | "test" | "queue" | "agent" | "flag" => automation(tx, h),
         "deployment" => deployment(tx, h),
         "claim" => evidence_wanted(tx, h),
@@ -288,6 +290,17 @@ fn model(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "provider.answers" => settled(tx, &h.event.subject, None, |w| w == MODEL),
         _ => Ok(()),
     }
+}
+/// An agent asked for access that it lacks. Those who can give it hear of it, once for all who lack the same.
+fn access_asked(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    const ACCESS: &str = "access";
+    if h.event.kind != "agent.access_asked" {
+        return settled(tx, &h.event.subject, None, |w| w == ACCESS);
+    }
+    let what = "An agent you answer for asks for access that its task needs, and waits for it.";
+    let n = asks(h, Kind::Request, what, ACCESS);
+    let whom = agents::lacks::asks_whom(tx, &text(h, "ask"))?;
+    whom.iter().try_for_each(|m| tell(tx, h, m, Why::Yours, &n))
 }
 /// Whoever answers for an agent or a workflow hears once that it costs far more than usual (ADM-3).
 fn costs(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {

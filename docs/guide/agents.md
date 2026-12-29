@@ -112,6 +112,29 @@ It asks whoever gave it the work, or else whoever answers for it. Anyone it aske
 plumbline decisions list
 ```
 
+## Give one the access it lacks
+
+An agent that was refused something its task needs asks for the access and waits, at no cost. Whoever answers for it has one line in the inbox, however many agents lack the same, with why each needs it and what it could do then. Someone who answers for the agent, or manages the organization, and also manages the place, gives it there. The work goes on by itself, and the agent has the access until you take it back.
+
+```sh
+plumbline agents access-asked
+```
+
+Give or refuse it by the identifier that this shows. If you refuse it, the agent goes on without it and does not ask for the same again. You can still give it later.
+
+```sh
+plumbline agents give-access '["ID"]'   # refused
+plumbline agents refuse-access '["ID"]' --why "People order paper"   # refused
+```
+
+Nobody is asked where giving it would not help, such as when whoever answers for the agent does not have the access either. The agent is told so at once.
+
+An agent that works outside of Plumbline asks this way, and asks the same again later to learn the answer:
+
+```sh
+plumbline agents ask-access team:core write "The ticket asks for a change there"   # refused
+```
+
 ## Start from a ready-made one
 
 Some workflows come with the product, with the agents that work in them. Once added, they are yours to change. They start nothing until you turn them on.
