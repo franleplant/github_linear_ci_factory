@@ -462,7 +462,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **WF-8 Recorded results.** When testing, any step can use the recorded result of an earlier run, so the rest can be checked without repeating slow or costly work.
 - **WF-9 Permissions.** A workflow states what it may read, change, and reach. The person turning it on sees this in plain language. It starts with nothing beyond reading its own repository or team.
 - **WF-10 Limits.** Every workflow has limits on time, cost, simultaneous runs, and runs per hour. Defaults apply when none are set. Every command has a time limit, so its largest cost is known.
-- **WF-11 Overlap.** The author chooses what happens when a new run starts while another is active for the same subject: wait, cancel the older, skip, or run both. A paused run counts as active. A pause has a time limit, after which the run is cancelled, so a forgotten one cannot block others forever. The limit does not run during an emergency stop. Runs held up by a paused run say so, and the workflow's owner is told.
+- **WF-11 Overlap.** The author chooses what happens when a new run starts while another is active for the same subject: wait, cancel the older, skip, or run both. A paused run counts as active. A pause has a time limit, after which the run is cancelled, so a forgotten one cannot block others forever. The limit does not run during an emergency stop, while agent work is paused together with other work (FAC-34), or while nothing holds the run but a model that does not answer (FAC-2). Runs held up by a paused run say so, and the workflow's owner is told.
 - **WF-12 Failure.** Steps can retry with increasing delays, continue on failure, or run a cleanup step. Failures notify the owner once per problem, not once per run. A call to an outside service that cannot be repeated safely is retried only if the author allows it, and an unknown outcome is shown as unknown.
 - **WF-13 Loops.** When workflows trigger each other in a loop, Plumbline stops the chain at a set depth and shows the full chain to the owner.
 - **WF-14 Run page.** Every run has a live page showing what started it, each step's state, output, cost, artifacts, and what it produced. It uses the same layout for checks, deployments, and agents.
@@ -512,6 +512,9 @@ Checks, deployments, and agent automations are all workflows. This section cover
 
 - **FAC-1 Define an agent.** An agent has instructions, a model, tools, permissions, an environment, memory, and limits. It can be created by describing it, by form, or as text, with the same equivalence as WF-4.
 - **FAC-2 Choice of model.** An organization can connect several model providers with its own keys, including a self-hosted model. Agents can name a fallback. Without a provider, everything except agent steps works, and agent steps say what is missing.
+  - When a model does not answer, work waits and does not fail. An agent tries again, then its fallback, and then its run pauses. Plumbline tries again now and then. Once the model answers, or the provider's settings change, everything that waited goes on by itself, unless something else holds it too.
+  - Those who manage the organization are told: at once when a key is refused, and after a few minutes when a service is only busy. They and those whose work waits see one line for all of it, with the reason, however much waits.
+  - A request that the provider rejects as invalid fails, because waiting does not help. So does a step that is allowed to fail, a test run, or a cleanup, because nothing should wait for it. An agent program of one's own (FAC-39) decides itself whether to try again.
 - **FAC-3 Ability to work.** An agent can read and change code, run commands, use a browser and see the screen, use Plumbline through MCP, and use connected outside tools, each only if granted.
 - **FAC-4 Outside agents.** Agents that run elsewhere, such as in a developer's editor or terminal, can join through MCP, claim tickets, and produce evidence. They appear as members with a sponsor, and their work is distinguished from work run by Plumbline.
 - **FAC-5 Repository guidance.** Agents follow guidance files kept in the repository. The run shows which guidance was used.
@@ -821,7 +824,7 @@ These tables are complete: a move that is not listed is refused. "System" means 
   | (new) | Queued | Event matched, or started by hand |
   | Queued | Running | Capacity is free and WF-11 allows it |
   | Running | Waiting, and back | Every remaining step is waiting on a decision, time, or event |
-  | Queued, running, waiting | Paused | Paused by a person, a budget limit, the emergency stop (FAC-17), the loss of its sponsor or owner (ACC-5), or a pause, stop, or removal of an agent that still counts for its workflow (CODE-18) |
+  | Queued, running, waiting | Paused | Paused by a person, alone or with other work (FAC-34), a budget limit, a model that does not answer (FAC-2), the emergency stop (FAC-17), the loss of its sponsor or owner (ACC-5), or a pause, stop, or removal of an agent that still counts for its workflow (CODE-18) |
   | Paused | Queued | Resumed, with every cause of the pause gone |
   | Cancelling | Paused | Emergency stop |
   | Queued or paused, with a step started | Cancelling | Stopped by a person, a newer run, or the limit in WF-11, or it was cancelling before the pause. Not during an emergency stop |
@@ -830,6 +833,8 @@ These tables are complete: a move that is not listed is refused. "System" means 
   | Queued or paused, with no step started | Cancelled | Stopped by a person, a newer run, or the limit in WF-11. There is nothing to clean up |
   | Running, waiting | Cancelling | Stopped by a person or a newer run (WF-11) |
   | Cancelling | Cancelled | Cleanup ended or reached its time limit |
+
+  A cause that ends by itself also ends when other causes hold the run at that moment, so nothing stays paused for a cause that is over.
 
   Succeeded, failed, and cancelled are final.
 - **LIFE-5 Step.**
