@@ -1049,7 +1049,25 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "agents_stop_start_over_and_go_on_when_the_direction_changes"
-limits = "One agent, one ticket, and a model whose answers are written in the test. Agents that run elsewhere are told in their inbox and cannot be paused from here."
+limits = "One agent, one ticket, and a model whose answers are written in the test. Agents that run elsewhere cannot be paused from here, and how they hear of it is claimed below."
+
+[[claim]]
+supports = ["PLAN-16"]
+claim = "What was stopped with its goal no longer merges by itself and asks for nobody's review. An agent that held a ticket and works elsewhere gets to know it once, and people see whether it did and what it holds now."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "what_is_stopped_with_its_goal_does_not_merge_by_itself_and_its_agent_gets_to_know_it"
+limits = "Two agents, two tickets and one pull request set to merge once it is ready. One that is in the merge queue leaves it in the same step and is not in the test. A person can still merge it by hand."
+
+[[claim]]
+supports = ["PLAN-16"]
+claim = "An agent that works over MCP gets to know that its ticket was stopped with the next answer it gets, whatever it asked for, and only once."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/mcp.rs"
+check = "an_agent_at_work_hears_that_its_goal_was_stopped_with_the_next_thing_it_does"
+limits = "One agent and one ticket. An agent that does nothing more in Plumbline does not hear it, and whether one that heard it stops is not enforced for its branch."
 
 [[claim]]
 supports = ["PLAN-16", "LIFE-4"]

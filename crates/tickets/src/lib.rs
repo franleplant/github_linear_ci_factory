@@ -209,6 +209,8 @@ pub fn register(r: Registry) -> Registry {
         .command::<direction::Propose>()
         .query::<direction::Get>()
         .query::<direction::List>()
+        .query::<direction::Mine>()
+        .command::<direction::Heard>()
         .command::<direction::Alter>()
         .command::<direction::Agree>()
         .command::<direction::Drop>()

@@ -33,6 +33,19 @@ plumbline directions agree $CHANGE "$SEEN"   # refused
 
 They agree for what they may change themselves. The rest waits for someone who may. Agents at work are told what changed and why. Runs that stop are paused and keep what they made, and a later change with the kind `go_on` takes them up again.
 
+What stops leaves the merge queue and no longer merges by itself, until someone asks for that again. Nobody is asked to review it meanwhile.
+
+## How agents hear of it
+
+An agent that Plumbline runs is told in its run, or before its next task. One that works elsewhere gets it over MCP with the next answer, whatever it asked for, in `_from_a_person`. A program that uses the API or the command line asks for it and says what it read:
+
+```sh
+plumbline directions mine
+plumbline directions heard $CHANGE
+```
+
+The page of the change says for each ticket whether the agent that held it knows it yet, and what that agent holds now. That it knows it does not mean that it follows. Work that goes on all the same stands first.
+
 ## Drop it, or look back
 
 ```sh

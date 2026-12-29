@@ -317,7 +317,7 @@ export function OneProject() {
             }
           >
             <Steered of={`project:${id}`} />
-            <OpenDirections project={id} />
+            <OpenDirections project={x} />
             {x.goal && <Said text={x.goal} />}
             <Proposed all={d.proposals} />
             {begun && (
