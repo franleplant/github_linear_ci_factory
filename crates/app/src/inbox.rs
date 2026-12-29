@@ -70,6 +70,7 @@ pub(crate) fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "budget" => Some(budget_title(v, &id)?),
         "provider" => v.get::<agents::providers::Provider>(&id)?.map(|p| p.name),
         "access_ask" => agents::lacks::called(v, &id)?,
+        "task_cost" => v.get::<Run>(&id)?.map(|r| format!("Cost of {}", r.name)),
         "report" => Some("Reported content".into()),
         "hold" => Some("Legal hold".into()),
         "advisory" => v.get::<code::advice::Advice>(&id)?.map(|a| a.text.title),
@@ -156,6 +157,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "rule" => rule(tx, h),
         "steering" => steering(tx, h),
         "agent" if h.event.kind.starts_with("agent.access_") => access_asked(tx, h),
+        "agent" if matches!(h.event.kind.as_str(), "agent.at_limit" | "agent.given_more") => at_limit(tx, h),
         "run" | "workflow" | "test" | "queue" | "agent" | "flag" => automation(tx, h),
         "deployment" => deployment(tx, h),
         "claim" => evidence_wanted(tx, h),
@@ -273,8 +275,13 @@ fn budget(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             "budget",
         ),
     };
-    for to in managers(tx, &m.place)? {
-        tell(tx, h, &to, Why::Manages, &n)?;
+    // Whoever answers for an agent may raise its budget too.
+    let whose = id.strip_prefix("agent:").map(|a| approvals::answer_for(tx, a)).transpose()?.unwrap_or_default();
+    for to in &whose {
+        tell(tx, h, to, Why::Yours, &n)?;
+    }
+    for to in managers(tx, &m.place)?.iter().filter(|m| !whose.contains(m)) {
+        tell(tx, h, to, Why::Manages, &n)?;
     }
     Ok(())
 }
@@ -300,6 +307,20 @@ fn access_asked(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     let what = "An agent you answer for asks for access that its task needs, and waits for it.";
     let n = asks(h, Kind::Request, what, ACCESS);
     let whom = agents::lacks::asks_whom(tx, &text(h, "ask"))?;
+    whom.iter().try_for_each(|m| tell(tx, h, m, Why::Yours, &n))
+}
+/// A task of an agent cost all that it may. Whoever decides about it hears of it, once for all that wait for
+/// them, until it was given more or ended (FAC-16).
+fn at_limit(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    const MORE: &str = "more money";
+    let run = text(h, "run");
+    let about = agents::at_limit::subject(&run);
+    if h.event.kind != "agent.at_limit" {
+        return settled(tx, &about, None, |w| w == MORE);
+    }
+    let what = "A task of an agent cost all that it may, and waits. Give it more, or end it.";
+    let n = Notice { about, ..asks(h, Kind::Request, what, MORE) };
+    let whom = agents::at_limit::asks_whom(tx, &run, &text(h, "agent"))?;
     whom.iter().try_for_each(|m| tell(tx, h, m, Why::Yours, &n))
 }
 /// Whoever answers for an agent or a workflow hears once that it costs far more than usual (ADM-3).
@@ -1149,7 +1170,10 @@ fn review(who: &Subject) -> String {
 fn automation(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     let e = &h.event;
     match e.kind.as_str() {
-        "run.finished" => ran(tx, h),
+        "run.finished" => {
+            at_limit(tx, h)?;
+            ran(tx, h)
+        }
         "queue.unreliable_check" => {
             // Whoever answers for the workflow answers for its checks (MQ-5).
             let Some(run) = tx.get::<Run>(&text(h, "run"))? else { return Ok(()) };

@@ -1,4 +1,4 @@
-import { Blocks, Eye, Laptop, ListChecks, Play, Rocket, SquareTerminal, Workflow } from "lucide-react";
+import { Blocks, Eye, Laptop, ListChecks, Play, Rocket, SquareTerminal, Wallet, Workflow } from "lucide-react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import { type Area, RunMark, screen } from "../../ui";
@@ -45,6 +45,7 @@ export const workflows: Area = {
   ],
   page: screen(() => import("./Workflows").then((m) => m.Workflows)),
   kinds: [
+    { kind: "budget", name: t("Budget"), icon: Wallet, to: () => "/workflows/budgets", look: async () => ({ title: t("Budget") }) },
     {
       kind: "workflow",
       name: t("Workflow"),

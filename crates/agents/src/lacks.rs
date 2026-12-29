@@ -362,7 +362,7 @@ fn can(v: &View, a: &AccessAsk) -> Result<(bool, bool), Fault> {
     let gives = refuses && v.level(&a.place)? >= Level::Manage;
     Ok((gives && (!is_from_outside(v, a)? || is_a_person(v)?), refuses))
 }
-fn is_a_person(v: &View) -> Result<bool, Fault> {
+pub(crate) fn is_a_person(v: &View) -> Result<bool, Fault> {
     let me = v.get::<Member>(&v.actor().member)?;
     Ok(v.actor().run.is_none() && me.is_some_and(|m| m.is_active_person()))
 }
@@ -619,10 +619,11 @@ pub fn who_answers(v: &View, a: &AccessAsk) -> Result<Vec<String>, Fault> {
 /// Who hears of a request: those who can answer it, or those who answer for the agent if nobody can.
 pub fn asks_whom(v: &View, id: &str) -> Result<Vec<String>, Fault> {
     let Some(a) = v.get::<AccessAsk>(&id.to_owned())? else { return Ok(Vec::new()) };
-    // One line tells of all who lack the same, so one message is enough.
+    // One line tells of all who lack the same, so one message is enough: about whoever asked first. Several can
+    // ask at once, and each is heard of only after that.
     let level = json!(a.level);
     for o in v.by::<AccessAsk>("open", &(0u64,), None, usize::MAX)?.items {
-        if o.id != a.id && o.place == a.place && json!(o.level) == level && is_open(v, &o)? {
+        if (o.at, &o.id) < (a.at, &a.id) && o.place == a.place && json!(o.level) == level && is_open(v, &o)? {
             return Ok(Vec::new());
         }
     }

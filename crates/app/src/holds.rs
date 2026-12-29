@@ -2,7 +2,7 @@
 //! waits for the same says the same, so that twenty agents that wait can be a few lines.
 
 use ::inbox::home::AgentWork;
-use agents::{flow::AtWork, lacks, outage};
+use agents::{at_limit, flow::AtWork, lacks, outage};
 use kernel::access::names::LevelName;
 use kernel::*;
 use workflows::model::{PauseCause, PausedBy};
@@ -57,7 +57,7 @@ fn paused(v: &View, agent: &str, r: &AtWork, p: &PausedBy) -> Result<Hold, Fault
     let mut at = Some(format!("run:{}", r.run));
     let (needs, who) = match p.cause {
         PauseCause::Person => ("Paused by hand", by()),
-        PauseCause::Budget => ("More money to spend", approvals::answer_for(v, agent)?),
+        PauseCause::Budget => return money(v, agent, r),
         PauseCause::Emergency => ("All agents here are stopped", by()),
         PauseCause::Steered => {
             at = r.steering.as_ref().map(|s| format!("steering:{s}")).or(at);
@@ -69,6 +69,30 @@ fn paused(v: &View, agent: &str, r: &AtWork, p: &PausedBy) -> Result<Hold, Fault
         PauseCause::Model => return model(v, r),
     };
     Ok(Hold { needs: needs.into(), who, at })
+}
+/// The limit of the task itself, or a budget that it shares with others.
+fn money(v: &View, agent: &str, r: &AtWork) -> Result<Hold, Fault> {
+    let needs = "More money to spend".to_owned();
+    let of_run = format!("run:{}", r.run);
+    Ok(match r.short.as_deref() {
+        Some(b) if b != workflows::engine::TASK && b != of_run => {
+            let who = match b.strip_prefix("agent:") {
+                Some(a) => approvals::answer_for(v, a)?,
+                None => vec![],
+            };
+            let place = match b.split_once(':') {
+                Some(("team" | "repo", _)) => Scope(b.into()),
+                Some(("workflow", _)) => r.place.clone(),
+                _ => Scope::org(),
+            };
+            let who = if who.is_empty() { managers(v, &place)? } else { who };
+            Hold { needs, who, at: Some(format!("budget:{b}")) }
+        }
+        _ => {
+            let who = at_limit::who_answers(v, &r.run, agent)?;
+            Hold { needs, who, at: Some(at_limit::subject(&r.run)) }
+        }
+    })
 }
 /// Those who manage the organization are asked only once it has not answered for a while.
 fn model(v: &View, r: &AtWork) -> Result<Hold, Fault> {

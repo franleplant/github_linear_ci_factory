@@ -373,6 +373,8 @@ async fn actions_with_consequences_say_so() {
             "tickets.give_out",
             // Access that is taken back as easily. It is never less than there was.
             "agents.give_access",
+            // It only lets a task go on, and that can be stopped.
+            "agents.give_more",
         ];
         if mild.contains(&op.name) {
             continue;

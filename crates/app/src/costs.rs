@@ -119,7 +119,7 @@ fn said(v: &View, j: &Jumped) -> Result<String, Fault> {
     })
 }
 /// Cents say enough here.
-fn dollars(millionths: u64) -> String {
+pub(crate) fn dollars(millionths: u64) -> String {
     let cents = millionths.saturating_add(5_000) / 10_000;
     format!("${}.{:02}", cents / 100, cents % 100)
 }

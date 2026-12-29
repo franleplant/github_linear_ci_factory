@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-839 views and actions. 782 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+842 views and actions. 785 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -97,6 +97,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Apply improvement | agents | `agents_apply_improvement` | `plumbline agents apply-improvement` |
 | Ask for access | Not on screen | `agents_ask_access` | `plumbline agents ask-access` |
 | Assign a task to an agent | agents | `agents_assign` | `plumbline agents assign` |
+| Tasks at their limit | agents | `agents_at_limit` | `plumbline agents at-limit` |
 | Check an agent | agents | `agents_check` | `plumbline agents check` |
 | Compare versions of an agent | agents | `agents_compare` | `plumbline agents compare` |
 | Compare versions of a workflow | agents | `agents_compare_workflow` | `plumbline agents compare-workflow` |
@@ -104,11 +105,13 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Comparisons of an agent | agents | `agents_comparisons` | `plumbline agents comparisons` |
 | Correct what an agent remembers | agents | `agents_correct_memory` | `plumbline agents correct-memory` |
 | Write from a description | agents | `agents_draft` | `plumbline agents draft` |
+| End these tasks | agents | `agents_end_tasks` | `plumbline agents end-tasks` |
 | Flow of work | agents | `agents_flow` | `plumbline agents flow` |
 | Make an agent forget | agents | `agents_forget` | `plumbline agents forget` |
 | Agent | agents | `agents_get` | `plumbline agents get` |
 | Read a draft | agents | `agents_get_draft` | `plumbline agents get-draft` |
 | Give the access | agents | `agents_give_access` | `plumbline agents give-access` |
+| Give more | agents, home | `agents_give_more` | `plumbline agents give-more` |
 | Hand its machine back | agents | `agents_hand_back` | `plumbline agents hand-back` |
 | Propose an improvement | agents | `agents_improve` | `plumbline agents improve` |
 | Propose an improvement to a workflow | agents | `agents_improve_workflow` | `plumbline agents improve-workflow` |

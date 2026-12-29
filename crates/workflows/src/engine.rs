@@ -235,14 +235,29 @@ pub fn spend(tx: &mut Tx, a: &Attempt, agent: &str, draws: &[String], most: u64,
     }
     Ok(())
 }
+/// Stands for the limit of one task of an agent, where a budget is named.
+pub const TASK: &str = "step:";
 /// A budget cannot cover what a step has to do next, so its run pauses.
 pub fn short_of_money(tx: &mut Tx, a: &Attempt, budget: &str) -> Result<(), Fault> {
     if Doing::load(tx, &a.run)?.live(a).is_some() && pause(tx, &a.run, PauseCause::Budget, None)? {
         let mut doing = Doing::load(tx, &a.run)?;
         doing.run.note = format!("Paused, because {} cannot cover the next step.", budget_name(budget));
+        doing.is_short_of(budget);
         doing.save(tx)?;
     }
     Ok(())
+}
+/// A run may cost this much more, and at least what an agent in it has `left` of its own limit. If that is
+/// what it waited for, it goes on.
+pub fn give_more(tx: &mut Tx, run: &Run, more: u64, left: u64) -> Result<(), Fault> {
+    if let Some(mut m) = tx.get::<Money>(&format!("run:{}", run.id))? {
+        let b = m.budget();
+        let b = b.with_limit(b.limit.saturating_add(more));
+        m.set(b.with_limit(b.limit.saturating_add(left.saturating_sub(b.left()))));
+        m.told = budget::used(m.budget(), false).into();
+        tx.put(&m)?;
+    }
+    over(tx, run, PauseCause::Budget)
 }
 /// Whether this step can wait for a model that does not answer. Nobody waits with it where someone looks at
 /// a test, where the workflow goes on without the step, or while it cleans up.
@@ -1602,6 +1617,7 @@ impl Doing {
             if let Err(short) = set_aside(tx, &self.run.draws, most)? {
                 self.pause(tx, PauseCause::Budget, None)?;
                 self.run.note = format!("{} cannot cover the cost of cleaning up after this run.", budget_name(&short));
+                self.is_short_of(&short);
                 return Ok(());
             }
             self.run.cleanup_aside = most;
@@ -1642,6 +1658,12 @@ impl Doing {
         self.save(tx)?;
         tx.emit(&place, &run_subject(&run), &PauseChanged { run: run.clone(), workflow })
     }
+    /// Says which budget keeps it paused.
+    fn is_short_of(&mut self, budget: &str) {
+        if let Some(p) = &mut self.run.pause {
+            p.short = Some(budget.to_owned());
+        }
+    }
     fn pause(&mut self, tx: &mut Tx, cause: PauseCause, by: Option<Author>) -> Result<bool, Fault> {
         let Some(to) = self.would(tx, RunMove::Pause)? else { return Ok(false) };
         let was_cancelling = self.run.state == RunState::Cancelling;
@@ -1656,6 +1678,7 @@ impl Doing {
             was_cancelling,
             steering: None,
             told: false,
+            short: None,
             still_since: None,
         };
         pause.changed(now);
@@ -1769,6 +1792,7 @@ impl Doing {
             Some(budget) if !busy => {
                 self.pause(tx, PauseCause::Budget, None)?;
                 self.run.note = format!("Paused, because {} cannot cover the next step.", budget_name(&budget));
+                self.is_short_of(&budget);
             }
             _ if busy && self.run.state == RunState::Waiting => self.move_run(tx, RunMove::Wake)?,
             _ if !busy && self.run.state == RunState::Running => self.move_run(tx, RunMove::Wait)?,

@@ -362,6 +362,9 @@ pub struct Pause {
     /// The pause of many agents that paused it, as in `fleet.steering`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steering: Option<String>,
+    /// The budget that cannot cover its next step, or `step:` for what one task of an agent may cost.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
     /// Other runs wait because of it, and the owner was told (WF-11).
     #[serde(default, skip_serializing_if = "is_false")]
     pub told: bool,

@@ -152,6 +152,23 @@ If the answer lists places under `waits for`, someone who manages those has to g
 
 [All agents](fleet.md) shows how to see every agent at once, wherever it runs, and how to retire one.
 
+## When a task costs all that it may
+
+An agent that reaches `limits.dollars` stops where it is and waits. Whoever answers for it has one line in the inbox for all such tasks, with what each cost, how far it is, and what it said last. For an agent that is a step in a workflow, that is whoever answers for the workflow.
+
+```sh
+plumbline agents at-limit
+```
+
+Give more, and each goes on where it stopped. Without an amount, each gets as much as it had in the beginning. Only this task gets more: what the agent may cost each month, and the budgets of the team and the organization, still hold. Or end them, and their tickets are free for others.
+
+```sh
+plumbline agents give-more '["RUN"]' --dollars 2   # refused
+plumbline agents end-tasks '["RUN"]'   # refused
+```
+
+Only people can do this. If nobody decides for three days, the task ends by itself.
+
 ## See what they do
 
 `flow` shows the work in every place you can see, from what waits to what is done. `quality` shows what became of an agent's changes: how many were merged, taken back or abandoned, and what each merged one cost.

@@ -10,7 +10,6 @@ use crate::definition::{Definition, Hand, millionths};
 use crate::event;
 use crate::flags;
 use crate::hands::{self, Guide};
-use crate::lacks;
 use crate::memory;
 use crate::ops::Agent;
 use crate::outage;
@@ -22,6 +21,7 @@ use crate::providers::{self, Model, Provider};
 use crate::reach;
 use crate::talk::{Answer, Block, Done, Failure, Raw, Stop, Tool, Trouble, Turn, Use, Used};
 use crate::uses::{self, ModelUse};
+use crate::{at_limit, lacks};
 use kernel::record::index;
 use kernel::*;
 use rules::agents::{self as rule, Move, Phase as P};
@@ -142,6 +142,9 @@ pub struct Session {
     pub draws: Vec<String>,
     /// The most it may cost.
     pub limit: u64,
+    /// How much of that someone gave it since it began, because it was not enough.
+    #[serde(default)]
+    pub given: u64,
     pub cost: u64,
     /// Set aside for its helpers while they work, and what they cost afterwards.
     #[serde(default)]
@@ -579,6 +582,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         aside: 0,
         draws: Vec::new(),
         limit,
+        given: 0,
         cost: 0,
         lent: 0,
         helped: !g.definition.helpers.is_empty(),
@@ -906,19 +910,20 @@ fn ask(tx: &mut Tx, mut s: Session, delay: u64) -> Result<(), Fault> {
     let room = rule::room(&price, input, left, wanted, LEAST);
     let most = rule::most(&price, input, room.unwrap_or(LEAST));
     let reserved = match room {
-        None if most > rest => Err("step:".to_owned()),
+        None if most > rest => Err(engine::TASK.to_owned()),
         _ => engine::reserve(tx, &run, &own, most)?,
     };
     match reserved {
         // Whoever it helps set that limit, and decides better than a person what to do now.
-        Err(short) if run.within.is_some() && (short == "step:" || short == format!("run:{}", run.id)) => {
+        Err(short) if run.within.is_some() && (short == engine::TASK || short == format!("run:{}", run.id)) => {
             fail(tx, s, "It reached what it may cost.")
         }
         Err(short) => {
             add(tx, &mut s, Part::Note("Paused, because a budget cannot cover the next request.".into()))?;
             let a = s.attempt();
             save(tx, &s)?;
-            engine::short_of_money(tx, &a, &short)
+            engine::short_of_money(tx, &a, &short)?;
+            at_limit::reached(tx, &s.run, &s.agent)
         }
         Ok(draws) => {
             s.shift(Move::Ask)?;
@@ -930,6 +935,16 @@ fn ask(tx: &mut Tx, mut s: Session, delay: u64) -> Result<(), Fault> {
             save(tx, &s)
         }
     }
+}
+/// What its next request sets aside at the least, in millionths.
+pub(crate) fn next_costs(s: &Session) -> u64 {
+    let input = s.known + s.fresh + AROUND;
+    rule::most(&s.model.price(input), input, LEAST)
+}
+/// What an agent said in these, on one line.
+pub(crate) fn words(blocks: &[Block]) -> String {
+    let text = blocks.iter().filter_map(|b| if let Block::Text(t) = b { Some(t.as_str()) } else { None });
+    text.flat_map(str::split_whitespace).collect::<Vec<_>>().join(" ")
 }
 /// What a worker is asked to do for a session.
 #[derive(Clone, Debug, Serialize, Deserialize)]

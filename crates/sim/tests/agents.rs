@@ -2767,7 +2767,14 @@ fn work_waits_for_a_model_that_does_not_answer_and_goes_on_by_itself() {
     settle(now);
     assert_eq!(states(now).iter().filter(|s| *s == "paused").count(), 3);
     settle(now + 73 * 60 * MINUTE);
-    assert_eq!(titles(now + 73 * 60 * MINUTE, &rosa), ["3 agents stopped before 6 tickets were finished"]);
+    // The budgets are still used up, and Rosa can raise them because she answers for the agents.
+    let still = [
+        "3 agents stopped before 6 tickets were finished",
+        "The budget of Ann",
+        "The budget of Bob",
+        "The budget of Cid",
+    ];
+    assert_eq!(titles(now + 73 * 60 * MINUTE, &rosa), still);
 }
 
 /// Work of an agent whose model does not answer.
@@ -2923,6 +2930,9 @@ impl Office {
 fn agents_that_lack_access_wait_and_go_on_once_a_person_gives_it() {
     let (o, rosa) = Office::new("Rosa", Some("manage"));
     let runs = o.begin(20);
+    // Both asked at once, and Rosa hears of it once.
+    let heard = o.d.o.at(20, &rosa, "inbox.list", json!({})).unwrap()["items"].as_array().unwrap().clone();
+    assert_eq!(heard.iter().filter(|i| i["about"].as_str().unwrap_or_default().starts_with("access_ask:")).count(), 1);
     assert_eq!(o.papers(), 0);
     for r in &runs {
         assert_eq!(o.d.run(20, r)["state"], "waiting", "{}", o.d.run(20, r));
@@ -3162,22 +3172,139 @@ fn of_only(d: &Down, now: u64) -> Value {
     d.at(now, "home.agents", json!({}))["agents"][0]["work"][0].clone()
 }
 
-/// FAC-21: work that reached what it may cost waits for whoever answers for the agent, and says so.
+/// Three tasks of one agent, each of which can cost less than one request does.
+struct Spent {
+    o: Org,
+    ana: String,
+    agent: Value,
+}
+impl Spent {
+    fn new(dollars: f64) -> Self {
+        let o = Org::new().with_a_model();
+        let ana = o.person("Ana", Some("read"));
+        let text = format!("{TOOLS}\nlimits = {{ dollars = {dollars} }}");
+        let agent = o.agent(&o.owner, &text).unwrap()["agent"]["id"].clone();
+        o.ok(&o.owner, "access.set_sponsor", json!({ "agent": agent, "sponsor": { "member": ana } }));
+        Self { o, ana, agent }
+    }
+    fn give(&self, task: &str) -> Value {
+        let run = json!({ "agent": self.agent, "task": task, "place": "team:core" });
+        self.o.ok(&self.o.owner, "agents.assign", run)["id"].clone()
+    }
+    fn state(&self, run: &Value) -> Value {
+        self.o.ok(&self.o.owner, "runs.get", json!({ "run": run }))["run"]["state"].clone()
+    }
+    fn needs(&self, who: &str) -> Vec<Value> {
+        let all = self.o.ok(who, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        all.into_iter().filter(|n| n["about"].as_str().unwrap().starts_with("task_cost:")).collect()
+    }
+    fn waits(&self, who: &str) -> usize {
+        let all = self.o.ok(who, "inbox.list", json!({}))["items"].as_array().unwrap().clone();
+        all.iter().filter(|i| i["about"].as_str().unwrap_or_default().starts_with("task_cost:")).count()
+    }
+}
+
+/// FAC-16, FAC-21: a task that cost all that it may waits for whoever answers for the agent, who gives more
+/// in one step for all of them. Each goes on, also when resuming alone would not help.
 #[test]
-fn work_that_ran_out_of_money_says_whom_it_waits_for() {
-    let o = Org::new().with_a_model();
-    let ana = o.person("Ana", Some("manage"));
-    let a = o.agent(&o.owner, &format!("{TOOLS}\nlimits = {{ dollars = 0.0001 }}")).unwrap()["agent"]["id"].clone();
-    o.ok(&o.owner, "access.set_sponsor", json!({ "agent": a, "sponsor": { "member": ana } }));
-    o.says(vec![finish()]);
-    o.ok(&o.owner, "agents.assign", json!({ "agent": a, "task": "Go.", "place": "team:core" }));
-    o.settle();
-    let of = |who: &str| o.ok(who, "home.agents", json!({}))["agents"][0]["work"][0].clone();
+fn tasks_that_cost_all_they_may_go_on_once_whoever_answers_gives_more() {
+    // A request costs 0.0015 dollars, and more is set aside for it.
+    let s = Spent::new(0.03);
+    s.o.script.answers(|ask| {
+        let n = ask.turns.iter().filter(|t| matches!(t, Turn::Model { .. })).count();
+        if n < 28 { vec![create("One more")] } else { finish() }
+    });
+    // Both stop before anyone hears of either.
+    let (one, two) = (s.give("First."), s.give("Second."));
+    s.o.settle();
+    let (ana, owner) = (s.ana.clone(), s.o.owner.clone());
+    for r in [&one, &two] {
+        assert_eq!(s.state(r), "paused");
+    }
+    // The overview and the inbox of whoever answers for it say so, and nobody else's inbox does.
+    let of = |who: &str| s.o.ok(who, "home.agents", json!({}))["agents"][0]["work"][0].clone();
     assert_eq!(
         (&of(&ana)["needs"], &of(&ana)["for_you"]),
         (&json!("More money to spend"), &json!(true)),
         "{}",
         of(&ana)
     );
-    assert_eq!((&of(&o.owner)["waits_for"], &of(&o.owner)["for_you"]), (&json!([ana]), &Value::Null));
+    assert_eq!((&of(&owner)["waits_for"], &of(&owner)["for_you"]), (&json!([ana]), &Value::Null));
+    assert_eq!((s.waits(&ana), s.waits(&owner), s.needs(&owner).len()), (1, 0, 0));
+    let line = &s.needs(&ana)[0];
+    assert_eq!(line["title"], "2 tasks cost all that they may", "{line}");
+    assert_eq!(line["actions"][0]["label"], "Give each $0.03 more");
+    // Resuming meets the same limit again.
+    s.o.ok(&owner, "runs.resume", json!({ "run": one }));
+    s.o.settle();
+    assert_eq!(s.state(&one), "paused");
+    // Neither someone else nor the agent itself gives more.
+    let give = line["actions"][0]["input"].clone();
+    let zed = s.o.person("Zed", Some("write"));
+    assert!(s.o.no(&zed, "agents.give_more", give.clone()).contains("Only a person who answers"));
+    assert!(s.o.no(s.agent.as_str().unwrap(), "agents.give_more", give.clone()).contains("Only a person who answers"));
+    assert_eq!(s.o.ok(&zed, "agents.at_limit", json!({}))["items"], json!([]));
+    // Too little would only stop it again.
+    let little = json!({ "runs": [one], "dollars": 0.000_001 });
+    assert!(s.o.no(&ana, "agents.give_more", little).contains("not enough for the next step"));
+    s.o.ok(&ana, "agents.give_more", give.clone());
+    s.o.settle();
+    for r in [&one, &two] {
+        assert_eq!(s.state(r), "succeeded", "{}", s.o.ok(&owner, "runs.get", json!({ "run": r })));
+    }
+    assert_eq!((s.waits(&ana), s.needs(&ana).len()), (0, 0));
+    assert!(s.o.no(&ana, "agents.give_more", give).contains("such task"));
+}
+
+/// FAC-16: ending it instead frees the agent, and nobody is asked about it again.
+#[test]
+fn a_task_that_is_not_worth_more_is_ended_in_one_step() {
+    let s = Spent::new(0.0001);
+    s.o.says(vec![finish()]);
+    let run = s.give("Go.");
+    s.o.settle();
+    let ana = s.ana.clone();
+    let line = &s.needs(&ana)[0];
+    assert_eq!((&line["title"], &line["said"]), (&json!("Helper spent all it may on “Go.”"), &json!("$0.00 spent.")));
+    s.o.ok(&ana, "agents.end_tasks", line["actions"][1]["input"].clone());
+    s.o.settle();
+    assert_eq!(s.state(&run), "cancelled");
+    assert_eq!((s.waits(&ana), s.needs(&ana).len()), (0, 0));
+}
+
+/// FAC-21: where a budget that others share is used up, those who can raise that are asked.
+#[test]
+fn work_that_lacks_a_shared_budget_waits_for_those_who_manage_it() {
+    let s = Spent::new(1.0);
+    let (ana, owner) = (s.ana.clone(), s.o.owner.clone());
+    s.o.ok(&owner, "budgets.set", json!({ "budget": "team:core", "dollars": 0.0001 }));
+    s.o.says(vec![finish()]);
+    let run = s.give("Go.");
+    s.o.settle();
+    let of = |who: &str| s.o.ok(who, "home.agents", json!({}))["agents"][0]["work"][0].clone();
+    assert_eq!(
+        (&of(&owner)["for_you"], &of(&owner)["asked"]),
+        (&json!(true), &json!("budget:team:core")),
+        "{}",
+        of(&owner)
+    );
+    assert_eq!((&of(&ana)["for_you"], s.needs(&ana).len()), (&Value::Null, 0));
+    assert!(s.o.no(&ana, "agents.give_more", json!({ "runs": [run] })).contains("such task"));
+}
+
+/// FAC-16: an agent that is a step in a workflow spends what the workflow may, so its owner decides.
+#[test]
+fn a_step_that_cost_all_it_may_is_decided_by_whoever_owns_the_workflow() {
+    let s = Spent::new(0.0001);
+    let (ana, owner) = (s.ana.clone(), s.o.owner.clone());
+    s.o.workflow("", "");
+    s.o.says(vec![finish()]);
+    let run = s.o.run()["run"]["id"].clone();
+    assert_eq!(s.state(&run), "paused");
+    assert_eq!((s.needs(&ana).len(), s.needs(&owner).len(), s.waits(&owner)), (0, 1, 1));
+    let give = json!({ "runs": [run], "dollars": 1 });
+    assert!(s.o.no(&ana, "agents.give_more", give.clone()).contains("Only a person who answers"));
+    s.o.ok(&owner, "agents.give_more", give);
+    s.o.settle();
+    assert_eq!(s.state(&run), "succeeded");
 }

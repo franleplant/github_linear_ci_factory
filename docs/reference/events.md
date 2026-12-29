@@ -131,6 +131,16 @@ An agent asked for access that its task needs.
 | `run` | text | Optional. |
 
 
+## agent.at_limit
+
+An agent used up what one task may cost, and waits for someone who gives it more or ends it.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `agent` | text |  |
+
+
 ## agent.changed_by_agent
 
 An agent added another one, or changed what it is. Whoever answers for it is told.
@@ -190,6 +200,16 @@ A policy that lets work go on without a person stopped holding for an agent.
 |---|---|---|
 | `agent` | text |  |
 | `policy` | text |  |
+
+
+## agent.given_more
+
+Someone let an agent spend more on one task.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `agent` | text |  |
 
 
 ## agent.judged
