@@ -1506,6 +1506,33 @@ export type CheckedVersion = {
 export type Choice = {
   text: string;
 } | "here" | "there";
+/** A task in which an agent does the same again and again. */
+export type CirclingTask = {
+  run: string;
+  agent: string;
+  agent_name: string;
+  /** What the task is called. */
+  name: string;
+  /** What it is about, such as `ticket:k3f9`. */
+  about?: string | null;
+  /** How many of its steps were ones that it had done before, with the same result. */
+  repeats: number;
+  /** What it repeats: operations by their names, and commands. Empty if you may not see what it does. */
+  what: (string)[];
+  /** What it cost so far and what it may cost, in millionths of a dollar. */
+  cost: number;
+  limit: number;
+  /** How many parts of its plan are done, and how many it has. 0 if it made no plan, or you may not see it. */
+  done: number;
+  parts: number;
+  /** The last thing it said. Absent if it said nothing, or you may not see what it does. */
+  said?: string | null;
+  /** It had read something from outside that nobody accepted, so what it said may come from there. */
+  untrusted: boolean;
+  since: number;
+  /** It is for you to decide. If not, whoever answers for it was asked. */
+  for_you: boolean;
+};
 /** Someone looked at one version and says that a claim holds (EV-4, reviewed). */
 export type ClaimExamined = {
   repo: string;
@@ -8609,6 +8636,8 @@ export type TaskAtLimit = {
   said?: string | null;
   /** It had read something from outside that nobody accepted, so what it said may come from there. */
   untrusted: boolean;
+  /** How many of its last steps it had done before, with the same result, if it goes in circles. */
+  repeats?: number | null;
   since: number;
   /** When it ends by itself if nobody decides. */
   until: number;
@@ -11079,6 +11108,11 @@ export interface Ops {
   definition?: AgentDefinition | null;
   problems: (AgentProblem)[];
 } };
+  /** Agents at work that do the same steps again and again with the same results, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`. */
+  "agents.circling": { input: Record<string, never>; output: {
+  /** What goes on longest first. */
+  items: (CirclingTask)[];
+} };
   /** Has two versions of an agent do the same past tasks again, to compare how they went, what they cost and how long they took. They only rehearse: nothing they do is kept. It costs what the models cost, for each version and task. */
   "agents.compare": { input: {
   /** Its identifier or its name. */
@@ -11224,9 +11258,9 @@ export interface Ops {
   /** Which agent it improves, and the runs that went wrong. */
   improves?: Improves | null;
 } };
-  /** Ends tasks that cost all that they may, instead of giving more. What the agents did stays, and their tickets are free for others. */
+  /** Ends tasks that cost all that they may, or that go in circles. What the agents did stays, and their tickets are free for others. */
   "agents.end_tasks": { input: {
-  /** The runs, as `agents.at_limit` shows them. */
+  /** The runs, as `agents.at_limit` or `agents.circling` shows them. */
   runs: (string)[];
 }; output: {
   runs: (string)[];
@@ -11585,6 +11619,14 @@ export interface Ops {
   item?: number;
   text: string;
 }; output: Record<string, never> };
+  /** Sends the same message to several agents while they work. Each reads it before it goes on thinking, and treats it as part of its task. If one of them cannot be told, none is. */
+  "agents.tell_these": { input: {
+  /** The runs in which they work. */
+  runs: (string)[];
+  text: string;
+}; output: {
+  runs: (string)[];
+} };
   /** Everything an agent was told, said, did and got back in a step of a run, in order. It can be searched. */
   "agents.transcript": { input: {
   run: string;
@@ -27392,13 +27434,14 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.assign": { title: "Assign a task to an agent", about: "Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done.", query: false, destructive: false, needs: ["agent","task"], fields: {"agent":"text","task":"text","about":"text","place":"text","dollars":"json"} },
   "agents.at_limit": { title: "Tasks at their limit", about: "Tasks of agents that cost all that they may and wait for you: what each cost, how far it is, and what it said last.", query: true, destructive: false, needs: [], fields: {"run":"text"} },
   "agents.check": { title: "Check an agent", about: "Finds the mistakes in the description of an agent without saving it, and turns its text into a form or a form into text.", query: true, destructive: false, needs: [], fields: {"text":"text","definition":"json"} },
+  "agents.circling": { title: "Agents in circles", about: "Agents at work that do the same steps again and again with the same results, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`.", query: true, destructive: false, needs: [], fields: {} },
   "agents.compare": { title: "Compare versions of an agent", about: "Has two versions of an agent do the same past tasks again, to compare how they went, what they cost and how long they took. They only rehearse: nothing they do is kept. It costs what the models cost, for each version and task.", query: false, destructive: false, needs: ["agent","first"], fields: {"agent":"text","first":"json","second":"json","draft":"text","tasks":"texts","most":"json","dollars":"json"} },
   "agents.compare_workflow": { title: "Compare versions of a workflow", about: "Has two versions of a workflow do again what it did for past events, to compare how they went, what they cost and how long they took. Its agents only rehearse, its commands run without secrets, and every other step only says what it would do. It costs what the models and machines cost, for each version and run.", query: false, destructive: false, needs: ["workflow","first"], fields: {"workflow":"text","first":"json","second":"json","draft":"text","runs":"texts","most":"json","dollars":"json"} },
   "agents.comparison": { title: "Comparison of two versions", about: "How two versions of an agent or a workflow did on the same past tasks: how each task went, what it cost and how long it took. It says how many tasks count, and names a better version only if there were enough.", query: true, destructive: false, needs: ["comparison"], fields: {"comparison":"text"} },
   "agents.comparisons": { title: "Comparisons of an agent", about: "Which versions of an agent were compared with each other, the latest first.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "agents.correct_memory": { title: "Correct what an agent remembers", about: "Changes one thing that an agent remembers. It works by your words from its next task on.", query: false, destructive: false, needs: ["agent","memory","text"], fields: {"agent":"text","memory":"text","text":"text"} },
   "agents.draft": { title: "Write from a description", about: "Has a model write a workflow or an agent from what you want in your own words, or change one you have. It takes a moment: read it with agents.get_draft. Nothing is saved until you save the text.", query: false, destructive: false, needs: ["what","wish"], fields: {"what":"text","wish":"text","text":"text","place":"text","model":"text"} },
-  "agents.end_tasks": { title: "End these tasks", about: "Ends tasks that cost all that they may, instead of giving more. What the agents did stays, and their tickets are free for others.", query: false, destructive: false, needs: ["runs"], fields: {"runs":"texts"} },
+  "agents.end_tasks": { title: "End these tasks", about: "Ends tasks that cost all that they may, or that go in circles. What the agents did stays, and their tickets are free for others.", query: false, destructive: false, needs: ["runs"], fields: {"runs":"texts"} },
   "agents.flow": { title: "Flow of work", about: "All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost.", query: true, destructive: false, needs: [], fields: {"place":"text","days":"json"} },
   "agents.forget": { title: "Make an agent forget", about: "Removes one thing that an agent remembers, or everything that you can see of it. It cannot be brought back.", query: false, destructive: true, needs: ["agent"], fields: {"agent":"text","memory":"text"} },
   "agents.get": { title: "Agent", about: "One agent: how it should work, its model, what it may use and where, its limits, and who answers for it.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","version":"json"} },
@@ -27423,6 +27466,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.take_machine": { title: "Take over its machine", about: "Opens a terminal on the machine that an agent works on now, with its files and its network. The agent waits until you hand it back. Its access is not there, and no secrets are. What is typed and shown is kept in the log of its step.", query: false, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json","minutes":"json"} },
   "agents.take_over": { title: "Take over agent", about: "Accepts an agent as it stands. The agents that added or changed it do not count any more, so it no longer pauses with them or spends from their budgets. From then on it can do at most what you can do now.", query: false, destructive: false, needs: ["agent"], fields: {"agent":"text","version":"json"} },
   "agents.tell": { title: "Tell a working agent", about: "Sends a message to an agent while it works. It reads it before it goes on thinking, and treats it as part of its task.", query: false, destructive: false, needs: ["run","at","text"], fields: {"run":"text","at":"json","item":"json","text":"text"} },
+  "agents.tell_these": { title: "Tell several working agents", about: "Sends the same message to several agents while they work. Each reads it before it goes on thinking, and treats it as part of its task. If one of them cannot be told, none is.", query: false, destructive: false, needs: ["runs","text"], fields: {"runs":"texts","text":"text"} },
   "agents.transcript": { title: "Record of an agent", about: "Everything an agent was told, said, did and got back in a step of a run, in order. It can be searched.", query: true, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json","from":"json","search":"text"} },
   "agents.versions": { title: "Versions of an agent", about: "Every version of an agent, newest first, with who saved it and when.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","version":"json"} },
   "agents.work": { title: "Agent at work", about: "How far an agent is with its step of a run: its plan, what it does now, and what it cost so far.", query: true, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json"} },
@@ -28191,9 +28235,11 @@ export const events: Record<string, string> = {
   "agent.freedom_given": "A person let a policy hold for an agent again.",
   "agent.freedom_lost": "A policy that lets work go on without a person stopped holding for an agent.",
   "agent.given_more": "Someone let an agent spend more on one task.",
+  "agent.in_circles": "An agent does the same steps again and again, also after it was told, and whoever answers for it is asked what it should do.",
   "agent.judged": "A person said which version did a task better.",
   "agent.let_go": "A cause for which an agent was paused ended. It works again if that was the last one.",
   "agent.memory_changed": "Something that an agent remembers was added, changed or removed.",
+  "agent.out_of_circles": "An agent that did the same steps again and again does something else now, was told what to do, or ended.",
   "agent.paused": "Someone paused an agent, or another cause for which it is paused was added.",
   "agent.saved": "An agent was described, or its description was changed.",
   "agent.sponsor_changed": "Someone else became accountable for an agent.",

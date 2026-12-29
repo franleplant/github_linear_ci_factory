@@ -33,9 +33,78 @@ pub fn is_obeyed(others: usize) -> bool {
     others > 1
 }
 
+/// So many of an agent's last steps in a task are compared. A circle of up to six steps shows in them.
+pub const LAST_STEPS: usize = 20;
+/// A step is a repetition once it was done this often with the same result. Looking twice is ordinary.
+const SAME: usize = 3;
+/// After so many repetitions a person is asked. The agent is told at the first.
+const ASKS: u32 = 6;
+/// After so many steps in a row that are none, it is out of the circle.
+const OUT: u32 = 10;
+
+/// How an agent goes on in one task, as far as its steps repeat each other.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Circle {
+    /// How many steps were repetitions since it began.
+    pub repeats: u32,
+    /// How many in a row were none since the last repetition.
+    pub other: u32,
+}
+/// What a step changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turned {
+    Nothing,
+    /// The agent is told that it repeats itself.
+    TellAgent,
+    /// It goes on although it was told, so whoever answers for it is asked.
+    AskPerson,
+    /// A person was asked, and it does something else now.
+    Out,
+}
+impl Circle {
+    /// Whether a person was asked about it.
+    pub fn is_asked(self) -> bool {
+        self.repeats >= ASKS
+    }
+    /// After another step. `same`: how many of the last steps, with this one, were this with this result.
+    pub fn step(self, same: usize) -> (Circle, Turned) {
+        if same >= SAME {
+            let next = Circle { repeats: self.repeats.saturating_add(1), other: 0 };
+            let turned = match next.repeats {
+                1 => Turned::TellAgent,
+                _ if next.is_asked() && !self.is_asked() => Turned::AskPerson,
+                _ => Turned::Nothing,
+            };
+            return (next, turned);
+        }
+        if self.repeats == 0 {
+            return (self, Turned::Nothing);
+        }
+        let other = self.other.saturating_add(1);
+        if other < OUT {
+            return (Circle { other, ..self }, Turned::Nothing);
+        }
+        (Circle::default(), if self.is_asked() { Turned::Out } else { Turned::Nothing })
+    }
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    /// FAC-37. All states and counts: a person is asked only about an agent that was told before, once until
+    /// it is out of the circle, and it gets out only by other steps.
+    #[kani::proof]
+    fn a_person_is_asked_once_and_only_after_the_agent_was_told() {
+        let was = Circle { repeats: kani::any(), other: kani::any() };
+        let same: usize = kani::any();
+        let (is, turned) = was.step(same);
+        assert_eq!(turned == Turned::TellAgent, same >= SAME && was.repeats == 0);
+        assert_eq!(turned == Turned::AskPerson, !was.is_asked() && is.is_asked());
+        assert!(turned != Turned::AskPerson || was.repeats > 0);
+        assert_eq!(turned == Turned::Out, was.is_asked() && !is.is_asked());
+        assert!(same < SAME || is.repeats >= was.repeats);
+    }
 
     /// FAC-37. All counts: taking a change back once is ordinary, and doing it once more is not.
     #[kani::proof]

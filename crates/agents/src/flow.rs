@@ -215,6 +215,8 @@ pub struct AtWork {
     pub short: Option<String>,
     /// The access that the agent asked for and waits for, if whoever asks may see what the agent does.
     pub lacks: Option<AccessAsk>,
+    /// It does the same steps again and again, also after it was told.
+    pub circling: bool,
     pub since: u64,
 }
 /// The runs an agent is at work in, as far as whoever asks can see them.
@@ -253,6 +255,7 @@ pub fn at_work(v: &View, agent: &str) -> Result<Vec<AtWork>, Fault> {
             steering,
             short,
             lacks,
+            circling: s.circle.asked().is_some(),
             since: i.since,
         });
     }

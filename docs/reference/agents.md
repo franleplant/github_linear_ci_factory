@@ -260,7 +260,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {run, agent, agent_name, name, about, cost, limit, more, done, parts, said, untrusted, since, until, for_you} |  |
+| `items` | list of {run, agent, agent_name, name, about, cost, limit, more, done, parts, said, untrusted, repeats, since, until, for_you} |  |
 
 ```sh
 plumbline agents at-limit
@@ -296,6 +296,30 @@ It answers:
 ```sh
 plumbline agents check --text - < triage.toml
 plumbline agents check --text - < coder.toml
+```
+
+## Agents in circles
+
+Agents at work that do the same steps again and again with the same results, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_circling` |
+| Command line | `plumbline agents circling` |
+| API | `POST /api/v1/ORGANIZATION/agents.circling` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {run, agent, agent_name, name, about, repeats, what, cost, limit, done, parts, said, untrusted, since, for_you} | What goes on longest first. |
+
+```sh
+plumbline agents circling
 ```
 
 ## Compare versions of an agent
@@ -526,7 +550,7 @@ DRAFT=$(plumbline agents draft agent "Answer questions about our refund rules" -
 
 ## End these tasks
 
-Ends tasks that cost all that they may, instead of giving more. What the agents did stays, and their tickets are free for others.
+Ends tasks that cost all that they may, or that go in circles. What the agents did stays, and their tickets are free for others.
 
 Not settled yet: it can still change without notice.
 
@@ -540,7 +564,7 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `runs` | list of text | The runs, as `agents.at_limit` shows them. |
+| `runs` | list of text | The runs, as `agents.at_limit` or `agents.circling` shows them. |
 
 It answers:
 
@@ -1313,6 +1337,35 @@ It takes:
 
 ```sh
 plumbline agents tell $RUN 0 "Only look at open tickets."   # refused
+```
+
+## Tell several working agents
+
+Sends the same message to several agents while they work. Each reads it before it goes on thinking, and treats it as part of its task. If one of them cannot be told, none is.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_tell_these` |
+| Command line | `plumbline agents tell-these` |
+| API | `POST /api/v1/ORGANIZATION/agents.tell_these` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `runs` | list of text | The runs in which they work. |
+| `text` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `runs` | list of text |  |
+
+```sh
+plumbline agents tell-these '["RUN"]' "The number is in the ticket for the cellar"   # refused
 ```
 
 ## Record of an agent

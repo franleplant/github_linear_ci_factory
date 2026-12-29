@@ -3,8 +3,9 @@
 
 use crate::ops;
 use crate::work::{self, Entry, Part, Phase, Session};
-use crate::{definition, event, lacks, operation};
+use crate::{circles, definition, event, lacks, operation};
 use kernel::*;
+use rules::agents as rule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -38,6 +39,32 @@ pub(crate) fn reached(tx: &mut Tx, run: &str, agent: &str) -> Result<(), Fault> 
     let Some(r) = tx.get::<Run>(&run.to_owned())?.filter(is_own) else { return Ok(()) };
     let e = ReachedLimit { run: r.id.clone(), agent: agent.to_owned() };
     tx.emit(&r.place, &run_subject(&r.id), &e)
+}
+/// Asks the agent once to say where it is while it still can, so that whoever decides whether it is worth
+/// more reads that and not the last thing that it happened to say.
+pub(crate) fn comes_near(tx: &mut Tx, s: &mut Session) -> Result<(), Fault> {
+    if s.sums_up.is_some() || s.cost == 0 || s.folding || !rule::sums_up(s.limit, s.rest(), work::next_costs(s)) {
+        return Ok(());
+    }
+    let helps = tx.get::<Run>(&s.run)?.is_some_and(|r| r.within.is_some());
+    let then = if helps {
+        "you stop, and whoever asked you for help gets only what you have by then"
+    } else {
+        "you stop, until a person gives more or ends this"
+    };
+    let text = format!(
+        "This task may cost {}, and {} of that is spent. When it is used up, {then}. Begin your next answer with two or \
+         three sentences for that reader: what you have, what is left, and what it takes to finish. Then do what \
+         matters most first, and leave nothing that you made only on your machine.",
+        cents(s.limit),
+        cents(s.cost + s.lent)
+    );
+    s.sums_up = Some(s.entries);
+    work::add(tx, s, Part::Told { by: None, text })
+}
+fn cents(millionths: u64) -> String {
+    let cents = millionths / 10_000;
+    if cents == 0 { "less than $0.01".into() } else { format!("${}.{:02}", cents / 100, cents % 100) }
 }
 /// The agent whose work it is: the one with the least left, if several work in the run.
 fn session(v: &View, run: &str) -> Result<Option<Session>, Fault> {
@@ -111,7 +138,7 @@ fn open(v: &View) -> Result<Vec<(Run, Session)>, Fault> {
     Ok(all)
 }
 /// Only a person decides, as with every other budget that work counts against.
-fn can(v: &View, r: &Run, s: &Session) -> Result<bool, Fault> {
+pub(crate) fn can(v: &View, r: &Run, s: &Session) -> Result<bool, Fault> {
     let level = v.level(&r.place)?;
     if level < Level::Read || !lacks::is_a_person(v)? {
         return Ok(false);
@@ -145,6 +172,9 @@ pub struct TaskAtLimit {
     pub said: Option<String>,
     /// It had read something from outside that nobody accepted, so what it said may come from there.
     pub untrusted: bool,
+    /// How many of its last steps it had done before, with the same result, if it goes in circles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeats: Option<u32>,
     pub since: u64,
     /// When it ends by itself if nobody decides.
     pub until: u64,
@@ -176,21 +206,14 @@ pub fn known(v: &View, only: Option<&str>) -> Result<Vec<TaskAtLimit>, Fault> {
         if only.is_some_and(|o| o != r.id) || !can(v, &r, &s)? {
             continue;
         }
-        let told = v.allow(Action::ViewTranscript, &r.place).is_ok() && v.may_know_run(&r.id)?;
-        let untrusted = v.is_untrusted_run(&r.id)?;
-        let said = if told { v.as_system(WHY, |v| last(v, &s))? } else { None };
-        if said.is_some() {
-            for place in v.read_by_run(&r.id)? {
-                v.note_read(&place)?;
-            }
-            words_from_outside |= untrusted;
-        }
+        let Words { told, untrusted, said } = words(v, &r, &s)?;
+        words_from_outside |= untrusted && told;
         let agent_name = v.get::<Member>(&s.agent)?.map_or_else(String::new, |m| m.name);
         let done = s.plan.iter().filter(|m| m.done).count() as u64;
         let pause = r.pause.as_ref();
         out.push(TaskAtLimit {
-            name: r.name.strip_prefix(&format!("{agent_name}: ")).unwrap_or(&r.name).to_owned(),
-            about: r.cause.event["subject"].as_str().filter(|s| !s.is_empty()).map(Into::into),
+            name: name_of(&r, &agent_name),
+            about: about(&r),
             cost: s.cost + s.lent,
             limit: s.limit,
             more: more(&s),
@@ -198,6 +221,7 @@ pub fn known(v: &View, only: Option<&str>) -> Result<Vec<TaskAtLimit>, Fault> {
             parts: if told { s.plan.len() as u64 } else { 0 },
             said,
             untrusted,
+            repeats: s.circle.asked(),
             since: pause.map_or(r.created_at, |p| p.at),
             until: pause.map_or(0, |p| p.until),
             for_you: who_answers(v, &r.id, &s.agent)?.contains(&me),
@@ -213,8 +237,36 @@ pub fn known(v: &View, only: Option<&str>) -> Result<Vec<TaskAtLimit>, Fault> {
     out.sort_by_key(|t| t.since);
     Ok(out)
 }
+/// What a task is called beside the name of its agent.
+pub(crate) fn name_of(r: &Run, agent: &str) -> String {
+    r.name.strip_prefix(&format!("{agent}: ")).unwrap_or(&r.name).to_owned()
+}
+pub(crate) fn about(r: &Run) -> Option<String> {
+    r.cause.event["subject"].as_str().filter(|s| !s.is_empty()).map(Into::into)
+}
+/// What the actor may know of what an agent does.
+pub(crate) struct Words {
+    /// They may see what it does.
+    pub told: bool,
+    /// It had read something from outside that nobody accepted.
+    pub untrusted: bool,
+    pub said: Option<String>,
+}
+/// Where the actor is a run, it has read all that this one has. Whoever shows it notes what is untrusted.
+pub(crate) fn words(v: &View, r: &Run, s: &Session) -> Result<Words, Fault> {
+    let told = v.allow(Action::ViewTranscript, &r.place).is_ok() && v.may_know_run(&r.id)?;
+    let said = if told { v.as_system(WHY, |v| last(v, s))? } else { None };
+    if told {
+        for place in v.read_by_run(&r.id)? {
+            v.note_read(&place)?;
+        }
+    }
+    Ok(Words { told, untrusted: v.is_untrusted_run(&r.id)?, said })
+}
+/// What it said when it was asked to say where it is, or else the last thing.
 fn last(v: &View, s: &Session) -> Result<Option<String>, Fault> {
-    for n in (s.entries.saturating_sub(BACK)..s.entries).rev() {
+    let asked = s.sums_up.map_or(0..0, |n| n..s.entries.min(n + 4));
+    for n in asked.chain((s.entries.saturating_sub(BACK)..s.entries).rev()) {
         let Some(e) = v.get::<Entry>(&(s.run.clone(), s.at, s.item, n))? else { continue };
         let Part::Said { blocks, unused: None, .. } = e.part else { continue };
         let text = work::words(&blocks);
@@ -251,7 +303,7 @@ impl Command for GiveMore {
             return Err(Fault::invalid("Give more than nothing, and at most 1,000,000 dollars."));
         }
         let mut runs = Vec::new();
-        for (r, mut s) in named(tx, &i.runs)? {
+        for (r, mut s) in named(tx, &i.runs, false)? {
             let more = i.dollars.map_or_else(|| more(&s), definition::millionths);
             let needs = work::next_costs(&s).saturating_sub(s.rest());
             if more < needs {
@@ -262,6 +314,7 @@ impl Command for GiveMore {
                     r.name
                 )));
             }
+            s.sums_up = None;
             (s.limit, s.given) = (s.limit.saturating_add(more), s.given.saturating_add(more));
             let e = GivenMore { run: r.id.clone(), agent: s.agent.clone() };
             tx.as_system("whether they may was decided above", |tx| {
@@ -276,36 +329,46 @@ impl Command for GiveMore {
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct EndTasksIn {
-    /// The runs, as `agents.at_limit` shows them.
+    /// The runs, as `agents.at_limit` or `agents.circling` shows them.
     pub runs: Vec<String>,
 }
-operation!(EndTasks: EndTasksIn => DecidedTasks, "agents.end_tasks", "End these tasks", "Ends tasks that cost all that they may, instead of giving more. What the agents did stays, and their tickets are free for others.");
+operation!(EndTasks: EndTasksIn => DecidedTasks, "agents.end_tasks", "End these tasks", "Ends tasks that cost all that they may, or that go in circles. What the agents did stays, and their tickets are free for others.");
 impl Command for EndTasks {
     fn run(tx: &mut Tx, i: EndTasksIn) -> Result<DecidedTasks, Fault> {
         let mut runs = Vec::new();
-        for (r, _) in named(tx, &i.runs)? {
-            tx.as_system("whether they may was decided above", |tx| {
-                engine::stop(tx, &r.id, "It cost all that it may, and was not given more.")
-            })?;
+        for (r, _) in named(tx, &i.runs, true)? {
+            let why = match is_own(&r) {
+                true => "It cost all that it may, and was not given more.",
+                false => "It went in circles, so it was ended.",
+            };
+            tx.as_system("whether they may was decided above", |tx| engine::stop(tx, &r.id, why))?;
             runs.push(r.id);
         }
         Ok(DecidedTasks { runs })
     }
 }
-fn named(tx: &mut Tx, ids: &[String]) -> Result<Vec<(Run, Session)>, Fault> {
+/// Those that wait for more, and also those that go in circles if `circling`.
+fn named(tx: &mut Tx, ids: &[String], circling: bool) -> Result<Vec<(Run, Session)>, Fault> {
     if ids.is_empty() || ids.len() > 100 {
         return Err(Fault::invalid("Name between 1 and 100 of them."));
     }
     let mut all = Vec::new();
     for id in ids.iter().collect::<BTreeSet<_>>() {
-        let none =
-            || Fault::not_found("such task that waits for more. Someone may have decided already, so look again");
+        let none = || {
+            let what = if circling { "waits for more or goes in circles" } else { "waits for more" };
+            Fault::not_found(&format!("such task that {what}. Someone may have decided already, so look again"))
+        };
         let r = tx.get::<Run>(id)?.ok_or_else(none)?;
-        let s = tx.as_system(WHY, |v| if is_own(&r) { session(v, id) } else { Ok(None) })?.ok_or_else(none)?;
+        let s = tx.as_system(WHY, |v| match is_own(&r) {
+            true => session(v, id),
+            false if circling => circles::session(v, &r),
+            false => Ok(None),
+        })?;
+        let s = s.ok_or_else(none)?;
         if !can(tx, &r, &s)? {
             return Err(Fault::refuse(
                 op::RefusalCode::Forbidden,
-                "Only a person who answers for this work can decide what it may cost. They were asked in their inbox.",
+                "Only a person who answers for this work can decide about it. They were asked in their inbox.",
             ));
         }
         all.push((r, s));

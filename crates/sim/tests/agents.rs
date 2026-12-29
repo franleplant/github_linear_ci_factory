@@ -3308,3 +3308,146 @@ fn a_step_that_cost_all_it_may_is_decided_by_whoever_owns_the_workflow() {
     s.o.settle();
     assert_eq!(s.state(&run), "succeeded");
 }
+
+fn was_told(ask: &Ask, words: &str) -> bool {
+    ask.turns.iter().any(|t| matches!(t, Turn::Told(text) if text.contains(words)))
+}
+const REPEATS: &str = "got the same answer each time";
+impl Spent {
+    fn circles(&self, who: &str) -> Vec<Value> {
+        let all = self.o.ok(who, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        all.into_iter().filter(|n| n["about"].as_str().unwrap().starts_with("circles:")).collect()
+    }
+    fn notices(&self, who: &str) -> usize {
+        let all = self.o.ok(who, "inbox.list", json!({}))["items"].as_array().unwrap().clone();
+        all.iter().filter(|i| i["about"].as_str().unwrap_or_default().starts_with("circles:")).count()
+    }
+    /// Lets the server go on until so many requests to the model were made.
+    fn until_asked(&self, times: usize) {
+        while self.o.script.heard.lock().unwrap().len() < times {
+            assert!(self.o.next(), "nothing is left to do");
+        }
+        // Those who hear of things work beside the agents.
+        let e = &self.o.engine;
+        let others = e.registry().workers.iter().filter(|(name, _)| !name.starts_with("agents.")).map(|(_, w)| w);
+        while others.clone().any(|work| work(e, "r", 10).unwrap()) {}
+    }
+}
+fn looks() -> (&'static str, Value) {
+    ("use", json!({ "operation": "tickets.list", "input": { "team": "core" } }))
+}
+
+/// FAC-37: an agent that does the same again and again is told so. If it goes on, whoever answers for it is
+/// asked once for all such tasks, and what they say reaches each while it works.
+#[test]
+fn an_agent_in_circles_is_told_and_then_whoever_answers_for_it_tells_it_what_to_do() {
+    let s = Spent::new(5.0);
+    s.o.script.answers(|ask| match was_told(ask, "Count the lids") {
+        true => finish(),
+        false => vec![("say", json!("I look once more.")), looks()],
+    });
+    let (one, two) = (s.give("First."), s.give("Second."));
+    let (ana, owner) = (s.ana.clone(), s.o.owner.clone());
+    s.until_asked(7);
+    let told = s.o.script.heard.lock().unwrap().iter().any(|a| was_told(a, REPEATS));
+    assert_eq!((told, s.circles(&ana).len(), s.notices(&ana)), (true, 0, 0));
+    let all = || s.o.ok(&ana, "agents.circling", json!({}))["items"].as_array().unwrap().len();
+    while all() < 2 {
+        assert!(s.o.next(), "nothing is left to do");
+    }
+    s.until_asked(0);
+    let line = &s.circles(&ana)[0];
+    assert_eq!(line["title"], "2 tasks go in circles", "{line}");
+    let said = line["said"].as_str().unwrap();
+    assert!(
+        said.contains("of $5.00 spent") && said.contains("times, with “Tickets”.") && said.contains("once more"),
+        "{said}"
+    );
+    assert_eq!((s.circles(&ana).len(), s.notices(&ana)), (1, 1));
+    assert_eq!((s.circles(&owner).len(), s.notices(&owner)), (0, 0));
+    // The overview does not say that it works, but what it needs and from whom.
+    let work = s.o.ok(&ana, "home.agents", json!({}))["agents"][0]["work"][0].clone();
+    assert_eq!(work["for_you"], true, "{work}");
+    assert!(work["needs"].as_str().unwrap().starts_with("Goes in circles"), "{work}");
+    // Someone else neither sees it nor steers it, and nobody is told if one of them cannot be.
+    let zed = s.o.person("Zed", Some("read"));
+    assert_eq!(s.o.ok(&zed, "agents.circling", json!({}))["items"], json!([]));
+    let tell = json!({ "runs": [one, two], "text": "Count the lids instead." });
+    assert!(s.o.no(&zed, "agents.tell_these", tell.clone()).contains("can steer it"));
+    assert!(s.o.no(&zed, "agents.end_tasks", json!({ "runs": [one] })).contains("Only a person who answers"));
+    let wrong = json!({ "runs": [one, "none"], "text": "Go home." });
+    s.o.no(&ana, "agents.tell_these", wrong);
+    s.o.ok(&ana, "agents.tell_these", tell);
+    s.o.settle();
+    for r in [&one, &two] {
+        assert_eq!(s.state(r), "succeeded");
+    }
+    assert!(!s.o.script.heard.lock().unwrap().iter().any(|a| was_told(a, "Go home.")));
+    assert_eq!((s.circles(&ana).len(), s.notices(&ana)), (0, 0));
+}
+
+/// FAC-37: ending it is one step, and one that only needed to be told bothers nobody.
+#[test]
+fn an_agent_in_circles_is_ended_in_one_step_and_one_that_listens_bothers_nobody() {
+    let s = Spent::new(5.0);
+    let ana = s.ana.clone();
+    s.o.script.answers(|ask| if was_told(ask, REPEATS) { finish() } else { vec![looks()] });
+    let run = s.give("Go.");
+    s.o.settle();
+    assert_eq!((s.state(&run), s.circles(&ana).len(), s.notices(&ana)), (json!("succeeded"), 0, 0));
+
+    // Two steps in turn are a circle too. What they are is said.
+    let begin = s.o.script.heard.lock().unwrap().len();
+    s.o.script.answers(|ask| match ask.turns.len() % 4 {
+        1 => vec![looks()],
+        _ => vec![("use", json!({ "operation": "tickets.ready", "input": { "team": "core" } }))],
+    });
+    let run = s.give("Again.");
+    s.until_asked(begin + 16);
+    let line = s.circles(&ana)[0].clone();
+    assert_eq!(line["title"], "Helper goes in circles with “Again.”");
+    assert!(line["said"].as_str().unwrap().contains("“Tickets” and “Ready work”"), "{line}");
+    s.o.ok(&ana, "agents.end_tasks", line["actions"][0]["input"].clone());
+    s.o.settle();
+    assert_eq!((s.state(&run), s.circles(&ana).len(), s.notices(&ana)), (json!("cancelled"), 0, 0));
+    assert!(s.o.no(&ana, "agents.end_tasks", json!({ "runs": [run] })).contains("goes in circles"));
+}
+
+/// FAC-16: before its money is gone an agent says where it is, and whoever decides reads that instead of the
+/// last thing that it happened to say. With more money it is asked again near the new end.
+#[test]
+fn an_agent_says_where_it_is_before_its_money_is_gone() {
+    let s = Spent::new(0.03);
+    s.o.script.answers(|ask| {
+        let last = ask.turns.last();
+        let asked = matches!(last, Some(Turn::Told(t)) if t.starts_with("This task may cost $0.03"));
+        let again = matches!(last, Some(Turn::Told(t)) if t.starts_with("This task may cost $0.06"));
+        let says = if asked {
+            "Two of three lids fit."
+        } else if again {
+            "All fit."
+        } else {
+            "Next."
+        };
+        let input = json!({ "team": "core", "title": format!("Lid {}", ask.turns.len()), "unrelated": true });
+        vec![("say", json!(says)), ("use", json!({ "operation": "tickets.create", "input": input }))]
+    });
+    let run = s.give("Go.");
+    s.o.settle();
+    assert_eq!(s.state(&run), "paused");
+    let ana = s.ana.clone();
+    let said = |s: &Spent| s.needs(&ana)[0]["said"].as_str().unwrap().to_owned();
+    assert!(said(&s).contains("“Two of three lids fit.”"), "{}", said(&s));
+    s.o.ok(&ana, "agents.give_more", json!({ "runs": [run] }));
+    s.o.settle();
+    assert!(said(&s).contains("“All fit.”"), "{}", said(&s));
+    let asked =
+        s.o.script
+            .heard
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|a| matches!(a.turns.last(), Some(Turn::Told(t)) if t.starts_with("This task may")))
+            .count();
+    assert_eq!(asked, 2);
+}

@@ -152,9 +152,23 @@ If the answer lists places under `waits for`, someone who manages those has to g
 
 [All agents](fleet.md) shows how to see every agent at once, wherever it runs, and how to retire one.
 
+## When an agent goes in circles
+
+An agent that does the same step three times and gets the same answer each time is told so. If it goes on, whoever answers for it has one line in the inbox for all such tasks, with what each repeats, what it cost so far, and what it said last. Only steps that are exactly the same count, so an agent that tries something a little different each time is not noticed.
+
+```sh
+plumbline agents circling
+```
+
+Tell them what to do, and each reads it before its next step. Or end them, and their tickets are free for others.
+
+```sh
+plumbline agents tell-these '["RUN"]' "The number is in the ticket for the cellar"   # refused
+```
+
 ## When a task costs all that it may
 
-An agent that reaches `limits.dollars` stops where it is and waits. Whoever answers for it has one line in the inbox for all such tasks, with what each cost, how far it is, and what it said last. For an agent that is a step in a workflow, that is whoever answers for the workflow.
+Shortly before, an agent is asked to say what it has, what is left, and what it takes to finish. An agent that reaches `limits.dollars` stops where it is and waits. Whoever answers for it has one line in the inbox for all such tasks, with what each cost, how far it is, and what it said then. For an agent that is a step in a workflow, that is whoever answers for the workflow.
 
 ```sh
 plumbline agents at-limit

@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-842 views and actions. 785 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+844 views and actions. 787 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -99,6 +99,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Assign a task to an agent | agents | `agents_assign` | `plumbline agents assign` |
 | Tasks at their limit | agents | `agents_at_limit` | `plumbline agents at-limit` |
 | Check an agent | agents | `agents_check` | `plumbline agents check` |
+| Agents in circles | agents | `agents_circling` | `plumbline agents circling` |
 | Compare versions of an agent | agents | `agents_compare` | `plumbline agents compare` |
 | Compare versions of a workflow | agents | `agents_compare_workflow` | `plumbline agents compare-workflow` |
 | Comparison of two versions | agents | `agents_comparison` | `plumbline agents comparison` |
@@ -130,6 +131,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Take over its machine | agents | `agents_take_machine` | `plumbline agents take-machine` |
 | Take over agent | agents | `agents_take_over` | `plumbline agents take-over` |
 | Tell a working agent | agents | `agents_tell` | `plumbline agents tell` |
+| Tell several working agents | agents | `agents_tell_these` | `plumbline agents tell-these` |
 | Record of an agent | agents | `agents_transcript` | `plumbline agents transcript` |
 | Versions of an agent | agents | `agents_versions` | `plumbline agents versions` |
 | Agent at work | agents | `agents_work` | `plumbline agents work` |
