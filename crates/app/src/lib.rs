@@ -134,6 +134,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(::tickets::life::Pauses(steering::ticket_paused))
         .with(::tickets::standing::ByAgents(by_agents::for_goals))
         .with(::tickets::standing::HeardFrom(home::heard_from))
+        .with(::tickets::free::Idle(home::idle))
         .with(workflows::engine::Pauses(steering::run_paused))
         .with(trace::links())
         .with(wish::wishes())

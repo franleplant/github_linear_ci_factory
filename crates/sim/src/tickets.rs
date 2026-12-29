@@ -123,6 +123,11 @@ impl Model {
         let mine = |t: &&T| t.assignee.as_ref().is_none_or(|a| a == me);
         self.all.iter().filter(mine).filter(|t| self.is_ready(t, now)).map(|t| t.id.clone()).collect()
     }
+    /// What they get when they ask for the next one: what is assigned to them, before the rest.
+    fn next(&self, me: &str, now: u64) -> Option<String> {
+        let line = self.ready(me, now);
+        line.iter().find(|id| self.t(id).assignee.is_some()).or(line.first()).cloned()
+    }
     /// TKT-7 as it is written: everything and what it waits on, taking away what waits on nothing.
     fn goes_round(&self) -> bool {
         let mut left: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -334,7 +339,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                     if ask.op == "tickets.create" {
                         then.all.last_mut().unwrap().id = t["id"].as_str().unwrap().into();
                     } else if ask.op == "tickets.claim_next" {
-                        let first = m.ready(&ask.who.member, now).first().cloned().unwrap_or_default();
+                        let first = m.next(&ask.who.member, now).unwrap_or_default();
                         assert_eq!(t["id"].as_str().unwrap_or_default(), first, "{}: wrong ticket", at());
                     }
                     m = then;
@@ -449,8 +454,8 @@ fn choose(rng: &mut Rng, m: &Model, who: &Actor, boss: &Actor, team: &str, step:
     let link = |kind: &str, other: &str| json!({ "ticket": a, "kind": kind, "other": other });
     match rng.below(21) {
         0 | 1 => {
-            if let Some(first) = m.ready(&me, now).first() {
-                then.hold(first, &me, MINUTE, now);
+            if let Some(first) = m.next(&me, now) {
+                then.hold(&first, &me, MINUTE, now);
             }
             ask("tickets.claim_next", json!({ "team": team, "minutes": 1 }), Some(then))
         }

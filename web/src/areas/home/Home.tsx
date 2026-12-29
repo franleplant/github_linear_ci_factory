@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useSearchParams } from "react-router";
 import { org, useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, SameQuestion } from "../../api/ops.gen";
-import { fromServer, number, plural, rich, t } from "../../text";
+import { fromServer, list, number, plural, rich, t } from "../../text";
 import { Act, AskedFor, By, Day, InShort, Keys, Loaded, Notice, Page, Peek, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Time, Who, WishMark, Written, useAreas, useBeside, useBrief, useCommand, useGlance, useKind, useMembers, useNames, usePrefs } from "../../ui";
 import { FreeToTake } from "../tickets/FreeToTake";
 import { NewTicket, NewTicketHere } from "../tickets/NewTicket";
@@ -577,8 +577,17 @@ function Agents(p: { home: Screen }) {
   const others = p.home.agents.length - working.length + p.home.more_agents;
   // They come with those at work first, so what is not shown is idle unless all that is shown works.
   const idle = working.length < p.home.agents.length || p.home.more_agents === 0;
+  // Whoever answers for many has to see here that some do nothing, or nobody ever tells them.
+  const going = working.filter((a) => a.work.some((w) => !w.stuck && w.quiet_since == null)).length;
+  const note = list(
+    [
+      stuck > 0 && plural(stuck, { one: "{n} is stuck", other: "{n} are stuck" }),
+      going > 0 && plural(going, { one: "{n} at work", other: "{n} at work" }),
+      idle && others > 0 && plural(others, { one: "{n} without work", other: "{n} without work" }),
+    ].filter((x) => x !== false),
+  );
   return (
-    <Section title={t("Your agents")} folded note={stuck > 0 ? plural(stuck, { one: "{n} is stuck", other: "{n} are stuck" }) : plural(working.length, { one: "{n} at work", other: "{n} at work" })}>
+    <Section title={t("Your agents")} folded note={note}>
       {shown.length > 0 && (
         <ul className="home-agents">
           {shown.map((a) => (
@@ -589,7 +598,7 @@ function Agents(p: { home: Screen }) {
       {others > 0 && (
         <p className="muted">
           {idle ? plural(others, { one: "{n} agent has no open work on record.", other: "{n} agents have no open work on record." }) : plural(others, { one: "There is {n} more.", other: "There are {n} more." })}{" "}
-          <Link to="/agents/all">{t("See all agents")}</Link>
+          <Link to={idle ? "/agents" : "/agents/all"}>{idle ? t("See why") : t("See all agents")}</Link>
         </p>
       )}
     </Section>

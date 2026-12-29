@@ -236,6 +236,23 @@
   .who-works-age { grid-column: 2; }
 }
 
+/* Who has no work: the team, why, and what ends it. */
+.row.free-row { display: grid; grid-template-columns: 180px minmax(0, 1fr) auto; gap: 2px var(--s3); align-items: center; }
+.free-who { display: grid; justify-items: start; min-inline-size: 0; }
+.free-why { min-inline-size: 0; overflow-wrap: anywhere; }
+.free-step { position: relative; z-index: 1; }
+.free-row .reference, .free-row .free-why > a { position: relative; z-index: 1; }
+.free-one { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.give-out { list-style: none; padding: 0; display: grid; max-block-size: 50vh; overflow: auto; }
+.give-out .tag { display: none; }
+.give-out label { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.6fr); align-items: center; gap: var(--s3); min-block-size: 36px; }
+@media (max-width: 720px) {
+  .row.free-row { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .free-step:empty { display: none; }
+  .give-out label { grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--s3); padding-block: var(--s1); }
+  .give-out label > :last-child { grid-column: 2; }
+}
+
 .rule-text { max-inline-size: 72ch; gap: 0; }
 .rule-text > li { padding-block: 9px; border-block-end: 1px solid var(--line); font-weight: 500; }
 .rule-agreed { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }

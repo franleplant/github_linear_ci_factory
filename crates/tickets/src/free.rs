@@ -1,0 +1,276 @@
+//! Agents that do nothing, and why (FAC-21). Someone who answers for many sees in one look which of
+//! them could work, what keeps the rest from it, and what to do about that.
+//!
+//! What an agent does is spread over the areas, so `crates/app` says who has nothing open ([`Idle`]).
+//! Here is worked out what they could take: which team they are in, and how its tickets stand.
+
+use crate::life::Pauses;
+use crate::links::{self, On};
+use crate::model::*;
+use crate::{operation, work};
+use kernel::access::TeamMember;
+use kernel::*;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The agents without open work that whoever asks can see, by name. `crates/app` fills it in.
+pub struct Idle(pub fn(&View) -> Result<Vec<Member>, Fault>);
+
+/// How many tickets of each kind are counted in a team.
+const MOST: usize = 200;
+/// How many ready tickets are listed for a team.
+const READY: usize = 100;
+/// For how many tickets that wait it is worked out what is at the bottom of it.
+const LOOKED_AT: usize = 50;
+/// How many of those are shown.
+const ROOTS: usize = 2;
+
+/// Why the agents of a team have nothing to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FreeWhy {
+    /// They have something to do: tickets are ready, and nobody took them.
+    Ready,
+    /// The tickets that are left wait on something unfinished.
+    Waits,
+    /// Work of agents is paused there.
+    Paused,
+    /// The tickets that are left are put off.
+    PutOff,
+    /// The tickets that are left are in the backlog or in triage, so nobody planned them.
+    NotPlanned,
+    /// Others have all that is left.
+    Taken,
+    /// The team has no open tickets.
+    Nothing,
+}
+/// What has to be done first, so that tickets of a team can begin.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FreeRoot {
+    /// Such as `ticket:k3f9` or `decision:x7k2`.
+    pub about: String,
+    pub title: String,
+    /// Who has it, if it is a ticket.
+    pub with: Option<String>,
+    /// The team, if it is a ticket.
+    pub team: Option<String>,
+    /// It is a ticket that can be started now, and nobody has it.
+    pub ready: bool,
+}
+/// The agents of a team without work, and how its tickets stand. Each agent is in one team here.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FreeTeam {
+    pub team: String,
+    /// By name.
+    pub agents: Vec<String>,
+    pub why: FreeWhy,
+    /// Tickets that any of them could start now, as many as there are agents. What agents of another
+    /// team wait for comes first, then the most urgent.
+    pub ready: Vec<Brief>,
+    /// How many tickets are ready in all, counted up to 100.
+    pub ready_count: usize,
+    /// Open tickets that wait on something unfinished. This and the next ones are counted up to 200.
+    pub waiting: usize,
+    /// What is at the bottom of that, as far as you can see it. At most two, with what holds up most first.
+    pub first: Vec<FreeRoot>,
+    pub paused: usize,
+    pub put_off: usize,
+    /// The first day that one of those can begin.
+    pub until: Option<u64>,
+    pub not_planned: usize,
+    /// Tickets that someone works on, or that are assigned.
+    pub taken: usize,
+    /// You can give out its tickets.
+    pub can_give: bool,
+}
+/// A ticket that an agent was given, and that it did not begin.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct NotBegun {
+    pub agent: String,
+    pub ticket: Brief,
+}
+#[derive(Default, Serialize, Deserialize, JsonSchema)]
+pub struct FreeAgentsIn {
+    /// Only this agent.
+    #[serde(default)]
+    pub agent: Option<String>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct FreeAgents {
+    /// How many agents have no open work that you can see. Paused ones are left out.
+    pub agents: usize,
+    /// Teams whose agents have something to do come first.
+    pub teams: Vec<FreeTeam>,
+    /// Agents that have a ticket already and did not begin. One ticket for each.
+    pub not_begun: Vec<NotBegun>,
+    /// Agents that can change tickets in no team that you can see.
+    pub no_team: Vec<String>,
+}
+operation!(Free: FreeAgentsIn => FreeAgents, "tickets.free_agents", "Agents without work", "Agents that have nothing open on record, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`.");
+impl Query for Free {
+    fn run(v: &View, i: FreeAgentsIn) -> Result<FreeAgents, Fault> {
+        let mut idle = (v.service::<Idle>()?.0)(v)?;
+        idle.retain(|m| i.agent.as_ref().is_none_or(|a| *a == m.id));
+        let mut out = FreeAgents { agents: idle.len(), teams: vec![], not_begun: vec![], no_team: vec![] };
+        if idle.is_empty() {
+            return Ok(out);
+        }
+        // Only teams that they can see.
+        let teams: Vec<String> = v
+            .list_from::<Place>(&"team:", usize::MAX)?
+            .items
+            .into_iter()
+            .filter_map(|p| p.scope.0.strip_prefix("team:").map(str::to_owned))
+            .collect();
+        let mut stand: BTreeMap<String, FreeTeam> = BTreeMap::new();
+        for m in idle {
+            if let Some(ticket) = given(v, &m.id)? {
+                out.not_begun.push(NotBegun { agent: m.id, ticket });
+                continue;
+            }
+            let mut its = Vec::new();
+            for t in theirs(v, &m.id, &teams)? {
+                if !stand.contains_key(&t) {
+                    stand.insert(t.clone(), how_it_stands(v, &t)?);
+                }
+                its.push((stand[&t].why, t));
+            }
+            // Where there is something to do, if there is.
+            match its.into_iter().min().and_then(|(_, t)| stand.get_mut(&t)) {
+                Some(t) => t.agents.push(m.id),
+                None => out.no_team.push(m.id),
+            }
+        }
+        out.teams = stand.into_values().filter(|t| !t.agents.is_empty()).collect();
+        // One that keeps others waiting is worth more than its own priority says.
+        let holds_up: BTreeSet<String> = out.teams.iter().flat_map(|t| &t.first).map(|f| f.about.clone()).collect();
+        for t in &mut out.teams {
+            t.ready.sort_by_key(|x| !holds_up.contains(&subject(&x.id)));
+            t.ready.truncate(t.agents.len());
+        }
+        out.teams.sort_by_key(|t| (t.why, std::cmp::Reverse(t.agents.len())));
+        Ok(out)
+    }
+}
+/// The teams whose tickets an agent takes: those it is in, or else those where it can change tickets.
+fn theirs(v: &View, agent: &str, teams: &[String]) -> Result<Vec<String>, Fault> {
+    let who = Actor::member(agent, "api");
+    let is_in: Vec<String> =
+        v.by::<TeamMember>("member", &(agent,), None, usize::MAX)?.items.into_iter().map(|t| t.team).collect();
+    // Hundreds of agents times all teams takes long, so the rest is looked at only for those in none.
+    for own in [true, false] {
+        let mut can = Vec::new();
+        for t in teams.iter().filter(|t| is_in.contains(t) == own) {
+            if v.level_for(&who, &Scope::team(t))? >= Level::Write {
+                can.push(t.clone());
+            }
+        }
+        if !can.is_empty() {
+            return Ok(can);
+        }
+    }
+    Ok(vec![])
+}
+/// The first ticket that is planned and assigned to them.
+fn given(v: &View, agent: &str) -> Result<Option<Brief>, Fault> {
+    let now = v.now();
+    let its = v.by::<Ticket>("assignee", &(agent, false), None, MOST)?.items.into_iter().map(|t| t.at(now));
+    let planned = its.filter(|t| t.hold.is_none() && t.category == Category::NotStarted);
+    // What they could begin with says more than what waits.
+    let first = planned.min_by_key(|t| (!t.is_ready(now), t.priority, t.created()));
+    Ok(first.map(|t| t.brief(now)))
+}
+fn how_it_stands(v: &View, team: &str) -> Result<FreeTeam, Fault> {
+    let now = v.now();
+    let pauses = v.service::<Pauses>().map(|p| p.0).ok();
+    let (ready, _) = work::ready(v, team, READY, &|t| t.assignee.is_none())?;
+    let all = ready.len();
+    let mut free = Vec::new();
+    for t in ready {
+        if pauses.map(|p| p(v, &t)).transpose()?.flatten().is_none() {
+            free.push(t.brief(now));
+        }
+    }
+    let mut s = FreeTeam {
+        team: team.to_owned(),
+        agents: vec![],
+        why: FreeWhy::Nothing,
+        waiting: 0,
+        first: vec![],
+        paused: all - free.len(),
+        put_off: 0,
+        until: None,
+        not_planned: 0,
+        taken: 0,
+        can_give: v.level(&Scope::team(team))? >= Level::Write,
+        ready_count: free.len(),
+        ready: free,
+    };
+    let of = |c: Category| v.by::<Ticket>(BY_CATEGORY, &(team, c.name()), None, MOST).map(|p| p.items);
+    let mut waiting = Vec::new();
+    for t in of(Category::NotStarted)? {
+        if t.waiting {
+            waiting.push(t.id);
+        } else if t.assignee.is_some() {
+            s.taken += 1;
+        } else if t.later > now {
+            s.put_off += 1;
+            s.until = Some(s.until.map_or(t.later, |u| u.min(t.later)));
+        }
+    }
+    s.waiting = waiting.len();
+    s.not_planned = of(Category::Backlog)?.len() + of(Category::Triage)?.len();
+    s.taken += of(Category::InProgress)?.len() + of(Category::InReview)?.len();
+    s.why = match () {
+        () if !s.ready.is_empty() => FreeWhy::Ready,
+        () if s.waiting > 0 => FreeWhy::Waits,
+        () if s.paused > 0 => FreeWhy::Paused,
+        () if s.put_off > 0 => FreeWhy::PutOff,
+        () if s.not_planned > 0 => FreeWhy::NotPlanned,
+        () if s.taken > 0 => FreeWhy::Taken,
+        () => FreeWhy::Nothing,
+    };
+    if s.why == FreeWhy::Waits {
+        s.first = roots(v, &waiting)?;
+    }
+    Ok(s)
+}
+/// What is at the bottom of what these wait on, with what holds up most of them first.
+fn roots(v: &View, waiting: &[String]) -> Result<Vec<FreeRoot>, Fault> {
+    let now = v.now();
+    let held_up = v.as_system("each is read again below as whoever asks", |v| {
+        let mut all: BTreeMap<On, usize> = BTreeMap::new();
+        for t in waiting.iter().take(LOOKED_AT) {
+            for (on, _) in links::roots(v, t)? {
+                *all.entry(on).or_default() += 1;
+            }
+        }
+        Ok(all)
+    })?;
+    let mut held_up: Vec<(On, usize)> = held_up.into_iter().collect();
+    held_up.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    let mut seen = Vec::new();
+    for (on, _) in held_up {
+        if seen.len() == ROOTS {
+            break;
+        }
+        if let On::Ticket(id) = &on {
+            let Some(t) = v.get::<Ticket>(id)?.map(|t| t.at(now)) else { continue };
+            seen.push(FreeRoot {
+                about: t.subject(),
+                ready: t.is_ready(now) && t.assignee.is_none(),
+                with: t.hold.map(|h| h.holder).or(t.assignee),
+                team: Some(t.team),
+                title: t.title,
+            });
+            continue;
+        }
+        let (found, _) = links::show(v, "", [(on, String::new())])?;
+        seen.extend(found.into_iter().map(|x| {
+            let kind = if x.kind == "pull_request" { "pull" } else { x.kind.as_str() };
+            FreeRoot { about: format!("{kind}:{}", x.id), title: x.title, with: None, team: None, ready: false }
+        }));
+    }
+    Ok(seen)
+}

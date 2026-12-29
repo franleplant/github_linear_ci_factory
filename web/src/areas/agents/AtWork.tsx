@@ -6,6 +6,7 @@ import { useRead } from "../../api/client";
 import type { AgentDoing } from "../../api/ops.gen";
 import { fromServer, inOrder, number, plural, rich, t } from "../../text";
 import { Loaded, Peek, Reference, Rows, Section, StatusMark, Time, Who, useGlance, useKind, usePrefs } from "../../ui";
+import { WithoutWork } from "./Free";
 
 type Doing = { agent: string; work: AgentDoing };
 
@@ -199,17 +200,13 @@ export function WhoDoesWhat() {
               {quiet.length > 0 && (
                 <Halted title={t("Not heard from for hours")} folded about={t("They hold a ticket, and nothing they did since is on record.")} items={quiet} said={(n) => plural(n, { one: "{n} agent wrote this", other: "{n} agents wrote this" })} />
               )}
+              {others > 0 && <WithoutWork />}
               {going.length > 0 && (
-                <Section title={t("At work")} folded={stuck.length + quiet.length > 0} note={number(agentsIn(going))}>
+                <Section title={t("At work")} folded={stuck.length + quiet.length + others > 0} note={number(agentsIn(going))}>
                   {byGoal(going).map(([goal, items]) => (
                     <Goal key={goal} goal={goal} items={items} open={going.length <= FEW} />
                   ))}
                 </Section>
-              )}
-              {others > 0 && (
-                <Link className="who-works-rest" to="/agents/all">
-                  {plural(others, { one: "{n} more agent without open work", other: "{n} more agents without open work" })}
-                </Link>
               )}
             </div>
           </>

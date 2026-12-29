@@ -166,3 +166,58 @@ fn give(tx: &mut Tx, mut t: Ticket, agent: &str) -> Result<(), Fault> {
     tx.put(&t)?;
     tx.emit(&t.scope(), &subject(&t.id), &said::Assigned { ticket: t.id.clone(), member: t.assignee.clone() })
 }
+
+/// How many tickets are given out in one step.
+const MOST: usize = 100;
+/// A ticket, and the agent that should do it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "TicketForAgent")]
+pub struct ForAgent {
+    pub ticket: String,
+    pub agent: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct GiveOutIn {
+    /// Each ticket with the agent that should do it. `tickets.free_agents` lists tickets that are ready
+    /// and agents without work. At most 100.
+    pub to: Vec<ForAgent>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct GiveOutOut {
+    pub given: Vec<ForAgent>,
+    /// Tickets that someone took, that were closed, or that were assigned to someone else before this.
+    pub left: Vec<String>,
+}
+operation!(GiveOut: GiveOutIn => GiveOutOut, "tickets.give_out", "Give out tickets", "Assigns several tickets to agents in one step, each to the one you name, which starts on it by itself. An agent that runs elsewhere is told that it has the ticket. What someone else took meanwhile is left as it is.");
+impl Command for GiveOut {
+    fn run(tx: &mut Tx, i: GiveOutIn) -> Result<GiveOutOut, Fault> {
+        if i.to.is_empty() || i.to.len() > MOST {
+            return Err(Fault::invalid("Name at least one ticket with its agent, and at most 100."));
+        }
+        let mut out = GiveOutOut { given: vec![], left: vec![] };
+        for one in i.to {
+            let t = load(tx, &one.ticket)?;
+            tx.require(&t.scope(), Level::Write)?;
+            ops::check_member(tx, &one.agent, &t.team)?;
+            let agent = tx.as_system("only what kind of member it is", |tx| tx.get::<Member>(&one.agent))?;
+            let Some(agent) = agent.filter(Member::is_agent) else {
+                return Err(Fault::invalid("Only agents start by themselves. Assign the ticket to a person instead."));
+            };
+            if tx.level_for(&Actor::member(&agent.id, "api"), &t.scope())? < Level::Write {
+                return Err(Fault::conflict(format!(
+                    "{} cannot change tickets in this team, so it cannot do one. Give it write access to the team, or choose another agent.",
+                    agent.name
+                )));
+            }
+            let is_free =
+                t.hold.is_none() && !t.category.is_closed() && t.assignee.as_ref().is_none_or(|a| *a == one.agent);
+            if is_free {
+                give(tx, t, &one.agent)?;
+                out.given.push(one);
+            } else {
+                out.left.push(one.ticket);
+            }
+        }
+        Ok(out)
+    }
+}

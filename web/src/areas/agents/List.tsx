@@ -11,6 +11,7 @@ import { ChangeSponsor, EditProfile, TeamsAndAccess } from "../access/Member";
 import { Tokens } from "../access/Tokens";
 import "../access/access.css";
 import { DoingNow, WorkOf } from "./AtWork";
+import { WhyWithout } from "./Free";
 import { Comparisons } from "./Compare";
 import { effortNames } from "./Editor";
 import { FlagsOf } from "./Flags";
@@ -345,6 +346,7 @@ export function OneAgent() {
             </div>
             {version === undefined && <FlagsOf agent={id} />}
             {version === undefined && x.member.active && <WorkOf agent={id} />}
+            {version === undefined && x.member.active && !x.paused && <WhyWithout agent={id} />}
             {version === undefined && known && (
               <Section title={t("What came of its work")} actions={<AllOfIt agent={id} />}>
                 <Lately of={known} />

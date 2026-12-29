@@ -417,6 +417,12 @@ fn history(seed: u64, met: &mut Met) {
                 if opened {
                     given.extend(words(&r.output.to_string()));
                 }
+                // Whoever opens a ticket for a failing case puts what failed where that team reads it.
+                if op.name == "evidence.open_ticket" {
+                    let which = json!({ "ticket": r.output["ticket"], "full": true });
+                    let ticket = org.ask(&org.insiders[0], "tickets.get", &which).unwrap();
+                    given.extend(words(&ticket.output.to_string()));
+                }
                 org.hidden[i].retain(|w| !given.contains(w));
             }
         }

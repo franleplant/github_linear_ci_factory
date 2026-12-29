@@ -16,7 +16,7 @@ const states: Record<RosterState, [string, Mark, Tone | undefined]> = {
   waiting: [t("Waiting"), "paused", "wait"],
   silent: [t("Not heard from for hours"), "dashed", "wait"],
   unknown: [t("Nothing on record"), "dashed", undefined],
-  idle: [t("Nothing to do"), "empty", undefined],
+  idle: [t("Without work"), "empty", undefined],
   paused: [t("Paused"), "paused", undefined],
 };
 const order = Object.keys(states) as RosterState[];
@@ -152,8 +152,8 @@ export function AgentList() {
   const sponsorName = useSubjectName();
   const teams = useTeams();
   const [words, setWords] = useState("");
-  const [state, setState] = useState("");
   const [query, setQuery] = useSearchParams();
+  const [state, setState] = useState(query.get("state") ?? "");
   const grouping = groupings.find((g) => g.value === query.get("by"))?.value ?? "state";
   const compared = grouping === "team" || grouping === "sponsor";
   const wanted = words.toLowerCase().split(/\s+/).filter(Boolean);
@@ -219,6 +219,7 @@ export function AgentList() {
                 <SelectField
                   name="state"
                   label={t("Show")}
+                  defaultValue={state}
                   onChange={setState}
                   options={[
                     { value: "", name: t("All {n}", { n: number(x.agents.length) }) },
