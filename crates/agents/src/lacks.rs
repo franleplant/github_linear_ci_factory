@@ -181,7 +181,7 @@ fn want(tx: &mut Tx, w: Want) -> Result<Became, Fault> {
         place: w.place,
         level: w.level,
         why: expr::cut(&why, REASON),
-        untrusted: run.as_ref().map_or(Ok(false), |r| tx.is_untrusted_run(r))?,
+        untrusted: tx.in_untrusted_run() || run.as_ref().map_or(Ok(false), |r| tx.is_untrusted_run(r))?,
         run,
         at: tx.now(),
         waits: w.waits.iter().cloned().collect(),
@@ -207,6 +207,8 @@ fn want(tx: &mut Tx, w: Want) -> Result<Became, Fault> {
         if began {
             (old.at, old.why, old.run, old.untrusted) = (a.at, a.why, a.run, a.untrusted);
         }
+        // Giving it helps the later run too.
+        old.untrusted |= a.untrusted;
         tx.put(&old)?;
         return Ok(Became::Waits);
     }
@@ -341,11 +343,20 @@ impl Command for AskAccess {
     }
 }
 
+/// Whether the run that asks has read something from outside that nobody accepted, before or since.
+fn is_from_outside(v: &View, a: &AccessAsk) -> Result<bool, Fault> {
+    Ok(a.untrusted || a.run.as_ref().map_or(Ok(false), |r| v.is_untrusted_run(r))?)
+}
 /// Whether the actor can give it, and whether they can refuse it.
 fn can(v: &View, a: &AccessAsk) -> Result<(bool, bool), Fault> {
     let Some(m) = v.get::<Member>(&a.agent)?.filter(|m| m.active) else { return Ok((false, false)) };
     let refuses = ops::may_change(v, &m)?;
-    Ok((refuses && v.level(&a.place)? >= Level::Manage, refuses))
+    let gives = refuses && v.level(&a.place)? >= Level::Manage;
+    Ok((gives && (!is_from_outside(v, a)? || is_a_person(v)?), refuses))
+}
+fn is_a_person(v: &View) -> Result<bool, Fault> {
+    let me = v.get::<Member>(&v.actor().member)?;
+    Ok(v.actor().run.is_none() && me.is_some_and(|m| m.is_active_person()))
 }
 /// Access that an agent asked for, as whoever asks may see it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -402,6 +413,7 @@ pub fn known(v: &View) -> Result<Vec<AccessAskOut>, Fault> {
         Ok(open)
     })?;
     let mut out = Vec::new();
+    let mut words_from_outside = false;
     for a in all {
         // A place that they cannot see is not named.
         let (can_give, can_refuse) = can(v, &a)?;
@@ -412,8 +424,17 @@ pub fn known(v: &View) -> Result<Vec<AccessAskOut>, Fault> {
             Some(r) => v.may_know_run(r)?,
             None => true,
         };
+        let untrusted = is_from_outside(v, &a)?;
+        if told {
+            // The reason can come from all that the run read, also for a run that is shown it (FAC-27).
+            for place in a.run.as_ref().map_or(Ok(BTreeSet::new()), |r| v.read_by_run(r))? {
+                v.note_read(&place)?;
+            }
+            words_from_outside |= untrusted;
+        }
         let for_you = v.as_system("only whether it is for them", |v| is_for(v, &a, &v.actor().member.clone()))?;
-        let who_can = if can_give { vec![] } else { v.who_manages(&a.place)?.into_iter().map(|m| m.name).collect() };
+        let mut who_can = if can_give { vec![] } else { v.who_manages(&a.place)? };
+        who_can.retain(|m| !untrusted || m.is_active_person());
         out.push(AccessAskOut {
             agent_name: v.get::<Member>(&a.agent)?.map_or_else(String::new, |m| m.name),
             place_name: v.get::<Place>(&a.place.0)?.map_or_else(|| a.place.0.clone(), |p| p.name),
@@ -422,13 +443,17 @@ pub fn known(v: &View) -> Result<Vec<AccessAskOut>, Fault> {
             place: a.place,
             level: a.level,
             why: told.then_some(a.why),
-            untrusted: a.untrusted,
+            untrusted,
             at: a.at,
             refused: a.refused,
             can_give,
-            who_can,
+            who_can: who_can.into_iter().map(|m| m.name).collect(),
             for_you,
         });
+    }
+    // Only now, because a run that has read such words answers nothing any more.
+    if words_from_outside {
+        v.note_untrusted();
     }
     Ok(out)
 }
@@ -474,6 +499,17 @@ fn named(tx: &mut Tx, ids: &[String]) -> Result<Vec<AccessAsk>, Fault> {
 }
 fn give(tx: &mut Tx, a: &AccessAsk) -> Result<(), Fault> {
     tx.require(&a.place, Level::Manage)?;
+    // Otherwise words from outside could talk one agent into asking, and another into giving.
+    if is_from_outside(tx, a)? && !tx.actor().in_person {
+        return Err(if is_a_person(tx)? {
+            Fault::needs_person()
+        } else {
+            Fault::refuse(
+                RefusalCode::Forbidden,
+                "This agent had read something from outside that nobody accepted, so only a person can give it access. Leave it to the people who are asked.",
+            )
+        });
+    }
     let agent = tx.get::<Agent>(&a.agent)?;
     if let Some(agent) = agent {
         let latest = tx.get::<AgentVersion>(&(agent.id.clone(), agent.version))?;
