@@ -78,11 +78,19 @@ pub fn before(v: &View, p: &Project) -> Result<Vec<String>, Fault> {
     }
     Ok(all.into_iter().collect())
 }
-/// Tickets, each with the priority it is taken by.
-type Turns = BTreeMap<String, u8>;
-fn at_least(all: &mut Turns, id: String, priority: u8) {
-    let p = all.entry(id).or_insert(priority);
-    *p = priority.min(*p);
+/// A ticket that goes before others.
+pub struct Ahead {
+    pub ticket: Ticket,
+    /// The priority it is taken by.
+    pub priority: u8,
+    /// The project it does it for.
+    pub project: String,
+}
+type Turns = BTreeMap<String, Ahead>;
+fn at_least(all: &mut Turns, a: Ahead) {
+    if all.get(&a.ticket.id).is_none_or(|had| a.priority < had.priority) {
+        all.insert(a.ticket.id.clone(), a);
+    }
 }
 /// Its open tickets in the teams where it counts, and what is at the bottom of what they wait on
 /// there. That is as pressing as the most urgent of those it holds up. What it waits on elsewhere
@@ -90,44 +98,44 @@ fn at_least(all: &mut Turns, id: String, priority: u8) {
 fn covers(v: &View, project: &str, teams: &[String]) -> Result<(Turns, Turns), Fault> {
     let its = v.by::<Ticket>("project", &(project, false), None, usize::MAX)?.items;
     let (mut all, mut elsewhere) = (Turns::new(), Turns::new());
-    for t in its.iter().filter(|t| teams.contains(&t.team)) {
-        at_least(&mut all, t.id.clone(), t.priority);
-        if !t.waiting {
-            continue;
-        }
-        for (on, _) in links::roots(v, &t.id)? {
+    let ahead = |ticket: Ticket, priority: u8| Ahead { priority, project: project.to_owned(), ticket };
+    for t in its.into_iter().filter(|t| teams.contains(&t.team)) {
+        let (id, priority) = (t.id.clone(), t.priority);
+        let below = if t.waiting { links::roots(v, &id)? } else { BTreeSet::new() };
+        at_least(&mut all, ahead(t, priority));
+        for (on, _) in below {
             let On::Ticket(id) = on else { continue };
+            // Often many wait on the same one.
+            if all.get(&id).or_else(|| elsewhere.get(&id)).is_some_and(|had| had.priority <= priority) {
+                continue;
+            }
             let Some(root) = v.get::<Ticket>(&id)? else { continue };
             let to = if teams.contains(&root.team) { &mut all } else { &mut elsewhere };
-            at_least(to, id, t.priority.min(root.priority));
+            let priority = priority.min(root.priority);
+            at_least(to, ahead(root, priority));
         }
     }
     Ok((all, elsewhere))
 }
-/// The tickets of a team that go before others, with the priority they are taken by and the project
-/// they do it for.
-pub fn ahead(v: &View, team: &str) -> Result<BTreeMap<String, (u8, String)>, Fault> {
+/// The tickets of a team that go before others.
+pub fn ahead(v: &View, team: &str) -> Result<BTreeMap<String, Ahead>, Fault> {
     v.as_system("it only orders tickets that the reader can see anyway", |v| {
-        let mut all: BTreeMap<String, (u8, String)> = BTreeMap::new();
+        let mut all = Turns::new();
         for f in v.by::<PutFirst>("team", &(team,), None, usize::MAX)?.items {
             if f.holds(v.now()) {
-                for (id, priority) in covers(v, &f.project, &f.teams)?.0 {
-                    if all.get(&id).is_none_or(|had| priority < had.0)
-                        && v.get::<Ticket>(&id)?.is_some_and(|t| t.team == team)
-                    {
-                        all.insert(id, (priority, f.project.clone()));
-                    }
+                for a in covers(v, &f.project, &f.teams)?.0.into_values().filter(|a| a.ticket.team == team) {
+                    at_least(&mut all, a);
                 }
             }
         }
         Ok(all)
     })
 }
-/// Why a ticket came before others, for whoever takes it.
-pub fn because(v: &View, t: &Ticket) -> Result<Option<String>, Fault> {
-    let Some((_, project)) = ahead(v, &t.team)?.remove(&t.id) else { return Ok(None) };
-    let (Some(p), Some(f)) = (v.get::<Project>(&project)?, now(v, &project)?) else { return Ok(None) };
-    let what = if t.project.as_deref() == Some(&project) { "This belongs to" } else { "This holds up" };
+/// Why a ticket came before others, for whoever takes it. Nothing if they cannot see the project.
+pub fn because(v: &View, a: &Ahead) -> Result<Option<String>, Fault> {
+    let (Some(p), Some(f)) = (v.get::<Project>(&a.project)?, now(v, &a.project)?) else { return Ok(None) };
+    let its = a.ticket.project.as_ref() == Some(&a.project);
+    let what = if its { "This belongs to" } else { "This holds up" };
     Ok(Some(format!("{what} \"{}\", which goes first now: {}", p.name, f.why)))
 }
 /// It was paused, finished or cancelled, so it no longer goes first.

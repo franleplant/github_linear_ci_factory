@@ -865,3 +865,22 @@ fn putting_a_goal_first_counts_only_where_that_person_may_change_tickets() {
     o.ok("projects.put_first", json!({ "project": p["id"], "why": "Everywhere." }));
     assert_eq!((next("core"), next("print")), (json!("Tax in core"), json!("Tax in print")));
 }
+
+#[test]
+fn a_hidden_ticket_of_a_goal_that_goes_first_stays_hidden() {
+    let o = Org::new();
+    let ann = o.person("Ann");
+    o.ok("access.give", json!({ "place": "team:core", "to": { "member": ann.member }, "level": "write" }));
+    let p = o.ok("projects.create", json!({ "name": "Tax", "teams": ["core"], "state": "active" }))["id"].clone();
+    o.ticket("Another", json!({ "priority": 1 }));
+    // So far down that only its goal brings it into the answer.
+    let secret = o.ticket("A secret name", json!({ "project": p, "priority": 4 }));
+    o.ok("moderation.hide", json!({ "on": format!("ticket:{secret}"), "why": "private" }));
+    o.ok("projects.put_first", json!({ "project": p, "why": "Soon." }));
+    let first = |who: &Actor| {
+        let all = o.at(who, "tickets.ready", json!({ "team": "core", "limit": 1 })).unwrap();
+        (text(&all["tickets"][0]["id"]), text(&all["tickets"][0]["title"]))
+    };
+    assert_eq!(first(&o.me()), (secret.clone(), "A secret name".into()));
+    assert_eq!(first(&ann), (secret, "Hidden ticket".into()));
+}

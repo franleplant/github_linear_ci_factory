@@ -11,6 +11,7 @@ use rules::lease::{self, LeaseError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Which ready work to look for.
 #[derive(Clone, Default, Serialize, Deserialize, JsonSchema)]
@@ -61,11 +62,13 @@ impl Query for Ready {
         v.require(&Scope::team(&i.team), Level::Read)?;
         let me = i.member.unwrap_or_else(|| v.actor().member.clone());
         let limit = i.limit.unwrap_or(20).clamp(1, 100);
-        let found = ready(v, &i.team, limit, &|t| i.wanted.fits(t, &me))?;
+        let (found, _) = ready(v, &i.team, limit, &|t| i.wanted.fits(t, &me))?;
         Ok(ReadyOut { tickets: found.iter().map(|t| t.brief(v.now())).collect(), order: ORDER.into() })
     }
 }
-fn ready(v: &View, team: &str, limit: usize, fits: &dyn Fn(&Ticket) -> bool) -> Result<Vec<Ticket>, Fault> {
+/// The first ones, and what goes before others because of its goal.
+type InLine = (Vec<Ticket>, BTreeMap<String, first::Ahead>);
+fn ready(v: &View, team: &str, limit: usize, fits: &dyn Fn(&Ticket) -> bool) -> Result<InLine, Fault> {
     let now = v.now();
     let mut found = Vec::new();
     // What is paused for agents is not ready for one. What cannot be told is left out.
@@ -110,19 +113,29 @@ fn ready(v: &View, team: &str, limit: usize, fits: &dyn Fn(&Ticket) -> bool) -> 
     }
     // A goal that someone put first can have tickets further down than the answer reaches.
     let ahead = first::ahead(v, team)?;
-    for id in ahead.keys().filter(|id| !found.iter().any(|t| t.id == **id)).collect::<Vec<_>>() {
-        let Some(t) = v.get::<Ticket>(id)?.map(|t| t.at(now)) else { continue };
+    let there: BTreeSet<String> = found.iter().map(|t| t.id.clone()).collect();
+    for a in ahead.values().filter(|a| !there.contains(&a.ticket.id)) {
+        let t = a.ticket.clone().at(now);
         if t.is_ready(now) && fits(&t) {
             found.push(t);
         }
     }
     let turn = |t: &Ticket| {
-        let first = ahead.get(&t.id).map(|a| a.0);
+        let first = ahead.get(&t.id).map(|a| a.priority);
         rules::tickets::turn(first.unwrap_or(t.priority), first.is_some())
     };
     found.sort_by_key(|t| (turn(t), t.created()));
     found.truncate(limit);
-    Ok(found)
+    // What goes first was looked up as the system, so it is read again as whoever asks may see it.
+    let mut seen = Vec::with_capacity(found.len());
+    for t in found {
+        if there.contains(&t.id) {
+            seen.push(t);
+        } else if let Some(t) = v.get::<Ticket>(&t.id)? {
+            seen.push(t.at(now));
+        }
+    }
+    Ok((seen, ahead))
 }
 
 operation!(Why: Which => WhyOut, "tickets.why", "Why not ready", "What keeps a ticket from being started: what it waits on directly, and what is at the bottom of that.");
@@ -248,10 +261,11 @@ impl Command for ClaimNext {
     fn run(tx: &mut Tx, i: ClaimNextIn) -> Result<ClaimNextOut, Fault> {
         tx.require(&Scope::team(&i.team), Level::Write)?;
         let me = tx.actor().member.clone();
-        let Some(first) = ready(tx, &i.team, 1, &|t| i.wanted.fits(t, &me))?.pop() else {
+        let (mut found, ahead) = ready(tx, &i.team, 1, &|t| i.wanted.fits(t, &me))?;
+        let Some(first) = found.pop() else {
             return Ok(ClaimNextOut { ticket: None, because: None });
         };
-        let because = first::because(tx, &first)?;
+        let because = ahead.get(&first.id).map(|a| first::because(tx, a)).transpose()?.flatten();
         let t = load(tx, &first.id)?;
         Ok(ClaimNextOut { ticket: Some(take(tx, t, i.minutes)?), because })
     }
