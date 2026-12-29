@@ -96,6 +96,54 @@ fn key(day: u64, on: &Spent) -> (u64, String, String, String, String) {
     (day, on.place.0.clone(), on.workflow.clone(), on.agent.clone(), format!("{what} {}", on.person))
 }
 
+/// Which goal a run works for, such as `project:k3f9`, if any. `crates/app` fills it in.
+pub struct GoalOf(pub fn(&View, &Run) -> Result<Option<String>, Fault>);
+
+/// What was spent on a goal on one day, by runs of one place.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ForGoal {
+    /// Such as `project:k3f9`. What it was for when it was spent.
+    pub goal: String,
+    pub place: Scope,
+    /// Days since 1970, in UTC.
+    pub day: u64,
+    pub models: u64,
+    pub machines: u64,
+}
+impl Record for ForGoal {
+    const TABLE: &'static str = "spent_for";
+    type Key = (String, u64, String);
+    fn key(&self) -> Self::Key {
+        (self.goal.clone(), self.day, self.place.0.clone())
+    }
+    fn scope(&self) -> Scope {
+        self.place.clone()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        vec![index("day", (self.day,))]
+    }
+}
+pub(crate) fn write_goal(tx: &mut Tx, run: &Run, what: What, cost: u64) -> Result<(), Fault> {
+    let Some(of) = tx.service::<GoalOf>().ok().map(|g| g.0).filter(|_| cost > 0) else { return Ok(()) };
+    tx.as_system("what is spent is written down, whoever spends it", |tx| {
+        let Some(goal) = of(tx, run)? else { return Ok(()) };
+        let new = ForGoal { goal, place: run.place.clone(), day: tx.now() / DAY, models: 0, machines: 0 };
+        let mut d = tx.get::<ForGoal>(&new.key())?.unwrap_or(new);
+        match what {
+            What::Model => d.models = d.models.saturating_add(cost),
+            What::Machine => d.machines = d.machines.saturating_add(cost),
+        }
+        tx.put(&d)
+    })
+}
+/// What was spent on goals since a day, or on one goal ever, by runs in places that the actor can see.
+pub fn on_goals(v: &View, goal: Option<&str>, day: u64) -> Result<Vec<ForGoal>, Fault> {
+    Ok(match goal {
+        Some(g) => v.list::<ForGoal>(&(g,), None, usize::MAX)?.items,
+        None => v.by_from("day", &(), &(day,), usize::MAX)?.items,
+    })
+}
+
 pub(crate) fn write_down(tx: &mut Tx, on: &Spent, cost: u64) -> Result<(), Fault> {
     if cost == 0 {
         return Ok(());
@@ -103,7 +151,8 @@ pub(crate) fn write_down(tx: &mut Tx, on: &Spent, cost: u64) -> Result<(), Fault
     let day = tx.now() / DAY;
     tx.as_system("what is spent is written down, whoever spends it", |tx| {
         let old = tx.get::<DayOf>(&key(day, on))?.map_or(0, |d| d.cost);
-        tx.put(&DayOf { day, on: on.clone(), cost: old.saturating_add(cost) })
+        tx.put(&DayOf { day, on: on.clone(), cost: old.saturating_add(cost) })?;
+        crate::jumps::write_down(tx, on, day, cost)
     })
 }
 /// What was spent since a day, as far as the actor can see it.

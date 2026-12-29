@@ -363,3 +363,30 @@ covers = "code"
 file = "web/e2e/first-hour.spec.ts"
 check = "an owner who starts with nothing is led from an import to an agent at work"
 limits = "The script knows where to press, and connects the model, says that the machine is there, and turns the check on by the API. The model is a stand-in, and the agent makes no change. GitHub, Linear and Slack themselves were not reached, and no new person was timed."
+
+[[claim]]
+supports = ["ADM-3"]
+claim = "Whoever answers for an agent is told once, on the day it happens, that it costs at least five times as much as usual and at least a dollar more. Pausing it, limiting it or saying that it is expected ends that, and then only twice as much is told again. Nobody else hears what it costs."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "whoever_answers_for_an_agent_hears_once_that_it_suddenly_costs_far_more"
+limits = "One agent over eight days, with a model that follows a script. An agent that worked on fewer than three days in four weeks has nothing usual yet, so nothing is told. What agents in programs elsewhere cost is not known. Workflows without agents go by the same rule and were not tried."
+
+[[claim]]
+supports = ["ADM-3"]
+claim = "It is told when a day costs five times as much as usual and at least a dollar more, not again for what a person called expected until it doubles, and never for less."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/budget.rs"
+check = "far_more_than_usual_is_told_and_less_is_not"
+limits = "All amounts, for the rule alone. Whether five times is the right measure for real work is a guess."
+
+[[claim]]
+supports = ["ADM-3"]
+claim = "The page about usage shows what was spent on each goal beside how many of its tickets were done, and the goal shows what was spent on it in all."
+level = "tested"
+covers = "code"
+file = "web/e2e/what-it-costs.spec.ts"
+check = "the page about usage says what each goal cost beside what came of it, and the goal says it too"
+limits = "Counts runs about a ticket or a pull request of a goal, and what those runs started. An agent that takes a ticket by itself during a task about something else is not counted for that goal, nor is anything spent before this was kept."

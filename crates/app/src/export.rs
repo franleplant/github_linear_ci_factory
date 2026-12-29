@@ -221,6 +221,8 @@ fn automation() -> Vec<Kind> {
         "checks" w::model::Check, "", "Checks that runs report.";
         "budgets" w::model::Money, "", "Budgets, and what was spent.";
         "spending" w::spending::DayOf, "", "What was spent on each day, on what and for whom.";
+        "spending-on-goals" w::spending::ForGoal, "", "What was spent on each goal on each day.";
+        "usual-costs" w::jumps::Pace, "", "What each agent and workflow cost on the last days, and whether anyone looked at a jump.";
         "emergency-stops" w::model::Stop, "by", "When everything was stopped.";
         "run-files" w::kept::Artifact, "", "Which run made which file.";
         "file-origins" w::origin::Origin, "", "Signed statements of what a file was built from.";

@@ -104,7 +104,7 @@ test("whoever releases sees what to look at first, how far it is, and what goes 
   await expect(main.getByText(/100% have it. Its health is checked/)).toBeVisible();
   await page.getByRole("button", { name: "Check now", exact: true }).click();
   await machine.workUntil(async () => (await newest()).state === "live");
-  await expect(page.locator(".facts").getByText("Live")).toBeVisible();
+  await expect(page.locator(".facts").getByText("Live").first()).toBeVisible();
 
   // Now it is there, so there is something to tell.
   await open(page, `plans/customers/${customer}`);

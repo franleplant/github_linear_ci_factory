@@ -10,6 +10,7 @@ mod by_agents;
 mod causes;
 mod checks;
 mod corrections;
+mod costs;
 mod dashboards;
 mod direction;
 mod evidence;
@@ -136,6 +137,8 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(::tickets::standing::HeardFrom(home::heard_from))
         .with(::tickets::standing::ForYou(home::waits_for_me))
         .with(::tickets::free::Idle(home::idle))
+        .with(workflows::spending::GoalOf(costs::goal_of))
+        .with(admin::usage::Goals(costs::goal))
         .with(workflows::engine::Pauses(steering::run_paused))
         .with(trace::links())
         .with(wish::wishes())

@@ -6,6 +6,7 @@ import { useRead } from "../../api/client";
 import type { CostOf, Ops, UsageOf, UsageOfDay, UsageSum } from "../../api/ops.gen";
 import { dayAt, fromServer, number, plural, shortDate, t } from "../../text";
 import { Loaded, Notice, Reference, Section, Time, Who } from "../../ui";
+import { AllThatCostMore } from "../agents/Jump";
 import { Lasted, PlaceName, dollars, size, useWhere } from "./common";
 import { Money } from "./Run";
 
@@ -15,13 +16,16 @@ const rate = (s: UsageSum): string => {
 };
 const DAY = 86_400_000;
 
-/** Runs on each day, with those that failed at the foot, where they are easiest to compare. */
+/** What each day cost, or its runs, with those that failed at the foot, where they are easiest to compare. */
 function Days(p: { days: UsageOfDay[]; span: number }) {
   const [at, setAt] = useState<number>();
+  const cost = p.days.some((d) => d.sum.cost > 0);
+  const [chosen, setChosen] = useState<"cost" | "runs">();
+  const what = chosen ?? (cost ? "cost" : "runs");
   const today = Math.floor(Date.now() / DAY) * DAY;
   const known = new Map(p.days.map((d) => [d.at, d.sum]));
   const all = Array.from({ length: p.span }, (_, i) => today - (p.span - 1 - i) * DAY);
-  const most = Math.max(1, ...p.days.map((d) => d.sum.runs));
+  const most = Math.max(1, ...p.days.map((d) => d.sum[what]));
   const shown = at === undefined ? undefined : known.get(at);
   // The days are UTC days, so noon is on the same date nearly everywhere.
   const date = (d: number) => shortDate(d + DAY / 2);
@@ -30,27 +34,41 @@ function Days(p: { days: UsageOfDay[]; span: number }) {
       <figcaption>
         <span className="small muted">
           {at === undefined
-            ? plural(most, { one: "Runs on each day, {n} at most", other: "Runs on each day, {n} at most" })
+            ? what === "cost"
+              ? t("What each day cost, {amount} at most", { amount: dollars(most) })
+              : plural(most, { one: "Runs on each day, {n} at most", other: "Runs on each day, {n} at most" })
             : `${date(at)}: ${plural(shown?.runs ?? 0, { one: "{n} run", other: "{n} runs" })}, ${t("{n} failed", { n: shown?.failed ?? 0 })}, ${dollars(shown?.cost ?? 0)}`}
         </span>
-        <span className="workflows-legend small">
-          <span>
-            <i data-tone="bad" />
-            {t("Failed")}
+        {what === "runs" && (
+          <span className="workflows-legend small">
+            <span>
+              <i data-tone="bad" />
+              {t("Failed")}
+            </span>
+            <span>
+              <i />
+              {t("Others")}
+            </span>
           </span>
-          <span>
-            <i />
-            {t("Others")}
-          </span>
-        </span>
+        )}
+        {cost && (
+          <fieldset className="workflows-choice">
+            <legend className="unseen">{t("What the bars show")}</legend>
+            {(["cost", "runs"] as const).map((x) => (
+              <button key={x} type="button" aria-pressed={x === what} onClick={() => setChosen(x)}>
+                {x === "cost" ? t("Cost") : t("Runs")}
+              </button>
+            ))}
+          </fieldset>
+        )}
       </figcaption>
       <div className="day-bars" aria-hidden="true" onPointerLeave={() => setAt(undefined)}>
         {all.map((d) => {
           const s = known.get(d);
           return (
             <div key={d} data-at={d === at} onPointerEnter={() => setAt(d)}>
-              {s && <i style={{ blockSize: `${(100 * (s.runs - s.failed)) / most}%` }} />}
-              {s && s.failed > 0 && <i data-tone="bad" style={{ blockSize: `${(100 * s.failed) / most}%` }} />}
+              {s && <i style={{ blockSize: `${(100 * (what === "cost" ? s.cost : s.runs - s.failed)) / most}%` }} />}
+              {s && what === "runs" && s.failed > 0 && <i data-tone="bad" style={{ blockSize: `${(100 * s.failed) / most}%` }} />}
             </div>
           );
         })}
@@ -130,6 +148,37 @@ function Costs(p: { title: string; rows: CostOf[]; name: (c: CostOf) => ReactNod
                 </tr>
               );
             })}
+          </tbody>
+        </table>
+      </div>
+    </Section>
+  );
+}
+
+/** What the money was for, beside what came of it. */
+function ByGoal(p: { days: number; place: string | undefined }) {
+  const rows = useRead("usage.costs", { days: p.days, ...(p.place ? { place: p.place } : {}) }).data?.goals ?? [];
+  if (rows.length === 0) return null;
+  const title = t("By goal");
+  return (
+    <Section title={title} about={t("What runs cost while they worked on tickets of a goal, or on changes for them. What was spent before Plumbline counted this is not in it.")}>
+      <div className="table-scroll" role="region" aria-label={title} tabIndex={0}>
+        <table className="usage">
+          <thead>
+            <tr>
+              <th scope="col">{t("Name")}</th>
+              <th scope="col">{t("Tickets done")}</th>
+              <th scope="col">{t("Cost")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((g) => (
+              <tr key={g.id}>
+                <th scope="row">{g.name ? <Link to={`/plans/p/${g.id.slice(g.id.indexOf(":") + 1)}`}><bdi>{g.name}</bdi></Link> : <span className="muted">{t("A goal that you cannot see")}</span>}</th>
+                <td>{g.name ? number(g.done) : ""}</td>
+                <td>{dollars(g.cost.models + g.cost.machines)}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -270,6 +319,7 @@ export function Usage() {
             ))}
           </dl>
           <NotCounted />
+          <AllThatCostMore />
           <Days days={u.by_day} span={days} />
           {u.suggestions.length > 0 && (
             <Section title={t("What would make it less")}>
@@ -286,7 +336,8 @@ export function Usage() {
               </ul>
             </Section>
           )}
-          <Table title={t("By workflow")} rows={u.by_workflow} name={(x) => <Link to={`/workflows/w/${x.id}`}><bdi>{x.name}</bdi></Link>} />
+          <ByGoal days={days} place={place} />
+          <Table title={t("By workflow")} folded rows={u.by_workflow} name={(x) => <Link to={`/workflows/w/${x.id}`}><bdi>{x.name}</bdi></Link>} />
           <Spending days={days} place={place} places={u.by_place} />
           <Table title={t("By day, as a table")} folded rows={[...u.by_day].reverse().map((d) => ({ id: String(d.at), name: "", sum: d.sum }))} name={(x) => <Time at={Number(x.id) + DAY / 2} />} />
         </>

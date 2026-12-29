@@ -9,6 +9,7 @@ import { Questions, Act, By, Facts, FormButton, HereAgain, Loaded, More, Notice,
 import "../agents/agents.css";
 import { Canvas } from "../agents/Canvas";
 import { allow } from "../agents/graph";
+import { WorkflowCostsMore } from "../agents/Jump";
 import { sayEvent, sayTrigger, sayWhy } from "../agents/moments";
 import { Describe } from "../agents/Describe";
 import { Changed } from "./Changed";
@@ -850,6 +851,7 @@ export function OneWorkflow() {
               )
             }
           >
+            <WorkflowCostsMore of={`workflow:${w.id}`} />
             <Waits workflow={w} />
             {w.status === "paused" && w.paused_by && (
               <p className="notice boxed">

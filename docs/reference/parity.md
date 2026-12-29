@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-833 views and actions. 777 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+835 views and actions. 779 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -161,9 +161,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Budget | workflows | `budgets_get` | `plumbline budgets get` |
+| Budget | agents, workflows | `budgets_get` | `plumbline budgets get` |
 | Budgets | workflows | `budgets_list` | `plumbline budgets list` |
-| Set budget | workflows | `budgets_set` | `plumbline budgets set` |
+| Set budget | agents, workflows | `budgets_set` | `plumbline budgets set` |
 
 ## chat
 
@@ -1141,8 +1141,10 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Costs | workflows | `usage_costs` | `plumbline usage costs` |
+| Costs | plans, workflows | `usage_costs` | `plumbline usage costs` |
+| This cost is expected | activity, agents, home | `usage_expected` | `plumbline usage expected` |
 | Usage | workflows | `usage_get` | `plumbline usage get` |
+| Costs far more than usual | agents | `usage_jumps` | `plumbline usage jumps` |
 
 ## views
 
@@ -1198,7 +1200,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | How workflows are written | workflows | `workflows_language` | `plumbline workflows language` |
 | Workflows | access, agents, everywhere, plans, workflows | `workflows_list` | `plumbline workflows list` |
 | Past events for a test | workflows | `workflows_past` | `plumbline workflows past` |
-| Pause workflow | workflows | `workflows_pause` | `plumbline workflows pause` |
+| Pause workflow | agents, workflows | `workflows_pause` | `plumbline workflows pause` |
 | What fails now | workflows | `workflows_problems` | `plumbline workflows problems` |
 | What it can prove | workflows | `workflows_proofs` | `plumbline workflows proofs` |
 | Propose checks | workflows | `workflows_propose` | `plumbline workflows propose` |

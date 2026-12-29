@@ -17,6 +17,7 @@ pub mod given;
 pub mod hands;
 pub mod hide;
 pub mod in_code;
+pub mod jumps;
 pub mod kept;
 pub mod kinds;
 pub mod lodging;
@@ -69,7 +70,7 @@ pub fn register(r: Registry) -> Registry {
     let r = workbenches::register(r);
     let r = entrusted::register(r);
     let r = explain::register(r);
-    let r = usage::register(r);
+    let r = jumps::register(usage::register(r));
     let r = trial::register(r);
     let r = origin::register(r);
     let r = quick::register(r);

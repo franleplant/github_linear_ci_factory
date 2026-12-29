@@ -62,7 +62,7 @@ pub fn desk() -> Desk {
         finished,
     }
 }
-fn action(op: &str, input: Value) -> Action {
+pub(crate) fn action(op: &str, input: Value) -> Action {
     Action { label: None, op: op.into(), input, then: None, recommended: false, before: None }
 }
 
@@ -110,6 +110,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(late_reviews(v, &me, teams)?);
     all.extend(stuck_goals(v, &me, &all)?);
     all.extend(late_goals(v, &me, &all)?);
+    all.extend(crate::costs::needs(v)?);
     // Whatever needs them anyway is there once, and marked.
     let known = all.iter().flat_map(|n| n.others.iter().chain([&n.about])).cloned().collect();
     all.extend(astray(v, &me, teams, &known)?);

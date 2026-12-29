@@ -109,6 +109,25 @@ fn measure(tx: &mut Tx, began: &Value) -> Result<(), Fault> {
     tx.at(MEASURE, &Scope::org(), Value::from(s.began), tx.now()).map(drop)
 }
 
+/// What the actor can see of a goal: its name, and how many of its tickets were done since a time. The
+/// app fills it in.
+pub struct Goals(pub fn(&View, &str, u64) -> Result<Option<GoalSeen>, Fault>);
+#[derive(Default)]
+pub struct GoalSeen {
+    pub name: String,
+    pub done: u64,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct CostOfGoal {
+    /// Such as `project:k3f9`.
+    pub id: String,
+    /// Empty if you cannot see the goal.
+    pub name: String,
+    pub cost: Cost,
+    /// Tickets of the goal that were done in these days, by anyone.
+    pub done: u64,
+}
+
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct CostsIn {
     /// A team or repository, such as `team:core`. Everything you can see, if left out.
@@ -117,6 +136,9 @@ pub struct CostsIn {
     /// Up to today. 30 if left out, and 366 at most.
     #[serde(default)]
     pub days: Option<u64>,
+    /// Only for this goal, such as `project:k3f9`: `goals` then has all that was ever spent on it.
+    #[serde(default)]
+    pub goal: Option<String>,
 }
 /// Amounts are in millionths of a dollar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -171,6 +193,9 @@ pub struct CostsOut {
     pub agents: Vec<CostOf>,
     /// Whoever asked for the work or started it, or answers for the agent or workflow that did.
     pub people: Vec<CostOf>,
+    /// The goals that runs worked for when they spent it.
+    #[serde(default)]
+    pub goals: Vec<CostOfGoal>,
     /// The oldest first. Days that cost nothing are left out.
     pub days: Vec<CostOfDay>,
     pub storage: Storage,
@@ -208,6 +233,23 @@ impl Query for Costs {
             agents.entry(d.on.agent).or_default().add(what, cost);
             people.entry(d.on.person).or_default().add(what, cost);
         }
+        let mut goals = BTreeMap::<String, Cost>::new();
+        for g in spending::on_goals(v, i.goal.as_deref(), from)? {
+            if i.place.as_ref().is_none_or(|p| *p == g.place) {
+                let c = goals.entry(g.goal).or_default();
+                c.add(What::Model, g.models);
+                c.add(What::Machine, g.machines);
+            }
+        }
+        let ever = i.goal.is_some();
+        let mut on_goals = Vec::new();
+        for (id, cost) in goals {
+            let since = if ever { 0 } else { from * DAY };
+            let known = v.service::<Goals>().map_or(Ok(None), |g| (g.0)(v, &id, since))?;
+            let GoalSeen { name, done } = known.unwrap_or_default();
+            on_goals.push(CostOfGoal { id, name, cost, done });
+        }
+        on_goals.sort_by_key(|g| std::cmp::Reverse(g.cost.all()));
         let named = |all: BTreeMap<String, Cost>, name: &dyn Fn(&str) -> Result<String, Fault>| {
             let mut list = Vec::new();
             for (id, cost) in all {
@@ -236,6 +278,7 @@ impl Query for Costs {
             workflows: named(workflows, &workflow)?,
             agents: named(agents, &member)?,
             people: named(people, &member)?,
+            goals: on_goals,
             days: days.into_iter().map(|(d, cost)| CostOfDay { at: d * DAY, cost }).collect(),
             storage: storage(v, i.place.as_ref())?,
             budgets,
