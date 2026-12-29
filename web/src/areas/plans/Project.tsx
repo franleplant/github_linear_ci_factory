@@ -13,6 +13,7 @@ import { AskForTickets } from "../tickets/Proposals";
 import { ProposalMark, titleOfGoal } from "../tickets/state";
 import { DocumentRows, NewDocument } from "../documents/Documents";
 import { WantedBy } from "./Customers";
+import { dollars } from "../agents/parts";
 import { ChangeDirection, EarlierGoals, OpenDirections } from "./Direction";
 import { GoesFirstNow, PutFirst } from "./First";
 import { LateSteps } from "./LateSteps";
@@ -261,6 +262,8 @@ export function OneProject() {
   const known = useRead("projects.tickets", { project: id }).data;
   const tickets = known ?? [];
   const roadmap = useRead("initiatives.roadmap", {}).data ?? [];
+  const spent = useRead("usage.costs", { goal: `project:${id}`, days: 1 }).data?.goals?.[0]?.cost;
+  const cost = spent && spent.models + spent.machines;
   return (
     <Loaded read={read}>
       {(d) => {
@@ -289,6 +292,7 @@ export function OneProject() {
           ...(x.target ? [[t("Target date"), <Day key="target" day={x.target} />] as [string, ReactNode]] : []),
           ...(x.initiative ? [[t("Part of"), <Reference key="goal" subject={`initiative:${x.initiative}`} plain />] as [string, ReactNode]] : []),
           ...(x.after.length ? [[t("After"), <span key="after" className="stacked">{x.after.map((a) => <Reference key={a} subject={`project:${a}`} plain />)}</span>] as [string, ReactNode]] : []),
+          ...(cost ? [[t("Agents and machines"), <span key="cost">{t("{amount} spent", { amount: dollars(cost) })}</span>] as [string, ReactNode]] : []),
           ...(before.length ? [[t("Before"), <span key="before" className="stacked">{before.map((s) => <Reference key={s.project.id} subject={`project:${s.project.id}`} plain />)}</span>] as [string, ReactNode]] : []),
         ];
         return (

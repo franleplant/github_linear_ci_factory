@@ -987,6 +987,8 @@ events! {
     DoorMoved "preview.changed" "A preview of a change, a terminal in a step, or a workbench was started, opened or closed." { door: String, kind: crate::doors::DoorKind, about: String, state: crate::doors::DoorState }
     DoorEntered "preview.entered" "Someone went into a preview, a terminal or a workbench." { door: String }
     WorkbenchRemoved "workbench.removed" "A workbench was removed, with what was not pushed from it." { workbench: String }
+    CostJumped "usage.jumped" "An agent or workflow cost far more in one day than it usually does." { of: String }
+    CostExpected "usage.expected" "Someone said that what an agent or workflow costs now is expected, or did something about it." { of: String }
     BudgetLow "budget.low" "Most of a budget is spent, or something did not fit in it any more." { budget: String, used: Told }
     BudgetSet "budget.set" "Someone changed how much may be spent." { budget: String }
     PublishingSet "publishing.changed" "Someone allowed a workflow to publish what it reads in a place, or stopped that." { workflow: String, to: Scope, allowed: bool }

@@ -7,7 +7,7 @@ import type { SignShown, TroubleKind, TroubleOut } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
 import { By, CheckField, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time, Who, toast, useGlance, useKind, useMembers, usePrefs } from "../../ui";
 import { CorrectForGood } from "./Corrections";
-import { PauseAgent } from "./List";
+import { PauseAgent } from "./Pause";
 import { dollars } from "./parts";
 
 const kinds: Record<TroubleKind, { name: string; why: string; end: string; /** Where one of them can be chosen. */ which?: string }> = {

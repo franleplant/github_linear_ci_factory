@@ -95,6 +95,26 @@ pub fn may_change(by_agent: bool, holds_it: bool, before: Option<Allowance>, aft
     !(by_agent && holds_it && before.is_some_and(|b| after.is_more_than(b)))
 }
 
+/// How many times what is usual a day has to cost before anyone hears of it.
+pub const MUCH: u64 = 5;
+/// How much more than usual it has to be at the least, in millionths of a dollar. Nobody should have
+/// to look because of cents.
+pub const LEAST: u64 = 1_000_000;
+/// On how many days something has to have cost money before anything is usual.
+pub const DAYS: usize = 3;
+/// What a day usually costs: the middle one of the days on which anything was spent. A single day that
+/// cost much does not change it.
+pub fn usual(mut days: Vec<u64>) -> Option<u64> {
+    days.sort_unstable();
+    (days.len() >= DAYS).then(|| days[(days.len() - 1) / 2])
+}
+/// Whether whoever answers for something hears that it costs far more today than usual. `known` is
+/// the most that it cost on a day when a person last said that this is expected.
+pub fn jumped(today: u64, usual: u64, known: Option<u64>) -> bool {
+    let much = usual.checked_mul(MUCH).is_some_and(|m| today >= m) && today.saturating_sub(usual) >= LEAST;
+    much && known.is_none_or(|k| k.checked_mul(2).is_some_and(|k| today >= k))
+}
+
 /// The most that `millis` of work can cost at `per_minute`, rounded up, so that what is set aside
 /// is never too little.
 pub fn cost(millis: u64, per_minute: u64) -> u64 {
@@ -126,6 +146,20 @@ mod proofs {
         let b: Budget = sound();
         let told = to_tell(Used::Little, used(b, false));
         assert!(told.is_some() == (u128::from(b.spent) * 5 >= u128::from(b.limit) * 4));
+    }
+
+    /// ADM-3. All cases: it is told when a day costs five times as much as usual and at least a dollar
+    /// more, not again for what a person called expected until it doubles, and never for less.
+    #[kani::proof]
+    fn far_more_than_usual_is_told_and_less_is_not() {
+        let (today, usual, known): (u64, u64, Option<u64>) = kani::any();
+        let told = jumped(today, usual, known);
+        let much =
+            u128::from(today) >= u128::from(usual) * u128::from(MUCH) && today >= usual && today - usual >= LEAST;
+        let doubled = known.is_none_or(|k| u128::from(today) >= u128::from(k) * 2);
+        assert!(told == (much && doubled));
+        // What was just called expected is not told again.
+        assert!(!jumped(today, usual, Some(today)));
     }
 
     fn sound() -> Budget {

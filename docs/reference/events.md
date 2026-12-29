@@ -3951,6 +3951,24 @@ A policy for merging without a person was set, changed or removed.
 | `on` | yes or no |  |
 
 
+## usage.expected
+
+Someone said that what an agent or workflow costs now is expected, or did something about it.
+
+| Field | Value | |
+|---|---|---|
+| `of` | text |  |
+
+
+## usage.jumped
+
+An agent or workflow cost far more in one day than it usually does.
+
+| Field | Value | |
+|---|---|---|
+| `of` | text |  |
+
+
 ## view.pinned
 
 Someone pinned or unpinned a view.

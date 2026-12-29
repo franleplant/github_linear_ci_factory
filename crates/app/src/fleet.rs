@@ -179,7 +179,7 @@ fn lately(v: &View, m: &Member, from: u64) -> Result<Vec<Did>, Fault> {
     all.sort_by(|a, b| (b.at, &a.about).cmp(&(a.at, &b.about)));
     Ok(all)
 }
-fn said(v: &View, s: &Session) -> Result<Option<Said>, Fault> {
+pub(crate) fn said(v: &View, s: &Session) -> Result<Option<Said>, Fault> {
     let step = v.get::<StepRun>(&(s.run.clone(), s.at, s.item))?;
     Ok(step.and_then(|x| serde_json::from_value(x.output).ok()))
 }

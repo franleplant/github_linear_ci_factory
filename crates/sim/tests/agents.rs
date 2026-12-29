@@ -2520,3 +2520,95 @@ fn a_provider_is_tried_and_says_what_is_wrong_with_it() {
     o.settle();
     assert!(list()["tried"].is_null() && list()["trouble"].is_null(), "{}", list());
 }
+
+/// ADM-3: whoever answers for an agent hears on the same day that it costs far more than it usually does,
+/// with what came of it, once, until they do something about it. What was spent is counted for the goal.
+#[test]
+fn whoever_answers_for_an_agent_hears_once_that_it_suddenly_costs_far_more() {
+    const DAY: u64 = 86_400_000;
+    let o = Org::new();
+    // A request costs 15 cents.
+    let model = json!({ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 100, "output": 500 } });
+    let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model], "uses": ["agents"] });
+    o.ok(&o.owner, "providers.connect", input);
+    let agent = o.agent(&o.owner, &format!("{TOOLS}\nlimits = {{ dollars = 50 }}")).unwrap()["agent"]["id"].clone();
+    let agent = agent.as_str().unwrap().to_owned();
+    let (rosa, zed) = (o.person("Rosa", Some("write")), o.person("Zed", Some("write")));
+    o.ok(&o.owner, "access.set_sponsor", json!({ "agent": agent, "sponsor": { "member": rosa } }));
+    let goal = o.ok(&o.owner, "projects.create", json!({ "name": "Prices", "teams": ["core"] }))["id"].clone();
+    let ticket = json!({ "team": "core", "title": "Compare", "project": goal });
+    let ticket = o.ok(&o.owner, "tickets.create", ticket)["id"].as_str().unwrap().to_owned();
+    let of = format!("agent:{agent}");
+    let work = |day: u64, requests: usize, outcome: &'static str| {
+        let now = 10 + day * DAY;
+        o.script.answers(move |r| {
+            let asked = r.turns.iter().filter(|t| matches!(t, Turn::Model { .. })).count();
+            if asked + 1 < requests {
+                vec![("find", json!({ "words": format!("price {asked}") }))]
+            } else {
+                vec![("finish", json!({ "outcome": outcome, "summary": "Looked." }))]
+            }
+        });
+        let give = json!({ "agent": agent, "task": "Go.", "about": format!("ticket:{ticket}") });
+        let run = o.at(now, &o.owner, "agents.assign", give).unwrap()["id"].clone();
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+        o.at(now, &o.owner, "runs.get", json!({ "run": run })).unwrap()["run"].clone()
+    };
+    let jumps = |day: u64, who: &str| {
+        o.at(10 + day * DAY, who, "usage.jumps", json!({})).unwrap()["items"].as_array().unwrap().clone()
+    };
+    let needs = |day: u64, who: &str| -> Vec<String> {
+        let all = o.at(10 + day * DAY, who, "home.show", json!({})).unwrap()["needs"].as_array().unwrap().clone();
+        all.iter().filter(|n| n["about"] == of).map(|n| n["what"].as_str().unwrap().to_owned()).collect()
+    };
+    let told = || {
+        let who = Actor::member(&o.owner, "web");
+        let all = o.engine.look("r", who, 10, |v| v.events(0, usize::MAX)).unwrap().0.0;
+        all.iter().filter(|e| e.event.kind == "usage.jumped").count()
+    };
+    // Nothing is usual before three days, however much it is.
+    for day in 0..3 {
+        assert_eq!(work(day, 1, "done")["state"], "succeeded");
+    }
+    assert_eq!(told(), 0);
+    // Four times as much is not far more.
+    work(3, 4, "done");
+    assert_eq!(told(), 0);
+    let failed = work(4, 10, "failed");
+    assert_eq!(told(), 1, "{failed}");
+    work(4, 10, "failed");
+    assert_eq!(told(), 1);
+    let one = &jumps(4, &rosa)[0];
+    assert_eq!((&one["of"], &one["usual"], &one["most"]), (&json!(of), &json!(150_000), &json!(3_000_000)), "{one}");
+    assert_eq!(
+        needs(4, &rosa),
+        ["It cost $3.00 in one day. Before, a day cost about $0.15. None of its 2 tasks since was done."]
+    );
+    // The owner manages the organization and can look, and nobody else hears what it costs.
+    assert_eq!((jumps(4, &o.owner).len(), needs(4, &o.owner).len()), (1, 0));
+    assert_eq!((jumps(4, &zed).len(), needs(4, &zed).len()), (0, 0));
+    assert!(o.at(10 + 4 * DAY, &zed, "usage.expected", json!({ "of": of })).is_err());
+    let limit = json!({ "budget": of, "dollars": 0.5, "days": 1 });
+    assert!(o.at(10 + 4 * DAY, &zed, "budgets.set", limit.clone()).is_err());
+
+    // Once it is expected, only twice as much is news.
+    o.at(10 + 4 * DAY, &rosa, "usage.expected", json!({ "of": of })).unwrap();
+    assert_eq!((jumps(4, &rosa).len(), needs(4, &rosa).len()), (0, 0));
+    work(5, 20, "done");
+    assert_eq!(told(), 1);
+    work(6, 40, "done");
+    assert_eq!(told(), 2);
+    assert!(needs(6, &rosa)[0].ends_with("It says that it did what it was given since."));
+    // Whoever answers for it can limit it without managing the organization, and that settles it.
+    o.at(10 + 6 * DAY, &rosa, "budgets.set", limit).unwrap();
+    assert!(jumps(6, &rosa).is_empty());
+    assert_eq!(work(7, 40, "done")["state"], "paused");
+
+    let spent = o.at(10 + 6 * DAY, &o.owner, "usage.costs", json!({})).unwrap();
+    assert_eq!(spent["goals"][0]["name"], "Prices", "{spent}");
+    assert_eq!(spent["goals"][0]["cost"], spent["all"]);
+    assert_eq!(spent["goals"][0]["cost"], spent["agents"][0]["cost"]);
+}

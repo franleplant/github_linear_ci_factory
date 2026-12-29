@@ -227,6 +227,7 @@ pub fn spend(tx: &mut Tx, a: &Attempt, agent: &str, draws: &[String], most: u64,
     if let Some(run) = tx.get::<Run>(&a.run)? {
         let on = Spent { agent: agent.into(), ..Spent::by_run(tx, &run, What::Model)? };
         settle(tx, draws, most, cost, &on)?;
+        crate::spending::write_goal(tx, &run, What::Model, cost.min(most))?;
     }
     if let Some(mut s) = tx.get::<StepRun>(&(a.run.clone(), a.at, a.item))?.filter(|_| cost > 0) {
         s.cost += cost.min(most);
@@ -1434,7 +1435,8 @@ impl Doing {
             agent = self.run.asked_by.as_deref().unwrap_or_default();
         }
         let on = Spent { agent: agent.into(), ..Spent::by_run(tx, &self.run, What::Machine)? };
-        settle(tx, &self.payers(i), most, cost, &on)
+        settle(tx, &self.payers(i), most, cost, &on)?;
+        crate::spending::write_goal(tx, &self.run, What::Machine, cost.min(most))
     }
 
     pub fn end(&mut self, tx: &mut Tx, i: usize, ok: bool, output: Value, note: &str) -> Result<(), Fault> {
