@@ -84,6 +84,16 @@ GIVEN=$(plumbline tickets create core "Check the links in the manual" --only id)
 plumbline tickets give $GIVEN $HELPER
 ```
 
+`tickets free-agents` lists the agents that have no open work, by team, and says why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. Where tickets wait, it names what comes first. `tickets give-out` gives several agents a ticket each in one step, and leaves what someone took meanwhile. An agent that asks for the next ticket gets one that is assigned to it before the rest.
+
+```sh
+IDLE=$(plumbline access add-member "Link checker" agent --only id)
+plumbline access give team:core "{\"member\":\"$IDLE\"}" write
+plumbline tickets free-agents
+MORE=$(plumbline tickets create core "Check the links on the front page" --only id)
+plumbline tickets give-out "[{\"ticket\":\"$MORE\",\"agent\":\"$IDLE\"}]"
+```
+
 A person's claim has no time limit unless they set one. An agent's ends after 30 minutes if it is not renewed, so that work does not stay stuck with an agent that stopped.
 
 ```sh

@@ -2023,3 +2023,30 @@ covers = "code"
 file = "web/e2e/trace-at-hand.spec.ts"
 check = "what agents left, the words they made up and the rules they made up lead to where each began"
 limits = "Three agents, which are scripts and no models. Marking is tried with a mouse, and not with a finger."
+
+[[claim]]
+supports = ["FAC-21", "TKT-9"]
+claim = "Agents with nothing open on record are listed by team with the reason: tickets are ready and nobody took them, the rest waits and what comes first, nothing is planned, or nothing is left. Several are given a ticket in one step, and each gets its own when it asks for the next one."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/fleet.rs"
+check = "agents_without_work_are_listed_with_the_reason_and_given_tickets_in_one_step"
+limits = "Six agents in four teams, all of which work elsewhere. An agent that works outside of Plumbline without saying so counts as without work. An agent in several teams is listed in one of them. What a ticket needs someone to be able to do is not compared with what an agent can do."
+
+[[claim]]
+supports = ["FAC-21", "FAC-34"]
+claim = "An agent whose tickets are put off, or whose team is paused, is shown with that reason, and with no ticket to begin."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/fleet.rs"
+check = "an_agent_without_work_learns_why_its_team_has_none"
+limits = "One agent, one ticket and one team."
+
+[[claim]]
+supports = ["FAC-21", "NAV-4"]
+claim = "Someone who answers for agents sees on the page of all agents which teams have some without work and why, gives out tickets in one step, with what another team waits for first, and gives an agent its next ticket from its own page."
+level = "tested"
+covers = "code"
+file = "web/e2e/without-work.spec.ts"
+check = "agents without work are seen with the reason, and given tickets in one step"
+limits = "Five agents in three teams, in Chromium, on a computer and at the width of a phone."

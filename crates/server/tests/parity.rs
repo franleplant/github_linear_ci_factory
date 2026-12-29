@@ -370,6 +370,7 @@ async fn actions_with_consequences_say_so() {
             "inbox.remove_device",
             // Assigning a ticket does the same. Its run can be stopped, and the ticket given to someone else.
             "tickets.give",
+            "tickets.give_out",
         ];
         if mild.contains(&op.name) {
             continue;

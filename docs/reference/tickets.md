@@ -313,7 +313,7 @@ plumbline tickets claim $TICKET
 
 ## Take next ticket
 
-Takes the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you.
+Takes the first ready ticket of a team in one step. One that is assigned to you comes before the rest. No ticket in the answer means nothing is ready for you.
 
 | Through | Call |
 |---|---|
@@ -336,7 +336,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed, hidden} | Optional. |
-| `because` | text | Optional. Why this one came before others, if its goal was put first and you can see that goal. |
+| `because` | text | Optional. Why this one came before others: it was assigned to you, or its goal was put first and you can see that goal. |
 
 ```sh
 plumbline tickets claim-next core
@@ -496,8 +496,8 @@ It answers:
 
 ```sh
 plumbline --offline tickets create core "Explain the retry in the documentation" --blocked-by $FIRST
+MORE=$(plumbline tickets create core "Check the links on the front page" --only id)
 GIVEN=$(plumbline tickets create core "Check the links in the manual" --only id)
-OTHER=$(plumbline tickets create core "Write the release note" --only id)
 ```
 
 ## Finish
@@ -595,6 +595,39 @@ It takes:
 plumbline tickets flagged core
 ```
 
+## Agents without work
+
+Agents that have nothing open on record, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_free_agents` |
+| Command line | `plumbline tickets free-agents` |
+| API | `POST /api/v1/ORGANIZATION/tickets.free_agents` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text | Optional. Only this agent. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agents` | number | How many agents have no open work that you can see. Paused ones are left out. |
+| `teams` | list of {team, agents, why, ready, ready_count, waiting, first, paused, put_off, until, not_planned, taken, can_give} | Teams whose agents have something to do come first. |
+| `not_begun` | list of {agent, ticket} | Agents that have a ticket already and did not begin. One ticket for each. |
+| `no_team` | list of text | Agents that can change tickets in no team that you can see. |
+
+```sh
+plumbline tickets free-agents
+```
+
 ## Ticket
 
 One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.
@@ -687,6 +720,35 @@ It answers:
 
 ```sh
 plumbline tickets give $GIVEN $HELPER
+```
+
+## Give out tickets
+
+Assigns several tickets to agents in one step, each to the one you name, which starts on it by itself. An agent that runs elsewhere is told that it has the ticket. What someone else took meanwhile is left as it is.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_give_out` |
+| Command line | `plumbline tickets give-out` |
+| API | `POST /api/v1/ORGANIZATION/tickets.give_out` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `to` | list of {ticket, agent} | Each ticket with the agent that should do it. `tickets.free_agents` lists tickets that are ready and agents without work. At most 100. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `given` | list of {ticket, agent} |  |
+| `left` | list of text | Tickets that someone took, that were closed, or that were assigned to someone else before this. |
+
+```sh
+plumbline tickets give-out "[{\"ticket\":\"$MORE\",\"agent\":\"$IDLE\"}]"
 ```
 
 ## Repository guidance

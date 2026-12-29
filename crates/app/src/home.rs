@@ -1850,6 +1850,20 @@ fn doing(v: &View, agents: Vec<String>) -> Result<Vec<AgentNow>, Fault> {
     let now = |agent: String| Ok(AgentNow { work: one(v, &agent, asked.remove(&agent).unwrap_or_default())?, agent });
     agents.into_iter().map(now).collect()
 }
+/// The agents without open work on record, by name, except those that can do nothing now.
+pub(crate) fn idle(v: &View) -> Result<Vec<Member>, Fault> {
+    let mut all = Vec::new();
+    for a in doing(v, ::access::members::agents(v)?)?.into_iter().filter(|a| a.work.is_empty()) {
+        let m = v.as_system("these are the agents that whoever asks may know of", |v| v.get::<Member>(&a.agent))?;
+        if let Some(m) = m
+            && !v.is_paused(&m)?
+        {
+            all.push(m);
+        }
+    }
+    all.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+    Ok(all)
+}
 /// Its open pull requests and the tickets it holds, and which of those tickets the pull requests are for.
 pub(crate) const PAUSED: &str = "Its work on this is paused, and it keeps the ticket.";
 pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<String>), Fault> {

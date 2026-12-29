@@ -278,3 +278,125 @@ fn what_an_agent_did_last_is_known_long_after_and_a_paused_one_is_not_at_work() 
     assert_eq!(seen["state"], "waiting");
     assert!(seen["work"][0]["what"].as_str().unwrap().contains("paused"), "{seen}");
 }
+
+/// FAC-21, TKT-9: whoever answers for many agents sees which have no work, why, and gives them some.
+#[test]
+fn agents_without_work_are_listed_with_the_reason_and_given_tickets_in_one_step() {
+    let o = Org::new();
+    let boss = &o.boss;
+    for (handle, name) in [("shop", "Shop"), ("stock", "Stock"), ("signs", "Signs"), ("post", "Post"), ("safe", "Safe")]
+    {
+        o.ok(boss, "access.create_team", json!({ "handle": handle, "name": name }));
+    }
+    let new = |team: &str, title: &str, more: Value| {
+        let mut input = json!({ "team": team, "title": title, "unrelated": true });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.ok(boss, "tickets.create", input)["id"].as_str().unwrap().to_owned()
+    };
+    let agent = |name: &str, team: &str| {
+        let a = o.add(name, "agent");
+        o.ok(
+            boss,
+            "access.give",
+            json!({ "place": format!("team:{team}"), "to": { "member": a.member }, "level": "write" }),
+        );
+        o.ok(boss, "access.add_to_team", json!({ "team": team, "member": a.member }));
+        a
+    };
+    let free = |who: &Actor| o.ok(who, "tickets.free_agents", json!({}));
+    let team = |all: &Value, team: &str| {
+        all["teams"].as_array().unwrap().iter().find(|t| t["team"] == json!(team)).cloned().unwrap_or_default()
+    };
+
+    let (ada, ben, cem) = (agent("Ada", "shop"), agent("Ben", "shop"), agent("Cem", "shop"));
+    let (dot, eve, fay) = (agent("Dot", "stock"), agent("Eve", "signs"), agent("Fay", "post"));
+    let (count, wrap) = (new("shop", "Count points", json!({ "priority": 1 })), new("shop", "Wrap gifts", json!({})));
+    let list = new("safe", "One list", json!({}));
+    new("stock", "Count shelves", json!({ "blocked_by": [list] }));
+    new("signs", "Choose letters", json!({ "backlog": true }));
+    // One is at work, so it is on no list.
+    let held = new("shop", "Till", json!({}));
+    o.ok(&cem, "tickets.claim", json!({ "ticket": held }));
+
+    let all = free(boss);
+    assert_eq!((&all["agents"], &all["no_team"], &all["not_begun"]), (&json!(5), &json!([]), &json!([])), "{all}");
+    let shop = team(&all, "shop");
+    assert_eq!((&shop["why"], &shop["agents"]), (&json!("ready"), &json!([ada.member, ben.member])));
+    assert_eq!((&shop["ready"][0]["id"], &shop["ready"][1]["id"]), (&json!(count), &json!(wrap)));
+    assert_eq!(shop["ready_count"], json!(2));
+    let stock = team(&all, "stock");
+    assert_eq!(
+        (&stock["why"], &stock["waiting"], &stock["agents"]),
+        (&json!("waits"), &json!(1), &json!([dot.member]))
+    );
+    let first = json!([{ "about": format!("ticket:{list}"), "title": "One list", "with": null, "team": "safe", "ready": true }]);
+    assert_eq!(stock["first"], first);
+    assert_eq!(
+        (&team(&all, "signs")["why"], &team(&all, "signs")["agents"]),
+        (&json!("not_planned"), &json!([eve.member]))
+    );
+    assert_eq!((&team(&all, "post")["why"], &team(&all, "post")["agents"]), (&json!("nothing"), &json!([fay.member])));
+    assert_eq!(all["teams"][0]["team"], json!("shop"), "who could begin comes first");
+
+    // The list goes before what is more urgent, because the stock waits for it.
+    let gus = agent("Gus", "safe");
+    new("safe", "Paint the door", json!({ "priority": 1 }));
+    let safe = team(&free(boss), "safe");
+    assert_eq!((&safe["ready"][0]["id"], safe["ready"].as_array().unwrap().len()), (&json!(list), 1));
+    o.ok(boss, "fleet.retire", json!({ "agent": gus.member, "why": "Not needed" }));
+
+    // Someone who may not see the safe is not told what is in it (ADM-13).
+    let ann = o.add("Ann", "person");
+    o.ok(boss, "access.change_team", json!({ "team": "safe", "visibility": "private" }));
+    let seen = free(&ann);
+    assert_eq!(team(&seen, "stock")["first"], json!([]));
+    assert!(!seen.to_string().contains("One list") && !seen.to_string().contains(&list), "{seen}");
+
+    // What someone took meanwhile is left as it is, and the rest is given.
+    let give = |to: Value| o.ok(boss, "tickets.give_out", json!({ "to": to }));
+    let to = json!([{ "ticket": wrap, "agent": ada.member }, { "ticket": held, "agent": ben.member }]);
+    assert_eq!(give(to), json!({ "given": [{ "ticket": wrap, "agent": ada.member }], "left": [held] }));
+    let not = json!({ "to": [{ "ticket": count, "agent": dot.member }] });
+    assert!(o.no(boss, "tickets.give_out", &not).contains("Dot cannot change tickets in this team"));
+    assert!(
+        o.no(boss, "tickets.give_out", &json!({ "to": [{ "ticket": count, "agent": ann.member }] }))
+            .contains("Only agents")
+    );
+    let all = free(boss);
+    assert_eq!(
+        (&all["not_begun"][0]["agent"], &all["not_begun"][0]["ticket"]["id"]),
+        (&json!(ada.member), &json!(wrap))
+    );
+    assert_eq!(team(&all, "shop")["agents"], json!([ben.member]));
+
+    // It asks for the next one, and gets what it was given, although the other is more pressing. Nobody
+    // else could take that.
+    let took = o.ok(&ada, "tickets.claim_next", json!({ "team": "shop" }));
+    assert_eq!((&took["ticket"]["id"], &took["because"]), (&json!(wrap), &json!("It is assigned to you.")));
+    let took = o.ok(&ben, "tickets.claim_next", json!({ "team": "shop" }));
+    assert_eq!((&took["ticket"]["id"], took.get("because")), (&json!(count), None));
+    assert_eq!(team(&free(boss), "shop"), Value::Null, "all of them work");
+}
+
+#[test]
+fn an_agent_without_work_learns_why_its_team_has_none() {
+    let o = Org::new();
+    let boss = &o.boss;
+    let ada = o.outside("Ada");
+    let why = || {
+        let all = o.ok(boss, "tickets.free_agents", json!({ "agent": ada.member }));
+        assert_eq!(all["agents"], json!(1), "{all}");
+        all["teams"][0].clone()
+    };
+    assert_eq!(why()["why"], json!("nothing"));
+    let t = o.ok(boss, "tickets.create", json!({ "team": "core", "title": "Later" }))["id"].clone();
+    let until = o.now.get() + DAY;
+    o.ok(boss, "tickets.put_off", json!({ "ticket": t, "until": until }));
+    assert_eq!((&why()["why"], &why()["until"]), (&json!("put_off"), &json!(until)));
+    o.later(2 * DAY);
+    assert_eq!(why()["why"], json!("ready"));
+    // While work of agents is paused there, nothing is ready for them.
+    let pause = json!({ "of": "team:core", "kind": "pause", "why": "The design changed" });
+    o.ok(boss, "fleet.steer", pause);
+    assert_eq!((&why()["why"], &why()["ready"]), (&json!("paused"), &json!([])));
+}

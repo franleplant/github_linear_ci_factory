@@ -127,7 +127,7 @@ export function ToTicket(p: { evidence: string }) {
       input={(f) => ({ evidence: p.evidence, team: String(f.get("team")) })}
       onDone={(o) => go(`/tickets/t/${o.ticket}`)}
     >
-      <SelectField name="team" label={t("Team")} hint={t("The ticket gets the steps, the exact inputs and how to repeat them.")} options={all.map((x) => ({ value: x.scope.slice("team:".length), name: x.name }))} />
+      <SelectField name="team" label={t("Team")} tell={t("Whoever can see the team reads the steps, the exact inputs and how to repeat them.")} options={all.map((x) => ({ value: x.scope.slice("team:".length), name: x.name }))} />
     </FormButton>
   );
 }

@@ -67,8 +67,8 @@ impl Query for Ready {
     }
 }
 /// The first ones, and what goes before others because of its goal.
-type InLine = (Vec<Ticket>, BTreeMap<String, first::Ahead>);
-fn ready(v: &View, team: &str, limit: usize, fits: &dyn Fn(&Ticket) -> bool) -> Result<InLine, Fault> {
+pub(crate) type InLine = (Vec<Ticket>, BTreeMap<String, first::Ahead>);
+pub(crate) fn ready(v: &View, team: &str, limit: usize, fits: &dyn Fn(&Ticket) -> bool) -> Result<InLine, Fault> {
     let now = v.now();
     let mut found = Vec::new();
     // What is paused for agents is not ready for one. What cannot be told is left out.
@@ -239,7 +239,7 @@ fn still_waits(tx: &Tx, t: &Ticket, what: &str) -> Result<(), Fault> {
         .with(json!({ "waiting_on": seen, "hidden": hidden })))
 }
 
-operation!(ClaimNext: ClaimNextIn => ClaimNextOut, "tickets.claim_next", "Take next ticket", "Takes the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you.");
+operation!(ClaimNext: ClaimNextIn => ClaimNextOut, "tickets.claim_next", "Take next ticket", "Takes the first ready ticket of a team in one step. One that is assigned to you comes before the rest. No ticket in the answer means nothing is ready for you.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ClaimNextIn {
     /// Its handle, such as `core`. `access.teams` lists those you can see.
@@ -253,7 +253,8 @@ pub struct ClaimNextIn {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ClaimNextOut {
     pub ticket: Option<Ticket>,
-    /// Why this one came before others, if its goal was put first and you can see that goal.
+    /// Why this one came before others: it was assigned to you, or its goal was put first and you can see
+    /// that goal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub because: Option<String>,
 }
@@ -261,6 +262,12 @@ impl Command for ClaimNext {
     fn run(tx: &mut Tx, i: ClaimNextIn) -> Result<ClaimNextOut, Fault> {
         tx.require(&Scope::team(&i.team), Level::Write)?;
         let me = tx.actor().member.clone();
+        // Nobody else can take what was given to them, so it would lie there while they do something else.
+        if let Some(t) = first_of_mine(tx, &i, &me)? {
+            let t = load(tx, &t.id)?;
+            let because = Some("It is assigned to you.".into());
+            return Ok(ClaimNextOut { ticket: Some(take(tx, t, i.minutes)?), because });
+        }
         let (mut found, ahead) = ready(tx, &i.team, 1, &|t| i.wanted.fits(t, &me))?;
         let Some(first) = found.pop() else {
             return Ok(ClaimNextOut { ticket: None, because: None });
@@ -269,6 +276,24 @@ impl Command for ClaimNext {
         let t = load(tx, &first.id)?;
         Ok(ClaimNextOut { ticket: Some(take(tx, t, i.minutes)?), because })
     }
+}
+
+/// The first in line of the ready tickets that are assigned to them.
+fn first_of_mine(v: &View, i: &ClaimNextIn, me: &str) -> Result<Option<Ticket>, Fault> {
+    let now = v.now();
+    let mut mine = Vec::new();
+    for t in v.by::<Ticket>("assignee", &(me, false), None, usize::MAX)?.items {
+        let t = t.at(now);
+        let is_mine = t.team == i.team && t.assignee.as_deref() == Some(me);
+        if is_mine && t.is_ready(now) && i.wanted.fits(&t, me) && paused(v, &t)?.is_none() {
+            mine.push(t);
+        }
+    }
+    let ahead = if mine.len() > 1 { first::ahead(v, &i.team)? } else { BTreeMap::new() };
+    Ok(mine.into_iter().min_by_key(|t| {
+        let first = ahead.get(&t.id).map(|a| a.priority);
+        (rules::tickets::turn(first.unwrap_or(t.priority), first.is_some()), t.created())
+    }))
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]

@@ -17,6 +17,7 @@ pub mod direction;
 pub mod documents;
 pub mod first;
 pub mod flow;
+pub mod free;
 pub mod given;
 pub mod insights;
 pub mod intake;
@@ -207,6 +208,8 @@ pub fn register(r: Registry) -> Registry {
         .command::<projects::EditInitiative>()
         .query::<projects::GetInitiative>()
         .query::<projects::Roadmap>()
+        .query::<free::Free>()
+        .command::<given::GiveOut>()
         .query::<first::Get>()
         .command::<first::Put>()
         .command::<first::End>()

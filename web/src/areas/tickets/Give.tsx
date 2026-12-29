@@ -16,15 +16,15 @@ export function useAble(able: string, team: string) {
 }
 
 /** One agent is one click. With more, the click asks which. */
-export function GiveTo(p: { ticket: string; agents: { id: string; name: string }[] }) {
+export function GiveTo(p: { ticket: string; agents: { id: string; name: string }[]; /** Beside others like it. */ quiet?: boolean }) {
   const give = useAct("tickets.give");
   const [first] = p.agents;
   if (!first) return null;
-  if (p.agents.length === 1) return <Act op="tickets.give" input={{ ticket: p.ticket, agent: first.id }} label={t("Give to {name}", { name: first.name })} primary />;
+  if (p.agents.length === 1) return <Act op="tickets.give" input={{ ticket: p.ticket, agent: first.id }} label={t("Give to {name}", { name: first.name })} primary={!p.quiet} />;
   return (
     <Menu
       label={t("Which agent should do it")}
-      className="button primary"
+      className={p.quiet ? "button" : "button primary"}
       button={
         <>
           <Bot aria-hidden="true" />

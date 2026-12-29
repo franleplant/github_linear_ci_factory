@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-830 views and actions. 774 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+832 views and actions. 776 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -1087,8 +1087,10 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New ticket | tickets, workflows | `tickets_create` | `plumbline tickets create` |
 | Finish | tickets | `tickets_finish` | `plumbline tickets finish` |
 | Needs someone now | tickets | `tickets_flagged` | `plumbline tickets flagged` |
+| Agents without work | agents | `tickets_free_agents` | `plumbline tickets free-agents` |
 | Ticket | agents, tickets, workflows | `tickets_get` | `plumbline tickets get` |
-| Give to an agent | tickets | `tickets_give` | `plumbline tickets give` |
+| Give to an agent | agents, tickets | `tickets_give` | `plumbline tickets give` |
+| Give out tickets | agents | `tickets_give_out` | `plumbline tickets give-out` |
 | Repository guidance | Not on screen | `tickets_guidance` | `plumbline tickets guidance` |
 | Hand back for review | tickets | `tickets_hand_back` | `plumbline tickets hand-back` |
 | Ticket history | tickets | `tickets_history` | `plumbline tickets history` |
