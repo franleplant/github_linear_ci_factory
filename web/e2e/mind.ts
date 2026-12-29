@@ -13,6 +13,8 @@ export class Mind {
   private readonly server: Server;
   /** What it was asked, for checks. */
   readonly heard: { model: string; messages: Message[] }[] = [];
+  /** It refuses the key for as long as this is set. */
+  refuses = false;
 
   /** `next` gives the answer to a conversation, by how many times the model has answered in it. */
   constructor(next: (turn: number, messages: Message[]) => Line, thinks = 0) {
@@ -20,6 +22,12 @@ export class Mind {
       const parts: Buffer[] = [];
       request.on("data", (part: Buffer) => parts.push(part));
       request.on("end", () => {
+        if (this.refuses) {
+          response.statusCode = 401;
+          response.setHeader("content-type", "application/json");
+          response.end(JSON.stringify({ error: { message: "This key was revoked." } }));
+          return;
+        }
         const asked = JSON.parse(Buffer.concat(parts).toString()) as { model: string; messages: Message[]; tools?: { function: { name: string } }[] };
         const isTried = asked.tools?.length === 1 && asked.tools[0]?.function.name === TRIED;
         if (!isTried) this.heard.push(asked);

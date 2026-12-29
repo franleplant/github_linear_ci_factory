@@ -44,6 +44,14 @@ plumbline providers list
 
 It says which models each has and what they cost, and what went wrong last if one does not answer. When two have the same model, the one connected first is used.
 
+## When one does not answer
+
+Work does not fail then. An agent tries again, then its fallback, and after that its run pauses. One of the runs that wait tries again now and then, after a minute at first and every 15 minutes later. As soon as one gets an answer, or you change the key or the address, all of them go on by themselves. Nobody has to give the work out again.
+
+Those who manage the organization are told once: at once if the key is refused, and after five minutes if the service is only busy. In the inbox, everyone whose work waits has one line for all of it. A run waits for as long as it takes, unless someone stops it.
+
+A step that may fail does not wait, because its workflow goes on without it, and neither does a test run.
+
 ## Change or disconnect one
 
 Leave the key out to keep the one there is.

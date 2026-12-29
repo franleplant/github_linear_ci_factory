@@ -27,6 +27,7 @@ mod import;
 mod inbox;
 mod moderation;
 mod moves;
+mod outage;
 mod overlap;
 mod pulls;
 mod queue;

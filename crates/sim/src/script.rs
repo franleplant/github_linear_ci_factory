@@ -1,6 +1,8 @@
 //! A stand-in for a model that says what a test wants it to say.
 
-use agents::talk::{Answer, Ask, Block, Connection, Done, Effort, Failure, Kind, Models, Raw, Stop, Turn, Use, Used};
+use agents::talk::{
+    Answer, Ask, Block, Connection, Done, Effort, Failure, Kind, Models, Raw, Stop, Trouble, Turn, Use, Used,
+};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Mutex;
@@ -15,6 +17,8 @@ pub struct Script {
     of: Mutex<BTreeMap<String, Lines>>,
     /// Works out every answer from what is asked, if it is set.
     answers: Mutex<Option<Box<Answers>>>,
+    /// It gives no answer for as long as this is set, and this is why.
+    pub down: Mutex<Option<Trouble>>,
     /// Every request, in order.
     pub heard: Mutex<Vec<Ask>>,
 }
@@ -34,6 +38,9 @@ impl Script {
 impl Models for Script {
     fn answer(&self, ask: &Ask) -> Result<Answer, Failure> {
         self.heard.lock().unwrap().push(ask.clone());
+        if let Some(trouble) = *self.down.lock().unwrap() {
+            return Err(Failure { trouble, why: "It is a stand-in.".into(), may_cost: false });
+        }
         let mut of = self.of.lock().unwrap();
         let own = of.iter_mut().find(|(name, _)| ask.system.starts_with(&format!("You are {name}, ")));
         let made = self.answers.lock().unwrap().as_ref().map(|f| f(ask));

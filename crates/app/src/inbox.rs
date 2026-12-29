@@ -68,6 +68,7 @@ pub(crate) fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "member" | "agent" => v.get::<Member>(&id)?.map(|m| m.name),
         "export" => Some("Export".into()),
         "budget" => Some(budget_title(v, &id)?),
+        "provider" => v.get::<agents::providers::Provider>(&id)?.map(|p| p.name),
         "report" => Some("Reported content".into()),
         "hold" => Some("Legal hold".into()),
         "advisory" => v.get::<code::advice::Advice>(&id)?.map(|a| a.text.title),
@@ -159,6 +160,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "export" => export(tx, h),
         "budget" => budget(tx, h),
         "usage" => costs(tx, h),
+        "provider" => model(tx, h),
         "moderation" => report(tx, h),
         "hold" => hold(tx, h),
         "access_review" => access_review(tx, h),
@@ -273,6 +275,19 @@ fn budget(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         tell(tx, h, &to, Why::Manages, &n)?;
     }
     Ok(())
+}
+/// A model does not answer, and work waits for it. Those who can put that right hear of it once (FAC-2).
+fn model(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    const MODEL: &str = "model";
+    match h.event.kind.as_str() {
+        "provider.silent" => {
+            let what = "This model provider does not answer, and work waits for it. It goes on by itself once it does.";
+            let n = asks(h, Kind::Request, what, MODEL);
+            managers(tx, &Scope::org())?.iter().try_for_each(|m| tell(tx, h, m, Why::Manages, &n))
+        }
+        "provider.answers" => settled(tx, &h.event.subject, None, |w| w == MODEL),
+        _ => Ok(()),
+    }
 }
 /// Whoever answers for an agent or a workflow hears once that it costs far more than usual (ADM-3).
 fn costs(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
@@ -1269,11 +1284,26 @@ fn ran(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         }
     }
     let about = format!("workflow:{}", run.workflow);
+    // An agent that works on what it was given has one line for all of it, and not one for each ticket.
+    let agent = match run.cause.event["kind"].as_str() {
+        Some("ticket.assigned" | "ticket.ready" | "ticket.moved") => {
+            tx.get::<Workflow>(&run.workflow)?.and_then(|w| w.of_agent).map(|a| format!("agent:{a}"))
+        }
+        _ => None,
+    };
+    if let Some(agent) = agent.as_ref().filter(|_| good) {
+        return settled(tx, agent, None, |w| w == failing);
+    }
     if good {
         return settled(tx, &about, None, |w| w == failing);
     }
     if pulls.is_empty() {
         match &run.asked_by {
+            Some(who) if let Some(about) = agent => {
+                let what = "It stopped before a ticket that you gave it was finished.".into();
+                let n = Notice { about, place: Scope::org(), what, kind: Kind::Outcome, waits_for: Some(failing) };
+                return tell(tx, h, who, Why::Yours, &n);
+            }
             Some(who) => {
                 let n = notice(h, Kind::Outcome, "The run you started failed.");
                 tell(tx, h, who, Why::Yours, &n)?;

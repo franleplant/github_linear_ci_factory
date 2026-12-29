@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Bot, Flag, Hand, PenLine, Repeat, Scale, SlidersHorizontal, Workflow } from "lucide-react";
+import { ArrowRightLeft, Bot, Cpu, Flag, Hand, PenLine, Repeat, Scale, SlidersHorizontal, Workflow } from "lucide-react";
 import { lazy } from "react";
 import { call } from "../../api/client";
 import { fromServer, t } from "../../text";
@@ -57,6 +57,13 @@ export const agents: Area = {
     { kind: "move", name: t("Moved work"), icon: ArrowRightLeft, to: (id) => `/agents/moved/${id}`, look: async (id) => ({ title: t("Work for {name}", { name: (await call("moves.get", { move: id })).agent_name }) }) },
     { kind: "correction", name: t("Correction"), icon: PenLine, to: (id) => `/agents/correction/${id}`, look: async (id) => ({ title: (await call("corrections.get", { correction: id })).text }) },
     { kind: "approval", name: t("Approval"), icon: Hand, to: (id) => `/agents/approval/${id}`, brief: lazy(() => import("./Approvals").then((m) => ({ default: m.ApprovalInShort }))), look: async (id) => ({ title: fromServer((await call("approvals.get", { approval: id })).title) }) },
+    {
+      kind: "provider",
+      name: t("Model provider"),
+      icon: Cpu,
+      to: () => "/agents/models",
+      look: async (id) => ({ title: (await call("providers.list", {})).items.find((p) => p.id === id)?.name ?? t("Model provider") }),
+    },
     {
       kind: "steering",
       name: t("Steered agent work"),

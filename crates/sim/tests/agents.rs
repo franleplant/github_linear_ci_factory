@@ -3,7 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use agents::talk::{Ask, Minds, Turn};
+use agents::talk::{Ask, Minds, Trouble, Turn};
 use files::store::Files;
 use hmac::{Hmac, Mac};
 use kernel::store::MemStore;
@@ -2611,4 +2611,160 @@ fn whoever_answers_for_an_agent_hears_once_that_it_suddenly_costs_far_more() {
     assert_eq!(spent["goals"][0]["name"], "Prices", "{spent}");
     assert_eq!(spent["goals"][0]["cost"], spent["all"]);
     assert_eq!(spent["goals"][0]["cost"], spent["agents"][0]["cost"]);
+}
+
+#[test]
+fn work_waits_for_a_model_that_does_not_answer_and_goes_on_by_itself() {
+    const MINUTE: u64 = 60_000;
+    let o = Org::new().with_a_model();
+    let rosa = o.person("Rosa", Some("manage"));
+    let agents: Vec<String> = ["Ann", "Bob", "Cid"]
+        .iter()
+        .map(|name| {
+            let text = format!("name = '{name}'\ninstructions = 'Help.'\n{TOOLS}");
+            let a = o.ok(&o.owner, "agents.save", json!({ "text": text }))["agent"]["id"].as_str().unwrap().to_owned();
+            o.ok(&o.owner, "access.set_sponsor", json!({ "agent": a, "sponsor": { "member": rosa } }));
+            a
+        })
+        .collect();
+    let settle = |now: u64| {
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+    };
+    let give = |now: u64, title: &str| -> Vec<String> {
+        let mut to = Vec::new();
+        for a in &agents {
+            let t = json!({ "team": "core", "title": title, "unrelated": true });
+            to.push(json!({ "ticket": o.at(now, &rosa, "tickets.create", t).unwrap()["id"], "agent": a }));
+        }
+        o.at(now, &rosa, "tickets.give_out", json!({ "to": to })).unwrap();
+        to.iter().map(|t| t["ticket"].as_str().unwrap().to_owned()).collect()
+    };
+    let needs = |now: u64, who: &str| -> Vec<Value> {
+        o.at(now, who, "home.show", json!({})).unwrap()["needs"].as_array().unwrap().clone()
+    };
+    let titles = |now: u64, who: &str| -> Vec<String> {
+        needs(now, who).iter().map(|n| n["title"].as_str().unwrap_or_default().to_owned()).collect()
+    };
+    let told = |kind: &str| {
+        let all = o.engine.look("r", Actor::member(&o.owner, "web"), 10, |v| v.events(0, usize::MAX)).unwrap().0.0;
+        all.iter().filter(|e| e.event.kind == kind).count()
+    };
+    let down = |t: Option<Trouble>| *o.script.down.lock().unwrap() = t;
+    let states = |now: u64| -> Vec<String> {
+        let all = o.at(now, &o.owner, "runs.list", json!({ "place": "team:core" })).unwrap();
+        all["items"].as_array().unwrap().iter().map(|r| r["state"].as_str().unwrap().to_owned()).collect()
+    };
+    let done = |ticket: String| {
+        vec![
+            ("use", json!({ "operation": "tickets.claim", "input": { "ticket": ticket } })),
+            ("use", json!({ "operation": "tickets.finish", "input": { "ticket": ticket, "epoch": 1 } })),
+        ]
+    };
+    o.script.answers(move |r| {
+        let Turn::Told(task) = &r.turns[0] else { panic!() };
+        let ticket = task.split("ticket:").nth(1).unwrap().split_whitespace().next().unwrap().to_owned();
+        let over = || vec![("finish", json!({ "outcome": "done", "summary": "It is done." }))];
+        if r.turns.len() == 1 { done(ticket) } else { over() }
+    });
+
+    // A key that is refused is told at once: once, however many tasks wait.
+    down(Some(Trouble::Key));
+    give(10, "First");
+    settle(10);
+    assert_eq!(states(10), ["paused"; 3]);
+    assert_eq!((told("provider.silent"), told("provider.answers")), (1, 0));
+    let line = ["3 tasks wait: Our own model does not answer"];
+    assert_eq!(
+        (titles(10, &rosa), titles(10, &o.owner)),
+        (line.map(String::from).to_vec(), line.map(String::from).to_vec())
+    );
+    // Only those who can put it right are offered to try it, and it holds up all three agents.
+    let (hers, theirs) = (&needs(10, &rosa)[0], &needs(10, &o.owner)[0]);
+    assert_eq!((hers["actions"].as_array().unwrap().len(), &theirs["actions"][0]["op"]), (0, &json!("providers.try")));
+    assert_eq!((hers["holds_up"].as_array().unwrap().len(), &hers["said"]), (3, &json!("It is a stand-in.")));
+    let zed = o.person("Zed", Some("write"));
+    assert_eq!(titles(10, &zed), Vec::<String>::new());
+
+    // One of them tries now and then, and not all of them.
+    let heard = || o.script.heard.lock().unwrap().len();
+    let before = heard();
+    settle(MINUTE + 10);
+    assert_eq!((heard() - before, states(MINUTE + 10)), (1, vec!["paused".to_owned(); 3]));
+    // New settings let everything go on, without anyone giving it again.
+    down(None);
+    let p = o.ok(&o.owner, "providers.list", json!({}))["items"][0]["id"].clone();
+    let key = json!({ "provider": p, "kind": "compatible", "key": "another-secret-key" });
+    let now = 2 * MINUTE;
+    o.at(now, &o.owner, "providers.connect", key).unwrap();
+    settle(now);
+    assert_eq!(states(now), ["succeeded"; 3]);
+    assert_eq!((told("provider.silent"), told("provider.answers"), titles(now, &rosa)), (1, 1, vec![]));
+
+    // One that is only busy is told after a while, and what waits goes on as soon as one gets an answer.
+    down(Some(Trouble::Busy));
+    let now = 10 * MINUTE;
+    give(now, "Second");
+    for s in 0..=180 {
+        settle(now + s * 1000);
+    }
+    assert_eq!((told("provider.silent"), titles(now + 3 * MINUTE, &rosa)), (1, vec![]));
+    for s in 180..=600 {
+        settle(now + s * 1000);
+    }
+    assert_eq!((told("provider.silent"), titles(now + 10 * MINUTE, &rosa).len()), (2, 1));
+    down(None);
+    for s in 600..=1600 {
+        settle(now + s * 1000);
+    }
+    assert_eq!(states(now + 1600 * 1000), ["succeeded"; 6]);
+    assert_eq!(told("provider.answers"), 2);
+
+    // What agents could not do for reasons of their own is one line, with the reason of each.
+    o.script.answers(|r| {
+        let why = if r.system.starts_with("You are Ann") { "The list did not load." } else { "The list answers 503." };
+        vec![("finish", json!({ "outcome": "failed", "summary": why }))]
+    });
+    let now = 60 * MINUTE;
+    give(now, "Third");
+    settle(now);
+    let all = needs(now, &rosa);
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert_eq!(all[0]["title"], "3 agents stopped before 3 tickets were finished");
+    let said = all[0]["said"].as_str().unwrap();
+    assert!(
+        said.contains("**Ann**, 1 ticket: The list did not load.")
+            && said.contains("**Bob**, 1 ticket: The list answers 503."),
+        "{said}"
+    );
+    let again = &all[0]["actions"][0];
+    assert_eq!(again["op"], "tickets.give_out");
+    o.at(now, &rosa, "tickets.give_out", again["input"].clone()).unwrap();
+    assert_eq!(needs(now, &rosa), Vec::<Value>::new());
+    // Whoever gave it hears of each agent once.
+    let items = o.at(now, &rosa, "inbox.list", json!({})).unwrap()["items"].as_array().unwrap().clone();
+    let stopped = items.iter().filter(|i| i["notifications"].to_string().contains("It stopped before a ticket"));
+    assert_eq!(stopped.count(), 3, "{items:?}");
+
+    // Whatever waits for a model does so for as long as it takes.
+    down(Some(Trouble::Key));
+    settle(now);
+    let later = now + 100 * 60 * MINUTE;
+    settle(later);
+    assert_eq!(titles(later, &rosa), ["3 tasks wait: Our own model does not answer"]);
+    down(None);
+    settle(later + 16 * MINUTE);
+    // What was paused for another reason until its limit was stopped by nobody, so whoever gave it hears of it.
+    let now = later + 60 * MINUTE;
+    for a in &agents {
+        o.at(now, &rosa, "budgets.set", json!({ "budget": format!("agent:{a}"), "dollars": 0.000_001 })).unwrap();
+    }
+    settle(now);
+    give(now, "Fourth");
+    settle(now);
+    assert_eq!(states(now).iter().filter(|s| *s == "paused").count(), 3);
+    settle(now + 73 * 60 * MINUTE);
+    assert_eq!(titles(now + 73 * 60 * MINUTE, &rosa), ["3 agents stopped before 6 tickets were finished"]);
 }

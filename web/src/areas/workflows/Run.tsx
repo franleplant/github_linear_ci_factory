@@ -24,6 +24,7 @@ const pauses: Record<RunPauseCause, string> = {
   owner: t("Paused, because nobody is accountable for its workflow"),
   parent: t("Paused with the run that started it"),
   steered: t("Paused together with all agent work here"),
+  model: t("Paused, because a model does not answer. It goes on by itself once that does"),
   author: t("Paused, because an agent that added or changed what runs here is paused or gone"),
 };
 
@@ -51,7 +52,7 @@ function Paused(p: { pause: NonNullable<Run["pause"]> }) {
           <p>{t("It goes on when none of them is left.")}</p>
         </>
       )}
-      {all.every((c) => c.cause !== "emergency" && c.cause !== "steered") && (
+      {all.every((c) => c.cause !== "emergency" && c.cause !== "steered" && c.cause !== "model") && (
         <p className="muted">{rich("If nobody resumes it, it is cancelled {when}", { when: <Time at={p.pause.until} /> })}</p>
       )}
     </div>

@@ -244,6 +244,20 @@ pub fn short_of_money(tx: &mut Tx, a: &Attempt, budget: &str) -> Result<(), Faul
     }
     Ok(())
 }
+/// Whether this step can wait for a model that does not answer. Nobody waits with it where someone looks at
+/// a test, where the workflow goes on without the step, or while it cleans up.
+pub fn can_wait(v: &View, a: &Attempt) -> Result<bool, Fault> {
+    let doing = Doing::load(v, &a.run)?;
+    let Some(i) = doing.live(a) else { return Ok(false) };
+    let is_test = doing.run.trial.is_some() || doing.run.rehearsal;
+    Ok(!is_test && doing.run.state != RunState::Cancelling && !doing.step(i)?.may_fail)
+}
+/// The note of a run that nobody cancelled, but that was paused until its limit.
+pub const PAUSED_TOO_LONG: &str = "It was paused for longer than its limit.";
+/// A model does not answer, so its run pauses until that does.
+pub fn no_answer(tx: &mut Tx, a: &Attempt) -> Result<(), Fault> {
+    pause(tx, &a.run, PauseCause::Model, None).map(drop)
+}
 
 /// Everything that decides what a new run is.
 pub struct Start {
@@ -1596,8 +1610,8 @@ impl Doing {
     /// Whether what a cause of a pause is about is so now.
     fn holds(&self, tx: &Tx, cause: PauseCause) -> Result<bool, Fault> {
         Ok(match cause {
-            // Whether a budget can cover the next step shows when that is tried.
-            PauseCause::Person | PauseCause::Budget => false,
+            // Whether a budget can cover the next step, or a model answers, shows when that is tried.
+            PauseCause::Person | PauseCause::Budget | PauseCause::Model => false,
             PauseCause::Emergency => self.emergency(tx)?,
             PauseCause::Owner => owner_is_missing(tx, &self.workflow.owner)? == Some(PauseCause::Owner),
             PauseCause::Parent => match &self.run.cause.run {
@@ -1680,8 +1694,10 @@ impl Doing {
     pub fn go(&mut self, tx: &mut Tx) -> Result<(), Fault> {
         if self.run.state == RunState::Paused {
             let over = self.run.pause.as_ref().is_some_and(|p| p.until <= tx.now());
-            // One that is paused with others waits for as long as they do.
-            if over && !self.is_steered() && !self.emergency(tx)? {
+            // One that is paused with others waits for as long as they do, and one that waits for a model until
+            // that answers.
+            let waits = self.is_steered() || self.run.pause.as_ref().is_some_and(|p| p.has(PauseCause::Model));
+            if over && !waits && !self.emergency(tx)? {
                 return self.pause_is_over(tx);
             }
             return Ok(());
@@ -1780,7 +1796,7 @@ impl Doing {
     fn pause_is_over(&mut self, tx: &mut Tx) -> Result<(), Fault> {
         self.move_run(tx, RunMove::Stop)?;
         self.run.pause = None;
-        self.run.note = "It was paused for longer than its limit.".into();
+        self.run.note = PAUSED_TOO_LONG.into();
         for i in 0..self.steps.len() {
             self.cancel(tx, i)?;
         }

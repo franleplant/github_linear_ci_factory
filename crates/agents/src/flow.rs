@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use workflows::definition::Kind;
-use workflows::model::{Money, Run, RunState, StepRun, StepState, Stop, Workflow};
+use workflows::model::{Money, PauseCause, Run, RunState, StepRun, StepState, Stop, Workflow};
 
 pub(crate) fn register(r: Registry) -> Registry {
     r.query::<Flow>()
@@ -202,6 +202,8 @@ pub struct AtWork {
     pub at: Option<String>,
     /// Goes on only once a person did something.
     pub blocked: bool,
+    /// Goes on by itself once its model answers.
+    pub no_model: bool,
     pub since: u64,
 }
 /// The runs an agent is at work in, as far as whoever asks can see them.
@@ -219,17 +221,24 @@ pub fn at_work(v: &View, agent: &str) -> Result<Vec<AtWork>, Fault> {
         }
         let Some(r) = v.get::<Run>(&s.run)?.filter(|r| !r.state.is_final()) else { continue };
         let name = r.name.clone();
+        let no_model = waits_for_model(&r);
         let i = item(v, r, 0)?;
         let blocked = i.stage == FlowStage::Blocked;
         let at = i.agents.into_iter().find(|a| a.agent == agent).and_then(|a| a.at);
-        all.push(AtWork { run: i.run, name, about: i.about, at, blocked, since: i.since });
+        all.push(AtWork { run: i.run, name, about: i.about, at, blocked, no_model, since: i.since });
     }
     Ok(all)
 }
 
+/// Nothing holds it but a model that does not answer.
+pub fn waits_for_model(r: &Run) -> bool {
+    r.pause.as_ref().is_some_and(|p| p.all().iter().all(|b| b.cause == PauseCause::Model))
+}
+
 fn item(v: &View, r: Run, cost: u64) -> Result<FlowItem, Fault> {
     let mut agents = Vec::new();
-    let mut needs_person = r.state == RunState::Paused;
+    let no_model = waits_for_model(&r);
+    let mut needs_person = r.state == RunState::Paused && !no_model;
     let mut has_help = false;
     if !r.state.is_final() {
         let may_see = v.allow(Action::ViewTranscript, &r.place).is_ok() && v.may_know_run(&r.id)?;
@@ -251,6 +260,7 @@ fn item(v: &View, r: Run, cost: u64) -> Result<FlowItem, Fault> {
     let stage = match r.state {
         s if s.is_final() => FlowStage::Done,
         _ if needs_person => FlowStage::Blocked,
+        _ if no_model => FlowStage::Waiting,
         RunState::Queued | RunState::Waiting if !has_help => FlowStage::Waiting,
         _ => FlowStage::Running,
     };

@@ -7494,7 +7494,7 @@ export type RunPause = {
   /** Other runs wait because of it, and the owner was told (WF-11). */
   told?: boolean;
 };
-export type RunPauseCause = "person" | "budget" | "emergency" | "owner" | "parent" | "author" | "steered";
+export type RunPauseCause = "person" | "budget" | "emergency" | "owner" | "parent" | "author" | "steered" | "model";
 /** One of the things that keep a run paused. */
 export type RunPausedBy = {
   cause: RunPauseCause;
@@ -28244,8 +28244,10 @@ export const events: Record<string, string> = {
   "proposal.created": "The tickets of a proposal were created.",
   "proposal.dropped": "A proposal for tickets was dropped.",
   "proposal.written": "Tickets were proposed for a goal, or the proposal was edited.",
+  "provider.answers": "Nothing waits for a model any more, because it answers again, its settings were changed, or the work was stopped.",
   "provider.connected": "A model provider was connected, or its settings were changed.",
   "provider.disconnected": "A model provider was disconnected.",
+  "provider.silent": "A model has not answered for a while, and work waits for it.",
   "provider.tried": "Someone had a model provider tried, or it is known how that went.",
   "provider.uses_changed": "What may send content to a model was changed.",
   "publishing.changed": "Someone allowed a workflow to publish what it reads in a place, or stopped that.",

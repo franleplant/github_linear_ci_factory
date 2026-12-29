@@ -216,6 +216,8 @@ pub enum Cause {
     Author,
     /// All agent work there was paused (FAC-34).
     Steered,
+    /// A model that an agent in it needs does not answer (FAC-2).
+    Model,
 }
 /// What may end a cause.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

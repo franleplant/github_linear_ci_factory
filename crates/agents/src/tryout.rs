@@ -186,7 +186,11 @@ fn answered(tx: &mut Tx, wish: &Value, result: Result<Answer, Failure>) -> Resul
         Err(f) => Some(f.why),
     };
     let state = if trouble.is_none() { State::Works } else { State::Failed };
+    let model = t.model.clone();
     let p = Provider { trouble, tried: Some(Tried { state, cost, aside: 0, at: tx.now(), ..t }), ..p };
     tx.put(&p)?;
+    if state == State::Works {
+        crate::outage::ends(tx, &p.id, Some(&model))?;
+    }
     said(tx, &p)
 }

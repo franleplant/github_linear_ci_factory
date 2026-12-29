@@ -2050,3 +2050,21 @@ covers = "code"
 file = "web/e2e/without-work.spec.ts"
 check = "agents without work are seen with the reason, and given tickets in one step"
 limits = "Five agents in three teams, in Chromium, on a computer and at the width of a phone."
+
+[[claim]]
+supports = ["FAC-2", "FAC-11"]
+claim = "Work whose model does not answer waits instead of failing. One of the runs that wait tries again now and then, and all of them go on by themselves when one gets an answer or the settings of the provider change. Those who can put it right and those whose work it is have one line for all of it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "work_waits_for_a_model_that_does_not_answer_and_goes_on_by_itself"
+limits = "Three agents, a stand-in model that refuses the key or is busy, and made-up time. Agents that work with a program of their own are told of the failure and decide themselves whether to try again, so they do not wait this way. A fallback that recovers before the first model is noticed only at the next try."
+
+[[claim]]
+supports = ["ACC-4", "NAV-2"]
+claim = "In the browser, whoever gave tickets to three agents sees one line when the key of their model is refused, and the tickets are done after the key was replaced, without being given again. When the agents fail for reasons of their own, one line says the reason of each, and one press gives all of it again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/one-cause.spec.ts"
+check = "a model that refuses its key holds work up, and what several agents could not do is one line"
+limits = "The script knows where to press, and replaces the key by the API. Whether the reasons of several agents are the same is for a person to see: what they wrote is not compared by meaning."

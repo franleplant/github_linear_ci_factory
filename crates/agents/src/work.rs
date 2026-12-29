@@ -12,6 +12,7 @@ use crate::flags;
 use crate::hands::{self, Guide};
 use crate::memory;
 use crate::ops::Agent;
+use crate::outage;
 use crate::owed;
 use crate::own;
 use crate::people;
@@ -982,6 +983,9 @@ pub(crate) fn answered(tx: &mut Tx, w: &Wish, result: Result<Answer, Failure>) -
     s.cost += cost;
     let trouble = result.as_ref().err().filter(|f| f.trouble != Trouble::Invalid).map(|f| f.why.clone());
     providers::answered(tx, &s.provider, trouble.as_deref())?;
+    if result.is_ok() {
+        outage::ends(tx, &s.provider, Some(&s.model.name))?;
+    }
     match result {
         Ok(a) => took(tx, s, a, cost),
         Err(f) => troubled(tx, s, &f),
@@ -1080,13 +1084,18 @@ fn fall_back(tx: &mut Tx, s: &mut Session, why: &str) -> Result<bool, Fault> {
     let Some(name) = d.and_then(|d| d.fallback).filter(|_| !s.fell_back) else { return Ok(false) };
     let Some((p, m)) = providers::find(tx, ModelUse::Agents, Some(&name))? else { return Ok(false) };
     add(tx, s, Part::Note(format!("{why} It goes on with {}.", m.title())))?;
-    (s.provider, s.model, s.fell_back, s.failures) = (p.id, m, true, 0);
+    s.failures = 0;
+    think_with(tx, s, p, m, true)?;
+    Ok(true)
+}
+fn think_with(tx: &Tx, s: &mut Session, p: Provider, m: Model, fell_back: bool) -> Result<(), Fault> {
+    (s.provider, s.model, s.fell_back) = (p.id, m, fell_back);
     // Another model counts tokens differently, so what is known does not hold for it.
     let (system, turns) = turns(tx, s)?;
     s.known = 0;
     s.fresh = bytes(&system) + turns.iter().map(size).sum::<u64>();
     s.fresh += size_of_tools(&s.hands, s.helped, s.memory);
-    Ok(true)
+    Ok(())
 }
 fn size(t: &Turn) -> u64 {
     match t {
@@ -1106,6 +1115,21 @@ fn troubled(tx: &mut Tx, mut s: Session, f: &Failure) -> Result<(), Fault> {
     }
     if fall_back(tx, &mut s, "The model does not answer.")? {
         return ask(tx, s, 0);
+    }
+    // To fail would not help: whatever comes next asks the same model.
+    if f.trouble != Trouble::Invalid && engine::can_wait(tx, &s.attempt())? {
+        add(tx, &mut s, Part::Note("Paused until a model answers. It goes on by itself then.".into()))?;
+        s.failures = 0;
+        // What it would rather think with is tried first when it goes on.
+        if s.fell_back
+            && let Some(d) = s.definition(tx)?
+            && let Ok((p, m, fell_back)) = choose(tx, &d)?
+        {
+            think_with(tx, &mut s, p, m, fell_back)?;
+        }
+        outage::begins(tx, &s, f)?;
+        save(tx, &s)?;
+        return engine::no_answer(tx, &s.attempt());
     }
     let why = format!("The model {} did not answer. {}", s.model.title(), f.why);
     fail(tx, s, &why)

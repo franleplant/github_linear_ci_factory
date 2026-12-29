@@ -3,6 +3,7 @@
 
 use crate::direction;
 use crate::first;
+use crate::given;
 use crate::life::Pauses;
 use crate::links;
 use crate::model::*;
@@ -177,8 +178,12 @@ impl Count {
                     self.facts.silent += 1;
                     self.silent.insert(h.holder.clone());
                     self.moved(Some(since));
-                } else {
-                    self.facts.working += u64::from(t.hold.is_some());
+                } else if t.hold.is_some() {
+                    self.facts.working += 1;
+                } else if let Some(g) = given::of(v, &t.id)?.filter(|g| g.run.is_some() && g.ended.is_none()) {
+                    // It is at work, and has only not taken the ticket yet.
+                    self.facts.working += 1;
+                    self.workers.insert(g.agent);
                 }
             } else if let Some(since) = asked.iter().map(|a| a.by_agents).min().flatten() {
                 // Agents hand work to each other. That is work going on, until nothing comes of it.
