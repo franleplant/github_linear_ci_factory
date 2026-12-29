@@ -34,7 +34,7 @@ impl Wanted {
     }
 }
 
-const ORDER: &str = "What is urgent first, then what belongs to a goal that someone put first and what that waits on. Within each by priority, then oldest. Tickets that are blocked, held, put off, or assigned to someone else are left out.";
+const ORDER: &str = "Most urgent first, then oldest. A goal that someone put first, and what it waits on, goes before what is not urgent. Tickets that are blocked, held, put off, or assigned to someone else are left out.";
 
 operation!(Ready: ReadyIn => ReadyOut, "tickets.ready", "Ready work", "Tickets that you can start now: not started, not held, not put off, and waiting on nothing. Most urgent first, then oldest. A goal that someone put first goes before what is not urgent.");
 #[derive(Serialize, Deserialize, JsonSchema)]
