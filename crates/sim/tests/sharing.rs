@@ -199,6 +199,27 @@ fn an_answer_that_arrives_late_does_not_replace_a_newer_one() {
 }
 
 #[test]
+fn a_wish_that_arrives_after_they_left_lets_nobody_in() {
+    let (o, hana, pia) = Two::new();
+    let c = o.channel(&hana, "launch", true);
+    let lin = o.person("partner", &pia, "Lin");
+    let share = id(&o.ask("host", &hana, "chat.share_channel", json!({ "channel": c, "hash": HASH })));
+    let link = json!({ "host": "host", "share": share, "hash": HASH, "members": [lin] });
+    o.ask("partner", &pia, "chat.connect_channel", link);
+    // A worker is held up here. Meanwhile they leave, before the host ever heard of them.
+    let wish = sharing::ask(&o.engine, "partner", &share, o.now.get()).unwrap().unwrap();
+    o.ask("partner", &pia, "chat.disconnect_channel", json!({ "share": share }));
+    o.carry();
+    let answer = sharing::tell_host::<app::objects::Product>(&o.engine, "host", &share, wish, o.now.get()).unwrap();
+    sharing::tell_partner(&o.engine, "partner", &share, answer, o.now.get()).unwrap();
+    o.carry();
+    assert_eq!(o.there("host", "Lin"), None);
+    assert_eq!(o.ask("host", &hana, "chat.channel", json!({ "channel": c }))["members"].as_array().unwrap().len(), 1);
+    // The offer is used up, as it is when the host hears of both.
+    assert_eq!(o.ask("host", &hana, "chat.channel", json!({ "channel": c }))["shared"], json!([]));
+}
+
+#[test]
 fn an_offer_works_once_and_only_people_with_accounts_come() {
     let (o, hana, pia) = Two::new();
     let zoe = world::found(&o.engine, "third").owner;
