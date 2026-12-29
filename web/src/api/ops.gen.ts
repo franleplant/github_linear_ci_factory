@@ -3417,6 +3417,10 @@ export type Forecast = {
   weeks: number;
   of_teams: boolean;
   once?: string | null;
+  /** More work on it now than did in any of those weeks. The early date counts on them to stay. */
+  more_hands?: MoreHands | null;
+  /** `YYYY-MM-DD`. Something that is left was put off until then, so it cannot be done before. */
+  not_before?: string | null;
 };
 export type Found = {
   id: string;
@@ -5048,6 +5052,12 @@ export type ModelTokens = {
 };
 /** A part of Plumbline that needs a model. */
 export type ModelUse = "agents" | "drafts" | "answers" | "suggestions" | "retellings" | "descriptions";
+export type MoreHands = {
+  /** How many hold its tickets now and give signs of life. */
+  now: number;
+  /** How many began its tickets in the busiest of the weeks looked at. */
+  before: number;
+};
 /** One move, as asked for. */
 export type Move = {
   /** In full, such as `refs/heads/main` or `refs/tags/v1`. */
@@ -5158,6 +5168,12 @@ export type Movement = {
   doubt?: Doubt | null;
   /** Projects that have to be done before this one and are not, such as `project:…`. Nobody is late to begin until then. */
   after?: (string)[];
+  /** Nothing happens on it only because its turn has not come: none of what is left could be begun. It is not stuck then, whatever `stand` says. */
+  comes_later?: boolean;
+  /** What has its turn before it: goals that were put first, such as `project:…`, and work outside it that its tickets wait on, such as `ticket:…`. The first few that the reader can see. */
+  behind?: (string)[];
+  /** The first day on which one of its tickets may be begun, in milliseconds since 1970, if all that is left was put off. */
+  until?: number | null;
 };
 /** What a value in the input stands for. */
 export type Named = {
@@ -19787,6 +19803,10 @@ export interface Ops {
   free: (string)[];
   /** How many agents of the teams hold one now. */
   working: number;
+  /** `YYYY-MM-DD`. When it could be done at the earliest if its teams did nothing else, as fast as in their good weeks. Absent where nothing honest can be said. */
+  soonest?: string | null;
+  /** When it is likely to be done as things go now. */
+  forecast?: Forecast | null;
   /** Projects of the same teams whose tickets wait longer, the one with the most of them first. */
   later: (WaitsLonger)[];
   /** Others that were put first in the same teams, such as `project:…`. They share the first place. */
@@ -19863,6 +19883,10 @@ export interface Ops {
   free: (string)[];
   /** How many agents of the teams hold one now. */
   working: number;
+  /** `YYYY-MM-DD`. When it could be done at the earliest if its teams did nothing else, as fast as in their good weeks. Absent where nothing honest can be said. */
+  soonest?: string | null;
+  /** When it is likely to be done as things go now. */
+  forecast?: Forecast | null;
   /** Projects of the same teams whose tickets wait longer, the one with the most of them first. */
   later: (WaitsLonger)[];
   /** Others that were put first in the same teams, such as `project:…`. They share the first place. */
@@ -19908,6 +19932,10 @@ export interface Ops {
   free: (string)[];
   /** How many agents of the teams hold one now. */
   working: number;
+  /** `YYYY-MM-DD`. When it could be done at the earliest if its teams did nothing else, as fast as in their good weeks. Absent where nothing honest can be said. */
+  soonest?: string | null;
+  /** When it is likely to be done as things go now. */
+  forecast?: Forecast | null;
   /** Projects of the same teams whose tickets wait longer, the one with the most of them first. */
   later: (WaitsLonger)[];
   /** Others that were put first in the same teams, such as `project:…`. They share the first place. */

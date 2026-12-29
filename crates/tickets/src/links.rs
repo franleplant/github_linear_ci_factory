@@ -272,6 +272,17 @@ pub fn show(v: &View, of: &str, all: impl IntoIterator<Item = (On, String)>) -> 
     Ok((seen, hidden))
 }
 
+/// The open tickets that wait on this one directly, with their parts, and its parent. Call as the system.
+pub fn waits_on_it(v: &View, id: &str) -> Result<Vec<Ticket>, Fault> {
+    let id = id.to_owned();
+    let mut ids: BTreeSet<String> = v.get::<Ticket>(&id)?.and_then(|t| t.parent).into_iter().collect();
+    for b in v.by::<Block>("blocker", &(&id,), None, ALL)?.items {
+        ids.extend(family(v, &b.blocked)?);
+    }
+    let all = ids.iter().map(|id| v.get::<Ticket>(id)).collect::<Result<Vec<_>, _>>()?;
+    Ok(all.into_iter().flatten().filter(|t| !t.category.is_closed()).collect())
+}
+
 /// What is at the bottom of everything a ticket waits on: work that itself waits on nothing.
 pub fn roots(v: &View, id: &str) -> Result<BTreeSet<(On, String)>, Fault> {
     const FAR: usize = 2000;

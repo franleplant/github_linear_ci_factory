@@ -59,7 +59,7 @@ function because(f: Forecast): string {
   const pace = f.of_teams
     ? plural(f.weeks, { one: "This is at the pace of the past week of its teams, which may be busy with other work too.", other: "This is at the pace of the past {n} weeks of its teams, which may be busy with other work too." })
     : plural(f.weeks, { one: "This is at the pace of the past week of this project.", other: "This is at the pace of the past {n} weeks of this project." });
-  return `${t("The work that is left adds up to {n}.", { n: f.left })} ${pace} ${f.once ? t("It begins once {project} is done.", { project: f.once }) : ""}`;
+  return `${t("The work that is left adds up to {n}.", { n: f.left })} ${pace} ${f.once ? t("It begins once {project} is done.", { project: f.once }) : ""}${f.more_hands ? ` ${t("{now} work on it now, and at most {before} did in one of those weeks. The early date counts on them to stay.", { now: f.more_hands.now, before: f.more_hands.before })}` : ""}${f.not_before ? ` ${t("Some of it was put off until {day}.", { day: dayName(f.not_before) })}` : ""}`;
 }
 const stands: Partial<Record<Category, string>> = {
   in_review: t("It is in review."),
@@ -72,6 +72,9 @@ function why(cause: DelayCause): string {
   const { early, late } = cause.project;
   return early && late ? t("It has to be done first, likely between {early} and {late}.", { early: dayName(early), late: dayName(late) }) : t("It has to be done first, and nothing says when that will be.");
 }
+
+/** Goals that go before it. Where it waits for something else, those change nothing for now. */
+const turnsAfter = (d: Detail): string[] => (d.goes_after ?? []).filter((s) => !d.now.comes_later || (d.now.behind ?? []).includes(s));
 
 /** Even if the coming weeks go well. Then why is what its page is for. */
 const cannotBeInTime = (d: Detail): boolean => (d.slip?.late?.at_least ?? 0) > 0;
@@ -321,7 +324,7 @@ export function OneProject() {
             }
           >
             <Steered of={`project:${id}`} />
-            <GoesFirstNow first={d.first} after={d.goes_after} />
+            <GoesFirstNow first={d.first} after={turnsAfter(d)} />
             <OpenDirections project={x} />
             {x.goal && <Said text={x.goal} />}
             <Proposed all={d.proposals} />

@@ -32,6 +32,11 @@ test("one goal is put first, agents take its tickets next, and that is taken bac
 
   const took = await kiln.use("tickets_claim_next", { team: "glazery" });
   expect([took.ticket.title, took.because]).toEqual(["Sharpen the saw", 'This holds up "Tiles for the station", which goes first now: The station opens early.']);
+  // The other goal is not called stuck or not begun, and its line says what comes before it.
+  await open(page, "plans");
+  const row = page.locator(".project-rows > li").filter({ has: page.getByRole("link", { name: "Bowls for spring" }) });
+  await expect(row).toContainText("After Tiles for the station");
+  await expect(row).toContainText("Comes later");
   await open(page, `plans/p/${bowls}`);
   await expect(page.getByText("another goal goes first")).toBeVisible();
   await page.getByRole("link", { name: "Tiles for the station" }).first().click();
@@ -42,6 +47,8 @@ test("one goal is put first, agents take its tickets next, and that is taken bac
   await first.getByRole("button", { name: "No longer first" }).click();
   await expect(first).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Put first" })).toBeVisible();
+  await open(page, "plans");
+  await expect(row).toContainText("Not begun");
   const next = await kiln.use("tickets_ready", { team: "glazery" });
   expect(next.tickets.map((x: { title: string }) => x.title)).toEqual(["Shape the bowls", "Pack the tiles"]);
 });

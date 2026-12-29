@@ -11,7 +11,6 @@ use objects::Source as _;
 use std::collections::BTreeSet;
 use tickets::model::{Category, Ticket};
 use tickets::projects::{self, Initiative, Project, ProjectState};
-use tickets::standing::GoalStand;
 use workflows::deploy::{self, Deployment, Target};
 use workflows::model::DeploymentState;
 use workflows::usage;
@@ -170,7 +169,7 @@ fn goals(v: &View, r: &Reader, since: u64) -> Result<Vec<GoalMoved>, Fault> {
         let about = format!("project:{}", p.id);
         let stuck = p.state != ProjectState::Paused && !p.state.over();
         let now = projects::movement(v, &p)?;
-        let stuck = stuck && now.stand == GoalStand::Stuck && now.after.is_empty();
+        let stuck = stuck && now.is_stuck() && now.after.is_empty();
         let mut g = GoalMoved { about, title: p.name, done: 0, added: 0, open: 0, stuck, finished: Vec::new() };
         for t in v.by::<Ticket>("project", &(&p.id,), None, usize::MAX)?.items {
             g.added += u64::from(t.created_at > since);

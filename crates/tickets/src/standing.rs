@@ -2,6 +2,7 @@
 //! its tickets and not from what someone says about it (PLAN-7).
 
 use crate::direction;
+use crate::first;
 use crate::life::Pauses;
 use crate::links;
 use crate::model::*;
@@ -101,6 +102,24 @@ pub struct Movement {
     /// to begin until then.
     #[serde(default)]
     pub after: Vec<String>,
+    /// Nothing happens on it only because its turn has not come: none of what is left could be begun.
+    /// It is not stuck then, whatever `stand` says.
+    #[serde(default)]
+    pub comes_later: bool,
+    /// What has its turn before it: goals that were put first, such as `project:…`, and work outside
+    /// it that its tickets wait on, such as `ticket:…`. The first few that the reader can see.
+    #[serde(default)]
+    pub behind: Vec<String>,
+    /// The first day on which one of its tickets may be begun, in milliseconds since 1970, if all that
+    /// is left was put off.
+    #[serde(default)]
+    pub until: Option<u64>,
+}
+impl Movement {
+    /// It is stuck, and not only waiting for its turn.
+    pub fn is_stuck(&self) -> bool {
+        self.stand == GoalStand::Stuck && !self.comes_later
+    }
 }
 
 /// What is counted over the tickets of a project, or of every project of a larger goal.
@@ -114,9 +133,15 @@ pub struct Count {
     ready: u32,
     blocked: u32,
     unsupported: bool,
+    behind: BTreeSet<String>,
+    put_off: u64,
+    until: Option<u64>,
 }
 impl Count {
-    pub fn add(&mut self, v: &View, all: &[Ticket]) -> Result<(), Fault> {
+    /// Adds the tickets of a project that the reader can see. `after` is that other projects have to be
+    /// done before it.
+    pub fn add(&mut self, v: &View, project: &str, all: &[Ticket], after: bool) -> Result<(), Fault> {
+        let mut firsts = first::Before::new(project);
         for t in all.iter().filter(|t| counts(t)) {
             let t = t.clone().at(v.now());
             if t.category.is_closed() {
@@ -171,6 +196,20 @@ impl Count {
                 }
             }
             if t.hold.is_none() {
+                if t.waiting {
+                    self.facts.held_back += 1;
+                    self.behind.extend(outside(v, project, &t)?);
+                } else if t.later > v.now() {
+                    self.facts.held_back += 1;
+                    self.put_off += 1;
+                    self.until = Some(self.until.map_or(t.later, |u| u.min(t.later)));
+                } else if after {
+                    self.facts.held_back += 1;
+                } else {
+                    let first = firsts.of(v, &t)?;
+                    self.facts.held_back += u64::from(first.is_some());
+                    self.behind.extend(first.flatten());
+                }
                 let moves = v.list::<Moved>(&(&t.id,), None, usize::MAX)?.items;
                 let begun = |m: &&Moved| matches!(m.to, Category::InProgress | Category::InReview | Category::Done);
                 self.moved(moves.iter().rfind(begun).map(|m| m.at));
@@ -190,9 +229,13 @@ impl Count {
         self.ready += other.ready;
         self.blocked += other.blocked;
         self.unsupported |= other.unsupported;
+        self.behind.extend(other.behind.iter().cloned());
+        self.put_off += other.put_off;
+        self.until = self.until.into_iter().chain(other.until).min();
     }
     pub fn movement(self, typed: Typed, late: bool, now: u64) -> Movement {
         let stand = plan::stand(self.facts, now);
+        let comes_later = plan::comes_later(self.facts, stand);
         Movement {
             stand: stand.into(),
             doubt: plan::doubt(typed, self.facts, stand, self.unsupported, late).map(Into::into),
@@ -205,6 +248,9 @@ impl Count {
             ready: self.ready,
             blocked: self.blocked,
             after: vec![],
+            comes_later,
+            behind: self.behind.into_iter().filter(|_| comes_later).take(NAMED).collect(),
+            until: self.until.filter(|_| comes_later && self.put_off == self.facts.open),
         }
     }
 }
@@ -214,6 +260,12 @@ impl Count {
 pub fn quiet_since(v: &View, t: &Ticket) -> Result<Option<u64>, Fault> {
     let Some(heard) = t.hold.as_ref().and_then(|h| h.quiet_since(v.now())) else { return Ok(None) };
     let since = heard.max(given_at(v, &t.id)?.unwrap_or_default());
+    // It may have done something else since, such as merge a change for another ticket.
+    let elsewhere = match (v.service::<HeardFrom>(), &t.hold) {
+        (Ok(f), Some(h)) if since.saturating_add(plan::SILENT) <= v.now() => (f.0)(v, &h.holder)?,
+        _ => None,
+    };
+    let since = since.max(elsewhere.unwrap_or_default());
     Ok(Some(since).filter(|at| at.saturating_add(plan::SILENT) <= v.now()))
 }
 /// When others last gave what a ticket waited for: the answer to a question, or a review.
@@ -239,6 +291,21 @@ fn is_paused(v: &View, t: &Ticket) -> Result<bool, Fault> {
     let Ok(pauses) = v.service::<Pauses>().map(|p| p.0) else { return Ok(false) };
     Ok(pauses(v, t)?.is_some())
 }
+/// What a ticket waits on that does not belong to the goal, as far as the reader can see it.
+fn outside(v: &View, project: &str, t: &Ticket) -> Result<Vec<String>, Fault> {
+    let below = v.as_system("what it waits on is named only if the reader can see it", |v| links::roots(v, &t.id))?;
+    let mut all = Vec::new();
+    for (on, _) in below {
+        if let links::On::Ticket(id) = on
+            && let Some(on) = v.get::<Ticket>(&id)?.filter(|on| on.project.as_deref() != Some(project))
+        {
+            all.push(on.subject());
+        }
+    }
+    Ok(all)
+}
+/// Says when something that a member did last shows, whatever it was for. `crates/app` fills it in.
+pub struct HeardFrom(pub fn(&View, &str) -> Result<Option<u64>, Fault>);
 /// Says since when a pull request waits for the review of agents, if it waits for no person.
 /// `crates/app` fills it in.
 pub struct ByAgents(pub fn(&View, &str) -> Result<Option<u64>, Fault>);

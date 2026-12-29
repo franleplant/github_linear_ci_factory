@@ -18,7 +18,7 @@ const lengths = [
 
 /** What putting it first would do now. */
 function Means(p: { of: What }) {
-  const { ready, free, working, needs, needs_unseen, later, beside, not } = p.of;
+  const { ready, free, working, needs, needs_unseen, later, beside, not, soonest, forecast } = p.of;
   const along = needs.filter((n) => n.counts);
   const apart = needs.filter((n) => !n.counts);
   return (
@@ -27,6 +27,12 @@ function Means(p: { of: What }) {
         {ready.length === 0 ? t("None of its tickets can be taken now.") : plural(ready.length, { one: "Agents take its {n} open ticket next.", other: "Agents take its {n} open tickets next." })}{" "}
         <span className="muted">{free.length === 0 && working === 0 ? t("No agent works in its teams yet.") : free.length === 0 ? t("Every agent of its teams holds a ticket, and comes to these when that is done.") : plural(free.length, { one: "{n} agent holds no ticket now.", other: "{n} agents hold no ticket now." })}</span>
       </p>
+      {soonest && forecast && soonest < forecast.early && (
+        <p>
+          <strong>{t("Done around {day} at the earliest", { day: dayName(soonest) })}</strong>{" "}
+          <span className="muted">{t("if its teams do nothing else, and around {day} if it goes on as now.", { day: dayName(forecast.early) })}</span>
+        </p>
+      )}
       {along.length > 0 && (
         <section aria-label={t("Goes first too")}>
           <h3>{t("Goes first too")}</h3>

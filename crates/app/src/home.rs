@@ -27,7 +27,6 @@ use tickets::model::{Block, Category, Note, Ticket};
 use tickets::overlap;
 use tickets::projects::{self, Project, ProjectState};
 use tickets::proposals::{Proposal as Goal, ProposalState};
-use tickets::standing::GoalStand;
 use workflows::deploy;
 use workflows::model::Run;
 
@@ -659,8 +658,8 @@ fn stuck_goals(v: &View, me: &str, known: &[Need]) -> Result<Vec<Need>, Fault> {
             continue;
         }
         let now = projects::movement(v, &p)?;
-        // One that comes after another waits for that one, whose lead is told.
-        if now.stand != GoalStand::Stuck || !now.after.is_empty() {
+        // One whose turn has not come waits for another, whose lead is told, or for a day.
+        if !now.is_stuck() || !now.after.is_empty() {
             continue;
         }
         let is_known = |s: &String| known.iter().any(|n| n.about == *s || n.others.contains(s));
@@ -1883,12 +1882,7 @@ pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<St
         let goal = goal(&part_of(v, std::slice::from_ref(&t.id))?);
         let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop();
         let noted = note.map(|n| n.findings).filter(|x| !x.trim().is_empty());
-        let quiet_since = match tickets::standing::quiet_since(v, &t)? {
-            // It may have done something else since, such as merge a change for another ticket.
-            Some(at) => Some(heard_from(v, agent)?.map_or(at, |other| other.max(at))),
-            None => None,
-        };
-        let quiet_since = quiet_since.filter(|at| at.saturating_add(rules::plan::SILENT) <= v.now());
+        let quiet_since = tickets::standing::quiet_since(v, &t)?;
         let what =
             if quiet_since.is_some() { "It holds this ticket, and nothing was heard from it since." } else { what };
         let ticket = work(format!("ticket:{}", t.id), Some(t.title), what, !runs, t.updated_at);
@@ -1898,7 +1892,7 @@ pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<St
 }
 /// When something this agent did last shows, whatever it was for: a pull request that it opened or
 /// that merged, or a message.
-fn heard_from(v: &View, agent: &str) -> Result<Option<u64>, Fault> {
+pub(crate) fn heard_from(v: &View, agent: &str) -> Result<Option<u64>, Fault> {
     let mut at = Vec::new();
     for ended in [false, true] {
         let latest = v.by::<Pull>("author", &(agent, ended), None, LATEST)?.items;

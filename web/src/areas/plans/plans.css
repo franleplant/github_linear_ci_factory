@@ -117,7 +117,7 @@
 @media (forced-colors: active) { .tile-bars :is(i, b) { forced-color-adjust: none; } }
 /* With less in a row it keeps to one line on all but phones. */
 @media (min-width: 721px) {
-  .project-rows.few > .row { grid-template-columns: minmax(0, 1fr) 160px 220px; }
+  .project-rows.few > .row { grid-template-columns: minmax(0, 1fr) 160px 130px 210px; }
   .project-rows.few > .row > :nth-child(n) { grid-row: 1; grid-column: auto; justify-self: start; }
 }
 /* On a phone a goal is one line as well: its name, how far it is, and how it stands. */
@@ -125,11 +125,12 @@
   .project-rows.few > .row { grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px var(--s3); }
   .project-rows.few > .row > .share { grid-row: 1; grid-column: 2; }
   .project-rows.few > .row > .status { grid-column: 3; }
-  .project-rows.few .share-bar { display: none; }
+  .project-rows.few .share-bar, .project-rows.few .project-soon { display: none; }
 }
 .wish-about { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); }
 .why-late { list-style: none; padding: 0; display: grid; gap: var(--s2); }
 .may-be-late { font-weight: 400; }
+.reason { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 0.3em; }
 .reason .reference svg { display: none; }
 .target-moves { list-style: none; padding: 0; display: grid; gap: var(--s1); }
 /* Both names are links of their own, so each is large enough for a finger. */

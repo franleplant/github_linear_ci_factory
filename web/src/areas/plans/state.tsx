@@ -1,6 +1,6 @@
 // How projects look wherever they appear.
 import type { Doubt, Forecast, Health, Lateness, Movement, ProjectState, Project, GoalStand } from "../../api/ops.gen";
-import { plural, t } from "../../text";
+import { plural, shortDate, t } from "../../text";
 import { type Mark, References, StatusMark, Tag, Time, type Tone, Who } from "../../ui";
 import { dayName } from "../tickets/state";
 
@@ -35,8 +35,8 @@ const doubts: Record<Doubt, string> = {
   is_finished: t("Said to be in trouble, but finished"),
 };
 
-/** Another project has to be done first, and nobody works on this one. */
-export const waitsItsTurn = (now: Movement): boolean => (now.after ?? []).length > 0 && (now.stand === "stuck" || now.stand === "not_begun");
+/** Something else has its turn before it, or a day has to come, and nobody works on this one. */
+export const waitsItsTurn = (now: Movement): boolean => Boolean(now.comes_later) || (now.after ?? []).length > 0 && (now.stand === "stuck" || now.stand === "not_begun");
 
 /** How a goal stands by what happened to its tickets. What someone typed about it is shown elsewhere, as theirs. */
 export function Standing(p: { now: Movement; over?: boolean }) {
@@ -54,7 +54,9 @@ export const Doubted = (p: { now: Movement }) => (p.now.doubt && p.now.doubt !==
 
 /** Why a goal stands as it does, and who works on it. */
 export function HowItStands(p: { now: Movement; over: boolean }) {
-  const { stand, workers, silent = [], waiting, waits_for, on_agents, ready, blocked, quiet_since, doubt, after = [] } = p.now;
+  const { stand, workers, silent = [], waiting, waits_for, on_agents, ready, blocked, quiet_since, doubt, after = [], behind = [], until } = p.now;
+  // A goal that goes first is named above already.
+  const work = behind.filter((s) => !s.startsWith("project:"));
   const later = waitsItsTurn(p.now);
   return (
     <div className="stacked names-only">
@@ -66,8 +68,21 @@ export function HowItStands(p: { now: Movement; over: boolean }) {
       )}
       {later && !p.over && (
         <div className="stacked">
-          <p>{t("Nobody works on it, because this has to be done first:")}</p>
-          <References subjects={after} />
+          {after.length > 0 ? (
+            <>
+              <p>{t("Nobody works on it, because this has to be done first:")}</p>
+              <References subjects={after} />
+            </>
+          ) : work.length > 0 ? (
+            <>
+              <p>{t("Nobody works on it, because its tickets wait on this:")}</p>
+              <References subjects={work} />
+            </>
+          ) : until ? (
+            <p>{t("Nobody works on it, because what is left was put off until {day}.", { day: shortDate(until) })}</p>
+          ) : (
+            <p className="muted">{t("Nobody works on it now.")}</p>
+          )}
         </div>
       )}
       {waiting > 0 && (

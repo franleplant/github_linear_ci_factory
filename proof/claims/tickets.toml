@@ -1449,4 +1449,31 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/goes-first.spec.ts"
 check = "one goal is put first, agents take its tickets next, and that is taken back"
-limits = "Two goals and one agent in Chromium, and in part at 320 pixels wide. How much sooner the goal is done is not said."
+limits = "Two goals and one agent in Chromium, and in part at 320 pixels wide. That the earliest day is the right one is not checked."
+
+[[claim]]
+supports = ["PLAN-7", "FAC-34"]
+claim = "A goal is said to come later only when nobody works on it, nobody was asked for anything, nobody who holds its tickets is silent, and not one ticket that is left could be begun."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/plan.rs"
+check = "a_goal_comes_later_only_when_nothing_of_it_could_be_begun"
+limits = "The rule, for all counts and times. That the counts are right is tested by the claim below."
+
+[[claim]]
+supports = ["PLAN-7", "FAC-34"]
+claim = "A goal whose tickets all wait for another goal that goes first, for other work or for a day is not called stuck, and says what comes before it. One ticket that could be begun, or the end of what it waited for, makes it stuck again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "a_goal_that_waits_for_its_turn_is_not_stuck"
+limits = "Four goals of one team. While a goal goes first, others wait for it as long as one of its tickets is open, even if agents are free. Where the reader cannot see what comes first, nothing names it."
+
+[[claim]]
+supports = ["PLAN-9", "FAC-34"]
+claim = "When more work on a goal than in any past week, its early date counts on them and its late date does not. Nothing is said to be done before the day that part of it was put off to."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "a_forecast_knows_how_many_work_on_it_now"
+limits = "Four hold tickets instead of one, at a steady pace. That four finish four times as much is an assumption, and fewer hands than before are not counted."

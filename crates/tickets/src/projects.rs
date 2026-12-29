@@ -668,6 +668,19 @@ pub struct Forecast {
     pub weeks: u32,
     pub of_teams: bool,
     pub once: Option<String>,
+    /// More work on it now than did in any of those weeks. The early date counts on them to stay.
+    #[serde(default)]
+    pub more_hands: Option<MoreHands>,
+    /// `YYYY-MM-DD`. Something that is left was put off until then, so it cannot be done before.
+    #[serde(default)]
+    pub not_before: Option<String>,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct MoreHands {
+    /// How many hold its tickets now and give signs of life.
+    pub now: u32,
+    /// How many began its tickets in the busiest of the weeks looked at.
+    pub before: u32,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct LikelyDelay {
@@ -706,6 +719,63 @@ fn pace(all: &[Ticket], now: u64) -> Vec<u64> {
     }
     weeks
 }
+/// The tickets of its teams, which tell their pace where the project has none of its own.
+fn of_its_teams(v: &View, p: &Project) -> Result<Vec<Ticket>, Fault> {
+    let mut theirs = Vec::new();
+    for t in &p.teams {
+        theirs.extend(v.by::<Ticket>("listed", &(t, true), None, 2000)?.items);
+        // Open ones tell since when the team has been here.
+        theirs.extend(v.by::<Ticket>("listed", &(t, false), None, 2000)?.items);
+    }
+    Ok(theirs)
+}
+/// How work on these tickets went: how long one thing takes from being taken to being done, in weeks
+/// times 100, and how many began one in the busiest of the past weeks.
+struct Habits {
+    alone: u64,
+    hands: usize,
+}
+fn habits(v: &View, all: &[Ticket]) -> Result<Habits, Fault> {
+    let (mut spans, mut weeks) = (Vec::new(), BTreeMap::<u64, BTreeSet<String>>::new());
+    for t in all.iter().filter(|t| t.category == Category::Done) {
+        let moves = v.list::<Moved>(&(&t.id,), None, 1000)?.items;
+        let begun = moves.iter().find(|m| m.to == Category::InProgress).map(|m| m.at);
+        if let (Some(a), Some(b)) = (begun, t.closed_at) {
+            spans.push(b.saturating_sub(a) * 100 / WEEK / weight(t));
+        }
+        for m in moves.into_iter().filter(|m| m.to == Category::InProgress) {
+            weeks.entry(v.now().saturating_sub(m.at) / WEEK).or_default().insert(m.by);
+        }
+    }
+    spans.sort_unstable();
+    let hands = weeks.into_iter().filter(|(ago, _)| *ago < WEEKS).map(|(_, who)| who.len()).max().unwrap_or(0);
+    Ok(Habits { alone: spans.get(spans.len() / 2).copied().unwrap_or(0), hands })
+}
+/// Who holds one of these open tickets and was heard within the past hours.
+fn hands(v: &View, open: &[Ticket]) -> Result<usize, Fault> {
+    let mut all = BTreeSet::new();
+    for t in open {
+        let t = t.clone().at(v.now());
+        if crate::standing::quiet_since(v, &t)?.is_none() {
+            all.extend(t.hold.map(|h| h.holder));
+        }
+    }
+    Ok(all.len())
+}
+/// The first day it could be done if its teams did nothing else from now on, as fast as in their good
+/// weeks. Absent where too little is known, or where it has to wait for something else.
+pub(crate) fn soonest(v: &View, p: &Project, all: &[Ticket]) -> Result<Option<String>, Fault> {
+    let open: Vec<Ticket> = all.iter().filter(|t| counts(t) && !t.category.is_closed()).cloned().collect();
+    let waits = !comes_after(v, p)?.is_empty() || open.iter().any(|t| t.later > v.now());
+    if open.is_empty() || waits {
+        return Ok(None);
+    }
+    let left = open.iter().map(weight).sum();
+    let chain = views::graph(v, open, false)?.length;
+    let weeks = pace(&of_its_teams(v, p)?, v.now());
+    let r = plan::forecast(&weeks, left, chain, habits(v, all)?.alone);
+    Ok(r.map(|r| dates::text(dates::of(v.now().saturating_add(r.early.min(520) * WEEK)))))
+}
 type Outlook = (Option<Forecast>, Vec<LikelyDelay>);
 pub(crate) fn outlook(v: &View, p: &Project, all: &[Ticket], seen: &mut BTreeSet<String>) -> Result<Outlook, Fault> {
     let now = v.now();
@@ -742,32 +812,37 @@ pub(crate) fn outlook(v: &View, p: &Project, all: &[Ticket], seen: &mut BTreeSet
     let mut of_teams = false;
     let mut from = format!("the past {} weeks of this project", weeks.len());
     if weeks.len() < 3 || weeks.iter().all(|w| *w == 0) {
-        let mut theirs = Vec::new();
-        for t in &p.teams {
-            theirs.extend(v.by::<Ticket>("listed", &(t, true), None, 2000)?.items);
-            // Open ones tell since when the team has been here.
-            theirs.extend(v.by::<Ticket>("listed", &(t, false), None, 2000)?.items);
-        }
-        weeks = pace(&theirs, now);
+        weeks = pace(&of_its_teams(v, p)?, now);
         of_teams = true;
         from = format!("the past {} weeks of its teams, which may be busy with other work too", weeks.len());
     }
-    // How long one thing takes from being taken to being done, in weeks times 100.
-    let mut spans = Vec::new();
-    for t in all.iter().filter(|t| t.category == Category::Done) {
-        let moves = v.list::<Moved>(&(&t.id,), None, 1000)?.items;
-        let begun = moves.iter().find(|m| m.to == Category::InProgress).map(|m| m.at);
-        if let (Some(a), Some(b)) = (begun, t.closed_at) {
-            spans.push(b.saturating_sub(a) * 100 / WEEK / weight(t));
-        }
+    let was = habits(v, all)?;
+    let mut own = plan::forecast(&weeks, left, graph.length, was.alone);
+    let mut more_hands = None;
+    let working = hands(v, &open)?;
+    // The pace of its teams is not that of those who worked on it.
+    if let Some(r) = own.filter(|_| !of_teams && was.hands > 0 && working > was.hands) {
+        own = Some(plan::with_hands(r, working as u64, was.hands as u64, graph.length, was.alone));
+        let short = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        more_hands = Some(MoreHands { now: short(working), before: short(was.hands) });
     }
-    spans.sort_unstable();
-    let alone = spans.get(spans.len() / 2).copied().unwrap_or(0);
-    let own = plan::forecast(&weeks, left, graph.length, alone);
 
-    // It cannot be done before what comes first.
-    let (mut early, mut late, mut first) = (now, now, None);
-    for id in &p.after {
+    // Nothing can be done before what was put off, and work begins with the first of it.
+    let put_off = |t: &Ticket| if t.hold.is_some() { now } else { t.later.max(now) };
+    let begins = open.iter().map(put_off).min().unwrap_or(now);
+    let ends = open.iter().map(put_off).max().unwrap_or(now);
+    // It cannot be done before what comes first. A goal that was put first only counts where this one
+    // waits for its turn because of it.
+    let (mut early, mut late, mut first) = (begins, begins, None);
+    let mut before = first::before(v, p)?;
+    if !before.is_empty() {
+        let mut count = Count::default();
+        count.add(v, &p.id, &open, !p.after.is_empty())?;
+        let behind = count.movement(typed(p), false, now).behind;
+        before.retain(|b| behind.contains(b));
+    }
+    let before = before.iter().filter_map(|s| s.strip_prefix("project:")).map(str::to_owned);
+    for id in p.after.iter().cloned().chain(before).collect::<Vec<_>>().iter() {
         if !seen.insert(id.clone()) {
             continue;
         }
@@ -791,13 +866,25 @@ pub(crate) fn outlook(v: &View, p: &Project, all: &[Ticket], seen: &mut BTreeSet
     let Some(own) = own else { return Ok((None, delays)) };
     // More than ten years ahead is not a date.
     let after = |from: u64, weeks: u64| dates::text(dates::of(from.saturating_add(weeks.min(520) * WEEK)));
-    let because = match &first {
+    let mut because = match &first {
         Some(f) => format!("{left} of work left, at the pace of {from}, once {f} is done."),
         None => format!("{left} of work left, at the pace of {from}."),
     };
+    if let Some(m) = more_hands {
+        because += &format!(
+            " {} work on it now, and at most {} did in one of those weeks. The early date counts on them to stay.",
+            m.now, m.before
+        );
+    }
+    let not_before = (ends > now).then(|| dates::text(dates::of(ends)));
+    if let Some(day) = &not_before {
+        because += &format!(" Some of it was put off until {day}.");
+    }
     let forecast = Forecast {
-        early: after(early, own.early),
-        late: after(late, own.late),
+        early: after(early, own.early).max(dates::text(dates::of(ends))),
+        late: after(late, own.late).max(dates::text(dates::of(ends))),
+        more_hands,
+        not_before,
         because,
         left,
         weeks: u32::try_from(weeks.len()).unwrap_or(0),
@@ -877,9 +964,10 @@ impl Query for Get {
         let slip = slip::slip(v, &p, &all, forecast.as_ref())?;
         let likely_late = slip.late.is_some();
         let mut count = Count::default();
-        count.add(v, &all)?;
+        let after = comes_after(v, &p)?;
+        count.add(v, &p.id, &all, !after.is_empty())?;
         Ok(ProjectStanding {
-            now: Movement { after: comes_after(v, &p)?, ..count.movement(typed(&p), likely_late, v.now()) },
+            now: Movement { after, ..count.movement(typed(&p), likely_late, v.now()) },
             slip,
             goes_after: first::before(v, &p)?,
             first: first::now(v, &p.id)?,
@@ -930,8 +1018,9 @@ pub struct ListIn {
 /// How it stands now, as far as whoever asks can see its tickets. Without whether it is likely late.
 pub fn movement(v: &View, p: &Project) -> Result<Movement, Fault> {
     let mut count = Count::default();
-    count.add(v, &tickets_of(v, &p.id)?.0)?;
-    Ok(Movement { after: comes_after(v, p)?, ..count.movement(typed(p), false, v.now()) })
+    let after = comes_after(v, p)?;
+    count.add(v, &p.id, &tickets_of(v, &p.id)?.0, !after.is_empty())?;
+    Ok(Movement { after, ..count.movement(typed(p), false, v.now()) })
 }
 /// The projects that have to be done before it and are not, as far as the reader can see them.
 fn comes_after(v: &View, p: &Project) -> Result<Vec<String>, Fault> {
@@ -948,10 +1037,11 @@ fn short(v: &View, p: Project) -> Result<(ProjectBrief, Count), Fault> {
     let slip = slip::slip(v, &p, &all, forecast.as_ref())?;
     let likely_late = slip.late.is_some();
     let (mut count, mut its) = (Count::default(), Count::default());
-    count.add(v, &all)?;
+    let after = comes_after(v, &p)?;
+    count.add(v, &p.id, &all, !after.is_empty())?;
     its.join(&count);
     let brief = ProjectBrief {
-        now: Movement { after: comes_after(v, &p)?, ..its.movement(typed(&p), likely_late, v.now()) },
+        now: Movement { after, ..its.movement(typed(&p), likely_late, v.now()) },
         slip,
         first: first::now(v, &p.id)?.is_some(),
         percent: done.percent,

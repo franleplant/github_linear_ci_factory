@@ -4,8 +4,11 @@ import type { Movement, Slip, TargetMoved } from "../../api/ops.gen";
 import { plural, rich, shortDate, t } from "../../text";
 import { By, Reference, Who, useNow } from "../../ui";
 import { dayName } from "../tickets/state";
+import { waitsItsTurn } from "./state";
 
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const long = (hours: number): string => (hours < 48 ? plural(hours, { one: "1 hour", other: "{n} hours" }) : plural(Math.floor(hours / 24), { one: "1 day", other: "{n} days" }));
 const days = (from: string, to: string): number => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
 
 /** By how many days the target moved back in all. */
@@ -18,22 +21,35 @@ export function movedBy(moved: TargetMoved[]): number {
 export function Reason(p: { now: Movement; slip: Slip | undefined }) {
   const now = useNow();
   const { late, grown, waited, moved = [] } = p.slip ?? {};
+  const { silent = [], quiet_since, waits_for, until, stand } = p.now;
+  const turn = waitsItsTurn(p.now);
   const [first] = p.now.after ?? [];
+  const [before] = p.now.behind ?? [];
+  const isStuck = stand === "stuck" && !turn;
+  const [asked] = stand === "waits_for_person" ? waits_for : [];
   const by = movedBy(moved);
-  const quiet = p.now.stand === "stuck" && p.now.quiet_since ? Math.floor((now - p.now.quiet_since) / DAY) : 0;
-  if (!first && !late && by < 7) return null;
+  const hours = quiet_since ? Math.floor((now - quiet_since) / HOUR) : 0;
+  if (!first && !turn && !isStuck && !asked && !late && by < 7) return null;
   return (
     <span className="muted small reason finger">
       {first ? (
         rich("After {project}", { project: <Reference key="project" subject={first} plain /> })
+      ) : turn && before ? (
+        rich("After {project}", { project: <Reference key="project" subject={before} plain /> })
+      ) : turn && until ? (
+        t("From {day}", { day: shortDate(until) })
+      ) : isStuck && silent.length > 0 ? (
+        plural(silent.length, { one: "Nothing heard from its agent for {hours}", other: "Nothing heard from its {n} agents for {hours}" }, { hours: long(hours) })
+      ) : isStuck && quiet_since ? (
+        t("Nobody works on it for {hours}", { hours: long(hours) })
+      ) : asked ? (
+        <Reference subject={asked} plain />
       ) : waited && !waited.until ? (
         plural(Math.floor((now - waited.since) / DAY), { one: "Waits 1 day for an answer", other: "Waits {n} days for an answer" })
       ) : grown && grown.tickets.length > 1 ? (
         t("Grew from {before} to {n} tickets", { before: grown.before, n: grown.before + grown.tickets.length })
       ) : by > 0 ? (
         plural(by, { one: "Target moved by 1 day", other: "Target moved by {n} days" })
-      ) : quiet > 2 ? (
-        plural(quiet, { one: "Nothing moved for 1 day", other: "Nothing moved for {n} days" })
       ) : null}
     </span>
   );

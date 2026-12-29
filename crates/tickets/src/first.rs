@@ -78,6 +78,59 @@ pub fn before(v: &View, p: &Project) -> Result<Vec<String>, Fault> {
     }
     Ok(all.into_iter().collect())
 }
+/// Whether tickets of one project have to wait for a project that was put first.
+pub struct Before<'a> {
+    project: &'a str,
+    teams: BTreeMap<String, Vec<String>>,
+}
+impl<'a> Before<'a> {
+    pub fn new(project: &'a str) -> Self {
+        Before { project, teams: BTreeMap::new() }
+    }
+    /// The project that goes before this ticket, such as `project:…`. `Some(None)` if the reader cannot
+    /// see that project. What is urgent goes ahead all the same, and so does what the first one waits on.
+    pub fn of(&mut self, v: &View, t: &Ticket) -> Result<Option<Option<String>>, Fault> {
+        if t.priority == 0 {
+            return Ok(None);
+        }
+        if !self.teams.contains_key(&t.team) {
+            let its = v.as_system("a first project is named only if the reader can see it", |v| {
+                let mut its = Vec::new();
+                for f in v.by::<PutFirst>("team", &(&t.team,), None, usize::MAX)?.items {
+                    // Once nothing of it is left, nobody has to wait for it.
+                    let left = || v.by::<Ticket>("project", &(&f.project, false), None, 1).map(|p| !p.items.is_empty());
+                    if f.holds(v.now()) && (f.project == self.project || left()?) {
+                        its.push(f.project);
+                    }
+                }
+                Ok(its)
+            })?;
+            self.teams.insert(t.team.clone(), its);
+        }
+        let its = &self.teams[&t.team];
+        let Some(first) = its.first().filter(|_| !its.iter().any(|p| p == self.project)) else { return Ok(None) };
+        if v.as_system("only that it goes ahead is told", |v| helps(v, &t.id, its))? {
+            return Ok(None);
+        }
+        Ok(Some(v.get::<Project>(first)?.map(|p| p.subject())))
+    }
+}
+/// Whether an open ticket of one of these projects waits on this one, also through others.
+fn helps(v: &View, ticket: &str, projects: &[String]) -> Result<bool, Fault> {
+    let mut seen = BTreeSet::from([ticket.to_owned()]);
+    let mut todo = vec![ticket.to_owned()];
+    while let Some(id) = todo.pop().filter(|_| seen.len() < 2000) {
+        for t in links::waits_on_it(v, &id)? {
+            if t.project.as_ref().is_some_and(|p| projects.contains(p)) {
+                return Ok(true);
+            }
+            if seen.insert(t.id.clone()) {
+                todo.push(t.id);
+            }
+        }
+    }
+    Ok(false)
+}
 /// A ticket that goes before others.
 pub struct Ahead {
     pub ticket: Ticket,
@@ -192,6 +245,13 @@ pub struct FirstOut {
     pub free: Vec<String>,
     /// How many agents of the teams hold one now.
     pub working: usize,
+    /// `YYYY-MM-DD`. When it could be done at the earliest if its teams did nothing else, as fast as in
+    /// their good weeks. Absent where nothing honest can be said.
+    #[serde(default)]
+    pub soonest: Option<String>,
+    /// When it is likely to be done as things go now.
+    #[serde(default)]
+    pub forecast: Option<crate::projects::Forecast>,
     /// Projects of the same teams whose tickets wait longer, the one with the most of them first.
     pub later: Vec<Later>,
     /// Others that were put first in the same teams, such as `project:…`. They share the first place.
@@ -275,8 +335,12 @@ fn show(v: &View, p: &Project) -> Result<FirstOut, Fault> {
         }
         if holds_nothing(v, &id)? { free.push(id) } else { working += 1 }
     }
+    let its = v.by::<Ticket>("project", &(&p.id,), None, usize::MAX)?.items;
+    let mut known = BTreeSet::from([p.id.clone()]);
     Ok(FirstOut {
         first,
+        soonest: crate::projects::soonest(v, p, &its)?,
+        forecast: crate::projects::outlook(v, p, &its, &mut known)?.0,
         ready: ready.iter().map(|t| t.brief(v.now())).collect(),
         needs,
         needs_unseen,

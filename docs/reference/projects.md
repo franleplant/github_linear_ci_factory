@@ -147,6 +147,8 @@ It answers:
 | `needs_unseen` | number | How many more such tickets there are that you cannot see. |
 | `free` | list of text | Agents of the teams that hold no ticket, and would take one next. |
 | `working` | number | How many agents of the teams hold one now. |
+| `soonest` | text | Optional. `YYYY-MM-DD`. When it could be done at the earliest if its teams did nothing else, as fast as in their good weeks. Absent where nothing honest can be said. |
+| `forecast` | {early, late, because, left, weeks, of_teams, once, more_hands, not_before} | Optional. When it is likely to be done as things go now. |
 | `later` | list of {project, name, lead, target, ready} | Projects of the same teams whose tickets wait longer, the one with the most of them first. |
 | `beside` | list of text | Others that were put first in the same teams, such as `project:…`. They share the first place. |
 | `teams` | list of text | The teams it counts in, or would. |
@@ -180,9 +182,9 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `project` | {id, name, goal, teams, lead, state, start, target, milestones, initiative, after, health, created_by, created_at, changed_at, ended_at, state_by, state_at, wanted, origin} |  |
-| `now` | {stand, workers, silent, waiting, waits_for, on_agents, ready, blocked, quiet_since, doubt, after} | Whether it moves, waits for a person or is stuck, and who works on it. |
+| `now` | {stand, workers, silent, waiting, waits_for, on_agents, ready, blocked, quiet_since, doubt, after, comes_later, behind, until} | Whether it moves, waits for a person or is stuck, and who works on it. |
 | `progress` | {percent, tickets, done, done_without_support, criteria, supported, changes, merged, hidden} |  |
-| `forecast` | {early, late, because, left, weeks, of_teams, once} | Optional. Absent where too little has been finished to say. |
+| `forecast` | {early, late, because, left, weeks, of_teams, once, more_hands, not_before} | Optional. Absent where too little has been finished to say. |
 | `likely_late` | yes or no | It is likely to be later than its target date. |
 | `delays` | list of {subject, title, why, cause} | What is most likely to delay it, first. |
 | `milestones` | list of {id, name, date, progress} |  |
@@ -283,6 +285,8 @@ It answers:
 | `needs_unseen` | number | How many more such tickets there are that you cannot see. |
 | `free` | list of text | Agents of the teams that hold no ticket, and would take one next. |
 | `working` | number | How many agents of the teams hold one now. |
+| `soonest` | text | Optional. `YYYY-MM-DD`. When it could be done at the earliest if its teams did nothing else, as fast as in their good weeks. Absent where nothing honest can be said. |
+| `forecast` | {early, late, because, left, weeks, of_teams, once, more_hands, not_before} | Optional. When it is likely to be done as things go now. |
 | `later` | list of {project, name, lead, target, ready} | Projects of the same teams whose tickets wait longer, the one with the most of them first. |
 | `beside` | list of text | Others that were put first in the same teams, such as `project:…`. They share the first place. |
 | `teams` | list of text | The teams it counts in, or would. |
@@ -357,6 +361,8 @@ It answers:
 | `needs_unseen` | number | How many more such tickets there are that you cannot see. |
 | `free` | list of text | Agents of the teams that hold no ticket, and would take one next. |
 | `working` | number | How many agents of the teams hold one now. |
+| `soonest` | text | Optional. `YYYY-MM-DD`. When it could be done at the earliest if its teams did nothing else, as fast as in their good weeks. Absent where nothing honest can be said. |
+| `forecast` | {early, late, because, left, weeks, of_teams, once, more_hands, not_before} | Optional. When it is likely to be done as things go now. |
 | `later` | list of {project, name, lead, target, ready} | Projects of the same teams whose tickets wait longer, the one with the most of them first. |
 | `beside` | list of text | Others that were put first in the same teams, such as `project:…`. They share the first place. |
 | `teams` | list of text | The teams it counts in, or would. |
@@ -438,7 +444,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `left` | number | How many open tickets stay. |
-| `forecast` | {early, late, because, left, weeks, of_teams, once} | Optional. Absent where too little has been finished to say. |
+| `forecast` | {early, late, because, left, weeks, of_teams, once, more_hands, not_before} | Optional. Absent where too little has been finished to say. |
 | `late` | {at_least, at_most} | Optional. Absent if it would likely be in time. |
 | `needed` | list of {ticket, waits} | Those that others wait on, which stay. Leave out both or neither. |
 
