@@ -253,6 +253,14 @@ fn is_own(doing: &Doing, agent: &str) -> bool {
     doing.workflow.of_agent.as_deref() == Some(agent)
 }
 
+/// What an agent asked for in this run, and waits for.
+pub(crate) fn waited_for(v: &View, agent: &str, run: &str) -> Result<Option<AccessAsk>, Fault> {
+    let here = format!("access:{run}/");
+    let all = v.as_system("whether they may see what the agent does is decided by the caller", |v| {
+        v.by::<AccessAsk>("same", &(agent,), None, usize::MAX)
+    })?;
+    Ok(all.items.into_iter().find(|a| a.refused.is_none() && a.waits.iter().any(|w| w.starts_with(&here))))
+}
 /// Whether someone still waits for it.
 fn is_open(v: &View, a: &AccessAsk) -> Result<bool, Fault> {
     if a.refused.is_some() {
@@ -590,6 +598,23 @@ pub fn called(v: &View, id: &str) -> Result<Option<String>, Fault> {
         return Ok(None);
     }
     Ok(v.get::<Place>(&a.place.0)?.map(|p| format!("Access to {}", p.name)))
+}
+/// Who can end the waiting for it, for whoever may see the request.
+pub fn who_answers(v: &View, a: &AccessAsk) -> Result<Vec<String>, Fault> {
+    v.as_system("only who can give it, which a refusal says too", |v| {
+        let able = sponsors(v, a)?.1;
+        if !able.is_empty() {
+            return Ok(able);
+        }
+        let managers = v.who_manages(&Scope::org())?.into_iter().filter(|m| m.is_active_person()).map(|m| m.id);
+        let mut all = Vec::new();
+        for m in managers {
+            if v.level_for(&Actor::member(&m, "web"), &a.place)? >= Level::Manage {
+                all.push(m);
+            }
+        }
+        Ok(all)
+    })
 }
 /// Who hears of a request: those who can answer it, or those who answer for the agent if nobody can.
 pub fn asks_whom(v: &View, id: &str) -> Result<Vec<String>, Fault> {

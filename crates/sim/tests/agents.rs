@@ -3115,3 +3115,69 @@ fn a_request_is_marked_if_a_later_run_that_asks_the_same_read_from_outside() {
     let both = o.asks_after_reading_from_outside();
     assert_eq!((&both["id"], &both["why"]), (&first["id"], &json!("To order paper.")));
 }
+
+/// FAC-21: the overview says what each agent cannot go on without and whom that takes, in the same words
+/// for all that wait for the same.
+#[test]
+fn whoever_looks_sees_what_agents_wait_for_and_whether_that_is_them() {
+    let (o, rosa) = Office::new("Rosa", Some("manage"));
+    let owner = o.d.o.owner.clone();
+    let of = |now: u64, who: &str, agent: &Value| {
+        let all = o.d.o.at(now, who, "home.agents", json!({ "agent": agent })).unwrap();
+        all["agents"][0]["work"][0].clone()
+    };
+    let agents: Vec<Value> = o.agents.iter().map(|a| json!(a)).collect();
+    o.begin(20);
+    for a in &agents {
+        let (hers, his) = (of(20, &rosa, a), of(20, &owner, a));
+        assert_eq!((&hers["needs"], &hers["for_you"]), (&json!("Write access to Office"), &json!(true)), "{hers}");
+        assert_eq!((&hers["waits_for"], &his["waits_for"]), (&json!([rosa]), &json!([rosa])));
+        assert!(his["for_you"].is_null(), "{his}");
+        assert!(hers["asked"].as_str().unwrap().starts_with("access_ask:"));
+    }
+    // Someone who cannot see the place is not told which one it is.
+    o.d.at(20, "access.change_team", json!({ "team": "office", "visibility": "private" }));
+    let zed = o.d.o.person("Zed", Some("read"));
+    let seen = of(20, &zed, &agents[0]);
+    assert_eq!(seen["needs"], "Access to a place that you cannot see", "{seen}");
+    assert!(!seen.to_string().contains("ffice"), "{seen}");
+    // A pause by hand is for whoever paused it, and comes before what the run waits for besides.
+    let run = o.d.at(20, "agents.flow", json!({}))["lanes"][0]["items"][0]["run"].clone();
+    o.d.o.at(30, &rosa, "runs.pause", json!({ "run": run })).unwrap();
+    let paused = |who: &str| agents.iter().map(|a| of(30, who, a)).find(|w| w["needs"] == "Paused by hand").unwrap();
+    assert_eq!(
+        (&paused(&rosa)["for_you"], &paused(&rosa)["asked"]),
+        (&json!(true), &json!(format!("run:{}", run.as_str().unwrap())))
+    );
+    assert_eq!((&paused(&owner)["for_you"], &paused(&owner)["waits_for"]), (&Value::Null, &json!([rosa])));
+
+    // A model that does not answer is for those who manage the organization, once they were told.
+    let d = Down::new();
+    d.begin(10);
+    let line = of_only(&d, 10);
+    assert_eq!((&line["for_you"], &line["asked"].as_str().unwrap()[..9]), (&json!(true), "provider:"), "{line}");
+    assert!(line["needs"].as_str().unwrap().ends_with(" does not answer"), "{line}");
+}
+fn of_only(d: &Down, now: u64) -> Value {
+    d.at(now, "home.agents", json!({}))["agents"][0]["work"][0].clone()
+}
+
+/// FAC-21: work that reached what it may cost waits for whoever answers for the agent, and says so.
+#[test]
+fn work_that_ran_out_of_money_says_whom_it_waits_for() {
+    let o = Org::new().with_a_model();
+    let ana = o.person("Ana", Some("manage"));
+    let a = o.agent(&o.owner, &format!("{TOOLS}\nlimits = {{ dollars = 0.0001 }}")).unwrap()["agent"]["id"].clone();
+    o.ok(&o.owner, "access.set_sponsor", json!({ "agent": a, "sponsor": { "member": ana } }));
+    o.says(vec![finish()]);
+    o.ok(&o.owner, "agents.assign", json!({ "agent": a, "task": "Go.", "place": "team:core" }));
+    o.settle();
+    let of = |who: &str| o.ok(who, "home.agents", json!({}))["agents"][0]["work"][0].clone();
+    assert_eq!(
+        (&of(&ana)["needs"], &of(&ana)["for_you"]),
+        (&json!("More money to spend"), &json!(true)),
+        "{}",
+        of(&ana)
+    );
+    assert_eq!((&of(&o.owner)["waits_for"], &of(&o.owner)["for_you"]), (&json!([ana]), &Value::Null));
+}

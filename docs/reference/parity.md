@@ -594,7 +594,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Say that you caught up | home | `home_caught_up` | `plumbline home caught-up` |
 | How much needs you | home | `home_count` | `plumbline home count` |
 | Look at what needs you | home | `home_look` | `plumbline home look` |
-| Now | chat, home | `home_show` | `plumbline home show` |
+| Now | agents, chat, home | `home_show` | `plumbline home show` |
 
 ## imports
 

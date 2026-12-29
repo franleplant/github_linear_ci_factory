@@ -271,7 +271,11 @@ export type AgentDoing = {
   stuck: boolean;
   /** The members whom it waits for. */
   waits_for?: (string)[];
-  /** The question it asked and has no answer to, such as `decision:x7k2`. */
+  /** What it cannot go on without, in a few words. All that waits for the same says the same. */
+  needs?: string | null;
+  /** Whoever asks is one of those it waits for. */
+  for_you?: boolean;
+  /** Where that is answered: the question it asked, such as `decision:x7k2`, or what it asked for. */
   asked?: string | null;
   /** The step of its plan it is at, in its own words. */
   at?: string | null;

@@ -1,6 +1,7 @@
 //! All work of all workflows on one page: what waits, runs, is blocked on a person, and is done
 //! (FAC-21), and how much of it there was.
 
+use crate::lacks::{self, AccessAsk};
 use crate::operation;
 use crate::work::{Phase, Session};
 use kernel::*;
@@ -8,7 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use workflows::definition::Kind;
-use workflows::model::{Money, PauseCause, Run, RunState, StepRun, StepState, Stop, Workflow};
+use workflows::model::{Money, Pause, PauseCause, PausedBy, Run, RunState, StepRun, StepState, Stop, Workflow};
 
 pub(crate) fn register(r: Registry) -> Registry {
     r.query::<Flow>()
@@ -204,6 +205,14 @@ pub struct AtWork {
     pub blocked: bool,
     /// Goes on by itself once its model answers.
     pub no_model: bool,
+    /// Where it runs.
+    pub place: Scope,
+    /// What keeps it paused, in the order it came.
+    pub paused: Vec<PausedBy>,
+    /// The pause of many agents that it is a part of.
+    pub steering: Option<String>,
+    /// The access that the agent asked for and waits for, if whoever asks may see what the agent does.
+    pub lacks: Option<AccessAsk>,
     pub since: u64,
 }
 /// The runs an agent is at work in, as far as whoever asks can see them.
@@ -222,10 +231,26 @@ pub fn at_work(v: &View, agent: &str) -> Result<Vec<AtWork>, Fault> {
         let Some(r) = v.get::<Run>(&s.run)?.filter(|r| !r.state.is_final()) else { continue };
         let name = r.name.clone();
         let no_model = waits_for_model(&r);
+        let paused = r.pause.as_ref().map(Pause::all).unwrap_or_default();
+        let steering = r.pause.as_ref().and_then(|p| p.steering.clone());
+        let may_see = v.allow(Action::ViewTranscript, &r.place).is_ok() && v.may_know_run(&r.id)?;
+        let lacks = if may_see { lacks::waited_for(v, agent, &r.id)? } else { None };
         let i = item(v, r, 0)?;
         let blocked = i.stage == FlowStage::Blocked;
         let at = i.agents.into_iter().find(|a| a.agent == agent).and_then(|a| a.at);
-        all.push(AtWork { run: i.run, name, about: i.about, at, blocked, no_model, since: i.since });
+        all.push(AtWork {
+            run: i.run,
+            name,
+            about: i.about,
+            at,
+            blocked,
+            no_model,
+            place: i.place,
+            paused,
+            steering,
+            lacks,
+            since: i.since,
+        });
     }
     Ok(all)
 }
