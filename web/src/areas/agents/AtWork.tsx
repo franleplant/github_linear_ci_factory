@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDoing } from "../../api/ops.gen";
 import { fromServer, inOrder, number, plural, rich, t } from "../../text";
-import { Loaded, Peek, Reference, Rows, Section, StatusMark, Time, Who, useGlance, useKind, usePrefs } from "../../ui";
+import { Loaded, Peek, Reference, Rows, Section, StatusMark, Time, Who, useGlance, useKind, useMembers, usePrefs } from "../../ui";
 import { WithoutWork } from "./Free";
 
 type Doing = { agent: string; work: AgentDoing };
@@ -14,13 +14,14 @@ type Doing = { agent: string; work: AgentDoing };
 function Standing(p: { work: AgentDoing }) {
   const { work } = p;
   const halts = work.stuck || work.quiet_since != null;
+  const asks = work.asked?.startsWith("decision:") ?? false;
   const [first, ...others] = work.waits_for ?? [];
   return (
     <span className="who-works-standing">
       <StatusMark mark={work.stuck ? "paused" : halts ? "dashed" : "half"} tone={halts ? "wait" : "active"}>
-        {work.asked ? first ? rich("Asked {who}", { who: <Who key="who" id={first} /> }) : t("Asked a question") : work.quiet_since != null ? t("Not heard from since") : fromServer(work.what)}
+        {asks ? first ? rich("Asked {who}", { who: <Who key="who" id={first} /> }) : t("Asked a question") : work.needs ? fromServer(work.needs) : work.quiet_since != null ? t("Not heard from since") : fromServer(work.what)}
       </StatusMark>
-      {(work.asked ? others : (work.waits_for ?? [])).map((m) => (
+      {(asks ? others : (work.waits_for ?? [])).map((m) => (
         <Who key={m} id={m} />
       ))}
       {work.at && (
@@ -33,16 +34,18 @@ function Standing(p: { work: AgentDoing }) {
 }
 
 /** One piece of work. Outside the list of its goal, `goal` says what that is. */
-function Line(p: { doing: Doing; named?: boolean; goal?: boolean; noted?: boolean; brief?: boolean }) {
+function Line(p: { doing: Doing; named?: boolean; goal?: boolean; noted?: boolean; brief?: boolean; said?: boolean }) {
   const { agent, work } = p.doing;
   const { full } = usePrefs();
-  // In a short list, only what is not as it should be is said.
-  const plain = p.brief === true && !work.stuck && work.quiet_since == null;
+  const own = `${useMembers().get(agent)?.name}: `;
+  // In a short list, only what is not as it should be is said, unless the line above said it for all of them.
+  const plain = p.brief === true && (p.said === true || (!work.stuck && work.quiet_since == null));
   // What was asked is where someone can do something about it.
   const { kind, id } = useKind(work.asked ?? work.about);
   const title = (
     <span className="name" dir="auto">
-      {work.title ?? id}
+      {/* Its name stands before it already. */}
+      {(p.named && work.title?.startsWith(own) ? work.title.slice(own.length) : work.title) ?? id}
     </span>
   );
   return (
@@ -90,7 +93,7 @@ function Line(p: { doing: Doing; named?: boolean; goal?: boolean; noted?: boolea
 }
 
 /** The first of them, and the others once someone asks. */
-function Some(p: { label: string; items: Doing[]; goal?: boolean; noted?: boolean; brief?: boolean }) {
+function Some(p: { label: string; items: Doing[]; goal?: boolean; noted?: boolean; brief?: boolean; said?: boolean }) {
   const [all, setAll] = useState(false);
   const FIRST = 8;
   const shown = all ? p.items : p.items.slice(0, FIRST);
@@ -98,7 +101,7 @@ function Some(p: { label: string; items: Doing[]; goal?: boolean; noted?: boolea
     <>
       <Rows label={p.label}>
         {shown.map((d) => (
-          <Line key={`${d.agent} ${d.work.about}`} doing={d} named goal={p.goal ?? false} noted={p.noted ?? false} brief={p.brief ?? false} />
+          <Line key={`${d.agent} ${d.work.about}`} doing={d} named goal={p.goal ?? false} noted={p.noted ?? false} brief={p.brief ?? false} said={p.said ?? false} />
         ))}
       </Rows>
       {shown.length < p.items.length && (
@@ -161,6 +164,117 @@ function Goal(p: { goal: string; items: Doing[]; open: boolean }) {
   );
 }
 
+type Cause = { needs: string; items: Doing[] };
+
+/** What waits for the same thing is one line, however many agents it is. */
+function byNeed(items: Doing[]): Cause[] {
+  const causes = new Map<string, Cause>();
+  for (const d of items) {
+    const needs = d.work.needs ?? "";
+    const key = [needs, ...(d.work.waits_for ?? [])].join(" ");
+    const cause = causes.get(key) ?? { needs, items: [] };
+    cause.items.push(d);
+    causes.set(key, cause);
+  }
+  // What one step helps most of them with first, and what the same person has to do together.
+  const whom = (c: Cause) => c.items[0]?.work.waits_for?.[0] ?? "";
+  return [...causes.values()].sort((a, b) => agentsIn(b.items) - agentsIn(a.items) || inOrder(whom(a), whom(b)));
+}
+
+/** Where all of them are answered in one step, if that is in the inbox of whoever looks. */
+function useAnswer(items: Doing[]): string | undefined {
+  const needs = useRead("home.show", {}).data?.needs ?? [];
+  const asked = new Set(items.map((d) => d.work.asked));
+  const need = needs.find((n) => [n.about, ...(n.same ?? []).map((s) => s.about)].some((x) => asked.has(x)));
+  return need && `/home?need=${encodeURIComponent(`${need.kind}-${need.about}`)}`;
+}
+
+function NeedLine(p: { cause: Cause; yours: boolean }) {
+  const { needs, items } = p.cause;
+  const answer = useAnswer(items);
+  const [first] = items;
+  const { kind, id } = useKind(first?.work.asked ?? first?.work.about ?? "");
+  if (!first) return null;
+  const n = agentsIn(items);
+  const to = p.yours && answer ? answer : items.length === 1 ? kind?.to(id) : undefined;
+  const who = n === 1 ? <Who id={first.agent} /> : plural(n, { one: "{n} agent", other: "{n} agents" });
+  const others = p.yours ? [] : (first.work.waits_for ?? []);
+  const name = (
+    <span className="name" dir="auto">
+      {fromServer(needs)}
+    </span>
+  );
+  const rest = (
+    <>
+      <span className="who-needs-who small muted">{who}</span>
+      {others.length > 0 && (
+        <span className="who-needs-for small">
+          {others.slice(0, 2).map((m) => (
+            <Who key={m} id={m} />
+          ))}
+        </span>
+      )}
+      <span className="who-works-age muted">
+        <Time at={first.work.since} style="age" />
+      </span>
+    </>
+  );
+  if (!to)
+    return (
+      <li className="row who-needs-many">
+        <details className="who-works-goal">
+          <summary className="who-needs-row">
+            {name}
+            {rest}
+          </summary>
+          <Some label={fromServer(needs)} items={items} brief said />
+        </details>
+      </li>
+    );
+  return (
+    <li className="row who-needs-row">
+      <Link className="row-main" to={to}>
+        {name}
+      </Link>
+      {rest}
+      <Peek>
+        {items.slice(0, 8).map((d) => (
+          <span key={`${d.agent} ${d.work.about}`} dir="auto">
+            {d.work.title}
+          </span>
+        ))}
+        {n === 1 && first.work.goal && (
+          <span className="muted">
+            <GoalName goal={first.work.goal} />
+          </span>
+        )}
+      </Peek>
+    </li>
+  );
+}
+
+/** What agents cannot go on without: first what the reader can give them, then what others have to. */
+function Waiting(p: { items: Doing[] }) {
+  const mine = p.items.filter((d) => d.work.for_you);
+  const theirs = p.items.filter((d) => !d.work.for_you);
+  const part = (title: string, items: Doing[], yours: boolean) =>
+    items.length > 0 && (
+      <Section title={title} {...(yours || mine.length === 0 ? {} : { folded: true })} note={plural(agentsIn(items), { one: "{n} agent", other: "{n} agents" })}>
+        <Rows label={title}>
+          {byNeed(items).map((c) => (
+            <NeedLine key={`${c.needs} ${c.items[0]?.agent}`} cause={c} yours={yours} />
+          ))}
+        </Rows>
+      </Section>
+    );
+  return (
+    <>
+      {part(t("Waiting for you"), mine, true)}
+      {part(t("Waiting for others"), theirs, false)}
+    </>
+  );
+}
+
 /** Work that does not go on, with what several of them say alike first. */
 function Halted(p: { title: string; about?: string; folded?: boolean; items: Doing[]; said: (agents: number) => string }) {
   const { same, rest } = bySaying(p.items);
@@ -188,6 +302,7 @@ export function WhoDoesWhat() {
       {({ agents, others }) => {
         const all = agents.flatMap(({ agent, work }) => work.map((w) => ({ agent, work: w }))).sort(longest);
         const stuck = all.filter((d) => d.work.stuck);
+        const stopped = stuck.filter((d) => !d.work.needs);
         const quiet = all.filter((d) => !d.work.stuck && d.work.quiet_since != null);
         const going = all.filter((d) => !d.work.stuck && d.work.quiet_since == null);
         // So few that nobody has to choose what to look at.
@@ -196,7 +311,8 @@ export function WhoDoesWhat() {
           <>
             {all.length === 0 && <p className="muted">{t("No work of an agent that you can see is on record. Give one a ticket, or let a workflow start one.")}</p>}
             <div className="who-works">
-              {stuck.length > 0 && <Halted title={t("Cannot go on")} items={stuck} said={(n) => plural(n, { one: "{n} agent asks this", other: "{n} agents ask this" })} />}
+              <Waiting items={stuck.filter((d) => d.work.needs)} />
+              {stopped.length > 0 && <Halted title={t("Cannot go on")} items={stopped} said={(n) => plural(n, { one: "{n} agent asks this", other: "{n} agents ask this" })} />}
               {quiet.length > 0 && (
                 <Halted title={t("Not heard from for hours")} folded about={t("They hold a ticket, and nothing they did since is on record.")} items={quiet} said={(n) => plural(n, { one: "{n} agent wrote this", other: "{n} agents wrote this" })} />
               )}

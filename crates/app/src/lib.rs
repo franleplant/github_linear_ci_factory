@@ -22,6 +22,7 @@ mod fleet;
 mod freedom;
 mod guidance;
 mod guides;
+mod holds;
 mod home;
 mod import;
 mod inbox;
