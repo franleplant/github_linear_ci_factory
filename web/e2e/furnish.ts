@@ -65,10 +65,14 @@ export async function furnish(request: APIRequestContext): Promise<string[]> {
   try {
     const text = `name = "Lamplighter"\nabout = "Lights the lamp"\nmodel = "lamp-large"\ninstructions = "Light it."\nmay = { write = ["team:${TEAM}"] }\nlimits = { dollars = 1 }\n`;
     const { agent } = await boss.use("agents_save", { text });
+    await boss.use("agents_save", { agent: agent.id, text: text.replace("Light it.", "Light it at dusk.") });
     const run = await boss.use("agents_assign", { agent: agent.id, task: "Light the lamp", place: `team:${TEAM}` });
     await expect.poll(async () => (await boss.use("runs_list", { place: `team:${TEAM}`, open: true })).items.length, { timeout: 60_000 }).toBe(0);
     await boss.use("corrections_propose", { about: `run:${run.id}`, text: "Fill the lamp first." });
     const improved = await boss.use("agents_improve", { agent: agent.id });
+    // Few agents have versions that were compared, and only some agents are looked at.
+    const compared = await boss.use("agents_compare", { agent: agent.id, first: 1, second: 2, tasks: [run.id] });
+    await expect.poll(async () => (await boss.use("agents_comparison", { comparison: compared.id })).open, { timeout: 60_000 }).toBe(0);
     const wish = await boss.use("search_suggest", { words: "Buy oil for the lamp" });
     const steered = await boss.use("fleet_steer", { of: `team:${TEAM}`, kind: "pause", why: "There is fog" });
     const again = await boss.use("outgoing_repeat_failed", { address: address.id });
@@ -86,6 +90,8 @@ export async function furnish(request: APIRequestContext): Promise<string[]> {
       "workflows/origin",
       `workflows/convert?in=repo:${code.id}`,
       `tickets/fact/${fact.id}`,
+      // A comparison is found from here.
+      `agents/a/${agent.id}`,
       // Only some repositories are looked at, because most are alike. Of these two, other scripts left what
       // the rest do not have: questions from outside, and an advisory.
       "code/kite",
