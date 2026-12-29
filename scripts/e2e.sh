@@ -9,7 +9,8 @@ if [ -z "${DATABASE_URL:-}" ]; then exec scripts/with-postgres.sh "$0" "$@"; fi
 programs=(-p server -p cli)
 if [ "${JOURNEYS:-}" = 1 ]; then
   programs+=(-p runner -p practice)
-  set -- --project=journeys "$@"
+  if [ -n "${TOUR:-}" ]; then project=tour; else project=journeys; fi
+  set -- "--project=$project" "$@"
 fi
 cargo build -q --release "${programs[@]}"
 # Where the programs are, also for the scripts that run them.
