@@ -120,6 +120,12 @@ export async function views(page: Page, each = 5_000): Promise<View[]> {
   return all.filter((v) => v.path.startsWith(only));
 }
 
+/** What every page reads, for the menu around it. */
+export function menuReads(): string[] {
+  const all = JSON.parse(readFileSync(kept, "utf8")) as View[];
+  return all[0]?.reads.filter((op) => all.every((v) => v.reads.includes(op))) ?? [];
+}
+
 export async function settle(page: Page): Promise<void> {
   // Every view has one, and an address that leads on to another shows nothing for a moment.
   // Which page it is, because a check of all of them would not say.
