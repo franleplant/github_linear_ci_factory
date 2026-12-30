@@ -1,6 +1,7 @@
 //! Work of agents that reached what one task may cost (FAC-16). It waits for whoever answers for it, who sees
 //! what was done for the money and gives more, or ends it. Giving more raises all that holds the task.
 
+use crate::instead::{self, What};
 use crate::ops;
 use crate::work::{self, Entry, Part, Phase, Session};
 use crate::{circles, definition, event, lacks, operation};
@@ -76,20 +77,46 @@ fn is_task(v: &View, r: &Run, agent: &str) -> Result<bool, Fault> {
     Ok(v.get::<Workflow>(&r.workflow)?.is_some_and(|w| w.of_agent.as_deref() == Some(agent)))
 }
 
-/// Who decides about it: the people who answer for the agent, or for the workflow that it is a part of.
+/// Who decides about it: the people who answer for the agent, or for the workflow that it is a part of, or whom
+/// they chose for that. Since a day after they were asked, also those who manage the organization.
 pub fn who_answers(v: &View, run: &str, agent: &str) -> Result<Vec<String>, Fault> {
     v.as_system("only who answers for it, which everyone may know", |v| {
         let Some(r) = v.get::<Run>(&run.to_owned())? else { return Ok(Vec::new()) };
-        let answers = if is_task(v, &r, agent)? {
-            people(v, agent)?
-        } else {
-            v.get::<Workflow>(&r.workflow)?.map_or(Ok(Vec::new()), |w| people(v, &w.owner))?
-        };
-        if !answers.is_empty() {
-            return Ok(answers);
+        let answers = direct(v, &r, agent)?;
+        if answers.is_empty() {
+            return Ok(v.who_manages(&r.place)?.into_iter().filter(|m| m.is_active_person()).map(|m| m.id).collect());
         }
-        Ok(v.who_manages(&r.place)?.into_iter().filter(|m| m.is_active_person()).map(|m| m.id).collect())
+        let mut asked = instead::asked(v, &answers, &r.place, Level::Write)?;
+        if asked_at(v, &r)?.is_some_and(|at| instead::is_late(v, at)) {
+            instead::others(v, &mut asked, &r.place, Level::Write)?;
+        }
+        Ok(asked)
     })
+}
+/// The people who answer for the agent, or for the workflow that it is a part of.
+fn direct(v: &View, r: &Run, agent: &str) -> Result<Vec<String>, Fault> {
+    v.as_system("only who answers for it, which everyone may know", |v| {
+        if is_task(v, r, agent)? {
+            return people(v, agent);
+        }
+        v.get::<Workflow>(&r.workflow)?.map_or(Ok(Vec::new()), |w| people(v, &w.owner))
+    })
+}
+/// Since when it waits for them.
+fn asked_at(v: &View, r: &Run) -> Result<Option<u64>, Fault> {
+    if let Some(p) = r.pause.as_ref().filter(|_| is_own(r)) {
+        return Ok(Some(p.at));
+    }
+    v.as_system(WHY, |v| Ok(circles::session(v, r)?.and_then(|s| s.circle.since)))
+}
+/// Why it is for whoever asks, if they do not answer for it themselves.
+pub(crate) fn because(v: &View, r: &Run, agent: &str) -> Result<Option<String>, Fault> {
+    instead::because(v, &direct(v, r, agent)?, &r.place, Level::Write, asked_at(v, r)?)
+}
+/// Keeps for whoever answers for it what someone else decided.
+pub(crate) fn settled(tx: &mut Tx, r: &Run, agent: &str, what: What) -> Result<(), Fault> {
+    let whose = direct(tx, r, agent)?;
+    instead::settled(tx, &whose, agent, Some(&r.id), what)
 }
 /// A person, or those who answer for an agent.
 fn people(v: &View, member: &str) -> Result<Vec<String>, Fault> {
@@ -143,6 +170,9 @@ pub(crate) fn can(v: &View, r: &Run, s: &Session) -> Result<bool, Fault> {
     if level < Level::Read || !lacks::is_a_person(v)? {
         return Ok(false);
     }
+    if instead::is_mine(v, &direct(v, r, &s.agent)?, &r.place, Level::Write)? {
+        return Ok(true);
+    }
     if is_task(v, r, &s.agent)? {
         return v.get::<Member>(&s.agent)?.map_or(Ok(false), |m| ops::may_change(v, &m));
     }
@@ -180,6 +210,9 @@ pub struct TaskAtLimit {
     pub until: u64,
     /// It is for you to decide. If not, whoever answers for it was asked.
     pub for_you: bool,
+    /// Why it is for you although you do not answer for the agent, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub because: Option<String>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AtLimitIn {
@@ -225,6 +258,7 @@ pub fn known(v: &View, only: Option<&str>) -> Result<Vec<TaskAtLimit>, Fault> {
             since: pause.map_or(r.created_at, |p| p.at),
             until: pause.map_or(0, |p| p.until),
             for_you: who_answers(v, &r.id, &s.agent)?.contains(&me),
+            because: because(v, &r, &s.agent)?,
             run: r.id,
             agent: s.agent,
             agent_name,
@@ -323,6 +357,7 @@ impl Command for GiveMore {
                 tx.emit(&r.place, &run_subject(&r.id), &e)?;
                 engine::give_more(tx, &r, more, s.rest())
             })?;
+            settled(tx, &r, &s.agent, What::GaveMore)?;
             runs.push(r.id);
         }
         Ok(DecidedTasks { runs })
@@ -337,12 +372,13 @@ operation!(EndTasks: EndTasksIn => DecidedTasks, "agents.end_tasks", "End these 
 impl Command for EndTasks {
     fn run(tx: &mut Tx, i: EndTasksIn) -> Result<DecidedTasks, Fault> {
         let mut runs = Vec::new();
-        for (r, _) in named(tx, &i.runs, true)? {
+        for (r, s) in named(tx, &i.runs, true)? {
             let why = match is_own(&r) {
                 true => "It cost all that it may, and was not given more.",
                 false => "It got nowhere, so it was ended.",
             };
             tx.as_system("whether they may was decided above", |tx| engine::stop(tx, &r.id, why))?;
+            settled(tx, &r, &s.agent, What::Ended)?;
             runs.push(r.id);
         }
         Ok(DecidedTasks { runs })

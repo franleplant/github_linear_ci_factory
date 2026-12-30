@@ -323,10 +323,12 @@ impl Command for Renew {
         let l = lease::renew(&t.lease(), me, i.epoch, tx.now(), length.unwrap_or(u64::MAX))
             .map_err(|e| lease_fault(tx, e, &t))?;
         let stopped = t.hold.as_ref().is_some_and(|h| h.until.is_none());
-        let mut h = Hold::new(l, length);
+        let mut h = t.hold.as_ref().map_or_else(|| Hold::new(l.clone(), length), |h| h.moved(l.clone(), length));
         if stopped {
             // Its clock stands still, or it never runs out. The length counts from when it starts.
             h.until = None;
+            // Its run goes on waiting, and starts the clock again when it goes on.
+            h.paused = t.hold.as_ref().and_then(|h| h.paused.clone()).map(|p| PausedHold { left: length, ..p });
         }
         t.hold = Some(h);
         tx.put(&t)?;

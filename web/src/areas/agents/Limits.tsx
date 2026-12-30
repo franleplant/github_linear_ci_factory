@@ -50,6 +50,7 @@ export function Task(p: { of: TaskAtLimit | CirclingTask; cost: string; also?: R
           <Time at={x.since} />
           <Link to={`/agents/run/${x.run}`} aria-label={t("What {name} did", { name: x.agent_name })}>{t("What it did")}</Link>
         </span>
+        {x.because && <span className="small muted">{fromServer(x.because)}</span>}
         {p.also}
         {x.said && <q dir="auto">{x.said}</q>}
         {x.said && x.untrusted && <span className="small muted">{t("It read something from outside before it said this.")}</span>}

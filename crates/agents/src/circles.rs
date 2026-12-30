@@ -251,6 +251,9 @@ pub struct CirclingTask {
     pub since: u64,
     /// It is for you to decide. If not, whoever answers for it was asked.
     pub for_you: bool,
+    /// Why it is for you although you do not answer for the agent, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub because: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct NoFurther {
@@ -300,6 +303,7 @@ pub fn known(v: &View) -> Result<Vec<CirclingTask>, Fault> {
             untrusted,
             since: s.circle.since.unwrap_or(r.created_at),
             for_you: at_limit::who_answers(v, &r.id, &s.agent)?.contains(&me),
+            because: at_limit::because(v, &r, &s.agent)?,
             run: r.id,
             agent: s.agent,
             agent_name,

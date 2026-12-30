@@ -67,8 +67,10 @@ export function StandIn() {
           <>
             <p className="muted" id={id}>
               {yours
-                ? t("{who} answers your questions until {time}. You can still answer them too.", { who: yours.to.name, time: fullTime(yours.until) })
-                : t("Another person can answer the questions that wait for you, for as long as you choose.")}
+                ? yours.agents
+                  ? t("{who} answers your questions, and decides what your agents need, until {time}. You still can too.", { who: yours.to.name, time: fullTime(yours.until) })
+                  : t("{who} answers your questions until {time}. You still can too. To let them decide what your agents need as well, choose again.", { who: yours.to.name, time: fullTime(yours.until) })
+                : t("Another person can answer your questions and decide what your agents need, for as long as you choose.")}
             </p>
             {mine.map((s) => (
               <p key={s.member.id}>{t("You answer for {who} until {time}.", { who: s.member.name, time: fullTime(s.until) })}</p>

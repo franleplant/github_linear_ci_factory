@@ -2311,3 +2311,66 @@ covers = "code"
 file = "web/e2e/key-ran-out.spec.ts"
 check = "a service whose key ran out holds up its agents until someone enters a new one"
 limits = "The script knows where to press, and Sentry is a stand-in. Nobody new to Plumbline has tried it."
+
+[[claim]]
+supports = ["NAV-14", "FAC-16"]
+claim = "While someone is away, whoever they let answer for them is asked in their place when a task of their agents cost all that it may, and can give it more. They cannot change the agent or make it theirs. The one who was away sees afterwards what was decided and by whom."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "whoever_answers_for_someone_also_decides_what_their_agents_need"
+limits = "One agent with two tasks. A shared budget that ran out, and costs that jump, still go only to those who manage them."
+
+[[claim]]
+supports = ["NAV-14", "FAC-37"]
+claim = "Whoever answers for someone else for a while is asked what an agent of theirs that gets nowhere should do, and what they say reaches it. Someone who cannot write where it works is not asked and cannot tell it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "whoever_answers_for_someone_tells_their_agents_what_to_do"
+limits = "One task of one agent, with a scripted model."
+
+[[claim]]
+supports = ["NAV-14", "FAC-8", "ACC-5"]
+claim = "Whoever answers for someone else for a while can give that person's agents access only to what they manage themselves. Everything else stays with the one who is away."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "whoever_answers_for_someone_gives_their_agents_only_access_that_is_theirs_to_give"
+limits = "Two agents that ask for one team. Agents that a whole team answers for are not handed on."
+
+[[claim]]
+supports = ["NAV-14"]
+claim = "Once the time is over, whoever answered for someone is no longer asked what their agents need and can no longer decide it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "whoever_answered_for_someone_decides_nothing_once_the_time_is_over"
+limits = "A request for access. Money and agents that get nowhere take the same way and are not tried with a time that ends."
+
+[[claim]]
+supports = ["FAC-8", "FAC-16"]
+claim = "What an agent needs and nobody decides for a day is also asked of those who manage the organization, and says who was asked first."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "what_nobody_decides_for_a_day_is_asked_of_those_who_manage_the_organization"
+limits = "Made-up time. A day is a guess. They get a line where things wait for them, and no notice."
+
+[[claim]]
+supports = ["NAV-14", "FAC-16"]
+claim = "In the browser, someone who goes away chooses who answers. That person sees one line for the two agents that then need more money, gives it, and both finish. The one who was away reads who decided it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/agents-while-away.spec.ts"
+check = "whoever answers for someone also decides what their agents need"
+limits = "The script knows where to press, and the model is a stand-in. Nobody new to Plumbline has tried it."
+
+[[claim]]
+supports = ["TKT-12", "FAC-8"]
+claim = "An agent that waits for a person keeps its ticket for as long as it waits, and finishes it afterwards. If its run ends while it waits, the ticket is free again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_that_waits_for_a_person_keeps_its_ticket"
+limits = "An agent of its own that waits two days for access, with made-up time. That a stopped run frees its ticket is checked by the test after it. Agents that are a step in someone else's workflow, and agents outside of Plumbline, lose a ticket as before. A request for access that nobody ever answers holds the ticket until someone stops the run or takes it over."

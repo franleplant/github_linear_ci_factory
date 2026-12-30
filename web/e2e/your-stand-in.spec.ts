@@ -38,11 +38,11 @@ test("a question goes to whoever can answer it", { tag: "@film" }, async ({ page
   await expect(about).toContainText("Anyone who can write here may answer.");
 
   await open(page, "inbox/settings");
-  await say(page, "While Sam is on leave, Nadia answers everything.");
+  await say(page, "While Sam is on leave, Nadia answers everything, and decides what Sam's agents need.");
   await page.getByRole("button", { name: "Choose who answers" }).click();
   await dialog.getByRole("combobox", { name: "Who answers" }).selectOption({ label: "Nadia Quill" });
   await dialog.getByRole("button", { name: "Let them answer" }).click();
-  await expect(page.getByText(/Nadia Quill answers your questions until/)).toBeVisible();
+  await expect(page.getByText(/Nadia Quill answers your questions, and decides what your agents need, until/)).toBeVisible();
   await page.screenshot({ path: "../evidence-out/stand-in.png" });
   await page.getByRole("button", { name: "Answer myself again" }).click();
   await expect(page.getByRole("button", { name: "Choose who answers" })).toBeVisible();

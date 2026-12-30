@@ -76,7 +76,7 @@ fn line(all: &[AccessAskOut], level: &str, can_give: bool, manages: bool) -> Nee
         title: Some(title),
         place: first.place.clone(),
         kind: NeedKind::Request,
-        what,
+        what: crate::at_limit::with_why(all.iter().map(|a| &a.because), &what),
         said: Some(said),
         said_by: None,
         part_of: vec![],

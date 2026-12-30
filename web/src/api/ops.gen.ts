@@ -54,6 +54,8 @@ export type AccessAskOut = {
   who_can: (string)[];
   /** It is for you to answer. If not, whoever answers for the agent can do it. */
   for_you: boolean;
+  /** Why it is for you although you do not answer for the agent, in words. */
+  because?: string | null;
 };
 export type AccessRefused = {
   by: Author;
@@ -1536,6 +1538,8 @@ export type CirclingTask = {
   since: number;
   /** It is for you to decide. If not, whoever answers for it was asked. */
   for_you: boolean;
+  /** Why it is for you although you do not answer for the agent, in words. */
+  because?: string | null;
 };
 /** Someone looked at one version and says that a claim holds (EV-4, reviewed). */
 export type ClaimExamined = {
@@ -3850,7 +3854,9 @@ export type Hold = {
   until?: number | null;
   /** How long it lasts without a sign of life, in milliseconds. Absent if it does not run out. */
   length?: number | null;
-  /** Set while a pause of all agent work here stops the clock (FAC-34). */
+  /** The run in which it was taken, if it was. */
+  run?: string | null;
+  /** Set while a pause of all agent work here stops the clock (FAC-34), or while the run that works on it waits for someone. */
   paused?: PausedHold | null;
 };
 export type HoldDecision = {
@@ -5790,7 +5796,7 @@ export type PastStanding = {
   pull?: string | null;
 };
 export type PausedHold = {
-  /** The pause, as in `fleet.steering`. */
+  /** The pause, as in `fleet.steering`, or `run:ID` for the run that waits. */
   by: string;
   /** How much time was left, in milliseconds. Absent if the clock did not run. */
   left?: number | null;
@@ -8131,6 +8137,8 @@ export type StandInOut = {
   to: Writer;
   /** Milliseconds since 1970. */
   until: number;
+  /** Whether they also decide what that person's agents need. */
+  agents?: boolean;
 };
 /** What someone wants to hear about from now on. */
 export type Standing = {
@@ -8671,6 +8679,8 @@ export type TaskAtLimit = {
   until: number;
   /** It is for you to decide. If not, whoever answers for it was asked. */
   for_you: boolean;
+  /** Why it is for you although you do not answer for the agent, in words. */
+  because?: string | null;
 };
 export type TaskState = "working" | "done" | "failed";
 /** A team, and what you may do in it. */
@@ -15503,7 +15513,7 @@ export interface Ops {
   set_at: number;
   removed?: boolean;
 } };
-  /** Hands all questions that wait for you, and those that come, to another person until a time you choose, such as while you are on leave. A question where they cannot write still waits for you, and you can always answer yourself. */
+  /** Hands all questions that wait for you, and what your agents ask for, to another person until a time you choose, such as while you are on leave. They can give your agents access that they could give themselves, let them spend more on a task, tell them what to do and end tasks. What is about a place where they cannot write still waits for you, and you can always answer yourself. */
   "decisions.stand_in": { input: {
   /** The person who answers for you. Left out, you answer yourself again. */
   to?: string | null;
@@ -27734,7 +27744,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","standing":"text","by":"text","closed":"flag","text":"text","after":"text"} },
   "decisions.questions": { title: "How much it asks", about: "How many questions an agent or a workflow asked in the last 12 weeks, how long they waited, and how often the answer was the one it had recommended. Only questions that you can read are counted. To see them, use decisions.list.", query: true, destructive: false, needs: ["by"], fields: {"by":"text"} },
   "decisions.set_standing": { title: "Set a standing answer", about: "Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.", query: false, destructive: false, needs: ["operation","places","most","until","reason"], fields: {"id":"text","operation":"text","places":"texts","most":"json","until":"json","reason":"text"} },
-  "decisions.stand_in": { title: "Let someone answer for you", about: "Hands all questions that wait for you, and those that come, to another person until a time you choose, such as while you are on leave. A question where they cannot write still waits for you, and you can always answer yourself.", query: false, destructive: false, needs: [], fields: {"to":"text","until":"json"} },
+  "decisions.stand_in": { title: "Let someone answer for you", about: "Hands all questions that wait for you, and what your agents ask for, to another person until a time you choose, such as while you are on leave. They can give your agents access that they could give themselves, let them spend more on a task, tell them what to do and end tasks. What is about a place where they cannot write still waits for you, and you can always answer yourself.", query: false, destructive: false, needs: [], fields: {"to":"text","until":"json"} },
   "decisions.stand_ins": { title: "Who answers for whom", about: "Who answers your questions for a while, and for whom you do.", query: true, destructive: false, needs: [], fields: {} },
   "decisions.standing": { title: "Standing answers", about: "The questions that people have settled in advance, where you can see them: which action, where, how much, until when, whose answer it is and how often it was used. To see the questions that one settled, use decisions.list.", query: true, destructive: false, needs: [], fields: {} },
   "decisions.take": { title: "Take", about: "Says that you will answer an open decision, so that the others who were asked need not. They see that you have it, and it waits only for you.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },

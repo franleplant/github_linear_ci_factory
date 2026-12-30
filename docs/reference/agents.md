@@ -65,7 +65,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, agent, agent_name, place, place_name, level, why, untrusted, at, refused, can_give, who_can, for_you} |  |
+| `items` | list of {id, agent, agent_name, place, place_name, level, why, untrusted, at, refused, can_give, who_can, for_you, because} |  |
 
 ```sh
 plumbline agents access-asked
@@ -260,7 +260,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {run, agent, agent_name, name, about, cost, limit, more, done, parts, said, untrusted, repeats, since, until, for_you} |  |
+| `items` | list of {run, agent, agent_name, name, about, cost, limit, more, done, parts, said, untrusted, repeats, since, until, for_you, because} |  |
 
 ```sh
 plumbline agents at-limit
@@ -316,7 +316,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {run, agent, agent_name, name, about, repeats, what, cost, limit, done, parts, no_further, said, untrusted, since, for_you} | What goes on longest first. |
+| `items` | list of {run, agent, agent_name, name, about, repeats, what, cost, limit, done, parts, no_further, said, untrusted, since, for_you, because} | What goes on longest first. |
 
 ```sh
 plumbline agents circling

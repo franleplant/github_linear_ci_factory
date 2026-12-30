@@ -4,6 +4,7 @@
 
 use crate::compare;
 use crate::definition::Definition;
+use crate::instead::{self, What};
 use crate::ops::{self, Agent, AgentVersion, Save, SaveIn};
 use crate::own::{self, Awaited};
 use crate::talk::Use;
@@ -358,9 +359,14 @@ fn is_from_outside(v: &View, a: &AccessAsk) -> Result<bool, Fault> {
 /// Whether the actor can give it, and whether they can refuse it.
 fn can(v: &View, a: &AccessAsk) -> Result<(bool, bool), Fault> {
     let Some(m) = v.get::<Member>(&a.agent)?.filter(|m| m.active) else { return Ok((false, false)) };
-    let refuses = ops::may_change(v, &m)?;
+    let refuses = ops::may_change(v, &m)? || is_instead(v, a)?;
     let gives = refuses && v.level(&a.place)? >= Level::Manage;
     Ok((gives && (!is_from_outside(v, a)? || is_a_person(v)?), refuses))
+}
+/// Whether whoever asks answers for the person who would have to give it, and can give it themselves.
+fn is_instead(v: &View, a: &AccessAsk) -> Result<bool, Fault> {
+    let direct = v.as_system("only who answers for it", |v| direct(v, a))?;
+    Ok(is_a_person(v)? && instead::is_mine(v, &direct, &a.place, Level::Manage)?)
 }
 pub(crate) fn is_a_person(v: &View) -> Result<bool, Fault> {
     let me = v.get::<Member>(&v.actor().member)?;
@@ -387,6 +393,9 @@ pub struct AccessAskOut {
     pub who_can: Vec<String>,
     /// It is for you to answer. If not, whoever answers for the agent can do it.
     pub for_you: bool,
+    /// Why it is for you although you do not answer for the agent, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub because: Option<String>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AskedIn {
@@ -441,6 +450,9 @@ pub fn known(v: &View) -> Result<Vec<AccessAskOut>, Fault> {
             words_from_outside |= untrusted;
         }
         let for_you = v.as_system("only whether it is for them", |v| is_for(v, &a, &v.actor().member.clone()))?;
+        let because = v.as_system("only who answers for it", |v| {
+            instead::because(v, &direct(v, &a)?, &a.place, Level::Manage, Some(a.at))
+        })?;
         let mut who_can = if can_give { vec![] } else { v.who_manages(&a.place)? };
         who_can.retain(|m| !untrusted || m.is_active_person());
         out.push(AccessAskOut {
@@ -457,6 +469,7 @@ pub fn known(v: &View) -> Result<Vec<AccessAskOut>, Fault> {
             can_give,
             who_can: who_can.into_iter().map(|m| m.name).collect(),
             for_you,
+            because,
         });
     }
     // Only now, because a run that has read such words answers nothing any more.
@@ -482,6 +495,7 @@ impl Command for GiveAsked {
         let mut agents = BTreeSet::new();
         for a in named(tx, &i.asks)? {
             give(tx, &a)?;
+            settled(tx, &a, What::GaveAccess { place: a.place.clone() })?;
             agents.insert(a.agent);
         }
         Ok(AnsweredAccess { agents: agents.into_iter().collect() })
@@ -523,7 +537,13 @@ fn give(tx: &mut Tx, a: &AccessAsk) -> Result<(), Fault> {
         let latest = tx.get::<AgentVersion>(&(agent.id.clone(), agent.version))?;
         let definition = with(agent.definition, &a.place, level(a.level));
         let text = latest.map(|l| l.text);
-        Save::run(tx, SaveIn { agent: Some(agent.id), text, definition: Some(definition), sponsor: None })?;
+        let save = SaveIn { agent: Some(agent.id), text, definition: Some(definition), sponsor: None };
+        // Whoever answers for someone else changes nothing of the agent but this, which they could give anyway.
+        if is_instead(tx, a)? {
+            tx.as_system("they manage the place, which was checked above", |tx| Save::run(tx, save))?;
+        } else {
+            Save::run(tx, save)?;
+        }
     }
     if !has(tx, a)? {
         let to = Subject::Member(a.agent.clone());
@@ -585,10 +605,16 @@ impl Command for RefuseAsked {
                 tell(tx, &waited, &text, true)
             })?;
             tx.emit(&a.place, &a.subject(), &e)?;
+            settled(tx, &a, What::RefusedAccess { place: a.place.clone() })?;
             agents.insert(a.agent);
         }
         Ok(AnsweredAccess { agents: agents.into_iter().collect() })
     }
+}
+/// Keeps for whoever answers for the agent what someone else decided.
+fn settled(tx: &mut Tx, a: &AccessAsk, what: What) -> Result<(), Fault> {
+    let whose = tx.as_system("only who answers for it", |v| direct(v, a))?;
+    instead::settled(tx, &whose, &a.agent, a.run.as_deref(), what)
 }
 /// The name of the place that a request is about, for whoever can see that.
 pub fn called(v: &View, id: &str) -> Result<Option<String>, Fault> {
@@ -602,8 +628,11 @@ pub fn called(v: &View, id: &str) -> Result<Option<String>, Fault> {
 /// Who can end the waiting for it, for whoever may see the request.
 pub fn who_answers(v: &View, a: &AccessAsk) -> Result<Vec<String>, Fault> {
     v.as_system("only who can give it, which a refusal says too", |v| {
-        let able = sponsors(v, a)?.1;
+        let mut able = sponsors(v, a)?.1;
         if !able.is_empty() {
+            if instead::is_late(v, a.at) {
+                instead::others(v, &mut able, &a.place, Level::Manage)?;
+            }
             return Ok(able);
         }
         let managers = v.who_manages(&Scope::org())?.into_iter().filter(|m| m.is_active_person()).map(|m| m.id);
@@ -640,13 +669,17 @@ pub fn asks_whom(v: &View, id: &str) -> Result<Vec<String>, Fault> {
     }
     Ok(all)
 }
-/// Those who answer for the agent, and those of them who can give it.
-fn sponsors(v: &View, a: &AccessAsk) -> Result<(Vec<String>, Vec<String>), Fault> {
-    let all: Vec<String> = match v.get::<Member>(&a.agent)?.and_then(|m| m.sponsor) {
+/// Those who answer for the agent.
+fn direct(v: &View, a: &AccessAsk) -> Result<Vec<String>, Fault> {
+    Ok(match v.get::<Member>(&a.agent)?.and_then(|m| m.sponsor) {
         Some(Subject::Member(m)) => vec![m],
         Some(Subject::Team(t)) => v.everyone_in(&t)?.into_iter().collect(),
         None => Vec::new(),
-    };
+    })
+}
+/// Those who answer for the agent, or whom they chose for that, and those of them who can give it.
+fn sponsors(v: &View, a: &AccessAsk) -> Result<(Vec<String>, Vec<String>), Fault> {
+    let all = instead::asked(v, &direct(v, a)?, &a.place, Level::Manage)?;
     let mut able = Vec::new();
     for m in &all {
         if v.level_for(&Actor::member(m, "web"), &a.place)? >= Level::Manage {
@@ -655,8 +688,9 @@ fn sponsors(v: &View, a: &AccessAsk) -> Result<(Vec<String>, Vec<String>), Fault
     }
     Ok((all, able))
 }
-/// Those who manage the organization are asked only where nobody who answers for the agent can give it.
+/// Those who manage the organization are asked only where nobody who answers for the agent can give it, or did so
+/// for a day.
 fn is_for(v: &View, a: &AccessAsk, who: &str) -> Result<bool, Fault> {
     let (all, able) = sponsors(v, a)?;
-    Ok(able.is_empty() || all.iter().any(|m| m == who))
+    Ok(able.is_empty() || instead::is_late(v, a.at) || all.iter().any(|m| m == who))
 }

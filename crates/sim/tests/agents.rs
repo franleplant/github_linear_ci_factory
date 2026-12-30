@@ -3721,3 +3721,206 @@ fn an_agent_says_where_it_is_before_its_money_is_gone() {
             .count();
     assert_eq!(asked, 2);
 }
+
+const DAY: u64 = 24 * 60 * MINUTE;
+fn answers_for(o: &Org, now: u64, who: &str, to: Option<&str>) {
+    let input = to.map_or(json!({}), |to| json!({ "to": to, "until": now + 7 * DAY }));
+    o.at(now, who, "decisions.stand_in", input).unwrap();
+}
+
+/// NAV-14, FAC-16, FAC-37: whoever someone lets answer for them is asked in their place what their agents need, and
+/// decides about that and nothing else. Afterwards the one who was away sees what was decided.
+#[test]
+fn whoever_answers_for_someone_also_decides_what_their_agents_need() {
+    let s = Spent::new(0.03);
+    let ben = s.o.person("Ben", Some("write"));
+    s.o.script.answers(|ask| {
+        let n = ask.turns.iter().filter(|t| matches!(t, Turn::Model { .. })).count();
+        if n < 28 { vec![create("One more")] } else { finish() }
+    });
+    answers_for(&s.o, 10, &s.ana, Some(&ben));
+    s.o.settle();
+    let news = s.o.ok(&ben, "inbox.list", json!({})).to_string();
+    assert!(news.contains("They let you answer for them"), "{news}");
+    let (one, two) = (s.give("First."), s.give("Second."));
+    s.o.settle();
+    // Ben is asked and not Ana, who can still decide it.
+    assert_eq!((s.waits(&ben), s.waits(&s.ana), s.needs(&s.ana).len(), s.needs(&s.o.owner).len()), (1, 0, 0, 0));
+    assert_eq!(s.o.ok(&s.ana, "agents.at_limit", json!({}))["items"].as_array().unwrap().len(), 2);
+    let line = &s.needs(&ben)[0];
+    assert!(line["what"].as_str().unwrap().starts_with("You decide this for Ana. They wait."), "{line}");
+    let work = s.o.ok(&ben, "home.agents", json!({}))["agents"][0]["work"][0].clone();
+    assert_eq!(work["for_you"], true, "{work}");
+    s.o.ok(&ben, "agents.give_more", json!({ "runs": [one] }));
+    s.o.settle();
+    assert_eq!((s.state(&one), s.state(&two)), (json!("succeeded"), json!("paused")));
+    // He does not become the one who answers for the agent.
+    s.o.no(&ben, "agents.save", json!({ "agent": s.agent, "text": "name = 'Mine'\ninstructions = 'Help Ben.'" }));
+    s.o.no(&ben, "access.set_sponsor", json!({ "agent": s.agent, "sponsor": { "member": ben } }));
+    // When Ana answers herself again, it is hers alone.
+    answers_for(&s.o, 10, &s.ana, None);
+    assert!(s.o.no(&ben, "agents.give_more", json!({ "runs": [two] })).contains("Only a person who answers"));
+    assert_eq!((s.needs(&ben).len(), s.needs(&s.ana).len()), (0, 1));
+    s.o.ok(&s.ana, "agents.end_tasks", json!({ "runs": [two] }));
+    let decided = s.o.ok(&s.ana, "home.away", json!({ "since": 1 }))["decided"]["lines"].clone();
+    assert_eq!(decided.as_array().unwrap().len(), 1, "only what she did not decide herself: {decided}");
+    assert_eq!(
+        (&decided[0]["about"], &decided[0]["by"]["member"]),
+        (&json!(format!("run:{}", one.as_str().unwrap())), &json!(ben))
+    );
+    assert_eq!(decided[0]["what"], "It was given more to spend on this.");
+    assert_eq!(s.o.ok(&ben, "home.away", json!({ "since": 1 }))["decided"]["lines"], json!([]));
+}
+
+/// The same for an agent that gets nowhere, and someone who cannot write there is not asked.
+#[test]
+fn whoever_answers_for_someone_tells_their_agents_what_to_do() {
+    let s = Spent::new(5.0);
+    s.o.script.answers(|ask| match was_told(ask, "Count the lids") {
+        true => finish(),
+        false => vec![("say", json!("I look once more.")), looks()],
+    });
+    let (ben, eve) = (s.o.person("Ben", Some("write")), s.o.person("Eve", Some("read")));
+    answers_for(&s.o, 10, &s.ana, Some(&ben));
+    let one = s.give("First.");
+    while s.circles(&ben).is_empty() {
+        assert!(s.o.next(), "nothing is left to do");
+    }
+    assert!(s.circles(&s.ana).is_empty());
+    answers_for(&s.o, 10, &s.ana, Some(&eve));
+    assert_eq!((s.circles(&eve).len(), s.circles(&s.ana).len()), (0, 1), "Eve cannot write there");
+    let tell = json!({ "runs": [one], "text": "Count the lids instead." });
+    assert!(s.o.no(&eve, "agents.tell_these", tell.clone()).contains("can steer it"));
+    answers_for(&s.o, 10, &s.ana, Some(&ben));
+    s.o.ok(&ben, "agents.tell_these", tell);
+    s.o.settle();
+    assert_eq!(s.state(&one), "succeeded");
+    let decided = s.o.ok(&s.ana, "home.away", json!({ "since": 1 }))["decided"]["lines"].clone();
+    assert_eq!(decided[0]["what"], "It was told what to do.", "{decided}");
+}
+
+/// FAC-8, ACC-5: they give access that they could give themselves, and no other.
+#[test]
+fn whoever_answers_for_someone_gives_their_agents_only_access_that_is_theirs_to_give() {
+    let (o, rosa) = Office::new("Rosa", Some("manage"));
+    let ida = o.d.o.person("Ida", Some("write"));
+    answers_for(&o.d.o, 15, &rosa, Some(&ida));
+    let runs = o.begin(20);
+    // Ida does not manage the office, so it stays with Rosa.
+    let line = o.line(20, &rosa).unwrap();
+    assert!(o.line(20, &ida).is_none());
+    assert_eq!(o.press(20, &ida, &line["actions"][0]).unwrap_err().code, RefusalCode::NotFound);
+    o.d.at(25, "access.give", json!({ "place": "team:office", "to": { "member": ida }, "level": "manage" }));
+    assert!(o.line(30, &rosa).is_none());
+    let line = o.line(30, &ida).unwrap();
+    assert!(line["what"].as_str().unwrap().starts_with("You decide this for Rosa. "), "{line}");
+    o.press(30, &ida, &line["actions"][0]).unwrap();
+    for r in &runs {
+        assert_eq!(o.d.run(30, r)["state"], "succeeded", "{}", o.d.run(30, r));
+    }
+    assert_eq!(o.papers(), 2);
+    let away = o.d.o.at(40, &rosa, "home.away", json!({ "since": 1 })).unwrap();
+    let decided = away["decided"]["lines"].as_array().unwrap().clone();
+    assert_eq!(decided.len(), 2, "{decided:?}");
+    assert!(decided.iter().all(|d| d["title"].as_str().unwrap().ends_with(": access to Office")), "{decided:?}");
+}
+
+/// Once the time that was chosen is over, it is theirs again and not the other's.
+#[test]
+fn whoever_answered_for_someone_decides_nothing_once_the_time_is_over() {
+    let (o, rosa) = Office::new("Rosa", Some("manage"));
+    let ida = o.d.o.person("Ida", Some("manage"));
+    o.d.at(15, "access.give", json!({ "place": "team:office", "to": { "member": ida }, "level": "manage" }));
+    let hour = json!({ "to": ida, "until": HOUR });
+    o.d.o.at(15, &rosa, "decisions.stand_in", hour).unwrap();
+    o.begin(20);
+    let line = o.line(HOUR - 1, &ida).unwrap();
+    assert!(o.line(HOUR - 1, &rosa).is_none());
+    assert!(o.line(HOUR + 1, &ida).is_none() && o.line(HOUR + 1, &rosa).is_some());
+    assert_eq!(o.press(HOUR + 1, &ida, &line["actions"][0]).unwrap_err().code, RefusalCode::NotFound);
+    assert_eq!(o.papers(), 0);
+}
+
+/// If nobody who was asked does anything for a day, those who manage the organization are asked too.
+#[test]
+fn what_nobody_decides_for_a_day_is_asked_of_those_who_manage_the_organization() {
+    let s = Spent::new(0.03);
+    s.o.script.answers(|ask| {
+        let n = ask.turns.iter().filter(|t| matches!(t, Turn::Model { .. })).count();
+        if n < 28 { vec![create("One more")] } else { finish() }
+    });
+    let run = s.give("First.");
+    s.o.settle();
+    let of = |now: u64, who: &str, kind: &str| -> Vec<Value> {
+        let all = s.o.at(now, who, "home.show", json!({})).unwrap()["needs"].as_array().unwrap().clone();
+        all.into_iter().filter(|n| n["about"].as_str().unwrap().starts_with(kind)).collect()
+    };
+    let zed = s.o.person("Zed", Some("manage"));
+    assert!(of(DAY - MINUTE, &s.o.owner, "task_cost:").is_empty());
+    let late = &of(DAY + MINUTE, &s.o.owner, "task_cost:")[0];
+    assert!(late["what"].as_str().unwrap().starts_with("Ana was asked more than a day ago. It waits."), "{late}");
+    assert_eq!((of(DAY + MINUTE, &s.ana, "task_cost:").len(), of(DAY + MINUTE, &zed, "task_cost:").len()), (1, 0));
+    s.o.at(DAY + MINUTE, &s.o.owner, "agents.give_more", json!({ "runs": [run] })).unwrap();
+
+    let (o, rosa) = Office::new("Rosa", Some("manage"));
+    o.begin(20);
+    assert!(o.line(DAY, &o.d.o.owner).is_none());
+    let line = o.line(DAY + MINUTE, &o.d.o.owner).unwrap();
+    assert!(line["what"].as_str().unwrap().starts_with("Rosa was asked more than a day ago. "), "{line}");
+    assert!(o.line(DAY + MINUTE, &rosa).is_some());
+}
+
+/// TKT-12: an agent that waits for a person keeps its ticket, however long that takes, and finishes it then.
+/// Once it works again, the ticket is given back if nothing is heard of it, as before.
+#[test]
+fn an_agent_that_waits_for_a_person_keeps_its_ticket() {
+    let (o, rosa) = Office::new("Rosa", Some("manage"));
+    let ticket = o.d.at(15, "tickets.create", json!({ "team": "core", "title": "Pens" }))["id"].clone();
+    let id = ticket.as_str().unwrap().to_owned();
+    let use_it = |op: &str, input: Value| vec![("use", json!({ "operation": op, "input": input }))];
+    let of = id.clone();
+    o.d.o.script.answers(move |ask| match ask.turns.len() / 2 {
+        0 => use_it("tickets.claim", json!({ "ticket": of })),
+        1 => vec![("access", json!({ "place": "team:office", "level": "write", "why": "To order pens." }))],
+        2 => use_it("tickets.create", json!({ "team": "office", "title": "Paper" })),
+        3 => use_it("tickets.finish", json!({ "ticket": of, "epoch": 1 })),
+        _ => finish(),
+    });
+    let given = json!({ "agent": o.agents[0], "task": "Go.", "place": "team:core" });
+    let run = o.d.at(20, "agents.assign", given)["id"].clone();
+    o.d.settle(20);
+    assert_eq!(o.d.run(20, &run)["state"], "waiting");
+    let of = |now: u64| o.d.at(now, "tickets.get", json!({ "ticket": id }))["ticket"].clone();
+    // A hold of an agent lasts half an hour, and this is two days.
+    o.d.settle(2 * DAY);
+    let hold = of(2 * DAY)["hold"].clone();
+    assert_eq!((&hold["holder"], &hold["until"]), (&json!(o.agents[0]), &Value::Null), "{hold}");
+    let line = o.line(2 * DAY, &rosa).unwrap();
+    o.press(2 * DAY, &rosa, &line["actions"][0]).unwrap();
+    assert_eq!(o.d.run(2 * DAY, &run)["state"], "succeeded");
+    assert_eq!((&of(2 * DAY)["category"], o.papers()), (&json!("done"), 1));
+}
+
+/// TKT-12: if its run ends while it waits, the ticket is free again after a while and not held for good.
+#[test]
+fn a_ticket_of_a_run_that_was_stopped_while_it_waited_is_free_again() {
+    let (o, _) = Office::new("Rosa", Some("manage"));
+    let id =
+        o.d.at(15, "tickets.create", json!({ "team": "core", "title": "Pens" }))["id"].as_str().unwrap().to_owned();
+    let of = id.clone();
+    o.d.o.script.answers(move |ask| match ask.turns.len() / 2 {
+        0 => vec![("use", json!({ "operation": "tickets.claim", "input": { "ticket": of } }))],
+        1 => vec![("access", json!({ "place": "team:office", "level": "write", "why": "To order pens." }))],
+        _ => finish(),
+    });
+    let run = o.d.at(20, "agents.assign", json!({ "agent": o.agents[0], "task": "Go.", "place": "team:core" }));
+    o.d.settle(20);
+    o.d.settle(DAY);
+    o.d.at(DAY, "runs.cancel", json!({ "run": run["id"] }));
+    o.d.settle(DAY);
+    let at = |now: u64| {
+        o.d.settle(now);
+        o.d.at(now, "tickets.get", json!({ "ticket": id }))["ticket"]["hold"]["holder"].clone()
+    };
+    assert_eq!(at(DAY + HOUR), Value::Null);
+}

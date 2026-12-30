@@ -264,7 +264,8 @@ pub(crate) fn give(tx: &mut Tx, t: &mut Ticket, member: String, length: Option<u
         lease::claim(&t.lease(), t.claims, member.clone(), tx.now(), long).map_err(|e| lease_fault(tx, e, t))?
     };
     t.claims = l.epoch;
-    t.hold = Some(Hold::new(l, length));
+    let run = tx.actor().run.clone().filter(|_| tx.actor().member == member);
+    t.hold = Some(Hold { run, ..Hold::new(l, length) });
     t.assignee = Some(member);
     watch(tx, t)
 }
@@ -457,7 +458,7 @@ fn set_clock(tx: &mut Tx, t: &mut Ticket, runs: bool, now: u64) -> Result<(), Fa
         lease::stop(h.lease(), now).map_err(|e| lease_fault(tx, e, t))?
     };
     let started = h.until.is_none() && l.until != u64::MAX;
-    t.hold = Some(Hold::new(l, h.length));
+    t.hold = Some(h.moved(l, h.length));
     if started { watch(tx, t) } else { Ok(()) }
 }
 
@@ -518,11 +519,36 @@ pub fn not_paused(v: &View, t: &Ticket) -> Result<(), Fault> {
 pub fn pause_hold(tx: &mut Tx, id: &str, by: &str) -> Result<bool, Fault> {
     let mut t = load(tx, id)?;
     let now = tx.now();
-    let Some(h) = t.hold.as_mut().filter(|h| h.paused.is_none()) else { return Ok(false) };
-    let left = h.until.take().map(|u| u.saturating_sub(now));
+    let Some(h) = t.hold.as_mut() else { return Ok(false) };
+    let left = match &h.paused {
+        None => h.until.take().map(|u| u.saturating_sub(now)),
+        // A pause of all work here counts for more than that its run waits.
+        Some(p) if p.waits() && !by.starts_with("run:") => p.left,
+        Some(_) => return Ok(false),
+    };
     h.paused = Some(PausedHold { by: by.into(), left });
     tx.put(&t)?;
     Ok(true)
+}
+/// Keeps the tickets that a run works on with whoever holds them while the run waits, and lets the clock run on
+/// when it goes on or ends. Otherwise an agent that waits an hour for a person comes back to a ticket that is
+/// someone else's (TKT-12). Call as the system.
+pub fn run_waits(tx: &mut Tx, run: &str, agent: &str, about: &str, waits: bool) -> Result<(), Fault> {
+    let by = format!("run:{run}");
+    for t in tx.by::<Ticket>("holder", &(agent,), None, usize::MAX)?.items {
+        let Some(h) = t.hold.as_ref().filter(|h| match &h.run {
+            Some(r) => r == run,
+            None => about == t.subject(),
+        }) else {
+            continue;
+        };
+        if waits && !t.has_expired(tx.now()) {
+            pause_hold(tx, &t.id, &by)?;
+        } else if !waits && h.paused.as_ref().is_some_and(|p| p.by == by) {
+            resume_hold(tx, &t.id, None)?;
+        }
+    }
+    Ok(())
 }
 /// Lets the clock run on, or leaves the hold to another pause. Call as the system.
 pub fn resume_hold(tx: &mut Tx, id: &str, next: Option<&str>) -> Result<(), Fault> {
@@ -547,6 +573,6 @@ pub fn sign_of_life(tx: &mut Tx, t: &mut Ticket) {
     if let Some(h) = t.hold.clone().filter(|h| h.holder == tx.actor().member)
         && let Ok(l) = lease::renew(&Some(h.lease()), &h.holder, h.epoch, tx.now(), h.duration())
     {
-        t.hold = Some(Hold::new(l, h.length));
+        t.hold = Some(h.moved(l, h.length));
     }
 }

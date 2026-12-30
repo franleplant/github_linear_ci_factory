@@ -1,6 +1,7 @@
 //! Watching an agent, reading its record, and steering it (FAC-6, FAC-7, FAC-13).
 
-use crate::at_limit::DecidedTasks;
+use crate::at_limit::{self, DecidedTasks};
+use crate::instead::What;
 use crate::ops::answers_for;
 use crate::talk::Used;
 use crate::work::{At, Entry, Milestone, Outcome, Part, Phase, Session, Told};
@@ -63,7 +64,10 @@ fn may_steer(v: &View, run: &Run, s: &Session) -> Result<bool, Fault> {
     let agent = v.as_system("who answers for it", |v| v.get::<Member>(&s.agent))?;
     let sponsor = agent.map(|a| answers_for(v, &a)).transpose()?.unwrap_or(false);
     let started = run.cause.author.as_ref().is_some_and(|a| a.member == *me);
-    Ok(level >= Level::Manage || (level >= Level::Read && sponsor) || (level >= Level::Write && started))
+    let may = level >= Level::Manage || (level >= Level::Read && sponsor) || (level >= Level::Write && started);
+    // Whoever answers for someone else tells only those what to do that get nowhere.
+    let nowhere = || Ok::<_, Fault>(s.circle.since.is_some() && at_limit::can(v, run, s)?);
+    Ok(may || nowhere()?)
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -345,7 +349,12 @@ impl Command for TellThese {
             let at_work = all.into_iter().filter(|s| s.phase != Phase::Ended).max_by_key(|s| s.circle.asked());
             let s = at_work.ok_or_else(|| Fault::not_found("agent at work in such a run"))?;
             let work = WhichWork { run: run.clone(), at: s.at, item: s.item };
+            let r = tx.as_system("whether they may is checked next", |v| v.get::<Run>(run))?;
+            let r = r.filter(|_| s.circle.since.is_some());
             <Tell as Command>::run(tx, TellIn { work, text: i.text.clone() })?;
+            if let Some(r) = r {
+                at_limit::settled(tx, &r, &s.agent, What::Told)?;
+            }
         }
         Ok(DecidedTasks { runs: runs.into_iter().collect() })
     }

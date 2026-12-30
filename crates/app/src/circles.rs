@@ -35,7 +35,7 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
         title: Some(title),
         place: Scope::org(),
         kind: NeedKind::Request,
-        what: what.into(),
+        what: crate::at_limit::with_why(all.iter().map(|t| &t.because), what),
         said: Some(said),
         said_by: None,
         part_of: if one { first.about.iter().cloned().collect() } else { vec![] },
