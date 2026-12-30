@@ -70,12 +70,12 @@ export const agents: Area = {
     },
     {
       kind: "circles",
-      name: t("Agent in circles"),
+      name: t("Agent that gets nowhere"),
       icon: Repeat,
       to: () => "/agents/circles",
       look: async (id) => {
         const x = (await call("agents.circling", {})).items.find((c) => c.run === id);
-        return { title: x ? x.name : t("Agent in circles") };
+        return { title: x ? x.name : t("Agent that gets nowhere") };
       },
     },
     {

@@ -40,7 +40,7 @@ test("agents that go in circles are one line, and are told what to do or ended",
 
     await page.context().addCookies(vera.cookies);
     await open(page, "home");
-    const two = page.getByRole("link", { name: "2 tasks go in circles" });
+    const two = page.getByRole("link", { name: "2 tasks get nowhere" });
     await expect(two).toBeVisible({ timeout: 60_000 });
     // The third did something else once it was told, so nobody was asked about it.
     await expect.poll(() => category(2)).toBe("done");
@@ -58,7 +58,7 @@ test("agents that go in circles are one line, and are told what to do or ended",
     await expect.poll(async () => (await owner.use("tickets_get", { ticket: to[1]!.ticket })).ticket.hold ?? null).toBeNull();
 
     await open(page, "home");
-    await page.getByRole("link", { name: "Cork counter goes in circles" }).click();
+    await page.getByRole("link", { name: "Cork counter gets nowhere" }).click();
     await page.getByRole("button", { name: "Tell it what to do" }).click();
     await page.getByLabel("What it should do now").fill(HINT);
     await look(page);
@@ -66,7 +66,7 @@ test("agents that go in circles are one line, and are told what to do or ended",
     await expect.poll(() => category(0), { timeout: 60_000 }).toBe("done");
     await say(page, "The other one gets the number that it was missing, and finishes.");
     await open(page, "home");
-    await expect(page.getByRole("link", { name: /in circles/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /nowhere/ })).toHaveCount(0);
   } finally {
     if (provider) await owner.use("providers_disconnect", { provider: provider.id });
     mind.stop();
