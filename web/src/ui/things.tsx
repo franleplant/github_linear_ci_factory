@@ -201,7 +201,7 @@ export function References(p: { subjects: string[] }) {
 }
 
 /** What a run is about, by its name. What has neither a page nor a name people know is left out. */
-export function About(p: { subject: string; plain?: boolean }) {
+export function About(p: { subject: string; plain?: boolean; whenNear?: boolean }) {
   const { kind, id } = useKind(p.subject);
   if (kind) return <Reference {...p} />;
   const branch = p.subject.startsWith("ref:") && id.split(/\/refs\/(?:heads|tags)\//)[1];
