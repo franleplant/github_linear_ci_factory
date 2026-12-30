@@ -462,6 +462,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("import_name", AGAIN),
     ("import_seen", AGAIN),
     ("inbox_going", AGAIN),
+    ("inbox_heard", AGAIN),
     ("inbox_out", AGAIN),
     ("inbox_sorted", AGAIN),
     ("manifest", AGAIN),

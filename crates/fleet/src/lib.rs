@@ -191,6 +191,10 @@ pub struct Rostered {
     pub more: usize,
     /// The last thing it did that you can see. Absent if that is not known.
     pub last: Option<Last>,
+    /// When its program last connected to Plumbline, to within five minutes, if it works elsewhere. Whether it
+    /// still runs cannot be known here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connected: Option<u64>,
     /// In the last 28 days, in millionths of a dollar. Absent if it is not known, as with agents
     /// that work elsewhere.
     pub cost: Option<u64>,
@@ -289,6 +293,9 @@ impl Query for Roster {
             let last = [known.last.take(), recent.remove(&member.id)].into_iter().flatten().max_by_key(|l| l.at);
             known.work.sort_by_key(|w| (!w.goes_on, w.since));
             let outside = known.instructions.is_none();
+            let here = v.as_system("when an agent connected is for all who can see it", |v| {
+                v.get::<kernel::access::Here>(&member.id)
+            })?;
             let teams = v.by::<TeamMember>("member", &(&member.id,), None, usize::MAX)?.items;
             let mut lately = if is_meant { (areas.lately)(v, &member, now.saturating_sub(PERIOD))? } else { vec![] };
             lately.truncate(LATELY);
@@ -300,6 +307,7 @@ impl Query for Roster {
                 more: known.work.len().saturating_sub(SHOWN),
                 work: known.work.drain(..).take(SHOWN).collect(),
                 last,
+                connected: here.filter(|_| outside).map(|h| h.at),
                 cost: known.cost,
                 record: known.record.clone(),
                 notes: Vec::new(),
@@ -442,6 +450,7 @@ mod tests {
             work: vec![],
             more: 0,
             last: None,
+            connected: None,
             cost: Some(cost),
             record,
             notes: vec![],

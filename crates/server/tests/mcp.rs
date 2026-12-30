@@ -532,6 +532,43 @@ async fn agents_at_work_hear_a_correction_with_the_next_thing_they_do() {
     assert!(act(&s, "decisions.get", json!({ "decision": asked })).await["decision"]["heard_at"].is_u64());
 }
 
+/// FAC-8: a message from a person and a ticket reach an agent that runs elsewhere with whatever it does next,
+/// without the words, and a refusal says how to ask for what it lacks.
+#[tokio::test]
+async fn an_agent_elsewhere_hears_what_came_for_it_and_how_to_ask_for_access() {
+    let s = Side::new().await;
+    let uses = async |tool: &str, input: Value| {
+        s.mcp("agent", OLD, "tools/call", json!({ "name": tool, "arguments": input })).await["result"].clone()
+    };
+    let settle = || {
+        let now = s.clock.load(std::sync::atomic::Ordering::SeqCst);
+        while s.engine.registry().workers.values().any(|work| work(&s.engine, "r", now).unwrap()) {}
+    };
+    let agent = uses("access_me", json!({})).await["structuredContent"]["id"].clone();
+    settle();
+    uses("access_me", json!({})).await;
+    assert!(uses("access_me", json!({})).await["structuredContent"]["_new_for_you"].is_null());
+
+    let direct = act(&s, "chat.open_direct", json!({ "members": [agent] })).await;
+    let direct = format!("channel:{}", direct["id"].as_str().unwrap());
+    act(&s, "chat.post", json!({ "conversation": direct, "text": "Leave out the bread." })).await;
+    settle();
+    let told = uses("access_me", json!({})).await;
+    let new = &told["structuredContent"]["_new_for_you"];
+    assert_eq!(new["items"][0]["what"], "Someone wrote to you.", "{told}");
+    assert!(new["items"][0]["name"].is_string() && !told.to_string().contains("bread"), "{told}");
+    assert!(uses("access_me", json!({})).await["structuredContent"]["_new_for_you"].is_null());
+
+    act(&s, "access.create_team", json!({ "name": "Office", "handle": "off" })).await;
+    let refused = uses("documents_create", json!({ "team": "off", "title": "Refund", "text": "3.20" })).await;
+    let said: Value = serde_json::from_str(refused["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!((&refused["isError"], &said["_next"]["op"]), (&json!(true), &json!("agents.ask_access")), "{said}");
+    let mut ask = said["_next"]["input"].clone();
+    ask["why"] = json!("To write down a refund.");
+    let asked = uses("agents_ask_access", ask).await;
+    assert_eq!(asked["structuredContent"]["state"], "waiting", "{asked}");
+}
+
 /// PLAN-16: it would go on with what nobody wants any more, and find out only at the end.
 #[tokio::test]
 async fn an_agent_at_work_hears_that_its_goal_was_stopped_with_the_next_thing_it_does() {

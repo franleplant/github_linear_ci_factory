@@ -14,7 +14,7 @@ use workflows::engine::{Attempt, Doing, asked, cannot_ask, decided};
 use workflows::expr;
 use workflows::model::{RunState, StepState, run_subject};
 
-pub use given::{GIVEN, TO_PLAN, begin as take_up, plan};
+pub use given::{ELSEWHERE, GIVEN, TO_PLAN, begin as take_up, is_silent, plan};
 pub use mentions::{MENTIONED, begin};
 pub use wanted::{WANTED, begin as supply};
 
@@ -31,6 +31,8 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "ticket.assigned" => given::assigned(tx, e),
         "ticket.ready" | "ticket.moved" if given::is_free(e) => given::freed(tx, e),
         "ticket.moved" => tickets::given::went_on(tx, &text("ticket")),
+        "ticket.hold_expired" => given::lapsed(tx, e),
+        "ticket.released" => given::given_back(tx, e),
         "ticket.moved_team" => given::moved_team(tx, e),
         "proposal.asked" => given::to_plan(tx, e),
         "claim.evidence_wanted" => wanted::asked(tx, e),

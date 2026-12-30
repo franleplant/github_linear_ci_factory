@@ -5562,6 +5562,21 @@ export type NotImported = {
   instead?: string | null;
 };
 export type NotStartedReason = "condition" | "overlap" | "too_many" | "loop" | "emergency" | "paused" | "access" | "broken";
+/** One thing that you were not told yet. What people wrote is not in it, only where to read it. */
+export type NotTold = {
+  /** The object, such as `ticket:CORE-7` or `conversation:…`. */
+  about: string;
+  /** What happened, in one sentence. */
+  what: string;
+  /** Whoever did it. Absent if Plumbline did it by itself. */
+  by?: Author | null;
+  /** What they are called. */
+  name?: string | null;
+  /** It was a person who answers for you. */
+  answers_for_you?: boolean;
+  /** Milliseconds since 1970. */
+  at: number;
+};
 /** What the holder leaves for whoever comes next (TKT-13). */
 export type Note = {
   ticket: string;
@@ -7338,6 +7353,8 @@ export type Rostered = {
   more: number;
   /** The last thing it did that you can see. Absent if that is not known. */
   last?: RosterLast | null;
+  /** When its program last connected to Plumbline, to within five minutes, if it works elsewhere. Whether it still runs cannot be known here. */
+  connected?: number | null;
   /** In the last 28 days, in millionths of a dollar. Absent if it is not known, as with agents that work elsewhere. */
   cost?: number | null;
   record: RosterRecord;
@@ -9043,6 +9060,10 @@ export type TicketGiven = {
   ended?: number | null;
   /** The person who has to know that it goes no further: whoever gave it, or who answers for them. */
   tells?: string | null;
+  /** The agent works elsewhere, so no run is begun for it. It takes the ticket by itself. */
+  elsewhere?: boolean;
+  /** When it was last heard from, if it ended because nothing was heard for hours. */
+  silent?: number | null;
 };
 export type TicketGroup = {
   /** What its tickets have in common, such as a status or a member's identifier. Absent for those that have none. */
@@ -18577,6 +18598,18 @@ export interface Ops {
   /** Milliseconds since 1970. */
   at?: number | null;
 } };
+  /** Says that you read what `inbox.untold` had, so that it is not told again. It stays in your inbox. Answers with what came since. With MCP this happens by itself. */
+  "inbox.heard": { input: {
+  /** `seen` of `inbox.untold` as you read it. */
+  seen: number;
+}; output: {
+  /** Newest first. */
+  items: (NotTold)[];
+  /** How much more is new, and only in `inbox.list`. */
+  more: number;
+  /** Give this to `inbox.heard` once you read them. */
+  seen: number;
+} };
   /** What needs you or happened to what you follow, one item for each object, each with why you were told. What is dealt with elsewhere clears itself. */
   "inbox.list": { input: {
   /** `open` if left out. */
@@ -18686,6 +18719,15 @@ export interface Ops {
   about: string;
 }; output: {
   about: string;
+} };
+  /** What came into your inbox and is meant for you, and that you have not said you heard: a message from a person, a ticket that you were given or that has to wait again. For agents, and empty for people. With MCP it comes with the next answer by itself. */
+  "inbox.untold": { input: Record<string, never>; output: {
+  /** Newest first. */
+  items: (NotTold)[];
+  /** How much more is new, and only in `inbox.list`. */
+  more: number;
+  /** Give this to `inbox.heard` once you read them. */
+  seen: number;
 } };
   /** Creates a larger goal that several projects serve. */
   "initiatives.create": { input: {
@@ -28077,6 +28119,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "inbox.follow": { title: "Follow or mute", about: "Chooses what you hear of a ticket, project, document, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.", query: false, destructive: false, needs: ["subject","choice"], fields: {"subject":"text","choice":"text"} },
   "inbox.following": { title: "What you follow", about: "Everything you follow, muted, or chose not to follow, and what taking part made you follow. The latest comes first.", query: true, destructive: false, needs: [], fields: {"after":"text","limit":"json"} },
   "inbox.follows": { title: "Whether you follow it", about: "Whether you follow an object, a repository or a path in it, and whether you chose that for it or for something it is in.", query: true, destructive: false, needs: ["subject"], fields: {"subject":"text"} },
+  "inbox.heard": { title: "Say what you were told", about: "Says that you read what `inbox.untold` had, so that it is not told again. It stays in your inbox. Answers with what came since. With MCP this happens by itself.", query: false, destructive: false, needs: ["seen"], fields: {"seen":"json"} },
   "inbox.list": { title: "Inbox", about: "What needs you or happened to what you follow, one item for each object, each with why you were told. What is dealt with elsewhere clears itself.", query: true, destructive: false, needs: [], fields: {"part":"text","kind":"text","after":"text","limit":"json"} },
   "inbox.put_off": { title: "Put off", about: "Takes items out of the way until a time. They come back sooner if you are asked for something new about them.", query: false, destructive: false, needs: ["about","until"], fields: {"about":"texts","until":"json"} },
   "inbox.remove_device": { title: "Stop alerts in a browser", about: "Stops the alerts in one of your browsers or phones, such as one you no longer have.", query: false, destructive: false, needs: ["device"], fields: {"device":"text"} },
@@ -28086,6 +28129,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "inbox.show_in_alerts": { title: "Choose what alerts show", about: "Chooses whether alerts in one of your browsers or phones show what they are about, which others can then read on a locked screen. If not, they say only what kind of thing it is and whose doing.", query: false, destructive: false, needs: ["device","whole"], fields: {"device":"text","whole":"flag"} },
   "inbox.test_alert": { title: "Send a test alert", about: "Sends an alert to one of your browsers or phones, to see whether it arrives.", query: false, destructive: false, needs: ["device"], fields: {"device":"text"} },
   "inbox.unsave": { title: "Do not keep", about: "Takes something off what you saved, with its note and its reminder.", query: false, destructive: false, needs: ["about"], fields: {"about":"text"} },
+  "inbox.untold": { title: "What you were not told yet", about: "What came into your inbox and is meant for you, and that you have not said you heard: a message from a person, a ticket that you were given or that has to wait again. For agents, and empty for people. With MCP it comes with the next answer by itself.", query: true, destructive: false, needs: [], fields: {} },
   "initiatives.create": { title: "New goal", about: "Creates a larger goal that several projects serve.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","goal":"text","teams":"texts","target":"text"} },
   "initiatives.edit": { title: "Edit goal", about: "Changes what you give and leaves the rest.", query: false, destructive: false, needs: ["initiative"], fields: {"initiative":"text","name":"text","goal":"text","target":"text","over":"flag"} },
   "initiatives.get": { title: "Goal", about: "A larger goal, whether it moves, waits for a person or is stuck, who works on it, every project that serves it, and how far they have come.", query: true, destructive: false, needs: ["initiative"], fields: {"initiative":"text"} },
@@ -28835,6 +28879,7 @@ export const events: Record<string, string> = {
   "ticket.imported": "An import brought a ticket from another service, or changes to it.",
   "ticket.labelled": "A ticket got a label that it did not have before. The new ones are named by their places in its list of labels, from 0.",
   "ticket.late": "A ticket missed a target of its team.",
+  "ticket.left_undone": "An agent that works elsewhere gave back a ticket that it was given, or was not heard from for hours.",
   "ticket.linked": "A ticket was linked to another, or to something it waits on.",
   "ticket.moved": "A ticket changed status.",
   "ticket.moved_team": "A ticket moved from one team to another.",

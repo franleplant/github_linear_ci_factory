@@ -497,6 +497,68 @@ fn changed(c: &Caller, op: &str, output: &mut Value) -> Result<(), Fault> {
     }
 }
 
+/// Puts into an answer what came into this agent's inbox and is meant for it, once: a message from a person,
+/// or that its ticket has to wait again. Only what happened and where, not what people wrote, because
+/// reading that may make its work untrusted.
+fn news(c: &Caller, op: &str, output: &mut Value) -> Result<(), Fault> {
+    if ["inbox.untold", "inbox.heard"].contains(&op) || !output.is_object() {
+        return Ok(());
+    }
+    let ask = |op: &str, input: Value| {
+        let actor = c.actor.clone();
+        c.run(Request { actor, op: op.into(), input, key: None, expect: None, preview: false })
+    };
+    let new = match ask("inbox.untold", json!({})) {
+        Ok(r) => r.output,
+        // Such as for a token that may do less. The answer itself is fine.
+        Err(Fault::Refused(_)) => return Ok(()),
+        Err(f) => return Err(f),
+    };
+    let answered = !output["_answers"].is_null();
+    let is_new = |x: &&Value| !(answered && x["about"].as_str().is_some_and(|a| a.starts_with("decision:")));
+    let items: Vec<&Value> = new["items"].as_array().into_iter().flatten().filter(is_new).collect();
+    if new["items"].as_array().is_none_or(Vec::is_empty) {
+        return Ok(());
+    }
+    // Whoever reads the whole inbox has it already.
+    if op != "inbox.list" && !items.is_empty() {
+        output["_new_for_you"] = json!({
+            "about": "This came for you. Look at it before you go on: a ticket with tickets.context, a conversation with chat.read, the rest with inbox.list. It is told once.",
+            "items": items,
+            "more": new["more"]
+        });
+    }
+    match ask("inbox.heard", json!({ "seen": new["seen"] })) {
+        // It was said. Only that it was is not known then.
+        Ok(_) | Err(Fault::Refused(_)) => Ok(()),
+        Err(f) => Err(f),
+    }
+}
+
+/// An agent that lacks access can ask those who can give it, which the refusal alone does not say.
+fn may_ask(c: &Caller, said: &mut Value) -> Result<(), Fault> {
+    let place = &said["detail"]["scope"];
+    let level = &said["detail"]["needs"];
+    // To manage a place is for people to give by themselves.
+    if level != "read" && level != "write" {
+        return Ok(());
+    }
+    if said["code"] != "forbidden" || said["detail"]["ask"].as_array().is_none_or(Vec::is_empty) {
+        return Ok(());
+    }
+    let (actor, input) = (c.actor.clone(), json!({}));
+    let me = c.run(Request { actor, op: "access.me".into(), input, key: None, expect: None, preview: false });
+    match me {
+        Ok(me) if me.output["kind"] == "agent" => {
+            said["_next"] = json!({ "op": "agents.ask_access", "input": { "place": place, "level": level },
+                "about": "Ask them with this, and say in `why` what your task needs it for. The same call again fails until they gave it." });
+            Ok(())
+        }
+        Ok(_) | Err(Fault::Refused(_)) => Ok(()),
+        Err(f) => Err(f),
+    }
+}
+
 fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Value, Fault> {
     let mut input = params["arguments"].clone();
     let how = input.as_object_mut().and_then(|o| o.remove("_request")).unwrap_or_default();
@@ -538,6 +600,8 @@ fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Val
             }
             // That its work was stopped may be why.
             changed(c, op, &mut said)?;
+            may_ask(c, &mut said)?;
+            news(c, op, &mut said)?;
             return Ok(json!({ "content": text(&said), "isError": true }));
         }
         Err(f) => return Err(f),
@@ -546,6 +610,7 @@ fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Val
     from_people(c, op, &mut output)?;
     changed(c, op, &mut output)?;
     answers(c, op, &mut output)?;
+    news(c, op, &mut output)?;
     // A model cannot see a picture that is spelled out in letters.
     let mut pictures = Vec::new();
     lift(&mut output, how["full"] == true, &mut pictures);

@@ -46,11 +46,12 @@ export function Given(p: { detail: Detail }) {
   // It let go of the ticket when it stopped. Why, and how far it came, is in the run and in its note.
   if (g.ended && (!x.assignee || x.assignee === g.agent) && !isClosed(x.category))
     return (
-      <Notice title={t("The agent stopped before this was finished")}>
+      <Notice title={g.silent ? t("Nothing was heard from the agent for hours") : t("The agent stopped before this was finished")}>
         <p className="ticket-meta finger">
           <Who id={g.agent} />
+          {g.silent && <span className="muted">{t("works elsewhere, so whether it still runs cannot be seen here.")}</span>}
           {g.run && <Reference subject={`run:${g.run}`} />}
-          <Time at={g.ended} />
+          {!g.silent && <Time at={g.ended} />}
         </p>
       </Notice>
     );
@@ -67,7 +68,7 @@ export function Given(p: { detail: Detail }) {
   return (
     <p className="ticket-meta finger">
       <Who id={g.agent} />
-      <span className="muted">{g.run ? t("was given this and began:") : ready ? t("was given this and is about to begin.") : t("was given this and begins once nothing holds it up.")}</span>
+      <span className="muted">{g.elsewhere ? (ready ? t("works elsewhere and was told that it has this. Its program has to take it.") : t("works elsewhere and keeps this until nothing holds it up.")) : g.run ? t("was given this and began:") : ready ? t("was given this and is about to begin.") : t("was given this and begins once nothing holds it up.")}</span>
       {g.run && <Reference subject={`run:${g.run}`} />}
     </p>
   );

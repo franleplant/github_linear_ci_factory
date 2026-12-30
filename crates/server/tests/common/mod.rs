@@ -44,8 +44,11 @@ pub struct Side {
 }
 
 /// What says that a person or a program did it, or is worked out from that: what people wrote counts
-/// for more in what is worth reading. `_answers` is what only MCP adds, see `Side::hears`.
-const DIFFERS: [&str; 15] = [
+/// for more in what is worth reading. `_answers`, `_new_for_you` and `_next` are what only MCP adds, see
+/// `Side::hears`.
+const DIFFERS: [&str; 17] = [
+    "_next",
+    "_new_for_you",
     "_answers",
     "client",
     "client_name",

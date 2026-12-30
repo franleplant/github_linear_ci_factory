@@ -288,6 +288,7 @@ export const said: Record<string, string | null> = {
   "ticket.cause_named": t("{who} said which change brought it, or that it was another one"),
   "ticket.confirmed": t("{who} said that it is done as it is"),
   "ticket.labelled": null,
+  "ticket.left_undone": t("The agent that was given it stopped before it was finished"),
   "ticket.shaken": t("Something that it was built on was opened again"),
   "ticket.partly_done": t("{who} finished it, and said that something is left"),
   "token.added": t("{who} created an access token"),
