@@ -95,13 +95,13 @@ function AgentRow(p: { agent: Rostered; grouping: Grouping }) {
         )}
         {!first && lately && (
           <span className="roster-work small">
-            <span className="muted">{t("Last:")}</span> <Reference subject={lately} plain />
+            <span className="muted">{t("Last:")}</span> <Reference subject={lately} plain whenNear />
           </span>
         )}
         {first && (
           <span className="roster-work" title={fromServer(first.what)}>
             {/* A question or a task is said in words here. Anything else has a name of its own. */}
-            {first.about.startsWith("run:") ? <Link to={`/agents/run/${first.about.slice(4)}`}>{first.title}</Link> : <Reference subject={first.about} plain />}
+            {first.about.startsWith("run:") ? <Link to={`/agents/run/${first.about.slice(4)}`}>{first.title}</Link> : <Reference subject={first.about} title={first.title} plain whenNear />}
             {more > 0 && <span className="muted small">{t("and {n} more", { n: number(more) })}</span>}
           </span>
         )}
@@ -207,7 +207,7 @@ export function AgentList() {
                     <ul className="roster-waits">
                       {b.waiting.map((w) => (
                         <li key={w}>
-                          <Reference subject={w} />
+                          <Reference subject={w} whenNear />
                         </li>
                       ))}
                     </ul>

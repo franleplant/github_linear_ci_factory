@@ -18,6 +18,18 @@ export function useInView(of: RefObject<HTMLElement | null>, margin: number): bo
   return inside;
 }
 
+/** Whether it was ever within a screen's height of being in view. What is not asked to wait counts as near at once. */
+export function useCameNear(of: RefObject<HTMLElement | null>, waits: boolean): boolean {
+  const [came, setCame] = useState(!waits);
+  useEffect(() => {
+    if (came || !of.current) return;
+    const watch = new IntersectionObserver((all) => all.some((x) => x.isIntersecting) && setCame(true), { rootMargin: "100% 0px" });
+    watch.observe(of.current);
+    return () => watch.disconnect();
+  }, [of, came]);
+  return came;
+}
+
 /** Its last line. Tells once it was in view for a moment. */
 export function SeenEnd(p: { onSeen: () => void }) {
   const line = useRef<HTMLSpanElement>(null);
