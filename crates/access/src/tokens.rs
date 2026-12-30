@@ -78,8 +78,9 @@ impl Query for Tokens {
         let all = view.as_system("decided above", |v| v.by::<Token>("member", &(&member,), None, 1000))?;
         let now = view.now();
         let runs_out = |t: &Token| t.expires.is_some_and(|e| rules::access::is_ending(t.created, e, now));
-        let shown = |t: Token| TokenInfo { runs_out: runs_out(&t), ..t.into() };
-        Ok(all.items.into_iter().filter(|t| t.connection.is_none()).map(shown).collect())
+        let shown =
+            |t: Token| Ok(TokenInfo { runs_out: runs_out(&t) && !of_a_program(&makers(view, &t)?), ..t.into() });
+        all.items.into_iter().filter(|t| t.connection.is_none()).map(shown).collect()
     }
 }
 
@@ -153,9 +154,35 @@ const DAY: u64 = 86_400_000;
 /// One that was not used for so long is not missed.
 const USED: u64 = 14 * DAY;
 
+/// The tokens that one was made through, the nearest first. The last was made by a person.
+fn makers(v: &View, t: &Token) -> Result<Vec<Token>, Fault> {
+    let mut all: Vec<Token> = Vec::new();
+    while let Some(m) = all.last().unwrap_or(t).made_by.clone() {
+        // A connected program has several, one after the other, which are all as short.
+        match v.as_system("only when it ends", |v| Ok(v.by::<Token>("client", &(&m,), None, 1)?.items.pop()))? {
+            Some(m) => all.push(m),
+            None => break,
+        }
+    }
+    Ok(all)
+}
+/// Whether it ends with a connected program, which nobody can let work longer.
+fn of_a_program(makers: &[Token]) -> bool {
+    makers.iter().any(|m| m.connection.is_some())
+}
+
+/// An access token that runs out.
+pub struct Ending {
+    pub token: Token,
+    /// Whether it can work longer, if all here that can are kept at once. Not if the one it was made with ends no
+    /// later and is not among them.
+    pub can_stay: bool,
+}
+
 /// The access tokens that run out soon, or did so in the last days, and were in use until then: yours and those
-/// of agents you answer for, what ends first in front. Without those of which someone said that they may end.
-pub fn ending(view: &View) -> Result<Vec<Token>, Fault> {
+/// of agents you answer for, what ends first in front. Without those of which someone said that they may end, and those
+/// that a connected program made for itself, which last an hour.
+pub fn ending(view: &View) -> Result<Vec<Ending>, Fault> {
     let (me, now) = (view.actor().member.clone(), view.now());
     // As in the list of them.
     if view.level(&Scope::member(&me))? < Level::Read {
@@ -177,9 +204,28 @@ pub fn ending(view: &View) -> Result<Vec<Token>, Fault> {
                 t.connection.is_none() && !t.may_end && t.expires.is_some_and(soon)
             }));
         }
-        all.sort_by_key(|t| (t.expires, t.hash.clone()));
-        all.dedup_by(|a, b| a.hash == b.hash);
-        Ok(all)
+        let mut each = Vec::new();
+        for t in all {
+            let makers = makers(v, &t)?;
+            if !of_a_program(&makers) {
+                each.push((makers, t));
+            }
+        }
+        // None ends after the one it was made with, so that one comes first.
+        each.sort_by_key(|(m, t)| (t.expires, m.len(), t.hash.clone()));
+        each.dedup_by(|a, b| a.1.hash == b.1.hash);
+        let mut stay = std::collections::BTreeSet::new();
+        Ok(each
+            .into_iter()
+            .map(|(makers, token)| {
+                let later = |m: &Token| m.expires.is_none_or(|e| Some(e) > token.expires);
+                let can_stay = makers.first().is_none_or(|m| later(m) || stay.contains(&m.hash));
+                if can_stay {
+                    stay.insert(token.hash.clone());
+                }
+                Ending { token, can_stay }
+            })
+            .collect())
     })
 }
 
@@ -215,29 +261,34 @@ impl Command for KeepTokens {
         if i.days == 0 || i.days > LONGEST {
             return Err(Fault::invalid("Give between 1 and 365 days."));
         }
-        let mut all = answered_for(tx, &i.clients)?;
+        let mut all = Vec::new();
+        for t in answered_for(tx, &i.clients)? {
+            all.push((makers(tx, &t)?, t));
+        }
         // One that was made with another lasts no longer than that, so the other goes first.
-        all.sort_by_key(|t| t.made_by.is_some());
+        all.sort_by_key(|(makers, _)| makers.len());
         let mut kept = Vec::new();
-        for mut t in all {
+        for (before, mut t) in all {
             let Some(until) = t.expires else {
                 return Err(Fault::conflict(format!("“{}” works until it is revoked.", t.name)));
             };
-            let maker = match &t.made_by {
-                None => None,
-                Some(m) => tx.as_system("only when it ends", |v| {
-                    Ok(v.by::<Token>("client", &(m,), None, 1)?.items.pop().map(|m| m.expires))
-                })?,
-            };
+            if of_a_program(&before) {
+                return Err(Fault::conflict(format!(
+                    "“{}” was made by a connected program, and ends with what that has. Create a new one.",
+                    t.name
+                )));
+            }
+            // Read again, because it may just have been kept.
+            let maker = makers(tx, &t)?.first().and_then(|m| m.expires);
             let (now, more) = (tx.now(), u64::from(i.days) * DAY);
-            let Some(then) = rules::access::works_until(until, maker.flatten(), more, now) else {
+            let Some(then) = rules::access::works_until(until, maker, more, now) else {
                 return Err(Fault::conflict(if now >= until.saturating_add(rules::access::ENDING) {
                     format!("“{}” ran out more than a week ago. Create a new one.", t.name)
                 } else if until >= now.saturating_add(more) {
                     format!("“{}” works longer than that already.", t.name)
                 } else {
                     format!(
-                        "“{}” was made with another access token, which ends no later. Let that one work longer first.",
+                        "“{}” was made with another access token, which ends no later. Let that one work longer first, or create a new one.",
                         t.name
                     )
                 }));

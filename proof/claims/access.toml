@@ -137,6 +137,15 @@ limits = "One case with four agents. A week and a tenth of the token's time are 
 
 [[claim]]
 supports = ["ACC-6"]
+claim = "A token that cannot work longer, because the one it was made with ends too, does not stop the others in the same line from being kept, and is named."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "a_token_that_cannot_be_kept_does_not_stop_the_others"
+limits = "One case with three tokens. The connected program of one of them is made up for the test."
+
+[[claim]]
+supports = ["ACC-6"]
 claim = "Keeping a token that a program made cannot give it more time than that program's own token has."
 level = "tested"
 covers = "code"

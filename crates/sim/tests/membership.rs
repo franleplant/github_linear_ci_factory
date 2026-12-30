@@ -340,6 +340,77 @@ fn a_token_is_kept_no_longer_than_the_one_it_was_made_with() {
     assert!(kept.as_array().unwrap().iter().all(|t| t["expires"] == 109 * DAY), "{kept}");
 }
 
+/// A token that cannot work longer, because the one it was made with ends too and is not used, does not keep the
+/// others from it. It is named, with what helps.
+#[test]
+fn a_token_that_cannot_be_kept_does_not_stop_the_others() {
+    let o = Org::new();
+    let here = Actor { in_person: true, ..Actor::member(&o.owner, "web") };
+    let end = 30 * DAY;
+    let make = |by: &Actor, name: &str| {
+        let input = json!({ "name": name, "hash": sha256_hex(name.as_bytes()), "expires": end });
+        o.at(10, by, "access.add_token", input).unwrap().output["client"].as_str().unwrap().to_owned()
+    };
+    let enter = |name: &str, now| o.engine.sign_in("r", name, "mcp", now).unwrap();
+    make(&here, "first");
+    let by = enter("first", 20);
+    let made = make(&by, "made");
+    let alone = make(&here, "alone");
+    let now = 29 * DAY;
+    let line = |now| {
+        let all = o.at(now, &here, "home.show", json!({})).unwrap().output["needs"].clone();
+        all.as_array().unwrap().iter().find(|n| n["about"] == format!("member:{}", o.owner)).cloned()
+    };
+    enter("made", now);
+    let need = line(now).unwrap();
+    assert!(need["actions"].as_array().unwrap().iter().all(|a| a["op"] != "access.keep_tokens"), "{need}");
+    assert!(need["what"].as_str().unwrap().contains("Create a new one"), "{need}");
+    enter("alone", now);
+    // One that a connected program made ends with that program's own, which last an hour. Nobody is asked about it.
+    let owner = o.owner.clone();
+    let put = move |tx: &mut Tx| {
+        let whole = tx.get::<Token>(&sha256_hex(b"alone"))?.unwrap();
+        let (hash, end) = (sha256_hex(b"program"), Some(now + 1));
+        tx.put(&Token { hash, member: owner.clone(), connection: Some("prog".into()), expires: end, ..whole.clone() })?;
+        let (hash, by) = (sha256_hex(b"hour"), Some("prog".into()));
+        tx.put(&Token { hash, member: owner, name: "hour".into(), made_by: by, expires: end, ..whole })?;
+        Ok(Value::Null)
+    };
+    o.engine.system("r", "test", now, put).unwrap();
+    let need = line(now).unwrap();
+    assert!(!need["said"].as_str().unwrap().contains("hour"), "{need}");
+    let hour = json!({ "clients": [&sha256_hex(b"hour")[..16]], "days": 90 });
+    let r = o.at(now, &here, "access.keep_tokens", hour).unwrap_err();
+    assert!(r.message.contains("made by a connected program"), "{}", r.message);
+    let keep = need["actions"][0]["input"].clone();
+    assert_eq!(keep["clients"], json!([alone]), "{need}");
+    assert!(need["said"].as_str().unwrap().contains("made: runs out within a day, and needs a new one"), "{need}");
+    o.at(now, &here, "access.keep_tokens", keep).unwrap();
+    let end_it = line(now).unwrap()["actions"][0]["input"].clone();
+    assert_eq!(end_it["clients"], json!([made]));
+    o.at(now, &here, "access.let_tokens_end", end_it).unwrap();
+    assert!(line(now).is_none());
+}
+
+/// Each of a chain goes after the one it was made with, whatever order they are named in.
+#[test]
+fn a_chain_of_tokens_is_kept_from_its_start() {
+    let o = Org::new();
+    let here = Actor { in_person: true, ..Actor::member(&o.owner, "web") };
+    let mut by = here.clone();
+    let mut clients = Vec::new();
+    for n in 0..5 {
+        let name = format!("chain {n}");
+        let input = json!({ "name": name, "hash": sha256_hex(name.as_bytes()), "expires": 30 * DAY });
+        clients.push(o.at(10, &by, "access.add_token", input).unwrap().output["client"].clone());
+        by = o.engine.sign_in("r", &name, "mcp", 29 * DAY).unwrap();
+    }
+    clients.reverse();
+    let input = json!({ "clients": clients, "days": 90 });
+    let kept = o.at(29 * DAY, &here, "access.keep_tokens", input).unwrap().output;
+    assert!(kept.as_array().unwrap().iter().all(|t| t["expires"] == 119 * DAY), "{kept}");
+}
+
 #[test]
 fn only_those_who_answer_for_an_agent_handle_its_tokens() {
     let o = Org::new();
