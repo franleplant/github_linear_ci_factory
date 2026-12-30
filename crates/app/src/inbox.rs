@@ -660,6 +660,12 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             let n = asks(h, Kind::Outcome, "This ticket has to wait for something again.", "wait");
             return tell(tx, h, &text(h, "holder"), Why::Yours, &n);
         }
+        "ticket.shaken" => {
+            let Some(t) = tx.get::<Ticket>(&text(h, "ticket"))? else { return Ok(()) };
+            let Some(to) = t.shaken.and_then(|s| s.tells) else { return Ok(()) };
+            let n = notice(h, Kind::Outcome, "Something that this was built on was opened again.");
+            return tell(tx, h, &to, Why::Yours, &n);
+        }
         "ticket.ready" => {
             settled(tx, &e.subject, None, |w| w == "wait")?;
             let assignee = tx.get::<Ticket>(&text(h, "ticket"))?.filter(|t| t.hold.is_none()).and_then(|t| t.assignee);

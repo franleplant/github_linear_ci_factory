@@ -374,6 +374,8 @@ fn draft(
         reason: None,
         completed_anyway: false,
         word: None,
+        shaken: None,
+        reopened_why: None,
         temporary_until: None,
         summary: None,
         origin: tx.origin(&place, &[], None)?,

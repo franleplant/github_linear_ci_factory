@@ -204,12 +204,18 @@ pub struct Ticket {
     pub reopened: u64,
     /// Why it was closed, taken over, or completed anyway.
     pub reason: Option<String>,
+    /// Why it was last opened again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reopened_why: Option<String>,
     /// Someone completed it although something was missing (PLAN-10).
     #[serde(default)]
     pub completed_anyway: bool,
     /// An agent finished it, and what stands behind that. Gone once a person confirms it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub word: Option<crate::word::Word>,
+    /// Something that it was built on was opened again after it was finished. Gone once a person confirms it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shaken: Option<crate::shaken::Shaken>,
     /// Removed at this time, leaving a line on its parent (TKT-19).
     pub temporary_until: Option<u64>,
     /// A short account of an old closed ticket (TKT-17). The ticket itself is kept.
@@ -353,7 +359,8 @@ pub struct Brief {
     /// How many acceptance criteria it has, and how many are supported by evidence.
     pub criteria: u32,
     pub supported: u32,
-    /// It is done, and only the agent that did it says so, or that agent says that something is left.
+    /// It is done, and only the agent that did it says so, or that agent says that something is left, or
+    /// something that it was built on was opened again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub word: Option<crate::word::OnWord>,
     /// How many customers want it.
@@ -420,6 +427,7 @@ impl Record for Ticket {
             all.extend(crate::memory::words(&self.title).iter().map(|w| index(BY_WORD, (w,))));
         }
         all.extend(crate::word::indexes(self));
+        all.extend(crate::shaken::indexes(self));
         if let Some(at) = self.closed_at.filter(|_| self.summary.is_none()) {
             all.push(index("whole", (&self.team, at)));
         }
@@ -758,7 +766,8 @@ pub mod said {
         Noted "ticket.noted" "The holder wrote down where the work stands." { ticket: String }
         Closed "ticket.closed" "A ticket was finished, cancelled, or closed as a duplicate." { ticket: String, category: Category }
         Partly "ticket.partly_done" "An agent finished a ticket, and says that something of it is left." { ticket: String }
-        Confirmed "ticket.confirmed" "A person said that a ticket which an agent finished is done as it is." { ticket: String }
+        Shaken "ticket.shaken" "Something that a finished ticket was built on was opened again." { ticket: String, other: String }
+        Confirmed "ticket.confirmed" "A person said that a finished ticket about which there was a doubt is done as it is." { ticket: String }
         Reopened "ticket.reopened" "A closed ticket was opened again." { ticket: String }
         Ready "ticket.ready" "What a ticket waited on has finished, so it can be started." { ticket: String }
         MustWait "ticket.must_wait" "A ticket that someone holds waits on something again." { ticket: String, holder: String }

@@ -1022,7 +1022,7 @@ fn carry_out(
         Fate::Cancel => drop(life::close(tx, now, Category::Cancelled, Cause::Cancelled, Some(d.why.clone()), None)?),
         Fate::Back => {
             if now.category == Category::Cancelled {
-                now = life::reopen(tx, now)?;
+                now = life::reopen(tx, now, None)?;
             } else if now.category == Category::Backlog {
                 life::enter(tx, &mut now, Category::NotStarted, Cause::Planned, None)?;
             }

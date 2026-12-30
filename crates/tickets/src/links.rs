@@ -124,7 +124,7 @@ pub fn check(tx: &mut Tx, change: &Change<String>) -> Result<(), Fault> {
 }
 
 /// A ticket and everything below it.
-fn family(v: &View, id: &str) -> Result<Vec<String>, Fault> {
+pub(crate) fn family(v: &View, id: &str) -> Result<Vec<String>, Fault> {
     let mut all = vec![id.to_owned()];
     let mut i = 0;
     while i < all.len() {

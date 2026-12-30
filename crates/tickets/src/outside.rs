@@ -90,7 +90,8 @@ pub fn pull_reverted(tx: &mut Tx, id: &str) -> Result<(), Fault> {
         if let Some(t) = tx.get::<Ticket>(t)?.filter(|t| t.category == Category::Done)
             && crate::flow::Flow::of(tx, &t.team)?.reopen_on_revert
         {
-            life::reopen(tx, t)?;
+            let why = format!("Pull request {}, which completed it, was reverted.", pull.id);
+            life::reopen(tx, t, Some(why))?;
         }
     }
     Ok(())

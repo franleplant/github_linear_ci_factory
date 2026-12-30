@@ -28,7 +28,9 @@ function Progress(p: { detail: Detail }) {
   const { progress: x, project } = p.detail;
   const { full } = usePrefs();
   const onWord = x.on_word ?? [];
-  const left = onWord.filter((b) => b.word === "left").length;
+  const doubtful = onWord.filter((b) => b.word !== "shaken");
+  const left = doubtful.filter((b) => b.word === "left").length;
+  const shaken = onWord.filter((b) => b.word === "shaken");
   if (x.tickets === 0)
     return (
       <p className="muted">
@@ -54,12 +56,17 @@ function Progress(p: { detail: Detail }) {
           <TicketRows label={t("Done without evidence")} tickets={x.done_without_support} />
         </Section>
       )}
-      {onWord.length > 0 && (
-        <Section title={t("Done on an agent's word")} folded note={left > 0 ? t("{left} of {n} with something left", { n: onWord.length, left }) : number(onWord.length)}>
-          <TicketRows label={t("Done on an agent's word")} tickets={onWord} plain />
+      {shaken.length > 0 && (
+        <Section title={t("Built on something that was opened again")} folded note={number(shaken.length)}>
+          <TicketRows label={t("Built on something that was opened again")} tickets={shaken} />
         </Section>
       )}
-      {!isOver(project) && left === 0 && x.percent === 100 && x.hidden === 0 && <p>{t("Everything in it is done. Change its state to done if nothing is missing.")}</p>}
+      {doubtful.length > 0 && (
+        <Section title={t("Done on an agent's word")} folded note={left > 0 ? t("{left} of {n} with something left", { n: doubtful.length, left }) : number(doubtful.length)}>
+          <TicketRows label={t("Done on an agent's word")} tickets={doubtful} plain />
+        </Section>
+      )}
+      {!isOver(project) && left + shaken.length === 0 && x.percent === 100 && x.hidden === 0 && <p>{t("Everything in it is done. Change its state to done if nothing is missing.")}</p>}
     </div>
   );
 }

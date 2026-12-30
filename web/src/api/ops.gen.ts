@@ -995,7 +995,7 @@ export type Brief = {
   /** How many acceptance criteria it has, and how many are supported by evidence. */
   criteria: number;
   supported: number;
-  /** It is done, and only the agent that did it says so, or that agent says that something is left. */
+  /** It is done, and only the agent that did it says so, or that agent says that something is left, or something that it was built on was opened again. */
   word?: OnWord | null;
   /** How many customers want it. */
   wanted?: number;
@@ -1158,7 +1158,7 @@ export type Change = {
 } | {
   cancel: CancelIn;
 } | {
-  reopen: Which;
+  reopen: ReopenIn;
 };
 /** A change that a run made, and what became of it. */
 export type ChangeByRun = {
@@ -5637,7 +5637,7 @@ export type Offered = {
 /** A Git object identifier: 40 hexadecimal digits. */
 export type Oid = string;
 /** How much to believe a ticket that is done. Absent if something shows it, or a person says so. */
-export type OnWord = "said" | "left";
+export type OnWord = "said" | "left" | "shaken";
 export type OneAgentSteps = {
   agent: string;
   /** Those that it can take, and those that its own rule names. */
@@ -6984,6 +6984,13 @@ export type Remembered = {
 };
 /** What has to happen to a saved thing for a reminder. */
 export type RemindWhen = "changes" | "over";
+export type ReopenIn = {
+  ticket: string;
+  /** What is wrong or missing. Whoever goes on with it reads this first, and so do those who wait on it. */
+  why?: string | null;
+  /** Give it back to the agent that had it, which begins once more as soon as nothing holds the ticket up. */
+  same_agent?: boolean;
+};
 export type Replace = {
   /** A passage exactly as it is in the text. It has to be there once. */
   find: string;
@@ -7976,6 +7983,14 @@ export type SettledForMe = {
 export type SettledHow = "go_on" | "link" | "put_off" | "one_first";
 /** How bad it is, as its publisher says or as its CVSS score comes out. */
 export type Severity = "unknown" | "low" | "medium" | "high" | "notice" | "critical";
+/** What a finished ticket was built on was opened again. */
+export type Shaken = {
+  /** The ticket that was opened again. */
+  on: string;
+  at: number;
+  /** The person who hears of it. */
+  tells?: string | null;
+};
 /** A channel's sharing, as anyone in the channel may see it. */
 export type ShareOut = {
   id: string;
@@ -8930,10 +8945,14 @@ export type Ticket = {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -9740,9 +9759,6 @@ export type Whereabouts = {
   path?: string | null;
   /** The commit that brought it. */
   commit?: Oid | null;
-};
-export type Which = {
-  ticket: string;
 };
 export type WhichSide = "ours" | "theirs";
 /** Whose work it is. */
@@ -14890,10 +14906,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -16591,10 +16611,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -24704,10 +24728,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -24805,10 +24833,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -24897,10 +24929,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -24931,7 +24967,7 @@ export interface Ops {
   /** Why this one came before others: it was assigned to you, or its goal was put first and you can see that goal. */
   because?: string | null;
 } };
-  /** Says that tickets an agent finished are done as they are, when only the agent says so, or when it says that something is left. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen. */
+  /** Says that tickets an agent finished are done as they are, when only the agent says so, when it says that something is left, or when something that they were built on was opened again. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen. */
   "tickets.confirm": { input: {
   ticket: string;
   /** Others of which the same is true. Those that nobody has to confirm are left as they are. */
@@ -25067,10 +25103,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25149,10 +25189,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25353,10 +25397,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25478,10 +25526,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25620,10 +25672,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25719,10 +25775,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25800,10 +25860,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25817,9 +25881,13 @@ export interface Ops {
   /** Someone who manages the place hid what it says (ADM-13). */
   hidden?: Hidden | null;
 } };
-  /** Opens a closed ticket again. What waited on it waits again. */
+  /** Opens a closed ticket again. What waited on it waits again, agents at work on that are told, and what was finished after it and built on it is marked, for a person to look at. Say why. */
   "tickets.reopen": { input: {
   ticket: string;
+  /** What is wrong or missing. Whoever goes on with it reads this first, and so do those who wait on it. */
+  why?: string | null;
+  /** Give it back to the agent that had it, which begins once more as soon as nothing holds the ticket up. */
+  same_agent?: boolean;
 }; output: {
   id: string;
   team: string;
@@ -25878,10 +25946,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25968,10 +26040,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -26073,10 +26149,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -26170,10 +26250,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -26289,10 +26373,14 @@ export interface Ops {
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
   reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
   word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -28266,7 +28354,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.causes": { title: "What may have brought it", about: "For a bug, the versions that reached people shortly before it was reported, with their changes. Those that share words with the ticket come first, with the words. That is a guess: read the change before you take it back with `pulls.revert`.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.claim": { title: "Take ticket", about: "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. Keep `hold.epoch` of the answer: writing a note, releasing and finishing ask for it.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","minutes":"json"} },
   "tickets.claim_next": { title: "Take next ticket", about: "Takes the first ready ticket of a team in one step. One that is assigned to you comes before the rest. No ticket in the answer means nothing is ready for you.", query: false, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","labels":"texts","abilities":"texts","minutes":"json"} },
-  "tickets.confirm": { title: "It is done", about: "Says that tickets an agent finished are done as they are, when only the agent says so, or when it says that something is left. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","more":"texts"} },
+  "tickets.confirm": { title: "It is done", about: "Says that tickets an agent finished are done as they are, when only the agent says so, when it says that something is left, or when something that they were built on was opened again. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","more":"texts"} },
   "tickets.conflicts": { title: "Conflicts", about: "Edits made offline that could not be combined with what others did, oldest first. Nothing of them is lost.", query: true, destructive: false, needs: [], fields: {"team":"text","ticket":"text","after":"text"} },
   "tickets.context": { title: "Starting context", about: "What you need to begin on a ticket: what it asks for, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","limit":"json"} },
   "tickets.create": { title: "New ticket", about: "Creates a ticket in a team, ready to start unless you put it in the backlog. From someone without write access it waits in triage. While you hold another ticket, the new one is linked to it as found along the way.", query: false, destructive: false, needs: ["team","title"], fields: {"team":"text","title":"text","description":"text","type":"text","priority":"json","assignee":"text","labels":"texts","estimate":"json","start":"text","due":"text","project":"text","milestone":"text","cycle":"text","repositories":"texts","needs":"texts","fields":"json","criteria":"texts","proof":"text","backlog":"flag","blocked_by":"texts","parent":"text","found_while":"text","unrelated":"flag","temporary_hours":"json"} },
@@ -28292,7 +28380,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.ready": { title: "Ready work", about: "Tickets that you can start now: not started, not held, not put off, and waiting on nothing. Most urgent first, then oldest. A goal that someone put first goes before what is not urgent.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","labels":"texts","abilities":"texts","member":"text","limit":"json"} },
   "tickets.release": { title: "Release", about: "Gives a ticket you hold back, so that someone else can take it. Leave a note first about where it stands.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json"} },
   "tickets.renew": { title: "Renew hold", about: "Keeps your hold on a ticket for longer. Editing the ticket and writing notes do so too.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json","minutes":"json"} },
-  "tickets.reopen": { title: "Reopen", about: "Opens a closed ticket again. What waited on it waits again.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
+  "tickets.reopen": { title: "Reopen", about: "Opens a closed ticket again. What waited on it waits again, agents at work on that are told, and what was finished after it and built on it is marked, for a person to look at. Say why.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","why":"text","same_agent":"flag"} },
   "tickets.set_labels": { title: "Set labels of a repository", about: "Says which labels a repository offers for tickets about it, and what each is for. A new repository created from this one gets the same.", query: false, destructive: false, needs: ["repo","labels"], fields: {"repo":"text","labels":"json"} },
   "tickets.set_status": { title: "Change status", about: "Moves a ticket to one of the team's statuses. With write access you can plan it, put it in the backlog, or move it within its category. Any other move needs manage access, and stands until the next event.", query: false, destructive: false, needs: ["ticket","status"], fields: {"ticket":"text","status":"text","epoch":"json","reason":"text"} },
   "tickets.settle_conflict": { title: "Settle conflict", about: "Decides an edit made offline: take it, or keep what the ticket says now.", query: false, destructive: false, needs: ["conflict","take"], fields: {"conflict":"text","take":"flag"} },
@@ -28730,7 +28818,7 @@ export const events: Record<string, string> = {
   "ticket.changed": "Someone edited a ticket.",
   "ticket.claimed": "Someone claimed a ticket and holds it.",
   "ticket.closed": "A ticket was finished, cancelled, or closed as a duplicate.",
-  "ticket.confirmed": "A person said that a ticket which an agent finished is done as it is.",
+  "ticket.confirmed": "A person said that a finished ticket about which there was a doubt is done as it is.",
   "ticket.conflict": "An edit made offline could not be combined with what others did.",
   "ticket.conflict_settled": "Someone decided what to do with an edit made offline.",
   "ticket.created": "A ticket was created.",
@@ -28753,6 +28841,7 @@ export const events: Record<string, string> = {
   "ticket.review_waits": "The pull request of a ticket has waited on others for longer than its team wants.",
   "ticket.schedule_removed": "A ticket that repeated no longer does.",
   "ticket.schedule_saved": "Someone set up a ticket that repeats, or changed it.",
+  "ticket.shaken": "Something that a finished ticket was built on was opened again.",
   "ticket.step_removed": "A temporary ticket was removed, leaving a line on its parent.",
   "ticket.submitted": "Someone outside the organization sent a ticket.",
   "ticket.submitter_told": "The team told whoever submitted a ticket something.",
