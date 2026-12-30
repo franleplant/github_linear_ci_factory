@@ -20,12 +20,15 @@ pub const MOVE_ON: &str = "decisions.move_on";
 pub const WAIT: u64 = 4 * 60 * 60_000;
 const YEAR: u64 = 366 * 24 * 60 * 60_000;
 
-/// Someone answers what another person is asked, until a time.
+/// Someone answers what another person is asked, and decides what their agents need, until a time.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct StandIn {
     pub member: String,
     pub to: String,
     pub until: u64,
+    /// Also what their agents need. Not where it was chosen before that was a part of it.
+    #[serde(default)]
+    pub agents: bool,
 }
 impl Record for StandIn {
     const TABLE: &'static str = "stand_in";
@@ -52,6 +55,13 @@ fn stand_in(v: &View, d: &Decision, member: &str) -> Result<Option<String>, Faul
     let chosen = v.as_system("whoever stands in may answer", |v| v.get::<StandIn>(&member.to_owned()))?;
     let Some(s) = chosen.filter(|s| s.until > v.now()) else { return Ok(None) };
     Ok(could_answer(v, d, &s.to)?.then_some(s.to))
+}
+/// Who decides at the moment what someone's agents need, if they chose anyone.
+pub fn for_agents(v: &View, member: &str) -> Result<Option<String>, Fault> {
+    let chosen = v.as_system("whoever stands in may decide", |v| v.get::<StandIn>(&member.to_owned()))?;
+    let Some(s) = chosen.filter(|s| s.agents && s.until > v.now()) else { return Ok(None) };
+    let here = v.as_system("whether they are a person", |v| v.get::<Member>(&s.to))?;
+    Ok(here.is_some_and(|m| m.is_active_person()).then_some(s.to))
 }
 /// Whom to tell of a question that was asked of someone: them, or who stands in for them.
 pub fn who_has(v: &View, d: &Decision, asked: &str) -> Result<String, Fault> {
@@ -279,6 +289,9 @@ pub struct StandInOut {
     pub to: Writer,
     /// Milliseconds since 1970.
     pub until: u64,
+    /// Whether they also decide what that person's agents need.
+    #[serde(default)]
+    pub agents: bool,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct StandIns {
@@ -292,7 +305,8 @@ pub struct StandIns {
 pub struct Nothing {}
 fn stand_ins(v: &View, my: &str) -> Result<StandIns, Fault> {
     let shown = |s: StandIn| {
-        Ok::<_, Fault>(StandInOut { member: author(v, &s.member)?, to: author(v, &s.to)?, until: s.until })
+        let (member, to) = (author(v, &s.member)?, author(v, &s.to)?);
+        Ok::<_, Fault>(StandInOut { member, to, until: s.until, agents: s.agents })
     };
     let now = |s: &StandIn| s.until > v.now();
     let others = v.as_system("those they answer for", |v| v.by::<StandIn>("to", &(my,), None, usize::MAX))?.items;
@@ -307,7 +321,7 @@ impl Query for ShowStandIns {
         stand_ins(v, &me(v)?)
     }
 }
-operation!(SetStandIn: StandInIn => StandIns, "decisions.stand_in", "Let someone answer for you", "Hands all questions that wait for you, and those that come, to another person until a time you choose, such as while you are on leave. A question where they cannot write still waits for you, and you can always answer yourself.");
+operation!(SetStandIn: StandInIn => StandIns, "decisions.stand_in", "Let someone answer for you", "Hands all questions that wait for you, and what your agents ask for, to another person until a time you choose, such as while you are on leave. They can give your agents access that they could give themselves, let them spend more on a task, tell them what to do and end tasks. What is about a place where they cannot write still waits for you, and you can always answer yourself.");
 impl Command for SetStandIn {
     fn run(tx: &mut Tx, i: StandInIn) -> Result<StandIns, Fault> {
         let my = me(tx)?;
@@ -330,7 +344,7 @@ impl Command for SetStandIn {
                         to.name
                     )));
                 }
-                tx.put(&StandIn { member: my.clone(), to: to.id, until })?;
+                tx.put(&StandIn { member: my.clone(), to: to.id, until, agents: true })?;
             }
         }
         tx.emit(&Scope::member(&my), &format!("member:{my}"), &StandInChanged { member: my.clone(), to: i.to })?;

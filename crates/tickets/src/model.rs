@@ -67,19 +67,29 @@ pub struct Hold {
     pub until: Option<u64>,
     /// How long it lasts without a sign of life, in milliseconds. Absent if it does not run out.
     pub length: Option<u64>,
-    /// Set while a pause of all agent work here stops the clock (FAC-34).
+    /// The run in which it was taken, if it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    /// Set while a pause of all agent work here stops the clock (FAC-34), or while the run that works on it
+    /// waits for someone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused: Option<PausedHold>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PausedHold {
-    /// The pause, as in `fleet.steering`.
+    /// The pause, as in `fleet.steering`, or `run:ID` for the run that waits.
     pub by: String,
     /// How much time was left, in milliseconds. Absent if the clock did not run.
     pub left: Option<u64>,
 }
 /// How long nothing has to be heard from a holder before that is said.
 const QUIET: u64 = rules::plan::SILENT;
+impl PausedHold {
+    /// Whether only the run that works on it waits, and not all agent work here.
+    pub fn waits(&self) -> bool {
+        self.by.starts_with("run:")
+    }
+}
 impl Hold {
     /// When the holder last gave a sign of life, if that is hours ago and the hold still lasts. Known
     /// only for a hold that runs out, because every sign of life makes that last its whole length again.
@@ -88,7 +98,12 @@ impl Hold {
         Some(until.saturating_sub(self.length?)).filter(|at| at + QUIET <= now)
     }
     pub fn new(l: Lease<String>, length: Option<u64>) -> Self {
-        Hold { holder: l.holder, epoch: l.epoch, until: (l.until != u64::MAX).then_some(l.until), length, paused: None }
+        let until = (l.until != u64::MAX).then_some(l.until);
+        Hold { holder: l.holder, epoch: l.epoch, until, length, run: None, paused: None }
+    }
+    /// The same hold with another end. Nothing pauses it any more.
+    pub fn moved(&self, l: Lease<String>, length: Option<u64>) -> Self {
+        Hold { run: self.run.clone(), ..Hold::new(l, length) }
     }
     pub fn lease(&self) -> Lease<String> {
         Lease { holder: self.holder.clone(), epoch: self.epoch, until: self.until.unwrap_or(u64::MAX) }

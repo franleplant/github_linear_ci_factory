@@ -910,8 +910,24 @@ fn read(tx: &mut Tx, who: &str, id: &str) -> Result<(), Fault> {
     settled(tx, &conversation(id), Some(who), |w| w == READ)
 }
 
+/// Whoever answers for someone from now on hears of it.
+fn stands_in(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let to = text(h, "to");
+    if to.is_empty() {
+        return Ok(());
+    }
+    let what =
+        "They let you answer for them for a while. What they are asked, and what their agents need, comes to you.";
+    // What happened is the absent person's own, and who they are is everyone's to see.
+    let n = Notice { place: Scope::org(), ..notice(h, Kind::Request, what) };
+    tell(tx, h, &to, Why::Asked, &n)
+}
+
 /// A decision, for those it names, until it is over. Whoever asked hears how it ended.
 fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    if h.event.kind == "decision.stand_in" {
+        return stands_in(tx, h);
+    }
     let Some(d) = tx.get::<Decision>(&text(h, "decision"))? else { return Ok(()) };
     let at = tx.now();
     if h.event.kind == "decision.asked" {

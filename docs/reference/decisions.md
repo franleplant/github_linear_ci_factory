@@ -593,7 +593,7 @@ plumbline decisions set-standing tickets.cancel '["team:core"]' 5 $UNTIL "Duplic
 
 ## Let someone answer for you
 
-Hands all questions that wait for you, and those that come, to another person until a time you choose, such as while you are on leave. A question where they cannot write still waits for you, and you can always answer yourself.
+Hands all questions that wait for you, and what your agents ask for, to another person until a time you choose, such as while you are on leave. They can give your agents access that they could give themselves, let them spend more on a task, tell them what to do and end tasks. What is about a place where they cannot write still waits for you, and you can always answer yourself.
 
 | Through | Call |
 |---|---|
@@ -612,8 +612,8 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `yours` | {member, to, until} | Optional. Who answers for you. |
-| `others` | list of {member, to, until} | For whom you answer. |
+| `yours` | {member, to, until, agents} | Optional. Who answers for you. |
+| `others` | list of {member, to, until, agents} | For whom you answer. |
 
 ```sh
 plumbline decisions stand-in
@@ -636,8 +636,8 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `yours` | {member, to, until} | Optional. Who answers for you. |
-| `others` | list of {member, to, until} | For whom you answer. |
+| `yours` | {member, to, until, agents} | Optional. Who answers for you. |
+| `others` | list of {member, to, until, agents} | For whom you answer. |
 
 ```sh
 plumbline decisions stand-ins

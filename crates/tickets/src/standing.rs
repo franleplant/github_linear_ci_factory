@@ -303,7 +303,7 @@ fn given_at(v: &View, ticket: &str) -> Result<Option<u64>, Fault> {
 /// holds it goes on.
 fn is_paused(v: &View, t: &Ticket) -> Result<bool, Fault> {
     if let Some(h) = &t.hold {
-        return Ok(h.paused.is_some());
+        return Ok(h.paused.as_ref().is_some_and(|p| !p.waits()));
     }
     let Ok(pauses) = v.service::<Pauses>().map(|p| p.0) else { return Ok(false) };
     Ok(pauses(v, t)?.is_some())

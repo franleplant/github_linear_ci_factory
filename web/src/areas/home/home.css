@@ -94,3 +94,6 @@
   .each-answer { justify-items: stretch; }
   .each-answer label { flex: 1 1 auto; justify-content: center; min-block-size: 40px; }
 }
+/* Two columns stand beside each other there, so a line is as narrow as on a phone, and its name comes first. */
+.home-away .row.home-row { grid-template-columns: 20px minmax(0, 1fr) auto; }
+.home-away .home-row > .home-what { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
