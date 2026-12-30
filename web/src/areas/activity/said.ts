@@ -33,7 +33,7 @@ export const said: Record<string, string | null> = {
   "agent.access_asked": t("{who} asked for access that its task needs"),
   "agent.in_circles": t("An agent gets nowhere"),
   "agent.out_of_circles": t("An agent that got nowhere goes on now, or ended"),
-  "agent.at_limit": t("A task of an agent cost all that it may"),
+  "agent.at_limit": t("A task of an agent used up what it may"),
   "agent.given_more": t("{who} let an agent spend more on a task"),
   "agent.access_answered": t("A request for access was answered"),
   "agent.paused": t("{who} paused it"),

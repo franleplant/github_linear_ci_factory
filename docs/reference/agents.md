@@ -238,7 +238,7 @@ RUN=$(plumbline agents assign $TRIAGE "Find tickets about the same thing" --plac
 
 ## Tasks at their limit
 
-Tasks of agents that cost all that they may and wait for you: what each cost, how far it is, and what it said last.
+Tasks of agents that cost all that they may, asked their model as often as they may, or worked as long as they may, and wait for you: what each cost, how far it is, and what it said last.
 
 Changes nothing.
 
@@ -260,7 +260,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {run, agent, agent_name, name, about, cost, limit, more, done, parts, said, untrusted, repeats, since, until, for_you, because} |  |
+| `items` | list of {run, agent, agent_name, name, about, cost, limit, reached, more, done, parts, said, untrusted, repeats, since, until, for_you, because} |  |
 
 ```sh
 plumbline agents at-limit
@@ -300,7 +300,7 @@ plumbline agents check --text - < coder.toml
 
 ## Agents that get nowhere
 
-Agents at work that do the same steps again and again with the same results, or spend much while no part of their plan gets done, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`.
+Agents at work that do the same steps again and again with the same results, or use much of their money, requests or time while no part of their plan gets done, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`.
 
 Changes nothing.
 
@@ -316,7 +316,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {run, agent, agent_name, name, about, repeats, what, cost, limit, done, parts, no_further, said, untrusted, since, for_you, because} | What goes on longest first. |
+| `items` | list of {run, agent, agent_name, name, about, repeats, what, cost, limit, nearest, done, parts, no_further, said, untrusted, since, for_you, because} | What goes on longest first. |
 
 ```sh
 plumbline agents circling
@@ -550,7 +550,7 @@ DRAFT=$(plumbline agents draft agent "Answer questions about our refund rules" -
 
 ## End these tasks
 
-Ends tasks that cost all that they may, or that get nowhere. What the agents did stays, and their tickets are free for others.
+Ends tasks that used up what they may, or that get nowhere. What the agents did stays, and their tickets are free for others.
 
 Not settled yet: it can still change without notice.
 
@@ -743,7 +743,7 @@ plumbline agents give-access '["ID"]'   # refused
 
 ## Give more
 
-Lets agents spend more on tasks that cost all that they may. Each goes on where it stopped, and only this task gets more. The budgets of the agent, team and organization still hold.
+Lets agents go on with tasks that used up what they may: money, requests to their model, or time. Each goes on where it stopped, and only this task gets more. The budgets of the agent, team and organization still hold.
 
 Not settled yet: it can still change without notice.
 
@@ -758,7 +758,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `runs` | list of text | The runs, as `agents.at_limit` shows them. |
-| `dollars` | number | Optional. How much more each may cost. As much as it had in the beginning if left out. |
+| `dollars` | number | Optional. How much more each may cost. As much as it had in the beginning if left out. Leave it out for tasks that need more requests or time, and each gets as much of that as it had in the beginning. |
 
 It answers:
 

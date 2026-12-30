@@ -1,11 +1,11 @@
 //! Tells tickets about what they can wait on elsewhere (TKT-6), in the commit that changes it.
 
-use agents::work::Session;
+use agents::work::{Moved, Session};
 use chat::model::{
     Decision, DecisionAnswered, DecisionAsked, DecisionExpired, DecisionWithdrawn, MessagePosted, Outcome,
 };
 use kernel::{Actor, Event, EventType, Fault, Tx};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use tickets::model::said::MustWait;
 use tickets::model::{Outside, OutsideKind, Ticket};
 use workflows::model::{PauseChanged, Run, RunEnded, RunMoved, RunState, StepMoved, StepRun, StepState, Workflow};
@@ -66,6 +66,32 @@ pub fn on_waiting(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             tickets::life::run_waits(tx, &run.id, &agent, &run.about, waits)?;
         }
         Ok(())
+    })
+}
+
+/// An agent went a step further. What it works on stays with it.
+pub fn on_work(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if e.kind != Moved::KIND {
+        return Ok(());
+    }
+    let (id, at, item) = (e.data["run"].as_str().unwrap_or_default(), e.data["at"].as_u64(), e.data["item"].as_u64());
+    let key = (id.to_owned(), at.unwrap_or_default(), item.unwrap_or_default());
+    tx.as_system("an agent keeps its ticket while it works, whoever can see it", |tx| {
+        let Some(s) = tx.get::<Session>(&key)? else { return Ok(()) };
+        let Some(run) = tx.get::<Run>(&key.0)?.filter(|r| r.state == RunState::Running) else { return Ok(()) };
+        tickets::life::run_works(tx, &run.id, &s.agent, &run.about)
+    })
+}
+/// A run is over, and what its agents took by themselves and left is free again.
+pub fn on_over(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if e.kind != RunEnded::KIND {
+        return Ok(());
+    }
+    let Some(run) = e.data["run"].as_str().map(str::to_owned) else { return Ok(()) };
+    tx.as_system("nobody works on it any more, whoever can see it", |tx| {
+        let all = tx.list::<Session>(&(&run,), None, usize::MAX)?.items;
+        let all: BTreeSet<String> = all.into_iter().filter(|s| !s.rehearses).map(|s| s.agent).collect();
+        all.iter().try_for_each(|agent| tickets::life::run_ended(tx, &run, agent))
     })
 }
 

@@ -6,7 +6,7 @@ import type { CirclingTask, NeedAction, Ops } from "../../api/ops.gen";
 import { fromServer, list, rich, t } from "../../text";
 import { Act, FormButton, Loaded, Section, TextField, Time } from "../../ui";
 import { AreaPage } from "./AreaPage";
-import { Task, spent } from "./Limits";
+import { Task, spent, usedOf } from "./Limits";
 
 function TellThem(p: { runs: string[]; /** Whom, where several stand below each other. */ name?: string }) {
   const many = p.runs.length > 1;
@@ -38,12 +38,13 @@ function One(p: { of: CirclingTask }) {
   return (
     <Task
       of={x}
-      cost={t("{cost} of {limit} spent", { cost: spent(x.cost), limit: spent(x.limit) })}
+      cost={x.nearest ? usedOf(x.nearest) : t("{cost} of {limit} spent", { cost: spent(x.cost), limit: spent(x.limit) })}
       also={
         <>
           {/* Where none is done yet, the line above says it all. */}
-          {x.no_further && x.done > 0 && <span className="small muted">{rich("The last part was done {when}, and {cost} went since", { when: <Time key="when" at={x.no_further.since} />, cost: spent(x.no_further.cost) })}</span>}
-          {x.no_further && x.parts === 0 && <span className="small muted">{t("No part of a plan done for {cost}", { cost: spent(x.no_further.cost) })}</span>}
+          {x.no_further && x.nearest && (x.done > 0 || x.parts === 0) && <span className="small muted">{x.done > 0 ? rich("The last part was done {when}", { when: <Time key="when" at={x.no_further.since} /> }) : rich("No part of a plan done since {when}", { when: <Time key="when" at={x.no_further.since} /> })}</span>}
+          {x.no_further && !x.nearest && x.done > 0 && <span className="small muted">{rich("The last part was done {when}, and {cost} went since", { when: <Time key="when" at={x.no_further.since} />, cost: spent(x.no_further.cost) })}</span>}
+          {x.no_further && !x.nearest && x.parts === 0 && <span className="small muted">{t("No part of a plan done for {cost}", { cost: spent(x.no_further.cost) })}</span>}
           {x.what.length > 0 && <span className="small muted">{t("Again and again: {what}", { what: list(x.what) })}</span>}
         </>
       }
@@ -63,7 +64,7 @@ export function CirclesList() {
     <AreaPage at="/agents/circles">
       <Loaded read={read}>
         {({ items }) => (
-          <Section title={t("Getting nowhere")} about={t("Agents that repeat the same steps, or spent half of what a task may cost without a part of their plan getting done. Each was told before.")}>
+          <Section title={t("Getting nowhere")} about={t("Agents that repeat the same steps, or used half of the money, requests or time of a task without a part of their plan getting done. Each was told before.")}>
             {items.length > 0 ? (
               <ul className="rows">
                 {items.map((x) => (

@@ -1,6 +1,6 @@
-//! Tasks of agents that cost all that they may, for whoever decides whether they are worth more (FAC-16).
+//! Tasks of agents that used up what they may, for whoever decides whether they are worth more (FAC-16).
 
-use agents::at_limit::{self, TaskAtLimit};
+use agents::at_limit::{self, LimitOf, TaskAtLimit};
 use inbox::home::{Action, Need, NeedKind};
 use kernel::*;
 use serde_json::json;
@@ -11,8 +11,17 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
     let Some(first) = all.first() else { return Ok(Vec::new()) };
     let one = all.len() == 1;
     let title = match one {
-        true => format!("{} spent all it may on “{}”", first.agent_name, first.name),
-        false => format!("{} tasks cost all that they may", all.len()),
+        true => match of(first) {
+            LimitOf::Money => format!("{} spent all it may on “{}”", first.agent_name, first.name),
+            LimitOf::Requests => {
+                format!("{} asked its model as often as it may for “{}”", first.agent_name, first.name)
+            }
+            LimitOf::Time => format!("{} worked as long as it may on “{}”", first.agent_name, first.name),
+        },
+        false if all.iter().all(|t| of(t) == LimitOf::Money) => {
+            format!("{} tasks cost all that they may", all.len())
+        }
+        false => format!("{} tasks used up what they may", all.len()),
     };
     let said = match one {
         true => told(first),
@@ -25,9 +34,14 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
     let ids: Vec<&String> = all.iter().take(100).map(|t| &t.run).collect();
     let act =
         |op: &str, label: String| Action { label: Some(label), ..crate::home::action(op, json!({ "runs": ids })) };
-    let give = match (one, all.iter().all(|t| t.more == first.more)) {
-        (true, _) => format!("Give {} more", dollars(first.more)),
-        (false, true) => format!("Give each {} more", dollars(first.more)),
+    let more = match of(first) {
+        LimitOf::Money => format!("{} more", dollars(first.more)),
+        LimitOf::Requests => format!("{} more requests", first.more),
+        LimitOf::Time => format!("{} more minutes", first.more),
+    };
+    let give = match (one, all.iter().all(|t| (of(t), t.more) == (of(first), first.more))) {
+        (true, _) => format!("Give {more}"),
+        (false, true) => format!("Give each {more}"),
         (false, false) => "Give each as much again".into(),
     };
     let end = if one { "End it" } else { "End them" };
@@ -64,10 +78,17 @@ pub(crate) fn with_why<'a>(mut all: impl Iterator<Item = &'a Option<String>>, wh
         _ => what.into(),
     }
 }
-/// What came of the money so far.
+fn of(t: &TaskAtLimit) -> LimitOf {
+    t.reached.as_ref().map_or(LimitOf::Money, |r| r.of)
+}
+/// What came of it so far.
 fn told(t: &TaskAtLimit) -> String {
     let parts = if t.parts > 0 { format!(", {} of {} parts done", t.done, t.parts) } else { String::new() };
-    let mut all = vec![format!("{} spent{parts}.", dollars(t.cost))];
+    let mut all = vec![match &t.reached {
+        None => format!("{} spent{parts}.", dollars(t.cost)),
+        Some(r) if t.cost == 0 => format!("{}{parts}.", r.in_words()),
+        Some(r) => format!("{}, {} spent{parts}.", r.in_words(), dollars(t.cost)),
+    }];
     if t.repeats.is_some() {
         all.push("It went in circles.".into());
     }
