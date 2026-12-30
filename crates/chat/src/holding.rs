@@ -227,7 +227,7 @@ impl Command for HandOver {
 }
 fn hand(tx: &mut Tx, d: &mut Decision, from: Option<String>, to: String, why: String) -> Result<(), Fault> {
     d.taken = None;
-    d.handed.push(Handed { from: from.clone(), to: to.clone(), why, at: tx.now() });
+    d.handed.push(Handed { from: from.clone(), to: to.clone(), why, gone: false, at: tx.now() });
     save(tx, d)?;
     tx.emit(&d.place, &d.subject(), &DecisionHanded { decision: d.id.clone(), from, to })
 }
@@ -276,6 +276,109 @@ pub fn on_move(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     d.told = vec![to.clone()];
     hand(tx, &mut d, None, to, String::new())?;
     tx.at(MOVE_ON, &d.place, again, tx.now().saturating_add(WAIT)).map(drop)
+}
+
+/// Someone who is no longer here answers nothing. What only they were asked goes to whoever answers for the agent that
+/// asked, or else to someone who manages the place, and whoever asked goes on waiting for the same question. An agent
+/// that nobody answers for keeps its question until somebody does.
+pub(crate) fn on_leaving(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let open = match e.kind.as_str() {
+        "member.removed" => {
+            let m = e.data["member"].as_str().unwrap_or_default();
+            tx.by::<Decision>("asked", &(m,), None, usize::MAX)?.items
+        }
+        "agent.sponsor_changed" => crate::decisions::asked_by(tx, e.data["agent"].as_str().unwrap_or_default())?,
+        _ => return Ok(()),
+    };
+    for d in open {
+        if d.clone().at(tx.now()).state == Outcome::Open {
+            goes_on(tx, d)?;
+        }
+    }
+    Ok(())
+}
+fn goes_on(tx: &mut Tx, mut d: Decision) -> Result<(), Fault> {
+    let gone = |tx: &Tx, m: &String| Ok::<_, Fault>(!tx.get::<Member>(m)?.is_some_and(|m| m.active));
+    let mut left = None;
+    if let Some(m) = d.taken.clone()
+        && gone(tx, &m)?
+    {
+        (d.taken, left) = (None, Some(m));
+    }
+    let was_taken = left.is_some();
+    let named = !d.ask.is_empty();
+    let mut here = Vec::new();
+    for m in if named { d.ask.clone() } else { d.told.clone() } {
+        if gone(tx, &m)? {
+            left.get_or_insert(m);
+        } else {
+            here.push(m);
+        }
+    }
+    // Everyone who has it is here.
+    let Some(left) = left else { return Ok(()) };
+    if d.taken.is_some() {
+        return Ok(());
+    }
+    if !named {
+        // Anyone who can write there may answer, so it moves on to the next of them.
+        d.told = here;
+        save(tx, &d)?;
+        return tx.at(MOVE_ON, &d.place, json!({ "decision": d.id }), tx.now().saturating_add(WAIT)).map(drop);
+    }
+    if !here.is_empty() && !was_taken {
+        // The others were asked already.
+        d.ask = here;
+        return save(tx, &d);
+    }
+    let to = if here.is_empty() { instead_of(tx, &d)? } else { here };
+    if to.is_empty() {
+        return Ok(());
+    }
+    d.ask = to.clone();
+    for m in to {
+        d.handed.push(Handed { from: Some(left.clone()), to: m.clone(), why: String::new(), gone: true, at: tx.now() });
+        save(tx, &d)?;
+        tx.emit(&d.place, &d.subject(), &DecisionHanded { decision: d.id.clone(), from: Some(left.clone()), to: m })?;
+    }
+    Ok(())
+}
+/// Who answers a question of an agent that nobody is there for: whoever answers for it, or someone who manages the
+/// place, the one with the fewest questions first.
+fn instead_of(tx: &Tx, d: &Decision) -> Result<Vec<String>, Fault> {
+    let asker = tx.get::<Member>(&d.asked_by.member)?;
+    let mut all = Vec::new();
+    if let Some(a) = asker.filter(Member::is_agent) {
+        let sponsors: Vec<String> = match a.sponsor {
+            Some(Subject::Member(m)) => vec![m],
+            Some(Subject::Team(t)) => tx.everyone_in(&t)?.into_iter().collect(),
+            None => vec![],
+        };
+        let mut nobody = true;
+        for m in sponsors {
+            if tx.get::<Member>(&m)?.is_some_and(|m| m.is_active_person()) {
+                nobody = false;
+                if could_answer(tx, d, &m)? {
+                    all.push(m);
+                }
+            }
+        }
+        if nobody || !all.is_empty() {
+            return Ok(all);
+        }
+    }
+    let mut next: Option<(usize, String)> = None;
+    for m in tx.list::<Member>(&(), None, usize::MAX)?.items {
+        let manages = m.is_active_person() && tx.level_for(&Actor::member(&m.id, "system"), &d.place)? >= Level::Manage;
+        if !manages || m.id == d.asked_by.member {
+            continue;
+        }
+        let has = tx.by::<Decision>("asked", &(&m.id,), None, 100)?.items.len();
+        if next.as_ref().is_none_or(|(least, id)| (has, &m.id) < (*least, id)) {
+            next = Some((has, m.id));
+        }
+    }
+    Ok(next.into_iter().map(|(_, id)| id).collect())
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]

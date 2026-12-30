@@ -2369,6 +2369,8 @@ export type DecisionHanded = {
   from?: string | null;
   to: string;
   why?: string;
+  /** Whoever had it is no longer here, so it went on by itself. */
+  gone?: boolean;
   at: number;
 };
 export type DecisionOut = {
@@ -3836,6 +3838,18 @@ export type Grown = {
   /** Who added them, those who added most first. */
   adders: (Adder)[];
 };
+/** Agents that went to someone else together. */
+export type HandedOn = {
+  id: string;
+  /** Who answered for them before. */
+  from: string;
+  to: Subject;
+  by: Author;
+  at: number;
+  agents: (string)[];
+  /** Where some of them can do less since then, as far as you can see the place. */
+  less: (LostPlace)[];
+};
 /** Something that one's own agent asked of someone else. */
 export type HandedOut = {
   id: string;
@@ -4692,6 +4706,18 @@ export type Look = {
   reverse?: boolean;
   /** What to show of each ticket: `labels`, `assignee`, `estimate`, `due`, `criteria`, `project`, `cycle`, or one of the team's own fields. The usual ones, if left out. */
   fields?: (string)[];
+};
+/** A place where some of the agents could do less. */
+export type LostPlace = {
+  place: Scope;
+  name: string;
+  /** The most that any of them can do there now. */
+  now: LevelName;
+  /** What they could do there afterwards. */
+  then: LevelName;
+  agents: (string)[];
+  /** Whether you can give the new one the same access there. */
+  can_give: boolean;
 };
 export type Machine = {
   id: string;
@@ -10480,6 +10506,17 @@ export interface Ops {
   /** Every record read for this page is unaltered and follows the one before it. */
   intact: boolean;
 } };
+  /** Says where someone's agents could do less if another person or a team answered for them, because that one has less access. Nothing changes. `access.hand_over` and `access.remove_member` can give the new one the same access there. */
+  "access.before_hand_over": { input: {
+  /** Whoever answers for the agents now, or did when they left. */
+  from: string;
+  /** Who would answer for them. */
+  to: Subject;
+}; output: {
+  agents: number;
+  /** Where some of them could do less, as far as you can see the place. */
+  less: (LostPlace)[];
+} };
   /** Changes the organization's name, or whether content by any member is trusted, which only a person can. */
   "access.change_organization": { input: {
   name?: string | null;
@@ -10586,6 +10623,8 @@ export interface Ops {
   from: string;
   /** Who answers for them from now on. */
   to: Subject;
+  /** Gives that one the same access where the agents would lose some, as far as you may. */
+  with_access?: boolean;
 }; output: {
   agents: (Member)[];
 } };
@@ -10678,6 +10717,8 @@ export interface Ops {
   taken?: Taken | null;
   /** The agents they answer for. */
   sponsors: (Member)[];
+  /** The agents that went from them to someone else together, the latest first. */
+  handed_on?: (HandedOn)[];
   /** What you can do here. */
   can: MemberCan;
 } };
@@ -10757,6 +10798,8 @@ export interface Ops {
   why?: string | null;
   /** Who answers for their agents from now on, so that those go on without a pause. */
   agents_to?: Subject | null;
+  /** Gives that one the same access where the agents would lose some, as far as you may. */
+  with_access?: boolean;
 }; output: {
   /** The agents they answered for, which can do nothing until someone takes them over. */
   paused: (Member)[];
@@ -27793,6 +27836,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.add_token": { title: "Create access token", about: "Creates a token for signing in from a program, limited to what you choose. It never does more than the member can, and what it does is shown as done by it.", query: false, destructive: false, needs: ["name","hash"], fields: {"name":"text","hash":"text","member":"text","caps":"json","expires":"json"} },
   "access.answer_review": { title: "Answer access review", about: "Confirms that someone or something keeps its access, or ends it at once. Nobody confirms their own access, unless there is no one else.", query: false, destructive: true, needs: ["review","things","keep"], fields: {"review":"text","things":"texts","keep":"flag","why":"text"} },
   "access.audit": { title: "Audit log", about: "Who changed access, policy, secrets and members, when and through which route, newest first. For administrators. Follow `next` to export all of it.", query: true, destructive: false, needs: [], fields: {"member":"text","object":"text","event":"text","since":"json","until":"json","everything":"flag","before":"json","limit":"json"} },
+  "access.before_hand_over": { title: "Before you hand over agents", about: "Says where someone's agents could do less if another person or a team answered for them, because that one has less access. Nothing changes. `access.hand_over` and `access.remove_member` can give the new one the same access there.", query: true, destructive: false, needs: ["from","to"], fields: {"from":"text","to":"json"} },
   "access.change_organization": { title: "Change organization", about: "Changes the organization's name, or whether content by any member is trusted, which only a person can.", query: false, destructive: true, needs: [], fields: {"name":"text","trusts_members":"flag"} },
   "access.change_team": { title: "Change team", about: "Renames a team or changes who can read it without being invited.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","name":"text","visibility":"text"} },
   "access.create_team": { title: "New team", about: "Creates a team, with you in it and managing it. Everyone in a team can write to it.", query: false, destructive: false, needs: ["name","handle"], fields: {"name":"text","handle":"text","visibility":"text"} },
@@ -27801,7 +27845,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.follow_group": { title: "Follow a group", about: "Makes the people in a team those in a group of the identity provider, now and whenever the group changes, or stops that. Agents in the team stay. The answer says who joins, who leaves, and who gains and loses access to what. Ask for a preview to see that first.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","group":"text","why":"text"} },
   "access.give": { title: "Give access", about: "Sets what a member or team can do in a team, repository or channel.", query: false, destructive: true, needs: ["place","to","level"], fields: {"place":"text","to":"json","level":"text","why":"text"} },
   "access.groups": { title: "Groups of the identity provider", about: "The groups that the organization's identity provider has told about, for choosing which one a team follows. For those who manage the team.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
-  "access.hand_over": { title: "Hand over agents", about: "Has another person or a team answer for all agents of someone, also after they left. From then on each can do what they can, and no more.", query: false, destructive: true, needs: ["from","to"], fields: {"from":"text","to":"json"} },
+  "access.hand_over": { title: "Hand over agents", about: "Has another person or a team answer for all agents of someone, also after they left. From then on each can do what they can, and no more.", query: false, destructive: true, needs: ["from","to"], fields: {"from":"text","to":"json","with_access":"flag"} },
   "access.held_up": { title: "What is held up", about: "What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints.", query: true, destructive: false, needs: [], fields: {} },
   "access.invitations": { title: "Invitations", about: "Open invitations you can withdraw.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "access.invite": { title: "Invite", about: "Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.", query: false, destructive: false, needs: [], fields: {"email":"text","hash":"text","role":"text","place":"text","level":"text","days":"json"} },
@@ -27816,7 +27860,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.place": { title: "Who has access", about: "Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels.", query: true, destructive: false, needs: ["place"], fields: {"place":"text"} },
   "access.place_team": { title: "Put team inside another", about: "Puts a team inside another one, so that everyone in it also has what the other was given, or takes it out again. The answer says who gains and who loses access to what. Ask for a preview to see that first.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","inside":"text","why":"text"} },
   "access.remove_from_team": { title: "Remove from team", about: "Takes a member out of a team, or lets you leave it. What they were given directly stays.", query: false, destructive: true, needs: ["team","member"], fields: {"team":"text","member":"text","why":"text"} },
-  "access.remove_member": { title: "Remove from organization", about: "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause unless you name who answers for them from now on, and what they made stays.", query: false, destructive: true, needs: ["member"], fields: {"member":"text","why":"text","agents_to":"json"} },
+  "access.remove_member": { title: "Remove from organization", about: "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause unless you name who answers for them from now on, and what they made stays.", query: false, destructive: true, needs: ["member"], fields: {"member":"text","why":"text","agents_to":"json","with_access":"flag"} },
   "access.review": { title: "Access review", about: "One review: what is reviewed, who added it, when it was last used, what it reaches, and what was answered. What is not used comes first. Follow `next` to export all of it.", query: true, destructive: false, needs: ["review"], fields: {"review":"text","show":"text","after":"text"} },
   "access.review_rules": { title: "When access is reviewed", about: "How often access is reviewed, what is reviewed, and what happens to what nobody confirms.", query: true, destructive: false, needs: [], fields: {} },
   "access.reviews": { title: "Access reviews", about: "Reviews of who and what has access, newest first: all of them for administrators, and for others those that wait for them.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
@@ -28681,6 +28725,7 @@ export const events: Record<string, string> = {
   "agent.taken_over": "A person took over an agent that an agent had added or changed.",
   "agent.worked": "An agent went a step further in a run.",
   "agent_program.changed": "Someone chose an agent program, another version of one, or removed one.",
+  "agents.handed_over": "All agents of someone went to another person or a team, who answers for them now.",
   "approval.agent_set": "A person changed what one agent has to ask for before it does it.",
   "approval.answered": "A person approved or refused one action, or the request lapsed.",
   "approval.asked": "Something needs a person's approval before it is done.",

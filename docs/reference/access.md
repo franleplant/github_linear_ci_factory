@@ -194,6 +194,38 @@ plumbline access audit --object team:payments --event access.
 plumbline access audit --limit 10
 ```
 
+## Before you hand over agents
+
+Says where someone's agents could do less if another person or a team answered for them, because that one has less access. Nothing changes. `access.hand_over` and `access.remove_member` can give the new one the same access there.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `access_before_hand_over` |
+| Command line | `plumbline access before-hand-over` |
+| API | `POST /api/v1/ORGANIZATION/access.before_hand_over` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `from` | text | Whoever answers for the agents now, or did when they left. |
+| `to` | {member}\|{team} | Who would answer for them. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agents` | number |  |
+| `less` | list of {place, name, now, then, agents, can_give} | Where some of them could do less, as far as you can see the place. |
+
+```sh
+plumbline access before-hand-over $GRACE "{\"member\": \"$ME\"}"
+```
+
 ## Change organization
 
 Changes the organization's name, or whether content by any member is trusted, which only a person can.
@@ -465,6 +497,7 @@ It takes:
 |---|---|---|
 | `from` | text | Whoever answers for the agents now, or did when they left. |
 | `to` | {member}\|{team} | Who answers for them from now on. |
+| `with_access` | yes or no | Optional. Gives that one the same access where the agents would lose some, as far as you may. |
 
 It answers:
 
@@ -473,7 +506,7 @@ It answers:
 | `agents` | list of {id, name, kind, role, sponsor, created_by, changed_by, account, active} |  |
 
 ```sh
-plumbline access hand-over $GRACE "{\"member\": \"$ME\"}"
+plumbline access hand-over $GRACE "{\"member\": \"$ME\"}" --with-access
 ```
 
 ## What is held up
@@ -679,6 +712,7 @@ It answers:
 | `given` | list of {place, by, at} | Optional. Who gave them that, where it is still found among the latest changes of the place. |
 | `taken` | {scope, from, had, out_of_team, by, at, why, origin} | Optional. Who took away what their role gave them, and why, for themselves and those who manage members. |
 | `sponsors` | list of {id, name, kind, role, sponsor, created_by, changed_by, account, active} | The agents they answer for. |
+| `handed_on` | list of {id, from, to, by, at, agents, less} | Optional. The agents that went from them to someone else together, the latest first. |
 | `can` | {edit, change_role, remove, sponsor} | What you can do here. |
 
 ```sh
@@ -901,6 +935,7 @@ It takes:
 | `member` | text |  |
 | `why` | text | Optional. Why. It stays on their page here. An agent has to say, unless it leaves itself. |
 | `agents_to` | {member}\|{team} | Optional. Who answers for their agents from now on, so that those go on without a pause. |
+| `with_access` | yes or no | Optional. Gives that one the same access where the agents would lose some, as far as you may. |
 
 It answers:
 

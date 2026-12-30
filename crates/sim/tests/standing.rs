@@ -513,7 +513,13 @@ impl Org {
         needs.filter_map(|a| a.strip_prefix("decision:").map(Into::into)).collect()
     }
     fn waits_for(&self, d: &str) -> Vec<String> {
-        let d = self.ok(&self.in_run("q"), "decisions.get", json!({ "decision": d }));
+        self.waits(&self.in_run("q"), d)
+    }
+    fn waits_for_as(&self, who: &str, d: &str) -> Vec<String> {
+        self.waits(&self.me(who), d)
+    }
+    fn waits(&self, who: &Actor, d: &str) -> Vec<String> {
+        let d = self.ok(who, "decisions.get", json!({ "decision": d }));
         d["waits_for"].as_array().unwrap().iter().map(|w| w["name"].as_str().unwrap().to_owned()).collect()
     }
     fn person(&self, name: &str, level: &str) -> String {
@@ -564,6 +570,37 @@ fn someone_answers_for_another_for_a_while() {
     assert_eq!((o.now_for(&ben), o.waits_for(&before)), (vec![], vec!["Ada".into()]));
     let late = o.tried(&o.me(&ben), "decisions.answer", json!({ "decision": before, "option": 1 }));
     assert!(late.is_err(), "his time is over");
+}
+
+/// NAV-14: a question that only someone was asked who then leaves goes to whoever answers for the agent that asked,
+/// or else to someone who manages the place, and nobody waits for good.
+#[test]
+fn a_question_to_someone_who_leaves_goes_on() {
+    let o = Org::new();
+    let (ben, cy) = (o.person("Ben", "write"), o.person("Cy", "write"));
+    let (both, taken, only) = (o.question(&[&ben, &cy]), o.question(&[&ben, &cy]), o.question(&[&ben]));
+    o.ok(&o.me(&ben), "decisions.take", json!({ "decision": taken }));
+    let sponsor = |m: &str| {
+        o.ok(&o.me(&o.owner), "access.set_sponsor", json!({ "agent": o.bot, "sponsor": { "member": m } }));
+    };
+    sponsor(&ben);
+    // Nobody answers for the agent then, so its question waits until somebody does.
+    o.ok(&o.me(&o.owner), "access.remove_member", json!({ "member": ben, "why": "Moved on" }));
+    assert_eq!(o.waits_for_as(&cy, &both), ["Cy"]);
+    assert_eq!(o.waits_for_as(&cy, &taken), ["Cy"], "Ben had taken it, so it is hers again");
+    assert_eq!(o.waits_for_as(&cy, &only), ["Ben"]);
+    sponsor(&o.ada);
+    assert_eq!((o.waits_for(&only), o.now_for(&o.ada)), (vec!["Ada".into()], vec![only.clone()]));
+    o.ok(&o.me(&o.ada), "decisions.answer", json!({ "decision": only, "option": 0 }));
+
+    // Whoever answers for the agent may not write there, so it is for someone who manages the place.
+    let eve = o.person("Eve", "read");
+    let last = o.question(&[&cy]);
+    sponsor(&eve);
+    o.ok(&o.me(&o.owner), "access.remove_member", json!({ "member": cy, "why": "Moved on" }));
+    let now = o.waits_for_as(&o.ada, &last);
+    assert_eq!(now.len(), 1, "{now:?}");
+    assert!(!["Cy", "Eve", "Ben"].contains(&now[0].as_str()), "{now:?}");
 }
 
 /// NAV-14: a team's question is taken by one person, and moves on to each other one if nobody does.

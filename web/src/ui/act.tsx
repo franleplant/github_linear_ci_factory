@@ -50,7 +50,7 @@ export type ActProps<O extends OpName> = {
   now?: Now<O> | undefined;
   /** For taking something away from someone: asks for the reason first, and puts it in the input. */
   why?: (why: string, field: (name: string) => string) => Ops[O]["input"];
-  /** What else there is to decide with it, above the reason. `why` gets it by name. */
+  /** What else there is to decide with it, above the reason if there is one. `why` gets it by name. */
   fields?: ReactNode;
 };
 
@@ -79,10 +79,10 @@ function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: bo
             </ul>
           </details>
         )}
-        {p.act.why && (
+        {(p.act.why || p.act.fields) && (
           <div ref={reason} className="confirm-fields">
             {p.act.fields}
-            <TextField name="why" label={t("Why")} tell={t("Whoever loses access is shown this and your name.")} maxLength={500} />
+            {p.act.why && <TextField name="why" label={t("Why")} tell={t("Whoever loses access is shown this and your name.")} maxLength={500} />}
           </div>
         )}
         <RefusalText error={query.error} />

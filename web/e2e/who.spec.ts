@@ -62,7 +62,7 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it"
   await page.getByRole("button", { name: "Remove from organization" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove from organization" }).click();
   await expect(page.getByText("Has no sponsor").or(page.locator(".row").filter({ hasText: "Iris" })).first()).toBeVisible();
-  await page.getByRole("link", { name: "Iris" }).click();
+  await page.getByRole("link", { name: "Iris", exact: true }).click();
   await expect(page.getByText("This agent is paused")).toBeVisible();
   await say(page, "Someone else can answer for it from now on, and it goes on with what they can do.");
   await page.getByRole("button", { name: "Answer for agent" }).click();

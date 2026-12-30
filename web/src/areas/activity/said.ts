@@ -38,6 +38,7 @@ export const said: Record<string, string | null> = {
   "agent.access_answered": t("A request for access was answered"),
   "agent.paused": t("{who} paused it"),
   "agent.sponsor_changed": t("{who} made someone else accountable for it"),
+  "agents.handed_over": t("{who} had someone else answer for all of their agents"),
   "agent.steered": t("{who} gave its agent directions"),
   "agent.taken_over": t("{who} took it over from the agent that had added or changed it"),
   "agent.worked": null,

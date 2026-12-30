@@ -2,17 +2,19 @@ import { History, ImagePlus } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
-import type { LevelName, Member, Ops, RoleName } from "../../api/ops.gen";
-import { inOrder, number, plural, t } from "../../text";
+import type { HandedOn, LevelName, Member, Ops, RoleName } from "../../api/ops.gen";
+import { inOrder, list, number, plural, t } from "../../text";
 import {
   Act,
   Avatar,
   By,
+  CheckField,
   Facts,
   FormButton,
   Loaded,
   MessageButton,
   ObjectPage,
+  type Option,
   Picker,
   RefusalText,
   Row,
@@ -22,6 +24,7 @@ import {
   SelectField,
   Side,
   StatusMark,
+  SubjectName,
   Tag,
   TakenAway,
   TextField,
@@ -30,9 +33,11 @@ import {
   subjectFrom,
   useGlance,
   useKind,
+  useNames,
   useSubjects,
   useTeams,
 } from "../../ui";
+import { AgentRow, useSubjectName } from "../agents/Roster";
 import { Explain } from "./Explain";
 import { roleOptions, roles } from "./roles";
 import { Tokens } from "./Tokens";
@@ -109,14 +114,81 @@ export function ChangeSponsor(p: { agent: string }) {
   );
 }
 
-/** Who answers from now on for all agents of someone who leaves, or has left. */
-function HandOver(p: { from: Member; agents: number }) {
-  const subjects = useSubjects({ agents: false }).filter((s) => s.value !== `member:${p.from.id}`);
+type To = { to: string; give: boolean };
+const nobody: To = { to: "", give: false };
+const handing = (x: To) => ({ to: subjectFrom(x.to), with_access: x.give });
+
+/** Who answers from now on for someone's agents, and what those would lose with them. */
+function NewOne(p: { from: string; options: Option[]; placeholder?: string; required?: boolean; now: To; onChange: (x: To) => void }) {
+  const { to, give } = p.now;
+  const name = p.options.find((o) => o.value === to)?.name ?? "";
+  const names = useNames();
+  const { data } = useRead("access.before_hand_over", { from: p.from, to: subjectFrom(to || `member:${p.from}`) }, to !== "");
+  const less = to === "" ? [] : (data?.less ?? []);
+  const agents = new Set(less.flatMap((l) => l.agents));
+  const mine = less.filter((l) => l.can_give);
   return (
-    <FormButton op="access.hand_over" submit={t("Hand over")} input={(form) => ({ from: p.from.id, to: subjectFrom(String(form.get("to"))) })}>
-      <Picker name="to" label={t("Who answers for them from now on")} options={subjects} required />
-      <p className="hint">{plural(p.agents, { one: "{n} agent can then do what that person or team can, and no more.", other: "{n} agents can then do what that person or team can, and no more." })}</p>
+    <>
+      <Picker name="to" label={t("Who answers for them from now on")} options={p.options} {...(p.placeholder ? { placeholder: p.placeholder } : {})} required={p.required ?? false} onPick={(x) => p.onChange({ to: x, give: false })} />
+      {less.length > 0 && (
+        <div className="hand-less" role="status">
+          <p>{plural(agents.size, { one: "{n} agent would lose access, because {name} has less:", other: "{n} agents would lose access, because {name} has less:" }, { name })}</p>
+          <ul>
+            {less.map((l) => (
+              <li key={l.place}>
+                <strong dir="auto">{l.name}</strong> {t("{before} becomes {after}", { before: levels[l.now], after: levels[l.then] })} <span className="muted small">{list(l.agents.map(names))}</span>
+              </li>
+            ))}
+          </ul>
+          {mine.length > 0 && <CheckField key={to} name="with_access" label={mine.length === less.length ? t("Give {name} the same access there", { name }) : t("Give {name} the same access in {places}", { name, places: list(mine.map((l) => l.name)) })} defaultChecked={give} onChange={(x) => p.onChange({ to, give: x })} />}
+          {mine.length < less.length && <p className="hint">{t("You cannot give access where you do not manage it.")}</p>}
+        </div>
+      )}
+      {to !== "" && data && less.length === 0 && <p className="hint">{t("They go on, and can do what {name} can, and no more.", { name })}</p>}
+    </>
+  );
+}
+/** For all agents of someone who leaves, or has left. */
+function HandOver(p: { from: Member }) {
+  const subjects = useSubjects({ agents: false }).filter((s) => s.value !== `member:${p.from.id}`);
+  const [now, setNow] = useState(nobody);
+  return (
+    <FormButton op="access.hand_over" submit={t("Hand over")} input={() => ({ from: p.from.id, ...handing(now) })}>
+      <NewOne from={p.from.id} options={subjects} required now={now} onChange={setNow} />
     </FormButton>
+  );
+}
+/** Those who took them on find here what these agents do, and where they can do less than before. */
+function Handed(p: { of: HandedOn; from: Member }) {
+  const h = p.of;
+  const names = useNames();
+  const subject = useSubjectName();
+  const all = useRead("fleet.roster", "member" in h.to ? { sponsor: h.to.member } : { team: h.to.team }).data?.agents ?? [];
+  const less = h.less ?? [];
+  return (
+    <>
+      <p>
+        <SubjectName subject={h.to} /> {t("answers for these agents since")} <Time at={h.at} />
+      </p>
+      {less.length > 0 && (
+        <div className="notice boxed hand-less" role="status">
+          <strong>{t("Some can do less than before")}</strong>
+          <ul>
+            {less.map((l) => (
+              <li key={l.place}>
+                <strong dir="auto">{l.name}</strong> {t("{before} became {after}", { before: levels[l.now], after: levels[l.then] })} <span className="muted small">{list(l.agents.map(names))}</span>{" "}
+                {l.can_give && <Act op="access.give" input={{ place: l.place, to: h.to, level: l.now }} label={t("Give the same access")} ahead={t("{name} can then do the same in {place}, and so can these agents again.", { name: subject(h.to), place: l.name })} />}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <Rows label={t("Agents that {name} had", { name: p.from.name })} className="roster few">
+        {all.filter((a) => h.agents.includes(a.member.id)).map((a) => (
+          <AgentRow key={a.member.id} agent={a} grouping="none" oneSponsor />
+        ))}
+      </Rows>
+    </>
   );
 }
 /** Their workflows stop when they leave, because nobody is accountable for what those do. */
@@ -133,29 +205,37 @@ function Left(p: { member: Member }) {
     </Section>
   );
 }
-/** So that nobody finds out later that all the work of someone's agents stopped with them. */
-function Remove(p: { member: Member; agents: number; onDone: (stay: boolean) => void }) {
-  const { member: m, agents: n } = p;
+/** So that nobody finds out later that all the work of someone's agents stopped with them. `self` if it is one's own leaving. */
+function Remove(p: { member: Member; agents: number; self?: { teams: string[]; manages: boolean }; onDone: (stay: boolean) => void }) {
+  const { member: m, agents: n, self } = p;
   const flows = useAll("workflows.list", { owner: m.id }).data?.items.length ?? 0;
-  const subjects = useSubjects({ agents: false }).filter((s) => s.value !== `member:${m.id}`);
+  const [now, setNow] = useState(nobody);
+  // Nobody is given agents by someone who leaves without agreeing, only a team they are both in.
+  const mayHave = (value: string) => value !== `member:${m.id}` && (!self || self.manages || self.teams.some((x) => value === `team:${x}`));
+  const subjects = useSubjects({ agents: false }).filter((s) => mayHave(s.value));
+  const { to, with_access } = now.to ? handing(now) : { to: undefined, with_access: false };
+  const input = { member: m.id, ...(to ? { agents_to: to, with_access } : {}) };
   return (
     <Act
       op="access.remove_member"
-      input={{ member: m.id }}
-      label={t("Remove from organization")}
-      asks={t("{name} loses all access at once, also through programs. What they made stays. To have them back, invite them again.", { name: m.name })}
+      input={input}
+      label={self ? t("Leave organization") : t("Remove from organization")}
+      asks={self ? t("You lose all access at once, also through programs. What you made stays. To come back, you have to be invited again.") : t("{name} loses all access at once, also through programs. What they made stays. To have them back, invite them again.", { name: m.name })}
       fields={
-        <>
-          {flows > 0 && <p>{plural(flows, { one: "{n} workflow of theirs stops too. Whoever manages it can take it over, on their page here.", other: "{n} workflows of theirs stop too. Whoever manages them can take them over, on their page here." })}</p>}
-          {n > 0 && (
+        (flows > 0 || n > 0) && (
           <>
-            <p>{plural(n, { one: "{name} answers for {n} agent. It stops, unless someone else answers for it from now on.", other: "{name} answers for {n} agents. They stop, unless someone else answers for them from now on." }, { name: m.name })}</p>
-            <Picker name="to" label={t("Who answers for them from now on")} placeholder={t("Nobody yet")} options={subjects} />
+            {flows > 0 && <p>{self ? plural(flows, { one: "{n} workflow of yours stops too, until whoever manages it takes it over.", other: "{n} workflows of yours stop too, until whoever manages them takes them over." }) : plural(flows, { one: "{n} workflow of theirs stops too. Whoever manages it can take it over, on their page here.", other: "{n} workflows of theirs stop too. Whoever manages them can take them over, on their page here." })}</p>}
+            {n > 0 && (
+              <>
+                <p>{self ? plural(n, { one: "You answer for {n} agent. It stops, unless someone else answers for it from now on.", other: "You answer for {n} agents. They stop, unless someone else answers for them from now on." }) : plural(n, { one: "{name} answers for {n} agent. It stops, unless someone else answers for it from now on.", other: "{name} answers for {n} agents. They stop, unless someone else answers for them from now on." }, { name: m.name })}</p>
+                {subjects.length > 0 && <NewOne from={m.id} placeholder={t("Nobody yet")} options={subjects} now={now} onChange={setNow} />}
+                {self && !self.manages && <p className="hint">{t("You can choose a team that you are in. Someone who manages members can choose a person.")}</p>}
+              </>
+            )}
           </>
-          )}
-        </>
+        )
       }
-      why={(why, field) => ({ member: m.id, why, ...(field("to") ? { agents_to: subjectFrom(field("to")) } : {}) })}
+      {...(self ? {} : { why: (why: string) => ({ ...input, why }) })}
       // Their workflows are taken over from the same page.
       onDone={() => p.onDone(flows > 0)}
     />
@@ -209,6 +289,7 @@ export function OneMember() {
       {(x) => {
         const { member: m, about, taken, teams: inside, access, sponsors: all, can } = x;
         const sponsors = all.filter((a) => a.active);
+        const handed = x.handed_on ?? [];
         const mine = me.data?.id === m.id;
         // An agent has one page, with what it does and what it may do.
         if (m.kind === "agent") return <Navigate to={`/agents/a/${m.id}`} replace />;
@@ -240,7 +321,7 @@ export function OneMember() {
                 {!mine && profile}
                 {can.remove &&
                   (mine ? (
-                    <Act op="access.remove_member" input={{ member: m.id }} label={t("Leave organization")} onDone={() => location.reload()} />
+                    <Remove member={m} agents={sponsors.length} self={{ teams: inside, manages: m.role === "owner" || m.role === "admin" }} onDone={() => location.reload()} />
                   ) : (
                     <Remove member={m} agents={sponsors.length} onDone={(stay) => void (stay || go("/members"))} />
                   ))}
@@ -269,13 +350,20 @@ export function OneMember() {
                 title={t("Answers for")}
                 folded={m.active && sponsors.length > MANY}
                 note={m.active && sponsors.length > MANY && plural(sponsors.length, { one: "{n} agent", other: "{n} agents" })}
-                actions={(can.change_role || !m.active) && <HandOver from={m} agents={sponsors.length} />}
+                actions={(can.change_role || !m.active) && <HandOver from={m} />}
               >
                 <Rows label={t("Answers for")}>
                   {sponsors.toSorted((a, b) => inOrder(a.name, b.name)).map((a) => (
                     <Row key={a.id} to={`/agents/a/${a.id}`} lead={<Avatar member={a} />} title={a.name} status={<Tag>{t("Agent")}</Tag>} />
                   ))}
                 </Rows>
+              </Section>
+            )}
+            {handed.length > 0 && (
+              <Section title={t("Agents that {name} had", { name: m.name })}>
+                {handed.map((h) => (
+                  <Handed key={h.id} of={h} from={m} />
+                ))}
               </Section>
             )}
             {m.active && <Tokens member={m.id} />}

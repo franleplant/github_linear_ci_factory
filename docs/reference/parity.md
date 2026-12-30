@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-854 views and actions. 794 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+855 views and actions. 795 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -14,13 +14,14 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Create access token | access | `access_add_token` | `plumbline access add-token` |
 | Answer access review | access | `access_answer_review` | `plumbline access answer-review` |
 | Audit log | access | `access_audit` | `plumbline access audit` |
+| Before you hand over agents | access | `access_before_hand_over` | `plumbline access before-hand-over` |
 | Change organization | access | `access_change_organization` | `plumbline access change-organization` |
 | Change team | access | `access_change_team` | `plumbline access change-team` |
 | New team | access, tickets | `access_create_team` | `plumbline access create-team` |
 | Delete organization | access | `access_delete_organization` | `plumbline access delete-organization` |
 | Why can they do this? | access | `access_explain` | `plumbline access explain` |
 | Follow a group | access | `access_follow_group` | `plumbline access follow-group` |
-| Give access | everywhere | `access_give` | `plumbline access give` |
+| Give access | access, everywhere | `access_give` | `plumbline access give` |
 | Groups of the identity provider | access | `access_groups` | `plumbline access groups` |
 | Hand over agents | access | `access_hand_over` | `plumbline access hand-over` |
 | What is held up | access | `access_held_up` | `plumbline access held-up` |
@@ -574,7 +575,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Open work | agents | `fleet_open_work` | `plumbline fleet open-work` |
 | Resume agent work | everywhere | `fleet_resume` | `plumbline fleet resume` |
 | Retire agent | agents | `fleet_retire` | `plumbline fleet retire` |
-| All agents | agents, workflows | `fleet_roster` | `plumbline fleet roster` |
+| All agents | access, agents, workflows | `fleet_roster` | `plumbline fleet roster` |
 | Steer agent work | everywhere | `fleet_steer` | `plumbline fleet steer` |
 | Steering | agents | `fleet_steering` | `plumbline fleet steering` |
 | Steered work | everywhere | `fleet_steerings` | `plumbline fleet steerings` |
