@@ -179,6 +179,8 @@ section > .notice > strong { font-size: var(--body); }
 .status[data-tone="good"] > svg { color: var(--good); }
 .status[data-tone="bad"] { color: var(--bad); }
 .tag { display: inline-flex; align-items: center; padding: 0 6px; border-radius: 4px; background: var(--sunk); color: var(--muted); font-size: var(--tiny); font-weight: 500; line-height: 1.6; white-space: nowrap; }
+/* With names that people choose, it takes as many lines as it needs. */
+.tag[data-long="true"] { max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
 .tag[data-tone="active"] { background: var(--chosen); color: var(--text); }
 .tag[data-tone="good"] { background: var(--good-soft); color: var(--good); }
 .tag[data-tone="wait"] { background: var(--warn-soft); color: var(--warn); }

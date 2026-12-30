@@ -110,7 +110,7 @@ export function ChannelDetails(p: { id: string; onGone: () => void }) {
                     <bdi>{m.author.name}</bdi>
                     {m.author.kind === "agent" && <Tag>{t("Agent")}</Tag>}
                     {c.shared.filter((s) => s.members.some((x) => x.id === m.author.id)).map((s) => (
-                      <Tag key={s.id}>{s.name}</Tag>
+                      <Tag key={s.id} long>{s.name}</Tag>
                     ))}
                     {m.level === "manage" && !direct && <Tag>{t("Manages this")}</Tag>}
                     {m.presence && (

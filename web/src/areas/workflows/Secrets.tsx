@@ -47,8 +47,8 @@ function One(p: { secret: Secret; place: boolean; workbenches: WorkbenchSecret[]
         <strong className="mono">{s.name}</strong>
         <span className="muted small run-meta">
           {p.place && <PlaceName scope={s.place} />}
-          {s.target && <Tag>{t("Only for deployments to {target}", { target: s.target })}</Tag>}
-          {s.branches.length > 0 && <Tag>{t("Only on {branches}", { branches: list(s.branches) })}</Tag>}
+          {s.target && <Tag long>{t("Only for deployments to {target}", { target: s.target })}</Tag>}
+          {s.branches.length > 0 && <Tag long>{t("Only on {branches}", { branches: list(s.branches) })}</Tag>}
           {s.only_for.map((x) => (x.includes(":") ? <Reference key={x} subject={x} plain /> : null))}
         </span>
         <span className="muted small run-meta">

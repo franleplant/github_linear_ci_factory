@@ -164,7 +164,7 @@ function Line(p: { entry: TranscriptEntry }) {
   if ("said" in part)
     return (
       <>
-        {part.said.unused && <Tag tone="wait">{t("Not used: {why}", { why: part.said.unused })}</Tag>}
+        {part.said.unused && <Tag tone="wait" long>{t("Not used: {why}", { why: part.said.unused })}</Tag>}
         {part.said.blocks.map((b, i) =>
           "text" in b ? (
             <Said key={i} text={b.text} />
