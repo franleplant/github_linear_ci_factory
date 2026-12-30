@@ -1,4 +1,6 @@
 .ask-why { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--s3); align-items: end; }
+.hand-less { display: grid; gap: var(--s2); }
+.hand-less ul { padding: 0; list-style: none; display: grid; gap: var(--s1); }
 .given-by { margin-inline-start: var(--s3); }
 .ask-one { display: grid; grid-template-columns: minmax(0, 40ch) auto; justify-content: start; gap: var(--s3); align-items: end; }
 .access-answer { display: grid; gap: var(--s2); padding-block: var(--s2); max-inline-size: 72ch; }

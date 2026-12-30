@@ -719,6 +719,9 @@ pub struct Handed {
     pub to: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub why: String,
+    /// Whoever had it is no longer here, so it went on by itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gone: bool,
     pub at: u64,
 }
 /// What happens when the deadline passes without an answer. Silence never approves anything.

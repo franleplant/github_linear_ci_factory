@@ -1,3 +1,4 @@
+use crate::handing;
 use crate::model::*;
 use crate::teams::{Managers, reason, remember};
 use crate::tokens;
@@ -135,7 +136,7 @@ fn grants_of(view: &View, who: &Subject) -> Result<Vec<Grant>, Fault> {
     all.retain(|g| g.level > Level::None);
     Ok(all)
 }
-fn known(view: &View, id: &str) -> Result<Member, Fault> {
+pub(crate) fn known(view: &View, id: &str) -> Result<Member, Fault> {
     let m = view.as_system("filtered below", |v| v.get::<Member>(&id.to_owned()))?;
     let public = |m: &Member| {
         // Outsiders are on record only because they took part in something public.
@@ -194,6 +195,9 @@ pub struct MemberPage {
     pub taken: Option<Taken>,
     /// The agents they answer for.
     pub sponsors: Vec<Member>,
+    /// The agents that went from them to someone else together, the latest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub handed_on: Vec<handing::HandedOn>,
     /// What you can do here.
     pub can: MemberCan,
 }
@@ -223,6 +227,7 @@ impl Query for Get {
             teams: teams.into_iter().map(|t| t.team).collect(),
             access,
             sponsors: view.by::<Member>("sponsor", &("member", &member.id), None, 1000)?.items,
+            handed_on: handing::of(view, &member.id)?,
             can: MemberCan {
                 edit: member.active && may_edit(view, actor, &member)?,
                 change_role: member.active && may_set(view, actor, &member, member.role)?,
@@ -473,6 +478,9 @@ pub struct RemoveMemberIn {
     /// Who answers for their agents from now on, so that those go on without a pause.
     #[serde(default)]
     pub agents_to: Option<Subject>,
+    /// Gives that one the same access where the agents would lose some, as far as you may.
+    #[serde(default)]
+    pub with_access: bool,
 }
 operation!(RemoveMember: RemoveMemberIn => Removed, "access.remove_member", "Remove from organization", "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause unless you name who answers for them from now on, and what they made stays.", DESTRUCTIVE);
 impl Command for RemoveMember {
@@ -489,7 +497,7 @@ impl Command for RemoveMember {
             check_role(tx, me(tx)?.as_ref(), Some(&m), Role::Outsider)?;
         }
         if let Some(to) = i.agents_to {
-            hand_over(tx, &m.id, &to)?;
+            hand_over(tx, &m.id, &to, i.with_access)?;
         }
         let managers = Managers::of(tx, std::slice::from_ref(&m.id), None)?;
         let removed = remove(tx, m, why)?;
@@ -625,10 +633,16 @@ impl Command for SetSponsor {
             return Err(Fault::invalid("Only for agents does someone else answer."));
         }
         let new = i.sponsor.unwrap_or_else(|| Subject::Member(tx.actor().member.clone()));
-        answers_from_now_on(tx, agent, new)
+        answers_from_now_on(tx, agent, new, None)
     }
 }
-fn answers_from_now_on(tx: &mut Tx, mut agent: Member, new: Subject) -> Result<Member, Fault> {
+/// `with_all_of` if it goes together with all other agents of someone.
+fn answers_from_now_on(
+    tx: &mut Tx,
+    mut agent: Member,
+    new: Subject,
+    with_all_of: Option<&str>,
+) -> Result<Member, Fault> {
     let allowed = match me(tx)? {
         Some(giver) => may_sponsor(tx, &giver, &agent, &new)?,
         None => false,
@@ -642,7 +656,11 @@ fn answers_from_now_on(tx: &mut Tx, mut agent: Member, new: Subject) -> Result<M
     agent.sponsor = Some(new.clone());
     check_sponsor(tx, &agent)?;
     tx.as_system("decided above", |tx| tx.put(&agent))?;
-    tx.emit(&Scope::org(), &subject(&agent.id), &SponsorChanged { agent: agent.id.clone(), sponsor: new })?;
+    tx.emit(
+        &Scope::org(),
+        &subject(&agent.id),
+        &SponsorChanged { agent: agent.id.clone(), sponsor: new, with_all_of: with_all_of.map(str::to_owned) },
+    )?;
     Ok(agent)
 }
 
@@ -652,6 +670,9 @@ pub struct HandOverIn {
     pub from: String,
     /// Who answers for them from now on.
     pub to: Subject,
+    /// Gives that one the same access where the agents would lose some, as far as you may.
+    #[serde(default)]
+    pub with_access: bool,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct HandedOver {
@@ -661,20 +682,26 @@ operation!(HandOver: HandOverIn => HandedOver, "access.hand_over", "Hand over ag
 impl Command for HandOver {
     fn run(tx: &mut Tx, i: HandOverIn) -> Result<HandedOver, Fault> {
         let from = known(tx, &i.from)?;
-        Ok(HandedOver { agents: hand_over(tx, &from.id, &i.to)? })
+        Ok(HandedOver { agents: hand_over(tx, &from.id, &i.to, i.with_access)? })
     }
 }
 /// All of them, or none if the actor may not decide it for one.
-fn hand_over(tx: &mut Tx, from: &str, to: &Subject) -> Result<Vec<Member>, Fault> {
+fn hand_over(tx: &mut Tx, from: &str, to: &Subject, with_access: bool) -> Result<Vec<Member>, Fault> {
     if *to == Subject::Member(from.to_owned()) {
         return Err(Fault::invalid("They answer for these agents already. Name someone else, or a team."));
     }
-    let all = tx.as_system("whether the actor may is asked for each", |tx| {
-        Ok(tx.by::<Member>("sponsor", &("member", from), None, usize::MAX)?.items)
-    })?;
+    // Whether the actor may is asked for each.
+    let all = handing::agents_of(tx, from)?;
+    if with_access {
+        handing::give(tx, &all, to)?;
+    }
+    let less = handing::lost(tx, &all, to)?;
     let mut moved = Vec::new();
-    for a in all.into_iter().filter(|a| a.active) {
-        moved.push(answers_from_now_on(tx, a, to.clone())?);
+    for a in all {
+        moved.push(answers_from_now_on(tx, a, to.clone(), Some(from))?);
+    }
+    if !moved.is_empty() {
+        handing::keep(tx, from, to, &moved, less)?;
     }
     Ok(moved)
 }

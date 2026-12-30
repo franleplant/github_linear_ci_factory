@@ -161,7 +161,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "agent" if h.event.kind.starts_with("agent.access_") => access_asked(tx, h),
         "agent" if h.event.kind.ends_with("_circles") => circles(tx, h),
         "agent" if matches!(h.event.kind.as_str(), "agent.at_limit" | "agent.given_more") => at_limit(tx, h),
-        "run" | "workflow" | "test" | "queue" | "agent" | "flag" => automation(tx, h),
+        "run" | "workflow" | "test" | "queue" | "agent" | "agents" | "flag" => automation(tx, h),
         "deployment" => deployment(tx, h),
         "claim" => evidence_wanted(tx, h),
         "export" => export(tx, h),
@@ -986,6 +986,8 @@ fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             }
             let what = if from.is_empty() {
                 "Nobody took this question in time, so it is your turn to decide it."
+            } else if d.handed.last().is_some_and(|h| h.gone) {
+                "Whoever was asked this is no longer here, so it is yours to decide."
             } else {
                 "This question was handed to you to decide."
             };
@@ -1319,14 +1321,22 @@ fn automation(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             Ok(())
         }
         "flag.changed" => settled(tx, &e.subject, None, |w| w == "decide"),
-        "agent.sponsor_changed" => {
-            let sponsor: Subject = serde_json::from_value(e.data["sponsor"].clone())?;
+        // All agents of someone come with one line, about whoever had them.
+        "agent.sponsor_changed" if !e.data["with_all_of"].is_null() => Ok(()),
+        "agent.sponsor_changed" | "agents.handed_over" => {
+            let of_someone = e.kind == "agents.handed_over";
+            let sponsor: Subject = serde_json::from_value(e.data[if of_someone { "to" } else { "sponsor" }].clone())?;
+            let what = match e.data["agents"].as_u64() {
+                None => "You answer for this agent now.".to_owned(),
+                Some(1) => "You answer for the agent that they had now.".to_owned(),
+                Some(n) => format!("You answer for the {n} agents that they had now."),
+            };
             let (to, why) = match &sponsor {
                 Subject::Member(m) => (vec![m.clone()], Why::Yours),
                 Subject::Team(t) => (team(tx, t.as_str())?, Why::Team(t.clone())),
             };
             for m in to {
-                tell(tx, h, &m, why.clone(), &notice(h, Kind::Outcome, "You answer for this agent now."))?;
+                tell(tx, h, &m, why.clone(), &notice(h, Kind::Outcome, &what))?;
             }
             Ok(())
         }

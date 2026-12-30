@@ -831,3 +831,30 @@ covers = "code"
 file = "crates/sim/tests/membership.rs"
 check = "whoever_is_invited_to_a_team_is_in_it"
 limits = "One course with two teams, one inside the other. That a team which follows a group of the identity provider only gives access is written and not tested."
+
+[[claim]]
+supports = ["ACC-5", "ACC-7", "ACC-12"]
+claim = "Before agents go to someone with less access, whoever hands them over is told where they would lose some, as far as they can see the place, and can give that one the same access there with it, if they manage it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "before_agents_go_to_someone_with_less_it_says_what_they_lose"
+limits = "One private team and two agents. What a role gives, such as when the new one is a guest, is not compared, and neither is what an agent's own description leaves out. That there are places which whoever asks cannot see is not said."
+
+[[claim]]
+supports = ["ACC-5"]
+claim = "Agents that stopped because whoever answered for them left are one line in the inbox of those who manage members, until somebody answers for them, and whoever takes on many agents together is told once."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "agents_that_someone_left_behind_are_one_line_in_the_inbox"
+limits = "Three agents of one person who leaves by themselves. An agent whose whole team left is not listed."
+
+[[claim]]
+supports = ["ACC-5", "NAV-14"]
+claim = "In the browser, the dialog that removes someone names the agents that would lose access and where. With one tick they keep it, and their open question goes to whoever answers for them now, who finds all of them on one page."
+level = "tested"
+covers = "code"
+file = "web/e2e/takes-them-over.spec.ts"
+check = "someone who takes over many agents finds what waits and what they can do"
+limits = "Two agents with a scripted model and one private team, in one browser."

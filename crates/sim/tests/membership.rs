@@ -1058,3 +1058,104 @@ fn people_in_a_team_inside_count_as_in_the_outer_one() {
     assert_eq!(o.ok(&o.owner, "access.member", json!({ "member": bot }))["paused"], true);
     o.no(&t.ada, "chat.channel", look);
 }
+
+/// ACC-5: before agents go to someone with less access, it says where they would lose some, and that one can be given
+/// the same with it, by someone who may. What nobody may see is not told, and is not given.
+#[test]
+fn before_agents_go_to_someone_with_less_it_says_what_they_lose() {
+    let o = Org::new();
+    let (ada, cy, dee) =
+        (o.add("Ada", "person", "member"), o.add("Cy", "person", "member"), o.add("Dee", "person", "member"));
+    o.ok(&o.owner, "access.create_team", json!({ "name": "Glazes", "handle": "glazes", "visibility": "private" }));
+    let give = |to: &str, level: &str| {
+        o.ok(&o.owner, "access.give", json!({ "place": "team:glazes", "to": { "member": to }, "level": level }));
+    };
+    give(&ada, "write");
+    let with = |name: &str| {
+        let a = o.add(name, "agent", "member");
+        o.ok(&o.owner, "access.set_sponsor", json!({ "agent": a, "sponsor": { "member": ada } }));
+        a
+    };
+    let (mixer, idle) = (with("Mixer"), with("Idle"));
+    // The agent was given more than Ada has, so only what she has is lost.
+    give(&mixer, "manage");
+    let before = |who: &str, to: &str| {
+        o.ok(who, "access.before_hand_over", json!({ "from": ada, "to": { "member": to } }))["less"].clone()
+    };
+    let writes = || {
+        let ticket = json!({ "team": "glazes", "title": "Mix the celadon", "unrelated": true });
+        o.at(10, &Actor::member(&mixer, "mcp"), "tickets.create", ticket).is_ok()
+    };
+    assert!(writes());
+    let less = before(&o.owner, &cy);
+    assert_eq!(less.as_array().unwrap().len(), 1, "{less}");
+    let one = &less[0];
+    assert_eq!((&one["name"], &one["now"], &one["then"]), (&json!("Glazes"), &json!("write"), &json!("none")));
+    assert_eq!((&one["agents"], &one["can_give"]), (&json!([mixer]), &json!(true)));
+    // Dee does not know that there is such a team, and is told nothing of it.
+    assert_eq!(before(&dee, &cy), json!([]));
+    assert_eq!(before(&o.owner, &o.owner), json!([]));
+
+    // Handed over without it, the agent can do nothing there, and the page of whoever had it says so.
+    let to = json!({ "from": ada, "to": { "member": cy } });
+    o.ok(&o.owner, "access.hand_over", to);
+    assert!(!writes());
+    let handed = |who: &str, of: &str| o.ok(who, "access.member", json!({ "member": of }))["handed_on"].clone();
+    let h = handed(&o.owner, &ada);
+    let mut both = vec![json!(mixer), json!(idle)];
+    both.sort_by_key(ToString::to_string);
+    let mut agents = h[0]["agents"].as_array().unwrap().clone();
+    agents.sort_by_key(ToString::to_string);
+    assert_eq!((agents, &h[0]["less"][0]["name"]), (both, &json!("Glazes")));
+    assert_eq!(handed(&dee, &ada)[0]["less"], json!([]), "Dee may not know of it");
+    // Once Cy has it, nothing is missing.
+    give(&cy, "write");
+    assert_eq!((writes(), &handed(&o.owner, &ada)[0]["less"]), (true, &json!([])));
+
+    // In one step with the same access, no more than was there, and only by someone who may give it.
+    let to = |give: bool| json!({ "from": cy, "to": { "member": dee }, "with_access": give });
+    assert!(!o.no(&dee, "access.hand_over", to(true)).is_empty());
+    o.ok(&o.owner, "access.hand_over", to(true));
+    assert!(writes());
+    let of_dee = o.ok(&o.owner, "access.member", json!({ "member": dee }))["access"].clone();
+    assert_eq!(of_dee, json!([{ "scope": "team:glazes", "subject": { "member": dee }, "level": "write" }]));
+    // They went on to Dee, so the list of what Cy took from Ada is empty.
+    assert_eq!(handed(&o.owner, &ada), Value::Null);
+}
+
+/// ACC-5: whoever took on many agents is told once, and those who manage members are told of agents that stopped
+/// because nobody was named, until somebody answers for them.
+#[test]
+fn agents_that_someone_left_behind_are_one_line_in_the_inbox() {
+    let o = Org::new();
+    let (ada, bo) = (o.add("Ada", "person", "member"), o.add("Bo", "person", "member"));
+    for name in ["One", "Two", "Three"] {
+        let a = o.add(name, "agent", "member");
+        o.ok(&o.owner, "access.set_sponsor", json!({ "agent": a, "sponsor": { "member": ada } }));
+    }
+    let needs = |who: &str| {
+        let all = o.ok(who, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        all.into_iter().filter(|n| n["about"] == json!(format!("member:{ada}"))).collect::<Vec<_>>()
+    };
+    assert!(needs(&o.owner).is_empty());
+    // Ada leaves by herself, and names nobody.
+    o.ok(&ada, "access.remove_member", json!({ "member": ada }));
+    let line = needs(&o.owner);
+    assert_eq!(line.len(), 1);
+    assert_eq!(line[0]["title"], "3 agents stopped, because Ada left");
+    assert!(needs(&bo).is_empty(), "Bo manages nobody");
+    let act = &line[0]["actions"][0];
+    assert_eq!(act["op"], "access.hand_over");
+    o.ok(&o.owner, act["op"].as_str().unwrap(), act["input"].clone());
+    assert!(needs(&o.owner).is_empty());
+
+    let told = |who: &str| {
+        while world::follow(&o.engine, "r", 10).unwrap() {}
+        let all = o.ok(who, "inbox.list", json!({}))["items"].as_array().unwrap().clone();
+        all.iter().map(ToString::to_string).filter(|i| i.contains("answer for")).collect::<Vec<_>>()
+    };
+    o.ok(&o.owner, "access.hand_over", json!({ "from": o.owner, "to": { "member": bo } }));
+    let news = told(&bo);
+    assert_eq!(news.len(), 1, "{news:?}");
+    assert!(news[0].contains("You answer for the 3 agents that they had now."), "{news:?}");
+}

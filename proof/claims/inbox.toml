@@ -641,3 +641,12 @@ covers = "code"
 file = "web/e2e/told-at-hand.spec.ts"
 check = "many things of one kind are one line, and the numbers count lines"
 limits = "One person and three agents, in one browser at one size."
+
+[[claim]]
+supports = ["NAV-14", "FAC-8"]
+claim = "A question that only someone was asked who then leaves goes to whoever answers for the agent that asked it, or else to someone who manages the place."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "a_question_to_someone_who_leaves_goes_on"
+limits = "Questions of one agent, with one or two people asked. A question that a person asked takes the same way and is not tried. While nobody answers for the agent, its question waits. If nobody else manages the place, it stays where it is."
