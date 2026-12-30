@@ -28,7 +28,24 @@ use tickets::work::ReopenIn;
 use workflows::model::Run;
 
 pub fn places() -> Places {
-    Places { work, choices, keep, change, stands, like, asked, finished, redo, tell, start }
+    let (merged, repair) = (crate::merged_before::merged, crate::merged_before::repair);
+    Places {
+        work,
+        choices,
+        keep,
+        change,
+        stands,
+        like,
+        asked,
+        finished,
+        merged,
+        repair,
+        redo,
+        may_redo,
+        is_done,
+        tell,
+        start,
+    }
 }
 
 fn work(v: &View, about: &str) -> Result<Option<Work>, Fault> {
@@ -395,9 +412,16 @@ fn finished(v: &View, who: &BTreeSet<String>, since: u64) -> Result<(Vec<Earlier
     all.truncate(TOGETHER);
     let one = |(at, t, by): (u64, Ticket, Author)| {
         let said = crate::away::how_it_ended(v, &t, &by)?;
-        Ok(EarlierWork { about: t.subject(), title: t.title, agent: by.member, at, said })
+        Ok(EarlierWork { about: t.subject(), title: t.title, agent: by.member, at, said, line: None, cannot: false })
     };
     Ok((all.into_iter().map(one).collect::<Result<_, Fault>>()?, cut))
+}
+fn is_done(v: &View, ticket: &str) -> Result<Option<bool>, Fault> {
+    Ok(v.get::<Ticket>(&ticket.to_owned())?.map(|t| t.category == Category::Done))
+}
+fn may_redo(v: &View, about: &str) -> Result<bool, Fault> {
+    let t = v.get::<Ticket>(&about.trim_start_matches("ticket:").to_owned())?;
+    t.map_or(Ok(false), |t| Ok(v.level(&t.scope())? >= Level::Write))
 }
 fn redo(tx: &mut Tx, about: &str, why: &str) -> Result<(), Fault> {
     let none = || Fault::not_found("finished ticket of an agent with that name. Give one such as ticket:k3f9");

@@ -86,7 +86,7 @@ plumbline corrections change CORRECTION 'Always round prices up to whole cents.'
 
 ## Finished before a correction
 
-Tickets that agents finished in the 28 days before they heard a correction, and that name what it is about, so they may have the same fault. It goes by the words in the title and in what the agent said at the end, so it can miss some and be wrong. Have those that are wrong done again with corrections.redo.
+Tickets that agents finished and pull requests of theirs that merged in the 28 days before they heard a correction, and that name what it is about, so they may have the same fault. It goes by words: in the title, in what the agent said, and in the lines that a pull request added and that are still there. So it can miss some and be wrong. Have those that are wrong done again with corrections.redo.
 
 Changes nothing.
 
@@ -108,9 +108,10 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {about, title, agent, at, said} | Those that name what the correction is about, the latest first. |
+| `items` | list of {about, title, agent, at, said, line, cannot} | Those that name what the correction is about, the latest first. |
 | `looked_at` | number | How many were looked through. The others name nothing of it, which does not mean that they are right. |
 | `cut` | yes or no | There were more than were looked through or are shown. |
+| `again` | list of {ticket, done} | Optional. Tickets in which agents do such work again since someone chose it, as far as you can see them. |
 
 ```sh
 plumbline corrections earlier CORRECTION   # refused, as there is none yet
@@ -344,7 +345,7 @@ plumbline corrections propose pull:12 'Always round prices to whole cents.'   # 
 
 ## Have it done again
 
-Opens these finished tickets again with the text of a correction as the reason, and gives each back to the agent that had it. Answers with what is left of corrections.earlier. Needs write access to each ticket.
+Has the agents that did this work do it again, with the text of a correction as the reason. A finished ticket is opened again, and so is the ticket that a merged pull request was made for. For pull requests without one, each agent gets one new ticket in a repository. Answers with what is left of corrections.earlier. Needs write access to each ticket, or to a team of the agent.
 
 Not settled yet: it can still change without notice.
 
@@ -359,18 +360,19 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `correction` | text |  |
-| `work` | list of text | Finished tickets that have the fault, such as `ticket:k3f9`. |
+| `work` | list of text | Finished tickets and merged pull requests that have the fault, such as `ticket:k3f9` and `pull:12`. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {about, title, agent, at, said} | Those that name what the correction is about, the latest first. |
+| `items` | list of {about, title, agent, at, said, line, cannot} | Those that name what the correction is about, the latest first. |
 | `looked_at` | number | How many were looked through. The others name nothing of it, which does not mean that they are right. |
 | `cut` | yes or no | There were more than were looked through or are shown. |
+| `again` | list of {ticket, done} | Optional. Tickets in which agents do such work again since someone chose it, as far as you can see them. |
 
 ```sh
-plumbline corrections redo CORRECTION '["ticket:k3f9"]'   # refused, as there is none yet
+plumbline corrections redo CORRECTION '["ticket:k3f9", "pull:12"]'   # refused, as there is none yet
 ```
 
 ## Retire a correction

@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use sim::script::Script;
 use sim::world;
 use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use workflows::vault::Vault;
 
@@ -415,4 +416,120 @@ fn a_remark_that_a_reviewer_repeats_can_be_said_once_and_is_counted_from_then_on
     let about = format!("pull:{}", one["id"]);
     let not = o.me("corrections.propose", json!({ "about": about, "text": "Do not round prices to whole cents." }));
     assert_eq!(get()["against"], json!([not["id"]]));
+}
+
+/// Changes that merged before their agents heard of it are found by the lines that they added, also where the
+/// agent wrote nothing about it, and are repaired in one step: in the ticket that a change was made for, or in
+/// one new ticket for the rest of an agent.
+#[test]
+fn merged_changes_with_the_same_fault_are_found_and_repaired_in_one_step() {
+    let o = Org::new();
+    o.me("access.create_team", json!({ "name": "till", "handle": "till", "visibility": "organization" }));
+    let robot = |name: &str| {
+        let a = o.me("access.add_member", json!({ "name": name, "kind": "agent", "role": "member" }));
+        let id = a["id"].as_str().unwrap().to_owned();
+        o.me("access.add_to_team", json!({ "team": "till", "member": id }));
+        for place in [format!("repo:{}", o.repo), "team:till".into()] {
+            o.me("access.give", json!({ "place": place, "to": { "member": id }, "level": "write" }));
+        }
+        id
+    };
+    let (one, two, three) = (robot("One"), robot("Two"), robot("Three"));
+    let n = Cell::new(0);
+    let merges = |who: &str, closes: &[&str], says: &str, change: Value| {
+        n.set(n.get() + 1);
+        let branch = format!("b{}", n.get());
+        let all = o.me("code.branches", json!({ "repo": o.repo }));
+        let from = all["items"].as_array().unwrap().iter().find(|b| b["name"] == "main").unwrap()["commit"].clone();
+        let edit =
+            json!({ "repo": o.repo, "from": from, "new_branch": branch, "message": "Do it", "changes": [change] });
+        o.ok(who, "code.edit", edit);
+        let p = json!({ "repo": o.repo, "branch": branch, "title": format!("Secret {branch}"), "description": says, "unsure": {}, "closes": closes });
+        let p = o.ok(who, "pulls.create", p)["pull"].clone();
+        o.me("pulls.merge", json!({ "pull": p["id"], "head": p["head"] }));
+        o.work();
+        format!("pull:{}", p["id"])
+    };
+    let add = |path: &str, text: &str| json!({ "do": "add", "path": path, "text": text });
+    let ticket =
+        o.me("tickets.create", json!({ "team": "till", "title": "Labels" }))["id"].as_str().unwrap().to_owned();
+    o.ok(&one, "tickets.claim", json!({ "ticket": ticket }));
+    let of = |t: &str| o.me("tickets.get", json!({ "ticket": t }));
+
+    let label =
+        merges(&one, &[&ticket], "As asked.", add("label.ts", "const a = 1;\nconst b = Math.floor(cents) / 10;\n"));
+    assert_eq!(of(&ticket)["ticket"]["category"], "done");
+    let stock = merges(&two, &[], "Counts the shelves.", add("stock.ts", "return Math.floor(count * price);\n"));
+    let sweets = merges(&two, &[], "By the gram.", add("sweets.ts", "return Math.floor(grams * perGram);\n"));
+    let cart = merges(&three, &[], "Adds it up. The price is rounded down.", add("cart.ts", "return total | 0;\n"));
+    // Right already, about something else, and repaired since.
+    merges(&three, &[], "Gives a tip.", add("tip.ts", "return Math.round(price * tip);\n"));
+    merges(&three, &[], "Opens at nine.", add("open.ts", "return 9;\n"));
+    merges(&two, &[], "Weighs.", add("scale.ts", "return Math.floor(price * kilos);\n"));
+    let write = json!({ "do": "write", "path": "scale.ts", "text": "return Math.round(price * kilos);\n" });
+    merges(&o.owner, &[], "Repaired.", write);
+
+    let text = "Never round a price down with Math.floor. Use Math.round.";
+    let c = o.me("corrections.propose", json!({ "about": label, "text": text }));
+    o.me("corrections.keep", json!({ "correction": c["id"], "at": "team", "team": "till", "text": text }));
+    let which = json!({ "correction": c["id"] });
+    let earlier = |who: &str| o.ok(who, "corrections.earlier", which.clone());
+    let names = |x: &Value| -> Vec<String> {
+        x["items"].as_array().unwrap().iter().map(|i| i["about"].as_str().unwrap().to_owned()).collect()
+    };
+    let found = earlier(&o.owner);
+    // What was corrected comes first, then the latest.
+    let all = [label.clone(), cart.clone(), sweets.clone(), stock.clone()];
+    assert_eq!((names(&found), &found["looked_at"]), (all.to_vec(), &json!(7)), "{found}");
+    let line = json!({ "path": "label.ts", "line": 2, "text": "const b = Math.floor(cents) / 10;" });
+    assert_eq!(found["items"][0]["line"], line);
+    assert_eq!(
+        (&found["items"][1]["said"], &found["items"][1]["line"]),
+        (&json!("The price is rounded down."), &Value::Null)
+    );
+
+    // Whoever may only read the code sees them, and can have nothing done.
+    let reader = o.person("Reader", "read");
+    let theirs = earlier(&reader);
+    assert_eq!(names(&theirs), all);
+    assert!(theirs["items"].as_array().unwrap().iter().all(|i| i["cannot"] == true), "{theirs}");
+    let redo = |work: &[&String]| json!({ "correction": c["id"], "work": work });
+    let no = o.at(&reader, "corrections.redo", redo(&[&stock])).unwrap_err();
+    assert!(no.message.contains("Leave it out"), "{}", no.message);
+    o.at(&one, "corrections.redo", redo(&[&stock])).unwrap_err();
+    o.at(&o.owner, "corrections.redo", redo(&[&"pull:99".into()])).unwrap_err();
+
+    // The cart may stay. The label goes on in its ticket, and both others are one ticket for their agent.
+    let left = o.me("corrections.redo", redo(&[&label, &stock, &sweets]));
+    assert_eq!(names(&left), [cart]);
+    let again = of(&ticket);
+    assert_eq!((&again["ticket"]["reopened_why"], &again["ticket"]["assignee"]), (&json!(text), &json!(one)));
+    let tickets = || o.me("tickets.list", json!({ "team": "till" }))["items"].as_array().unwrap().clone();
+    let new: Vec<Value> = tickets().into_iter().filter(|t| t["id"] != ticket.as_str()).collect();
+    assert_eq!((new.len(), &new[0]["title"]), (1, &json!("Put 2 merged pull requests right")), "{new:?}");
+    let new = of(new[0]["id"].as_str().unwrap())["ticket"].clone();
+    let says = new["description"].as_str().unwrap();
+    assert!(
+        says.contains(text) && says.contains(&stock) && says.contains(&sweets) && !says.contains("Secret"),
+        "{says}"
+    );
+    assert_eq!(new["assignee"], json!(two));
+    let again = json!([{ "ticket": format!("ticket:{ticket}"), "done": false }, { "ticket": format!("ticket:{}", new["id"].as_str().unwrap()), "done": false }]);
+    let both = |x: &Value| -> BTreeSet<String> { x.as_array().unwrap().iter().map(Value::to_string).collect() };
+    assert_eq!(both(&left["again"]), both(&again));
+    // Asked for twice, it is done once.
+    o.me("corrections.redo", redo(&[&stock]));
+    assert_eq!(tickets().len(), 2);
+
+    // What an agent does after it heard it is no work from before, and counts nowhere here.
+    o.ok(&two, "corrections.heard", json!({ "corrections": [c["id"]] }));
+    merges(&two, &[], "Once more.", add("more.ts", "return Math.floor(price);\n"));
+    let end = json!({ "ticket": ticket, "reason": "Repaired by hand.", "status": "done" });
+    o.me("tickets.set_status", end);
+    let now = earlier(&o.owner);
+    // Done again, the first change is not offered a second time.
+    assert_eq!(names(&now), names(&left));
+    assert_eq!(now["again"].as_array().unwrap().iter().filter(|t| t["done"] == true).count(), 1, "{now}");
+    o.me("access.change_team", json!({ "team": "till", "visibility": "private" }));
+    assert_eq!(earlier(&reader)["again"], Value::Null);
 }
