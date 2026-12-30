@@ -104,7 +104,7 @@ test("a project shows how far it has come and what holds it up", { tag: "@film" 
   await boss.use("tickets_finish", { ticket: photos.id, anyway: "Good enough for now" });
   await say(page, "A ticket was marked done, but nothing shows that it is. So it does not count as progress, and the page says so.");
   await expect(page.getByText("Marked done without the evidence")).toBeVisible();
-  await expect(page.getByText("0% shown to be done")).toBeVisible();
+  await expect(page.getByText("0% done")).toBeVisible();
 
   await page.locator(".fact-list").getByRole("button", { name: "Planned" }).click();
   await page.getByRole("menuitem", { name: "Active" }).click();

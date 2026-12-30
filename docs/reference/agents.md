@@ -65,7 +65,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, agent, agent_name, place, place_name, level, why, untrusted, at, refused, can_give, who_can, for_you, because} |  |
+| `items` | list of {id, agent, agent_name, place, place_name, level, why, untrusted, from_outside, at, refused, can_give, who_can, for_you, because} |  |
 
 ```sh
 plumbline agents access-asked

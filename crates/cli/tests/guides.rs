@@ -236,6 +236,7 @@ const NOT_YET: &[(&str, &str)] = &[
     ("usage.expected", "needs an agent that cost money on several days, and guides take one"),
     ("chat.connect_channel", "needs a second organization, and guides have one"),
     ("holds.confirm", "needs a hold, which only an owner begins, with their own sign-in"),
+    ("tickets.confirm", "needs a ticket that an agent finished"),
     ("holds.end", "needs a hold, which only an owner begins, with their own sign-in"),
     ("access.follow_group", "needs a group that an identity provider told about"),
     ("access.answer_review", "a person answers with their own sign-in"),

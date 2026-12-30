@@ -142,7 +142,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `first` | {project, why, by, at, until, teams, ended_at, ended_by, origin} | Optional. Absent if it is not first now. The rest then says what would happen. |
-| `ready` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} | Its tickets that someone can take now, in the order they are taken. |
+| `ready` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} | Its tickets that someone can take now, in the order they are taken. |
 | `needs` | list of {ticket, counts} | What they wait on that belongs to something else. |
 | `needs_unseen` | number | How many more such tickets there are that you cannot see. |
 | `free` | list of text | Agents of the teams that hold no ticket, and would take one next. |
@@ -183,7 +183,7 @@ It answers:
 |---|---|---|
 | `project` | {id, name, goal, teams, lead, state, start, target, milestones, initiative, after, health, created_by, created_at, changed_at, ended_at, state_by, state_at, wanted, origin} |  |
 | `now` | {stand, workers, silent, waiting, waits_for, for_you, on_agents, ready, blocked, quiet_since, doubt, after, comes_later, behind, until} | Whether it moves, waits for a person or is stuck, and who works on it. |
-| `progress` | {percent, tickets, done, done_without_support, criteria, supported, changes, merged, hidden} |  |
+| `progress` | {percent, tickets, done, done_without_support, on_word, criteria, supported, changes, merged, hidden} |  |
 | `forecast` | {early, late, because, left, weeks, of_teams, once, more_hands, not_before} | Optional. Absent where too little has been finished to say. |
 | `likely_late` | yes or no | It is likely to be later than its target date. |
 | `delays` | list of {subject, title, why, cause} | What is most likely to delay it, first. |
@@ -310,7 +310,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `first` | {project, why, by, at, until, teams, ended_at, ended_by, origin} | Optional. Absent if it is not first now. The rest then says what would happen. |
-| `ready` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} | Its tickets that someone can take now, in the order they are taken. |
+| `ready` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} | Its tickets that someone can take now, in the order they are taken. |
 | `needs` | list of {ticket, counts} | What they wait on that belongs to something else. |
 | `needs_unseen` | number | How many more such tickets there are that you cannot see. |
 | `free` | list of text | Agents of the teams that hold no ticket, and would take one next. |
@@ -386,7 +386,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `first` | {project, why, by, at, until, teams, ended_at, ended_by, origin} | Optional. Absent if it is not first now. The rest then says what would happen. |
-| `ready` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} | Its tickets that someone can take now, in the order they are taken. |
+| `ready` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} | Its tickets that someone can take now, in the order they are taken. |
 | `needs` | list of {ticket, counts} | What they wait on that belongs to something else. |
 | `needs_unseen` | number | How many more such tickets there are that you cannot see. |
 | `free` | list of text | Agents of the teams that hold no ticket, and would take one next. |

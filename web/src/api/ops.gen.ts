@@ -46,6 +46,8 @@ export type AccessAskOut = {
   why?: string | null;
   /** It had read something from outside that nobody accepted, so its reason may come from there. */
   untrusted: boolean;
+  /** It works outside of Plumbline, which does not know what it read before it asked. */
+  from_outside?: boolean;
   at: number;
   refused?: AccessRefused | null;
   /** You can give it. You can refuse it if you answer for the agent. */
@@ -518,6 +520,25 @@ export type AgentWork = {
   /** How it went, once it ended. */
   outcome?: AgentOutcome | null;
 };
+/** An agent finished a ticket, and what is known about it besides that. */
+export type AgentsWord = {
+  by: Author;
+  /** The agent says itself that something is left. */
+  left: boolean;
+  /** A merged change or something that the agent made is there to look at. */
+  shown: boolean;
+  /** The person who hears of it if something is left. */
+  tells?: string | null;
+};
+/** The same as [`Word`], with what the agent said, for whoever opens the ticket. */
+export type AgentsWordOut = {
+  by: Author;
+  left: boolean;
+  shown: boolean;
+  /** How much to believe it. Absent if a merged change, something it made or its criteria show it. */
+  on_word?: OnWord | null;
+  last: LastWords;
+};
 /** A message that is meant for someone in particular (CHAT-4, CHAT-11). */
 export type Alert = {
   member: string;
@@ -974,6 +995,8 @@ export type Brief = {
   /** How many acceptance criteria it has, and how many are supported by evidence. */
   criteria: number;
   supported: number;
+  /** It is done, and only the agent that did it says so, or that agent says that something is left. */
+  word?: OnWord | null;
   /** How many customers want it. */
   wanted?: number;
   created_at: number;
@@ -3304,6 +3327,10 @@ export type FinishedTicket = {
   title: string;
   /** Milliseconds since 1970. */
   at: number;
+  /** Only the agent that did it says that it is done. */
+  only_said?: boolean;
+  /** The agent that did it says that something is left. */
+  left?: boolean;
 };
 /** What the organization has already, as far as whoever asks can see. */
 export type FirstUseHas = {
@@ -3709,6 +3736,8 @@ export type GoalMoved = {
   open: number;
   /** Nothing happens on it any more, though work is left and nobody said that it rests. */
   stuck: boolean;
+  /** Of how many that were finished something is left, as the agents say that did them. */
+  left?: number | null;
   /** Those that were finished, the latest first, up to 20. */
   finished: (FinishedTicket)[];
 };
@@ -3915,6 +3944,8 @@ export type HowFar = {
   done: number;
   /** Marked done, although not all of their criteria are supported by evidence. */
   done_without_support: (Brief)[];
+  /** Done, but only the agent that did it says so, or it says that something is left. They are counted as done. */
+  on_word?: (Brief)[];
   criteria: number;
   supported: number;
   /** Pull requests that close these tickets, and how many of them merged. */
@@ -4380,6 +4411,17 @@ export type LastLook = {
   by?: string | null;
   /** The pull request it was about, such as `pull:12`. */
   subject?: string | null;
+};
+/** What an agent said at the end of its work on a ticket, and what there is of that work. */
+export type LastWords = {
+  /** Its last words. Empty if it said nothing, or if you cannot see all that its run read. */
+  said: string;
+  /** What it says that it did not do. */
+  not_done: (string)[];
+  /** What it made for this ticket, such as `document:x7k2`, as far as you can see it. */
+  made: (string)[];
+  /** Its run recorded evidence. */
+  evidence: boolean;
 };
 /** Something that should have followed from an event, and has not yet. */
 export type Late = {
@@ -5594,6 +5636,8 @@ export type Offered = {
 };
 /** A Git object identifier: 40 hexadecimal digits. */
 export type Oid = string;
+/** How much to believe a ticket that is done. Absent if something shows it, or a person says so. */
+export type OnWord = "said" | "left";
 export type OneAgentSteps = {
   agent: string;
   /** Those that it can take, and those that its own rule names. */
@@ -8888,6 +8932,8 @@ export type Ticket = {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -14846,6 +14892,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -16545,6 +16593,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -24656,6 +24706,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -24755,6 +24807,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -24845,6 +24899,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -24874,6 +24930,15 @@ export interface Ops {
   ticket?: Ticket | null;
   /** Why this one came before others: it was assigned to you, or its goal was put first and you can see that goal. */
   because?: string | null;
+} };
+  /** Says that tickets an agent finished are done as they are, when only the agent says so, or when it says that something is left. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen. */
+  "tickets.confirm": { input: {
+  ticket: string;
+  /** Others of which the same is true. Those that nobody has to confirm are left as they are. */
+  more?: (string)[];
+}; output: {
+  /** The tickets that were confirmed. */
+  tickets: (string)[];
 } };
   /** Edits made offline that could not be combined with what others did, oldest first. Nothing of them is lost. */
   "tickets.conflicts": { input: {
@@ -25004,6 +25069,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25084,6 +25151,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25144,6 +25213,8 @@ export interface Ops {
   compact: boolean;
   /** Done, although not all of its criteria are supported by evidence (PLAN-8). */
   done_without_support: boolean;
+  /** An agent finished it. What it said at the end, and what there is of its work. */
+  word?: AgentsWordOut | null;
   /** Its text is from outside the team, or from a run that read such text, and nobody here has accepted it (ACC-14). */
   untrusted: boolean;
   /** What it was promised by the team's targets, and whether that was kept (PLAN-12). */
@@ -25186,6 +25257,8 @@ export interface Ops {
   compact: boolean;
   /** Done, although not all of its criteria are supported by evidence (PLAN-8). */
   done_without_support: boolean;
+  /** An agent finished it. What it said at the end, and what there is of its work. */
+  word?: AgentsWordOut | null;
   /** Its text is from outside the team, or from a run that read such text, and nobody here has accepted it (ACC-14). */
   untrusted: boolean;
   /** What it was promised by the team's targets, and whether that was kept (PLAN-12). */
@@ -25282,6 +25355,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25405,6 +25480,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25545,6 +25622,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25642,6 +25721,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25721,6 +25802,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25797,6 +25880,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25885,6 +25970,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25988,6 +26075,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -26083,6 +26172,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -26200,6 +26291,8 @@ export interface Ops {
   reason?: string | null;
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -28173,6 +28266,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.causes": { title: "What may have brought it", about: "For a bug, the versions that reached people shortly before it was reported, with their changes. Those that share words with the ticket come first, with the words. That is a guess: read the change before you take it back with `pulls.revert`.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.claim": { title: "Take ticket", about: "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. Keep `hold.epoch` of the answer: writing a note, releasing and finishing ask for it.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","minutes":"json"} },
   "tickets.claim_next": { title: "Take next ticket", about: "Takes the first ready ticket of a team in one step. One that is assigned to you comes before the rest. No ticket in the answer means nothing is ready for you.", query: false, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","labels":"texts","abilities":"texts","minutes":"json"} },
+  "tickets.confirm": { title: "It is done", about: "Says that tickets an agent finished are done as they are, when only the agent says so, or when it says that something is left. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","more":"texts"} },
   "tickets.conflicts": { title: "Conflicts", about: "Edits made offline that could not be combined with what others did, oldest first. Nothing of them is lost.", query: true, destructive: false, needs: [], fields: {"team":"text","ticket":"text","after":"text"} },
   "tickets.context": { title: "Starting context", about: "What you need to begin on a ticket: what it asks for, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","limit":"json"} },
   "tickets.create": { title: "New ticket", about: "Creates a ticket in a team, ready to start unless you put it in the backlog. From someone without write access it waits in triage. While you hold another ticket, the new one is linked to it as found along the way.", query: false, destructive: false, needs: ["team","title"], fields: {"team":"text","title":"text","description":"text","type":"text","priority":"json","assignee":"text","labels":"texts","estimate":"json","start":"text","due":"text","project":"text","milestone":"text","cycle":"text","repositories":"texts","needs":"texts","fields":"json","criteria":"texts","proof":"text","backlog":"flag","blocked_by":"texts","parent":"text","found_while":"text","unrelated":"flag","temporary_hours":"json"} },
@@ -28636,6 +28730,7 @@ export const events: Record<string, string> = {
   "ticket.changed": "Someone edited a ticket.",
   "ticket.claimed": "Someone claimed a ticket and holds it.",
   "ticket.closed": "A ticket was finished, cancelled, or closed as a duplicate.",
+  "ticket.confirmed": "A person said that a ticket which an agent finished is done as it is.",
   "ticket.conflict": "An edit made offline could not be combined with what others did.",
   "ticket.conflict_settled": "Someone decided what to do with an edit made offline.",
   "ticket.created": "A ticket was created.",
@@ -28648,6 +28743,7 @@ export const events: Record<string, string> = {
   "ticket.moved_team": "A ticket moved from one team to another.",
   "ticket.must_wait": "A ticket that someone holds waits on something again.",
   "ticket.noted": "The holder wrote down where the work stands.",
+  "ticket.partly_done": "An agent finished a ticket, and says that something of it is left.",
   "ticket.promise_kept": "What a ticket was flagged for happened, or is not wanted any more.",
   "ticket.ready": "What a ticket waited on has finished, so it can be started.",
   "ticket.released": "The holder gave a ticket back.",

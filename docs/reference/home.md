@@ -58,7 +58,7 @@ It answers:
 | `since` | number |  |
 | `waits` | {lines, more, at_least, wrong, ordinary} | What waits for you now, whenever it began. |
 | `decided` | {lines, more, at_least, wrong, ordinary} | What was decided without you, and by whom or by which default. |
-| `goals` | list of {about, title, done, added, open, stuck, finished} | The goals you lead or follow that moved or are stuck: first those that are stuck, then those that moved most. |
+| `goals` | list of {about, title, done, added, open, stuck, left, finished} | The goals you lead or follow that moved or are stuck: first those that are stuck, then those that moved most. |
 | `more_goals` | number |  |
 | `done` | number | How many tickets of all these goals were finished, also of those left out. |
 | `stuck` | number | How many of all these goals are stuck, also of those left out. |

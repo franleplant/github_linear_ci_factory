@@ -137,7 +137,11 @@ fn lately(v: &View, m: &Member, from: u64) -> Result<Vec<Did>, Fault> {
     }
     for t in v.by::<Ticket>("assignee", &(&m.id, true), None, MOST)?.items {
         let Some(at) = t.closed_at.filter(|_| !by_pull.contains(&t.id)) else { continue };
-        let became = if t.category == Category::Done { Became::Done } else { Became::Dropped };
+        let became = match t.on_word() {
+            Some(tickets::word::OnWord::Left) => Became::Partly,
+            _ if t.category == Category::Done => Became::Done,
+            _ => Became::Dropped,
+        };
         all.push(Did {
             about: format!("ticket:{}", t.id),
             title: t.title,

@@ -3703,6 +3703,15 @@ A ticket was finished, cancelled, or closed as a duplicate.
 | `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
 
 
+## ticket.confirmed
+
+A person said that a ticket which an agent finished is done as it is.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
 ## ticket.conflict
 
 An edit made offline could not be combined with what others did.
@@ -3829,6 +3838,15 @@ A ticket that someone holds waits on something again.
 ## ticket.noted
 
 The holder wrote down where the work stands.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
+## ticket.partly_done
+
+An agent finished a ticket, and says that something of it is left.
 
 | Field | Value | |
 |---|---|---|

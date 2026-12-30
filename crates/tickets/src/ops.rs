@@ -373,6 +373,7 @@ fn draft(
         reopened: 0,
         reason: None,
         completed_anyway: false,
+        word: None,
         temporary_until: None,
         summary: None,
         origin: tx.origin(&place, &[], None)?,
@@ -503,6 +504,9 @@ pub struct Detail {
     pub compact: bool,
     /// Done, although not all of its criteria are supported by evidence (PLAN-8).
     pub done_without_support: bool,
+    /// An agent finished it. What it said at the end, and what there is of its work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word: Option<crate::word::WordOut>,
     /// Its text is from outside the team, or from a run that read such text, and nobody here has
     /// accepted it (ACC-14).
     pub untrusted: bool,
@@ -537,6 +541,7 @@ impl Query for Get {
         Flow::of(v, &ticket.team)?.fit(&mut ticket);
         let id = ticket.id.clone();
         let done_without_support = ticket.done_without_support();
+        let word = crate::word::show(v, &ticket)?;
         let compact = !i.full && ticket.summary.is_some();
         if compact {
             ticket.description = String::new();
@@ -577,6 +582,7 @@ impl Query for Get {
             note: if compact { None } else { v.list::<Note>(&(&id,), None, 1)?.items.pop() },
             compact,
             done_without_support,
+            word,
             promises: crate::targets::of(v, &id)?,
             from_outside: crate::intake::of(v, &id)?,
             given: crate::given::of(v, &id)?,

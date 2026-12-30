@@ -45,6 +45,10 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
       return rich("The hold of {who} ran out", { who: <Who id={String(d.holder)} /> });
     case "ticket.noted":
       return rich("{who} wrote a note", { who: by });
+    case "ticket.partly_done":
+      return t("Its agent said that something is left");
+    case "ticket.confirmed":
+      return rich("{who} said that it is done as it is", { who: by });
     case "ticket.reopened":
       return by ? rich("{who} opened it again", { who: by }) : t("It was opened again by itself");
     case "ticket.linked":

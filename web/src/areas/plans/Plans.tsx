@@ -171,7 +171,7 @@ function Roadmap(p: { dates?: boolean }) {
                   }))}
               />
             )}
-            {all.some(dated) && <p className="muted small">{t("A solid bar is the plan, filled as far as the work can be shown to be done. A dashed box is when it is likely to be done.")}</p>}
+            {all.some(dated) && <p className="muted small">{t("A solid bar is the plan, filled as far as the work is done. A dashed box is when it is likely to be done.")}</p>}
             {lanes
               .filter((l) => !l.projects.every(dated))
               .map((l) => (
@@ -288,7 +288,7 @@ function OneInitiative() {
             )}
             {lane.projects.length > 0 ? (
               <>
-                <Share percent={lane.percent} label={t("{n} percent of the work can be shown to be done", { n: lane.percent })} />
+                <Share percent={lane.percent} label={t("{n} percent of the work is done", { n: lane.percent })} />
                 <ProjectRows label={t("Projects")} projects={lane.projects} />
               </>
             ) : (

@@ -612,6 +612,9 @@ pub struct HowFar {
     pub done: u32,
     /// Marked done, although not all of their criteria are supported by evidence.
     pub done_without_support: Vec<Brief>,
+    /// Done, but only the agent that did it says so, or it says that something is left. They are counted as done.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_word: Vec<Brief>,
     pub criteria: u32,
     pub supported: u32,
     /// Pull requests that close these tickets, and how many of them merged.
@@ -649,6 +652,8 @@ pub fn progress(v: &View, all: &[Ticket], hidden: usize) -> Result<HowFar, Fault
         p.merged += len(merged);
         if done && supported < t.criteria.len() {
             p.done_without_support.push(t.brief(v.now()));
+        } else if t.on_word().is_some() {
+            p.on_word.push(t.brief(v.now()));
         }
     }
     p.percent = u32::try_from((part * 100).checked_div(whole).unwrap_or(0)).unwrap_or(0);

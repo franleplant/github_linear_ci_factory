@@ -168,6 +168,13 @@ const columns = ["priority", "criteria", "assignee"];
 /** Without a choice of fields a list says of each ticket only what makes someone act now. All else is one click away, on its page. */
 const pressing = (x: Brief): string[] => (x.due && x.due < dayAt() ? ["due"] : []);
 
+/** It is done, and what a list says of it if nothing but its agent stands behind that. */
+export function OnWord(p: { ticket: Brief }) {
+  if (p.ticket.word === "left") return <Tag tone="wait">{t("Something is left")}</Tag>;
+  if (p.ticket.word === "said") return <Tag>{t("Only its agent says so")}</Tag>;
+  return null;
+}
+
 /** What the list leaves out of a ticket, for whoever stays on it. */
 function MoreOf(p: { ticket: Brief }) {
   const x = p.ticket;
@@ -211,6 +218,7 @@ export function TicketRows(p: { label: string; tickets: Brief[]; fields?: string
               {hasMeta(x, beside) && <Meta ticket={x} fields={beside} />}
               {asked.has(`ticket:${x.id}`) && <Tag tone="wait">{t("Waits for an answer")}</Tag>}
               {x.holder && !few && <WishMark subject={`ticket:${x.id}`} />}
+              <OnWord ticket={x} />
               {p.plain && x.waiting && <Tag tone="wait">{t("Waiting")}</Tag>}
             </span>
             {!p.plain && (

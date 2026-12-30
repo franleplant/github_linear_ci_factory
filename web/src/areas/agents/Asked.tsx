@@ -54,6 +54,7 @@ function One(p: { of: AccessAskOut; named: boolean }) {
         <span dir="auto">{x.why ?? <span className="muted">{t("You may not see why.")}</span>}</span>
         {x.because && <span className="small muted">{fromServer(x.because)}</span>}
         {x.untrusted && <span className="small muted">{t("It read something from outside before it asked.")}</span>}
+        {!x.untrusted && x.from_outside && <span className="small muted">{t("It works outside of Plumbline, which does not know what it read before it asked.")}</span>}
         {x.refused?.why && <span className="small muted">{t("Refused because: {why}", { why: x.refused.why })}</span>}
       </span>
       <span className="actions">
