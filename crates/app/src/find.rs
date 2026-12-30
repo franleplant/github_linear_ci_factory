@@ -334,6 +334,7 @@ fn ticket(v: &View, t: Ticket) -> Result<Thing, Fault> {
     let mut all = vec![t.description];
     all.extend(t.criteria.into_iter().map(|c| c.text));
     all.extend(t.reason);
+    all.extend(t.reopened_why);
     all.extend(t.labels);
     all.extend(notes.into_iter().flat_map(|n| [n.progress, n.findings, n.next]));
     let mut who = vec![t.created_by.member];

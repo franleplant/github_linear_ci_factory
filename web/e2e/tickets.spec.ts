@@ -75,6 +75,7 @@ test("a circle of waits is refused, and work can be found from the keyboard", as
   await open(page, "tickets/core/closed");
   await page.getByText("Retry failed payments once").click();
   await page.getByRole("button", { name: "Reopen" }).click();
+  await page.locator("form").getByRole("button", { name: "Reopen" }).click();
   await page.getByRole("button", { name: "Add a link" }).click();
   await page.getByRole("combobox", { name: "Other ticket" }).press("ArrowDown");
   await page.getByRole("option", { name: /Show the retry on the receipt/ }).click();

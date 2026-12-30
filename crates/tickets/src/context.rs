@@ -156,6 +156,10 @@ fn way(t: &Ticket, repositories: &[Place]) -> String {
         }
     }
 }
+/// Why it is open again, if somebody said so.
+fn open_again(t: &Ticket) -> Option<&str> {
+    t.reopened_why.as_deref().filter(|_| !t.category.is_closed())
+}
 /// A ticket in a few lines, for one that is not the subject.
 fn summary(v: &View, t: &Ticket) -> Result<String, Fault> {
     let said = match &t.summary {
@@ -163,6 +167,9 @@ fn summary(v: &View, t: &Ticket) -> Result<String, Fault> {
         None => first_lines(&t.description, 400),
     };
     let mut text = format!("{} ({}, {})", t.title, t.id, state(t));
+    if let Some(why) = open_again(t) {
+        text += &format!("\nIt was finished before, and opened again: {}", first_lines(why, 400));
+    }
     if !said.is_empty() {
         text += &format!("\n{said}");
     }
@@ -195,6 +202,9 @@ impl Query for Start {
         }
         if !description.is_empty() {
             description.push_str("\n\n");
+        }
+        if let Some(why) = open_again(&t) {
+            description += &format!("It was finished before, and opened again: {why}\n\n");
         }
         let beyond = *v.service::<Beyond>()?;
         let mut called = Vec::new();

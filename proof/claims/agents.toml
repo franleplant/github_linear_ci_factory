@@ -2421,6 +2421,24 @@ check = "a person sees which finished work rests only on an agent's word"
 limits = "Three agents. The script knows where to press, and the model is a stand-in. Nobody new to Plumbline has tried it."
 
 [[claim]]
+supports = ["PLAN-8", "PLAN-10", "TKT-6", "FAC-11"]
+claim = "When a finished ticket is opened again, an agent at work on what waits for it is told before it thinks on, cannot finish, keeps its ticket, and begins once more by itself when nothing holds that up. What was finished after it and built on it is marked in lists and in its goal, and whoever gave it out gets one line with the reason, to say that it still holds or to have it done again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "work_built_on_something_opened_again_does_not_go_on_as_if_nothing_happened"
+limits = "One agent, three tickets that wait directly for one, and a scripted model. That the agent was told is known, not that a real model heeds it. Agents with a program of their own cannot be told while they work, only find out when they finish. Work that nobody linked as waiting is not found. A reverted pull request takes the same way and is not tried here."
+
+[[claim]]
+supports = ["PLAN-8", "FAC-11"]
+claim = "In the browser, a person opens a ticket again and says why, finds on their inbox and on the goal what was built on it, has that done again, and both agents go on by themselves once the first ticket is finished anew."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/opened-again.spec.ts"
+check = "a person opens a ticket again, and what was built on it does not go on as if nothing happened"
+limits = "Three agents. The script knows where to press, and the model is a stand-in. Nobody new to Plumbline has tried it."
+
+[[claim]]
 supports = ["PLAN-11"]
 claim = "An agent that may work only in some places can write documents there."
 level = "tested"

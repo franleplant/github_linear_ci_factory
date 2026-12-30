@@ -35,6 +35,7 @@ pub mod projects;
 pub mod proposals;
 pub mod recurring;
 pub mod remarks;
+pub mod shaken;
 pub mod slip;
 pub mod standing;
 pub mod targets;

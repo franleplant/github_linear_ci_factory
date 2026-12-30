@@ -198,7 +198,8 @@ fn goals(v: &View, r: &Reader, since: u64) -> Result<Vec<GoalMoved>, Fault> {
             if let Some(at) = t.closed_at.filter(|at| t.category == Category::Done && *at > since) {
                 g.done += 1;
                 let (word, about) = (t.on_word(), t.subject());
-                let (only_said, left) = (word == Some(OnWord::Said), word == Some(OnWord::Left));
+                let only_said = word == Some(OnWord::Said);
+                let left = matches!(word, Some(OnWord::Left | OnWord::Shaken));
                 if left {
                     g.left = Some(g.left.unwrap_or_default() + 1);
                 }

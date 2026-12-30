@@ -61,8 +61,10 @@ It answers:
 | `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `shaken` | {on, at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -192,8 +194,10 @@ It answers:
 | `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `shaken` | {on, at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -299,8 +303,10 @@ It answers:
 | `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `shaken` | {on, at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -338,7 +344,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, completed_anyway, word, temporary_until, summary, origin, home, changed, hidden} | Optional. |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, reopened_why, completed_anyway, word, shaken, temporary_until, summary, origin, home, changed, hidden} | Optional. |
 | `because` | text | Optional. Why this one came before others: it was assigned to you, or its goal was put first and you can see that goal. |
 
 ```sh
@@ -347,7 +353,7 @@ plumbline tickets claim-next core
 
 ## It is done
 
-Says that tickets an agent finished are done as they are, when only the agent says so, or when it says that something is left. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen.
+Says that tickets an agent finished are done as they are, when only the agent says so, when it says that something is left, or when something that they were built on was opened again. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen.
 
 A person has to confirm it with their own sign-in.
 
@@ -520,8 +526,10 @@ It answers:
 | `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `shaken` | {on, at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -595,8 +603,10 @@ It answers:
 | `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `shaken` | {on, at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -687,7 +697,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, completed_anyway, word, temporary_until, summary, origin, home, changed, hidden} |  |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, reopened_why, completed_anyway, word, shaken, temporary_until, summary, origin, home, changed, hidden} |  |
 | `ready` | yes or no | It can be started now. |
 | `parent` | {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} | Optional. |
 | `blocked_by` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} |  |
@@ -709,6 +719,7 @@ It answers:
 | `version` | number | Pass as `expect` when changing the ticket, to be refused if it changed in between. |
 
 ```sh
+plumbline tickets get $OTHER --only ticket.reopened_why
 MINE=$(plumbline tickets get $FIRST --only ticket.hold.epoch)
 VERSION=$(plumbline tickets get $ID --only version)
 ```
@@ -735,7 +746,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, completed_anyway, word, temporary_until, summary, origin, home, changed, hidden} |  |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, reopened_why, completed_anyway, word, shaken, temporary_until, summary, origin, home, changed, hidden} |  |
 | `ready` | yes or no | It can be started now. |
 | `parent` | {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} | Optional. |
 | `blocked_by` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} |  |
@@ -880,8 +891,10 @@ It answers:
 | `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `shaken` | {on, at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -1087,8 +1100,10 @@ It answers:
 | `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `shaken` | {on, at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -1292,8 +1307,10 @@ It answers:
 | `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `shaken` | {on, at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -1401,8 +1418,10 @@ It answers:
 | `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `shaken` | {on, at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -1474,8 +1493,10 @@ It answers:
 | `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `shaken` | {on, at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -1489,7 +1510,7 @@ plumbline tickets renew $OTHER $EPOCH --minutes 60
 
 ## Reopen
 
-Opens a closed ticket again. What waited on it waits again.
+Opens a closed ticket again. What waited on it waits again, agents at work on that are told, and what was finished after it and built on it is marked, for a person to look at. Say why.
 
 | Through | Call |
 |---|---|
@@ -1502,6 +1523,8 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `ticket` | text |  |
+| `why` | text | Optional. What is wrong or missing. Whoever goes on with it reads this first, and so do those who wait on it. |
+| `same_agent` | yes or no | Optional. Give it back to the agent that had it, which begins once more as soon as nothing holds the ticket up. |
 
 It answers:
 
@@ -1545,8 +1568,10 @@ It answers:
 | `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `shaken` | {on, at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -1555,7 +1580,7 @@ It answers:
 | `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
-plumbline tickets reopen $OTHER
+plumbline tickets reopen $OTHER --why "The date in it is wrong"
 plumbline tickets reopen $ID --expect ticket:$ID@$VERSION   # refused
 ```
 
@@ -1641,8 +1666,10 @@ It answers:
 | `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `shaken` | {on, at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -1788,8 +1815,10 @@ It answers:
 | `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `shaken` | {on, at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -1892,8 +1921,10 @@ It answers:
 | `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `shaken` | {on, at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -2004,8 +2035,10 @@ It answers:
 | `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `shaken` | {on, at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |

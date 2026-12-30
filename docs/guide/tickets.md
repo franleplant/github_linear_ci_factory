@@ -138,7 +138,7 @@ Whatever waited only on this ticket is now ready, with nobody doing anything. Wo
 ```sh
 plumbline tickets release $OTHER $EPOCH
 plumbline tickets cancel $OTHER "The release was called off"
-plumbline tickets reopen $OTHER
+plumbline tickets reopen $OTHER --why "The date in it is wrong"
 plumbline tickets list --team core --closed
 ```
 
@@ -146,6 +146,12 @@ When an agent finishes a ticket, nothing may show that but its word. Such a tick
 
 ```sh
 plumbline tickets confirm $FIRST   # refused
+```
+
+Opening a ticket again reaches what came after it. What waited on it waits again. An agent at work on such a ticket is told to stop building on it, and begins once more by itself when the ticket is finished anew. What was finished in between is marked, and whoever gave that out decides if it still holds, with `tickets confirm`, or has it done again:
+
+```sh
+plumbline tickets get $OTHER --only ticket.reopened_why
 ```
 
 A ticket keeps all of its history.

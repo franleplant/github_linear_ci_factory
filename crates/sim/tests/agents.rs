@@ -4002,6 +4002,7 @@ impl Ends {
             .to_owned();
         let does = Arc::new(Mutex::new(BTreeMap::<String, Steps>::new()));
         let all = does.clone();
+        let taken = Mutex::new(BTreeMap::<String, u64>::new());
         d.o.script.answers(move |ask| {
             let Turn::Told(task) = &ask.turns[0] else { panic!() };
             let id: String =
@@ -4009,15 +4010,19 @@ impl Ends {
             let n = ask.turns.iter().filter(|t| matches!(t, Turn::Model { .. })).count();
             let on = |op: &str, i: Value| ("use", json!({ "operation": op, "input": i }));
             let mut steps = vec![on("tickets.claim", json!({ "ticket": id }))];
+            let mut taken = taken.lock().unwrap();
+            let epoch = taken.entry(id.clone()).or_insert(0);
+            *epoch += u64::from(n == 0);
             let mut rest = all.lock().unwrap()[&id].clone();
             let end = rest.pop().unwrap();
             for (tool, mut input) in rest {
                 if input["operation"] == "tickets.note" {
                     input["input"]["ticket"] = json!(id);
+                    input["input"]["epoch"] = json!(*epoch);
                 }
                 steps.push((tool, input));
             }
-            steps.push(on("tickets.finish", json!({ "ticket": id, "epoch": 1 })));
+            steps.push(on("tickets.finish", json!({ "ticket": id, "epoch": *epoch })));
             vec![steps.get(n).cloned().unwrap_or(end)]
         });
         Self { d, agent, rosa, goal, does }
@@ -4113,6 +4118,88 @@ fn a_finished_ticket_says_what_stands_behind_it() {
     let epoch = e.of(34, &bare)["ticket"]["hold"]["epoch"].clone();
     e.as_rosa(34, "tickets.finish", json!({ "ticket": bare, "epoch": epoch }));
     assert_eq!(e.mark(35, &bare), Value::Null);
+}
+
+/// PLAN-8, PLAN-10, TKT-6: when something is opened again, those who build on it are told and begin once more by
+/// themselves, and what was already finished on top of it is for a person to look at.
+#[test]
+fn work_built_on_something_opened_again_does_not_go_on_as_if_nothing_happened() {
+    let e = Ends::new();
+    let base = e.end(20, "Prices", vec![ends("done", &[])]);
+    let after = |now: u64, title: &str, does: Steps| {
+        let id = e.ticket(now, title);
+        e.as_rosa(now, "tickets.link", json!({ "ticket": id, "kind": "blocked_by", "other": base }));
+        e.does.lock().unwrap().insert(id.clone(), does);
+        e.as_rosa(now, "tickets.give", json!({ "ticket": id, "agent": e.agent }));
+        id
+    };
+    let labels = after(21, "Labels", vec![ends("done", &[])]);
+    e.d.settle(21);
+    let menu = after(22, "Menu", vec![ends("done", &[])]);
+    e.d.settle(22);
+    let signs = after(23, "Signs", vec![note("Paint them."), note("Hang them up."), ends("done", &[])]);
+    let engine = &e.d.o.engine;
+    while e.of(23, &signs)["note"] == Value::Null {
+        let kinds = &engine.registry().timers;
+        assert!(
+            kinds.keys().any(|kind| engine.ring("r", kind, 23).unwrap())
+                || engine.registry().workers.values().any(|work| work(engine, "r", 23).unwrap())
+        );
+    }
+
+    let why = "The tax is missing.";
+    e.as_rosa(24, "tickets.reopen", json!({ "ticket": base, "why": why }));
+    assert_eq!((e.mark(24, &labels), e.mark(24, &menu)), (json!("shaken"), json!("shaken")));
+    let progress = &e.as_rosa(24, "projects.get", json!({ "project": e.goal }))["progress"];
+    assert_eq!(progress["on_word"].as_array().unwrap().len(), 2, "{progress}");
+    // Rosa gets one line for both, with the reason.
+    let lines = e.lines(24, &e.rosa);
+    assert_eq!((lines.len(), &lines[0]["title"]), (1, &json!("2 finished tickets built on it")), "{lines:?}");
+    assert!(
+        lines[0]["said"].as_str().unwrap().starts_with(why) && lines[0]["what"].as_str().unwrap().contains("Prices")
+    );
+
+    // The agent at work hears it before it thinks again, cannot finish, and keeps the ticket for later.
+    e.d.settle(24);
+    let heard = e.d.o.script.heard.lock().unwrap().last().unwrap().turns.clone();
+    let told = |t: &Turn| matches!(t, Turn::Told(x) if x.contains("has to wait again"));
+    assert_eq!(heard.iter().filter(|t| told(t)).count(), 1, "{heard:?}");
+    let context = e.as_rosa(24, "tickets.context", json!({ "ticket": signs })).to_string();
+    assert!(context.contains(why), "{context}");
+    let waits = e.of(24, &signs);
+    let has = (&waits["ticket"]["category"], &waits["ticket"]["assignee"], &waits["given"]["run"]);
+    assert_eq!(has, (&json!("not_started"), &json!(e.agent), &Value::Null), "{waits}");
+    let all = e.as_rosa(24, "home.show", json!({}))["needs"].to_string();
+    assert!(!all.contains(&format!("ticket:{signs}")), "nobody has to give it again: {all}");
+
+    // One still holds, and only a person says so. The other is done once more.
+    let one = |id: &str| json!({ "ticket": id });
+    assert!(e.d.o.here(25, &e.agent, "tickets.confirm", one(&menu)).is_err());
+    e.d.o.here(25, &e.rosa, "tickets.confirm", one(&menu)).unwrap();
+    let lines = e.lines(25, &e.rosa);
+    assert_eq!(
+        (e.mark(25, &menu), lines.len(), &lines[0]["about"]),
+        (Value::Null, 1, &json!(format!("ticket:{labels}")))
+    );
+    let redo = &lines[0]["actions"][1];
+    assert_eq!((&redo["op"], &redo["label"]), (&json!("tickets.reopen"), &json!("Have it done again")));
+    e.as_rosa(25, "tickets.reopen", redo["input"].clone());
+    e.d.settle(25);
+    assert_eq!(
+        (e.of(25, &labels)["ticket"]["category"].clone(), e.lines(25, &e.rosa).len()),
+        (json!("not_started"), 0)
+    );
+
+    // Once it is finished anew, both begin by themselves.
+    let hold = e.as_rosa(26, "tickets.claim", one(&base))["hold"].clone();
+    let epoch = e.of(26, &base)["ticket"]["hold"]["epoch"].clone();
+    assert!(epoch.is_u64(), "{hold}");
+    e.as_rosa(26, "tickets.finish", json!({ "ticket": base, "epoch": epoch }));
+    e.d.settle(26);
+    for id in [&signs, &labels] {
+        let t = e.of(27, id)["ticket"].clone();
+        assert_eq!((&t["category"], &t["shaken"]), (&json!("done"), &Value::Null), "{t}");
+    }
 }
 
 /// FAC-13: the last words of an agent are only for those who may see all that it read.

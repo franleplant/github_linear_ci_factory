@@ -200,6 +200,7 @@ pub fn registry() -> Registry {
     let r = r
         .reaction(waits::on_run)
         .reaction(waits::on_waiting)
+        .reaction(waits::on_must_wait)
         .reaction(last_words::on_end)
         .reaction(waits::on_decision)
         .reaction(waits::on_message)

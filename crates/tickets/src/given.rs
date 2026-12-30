@@ -97,7 +97,7 @@ pub(crate) fn who_knows(v: &View, g: &Given) -> Result<Option<String>, Fault> {
     if is_agent { kernel::access::person_behind(v, &g.by.member) } else { Ok(Some(g.by.member.clone())) }
 }
 /// The run ended. If the ticket is still open and not in review, the agent does nothing more for it, so
-/// it no longer holds it, and anyone can take it. `on_purpose` if someone stopped the run, who knows then.
+/// it no longer holds it, and anyone can take it, unless it waits for something again. `on_purpose` if someone stopped the run, who knows then.
 pub fn ended(tx: &mut Tx, ticket: &str, run: &str, on_purpose: bool) -> Result<(), Fault> {
     tx.as_system("an agent whose run is over works on nothing", |tx| {
         let Some(g) = of(tx, ticket)?.filter(|g| g.run.as_deref() == Some(run)) else { return Ok(()) };
@@ -105,6 +105,9 @@ pub fn ended(tx: &mut Tx, ticket: &str, run: &str, on_purpose: bool) -> Result<(
         let its = t.hold.as_ref().is_none_or(|h| h.holder == g.agent);
         if !its || !matches!(t.category, Category::NotStarted | Category::InProgress) {
             return Ok(());
+        }
+        if t.waiting && !on_purpose {
+            return crate::shaken::waits_again(tx, g, t);
         }
         let tells = if on_purpose { None } else { who_knows(tx, &g)? };
         tx.put(&Given { ended: Some(tx.now()), tells, ..g })?;
@@ -160,7 +163,7 @@ impl Command for Give {
         Get::run(tx, GetIn { ticket: id, full: false })
     }
 }
-fn give(tx: &mut Tx, mut t: Ticket, agent: &str) -> Result<(), Fault> {
+pub(crate) fn give(tx: &mut Tx, mut t: Ticket, agent: &str) -> Result<(), Fault> {
     t.assignee = Some(agent.to_owned());
     t.updated_at = tx.now();
     tx.put(&t)?;

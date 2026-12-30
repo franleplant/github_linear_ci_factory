@@ -73,6 +73,10 @@ test("a person sees which finished work rests only on an agent's word", { tag: "
     await open(page, `tickets/t/${of["Count the tins"]}`);
     await expect(page.getByRole("heading", { name: "Only its agent says that it is done" })).toBeVisible();
     await page.getByRole("button", { name: "Reopen" }).click();
+    await page.getByRole("textbox", { name: "What is wrong or missing" }).fill("The tins on the shelf were left out.");
+    await page.getByRole("checkbox", { name: "Give it back to Tin counter" }).uncheck();
+    await page.locator("form").getByRole("button", { name: "Reopen" }).click();
+    await expect(page.getByText("The tins on the shelf were left out.")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Only its agent says that it is done" })).toHaveCount(0);
   } finally {
     if (provider) await owner.use("providers_disconnect", { provider: provider.id });

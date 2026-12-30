@@ -301,6 +301,8 @@ fn empty(tx: &mut Tx, b: &Beginning, flow: &Flow) -> Result<Ticket, Fault> {
         reason: None,
         completed_anyway: false,
         word: None,
+        shaken: None,
+        reopened_why: None,
         temporary_until: None,
         summary: None,
         origin: tx.origin(&place, &[], None)?,

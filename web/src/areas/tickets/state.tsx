@@ -168,9 +168,10 @@ const columns = ["priority", "criteria", "assignee"];
 /** Without a choice of fields a list says of each ticket only what makes someone act now. All else is one click away, on its page. */
 const pressing = (x: Brief): string[] => (x.due && x.due < dayAt() ? ["due"] : []);
 
-/** It is done, and what a list says of it if nothing but its agent stands behind that. */
+/** What a list says of a finished ticket that is not to be taken as done just like that. */
 export function OnWord(p: { ticket: Brief }) {
   if (p.ticket.word === "left") return <Tag tone="wait">{t("Something is left")}</Tag>;
+  if (p.ticket.word === "shaken") return <Tag tone="wait">{t("What it was built on was opened again")}</Tag>;
   if (p.ticket.word === "said") return <Tag>{t("Only its agent says so")}</Tag>;
   return null;
 }

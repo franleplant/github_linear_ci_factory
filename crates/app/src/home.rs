@@ -101,6 +101,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(done_already(v, &me)?);
     all.extend(unfinished(v, &me)?);
     all.extend(with_rest(v, &me)?);
+    all.extend(built_on(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
             all.push(own(v, &me, p)?);
@@ -395,6 +396,86 @@ fn with_rest(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         n.part_of =
             part_of(v, std::slice::from_ref(&t.id))?.into_iter().filter(|g| !g.starts_with("ticket:")).collect();
         needs.push(n);
+    }
+    Ok(needs)
+}
+
+/// Finished work that was built on something which is open again, one line for each of those. Nobody can tell
+/// from here whether it still holds, so a person says that, or has it done once more (PLAN-8, PLAN-10).
+fn built_on(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    /// As many as can be settled in one step.
+    const STEP: usize = 100;
+    let mut by: Vec<(String, u64, Vec<Ticket>)> = Vec::new();
+    for t in tickets::shaken::shaken_for(v, me, STEP)? {
+        let Some(s) = t.shaken.clone() else { continue };
+        match by.iter_mut().find(|(on, ..)| *on == s.on) {
+            Some((.., all)) => all.push(t),
+            None => by.push((s.on, s.at, vec![t])),
+        }
+    }
+    let labelled = |label: &str, a: Action| Action { label: Some(label.into()), ..a };
+    let mut needs = Vec::new();
+    for (on, since, all) in by {
+        let base = v.get::<Ticket>(&on)?;
+        let first = &all[0];
+        let named: Vec<String> = all.iter().map(|t| format!("- {} (#{})", t.title, t.id)).collect();
+        let why = base.as_ref().and_then(|b| b.reopened_why.clone());
+        let open = base.as_ref().is_none_or(|b| !b.category.is_closed());
+        let (one, name) = (all.len() == 1, base.as_ref().map(|b| b.title.clone()));
+        let what = match (&name, open) {
+            (Some(name), true) => format!("“{name}” was opened again. This was built on it, and finished before that."),
+            (Some(name), false) => {
+                format!("“{name}” was opened again and is finished anew. This was built on it before.")
+            }
+            (None, _) => "Something that this was built on was opened again.".into(),
+        };
+        let what = if one { what } else { what.replace("This was", "These were") };
+        let said = why.into_iter().chain((!one).then(|| named.join("\n"))).collect::<Vec<_>>().join("\n\n");
+        let more: Vec<&String> = all[1..].iter().map(|t| &t.id).collect();
+        let mut keep = json!({ "ticket": first.id });
+        if !one {
+            keep["more"] = json!(more);
+        }
+        // What that is stays unsaid, because others who read this ticket may not see it.
+        let why = "Something that it was built on was opened again.";
+        let again = |t: &Ticket| json!({ "ticket": t.id, "why": why, "same_agent": true });
+        let mut by_agent = false;
+        for who in all.iter().filter_map(|t| t.assignee.as_ref()) {
+            by_agent |= v.get::<Member>(who)?.is_some_and(|m| m.is_agent());
+        }
+        let redo = if one {
+            action("tickets.reopen", again(first))
+        } else {
+            let all: Vec<Value> = all.iter().map(|t| json!({ "reopen": again(t) })).collect();
+            action("tickets.apply", json!({ "changes": all }))
+        };
+        let actions = vec![
+            labelled("It still holds", action("tickets.confirm", keep)),
+            labelled(if by_agent { "Have it done again" } else { "Open it again" }, redo),
+        ];
+        let ids: Vec<String> = all.iter().map(|t| t.id.clone()).collect();
+        let title = if one { first.title.clone() } else { format!("{} finished tickets built on it", all.len()) };
+        needs.push(Need {
+            about: first.subject(),
+            title: Some(title),
+            place: first.scope(),
+            kind: NeedKind::Look,
+            what,
+            said: Some(said).filter(|s| !s.is_empty()),
+            said_by: None,
+            part_of: part_of(v, &ids)?.into_iter().filter(|g| !g.starts_with("ticket:")).collect(),
+            work: 0,
+            serves: None,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since,
+            actions,
+            own_words: false,
+            same: vec![],
+            others: all[1..].iter().map(Ticket::subject).collect(),
+            alike: None,
+        });
     }
     Ok(needs)
 }

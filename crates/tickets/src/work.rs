@@ -522,18 +522,40 @@ pub fn cancel(tx: &mut Tx, i: CancelIn) -> Result<Ticket, Fault> {
     life::close(tx, t, Category::Cancelled, Cause::Cancelled, Some(why), i.epoch)
 }
 
-operation!(Reopen: Which => Ticket, "tickets.reopen", "Reopen", "Opens a closed ticket again. What waited on it waits again.");
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct ReopenIn {
+    pub ticket: String,
+    /// What is wrong or missing. Whoever goes on with it reads this first, and so do those who wait on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Give it back to the agent that had it, which begins once more as soon as nothing holds the ticket up.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub same_agent: bool,
+}
+operation!(Reopen: ReopenIn => Ticket, "tickets.reopen", "Reopen", "Opens a closed ticket again. What waited on it waits again, agents at work on that are told, and what was finished after it and built on it is marked, for a person to look at. Say why.");
 impl Command for Reopen {
-    fn run(tx: &mut Tx, i: Which) -> Result<Ticket, Fault> {
+    fn run(tx: &mut Tx, i: ReopenIn) -> Result<Ticket, Fault> {
         reopen(tx, i)
     }
 }
-pub fn reopen(tx: &mut Tx, i: Which) -> Result<Ticket, Fault> {
+pub fn reopen(tx: &mut Tx, i: ReopenIn) -> Result<Ticket, Fault> {
     let t = mine(tx, &i.ticket)?;
+    let why = i.why.filter(|w| !w.trim().is_empty()).map(|w| reason(&w)).transpose()?;
     if !t.category.is_closed() {
         return Err(Fault::conflict("This ticket is not closed."));
     }
-    life::reopen(tx, t)
+    let had = t.assignee.clone().filter(|_| i.same_agent);
+    let had = had.map(|a| tx.as_system("only what kind of member it is", |tx| tx.get::<Member>(&a))).transpose()?;
+    let t = life::reopen(tx, t, why)?;
+    let Some(agent) = had.flatten() else {
+        return Ok(t);
+    };
+    if !agent.is_agent() {
+        return Ok(t);
+    }
+    crate::ops::check_member(tx, &agent.id, &t.team)?;
+    crate::given::give(tx, t.clone(), &agent.id)?;
+    load(tx, &t.id)
 }
 
 operation!(SetStatus: SetStatusIn => Ticket, "tickets.set_status", "Change status", "Moves a ticket to one of the team's statuses. With write access you can plan it, put it in the backlog, or move it within its category. Any other move needs manage access, and stands until the next event.");

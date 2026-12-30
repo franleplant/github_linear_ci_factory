@@ -3705,7 +3705,7 @@ A ticket was finished, cancelled, or closed as a duplicate.
 
 ## ticket.confirmed
 
-A person said that a ticket which an agent finished is done as it is.
+A person said that a finished ticket about which there was a doubt is done as it is.
 
 | Field | Value | |
 |---|---|---|
@@ -3938,6 +3938,16 @@ Someone set up a ticket that repeats, or changed it.
 | Field | Value | |
 |---|---|---|
 | `schedule` | text |  |
+
+
+## ticket.shaken
+
+Something that a finished ticket was built on was opened again.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `other` | text |  |
 
 
 ## ticket.step_removed

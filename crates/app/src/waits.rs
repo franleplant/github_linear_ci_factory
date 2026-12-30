@@ -6,6 +6,7 @@ use chat::model::{
 };
 use kernel::{Actor, Event, EventType, Fault, Tx};
 use std::collections::BTreeMap;
+use tickets::model::said::MustWait;
 use tickets::model::{Outside, OutsideKind, Ticket};
 use workflows::model::{PauseChanged, Run, RunEnded, RunMoved, RunState, StepMoved, StepRun, StepState, Workflow};
 
@@ -65,6 +66,27 @@ pub fn on_waiting(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             tickets::life::run_waits(tx, &run.id, &agent, &run.about, waits)?;
         }
         Ok(())
+    })
+}
+
+/// A ticket that an agent works on waits for something again. Going on would build on what may be wrong.
+pub fn on_must_wait(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if e.kind != MustWait::KIND {
+        return Ok(());
+    }
+    let id = e.data["ticket"].as_str().unwrap_or_default().to_owned();
+    tx.as_system("whoever works on it has to know, whoever can see it", |tx| {
+        let Some(h) = tx.get::<Ticket>(&id)?.and_then(|t| t.hold) else { return Ok(()) };
+        let Some(run) = &h.run else { return Ok(()) };
+        // What it waits on may be something that the agent cannot see, so only its own ticket is named.
+        let text = format!(
+            "{} has to wait again: something that it waits on is not finished, or was opened again. Do not go on \
+             building on that. Read tickets.context for this ticket, which says what it comes after and why that \
+             is open. Then write in a note what you have so far and what of it may be wrong now, and stop. If this \
+             ticket was given to you, you begin on it once more, by yourself, when nothing holds it up.",
+            tickets::model::subject(&id)
+        );
+        agents::own::news(tx, run, &h.holder, &text)
     })
 }
 

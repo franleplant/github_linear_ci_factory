@@ -3,8 +3,8 @@
 
 use crate::model::*;
 use crate::operation;
-use crate::ops::{self, CreateIn, Fields, LinkIn, LinkKind, PutOffIn, UpdateIn, Which, briefs};
-use crate::work::{self, CancelIn, SetStatusIn};
+use crate::ops::{self, CreateIn, Fields, LinkIn, LinkKind, PutOffIn, UpdateIn, briefs};
+use crate::work::{self, CancelIn, ReopenIn, SetStatusIn};
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -41,7 +41,7 @@ pub enum Change {
     PutOff(PutOffIn),
     SetStatus(SetStatusIn),
     Cancel(CancelIn),
-    Reopen(Which),
+    Reopen(ReopenIn),
 }
 impl Change {
     /// Every place where it names a ticket.

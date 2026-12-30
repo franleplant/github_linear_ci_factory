@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, nowIn, useAct, useActNow, useAll, useRead, useStart } from "../../api/client";
 import { type LinkKind, type Ops, type Project, type RelationKind } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
-import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Rarely, Reaches, Reference, Row, Rows, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, usePrefs, useTeams } from "../../ui";
+import { Act, By, CheckField, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Rarely, Reaches, Reference, Row, Rows, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, usePrefs, useTeams } from "../../ui";
 import { SpotCheck } from "../agents/SpotChecks";
 import { Moderate, Order } from "../moderation/parts";
 import { CameBefore } from "./Before";
@@ -557,6 +557,17 @@ function Behind(p: { detail: Detail }) {
   );
 }
 
+/** Whoever goes on with it reads first what was wrong, and so does everyone who waits on it. */
+function Reopen(p: { detail: Detail; agent: { name: string } | undefined }) {
+  const { ticket: x, blocks } = p.detail;
+  return (
+    <FormButton op="tickets.reopen" input={(form) => ({ ticket: x.id, why: String(form.get("why")).trim() || null, same_agent: form.get("same_agent") !== null })}>
+      <TextField name="why" label={t("What is wrong or missing")} tell={blocks.length > 0 && plural(blocks.length, { one: "1 ticket comes after this. Agents at work on it are told, and if it is finished, it is marked.", other: "{n} tickets come after this. Agents at work on them are told, and finished ones are marked." })} autoFocus rows={2} />
+      {p.agent && <CheckField name="same_agent" label={t("Give it back to {name}", { name: p.agent.name })} defaultChecked />}
+    </FormButton>
+  );
+}
+
 function Actions(p: { detail: Detail; mine: number | undefined }) {
   const { mine, detail: d } = p;
   const x = d.ticket;
@@ -570,8 +581,8 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
     return (
       <>
         {/* What stands behind it is said on the page. Whoever has looked says so here. */}
-        {x.category === "done" && d.word?.on_word && me !== undefined && !agents.some((a) => a.id === me) && <Act op="tickets.confirm" input={{ ticket: x.id }} label={d.word.left ? t("That is enough") : t("It is done")} />}
-        <Act op="tickets.reopen" input={{ ticket: x.id }} />
+        {x.category === "done" && (d.word?.on_word || x.shaken) && me !== undefined && !agents.some((a) => a.id === me) && <Act op="tickets.confirm" input={{ ticket: x.id }} label={x.shaken ? t("It still holds") : d.word?.left ? t("That is enough") : t("It is done")} />}
+        <Reopen detail={d} agent={agents.find((a) => a.id === x.assignee)} />
       </>
     );
   if (mine !== undefined && x.category === "in_review") return <Act op="tickets.hand_back" input={{ ticket: x.id, epoch: mine }} primary />;
@@ -796,6 +807,16 @@ export function One() {
             {x.reason && (
               <Notice title={x.completed_anyway ? t("Completed although something was missing") : t("Why")}>
                 <Said text={x.reason} />
+              </Notice>
+            )}
+            {!isClosed(x.category) && x.reopened_why && (
+              <Notice title={t("Why it was opened again")}>
+                <Said text={x.reopened_why} />
+              </Notice>
+            )}
+            {x.category === "done" && x.shaken && (
+              <Notice title={t("What it was built on was opened again")}>
+                <Reference subject={`ticket:${x.shaken.on}`} />
               </Notice>
             )}
             <Behind detail={d} />

@@ -192,7 +192,7 @@ fn enter_with(
     }
     let (from, was) = (t.category, t.status.clone());
     if to != Category::Done {
-        t.word = None;
+        (t.word, t.shaken) = (None, None);
     } else if from != to && matches!(cause, Cause::Finished | Cause::ByHand) {
         t.word = crate::word::given(tx, t)?;
     }
@@ -401,9 +401,16 @@ pub fn close(
     Ok(t)
 }
 
-pub fn reopen(tx: &mut Tx, mut t: Ticket) -> Result<Ticket, Fault> {
+/// `why` is kept on the ticket for whoever goes on with it, and for those who wait on it.
+pub fn reopen(tx: &mut Tx, mut t: Ticket, why: Option<String>) -> Result<Ticket, Fault> {
+    let done = t.closed_at.filter(|_| t.category == Category::Done);
     t.duplicate_of = None;
+    if let Some(why) = &why {
+        let all: Vec<&str> = t.content().into_iter().chain([why.as_str()]).collect();
+        t.origin = tx.origin(&t.scope(), &all, Some(&t.origin))?;
+    }
     t.reason = None;
+    t.reopened_why = why;
     t.completed_anyway = false;
     t.summary = None;
     t.reopened = tx.seq();
@@ -414,6 +421,9 @@ pub fn reopen(tx: &mut Tx, mut t: Ticket) -> Result<Ticket, Fault> {
     // Its own waits may have changed while nobody was looking, and others wait on it again.
     crate::links::refresh(tx, &[&t.id])?;
     ripple(tx, On::Ticket(t.id.clone()))?;
+    if let Some(done) = done {
+        crate::shaken::reopened(tx, &t.id, done)?;
+    }
     tx.get::<Ticket>(&t.id)?.ok_or_else(|| Fault::not_found("such ticket"))
 }
 

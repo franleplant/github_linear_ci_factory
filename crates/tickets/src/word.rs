@@ -31,9 +31,16 @@ pub enum OnWord {
     Said,
     /// The agent that did it says that something is left.
     Left,
+    /// Something that it was built on was opened again.
+    Shaken,
 }
 impl Ticket {
+    /// What speaks against taking it as done.
     pub fn on_word(&self) -> Option<OnWord> {
+        let shaken = self.shaken.as_ref().filter(|_| self.category == Category::Done);
+        shaken.map(|_| OnWord::Shaken).or_else(|| self.believed())
+    }
+    fn believed(&self) -> Option<OnWord> {
         let w = self.word.as_ref().filter(|_| self.category == Category::Done)?;
         let supported = !self.criteria.is_empty() && self.criteria.iter().all(|c| c.supported);
         match w {
@@ -78,7 +85,7 @@ pub struct WordOut {
 pub(crate) fn show(v: &View, t: &Ticket) -> Result<Option<WordOut>, Fault> {
     let Some(w) = t.word.clone().filter(|_| t.category == Category::Done) else { return Ok(None) };
     let last = last_of(v, t, &w.by)?;
-    Ok(Some(WordOut { by: w.by, left: w.left, shown: w.shown, on_word: t.on_word(), last }))
+    Ok(Some(WordOut { by: w.by, left: w.left, shown: w.shown, on_word: t.believed(), last }))
 }
 
 /// Whether the agent wrote down that something comes next. Many write a word there to say that nothing does.
@@ -106,7 +113,7 @@ pub(crate) fn given(tx: &Tx, t: &Ticket) -> Result<Option<Word>, Fault> {
     })
 }
 /// Whoever gave it the ticket, or answers for it, or wanted the ticket.
-fn tells(v: &View, t: &Ticket, agent: &str) -> Result<Option<String>, Fault> {
+pub(crate) fn tells(v: &View, t: &Ticket, agent: &str) -> Result<Option<String>, Fault> {
     if let Some(g) = crate::given::of(v, &t.id)?.filter(|g| g.agent == agent) {
         return crate::given::who_knows(v, &g);
     }
@@ -145,7 +152,10 @@ pub fn ended(tx: &mut Tx, run: &str, agent: &str, left: bool) -> Result<(), Faul
 
 /// Finished tickets of which something is left, and that this person hears of. The latest first.
 pub fn left_for(v: &View, member: &str, most: usize) -> Result<Vec<Ticket>, Fault> {
-    Ok(v.by::<Ticket>("finished with a rest", &(member,), None, most)?.items)
+    let mut all = v.by::<Ticket>("finished with a rest", &(member,), None, most)?.items;
+    // Those are asked about for another reason already, and one answer settles both.
+    all.retain(|t| t.shaken.is_none());
+    Ok(all)
 }
 pub(crate) fn indexes(t: &Ticket) -> Vec<(&'static str, Vec<u8>)> {
     let Some(w) = t.word.as_ref().filter(|_| t.category == Category::Done) else { return vec![] };
@@ -155,7 +165,7 @@ pub(crate) fn indexes(t: &Ticket) -> Vec<(&'static str, Vec<u8>)> {
     run.into_iter().chain(rest).collect()
 }
 
-operation!(Confirm: ConfirmIn => ConfirmedOut, "tickets.confirm", "It is done", "Says that tickets an agent finished are done as they are, when only the agent says so, or when it says that something is left. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen.", NEEDS_PERSON);
+operation!(Confirm: ConfirmIn => ConfirmedOut, "tickets.confirm", "It is done", "Says that tickets an agent finished are done as they are, when only the agent says so, when it says that something is left, or when something that they were built on was opened again. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen.", NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ConfirmIn {
     pub ticket: String,
@@ -184,13 +194,13 @@ impl Command for Confirm {
                     "Only a person can confirm that this is done. Ask someone who works in this team.",
                 ));
             }
-            if t.word.is_none() || t.category != Category::Done {
+            if (t.word.is_none() && t.shaken.is_none()) || t.category != Category::Done {
                 if n == 0 {
                     return Err(Fault::conflict("There is nothing to confirm about this ticket."));
                 }
                 continue;
             }
-            t.word = None;
+            (t.word, t.shaken) = (None, None);
             tx.put(&t)?;
             tx.emit(&t.scope(), &t.subject(), &said::Confirmed { ticket: t.id.clone() })?;
             tickets.push(t.id);

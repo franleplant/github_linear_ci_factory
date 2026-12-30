@@ -55,7 +55,8 @@ test("a service whose key ran out holds up its agents until someone enters a new
       return runs.map((r) => r.state);
     };
     await expect.poll(outcomes, { timeout: 60_000 }).toEqual(["succeeded", "succeeded", "succeeded"]);
-    expect(JSON.stringify(mind.heard)).not.toContain("401");
+    // The bare number also comes up by chance in times and identifiers.
+    expect(JSON.stringify(mind.heard)).not.toContain("answered 401");
     await open(page, "home");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(line).toBeHidden();
