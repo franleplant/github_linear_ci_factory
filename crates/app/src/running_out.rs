@@ -1,6 +1,7 @@
 //! Access tokens in use that run out, for whoever answers for them (ACC-6). Tokens that were made on one day end
 //! on one day, so however many there are, it is one line, with one answer for all.
 
+use ::access::tokens::{Ending, ending};
 use inbox::home::{Action, Need, NeedKind};
 use kernel::*;
 use serde_json::json;
@@ -12,7 +13,11 @@ const DAYS: u32 = 90;
 pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
     let (now, me) = (v.now(), v.actor().member.clone());
     // What one answer takes at most. The rest comes after it.
-    let all: Vec<Token> = ::access::tokens::ending(v)?.into_iter().take(100).collect();
+    let all: Vec<Ending> = ending(v)?.into_iter().take(100).collect();
+    let stay: Vec<String> = all.iter().filter(|t| t.can_stay).map(|t| t.token.client()).collect();
+    let none_stays = stay.is_empty();
+    let stuck: BTreeSet<String> = all.iter().filter(|t| !t.can_stay).map(|t| t.token.client()).collect();
+    let all: Vec<Token> = all.into_iter().map(|t| t.token).collect();
     let Some(first) = all.first() else { return Ok(vec![]) };
     let ends = |t: &Token| t.expires.unwrap_or(u64::MAX);
     let ended = all.iter().filter(|t| ends(t) <= now).count();
@@ -35,7 +40,12 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
         n => format!("{whose} run out, {n} did already"),
     };
     let (it, them) = if one { ("it", "Its program is") } else { ("them", "Their programs are") };
-    let what = if ended == 0 {
+    let what = if none_stays {
+        let since = if ended == all.len() { "since then" } else { "once that happens" };
+        let made =
+            if one { "It was made with another access token" } else { "They were made with other access tokens" };
+        format!("{them} refused {since}. {made}, and cannot work longer than that. Create a new one if you need it.")
+    } else if ended == 0 {
         format!("{them} refused after that. Keep {it}, and nothing has to change there.")
     } else if ended == all.len() {
         format!("{them} refused since then. Keep {it}, and they are let in again with the same secret.")
@@ -49,7 +59,8 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
             Some(left) if left > 0 => format!("runs out {}", within(left)),
             _ => "ran out".into(),
         };
-        said.push(format!("- **{who}**, {}: {when}", t.name));
+        let new = if stuck.contains(&t.client()) && !none_stays { ", and needs a new one" } else { "" };
+        said.push(format!("- **{who}**, {}: {when}{new}", t.name));
     }
     let clients: Vec<String> = all.iter().map(Token::client).collect();
     let act = |op: &str, input, label: &str| Action { label: Some(label.into()), ..crate::home::action(op, input) };
@@ -72,14 +83,15 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
             .filter_map(|t| t.expires.map(|e| rules::access::ends_from(t.created, e)))
             .min()
             .unwrap_or(now),
-        actions: vec![
-            act("access.keep_tokens", json!({ "clients": clients, "days": DAYS }), "Keep for three months"),
-            act(
+        actions: (!none_stays)
+            .then(|| act("access.keep_tokens", json!({ "clients": stay, "days": DAYS }), "Keep for three months"))
+            .into_iter()
+            .chain([act(
                 "access.let_tokens_end",
                 json!({ "clients": clients }),
                 if one { "Let it end" } else { "Let them end" },
-            ),
-        ],
+            )])
+            .collect(),
         own_words: false,
         same: vec![],
         others: vec![],
