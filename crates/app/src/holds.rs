@@ -43,7 +43,7 @@ fn hold(v: &View, agent: &str, r: &AtWork) -> Result<Option<Hold>, Fault> {
     }
     if r.circling && !r.blocked {
         let who = at_limit::who_answers(v, &r.run, agent)?;
-        let needs = "Goes in circles, and needs to hear what to do".into();
+        let needs = "Gets nowhere, and needs to hear what to do".into();
         return Ok(Some(Hold { needs, who, at: Some(circles::subject(&r.run)) }));
     }
     if !r.blocked {

@@ -1,10 +1,10 @@
-// Agents that do the same again and again in one task: told what to do or ended in the inbox for all of them, and
-// here one by one, with what each repeats (FAC-37).
+// Agents that get nowhere in one task: told what to do or ended in the inbox for all of them, and
+// here one by one, with why (FAC-37).
 import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { CirclingTask, NeedAction, Ops } from "../../api/ops.gen";
-import { fromServer, list, t } from "../../text";
-import { Act, FormButton, Loaded, Section, TextField } from "../../ui";
+import { fromServer, list, rich, t } from "../../text";
+import { Act, FormButton, Loaded, Section, TextField, Time } from "../../ui";
 import { AreaPage } from "./AreaPage";
 import { Task, spent } from "./Limits";
 
@@ -39,7 +39,14 @@ function One(p: { of: CirclingTask }) {
     <Task
       of={x}
       cost={t("{cost} of {limit} spent", { cost: spent(x.cost), limit: spent(x.limit) })}
-      also={x.what.length > 0 && <span className="small muted">{t("Again and again: {what}", { what: list(x.what) })}</span>}
+      also={
+        <>
+          {/* Where none is done yet, the line above says it all. */}
+          {x.no_further && x.done > 0 && <span className="small muted">{rich("The last part was done {when}, and {cost} went since", { when: <Time key="when" at={x.no_further.since} />, cost: spent(x.no_further.cost) })}</span>}
+          {x.no_further && x.parts === 0 && <span className="small muted">{t("No part of a plan done for {cost}", { cost: spent(x.no_further.cost) })}</span>}
+          {x.what.length > 0 && <span className="small muted">{t("Again and again: {what}", { what: list(x.what) })}</span>}
+        </>
+      }
       actions={
         <>
           <TellThem runs={[x.run]} name={x.agent_name} />
@@ -56,7 +63,7 @@ export function CirclesList() {
     <AreaPage at="/agents/circles">
       <Loaded read={read}>
         {({ items }) => (
-          <Section title={t("In circles")} about={t("Agents that do the same steps again and get the same answers, also after they were told. Only steps that are exactly the same count.")}>
+          <Section title={t("Getting nowhere")} about={t("Agents that repeat the same steps, or spent half of what a task may cost without a part of their plan getting done. Each was told before.")}>
             {items.length > 0 ? (
               <ul className="rows">
                 {items.map((x) => (
@@ -64,7 +71,7 @@ export function CirclesList() {
                 ))}
               </ul>
             ) : (
-              <p className="muted">{t("No agent that you answer for goes in circles.")}</p>
+              <p className="muted">{t("Every agent that you answer for gets somewhere.")}</p>
             )}
           </Section>
         )}

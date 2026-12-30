@@ -12,7 +12,7 @@ export function AreaPage(p: { at: string; actions?: ReactNode; more?: ReactNode;
     { to: "/agents/rules", name: t("Rules") },
     { to: "/agents/alone", name: t("What they do alone"), rare: true },
     { to: "/agents/asked", name: t("What they asked for"), rare: true },
-    { to: "/agents/circles", name: t("In circles"), rare: true },
+    { to: "/agents/circles", name: t("Getting nowhere"), rare: true },
     { to: "/agents/limits", name: t("At their limit"), rare: true },
     { to: "/agents/mine", name: t("Your own agent"), rare: true },
     { to: "/agents/checks", name: t("Spot checks"), rare: true },

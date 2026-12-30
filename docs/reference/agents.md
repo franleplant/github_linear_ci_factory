@@ -298,9 +298,9 @@ plumbline agents check --text - < triage.toml
 plumbline agents check --text - < coder.toml
 ```
 
-## Agents in circles
+## Agents that get nowhere
 
-Agents at work that do the same steps again and again with the same results, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`.
+Agents at work that do the same steps again and again with the same results, or spend much while no part of their plan gets done, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`.
 
 Changes nothing.
 
@@ -316,7 +316,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {run, agent, agent_name, name, about, repeats, what, cost, limit, done, parts, said, untrusted, since, for_you} | What goes on longest first. |
+| `items` | list of {run, agent, agent_name, name, about, repeats, what, cost, limit, done, parts, no_further, said, untrusted, since, for_you} | What goes on longest first. |
 
 ```sh
 plumbline agents circling
@@ -550,7 +550,7 @@ DRAFT=$(plumbline agents draft agent "Answer questions about our refund rules" -
 
 ## End these tasks
 
-Ends tasks that cost all that they may, or that go in circles. What the agents did stays, and their tickets are free for others.
+Ends tasks that cost all that they may, or that get nowhere. What the agents did stays, and their tickets are free for others.
 
 Not settled yet: it can still change without notice.
 

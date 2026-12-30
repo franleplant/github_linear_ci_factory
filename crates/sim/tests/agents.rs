@@ -3357,7 +3357,7 @@ fn an_agent_in_circles_is_told_and_then_whoever_answers_for_it_tells_it_what_to_
     }
     s.until_asked(0);
     let line = &s.circles(&ana)[0];
-    assert_eq!(line["title"], "2 tasks go in circles", "{line}");
+    assert_eq!(line["title"], "2 tasks get nowhere", "{line}");
     let said = line["said"].as_str().unwrap();
     assert!(
         said.contains("of $5.00 spent") && said.contains("times, with “Tickets”.") && said.contains("once more"),
@@ -3368,7 +3368,7 @@ fn an_agent_in_circles_is_told_and_then_whoever_answers_for_it_tells_it_what_to_
     // The overview does not say that it works, but what it needs and from whom.
     let work = s.o.ok(&ana, "home.agents", json!({}))["agents"][0]["work"][0].clone();
     assert_eq!(work["for_you"], true, "{work}");
-    assert!(work["needs"].as_str().unwrap().starts_with("Goes in circles"), "{work}");
+    assert!(work["needs"].as_str().unwrap().starts_with("Gets nowhere"), "{work}");
     // Someone else neither sees it nor steers it, and nobody is told if one of them cannot be.
     let zed = s.o.person("Zed", Some("read"));
     assert_eq!(s.o.ok(&zed, "agents.circling", json!({}))["items"], json!([]));
@@ -3405,12 +3405,68 @@ fn an_agent_in_circles_is_ended_in_one_step_and_one_that_listens_bothers_nobody(
     let run = s.give("Again.");
     s.until_asked(begin + 16);
     let line = s.circles(&ana)[0].clone();
-    assert_eq!(line["title"], "Helper goes in circles with “Again.”");
+    assert_eq!(line["title"], "Helper gets nowhere with “Again.”");
     assert!(line["said"].as_str().unwrap().contains("“Tickets” and “Ready work”"), "{line}");
     s.o.ok(&ana, "agents.end_tasks", line["actions"][0]["input"].clone());
     s.o.settle();
     assert_eq!((s.state(&run), s.circles(&ana).len(), s.notices(&ana)), (json!("cancelled"), 0, 0));
-    assert!(s.o.no(&ana, "agents.end_tasks", json!({ "runs": [run] })).contains("goes in circles"));
+    assert!(s.o.no(&ana, "agents.end_tasks", json!({ "runs": [run] })).contains("gets nowhere"));
+}
+
+/// FAC-37: an agent that does something new each time, but gets no part of its plan done, is told at a third of its
+/// money, and whoever answers for it at half. One that gets on is not, however much it spends.
+#[test]
+fn an_agent_that_gets_no_part_of_its_plan_done_is_told_and_then_whoever_answers_for_it() {
+    const STILL: &str = "no part of your plan got done";
+    let s = Spent::new(0.3);
+    let ana = s.ana.clone();
+    // Another plan in other words is no progress. A part done is.
+    let plan = |done: usize, way: usize| {
+        let of = |n: usize| json!({ "text": format!("Lid {n}, way {way}"), "done": n < done });
+        ("plan", json!({ "milestones": (0..9).map(of).collect::<Vec<_>>() }))
+    };
+    let new = |n: usize| ("find", json!({ "words": format!("lid {n}") }));
+    s.o.script.answers(move |ask| match (ask.turns.len() / 2, was_told(ask, "Ask the cellar")) {
+        (_, true) => finish(),
+        (n, _) if n % 6 == 0 => vec![("say", json!("I try another way.")), plan(1, n)],
+        (n, _) => vec![("say", json!("I try another way.")), new(n)],
+    });
+    let run = s.give("Fit the lids.");
+    while !s.o.script.heard.lock().unwrap().iter().any(|a| was_told(a, STILL)) {
+        assert!(s.o.next(), "nothing is left to do");
+    }
+    s.until_asked(0);
+    assert_eq!((s.circles(&ana).len(), s.notices(&ana)), (0, 0));
+    while s.o.ok(&ana, "agents.circling", json!({}))["items"].as_array().unwrap().is_empty() {
+        assert!(s.o.next(), "nothing is left to do");
+    }
+    s.until_asked(0);
+    let one = s.o.ok(&ana, "agents.circling", json!({}))["items"][0].clone();
+    let (cost, still) = (one["cost"].as_u64().unwrap(), one["no_further"]["cost"].as_u64().unwrap());
+    assert!((150_000..cost).contains(&still) && cost < 250_000, "{one}");
+    assert_eq!((&one["repeats"], &one["done"], &one["parts"]), (&json!(0), &json!(1), &json!(9)));
+    let line = s.circles(&ana)[0].clone();
+    assert_eq!((line["title"].as_str(), s.notices(&ana)), (Some("Helper gets nowhere with “Fit the lids.”"), 1));
+    assert!(line["said"].as_str().unwrap().contains("1 of 9 parts done, the last one $0."), "{line}");
+    let work = s.o.ok(&ana, "home.agents", json!({}))["agents"][0]["work"][0].clone();
+    assert_eq!((&work["plan"], &work["for_you"]), (&json!({ "done": 1, "parts": 9 }), &json!(true)), "{work}");
+    s.o.ok(&ana, "agents.tell_these", json!({ "runs": [run], "text": "Ask the cellar." }));
+    s.o.settle();
+    assert_eq!((s.state(&run), s.circles(&ana).len(), s.notices(&ana)), (json!("succeeded"), 0, 0));
+
+    // This one gets a part done now and then, and costs more.
+    s.o.script.answers(move |ask| match ask.turns.len() / 2 {
+        n if n % 13 == 0 && n / 13 > 8 => finish(),
+        n if n % 13 == 0 => vec![plan(n / 13, 0)],
+        n => vec![new(n)],
+    });
+    let begin = s.o.script.heard.lock().unwrap().len();
+    let run = s.give("Fit more lids.");
+    while s.state(&run) != "paused" && s.o.next() {
+        assert_eq!(s.circles(&ana).len(), 0);
+    }
+    let heard = s.o.script.heard.lock().unwrap();
+    assert!(heard.len() - begin > begin && !heard[begin..].iter().any(|a| was_told(a, STILL)));
 }
 
 /// FAC-16: before its money is gone an agent says where it is, and whoever decides reads that instead of the

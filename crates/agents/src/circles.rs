@@ -1,6 +1,8 @@
-//! Agents that go in circles in one task: they do the same steps again and get the same results (FAC-37). The
-//! agent is told first. If it goes on, whoever answers for it is asked, long before the money is gone.
-//! Only what is on record counts, and only steps that are the same to the letter, with the same result.
+//! Agents that get nowhere in one task (FAC-37): they go in circles, which means that they do the same steps
+//! again and get the same results, or they spend much without a part of their plan getting done. The agent is
+//! told first. If it goes on, whoever answers for it is asked, long before the money is gone.
+//! Only what is on record counts: steps that are the same to the letter, and parts that the agent itself says
+//! are done.
 
 use crate::at_limit::{self, Words};
 use crate::talk::Use;
@@ -8,7 +10,7 @@ use crate::work::{Phase, Session, Wanted};
 use crate::{event, operation};
 use kernel::log::sha256_hex;
 use kernel::*;
-use rules::trouble::{Circle, LAST_STEPS, Turned};
+use rules::trouble::{Circle, LAST_STEPS, Standstill, Turned};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -22,10 +24,10 @@ const NAMED: usize = 3;
 pub(crate) fn register(r: Registry) -> Registry {
     r.query::<Circling>().event::<InCircles>().event::<OutOfCircles>()
 }
-event!(InCircles "agent.in_circles" "An agent does the same steps again and again, also after it was told, and whoever answers for it is asked what it should do." { run: String, agent: String });
-event!(OutOfCircles "agent.out_of_circles" "An agent that did the same steps again and again does something else now, was told what to do, or ended." { run: String, agent: String });
+event!(InCircles "agent.in_circles" "An agent gets nowhere in a task, also after it was told, and whoever answers for it is asked what it should do. It does the same steps again and again, or no part of its plan gets done." { run: String, agent: String });
+event!(OutOfCircles "agent.out_of_circles" "An agent that got nowhere goes on now, was told what to do, or ended." { run: String, agent: String });
 
-/// How an agent goes on, as far as its steps repeat each other.
+/// How an agent goes on: whether its steps repeat each other, and whether its plan gets done.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "AgentGoing")]
 pub struct Going {
@@ -39,6 +41,22 @@ pub struct Going {
     pub what: Vec<String>,
     /// Since when someone was asked about it.
     pub since: Option<u64>,
+    /// The most parts of its plan that were done at once.
+    #[serde(default)]
+    pub done: u64,
+    /// When that was, or when it began or was told something, and what it had cost by then.
+    #[serde(default)]
+    pub further_at: Option<u64>,
+    #[serde(default)]
+    pub further_cost: u64,
+    /// How many steps it did since.
+    #[serde(default)]
+    pub steps: u32,
+    /// It was told that it gets no further, and a person was asked about that.
+    #[serde(default)]
+    pub told: bool,
+    #[serde(default)]
+    pub still: bool,
 }
 impl Going {
     fn circle(&self) -> Circle {
@@ -49,6 +67,9 @@ impl Going {
         self.circle().is_asked().then_some(self.repeats)
     }
 }
+fn done_of(s: &Session) -> u64 {
+    s.plan.iter().filter(|m| m.done).count() as u64
+}
 
 /// What identifies a request in the inbox.
 pub fn subject(run: &str) -> String {
@@ -57,6 +78,21 @@ pub fn subject(run: &str) -> String {
 
 /// It did all of this in one step.
 pub(crate) fn did(tx: &mut Tx, s: &mut Session, all: &[Wanted]) -> Result<(), Fault> {
+    circled(tx, s, all)?;
+    got_further(tx.now(), s);
+    // Nothing comes of what is only rehearsed.
+    let asks = !s.rehearses && (s.circle.still || s.circle.asked().is_some());
+    match s.circle.since {
+        None if asks => {
+            s.circle.since = Some(tx.now());
+            say(tx, s, &InCircles { run: s.run.clone(), agent: s.agent.clone() })
+        }
+        Some(_) if !asks => out(tx, s),
+        _ => Ok(()),
+    }
+}
+/// Whether it did this before.
+fn circled(tx: &mut Tx, s: &mut Session, all: &[Wanted]) -> Result<(), Fault> {
     let result = |w: &Wanted| w.result.as_ref().map(|r| (r.failed, r.text.clone(), r.picture.is_some()));
     // Two pages of a browser can read the same and look different.
     if all.iter().any(|w| w.result.as_ref().is_some_and(|r| r.picture.is_some())) {
@@ -82,29 +118,46 @@ pub(crate) fn did(tx: &mut Tx, s: &mut Session, all: &[Wanted]) -> Result<(), Fa
             }
         }
     }
-    match turned {
-        Turned::Nothing => Ok(()),
-        Turned::TellAgent => {
-            let text = "You have done this step three times lately and got the same answer each time. Doing it again \
-                        will not change that. Try another way, or ask a person if you need something that only they \
-                        know. If neither helps, call finish and say what is missing. If you go on like this, whoever \
-                        answers for you is asked to step in.";
-            s.news.push(text.into());
-            Ok(())
-        }
-        // Nothing comes of what is only rehearsed.
-        Turned::AskPerson if s.rehearses => Ok(()),
-        Turned::AskPerson => {
-            s.circle.since = Some(tx.now());
-            say(tx, s, &InCircles { run: s.run.clone(), agent: s.agent.clone() })
-        }
-        Turned::Out => out(tx, s),
+    if turned == Turned::TellAgent {
+        let text = "You have done this step three times lately and got the same answer each time. Doing it again \
+                    will not change that. Try another way, or ask a person if you need something that only they \
+                    know. If neither helps, call finish and say what is missing. If you go on like this, whoever \
+                    answers for you is asked to step in.";
+        s.news.push(text.into());
+    }
+    Ok(())
+}
+/// Whether more of its plan is done than ever before. Another plan alone gets it no further.
+fn got_further(now: u64, s: &mut Session) {
+    let (done, cost) = (done_of(s), s.cost + s.lent);
+    let g = &mut s.circle;
+    let further = done > g.done;
+    if further {
+        (g.done, g.further_at, g.further_cost, g.steps) = (done, Some(now), cost, 0);
+    } else {
+        g.steps = g.steps.saturating_add(1);
+    }
+    let spent = cost.saturating_sub(g.further_cost);
+    let was = Standstill { told: g.told, asked: g.still };
+    let (is, turned) = was.step(further, spent, g.steps, s.limit);
+    (g.told, g.still) = (is.told, is.asked);
+    if turned == Turned::TellAgent {
+        let what = if s.plan.is_empty() { "you made no plan" } else { "no part of your plan got done meanwhile" };
+        s.news.push(format!(
+            "You spent {} of the {} that this task may cost, and {what}. Call `plan` now. If parts are done, say so \
+             there. If the part that you are at is large, split it. If something keeps you from it, ask a person who \
+             can help, or call finish and say what is missing. If you go on like this, whoever answers for you is \
+             asked to step in.",
+            at_limit::cents(spent),
+            at_limit::cents(s.limit)
+        ));
     }
 }
-/// Someone told it something, or it ended. What it did before does not count any more.
+/// Someone told it something or gave it more, or it ended. What it did before does not count any more.
 pub(crate) fn told(tx: &mut Tx, s: &mut Session) -> Result<(), Fault> {
     let was_asked = s.circle.since.is_some();
-    s.circle = Going::default();
+    s.circle =
+        Going { done: done_of(s), further_at: Some(tx.now()), further_cost: s.cost + s.lent, ..Going::default() };
     if was_asked { out(tx, s) } else { Ok(()) }
 }
 fn out(tx: &mut Tx, s: &mut Session) -> Result<(), Fault> {
@@ -131,7 +184,7 @@ fn in_words(v: &View, what: &Use) -> String {
     }
 }
 
-/// The one that goes in circles in this run, if one does.
+/// The one that gets nowhere in this run, if one does.
 pub(crate) fn session(v: &View, r: &Run) -> Result<Option<Session>, Fault> {
     if r.state.is_final() {
         return Ok(None);
@@ -168,7 +221,7 @@ pub fn asks_whom(v: &View, run: &str) -> Result<Vec<String>, Fault> {
     Ok(whom)
 }
 
-/// A task in which an agent does the same again and again.
+/// A task in which an agent gets nowhere.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CirclingTask {
     pub run: String,
@@ -178,7 +231,7 @@ pub struct CirclingTask {
     pub name: String,
     /// What it is about, such as `ticket:k3f9`.
     pub about: Option<String>,
-    /// How many of its steps were ones that it had done before, with the same result.
+    /// How many of its steps were ones that it had done before, with the same result. 0 if that is not why.
     pub repeats: u32,
     /// What it repeats: operations by their names, and commands. Empty if you may not see what it does.
     pub what: Vec<String>,
@@ -188,6 +241,9 @@ pub struct CirclingTask {
     /// How many parts of its plan are done, and how many it has. 0 if it made no plan, or you may not see it.
     pub done: u64,
     pub parts: u64,
+    /// Since when no part of its plan got done, and what it cost since. Absent if that is not why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_further: Option<NoFurther>,
     /// The last thing it said. Absent if it said nothing, or you may not see what it does.
     pub said: Option<String>,
     /// It had read something from outside that nobody accepted, so what it said may come from there.
@@ -196,6 +252,12 @@ pub struct CirclingTask {
     /// It is for you to decide. If not, whoever answers for it was asked.
     pub for_you: bool,
 }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct NoFurther {
+    pub since: u64,
+    /// In millionths of a dollar.
+    pub cost: u64,
+}
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct CirclingIn {}
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -203,7 +265,7 @@ pub struct CirclingTasks {
     /// What goes on longest first.
     pub items: Vec<CirclingTask>,
 }
-operation!(Circling: CirclingIn => CirclingTasks, "agents.circling", "Agents in circles", "Agents at work that do the same steps again and again with the same results, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`.");
+operation!(Circling: CirclingIn => CirclingTasks, "agents.circling", "Agents that get nowhere", "Agents at work that do the same steps again and again with the same results, or spend much while no part of their plan gets done, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`.");
 impl Query for Circling {
     fn run(v: &View, _: CirclingIn) -> Result<CirclingTasks, Fault> {
         Ok(CirclingTasks { items: known(v)? })
@@ -224,12 +286,16 @@ pub fn known(v: &View) -> Result<Vec<CirclingTask>, Fault> {
         out.push(CirclingTask {
             name: at_limit::name_of(&r, &agent_name),
             about: at_limit::about(&r),
-            repeats: s.circle.repeats,
-            what: if told { s.circle.what.clone() } else { vec![] },
+            repeats: s.circle.asked().unwrap_or(0),
+            what: if told && s.circle.asked().is_some() { s.circle.what.clone() } else { vec![] },
             cost: s.cost + s.lent,
             limit: s.limit,
             done: if told { s.plan.iter().filter(|m| m.done).count() as u64 } else { 0 },
             parts: if told { s.plan.len() as u64 } else { 0 },
+            no_further: s.circle.still.then(|| NoFurther {
+                since: s.circle.further_at.unwrap_or(s.started_at),
+                cost: (s.cost + s.lent).saturating_sub(s.circle.further_cost),
+            }),
             said,
             untrusted,
             since: s.circle.since.unwrap_or(r.created_at),

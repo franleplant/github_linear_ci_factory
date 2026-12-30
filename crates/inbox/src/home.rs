@@ -199,6 +199,9 @@ pub struct AgentWork {
     /// The step of its plan it is at, in its own words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
+    /// How much of its plan is done, if it made one and you may see that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<WorkPlan>,
     /// The question it asked, or else what it found, as its last note on the ticket says. These are
     /// its own words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -212,6 +215,12 @@ pub struct AgentWork {
     pub goal: Option<String>,
     /// Milliseconds since 1970.
     pub since: u64,
+}
+/// How many parts of an agent's plan are done, and how many it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkPlan {
+    pub done: u64,
+    pub parts: u64,
 }
 /// An agent, and what it is doing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]

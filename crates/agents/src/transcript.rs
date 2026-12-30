@@ -341,7 +341,7 @@ impl Command for TellThese {
             let all = tx.as_system("whether they may is checked for each", |v| {
                 Ok(v.list::<Session>(&(run,), None, usize::MAX)?.items)
             })?;
-            // Several can work in one run. It is meant for the one that goes in circles.
+            // Several can work in one run. It is meant for the one that gets nowhere.
             let at_work = all.into_iter().filter(|s| s.phase != Phase::Ended).max_by_key(|s| s.circle.asked());
             let s = at_work.ok_or_else(|| Fault::not_found("agent at work in such a run"))?;
             let work = WhichWork { run: run.clone(), at: s.at, item: s.item };

@@ -16,19 +16,22 @@ function Standing(p: { work: AgentDoing }) {
   const halts = work.stuck || work.quiet_since != null;
   const asks = work.asked?.startsWith("decision:") ?? false;
   const [first, ...others] = work.waits_for ?? [];
+  // What it is at says more than that it works, and how much is done says whether it gets somewhere.
+  const at = !halts && !asks && !work.needs ? work.at : undefined;
   return (
     <span className="who-works-standing">
       <StatusMark mark={work.stuck ? "paused" : halts ? "dashed" : "half"} tone={halts ? "wait" : "active"}>
-        {asks ? first ? rich("Asked {who}", { who: <Who key="who" id={first} /> }) : t("Asked a question") : work.needs ? fromServer(work.needs) : work.quiet_since != null ? t("Not heard from since") : fromServer(work.what)}
+        {asks ? first ? rich("Asked {who}", { who: <Who key="who" id={first} /> }) : t("Asked a question") : work.needs ? fromServer(work.needs) : work.quiet_since != null ? t("Not heard from since") : at ? <span dir="auto">{at}</span> : fromServer(work.what)}
       </StatusMark>
       {(asks ? others : (work.waits_for ?? [])).map((m) => (
         <Who key={m} id={m} />
       ))}
-      {work.at && (
+      {work.at && !at && (
         <span className="muted" dir="auto">
           {work.at}
         </span>
       )}
+      {work.plan && <span className="muted">{t("{done} of {parts} done", work.plan)}</span>}
     </span>
   );
 }

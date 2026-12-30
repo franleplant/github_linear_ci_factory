@@ -88,9 +88,58 @@ impl Circle {
     }
 }
 
+/// An agent hears about it once it spent a third of what the task may cost without a part of its plan getting
+/// done, and a person is asked at half.
+const TELLS: u64 = 3;
+const HALF: u64 = 2;
+/// Fewer steps than this say nothing, however much they cost.
+const FEW_STEPS: u32 = 10;
+
+/// How long an agent has gone without getting further with its plan, in one task.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Standstill {
+    pub told: bool,
+    pub asked: bool,
+}
+impl Standstill {
+    /// After another step. `further`: a part of its plan got done. `spent` and `steps`: since the last time that
+    /// one did. `limit`: what the whole task may cost.
+    pub fn step(self, further: bool, spent: u64, steps: u32, limit: u64) -> (Standstill, Turned) {
+        if further {
+            return (Standstill::default(), if self.asked { Turned::Out } else { Turned::Nothing });
+        }
+        let is_over = |share: u64| steps >= FEW_STEPS && spent > 0 && spent >= limit / share;
+        if !self.told && !self.asked && is_over(TELLS) {
+            return (Standstill { told: true, ..self }, Turned::TellAgent);
+        }
+        if self.told && !self.asked && is_over(HALF) {
+            return (Standstill { asked: true, ..self }, Turned::AskPerson);
+        }
+        (self, Turned::Nothing)
+    }
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    /// FAC-37. All amounts and numbers of steps: a person is asked about an agent that gets no further only
+    /// after it was told, once, and not before half of its money is gone since it last got further.
+    #[kani::proof]
+    fn a_person_is_asked_about_a_standstill_only_after_the_agent_was_told() {
+        let was = Standstill { told: kani::any(), asked: kani::any() };
+        let (further, spent, steps): (bool, u64, u32) = (kani::any(), kani::any(), kani::any());
+        let limit: u64 = kani::any();
+        let (is, turned) = was.step(further, spent, steps, limit);
+        assert_eq!(turned == Turned::AskPerson, !was.asked && is.asked);
+        if turned == Turned::AskPerson {
+            assert!(was.told && !further && steps >= FEW_STEPS && spent > 0 && spent >= limit / 2);
+        }
+        assert_eq!(turned == Turned::TellAgent, !was.told && is.told);
+        assert_eq!(turned == Turned::Out, was.asked && further);
+        assert!(!further || is == Standstill::default());
+        assert!(further || is.asked || !was.asked);
+    }
 
     /// FAC-37. All states and counts: a person is asked only about an agent that was told before, once until
     /// it is out of the circle, and it gets out only by other steps.

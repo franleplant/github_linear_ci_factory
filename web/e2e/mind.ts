@@ -7,7 +7,7 @@ type Message = { role: string; content: string };
 /** What Plumbline asks of a model that was just connected: to use this one tool, which no agent has. */
 const TRIED = "ready";
 /** What it asks for in one answer: tools with their input. It thinks aloud first if there is a thought. */
-export type Line = { thought?: string; uses: [string, object][] };
+export type Line = { thought?: string; uses: [string, object][]; /** How long this answer takes, if not as long as the others. */ thinks?: number };
 
 export class Mind {
   private readonly server: Server;
@@ -32,14 +32,14 @@ export class Mind {
         const isTried = asked.tools?.length === 1 && asked.tools[0]?.function.name === TRIED;
         if (!isTried) this.heard.push(asked);
         const turn = asked.messages.filter((m) => m.role === "assistant").length;
-        const line = isTried ? { uses: [[TRIED, {}]] } satisfies Line : next(turn, asked.messages);
+        const line: Line = isTried ? { uses: [[TRIED, {}]] } : next(turn, asked.messages);
         const tool_calls = line.uses.map(([name, input], n) => ({ id: `${turn}-${n}`, type: "function", function: { name, arguments: JSON.stringify(input) } }));
         const message = { role: "assistant", content: line.thought ?? "", tool_calls };
         const answer = { choices: [{ message, finish_reason: "tool_calls" }], usage: { prompt_tokens: 1800 + turn * 400, completion_tokens: 160 } };
         setTimeout(() => {
           response.setHeader("content-type", "application/json");
           response.end(JSON.stringify(answer));
-        }, isTried ? 100 : thinks);
+        }, isTried ? 100 : (line.thinks ?? thinks));
       });
     });
   }

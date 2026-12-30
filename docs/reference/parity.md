@@ -99,7 +99,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Assign a task to an agent | agents | `agents_assign` | `plumbline agents assign` |
 | Tasks at their limit | agents | `agents_at_limit` | `plumbline agents at-limit` |
 | Check an agent | agents | `agents_check` | `plumbline agents check` |
-| Agents in circles | agents | `agents_circling` | `plumbline agents circling` |
+| Agents that get nowhere | agents | `agents_circling` | `plumbline agents circling` |
 | Compare versions of an agent | agents | `agents_compare` | `plumbline agents compare` |
 | Compare versions of a workflow | agents | `agents_compare_workflow` | `plumbline agents compare-workflow` |
 | Comparison of two versions | agents | `agents_comparison` | `plumbline agents comparison` |

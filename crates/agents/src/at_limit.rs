@@ -62,7 +62,7 @@ pub(crate) fn comes_near(tx: &mut Tx, s: &mut Session) -> Result<(), Fault> {
     s.sums_up = Some(s.entries);
     work::add(tx, s, Part::Told { by: None, text })
 }
-fn cents(millionths: u64) -> String {
+pub(crate) fn cents(millionths: u64) -> String {
     let cents = millionths / 10_000;
     if cents == 0 { "less than $0.01".into() } else { format!("${}.{:02}", cents / 100, cents % 100) }
 }
@@ -318,6 +318,7 @@ impl Command for GiveMore {
             (s.limit, s.given) = (s.limit.saturating_add(more), s.given.saturating_add(more));
             let e = GivenMore { run: r.id.clone(), agent: s.agent.clone() };
             tx.as_system("whether they may was decided above", |tx| {
+                circles::told(tx, &mut s)?;
                 tx.put(&s)?;
                 tx.emit(&r.place, &run_subject(&r.id), &e)?;
                 engine::give_more(tx, &r, more, s.rest())
@@ -332,14 +333,14 @@ pub struct EndTasksIn {
     /// The runs, as `agents.at_limit` or `agents.circling` shows them.
     pub runs: Vec<String>,
 }
-operation!(EndTasks: EndTasksIn => DecidedTasks, "agents.end_tasks", "End these tasks", "Ends tasks that cost all that they may, or that go in circles. What the agents did stays, and their tickets are free for others.");
+operation!(EndTasks: EndTasksIn => DecidedTasks, "agents.end_tasks", "End these tasks", "Ends tasks that cost all that they may, or that get nowhere. What the agents did stays, and their tickets are free for others.");
 impl Command for EndTasks {
     fn run(tx: &mut Tx, i: EndTasksIn) -> Result<DecidedTasks, Fault> {
         let mut runs = Vec::new();
         for (r, _) in named(tx, &i.runs, true)? {
             let why = match is_own(&r) {
                 true => "It cost all that it may, and was not given more.",
-                false => "It went in circles, so it was ended.",
+                false => "It got nowhere, so it was ended.",
             };
             tx.as_system("whether they may was decided above", |tx| engine::stop(tx, &r.id, why))?;
             runs.push(r.id);
@@ -347,7 +348,7 @@ impl Command for EndTasks {
         Ok(DecidedTasks { runs })
     }
 }
-/// Those that wait for more, and also those that go in circles if `circling`.
+/// Those that wait for more, and also those that get nowhere if `circling`.
 fn named(tx: &mut Tx, ids: &[String], circling: bool) -> Result<Vec<(Run, Session)>, Fault> {
     if ids.is_empty() || ids.len() > 100 {
         return Err(Fault::invalid("Name between 1 and 100 of them."));
@@ -355,7 +356,7 @@ fn named(tx: &mut Tx, ids: &[String], circling: bool) -> Result<Vec<(Run, Sessio
     let mut all = Vec::new();
     for id in ids.iter().collect::<BTreeSet<_>>() {
         let none = || {
-            let what = if circling { "waits for more or goes in circles" } else { "waits for more" };
+            let what = if circling { "waits for more or gets nowhere" } else { "waits for more" };
             Fault::not_found(&format!("such task that {what}. Someone may have decided already, so look again"))
         };
         let r = tx.get::<Run>(id)?.ok_or_else(none)?;

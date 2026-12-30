@@ -1,4 +1,4 @@
-//! Agents that do the same again and again in one task, for whoever answers for them (FAC-37).
+//! Agents that get nowhere in one task, for whoever answers for them (FAC-37).
 
 use crate::at_limit::{dollars, quoted};
 use agents::circles::{self, CirclingTask};
@@ -7,19 +7,19 @@ use kernel::*;
 use serde_json::json;
 use std::collections::BTreeSet;
 
-/// All of them are one line, with what each repeats and what it cost so far.
+/// All of them are one line, with why and what it cost so far.
 pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
     let all: Vec<CirclingTask> = circles::known(v)?.into_iter().filter(|t| t.for_you).collect();
     let Some(first) = all.first() else { return Ok(Vec::new()) };
     let one = all.len() == 1;
     let title = match one {
-        true => format!("{} goes in circles with “{}”", first.agent_name, first.name),
-        false => format!("{} tasks go in circles", all.len()),
+        true => format!("{} gets nowhere with “{}”", first.agent_name, first.name),
+        false => format!("{} tasks get nowhere", all.len()),
     };
     let said = match one {
-        true => told(first),
+        true => told(v, first),
         false => {
-            let line = |t: &CirclingTask| format!("- **{}**, {}: {}", t.agent_name, t.name, told(t));
+            let line = |t: &CirclingTask| format!("- **{}**, {}: {}", t.agent_name, t.name, told(v, t));
             all.iter().map(line).collect::<Vec<_>>().join("\n")
         }
     };
@@ -52,16 +52,37 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
         alike: None,
     }])
 }
-fn told(t: &CirclingTask) -> String {
-    let parts = if t.parts > 0 { format!(", {} of {} parts done", t.done, t.parts) } else { String::new() };
+fn told(v: &View, t: &CirclingTask) -> String {
+    let parts = match (&t.no_further, t.parts, t.done) {
+        (None, 0, _) => String::new(),
+        (Some(n), 0, _) => format!(", and no part of a plan done for {}", dollars(n.cost)),
+        (Some(n), all, 0) => format!(", 0 of {all} parts done in {}", lasted(v.now().saturating_sub(n.since))),
+        (Some(n), all, done) => {
+            let ago = lasted(v.now().saturating_sub(n.since));
+            format!(", {done} of {all} parts done, the last one {} and {ago} ago", dollars(n.cost))
+        }
+        (None, all, done) => format!(", {done} of {all} parts done"),
+    };
     let mut all = vec![format!("{} of {} spent{parts}.", dollars(t.cost), dollars(t.limit))];
-    all.push(match t.what.as_slice() {
+    let repeated = (t.repeats > 0).then(|| match t.what.as_slice() {
         [] => format!("It repeated itself {} times.", t.repeats),
         what => {
             let what: Vec<String> = what.iter().map(|w| format!("“{w}”")).collect();
             format!("It repeated itself {} times, with {}.", t.repeats, what.join(" and "))
         }
     });
+    all.extend(repeated);
     all.extend(quoted(t.said.as_deref(), t.untrusted));
     all.join(" ")
+}
+/// A length of time in the largest unit that fits.
+fn lasted(ms: u64) -> String {
+    let minutes = ms / 60_000;
+    let (n, unit) = match minutes {
+        0..=1 => return "a minute".into(),
+        2..120 => (minutes, "minutes"),
+        120..2880 => (minutes / 60, "hours"),
+        _ => (minutes / 1440, "days"),
+    };
+    format!("{n} {unit}")
 }
