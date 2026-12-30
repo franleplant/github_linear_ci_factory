@@ -30,6 +30,9 @@ export async function furnish(request: APIRequestContext): Promise<string[]> {
   await boss.use("imports_start", { from: "beads", team: TEAM, file });
 
   await boss.use("agents_save", { text: `name = "Keeper of the lamp"\nabout = "Watches the lamp"\nmodel = "none"\ninstructions = "Watch."\nmay = { write = ["team:${TEAM}"] }\nlimits = { dollars = 1 }\n` });
+  // Three that do the same, with long names, which the list of agents says beside each.
+  for (const side of ["northern", "southern", "western"])
+    await boss.use("agents_save", { text: `name = "Watcher of the ${side} breakwater"\nabout = "Watches the breakwater"\nmodel = "none"\ninstructions = "Look at the breakwater after each storm. Say which stones moved, how far they moved, and who has to know."\nmay = { write = ["team:${TEAM}"] }\nlimits = { dollars = 1 }\n` });
   await boss.use("tickets_claim", { ticket: ticket.id });
   await boss.use("moves_send", {
     agent: "Keeper of the lamp",

@@ -42,7 +42,7 @@ function NoteTag(p: { note: RosterNote }) {
   const name = useNames();
   if (p.note === "idle") return <Tag tone="wait">{t("Did nothing for two weeks")}</Tag>;
   if (p.note === "costly") return <Tag tone="wait">{t("Costs much for what comes of it")}</Tag>;
-  return <Tag tone="wait">{t("Does the same as {names}", { names: list(p.note.same.map(name)) })}</Tag>;
+  return <Tag tone="wait" long>{t("Does the same as {names}", { names: list(p.note.same.map(name)) })}</Tag>;
 }
 
 /** What came of its work, in as few words as possible. */

@@ -92,7 +92,7 @@ function OneBranch(p: { repo: RepoView; branch: Branch; pull: ProposedBranch | u
       cells={[
         <>
           {x.default && <Tag>{t("Default")}</Tag>}
-          {x.decided_by && <Tag>{t("Decided by {host}", { host: x.decided_by })}</Tag>}
+          {x.decided_by && <Tag long>{t("Decided by {host}", { host: x.decided_by })}</Tag>}
           {x.protected && <Tag tone="active">{t("Protected")}</Tag>}
           {p.pull ? <Reference subject={`pull:${p.pull.pull}`} /> : <span className="mono">{short(x.commit)}</span>}
         </>,

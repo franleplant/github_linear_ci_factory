@@ -60,9 +60,9 @@ export function StatusMark(p: { mark: Mark; tone?: Tone; children: ReactNode }) 
 }
 
 /** A small fact beside a title, such as "Private" or "Untrusted". */
-export function Tag(p: { tone?: Tone; children: ReactNode }) {
+export function Tag(p: { tone?: Tone; long?: boolean; children: ReactNode }) {
   return (
-    <span className="tag" data-tone={p.tone}>
+    <span className="tag" data-tone={p.tone} data-long={p.long}>
       {p.children}
     </span>
   );
