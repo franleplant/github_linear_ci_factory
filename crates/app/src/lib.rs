@@ -30,6 +30,7 @@ mod import;
 mod inbox;
 mod lacks;
 mod last_words;
+mod merged_before;
 mod moderation;
 mod moves;
 mod outage;

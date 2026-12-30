@@ -2607,7 +2607,25 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "a_correction_reaches_work_under_way_and_finds_what_was_finished_before_it"
-limits = "One agent, four tickets and a scripted model. That the agent was told is known, not that a real model heeds it. Agents with a program of their own hear it with what they ask for next. Earlier work is found by two words in common in its title and in the last words of its agent, so some is missed and some is right as it is. Only tickets are looked through, 50 of each agent and 300 in all, and not merged pull requests. Nothing is listed for guidance in a repository or a rule."
+limits = "One agent, four tickets and a scripted model. That the agent was told is known, not that a real model heeds it. Agents with a program of their own hear it with what they ask for next. Earlier work is found by two words in common in its title and in the last words of its agent, so some is missed and some is right as it is. 50 tickets of each agent and 300 in all are looked through. Nothing is listed for guidance in a repository or a rule."
+
+[[claim]]
+supports = ["FAC-32"]
+claim = "Changes that agents merged before they heard a correction are listed if a line that they added, and that is still there, names what it is about, or else if what the agent wrote does. A person has those that are wrong repaired in one step: the ticket of a change is opened again, and each agent gets one new ticket for its others in a repository. Nothing is done twice."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/corrections.rs"
+check = "merged_changes_with_the_same_fault_are_found_and_repaired_in_one_step"
+limits = "Three agents and eight changes in one repository. It goes by words, and by what a line of the corrected change has in common with the correction, so the same fault in other words is missed and some that are listed are right. A line that moved to another file counts as repaired. The last 50 changes of each agent and 100 in all are looked through, up to 32 MB of text. That the repair is right is not checked."
+
+[[claim]]
+supports = ["FAC-32"]
+claim = "In the browser, someone who finds a fault in a merged change of an agent sees the line in another change that has the same, and has both repaired in one step."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/merged-before.spec.ts"
+check = "a fault in one merged change is found in the others that have it, and all are repaired in one step"
+limits = "Two agents, which are scripts and no models, and three changes. The repair itself is not tried. Nobody new to Plumbline has tried it."
 
 [[claim]]
 supports = ["FAC-32"]
