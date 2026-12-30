@@ -18,9 +18,13 @@ pub struct Record {
     pub kept_by_another: bool,
 }
 
+/// Whether something that a record in the export refers to is named there. `sees` says whether whoever
+/// asked can see it now.
+pub fn is_named(asked: Asked, sees: bool) -> bool {
+    sees || (asked.whole && asked.announced)
+}
 pub fn goes_in(asked: Asked, record: Record) -> bool {
-    let all = asked.whole && asked.announced;
-    !record.kept_by_another && (record.sees || all) && (record.own || asked.whole)
+    !record.kept_by_another && is_named(asked, record.sees) && (record.own || asked.whole)
 }
 
 #[cfg(kani)]
@@ -37,6 +41,7 @@ mod proofs {
     #[kani::proof]
     fn nothing_unseen_goes_in_without_an_announcement() {
         let (asked, record) = any();
+        assert_eq!(is_named(asked, record.sees), record.sees || (asked.whole && asked.announced));
         if goes_in(asked, record) {
             assert!(record.sees || (asked.whole && asked.announced));
             assert!(!record.kept_by_another);
