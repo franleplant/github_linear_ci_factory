@@ -192,6 +192,9 @@ pub struct Session {
     /// How many commands ran for it there.
     #[serde(default)]
     pub commands: u64,
+    /// What a machine for it costs at the least, if that is what cannot be paid for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine_costs: Option<u64>,
     /// The program that does the work, if it is not the built-in one (FAC-39).
     #[serde(default)]
     pub program: Option<program::Working>,
@@ -419,6 +422,7 @@ pub(crate) fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "step.handed_back" => HANDED,
         "step.changed" => return own::on_step(tx, e),
         "run.changed" => return at_limit::on_run(tx, e),
+        "run.stands" => return at_limit::on_stands(tx, e),
         "run.finished" => return own::on_finished(tx, e),
         _ => return Ok(()),
     };
@@ -478,7 +482,12 @@ pub(crate) fn on_begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     let doing = Doing::load(tx, &a.run)?;
     let Some(i) = doing.live(&a) else { return Ok(()) };
     let failed = doing.steps[i].failures;
-    match tx.get::<Session>(&Session::key_of(&a))? {
+    let old = tx.get::<Session>(&Session::key_of(&a))?;
+    // A program never left its machine, and its questions waited there.
+    if let Some(s) = old.clone().filter(|s| s.attempt == a.attempt && s.phase != Phase::Ended && s.program.is_some()) {
+        return program::goes_on(tx, s);
+    }
+    match old {
         // Its run was paused, and goes on. After a failure, it begins again instead.
         Some(s) if s.phase != Phase::Ended && s.step_failures == failed => {
             let mut s = Session { attempt: a.attempt, held: false, ..s };
@@ -487,7 +496,8 @@ pub(crate) fn on_begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
             }
             if let Some(p) = &mut s.program {
                 // It begins afresh on the new machine, and nothing it asked before is answered to it.
-                (p.open, s.errand, s.lent) = (vec![], None, 0);
+                (p.open, p.waits, p.again) = (vec![], vec![], p.again || s.errand.is_some());
+                (s.errand, s.lent) = (None, 0);
             }
             if s.errand.take().is_some()
                 && let Some(w) = s.wanted.iter_mut().find(|w| w.is_next())
@@ -621,7 +631,16 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         hands: g.definition.hands.clone(),
         errand: None,
         commands: 0,
-        program: chosen.map(|p| program::Working { name: p.name, version: p.version, asked: 0, open: vec![] }),
+        machine_costs: None,
+        program: chosen.map(|p| program::Working {
+            name: p.name,
+            version: p.version,
+            asked: 0,
+            open: vec![],
+            waits: vec![],
+            again: false,
+            stood: false,
+        }),
         on_machine: false,
         held: false,
         screen: None,
@@ -1399,9 +1418,11 @@ fn on_machine(tx: &mut Tx, mut s: Session, what: Option<What>) -> Result<(), Fau
     };
     let a = s.attempt();
     let is_command = matches!(what, What::Run { .. });
+    let costs = engine_hands::costs(tx, &a, &lent)?;
     match engine_hands::ask(tx, &a, lent, what)? {
         Asked::Number(n) => {
             s.errand = Some(n);
+            s.machine_costs = None;
             s.commands += u64::from(is_command);
             s.on_machine = true;
             save(tx, &s)
@@ -1409,6 +1430,7 @@ fn on_machine(tx: &mut Tx, mut s: Session, what: Option<What>) -> Result<(), Fau
         // When the run goes on, this is asked for again.
         Asked::Short(budget) => {
             add(tx, &mut s, Part::Note("Paused, because a budget cannot cover a machine.".into()))?;
+            s.machine_costs = Some(costs);
             save(tx, &s)?;
             engine::short_of_money(tx, &a, &budget)
         }

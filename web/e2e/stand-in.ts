@@ -57,6 +57,17 @@ export class Machine {
   async did(attempt: Attempt, number: number, text: string, picture?: { media: string; data: string }, failed = false): Promise<void> {
     await this.owner.use("machines_errand_done", { ...this.me, attempt, number, text, failed, ...(picture && { picture }) });
   }
+  /** Asks the model something, as an agent's own program does through its machine, and gives its number. */
+  async think(attempt: Attempt, messages: object[]): Promise<number> {
+    const body = { model: "its-own-idea", max_tokens: 1000, messages, tools: [{ type: "function", function: { name: "Bash", parameters: {} } }] };
+    return (await this.owner.use("machines_think", { ...this.me, attempt, body })).number;
+  }
+  /** What the model said to that, or nothing as long as it waits. */
+  async thought(attempt: Attempt, number: number): Promise<{ content: string } | undefined> {
+    const { answer, failed } = await this.owner.use("machines_thought", { ...this.me, attempt, number });
+    if (failed) throw new Error(failed.why);
+    return answer?.choices[0].message;
+  }
   /** The proofs of who the step is, by the variable that says where each is. */
   async proofs(attempt: Attempt): Promise<Record<string, string>> {
     return (await this.owner.use("machines_secrets", { ...this.me, attempt })).proofs;

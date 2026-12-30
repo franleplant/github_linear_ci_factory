@@ -230,6 +230,13 @@ pub fn ask(tx: &mut Tx, a: &Attempt, lent: Lent, what: What) -> Result<Asked, Fa
     doing.save(tx)?;
     Ok(Asked::Number(number))
 }
+/// What is set aside for a machine that this step has as long as it may work.
+pub fn costs(v: &View, a: &Attempt, lent: &Lent) -> Result<u64, Fault> {
+    let doing = Doing::load(v, &a.run)?;
+    let Some(i) = doing.live(a) else { return Ok(0) };
+    let step = doing.step(i)?;
+    Ok(rules::budget::cost(step.millis(), step.size.max(lent.size).per_minute()))
+}
 /// Whether a person is at the machine of this step.
 pub fn is_taken(v: &View, a: &Attempt) -> Result<bool, Fault> {
     Ok(v.get::<Desk>(&(a.run.clone(), a.at, a.item))?.is_some_and(|d| d.taken.is_some()))

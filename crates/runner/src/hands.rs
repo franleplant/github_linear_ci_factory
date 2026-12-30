@@ -296,12 +296,14 @@ impl Hands<'_> {
                     let at = folder::inside(&ours, name).while_("Writing the task")?;
                     fs::write(at, text).while_("Writing the task")?;
                 }
-                // Its model is at the step's own way out, and needs no key there.
+                // Its model is at the step's own way out, and needs no key there. An answer can wait for hours
+                // until a person gives the agent more, and Claude Code would give up after ten minutes.
                 let way = format!("http://127.0.0.1:{PORT}");
                 let start = format!(
                     "export TASK_FILE={OURS}/task SYSTEM_FILE={OURS}/system MCP_FILE={OURS}/mcp.json MODEL='{}'\n\
                      export MODEL_URL={way} ANTHROPIC_BASE_URL={way} OPENAI_BASE_URL={way}/v1\n\
                      export ANTHROPIC_API_KEY=none OPENAI_API_KEY=none IS_SANDBOX=1 DISABLE_AUTOUPDATER=1\n\
+                     export API_TIMEOUT_MS=10800000\n\
                      (umask 077; printf '{{\"mcpServers\":{{\"plumbline\":{{\"type\":\"http\",\"url\":\"%s\",\"headers\":{{\"Authorization\":\"Bearer %s\"}}}}}}}}' \
                      \"$FORGE_URL/mcp/$FORGE_ORG\" \"$FORGE_TOKEN\" >\"$MCP_FILE\")\n{command}",
                     model.replace('\'', ""),

@@ -477,6 +477,9 @@ pub struct Run {
     pub started: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pause: Option<Pause>,
+    /// It runs, but the program of an agent in it waits on its machine for more of what it used up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stands: Option<Stands>,
     pub created_at: u64,
     pub created_seq: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -501,7 +504,26 @@ pub struct Run {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alarm: Option<u64>,
 }
+/// A program of an agent's own used up what it may. Its next question to its model waits, and its files stay
+/// on its machine meanwhile.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RunStandsStill")]
+pub struct Stands {
+    /// What it needs more of, as in `short` of a pause.
+    pub short: String,
+    pub since: u64,
+    /// How long its machine is kept for it. After that the run pauses.
+    pub until: u64,
+}
 impl Run {
+    /// What it needs more of before it can go on, since when, and when it is cancelled if nobody gives that.
+    pub fn is_short(&self) -> Option<(&str, u64, u64)> {
+        if let Some(s) = &self.stands {
+            return Some((&s.short, s.since, s.until.saturating_add(self.limits.paused())));
+        }
+        let p = self.pause.as_ref().filter(|p| p.has(PauseCause::Budget))?;
+        Some((p.short.as_deref()?, p.at, p.until))
+    }
     /// The position of its only step, if it carries out a step for something else.
     pub fn only(&self) -> Option<u64> {
         self.deploys.as_ref().map(|p| p.at).or(self.behind.as_ref().map(|b| b.at))
@@ -671,6 +693,9 @@ pub struct StepRun {
     /// It is an agent's, and waits until people or other agents are done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rest: Option<Rest>,
+    /// The program of an agent in it waits on its machine for more of what it used up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stood: Option<Stood>,
     /// The decision it asked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision: Option<String>,
@@ -692,6 +717,13 @@ pub struct Rest {
     pub left: u64,
     /// What it waited for happened, so it goes on as soon as its run does.
     pub over: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "StepStood")]
+pub struct Stood {
+    pub since: u64,
+    /// Milliseconds it still had to work then.
+    pub left: u64,
 }
 impl StepRun {
     pub fn lease(&self) -> Option<Lease<String>> {
@@ -999,6 +1031,7 @@ events! {
     Looped "workflow.looped" "Workflows started each other so many times in a row that the next one was not started." { workflow: String, run: String, owner: String }
     RunMoved "run.changed" "A run was queued, started, or is waiting, paused or stopping. When it is made, `line` is the same for all runs of the workflow about the same thing, and `overlap` says how they take turns." { run: String, workflow: String, state: RunState, line: Option<String>, overlap: Option<OverlapName> }
     PauseChanged "run.pause_changed" "Something else keeps a paused run from going on too, or one of several causes is gone. It is still paused." { run: String, workflow: String }
+    RunStands "run.stands" "The program of an agent used up what it may, and waits on its machine until it is given more. If nobody gives it more in time, the run pauses." { run: String, workflow: String }
     RunEnded "run.finished" "A run succeeded, failed, or was cancelled." { run: String, workflow: String, state: RunState }
     StepMoved "step.changed" "A step of a run started, ended, or is waiting." { run: String, step: String, item: u64, state: StepState, cleanup: Option<bool> }
     StepWorks "step.agent" "A run handed a step to an agent, or handed it back after a pause." { run: String, at: u64, item: u64, attempt: u64 }

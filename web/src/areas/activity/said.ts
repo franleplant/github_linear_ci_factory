@@ -309,6 +309,7 @@ export const said: Record<string, string | null> = {
   "work.moved": t("{who} moved work with an agent here, or took it with them"),
   "work.started": t("{who} started it"),
   "run.pause_changed": t("What keeps it paused changed"),
+  "run.stands": t("It used up what it may, and waits on its machine for more"),
   "workflow.changed_by_agent": null,
   "workflow.held_up": t("It is paused and keeps later runs waiting"),
   "workflow.looped": t("Workflows started each other too many times in a row, so the next one was not started"),

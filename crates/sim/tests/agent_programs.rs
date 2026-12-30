@@ -12,6 +12,7 @@ use kernel::*;
 use serde_json::{Value, json};
 use sim::script::Script;
 use sim::world;
+use std::cell::Cell;
 use std::sync::Arc;
 use workflows::vault::Vault;
 
@@ -26,6 +27,7 @@ struct Org {
     script: Arc<Script>,
     boss: Actor,
     machine: Value,
+    now: Cell<u64>,
 }
 impl Org {
     fn new(limit: &str) -> Self {
@@ -33,7 +35,7 @@ impl Org {
         let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
         let engine = engine.with(Vault::new(vec![[7; 32]]).unwrap()).with(Minds::new(script.clone()));
         let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, "r").owner, "web") };
-        let mut o = Org { engine, script, boss, machine: Value::Null };
+        let mut o = Org { engine, script, boss, machine: Value::Null, now: Cell::new(NOW) };
         o.machine =
             o.ok("machines.add", json!({ "place": "org", "name": "M", "hash": sha256_hex(b"key") }))["id"].clone();
         let model = json!({ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
@@ -45,7 +47,7 @@ impl Org {
         o
     }
     fn ask(&self, who: &Actor, op: &str, input: Value) -> Result<Value, Refusal> {
-        world::ask(&self.engine, "r", who, op, input, None, NOW).map(|r| r.output).map_err(|f| match f {
+        world::ask(&self.engine, "r", who, op, input, None, self.now.get()).map(|r| r.output).map_err(|f| match f {
             Fault::Refused(r) => r,
             other => panic!("{op}: {other:?}"),
         })
@@ -67,8 +69,8 @@ impl Org {
     }
     fn settle(&self) {
         let e = &self.engine;
-        while e.registry().timers.keys().any(|kind| e.ring("r", kind, NOW).unwrap())
-            || e.registry().workers.values().any(|work| work(e, "r", NOW).unwrap())
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, self.now.get()).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", self.now.get()).unwrap())
         {}
     }
     fn on_machine(&self, op: &str, mut input: Value) -> Result<Value, Refusal> {
@@ -80,12 +82,49 @@ impl Org {
     fn begin(&self) -> (Value, Value, Value) {
         let all = self.ok("workflows.list", json!({ "place": "team:core" }));
         let run = self.ok("workflows.start", json!({ "workflow": all["items"][0]["id"] }))["id"].clone();
+        let (work, errand) = self.take();
+        (run, work, errand)
+    }
+    /// The program begins on a machine: what that is given, and the program's errand.
+    fn take(&self) -> (Value, Value) {
         self.settle();
         let work = self.on_machine("machines.take", json!({})).unwrap()["work"].clone();
         assert_eq!(work["kind"], "agent", "{work}");
         let errand =
             self.on_machine("machines.errand", json!({ "attempt": work["attempt"] })).unwrap()["errand"].clone();
-        (run, work, errand)
+        (work, errand)
+    }
+    /// Something that it asks its model, with its number.
+    fn asks(&self, attempt: &Value, body: &Value) -> Value {
+        let number =
+            self.on_machine("machines.think", json!({ "attempt": attempt, "body": body })).unwrap()["number"].clone();
+        self.settle();
+        number
+    }
+    /// What it hears, or nothing yet.
+    fn hears(&self, attempt: &Value, number: &Value) -> Option<String> {
+        let h = self.on_machine("machines.thought", json!({ "attempt": attempt, "number": number })).unwrap();
+        assert!(h["failed"].is_null(), "{h}");
+        Some(h["answer"].clone()).filter(|a| !a.is_null()).map(|a| a.to_string())
+    }
+    /// The machine goes on for this many minutes, and says whether it still may.
+    fn minutes(&self, n: u64, attempt: &Value) -> bool {
+        (0..2 * n).all(|_| {
+            self.now.set(self.now.get() + 30_000);
+            self.settle();
+            self.on_machine("machines.renew", json!({ "attempt": attempt })).is_ok_and(|r| r["go_on"] == true)
+        })
+    }
+    /// The agent's own task, and not a step of someone's workflow.
+    fn assign(&self) -> Value {
+        self.ok("agents.assign", json!({ "agent": "Helper", "task": "Look at it.", "place": "team:core" }))["id"]
+            .clone()
+    }
+    fn at_limit(&self) -> Vec<Value> {
+        self.ok("agents.at_limit", json!({}))["items"].as_array().unwrap().clone()
+    }
+    fn run(&self, run: &Value) -> Value {
+        self.ok("runs.get", json!({ "run": run }))["run"].clone()
     }
     fn think(&self, attempt: &Value, body: Value) -> Result<Value, Refusal> {
         let number = self.on_machine("machines.think", json!({ "attempt": attempt, "body": body }))?["number"].clone();
@@ -161,23 +200,187 @@ fn a_program_thinks_only_through_its_record_and_within_its_budget() {
     assert_eq!(work["image"], SECOND);
 }
 
+fn say(texts: &[&str]) -> Vec<Vec<(&'static str, Value)>> {
+    texts.iter().map(|t| vec![("say", json!(t))]).collect()
+}
+/// Whether the last thing that its model was asked says that the end is near.
+fn is_warned(o: &Org) -> bool {
+    let heard = o.script.heard.lock().unwrap();
+    format!("{:?}", heard.last().unwrap().turns.last()).contains("leave nothing that you made only on your machine")
+}
+
 #[test]
 fn a_program_that_spent_its_budget_is_not_answered() {
-    // Enough for one request and not for two.
+    // Enough for one request and not for two, beside its machine.
     let o = Org::new("limits = { dollars = 0.002 }");
-    let (_, work, errand) = o.begin();
-    o.script.says(vec![vec![("say", json!("One."))], vec![("say", json!("Two."))]]);
+    let (run, work, errand) = o.begin();
+    o.script.says(say(&["One.", "Two.", "Three."]));
     let a = &work["attempt"];
+    let mut number = o.asks(a, &hello("0"));
     let mut answered = 0;
-    let refused = loop {
-        match o.think(a, hello("x")) {
-            Ok(_) => answered += 1,
-            Err(r) => break r,
-        }
+    while o.hears(a, &number).is_some() {
+        answered += 1;
         assert!(answered < 3);
+        number = o.asks(a, &hello(&answered.to_string()));
+    }
+    assert_eq!((answered, o.script.heard.lock().unwrap().len()), (answered.max(1), answered));
+    // It waits on its machine, and whoever answers for the workflow gives it more.
+    let all = o.at_limit();
+    assert_eq!((all.len(), &all[0]["run"]), (1, &run), "{all:?}");
+    assert!(all[0]["kept_until"].as_u64().is_some() && all[0]["reached"].is_null(), "{all:?}");
+    o.ok("agents.give_more", json!({ "runs": [run] }));
+    o.settle();
+    assert!(o.hears(a, &number).is_some() && o.at_limit().is_empty());
+    o.end(a, &errand, "Looked at it.", false);
+}
+
+/// FAC-16: it is told before, its machine stays, and it goes on in the middle of what it did.
+#[test]
+fn a_program_that_used_up_its_requests_waits_on_its_machine_and_goes_on_there() {
+    let o = Org::new("limits = { requests = 3 }");
+    let run = o.assign();
+    let (work, errand) = o.take();
+    let a = &work["attempt"];
+    o.script.says(say(&["One.", "Two.", "I moved two of five. The rest needs three more.", "Four.", "Five."]));
+    for (n, warned) in [(1, false), (2, false), (3, true)] {
+        let said = o.asks(a, &hello(&n.to_string()));
+        assert!(o.hears(a, &said).is_some());
+        assert_eq!(is_warned(&o), warned, "{n}");
+    }
+    let fourth = o.asks(a, &hello("4"));
+    // A program that hears nothing for long asks again. That is the same question.
+    assert_eq!(o.asks(a, &hello("4")), fourth);
+    let another = o.asks(a, &hello("5"));
+    let worked = |o: &Org| {
+        let r = o.run(&run);
+        r["worked"].as_u64().unwrap() + r["since"].as_u64().map_or(0, |s| o.now.get() - s)
     };
-    assert!(answered >= 1 && refused.message.contains("budget"), "{answered}: {}", refused.message);
-    o.end(a, &errand, "I could not go on.", true);
+    let before = worked(&o);
+    assert!(o.minutes(100, a), "its machine stays");
+    assert_eq!((o.hears(a, &fourth), o.hears(a, &another)), (None, None));
+    // Its time stands still meanwhile, or it would be over.
+    let r = o.run(&run);
+    assert_eq!((&r["state"], worked(&o)), (&json!("running"), before), "{r}");
+    let all = o.at_limit();
+    assert_eq!((all.len(), &all[0]["run"], &all[0]["more"]), (1, &run, &json!(3)), "{all:?}");
+    assert_eq!(all[0]["said"], "I moved two of five. The rest needs three more.");
+    let home = o.ok("home.show", json!({}))["needs"].to_string();
+    assert!(home.contains("in the next two hours"), "{home}");
+
+    o.ok("agents.give_more", json!({ "runs": [run] }));
+    o.settle();
+    // Both are asked at once, so either can be the first.
+    let mut heard = [o.hears(a, &fourth).unwrap(), o.hears(a, &another).unwrap()];
+    heard.sort_by_key(|h| h.contains("Four."));
+    assert!(heard[0].contains("Five.") && heard[1].contains("Four."), "{heard:?}");
+    assert_eq!(o.script.heard.lock().unwrap().len(), 5, "each was asked once");
+    assert!(o.at_limit().is_empty() && o.run(&run)["stands"].is_null());
+    assert!(o.minutes(30, a));
+    assert_eq!(worked(&o), before + 30 * 60_000);
+    o.end(a, &errand, "Moved all five.", false);
+    let r = o.run(&run);
+    assert_eq!(r["state"], "succeeded", "{r}");
+    // What was set aside for waiting longer is free again.
+    let money = o.ok("runs.get", json!({ "run": run }))["money"].clone();
+    assert_eq!(money["aside"], 0, "{money}");
+}
+
+/// Two questions at once, and what is set aside for the first is all that is left. That is no reason to ask anyone.
+#[test]
+fn a_question_that_waits_only_for_another_is_asked_once_that_is_paid() {
+    // One can cost up to 0.0045 dollars, and costs 0.0015.
+    let o = Org::new("limits = { dollars = 0.007 }");
+    let (_, work, errand) = o.begin();
+    let a = &work["attempt"];
+    o.script.says(say(&["One.", "Two."]));
+    let big = |n: &str| {
+        let mut b = hello(n);
+        b["max_tokens"] = json!(700);
+        b
+    };
+    let think =
+        |n: &str| o.on_machine("machines.think", json!({ "attempt": a, "body": big(n) })).unwrap()["number"].clone();
+    let (first, second) = (think("1"), think("2"));
+    assert_eq!(o.at_limit().len(), 1, "the second waits");
+    o.settle();
+    assert!(o.hears(a, &first).is_some() && o.hears(a, &second).is_some());
+    assert!(o.at_limit().is_empty());
+    o.end(a, &errand, "Looked at it.", false);
+}
+
+/// Its limit does not even cover a machine. What is offered is enough for one, and for its next step.
+#[test]
+fn a_task_that_cannot_pay_for_its_machine_is_offered_enough_for_one() {
+    let o = Org::new("limits = { dollars = 0.01 }");
+    let run = o.assign();
+    o.settle();
+    assert!(o.on_machine("machines.take", json!({})).unwrap()["work"].is_null());
+    let all = o.at_limit();
+    assert!(all.len() == 1 && all[0]["more"].as_u64().unwrap() > 100_000, "{all:?}");
+    let little = o.ask(&o.boss, "agents.give_more", json!({ "runs": [run], "dollars": 0.01 })).unwrap_err();
+    assert!(little.message.contains("not enough"), "{}", little.message);
+    o.ok("agents.give_more", json!({ "runs": [run] }));
+    let (work, errand) = o.take();
+    o.script.says(say(&["One."]));
+    let first = o.asks(&work["attempt"], &hello("1"));
+    assert!(o.hears(&work["attempt"], &first).is_some());
+    o.end(&work["attempt"], &errand, "Looked at it.", false);
+    assert_eq!(o.run(&run)["state"], "succeeded");
+}
+
+/// Nobody can keep a machine for ever. Its task is not lost for that.
+#[test]
+fn a_program_that_waited_too_long_begins_again_and_is_told_so() {
+    let o = Org::new("limits = { requests = 1 }");
+    let run = o.assign();
+    let (work, _) = o.take();
+    let a = &work["attempt"];
+    o.script.says(say(&["One.", "Two."]));
+    let first = o.asks(a, &hello("1"));
+    assert!(o.hears(a, &first).is_some());
+    o.asks(a, &hello("2"));
+    assert!(o.minutes(119, a));
+    assert!(!o.minutes(2, a), "its machine is free for others");
+    let all = o.at_limit();
+    assert_eq!((o.run(&run)["state"].clone(), all.len()), (json!("paused"), 1), "{all:?}");
+    assert_eq!((&all[0]["begins_again"], &all[0]["kept_until"]), (&json!(true), &Value::Null), "{all:?}");
+    o.ok("agents.give_more", json!({ "runs": [run] }));
+    let (work, errand) = o.take();
+    let task = errand["what"]["program"]["task"].as_str().unwrap();
+    assert!(task.starts_with("Look at it.") && task.contains("You began this task before"), "{task}");
+    let a = &work["attempt"];
+    let again = o.asks(a, &hello("1"));
+    assert!(o.hears(a, &again).is_some());
+    o.end(a, &errand, "Looked at it.", false);
+    assert_eq!(o.run(&run)["state"], "succeeded");
+}
+
+/// An hour of work is over in the middle of something that it does on its machine.
+#[test]
+fn a_program_that_worked_as_long_as_it_may_keeps_its_machine_until_it_gets_more_time() {
+    let o = Org::new("");
+    let run = o.assign();
+    let (work, errand) = o.take();
+    let a = &work["attempt"];
+    o.script.says(say(&["One.", "Two.", "Three."]));
+    let first = o.asks(a, &hello("1"));
+    assert!(o.hears(a, &first).is_some() && !is_warned(&o));
+    assert!(o.minutes(50, a));
+    let second = o.asks(a, &hello("2"));
+    assert!(o.hears(a, &second).is_some() && is_warned(&o));
+    assert!(o.minutes(40, a), "its machine stays");
+    let third = o.asks(a, &hello("3"));
+    assert_eq!(o.hears(a, &third), None);
+    let all = o.at_limit();
+    assert_eq!(all[0]["reached"], json!({ "of": "time", "used": 60, "limit": 60 }), "{all:?}");
+    o.ok("agents.give_more", json!({ "runs": [run] }));
+    o.settle();
+    assert!(o.hears(a, &third).is_some());
+    assert!(o.minutes(55, a) && o.at_limit().is_empty(), "it has another hour");
+    assert!(o.minutes(10, a));
+    assert_eq!(o.at_limit().len(), 1);
+    o.end(a, &errand, "Looked at it.", false);
+    assert_eq!(o.run(&run)["state"], "succeeded");
 }
 
 #[test]

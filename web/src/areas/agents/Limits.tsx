@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentUsedOf, CirclingTask, NeedAction, Ops, TaskAtLimit } from "../../api/ops.gen";
-import { fromServer, plural, t } from "../../text";
+import { fromServer, plural, rich, t } from "../../text";
 import { Act, FormButton, Loaded, Reference, Section, TextField, Time, Who } from "../../ui";
 import { AreaPage } from "./AreaPage";
 import { dollars } from "./parts";
@@ -85,7 +85,14 @@ function One(p: { of: TaskAtLimit }) {
     <Task
       of={x}
       cost={x.reached ? usedOf(x.reached) : t("{cost} spent", { cost: spent(x.cost) })}
-      also={x.repeats != null && <span className="small muted">{t("It went in circles.")}</span>}
+      also={
+        <>
+          {x.rest_elsewhere && <span className="small muted">{t("The rest of what it may cost went to its machine or to other steps.")}</span>}
+          {x.repeats != null && <span className="small muted">{t("It went in circles.")}</span>}
+          {x.kept_until != null && <span className="small muted">{rich("Its machine is kept until {when}", { when: <Time at={x.kept_until} /> })}</span>}
+          {x.begins_again && <span className="small muted">{t("Its machine is gone, so it begins again with what it had pushed.")}</span>}
+        </>
+      }
       actions={
         <>
           <More of={x} />
@@ -102,7 +109,7 @@ export function LimitList() {
     <AreaPage at="/agents/limits">
       <Loaded read={read}>
         {({ items }) => (
-          <Section title={t("Used up what they may")} about={t("Tasks that reached what one task of their agent may cost, how often it may ask its model, or how long it may take. They wait at no cost, and end after three days if nobody decides.")}>
+          <Section title={t("Used up what they may")} about={t("Tasks that reached what one task of their agent may cost, how often it may ask its model, or how long it may take. They end after three days if nobody decides. The machine of an agent that works in a program of its own is kept for two hours, and costs as before.")}>
             {items.length > 0 ? (
               <ul className="rows">
                 {items.map((x) => (

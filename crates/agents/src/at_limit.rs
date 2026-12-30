@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use workflows::engine;
 use workflows::jumps;
-use workflows::model::{PauseCause, Run, RunState, Workflow, run_subject};
+use workflows::model::{Run, Workflow, run_subject};
 
 const WHY: &str = "who may decide about it is checked by the caller";
 /// How far back it is looked for the last thing that an agent said.
@@ -38,8 +38,7 @@ pub fn is_own(run: &Run) -> bool {
     kind(run).is_some()
 }
 fn kind(run: &Run) -> Option<LimitOf> {
-    let short = run.pause.as_ref().filter(|p| p.has(PauseCause::Budget)).and_then(|p| p.short.as_deref());
-    match short? {
+    match run.is_short()?.0 {
         engine::TASK => Some(LimitOf::Money),
         engine::REQUESTS => Some(LimitOf::Requests),
         engine::TIME => Some(LimitOf::Time),
@@ -101,11 +100,37 @@ pub(crate) fn on_run(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         return Ok(());
     }
     let id = e.data["run"].as_str().unwrap_or_default().to_owned();
-    if tx.get::<Run>(&id)?.and_then(|r| kind(&r)) != Some(LimitOf::Time) {
+    let of = tx.get::<Run>(&id)?.and_then(|r| kind(&r));
+    let Some(mut s) = session(tx, &id)?.filter(|_| of.is_some()) else { return Ok(()) };
+    if s.program.as_mut().is_some_and(|p| std::mem::take(&mut p.stood)) {
+        // Whoever decides was asked when it began to wait.
+        work::add(tx, &mut s, Part::Note("Paused, because nobody gave it more in time. Its machine is gone.".into()))?;
+        return work::save(tx, &s);
+    }
+    if s.program.is_none() && of != Some(LimitOf::Time) {
+        return Ok(());
+    }
+    let text = match of {
+        Some(LimitOf::Time) => "Paused, because it worked for as long as one task may.",
+        _ => "Paused, because it used up what one task may.",
+    };
+    work::add(tx, &mut s, Part::Note(text.into()))?;
+    work::save(tx, &s)?;
+    reached(tx, &id, &s.agent)
+}
+/// The program of an agent waits on its machine for more.
+pub(crate) fn on_stands(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let id = e.data["run"].as_str().unwrap_or_default().to_owned();
+    // It may have been given more already.
+    if tx.get::<Run>(&id)?.is_none_or(|r| r.stands.is_none()) {
         return Ok(());
     }
     let Some(mut s) = session(tx, &id)? else { return Ok(()) };
-    work::add(tx, &mut s, Part::Note("Paused, because it worked for as long as one task may.".into()))?;
+    let text = "Its next question to its model waits, because it used up what it may. Its machine stays for now.";
+    work::add(tx, &mut s, Part::Note(text.into()))?;
+    if let Some(p) = &mut s.program {
+        p.stood = true;
+    }
     work::save(tx, &s)?;
     reached(tx, &id, &s.agent)
 }
@@ -124,8 +149,11 @@ pub(crate) fn comes_near(tx: &mut Tx, s: &mut Session, d: &Definition) -> Result
     let Some(r) = tx.get::<Run>(&s.run)? else { return Ok(()) };
     let (helps, asks) = (r.within.is_some(), s.may_ask(d));
     let (worked, minutes) = (r.worked_by(tx.now()) / MINUTE, r.limits.millis() / MINUTE);
-    let what = if s.cost > 0 && rule::sums_up(s.limit, s.rest(), work::next_costs(s)) {
-        format!("This task may cost {}, and {} of that is spent.", cents(s.limit), cents(s.cost + s.lent))
+    // Its machine is paid from what the whole run may cost, so that can end first.
+    let (all, left) = engine::own_money(tx, &r)?.filter(|(_, left)| *left < s.rest()).unwrap_or((s.limit, s.rest()));
+    let what = if s.cost > 0 && rule::sums_up(all, left, work::next_costs(s)) {
+        let machine = if s.on_machine { ", with what is kept for its machine" } else { "" };
+        format!("This task may cost {}, and {} of that is spent{machine}.", cents(all), cents(all.saturating_sub(left)))
     } else if rule::sums_up(asks, asks.saturating_sub(s.requests), 1) {
         format!("In this task you may be asked for {asks} answers, and you gave {} of them.", s.requests)
     } else if is_task(tx, &r, &s.agent)? && rule::sums_up(minutes, minutes.saturating_sub(worked), 1) {
@@ -135,6 +163,9 @@ pub(crate) fn comes_near(tx: &mut Tx, s: &mut Session, d: &Definition) -> Result
     };
     let then = if helps {
         "you stop, and whoever asked you for help gets only what you have by then"
+    } else if s.program.is_some() {
+        "your next question to your model waits until a person gives more. If nobody does within two hours, this \
+         machine is gone with everything that is only on it"
     } else {
         "you stop, until a person gives more or ends this"
     };
@@ -187,8 +218,8 @@ fn direct(v: &View, r: &Run, agent: &str) -> Result<Vec<String>, Fault> {
 }
 /// Since when it waits for them.
 fn asked_at(v: &View, r: &Run) -> Result<Option<u64>, Fault> {
-    if let Some(p) = r.pause.as_ref().filter(|_| is_own(r)) {
-        return Ok(Some(p.at));
+    if let Some((_, since, _)) = r.is_short().filter(|_| is_own(r)) {
+        return Ok(Some(since));
     }
     v.as_system(WHY, |v| Ok(circles::session(v, r)?.and_then(|s| s.circle.since)))
 }
@@ -225,7 +256,7 @@ fn people(v: &View, member: &str) -> Result<Vec<String>, Fault> {
 pub fn asks_whom(v: &View, run: &str, agent: &str) -> Result<Vec<String>, Fault> {
     let mut whom = who_answers(v, run, agent)?;
     let all = open(v)?;
-    let since = |r: &Run| (r.pause.as_ref().map(|p| p.at), r.id.clone());
+    let since = |r: &Run| (r.is_short().map(|(_, at, _)| at), r.id.clone());
     let Some(this) = all.iter().find(|(r, _)| r.id == run).map(|(r, _)| since(r)) else { return Ok(Vec::new()) };
     for (r, s) in all {
         if since(&r) < this && !whom.is_empty() {
@@ -238,8 +269,7 @@ pub fn asks_whom(v: &View, run: &str, agent: &str) -> Result<Vec<String>, Fault>
 fn open(v: &View) -> Result<Vec<(Run, Session)>, Fault> {
     let mut all = Vec::new();
     for r in v.by::<Run>("open", &(), None, usize::MAX)?.items {
-        if r.state == RunState::Paused
-            && is_own(&r)
+        if is_own(&r)
             && let Some(s) = session(v, &r.id)?
         {
             all.push((r, s));
@@ -276,6 +306,9 @@ pub struct TaskAtLimit {
     pub cost: u64,
     /// What it may cost, with all that it was given since.
     pub limit: u64,
+    /// It cost less than it may, and the rest went to its machine, or to other steps of its run.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rest_elsewhere: bool,
     /// The limit that it reached, if that is not what it may cost.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reached: Option<UsedOf>,
@@ -295,6 +328,13 @@ pub struct TaskAtLimit {
     pub since: u64,
     /// When it ends by itself if nobody decides.
     pub until: u64,
+    /// Until when its machine is kept with all that is on it, if it works in a program of its own. If it is given
+    /// more by then, that goes on where it is. Later it begins again on a new machine, with what was pushed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_until: Option<u64>,
+    /// It works in a program of its own, and its machine is gone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub begins_again: bool,
     /// It is for you to decide. If not, whoever answers for it was asked.
     pub for_you: bool,
     /// Why it is for you although you do not answer for the agent, in words.
@@ -330,12 +370,13 @@ pub fn known(v: &View, only: Option<&str>) -> Result<Vec<TaskAtLimit>, Fault> {
         words_from_outside |= untrusted && told;
         let agent_name = v.get::<Member>(&s.agent)?.map_or_else(String::new, |m| m.name);
         let done = s.plan.iter().filter(|m| m.done).count() as u64;
-        let pause = r.pause.as_ref();
+        let (_, since, until) = r.is_short().unwrap_or(("", r.created_at, 0));
         out.push(TaskAtLimit {
             name: name_of(&r, &agent_name),
             about: about(&r),
             cost: s.cost + s.lent,
             limit: s.limit,
+            rest_elsewhere: r.is_short().is_some_and(|(short, ..)| short.starts_with("run:")),
             reached: match kind(&r) {
                 None | Some(LimitOf::Money) => None,
                 Some(LimitOf::Requests) => Some(UsedOf {
@@ -354,8 +395,10 @@ pub fn known(v: &View, only: Option<&str>) -> Result<Vec<TaskAtLimit>, Fault> {
             said,
             untrusted,
             repeats: s.circle.asked(),
-            since: pause.map_or(r.created_at, |p| p.at),
-            until: pause.map_or(0, |p| p.until),
+            since,
+            until,
+            kept_until: r.stands.as_ref().map(|s| s.until),
+            begins_again: r.stands.is_none() && s.program.is_some() && s.errand.is_some(),
             for_you: who_answers(v, &r.id, &s.agent)?.contains(&me),
             because: because(v, &r, &s.agent)?,
             run: r.id,
@@ -415,14 +458,23 @@ fn more(v: &View, r: &Run, s: &Session) -> Result<u64, Fault> {
         Some(LimitOf::Requests) => s.definition(v)?.map_or(1, |d| d.limits.requests()).max(1),
         // The limit of the workflow behind the task, which nobody gave more yet.
         Some(LimitOf::Time) => workflows::definition::Limits::default().millis() / MINUTE,
-        _ => more_money(s),
+        _ => more_money(v, r, s)?,
     })
 }
-fn more_money(s: &Session) -> u64 {
+fn more_money(v: &View, r: &Run, s: &Session) -> Result<u64, Fault> {
     let first = s.limit.saturating_sub(s.given);
     // Whole cents, because that is what people read.
-    let needs = work::next_costs(s).saturating_sub(s.rest()).div_ceil(10_000) * 10_000;
-    first.max(needs).max(1)
+    let needs = needs(v, r, s)?.div_ceil(10_000) * 10_000;
+    Ok(first.max(needs).max(1))
+}
+/// The least that lets it do its next step, which can need a machine first.
+fn needs(v: &View, r: &Run, s: &Session) -> Result<u64, Fault> {
+    let next = work::next_costs(s);
+    let machine = match s.machine_costs {
+        Some(costs) => (costs + next).saturating_sub(engine::left(v, r, &[])?),
+        None => 0,
+    };
+    Ok(next.saturating_sub(s.rest()).max(machine))
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -461,8 +513,8 @@ impl Command for GiveMore {
                 runs.push(r.id);
                 continue;
             }
-            let more = i.dollars.map_or_else(|| more_money(&s), definition::millionths);
-            let needs = work::next_costs(&s).saturating_sub(s.rest());
+            let (all, needs) = tx.as_system(WHY, |v| Ok((more_money(v, &r, &s)?, needs(v, &r, &s)?)))?;
+            let more = i.dollars.map_or(all, definition::millionths);
             if more < needs {
                 #[allow(clippy::cast_precision_loss)]
                 let cents = needs.div_ceil(10_000) as f64 / 100.0;

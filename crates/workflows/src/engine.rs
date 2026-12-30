@@ -11,6 +11,7 @@ use crate::hands::{self, Closing};
 use crate::in_code::Repositories;
 use crate::model::*;
 use crate::spending::{Spent, What};
+use crate::stands;
 use crate::trial::{self, Instead, Trial};
 use crate::trouble;
 use kernel::access::{ForRun, Subject, Token};
@@ -196,6 +197,10 @@ pub fn settle(tx: &mut Tx, draws: &[String], most: u64, cost: u64, on: &Spent) -
 pub fn left(v: &View, run: &Run, more: &[String]) -> Result<u64, Fault> {
     left_in(v, &run.draws.iter().chain(more).cloned().collect::<Vec<_>>())
 }
+/// What a run may cost, and how much of that it still has.
+pub fn own_money(v: &View, run: &Run) -> Result<Option<(u64, u64)>, Fault> {
+    Ok(v.get::<Money>(&format!("run:{}", run.id))?.map(|m| (m.limit, m.budget().left())))
+}
 /// The least that any of these budgets still has.
 pub fn left_in(v: &View, draws: &[String]) -> Result<u64, Fault> {
     let mut least = u64::MAX;
@@ -266,7 +271,7 @@ pub fn more_time(tx: &mut Tx, run: &Run, minutes: u64) -> Result<(), Fault> {
     let mut run = tx.get::<Run>(&run.id)?.ok_or_else(|| broken("no run"))?;
     run.limits.minutes = Some((run.limits.millis() / 60_000).saturating_add(minutes));
     tx.put(&run)?;
-    over(tx, &run, PauseCause::Budget)
+    if run.stands.is_some() { stands::go_on(tx, &run.id, minutes) } else { over(tx, &run, PauseCause::Budget) }
 }
 /// Whether this step can wait for a model that does not answer. Nobody waits with it where someone looks at
 /// a test, where the workflow goes on without the step, or while it cleans up.
@@ -511,6 +516,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         trial: s.trial.as_ref().map(|(t, _)| t.clone()),
         started: false,
         pause: None,
+        stands: None,
         created_at: tx.now(),
         created_seq: tx.seq(),
         started_at: None,
@@ -634,6 +640,7 @@ fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> Ste
         size: None,
         also_pays: Vec::new(),
         rest: None,
+        stood: None,
         aside: 0,
         cost: 0,
         reused_from: None,
@@ -780,6 +787,9 @@ pub fn pause(tx: &mut Tx, run: &str, cause: PauseCause, by: Option<Author>) -> R
 
 /// Ends one cause of a pause, if it is over, and continues the run if no other is left.
 pub fn over(tx: &mut Tx, run: &Run, cause: PauseCause) -> Result<(), Fault> {
+    if cause == PauseCause::Budget && run.stands.is_some() {
+        return stands::go_on(tx, &run.id, 0);
+    }
     if run.pause.as_ref().is_some_and(|p| p.has(cause)) {
         let _ = resume(tx, &run.id, runs::End::Over(cause.into()))?;
     }
@@ -791,7 +801,7 @@ pub fn has_more(tx: &mut Tx, budget: &str) -> Result<(), Fault> {
         for r in tx.by::<Run>("open", &(), None, usize::MAX)?.items {
             // A run does not say which agents spend from budgets of their own in it.
             // More for all of them does not raise what one task may use.
-            if r.pause.as_ref().and_then(|p| p.short.as_deref()).is_some_and(|s| s == REQUESTS || s == TIME) {
+            if r.is_short().is_some_and(|(s, ..)| s == REQUESTS || s == TIME || s == TASK && r.stands.is_some()) {
                 continue;
             }
             if r.draws.iter().any(|d| d == budget) || r.has_agent && budget.starts_with("agent:") {
@@ -1324,6 +1334,7 @@ impl Doing {
             self.run.started_at.get_or_insert(now);
         }
         self.run.state = to;
+        self.run.stands = None;
         // However it ends, there is nobody left to help.
         if to == RunState::Cancelling || to.is_final() {
             for run in std::mem::take(&mut self.helpers) {
@@ -1403,7 +1414,7 @@ impl Doing {
         }
     }
 
-    fn size(&self, i: usize) -> Result<Size, Fault> {
+    pub(crate) fn size(&self, i: usize) -> Result<Size, Fault> {
         Ok(self.steps[i].size.unwrap_or(self.step(i)?.size))
     }
     pub(crate) fn wait_for(&mut self, i: usize, kind: String, note: &str) {
@@ -1457,11 +1468,12 @@ impl Doing {
     }
 
     /// The budgets that a step's machine is paid from.
-    fn payers(&self, i: usize) -> Vec<String> {
+    pub(crate) fn payers(&self, i: usize) -> Vec<String> {
         once(self.run.draws.iter().chain(&self.steps[i].also_pays))
     }
     /// Takes back what was set aside for the attempt, less what it cost.
     fn pay(&mut self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
+        self.moves_again(tx, i)?;
         if self.steps[i].hold.is_some() {
             doors::machine_left(tx, &self.steps[i])?;
         }
@@ -1672,7 +1684,7 @@ impl Doing {
         tx.emit(&place, &run_subject(&run), &PauseChanged { run: run.clone(), workflow })
     }
     /// Says which budget keeps it paused.
-    fn is_short_of(&mut self, budget: &str) {
+    pub(crate) fn is_short_of(&mut self, budget: &str) {
         self.run.note = match budget {
             REQUESTS => "Paused, because it asked its model as often as one task may.".into(),
             TIME => "Paused, because it worked for as long as one task may.".into(),
@@ -1682,7 +1694,7 @@ impl Doing {
             p.short = Some(budget.to_owned());
         }
     }
-    fn pause(&mut self, tx: &mut Tx, cause: PauseCause, by: Option<Author>) -> Result<bool, Fault> {
+    pub(crate) fn pause(&mut self, tx: &mut Tx, cause: PauseCause, by: Option<Author>) -> Result<bool, Fault> {
         let Some(to) = self.would(tx, RunMove::Pause)? else { return Ok(false) };
         let was_cancelling = self.run.state == RunState::Cancelling;
         self.set(tx, to)?;
@@ -1758,13 +1770,23 @@ impl Doing {
         if !matches!(self.run.state, RunState::Running | RunState::Waiting | RunState::Cancelling) {
             return Ok(());
         }
+        if self.stood_too_long(tx)? {
+            return Ok(());
+        }
         if self.run.state != RunState::Cancelling && self.deadline().is_some_and(|d| d <= tx.now()) {
             // What an agent was asked to do is not lost for that. Whoever answers for it says if it is worth more.
-            if self.is_an_agents_task() && !self.work_is_settled()? && self.pause(tx, PauseCause::Budget, None)? {
-                self.is_short_of(TIME);
-                return Ok(());
+            let waits = self.is_an_agents_task() && !self.work_is_settled()?;
+            let stands = match self.program(tx)?.filter(|_| waits) {
+                Some(i) => self.stand(tx, i, TIME)?,
+                None => false,
+            };
+            if !stands {
+                if waits && self.pause(tx, PauseCause::Budget, None)? {
+                    self.is_short_of(TIME);
+                    return Ok(());
+                }
+                self.time_is_up(tx)?;
             }
-            self.time_is_up(tx)?;
         }
         let mut short = None;
         loop {
@@ -2073,7 +2095,7 @@ impl Doing {
         Ok(true)
     }
     /// Tells whoever runs agents that this one can work now.
-    fn works(&self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
+    pub(crate) fn works(&self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
         let StepRun { run, at, item, attempt, .. } = self.steps[i].clone();
         tx.emit(&self.run.place, &run_subject(&self.run.id), &StepWorks { run, at, item, attempt })
     }
@@ -2390,6 +2412,7 @@ impl Doing {
         if self.run.state == RunState::Running && !self.work_is_settled()? {
             all.extend(self.deadline());
         }
+        all.extend(self.run.stands.as_ref().map(|s| s.until));
         Ok(all.into_iter().min())
     }
 

@@ -7644,6 +7644,8 @@ export type Run = {
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
+  /** It runs, but the program of an agent in it waits on its machine for more of what it used up. */
+  stands?: RunStandsStill | null;
   created_at: number;
   created_seq: number;
   started_at?: number | null;
@@ -7741,6 +7743,14 @@ export type RunPausedBy = {
   cause: RunPauseCause;
   by?: Author | null;
   at: number;
+};
+/** A program of an agent's own used up what it may. Its next question to its model waits, and its files stay on its machine meanwhile. */
+export type RunStandsStill = {
+  /** What it needs more of, as in `short` of a pause. */
+  short: string;
+  since: number;
+  /** How long its machine is kept for it. After that the run pauses. */
+  until: number;
 };
 export type RunStartedBy = "event" | "schedule" | "request" | "hand" | "workflow" | "plumbline";
 export type RunState = "running" | "paused" | "succeeded" | "failed" | "cancelled" | "queued" | "waiting" | "cancelling";
@@ -8599,6 +8609,8 @@ export type StepRun = {
   door?: string | null;
   /** It is an agent's, and waits until people or other agents are done. */
   rest?: StepRest | null;
+  /** The program of an agent in it waits on its machine for more of what it used up. */
+  stood?: StepStood | null;
   /** The decision it asked for. */
   decision?: string | null;
   /** Set aside for the current attempt, in millionths of a dollar. */
@@ -8629,6 +8641,11 @@ export type StepSplit = {
   files: string;
 };
 export type StepState = "pending" | "running" | "waiting" | "succeeded" | "failed" | "skipped" | "cancelled" | "unknown";
+export type StepStood = {
+  since: number;
+  /** Milliseconds it still had to work then. */
+  left: number;
+};
 export type StepWorkbench = {
   /** It stops when nobody typed and nothing was shown for so many minutes. 30 if left out. */
   idle?: number | null;
@@ -8827,6 +8844,8 @@ export type TaskAtLimit = {
   cost: number;
   /** What it may cost, with all that it was given since. */
   limit: number;
+  /** It cost less than it may, and the rest went to its machine, or to other steps of its run. */
+  rest_elsewhere?: boolean;
   /** The limit that it reached, if that is not what it may cost. */
   reached?: AgentUsedOf | null;
   /** What `agents.give_more` gives if you name no amount. In millionths of a dollar, or in requests or minutes if `reached` is about that. */
@@ -8843,6 +8862,10 @@ export type TaskAtLimit = {
   since: number;
   /** When it ends by itself if nobody decides. */
   until: number;
+  /** Until when its machine is kept with all that is on it, if it works in a program of its own. If it is given more by then, that goes on where it is. Later it begins again on a new machine, with what was pushed. */
+  kept_until?: number | null;
+  /** It works in a program of its own, and its machine is gone. */
+  begins_again?: boolean;
   /** It is for you to decide. If not, whoever answers for it was asked. */
   for_you: boolean;
   /** Why it is for you although you do not answer for the agent, in words. */
@@ -11320,6 +11343,8 @@ export interface Ops {
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
+  /** It runs, but the program of an agent in it waits on its machine for more of what it used up. */
+  stands?: RunStandsStill | null;
   created_at: number;
   created_seq: number;
   started_at?: number | null;
@@ -23216,6 +23241,8 @@ export interface Ops {
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
+  /** It runs, but the program of an agent in it waits on its machine for more of what it used up. */
+  stands?: RunStandsStill | null;
   created_at: number;
   created_seq: number;
   started_at?: number | null;
@@ -23432,6 +23459,8 @@ export interface Ops {
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
+  /** It runs, but the program of an agent in it waits on its machine for more of what it used up. */
+  stands?: RunStandsStill | null;
   created_at: number;
   created_seq: number;
   started_at?: number | null;
@@ -23510,6 +23539,8 @@ export interface Ops {
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
+  /** It runs, but the program of an agent in it waits on its machine for more of what it used up. */
+  stands?: RunStandsStill | null;
   created_at: number;
   created_seq: number;
   started_at?: number | null;
@@ -23588,6 +23619,8 @@ export interface Ops {
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
+  /** It runs, but the program of an agent in it waits on its machine for more of what it used up. */
+  stands?: RunStandsStill | null;
   created_at: number;
   created_seq: number;
   started_at?: number | null;
@@ -23662,6 +23695,8 @@ export interface Ops {
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
+  /** It runs, but the program of an agent in it waits on its machine for more of what it used up. */
+  stands?: RunStandsStill | null;
   created_at: number;
   created_seq: number;
   started_at?: number | null;
@@ -27426,6 +27461,8 @@ export interface Ops {
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
+  /** It runs, but the program of an agent in it waits on its machine for more of what it used up. */
+  stands?: RunStandsStill | null;
   created_at: number;
   created_seq: number;
   started_at?: number | null;
@@ -27607,6 +27644,8 @@ export interface Ops {
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
+  /** It runs, but the program of an agent in it waits on its machine for more of what it used up. */
+  stands?: RunStandsStill | null;
   created_at: number;
   created_seq: number;
   started_at?: number | null;
@@ -27750,6 +27789,8 @@ export interface Ops {
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
+  /** It runs, but the program of an agent in it waits on its machine for more of what it used up. */
+  stands?: RunStandsStill | null;
   created_at: number;
   created_seq: number;
   started_at?: number | null;
@@ -28991,6 +29032,7 @@ export const events: Record<string, string> = {
   "run.changed": "A run was queued, started, or is waiting, paused or stopping. When it is made, `line` is the same for all runs of the workflow about the same thing, and `overlap` says how they take turns.",
   "run.finished": "A run succeeded, failed, or was cancelled.",
   "run.pause_changed": "Something else keeps a paused run from going on too, or one of several causes is gone. It is still paused.",
+  "run.stands": "The program of an agent used up what it may, and waits on its machine until it is given more. If nobody gives it more in time, the run pauses.",
   "sample.changed": "The sample project was made, or removed.",
   "search.answered": "Looking for the answer to a question came further, or ended.",
   "search.asked": "Someone asked a question about what they can read.",

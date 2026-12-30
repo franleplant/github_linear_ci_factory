@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use std::io::{self, Read, Write};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::{Scope, sleep};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use workflows::engine::Attempt;
 
 /// The largest request that is read.
@@ -58,6 +58,7 @@ struct Heard {
 }
 fn ask(s: &dyn Server, a: &Attempt, body: Value, go_on: &dyn Fn() -> bool) -> Result<Said> {
     let Number { number } = call(s, "machines.think", &json!({ "attempt": a, "body": body }), go_on)?;
+    let since = Instant::now();
     loop {
         if !go_on() {
             return Err(Trouble::Stopped);
@@ -66,7 +67,8 @@ fn ask(s: &dyn Server, a: &Attempt, body: Value, go_on: &dyn Fn() -> bool) -> Re
         match h {
             Heard { answer: Some(a), .. } => return Ok(Ok(a)),
             Heard { failed: Some(f), .. } => return Ok(Err(f)),
-            _ => sleep(Duration::from_millis(300)),
+            // One that waits until a person gives it more can wait for hours.
+            _ => sleep(Duration::from_millis(if since.elapsed() < Duration::from_secs(120) { 300 } else { 2000 })),
         }
     }
 }

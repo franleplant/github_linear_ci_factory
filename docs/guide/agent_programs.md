@@ -49,6 +49,20 @@ Its own questions about permission are switched off, because nobody is there to 
 - What it asked its model, what the model said and what came of each tool is in the record of the run.
 - Stopping the agent stops the program.
 
+## When it nears its limits
+
+It is held to the same limits as any other agent: what a task may cost, how often it may ask its model, and an hour of work. Shortly before one of them, it is told so together with what it says to its model, and asked to say where it is and to push what it made.
+
+At the limit its next question waits. Its machine stays, with everything on it, and its time stands still. Whoever answers for the agent finds it in the inbox, or here, and gives it more:
+
+```sh
+plumbline agents at-limit
+```
+
+It then goes on where it was. The machine is kept for two hours, and costs what it costs. After that the task still waits, for three days. With more it begins again on a new machine, is told that it had begun before, and finds what it had pushed.
+
+A program that gives up while it waits for its answer ends its task, so let yours wait as long. Claude Code is told to (`API_TIMEOUT_MS`), and a program that asks the same again is not charged twice.
+
 ## What you do not see
 
 The program does not say what it planned or left out, so the record says that this is not available. You cannot write to it while it works. If it asks something of its model that this server does not know, that part is left out.

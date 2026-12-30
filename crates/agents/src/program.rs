@@ -8,7 +8,8 @@ use crate::providers::Provider;
 use crate::talk::{Answer, Block, Connection, Done, Failure, Kind, Minds, PATIENCE, Trouble, Use, Used};
 use crate::uses::ModelUse;
 use crate::work::{self, At, Outcome, Part, Phase, Session};
-use crate::{event, operation, providers};
+use crate::{at_limit, event, operation, providers};
+use kernel::log::sha256_hex;
 use kernel::op::RefusalCode;
 use kernel::*;
 use rules::agents as rule;
@@ -18,6 +19,7 @@ use serde_json::{Map, Value, json};
 use workflows::engine::{self, Attempt, Doing};
 use workflows::expr;
 use workflows::hands::{Lent, What};
+use workflows::model::Run;
 use workflows::runners::SignedIn;
 
 pub(crate) const THOUGHT: &str = "agents.program_thinks";
@@ -26,8 +28,9 @@ const HOLD: u64 = PATIENCE + 60_000;
 const LARGEST: usize = 20 << 20;
 /// The most tokens that one answer is given, if the program names no fewer.
 const MOST: u64 = 32_000;
-/// The longest that a program works at once, in seconds.
-const LONGEST: u64 = 6 * 3600;
+/// The longest that a program works at once, in seconds. Its run has a limit of its own, which comes first and
+/// does not count the time that it waited for more.
+const LONGEST: u64 = 7 * 24 * 3600;
 
 pub(crate) fn register(r: Registry) -> Registry {
     r.query::<List>()
@@ -210,7 +213,27 @@ pub struct Working {
     pub asked: u64,
     /// What its model asked for and nothing came of yet, as far as the program said.
     pub open: Vec<String>,
+    /// What it asks its model as soon as it may again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waits: Vec<Waits>,
+    /// It began this before, on a machine that is gone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub again: bool,
+    /// It waited for more, and whoever decides was asked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stood: bool,
 }
+/// One of its requests that waits.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WaitingThought")]
+pub struct Waits {
+    pub number: u64,
+    /// What identifies what it asks.
+    pub hash: String,
+}
+const AGAIN: &str = "\n\nYou began this task before, and the machine that you had is gone with everything on it that was \
+                     not pushed. What you pushed and what you wrote in Plumbline is still there. Look at that first, and go on \
+                     from it.";
 /// The errand that is the whole work of the program.
 pub(crate) fn errand(v: &View, s: &Session) -> Result<Result<(What, String), String>, Fault> {
     let Some(w) = &s.program else { return Err(Fault::Broken("agents: no program".into())) };
@@ -219,9 +242,12 @@ pub(crate) fn errand(v: &View, s: &Session) -> Result<Result<(What, String), Str
         return Ok(Err(format!("The program {} is not there any more.", w.name)));
     };
     let began = v.get::<work::Entry>(&(s.run.clone(), s.at, s.item, s.from))?.map(|e| e.part);
-    let Some(Part::Began { system, task }) = began else {
+    let Some(Part::Began { system, mut task }) = began else {
         return Err(Fault::Broken("agents: a conversation without a beginning".into()));
     };
+    if w.again {
+        task += AGAIN;
+    }
     let what = What::Program { command: p.command, task, system, model: s.model.name.clone(), seconds: LONGEST };
     Ok(Ok((what, p.image)))
 }
@@ -318,39 +344,18 @@ impl Command for Think {
         tx.as_system(WHY, |tx| {
             let mut s = session(tx, &i.machine, &i.attempt)?;
             let d = s.definition(tx)?.ok_or_else(|| Fault::conflict("The agent was removed."))?;
-            if s.requests >= s.may_ask(&d) {
-                return Err(Fault::conflict(format!(
-                    "It asked its model {} times, which is its limit for one task.",
-                    s.requests
-                )));
-            }
             let kind = tx.get::<Provider>(&s.provider)?.map(|p| p.kind);
             let kind = kind.ok_or_else(|| Fault::conflict("The model provider was disconnected."))?;
-            let mut body = clean(kind, i.body).map_err(Fault::invalid)?;
-            let text = body.to_string();
-            if text.len() > LARGEST {
+            let body = clean(kind, i.body).map_err(Fault::invalid)?;
+            if body.to_string().len() > LARGEST {
                 return Err(Fault::invalid("This request is too large for any model. Send less at once."));
             }
-            // A token is at least a byte, and no more than this fits.
-            let input = (text.len() as u64).min(s.model.context);
-            let asks = body["max_tokens"].as_u64().unwrap_or(MOST);
-            let wanted = asks.clamp(1, MOST.min(s.model.output));
-            let run = tx.get::<workflows::model::Run>(&s.run)?.ok_or_else(|| Fault::Broken("agents: no run".into()))?;
-            let own = crate::added::budgets(tx, &s.agent)?;
-            let rest = s.rest();
-            let left = engine::left(tx, &run, &own)?.min(rest);
-            let price = s.model.price(input);
-            let room = rule::room(&price, input, left, wanted, wanted.min(work::LEAST));
-            let most = rule::most(&price, input, room.unwrap_or(wanted));
-            let reserved = match room {
-                None if most > rest => Err(engine::TASK.to_owned()),
-                _ => engine::reserve(tx, &run, &own, most)?,
-            };
-            let draws = reserved.map_err(|_| {
-                Fault::refuse(RefusalCode::Conflict, "A budget cannot cover this request, so the model is not asked.")
-            })?;
-            body["max_tokens"] = json!(room.unwrap_or(wanted));
-            body["model"] = json!(s.model.name);
+            // Programs ask again when nothing comes for long. What waits already is not asked, or paid for, twice.
+            let hash = sha256_hex(body.to_string().as_bytes());
+            if let Some(w) = s.program.iter().flat_map(|w| &w.waits).find(|w| w.hash == hash) {
+                return Ok(ThinkOut { number: w.number });
+            }
+            let run = tx.get::<Run>(&s.run)?.ok_or_else(|| Fault::Broken("agents: no run".into()))?;
             let doing = Doing::load(tx, &s.run)?;
             let at = doing.live(&s.attempt()).ok_or_else(|| Fault::conflict("This step is no longer yours."))?;
             let w = s.program.as_mut().ok_or_else(|| Fault::Broken("agents: no program".into()))?;
@@ -366,26 +371,161 @@ impl Command for Think {
             if !came.is_empty() {
                 work::add(tx, &mut s, Part::Results(came))?;
             }
-            s.requests += 1;
-            // Together with other requests that are out, never more than the agent may spend.
-            s.lent += most;
-            let key = (s.run.clone(), s.at, s.item);
-            tx.put(&Thought {
+            let t = Thought {
                 run: s.run.clone(),
                 at: s.at,
                 item: s.item,
                 attempt: s.attempt,
                 number,
                 body: Some(body),
-                aside: most,
-                draws,
+                aside: 0,
+                draws: vec![],
                 answer: None,
-            })?;
-            tx.effect(THOUGHT, &run.place, serde_json::to_value(Wish { at: key, number })?, tx.now())?;
-            work::save(tx, &s)?;
+            };
+            // Others wait already, so this one waits behind them.
+            let short = match run.stands.as_ref() {
+                Some(w) => Some(w.short.clone()),
+                None => send(tx, &mut s, &d, &run, kind, t.clone())?.err(),
+            };
+            let Some(short) = short else {
+                work::save(tx, &s)?;
+                return Ok(ThinkOut { number });
+            };
+            let own = short == engine::TASK || short == engine::REQUESTS || short == format!("run:{}", run.id);
+            // Whoever it helps set that limit, and nobody waits for a rehearsal or a test.
+            if s.rehearses || run.within.is_some() && own || !engine::can_wait(tx, &s.attempt())? {
+                return Err(match short.as_str() {
+                    engine::REQUESTS => Fault::conflict(format!(
+                        "It asked its model {} times, which is its limit for one task.",
+                        s.requests
+                    )),
+                    _ => Fault::refuse(
+                        RefusalCode::Conflict,
+                        "A budget cannot cover this request, so the model is not asked.",
+                    ),
+                });
+            }
+            tx.put(&t)?;
+            if let Some(w) = &mut s.program {
+                w.waits.push(Waits { number, hash });
+            }
+            stand(tx, s, &short)?;
             Ok(ThinkOut { number })
         })
     }
+}
+
+/// Asks its model this, or gives what it is short of.
+fn send(
+    tx: &mut Tx,
+    s: &mut Session,
+    d: &Definition,
+    run: &Run,
+    kind: Kind,
+    t: Thought,
+) -> Result<Result<(), String>, Fault> {
+    if s.requests >= s.may_ask(d) {
+        return Ok(Err(engine::REQUESTS.into()));
+    }
+    let Some(mut body) = t.body else { return Ok(Ok(())) };
+    if !s.rehearses {
+        at_limit::comes_near(tx, s, d)?;
+    }
+    // Said with every request from then on, because the program does not keep it in what it sends.
+    if let Some(n) = s.sums_up
+        && let Some(e) = tx.get::<work::Entry>(&(s.run.clone(), s.at, s.item, n))?
+        && let Part::Told { text, .. } = e.part
+    {
+        say(kind, &mut body, &text);
+    }
+    // A token is at least a byte, and no more than this fits.
+    let input = (body.to_string().len() as u64).min(s.model.context);
+    let asks = body["max_tokens"].as_u64().unwrap_or(MOST);
+    let wanted = asks.clamp(1, MOST.min(s.model.output));
+    let own = crate::added::budgets(tx, &s.agent)?;
+    let rest = s.rest();
+    let left = engine::left(tx, run, &own)?.min(rest);
+    let price = s.model.price(input);
+    let least = wanted.min(work::LEAST);
+    let room = rule::room(&price, input, left, wanted, least);
+    let most = rule::most(&price, input, room.unwrap_or(least));
+    let reserved = match room {
+        None if most > rest => Err(engine::TASK.to_owned()),
+        _ => engine::reserve(tx, run, &own, most)?,
+    };
+    let draws = match reserved {
+        Ok(draws) => draws,
+        Err(short) => {
+            // What more has to cover at the least.
+            (s.known, s.fresh) = (input, 0);
+            return Ok(Err(short));
+        }
+    };
+    body["max_tokens"] = json!(room.unwrap_or(least));
+    body["model"] = json!(s.model.name);
+    s.requests += 1;
+    // Together with other requests that are out, never more than the agent may spend.
+    s.lent += most;
+    let wish = Wish { at: (s.run.clone(), s.at, s.item), number: t.number };
+    tx.put(&Thought { body: Some(body), aside: most, draws, ..t })?;
+    tx.effect(THOUGHT, &run.place, serde_json::to_value(wish)?, tx.now())?;
+    Ok(Ok(()))
+}
+/// Tells the model something after all that the program said.
+fn say(kind: Kind, body: &mut Value, text: &str) {
+    let Some(all) = body["messages"].as_array_mut() else { return };
+    let part = json!({ "type": "text", "text": text });
+    match all.last_mut() {
+        // The program began the answer itself, and nothing may come between.
+        Some(m) if m["role"] == "assistant" => {}
+        Some(m) if m["role"] == "user" => match &mut m["content"] {
+            Value::Array(parts) => parts.push(part),
+            Value::String(said) => m["content"] = json!([{ "type": "text", "text": *said }, part]),
+            _ => {}
+        },
+        Some(_) if kind == Kind::Compatible => all.push(json!({ "role": "user", "content": text })),
+        _ => {}
+    }
+}
+/// Its questions wait until it has more. If nobody can pay for its machine meanwhile, its run pauses.
+fn stand(tx: &mut Tx, s: Session, short: &str) -> Result<(), Fault> {
+    let a = s.attempt();
+    work::save(tx, &s)?;
+    if !workflows::stands::stand(tx, &a, short)? {
+        engine::short_of_money(tx, &a, short)?;
+    }
+    Ok(())
+}
+/// Its run has more of what it was short of, so what it asked meanwhile is asked now.
+pub(crate) fn goes_on(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
+    if let Some(p) = &mut s.program {
+        p.stood = false;
+    }
+    let (run, d) = (tx.get::<Run>(&s.run)?, s.definition(tx)?);
+    let kind = tx.get::<Provider>(&s.provider)?.map(|p| p.kind);
+    let waits = s.program.as_mut().map(|w| std::mem::take(&mut w.waits)).unwrap_or_default();
+    let (Some(run), Some(d), Some(kind)) = (run, d, kind) else {
+        // Nobody can answer it any more, and a program that hears nothing would wait for ever.
+        for w in waits {
+            if let Some(mut t) = tx.get::<Thought>(&(s.run.clone(), s.at, s.item, w.number))? {
+                let why = "The agent or its model was removed.".into();
+                t.answer = Some(Err(Failure { trouble: Trouble::Invalid, why, may_cost: false }));
+                tx.put(&t)?;
+            }
+        }
+        return work::save(tx, &s);
+    };
+    let mut waits = waits.into_iter();
+    while let Some(w) = waits.next() {
+        let Some(t) = tx.get::<Thought>(&(s.run.clone(), s.at, s.item, w.number))? else { continue };
+        if let Err(short) = send(tx, &mut s, &d, &run, kind, t)? {
+            if let Some(p) = &mut s.program {
+                p.waits = std::iter::once(w).chain(waits).collect();
+            }
+            return stand(tx, s, &short);
+        }
+    }
+    work::save(tx, &s)
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -497,6 +637,9 @@ fn heard(tx: &mut Tx, w: &Wish, result: Result<(Answer, Value), Failure>) -> Res
             s.used.output += u.output;
             s.used.cache_read += u.cache_read;
             s.used.cache_write += u.cache_write;
+            if mine {
+                (s.known, s.fresh) = (u.input + u.cache_read + u.cache_write + u.output, 0);
+            }
             let uses = a
                 .blocks
                 .iter()
@@ -513,6 +656,11 @@ fn heard(tx: &mut Tx, w: &Wish, result: Result<(Answer, Value), Failure>) -> Res
     if mine {
         work::add(tx, &mut s, part)?;
         work::save(tx, &s)?;
+        // What this could have cost was set aside, and it cost less. That can be enough for what waits.
+        let waits = s.program.as_ref().is_some_and(|p| !p.waits.is_empty());
+        if waits && s.lent == 0 && cost < most {
+            workflows::stands::try_again(tx, &s.run)?;
+        }
     }
     Ok(())
 }
