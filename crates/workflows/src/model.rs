@@ -362,7 +362,8 @@ pub struct Pause {
     /// The pause of many agents that paused it, as in `fleet.steering`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steering: Option<String>,
-    /// The budget that cannot cover its next step, or `step:` for what one task of an agent may cost.
+    /// The budget that cannot cover its next step, or `step:` for what one task of an agent may cost,
+    /// `step:requests` for how often it may ask its model, and `step:time` for how long it may work.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub short: Option<String>,
     /// Other runs wait because of it, and the owner was told (WF-11).
@@ -504,6 +505,10 @@ impl Run {
     /// The position of its only step, if it carries out a step for something else.
     pub fn only(&self) -> Option<u64> {
         self.deploys.as_ref().map(|p| p.at).or(self.behind.as_ref().map(|b| b.at))
+    }
+    /// How many milliseconds it has been running by now. Waiting and pauses do not count.
+    pub fn worked_by(&self, now: u64) -> u64 {
+        self.worked + self.since.map_or(0, |s| now.saturating_sub(s))
     }
     /// Whether it takes a place among the runs that a workflow may have at once.
     fn takes_place(&self) -> bool {

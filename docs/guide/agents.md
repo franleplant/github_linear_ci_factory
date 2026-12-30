@@ -156,27 +156,27 @@ If the answer lists places under `waits for`, someone who manages those has to g
 
 An agent that does the same step three times and gets the same answer each time is told so. If it goes on, whoever answers for it has one line in the inbox for all such tasks, with what each repeats, what it cost so far, and what it said last. Only steps that are exactly the same count, and an agent that tries something a little different each time is noticed later, by its plan.
 
-The overview of agents says how many parts of its plan each has done. An agent that spends a third of what its task may cost without getting another part done is told so, and at half it is in the same line of the inbox. Another plan alone is no progress. Plumbline goes by what the agent says is done, so an agent that says so too early is not noticed.
+The overview of agents says how many parts of its plan each has done. An agent that uses a third of what its task may cost, of its requests to its model, or of its time without getting another part done is told so, and at half it is in the same line of the inbox. So one with a model that costs nothing is noticed too. Another plan alone is no progress. Plumbline goes by what the agent says is done, so an agent that says so too early is not noticed.
 
 ```sh
 plumbline agents circling
 ```
 
-The answer gives `repeats` for steps done again, and `no_further` for a plan that stands still. Tell them what to do, and each reads it before its next step. Or end them, and their tickets are free for others.
+The answer gives `repeats` for steps done again, and `no_further` for a plan that stands still. `nearest` is there if requests or time will run out before the money. Tell them what to do, and each reads it before its next step. Or end them, and their tickets are free for others.
 
 ```sh
 plumbline agents tell-these '["RUN"]' "The number is in the ticket for the cellar"   # refused
 ```
 
-## When a task costs all that it may
+## When a task used up what it may
 
-Shortly before, an agent is asked to say what it has, what is left, and what it takes to finish. An agent that reaches `limits.dollars` stops where it is and waits. Whoever answers for it has one line in the inbox for all such tasks, with what each cost, how far it is, and what it said then. For an agent that is a step in a workflow, that is whoever answers for the workflow.
+Shortly before, an agent is asked to say what it has, what is left, and what it takes to finish. An agent that reaches `limits.dollars`, has asked its model as often as `limits.requests` says, or has worked for an hour on something it was given directly, stops where it is and waits. Whoever answers for it has one line in the inbox for all such tasks, with what each cost, how far it is, and what it said then. For an agent that is a step in a workflow, that is whoever answers for the workflow.
 
 ```sh
 plumbline agents at-limit
 ```
 
-Give more, and each goes on where it stopped. Without an amount, each gets as much as it had in the beginning. Only this task gets more: what the agent may cost each month, and the budgets of the team and the organization, still hold. Or end them, and their tickets are free for others.
+Give more, and each goes on where it stopped. Without an amount, each gets as much as it had in the beginning. Requests and time are always given that way. Only this task gets more: what the agent may cost each month, and the budgets of the team and the organization, still hold. Or end them, and their tickets are free for others.
 
 ```sh
 plumbline agents give-more '["RUN"]' --dollars 2   # refused

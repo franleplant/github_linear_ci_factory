@@ -318,7 +318,7 @@ impl Command for Think {
         tx.as_system(WHY, |tx| {
             let mut s = session(tx, &i.machine, &i.attempt)?;
             let d = s.definition(tx)?.ok_or_else(|| Fault::conflict("The agent was removed."))?;
-            if s.requests >= d.limits.requests() {
+            if s.requests >= s.may_ask(&d) {
                 return Err(Fault::conflict(format!(
                     "It asked its model {} times, which is its limit for one task.",
                     s.requests

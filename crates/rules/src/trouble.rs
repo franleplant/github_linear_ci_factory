@@ -88,11 +88,11 @@ impl Circle {
     }
 }
 
-/// An agent hears about it once it spent a third of what the task may cost without a part of its plan getting
-/// done, and a person is asked at half.
+/// An agent hears about it once it used a third of what the task may cost, or of its requests or its time, without
+/// a part of its plan getting done, and a person is asked at half. A model that costs nothing takes time too.
 const TELLS: u64 = 3;
 const HALF: u64 = 2;
-/// Fewer steps than this say nothing, however much they cost.
+/// Fewer steps than this say nothing, however much they cost or however long they took.
 const FEW_STEPS: u32 = 10;
 
 /// How long an agent has gone without getting further with its plan, in one task.
@@ -102,13 +102,13 @@ pub struct Standstill {
     pub asked: bool,
 }
 impl Standstill {
-    /// After another step. `further`: a part of its plan got done. `spent` and `steps`: since the last time that
-    /// one did. `limit`: what the whole task may cost.
-    pub fn step(self, further: bool, spent: u64, steps: u32, limit: u64) -> (Standstill, Turned) {
+    /// After another step. `further`: a part of its plan got done. `used` and `steps`: since the last time that
+    /// one did. `used` says for each limit of the whole task how much of it went, and how much there is.
+    pub fn step(self, further: bool, used: [(u64, u64); 3], steps: u32) -> (Standstill, Turned) {
         if further {
             return (Standstill::default(), if self.asked { Turned::Out } else { Turned::Nothing });
         }
-        let is_over = |share: u64| steps >= FEW_STEPS && spent > 0 && spent >= limit / share;
+        let is_over = |share: u64| steps >= FEW_STEPS && used.iter().any(|(n, limit)| *n > 0 && *n >= limit / share);
         if !self.told && !self.asked && is_over(TELLS) {
             return (Standstill { told: true, ..self }, Turned::TellAgent);
         }
@@ -124,16 +124,17 @@ mod proofs {
     use super::*;
 
     /// FAC-37. All amounts and numbers of steps: a person is asked about an agent that gets no further only
-    /// after it was told, once, and not before half of its money is gone since it last got further.
+    /// after it was told, once, and not before half of its money, requests or time is gone since it last got further.
     #[kani::proof]
     fn a_person_is_asked_about_a_standstill_only_after_the_agent_was_told() {
         let was = Standstill { told: kani::any(), asked: kani::any() };
-        let (further, spent, steps): (bool, u64, u32) = (kani::any(), kani::any(), kani::any());
-        let limit: u64 = kani::any();
-        let (is, turned) = was.step(further, spent, steps, limit);
+        let (further, steps): (bool, u32) = (kani::any(), kani::any());
+        let used: [(u64, u64); 3] = kani::any();
+        let (is, turned) = was.step(further, used, steps);
         assert_eq!(turned == Turned::AskPerson, !was.asked && is.asked);
         if turned == Turned::AskPerson {
-            assert!(was.told && !further && steps >= FEW_STEPS && spent > 0 && spent >= limit / 2);
+            assert!(was.told && !further && steps >= FEW_STEPS);
+            assert!(used.iter().any(|(n, limit)| *n > 0 && *n >= limit / 2));
         }
         assert_eq!(turned == Turned::TellAgent, !was.told && is.told);
         assert_eq!(turned == Turned::Out, was.asked && further);

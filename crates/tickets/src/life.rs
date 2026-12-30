@@ -557,17 +557,47 @@ pub fn pause_hold(tx: &mut Tx, id: &str, by: &str) -> Result<bool, Fault> {
 /// someone else's (TKT-12). Call as the system.
 pub fn run_waits(tx: &mut Tx, run: &str, agent: &str, about: &str, waits: bool) -> Result<(), Fault> {
     let by = format!("run:{run}");
-    for t in tx.by::<Ticket>("holder", &(agent,), None, usize::MAX)?.items {
-        let Some(h) = t.hold.as_ref().filter(|h| match &h.run {
-            Some(r) => r == run,
-            None => about == t.subject(),
-        }) else {
-            continue;
-        };
+    for (t, h) in held_in(tx, run, agent, about)? {
         if waits && !t.has_expired(tx.now()) {
             pause_hold(tx, &t.id, &by)?;
         } else if !waits && h.paused.as_ref().is_some_and(|p| p.by == by) {
             resume_hold(tx, &t.id, None)?;
+        }
+    }
+    Ok(())
+}
+/// What this agent holds for this run.
+fn held_in(v: &View, run: &str, agent: &str, about: &str) -> Result<Vec<(Ticket, Hold)>, Fault> {
+    let all = v.by::<Ticket>("holder", &(agent,), None, usize::MAX)?.items.into_iter();
+    let is_its = |t: &Ticket, h: &Hold| h.run.as_ref().map_or(about == t.subject(), |r| r == run);
+    Ok(all.filter_map(|t| t.hold.clone().filter(|h| is_its(&t, h)).map(|h| (t, h))).collect())
+}
+/// An agent went a step further in its run, which keeps its tickets with it although it did nothing to them
+/// (TKT-12). Otherwise one that reads and tries for half an hour loses the ticket under its hands. Call as the
+/// system.
+pub fn run_works(tx: &mut Tx, run: &str, agent: &str, about: &str) -> Result<(), Fault> {
+    let now = tx.now();
+    for (mut t, h) in held_in(tx, run, agent, about)? {
+        // Not at each step, because half of its time is long enough to do the next one.
+        let soon = h.until.is_some_and(|u| u > now && u - now < h.duration() / 2);
+        if h.paused.is_none()
+            && soon
+            && let Ok(l) = lease::renew(&Some(h.lease()), &h.holder, h.epoch, now, h.duration())
+        {
+            t.hold = Some(h.moved(l, h.length));
+            tx.put(&t)?;
+        }
+    }
+    Ok(())
+}
+/// A run is over, so what its agent took by itself and did not finish is free for others (TKT-12). What it was
+/// given is looked after in [`crate::given::ended`], and what is in review stays with it (TKT-24). Call as the
+/// system.
+pub fn run_ended(tx: &mut Tx, run: &str, agent: &str) -> Result<(), Fault> {
+    for (t, _) in held_in(tx, run, agent, "")? {
+        let was_given = crate::given::of(tx, &t.id)?.is_some_and(|g| g.run.as_deref() == Some(run));
+        if !was_given && t.category == Category::InProgress && !t.has_expired(tx.now()) {
+            pass_on(tx, t, None)?;
         }
     }
     Ok(())

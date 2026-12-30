@@ -80,12 +80,12 @@ export const agents: Area = {
     },
     {
       kind: "task_cost",
-      name: t("Cost of a task"),
+      name: t("Task at its limit"),
       icon: Coins,
       to: () => "/agents/limits",
       look: async (id) => {
         const x = (await call("agents.at_limit", { run: id })).items[0];
-        return { title: x ? x.name : t("Cost of a task") };
+        return { title: x ? x.name : t("Task at its limit") };
       },
     },
     {

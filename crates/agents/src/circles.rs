@@ -1,10 +1,10 @@
 //! Agents that get nowhere in one task (FAC-37): they go in circles, which means that they do the same steps
-//! again and get the same results, or they spend much without a part of their plan getting done. The agent is
-//! told first. If it goes on, whoever answers for it is asked, long before the money is gone.
+//! again and get the same results, or they use much without a part of their plan getting done. The agent is
+//! told first. If it goes on, whoever answers for it is asked, long before its money, requests or time are gone.
 //! Only what is on record counts: steps that are the same to the letter, and parts that the agent itself says
 //! are done.
 
-use crate::at_limit::{self, Words};
+use crate::at_limit::{self, LimitOf, UsedOf, Words};
 use crate::talk::Use;
 use crate::work::{Phase, Session, Wanted};
 use crate::{event, operation};
@@ -49,6 +49,11 @@ pub struct Going {
     pub further_at: Option<u64>,
     #[serde(default)]
     pub further_cost: u64,
+    /// How often it had asked its model by then, and how long its run had worked, in milliseconds.
+    #[serde(default)]
+    pub further_requests: Option<u64>,
+    #[serde(default)]
+    pub further_worked: Option<u64>,
     /// How many steps it did since.
     #[serde(default)]
     pub steps: u32,
@@ -79,7 +84,7 @@ pub fn subject(run: &str) -> String {
 /// It did all of this in one step.
 pub(crate) fn did(tx: &mut Tx, s: &mut Session, all: &[Wanted]) -> Result<(), Fault> {
     circled(tx, s, all)?;
-    got_further(tx.now(), s);
+    got_further(tx, s)?;
     // Nothing comes of what is only rehearsed.
     let asks = !s.rehearses && (s.circle.still || s.circle.asked().is_some());
     match s.circle.since {
@@ -128,36 +133,60 @@ fn circled(tx: &mut Tx, s: &mut Session, all: &[Wanted]) -> Result<(), Fault> {
     Ok(())
 }
 /// Whether more of its plan is done than ever before. Another plan alone gets it no further.
-fn got_further(now: u64, s: &mut Session) {
-    let (done, cost) = (done_of(s), s.cost + s.lent);
+fn got_further(v: &View, s: &mut Session) -> Result<(), Fault> {
+    let Some(r) = v.get::<Run>(&s.run)? else { return Ok(()) };
+    let all = at_limit::used(v, &r, s)?;
+    let [(cost, _), (requests, _), (worked, _)] = all;
+    let (now, done) = (v.now(), done_of(s));
     let g = &mut s.circle;
     let further = done > g.done;
     if further {
         (g.done, g.further_at, g.further_cost, g.steps) = (done, Some(now), cost, 0);
+        (g.further_requests, g.further_worked) = (Some(requests), Some(worked));
     } else {
         g.steps = g.steps.saturating_add(1);
     }
-    let spent = cost.saturating_sub(g.further_cost);
+    // From its first step on, because others may have worked in the run before.
+    let since = [g.further_cost, *g.further_requests.get_or_insert(requests), *g.further_worked.get_or_insert(worked)];
+    let mut used = all;
+    used.iter_mut().zip(since).for_each(|((n, _), before)| *n = n.saturating_sub(before));
     let was = Standstill { told: g.told, asked: g.still };
-    let (is, turned) = was.step(further, spent, g.steps, s.limit);
+    let (is, turned) = was.step(further, used, g.steps);
     (g.told, g.still) = (is.told, is.asked);
     if turned == Turned::TellAgent {
         let what = if s.plan.is_empty() { "you made no plan" } else { "no part of your plan got done meanwhile" };
+        let used = match at_limit::nearest(used) {
+            None => format!(
+                "You spent {} of the {} that this task may cost",
+                at_limit::cents(used[0].0),
+                at_limit::cents(s.limit)
+            ),
+            Some(UsedOf { of: LimitOf::Time, used, limit }) => {
+                format!("You worked {used} of the {limit} minutes that this task may take")
+            }
+            Some(u) => format!("You gave {} of the {} answers that you may be asked for in this task", u.used, u.limit),
+        };
         s.news.push(format!(
-            "You spent {} of the {} that this task may cost, and {what}. Call `plan` now. If parts are done, say so \
+            "{used}, and {what}. Call `plan` now. If parts are done, say so \
              there. If the part that you are at is large, split it. If something keeps you from it, ask a person who \
              can help, or call finish and say what is missing. If you go on like this, whoever answers for you is \
-             asked to step in.",
-            at_limit::cents(spent),
-            at_limit::cents(s.limit)
+             asked to step in."
         ));
     }
+    Ok(())
 }
 /// Someone told it something or gave it more, or it ended. What it did before does not count any more.
 pub(crate) fn told(tx: &mut Tx, s: &mut Session) -> Result<(), Fault> {
     let was_asked = s.circle.since.is_some();
-    s.circle =
-        Going { done: done_of(s), further_at: Some(tx.now()), further_cost: s.cost + s.lent, ..Going::default() };
+    let worked = tx.get::<Run>(&s.run)?.map(|r| r.worked_by(tx.now()));
+    s.circle = Going {
+        done: done_of(s),
+        further_at: Some(tx.now()),
+        further_cost: s.cost + s.lent,
+        further_requests: Some(s.requests),
+        further_worked: worked,
+        ..Going::default()
+    };
     if was_asked { out(tx, s) } else { Ok(()) }
 }
 fn out(tx: &mut Tx, s: &mut Session) -> Result<(), Fault> {
@@ -238,6 +267,9 @@ pub struct CirclingTask {
     /// What it cost so far and what it may cost, in millionths of a dollar.
     pub cost: u64,
     pub limit: u64,
+    /// The limit that it is nearer to, if that is how often it may ask its model or how long it may work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nearest: Option<UsedOf>,
     /// How many parts of its plan are done, and how many it has. 0 if it made no plan, or you may not see it.
     pub done: u64,
     pub parts: u64,
@@ -268,7 +300,7 @@ pub struct CirclingTasks {
     /// What goes on longest first.
     pub items: Vec<CirclingTask>,
 }
-operation!(Circling: CirclingIn => CirclingTasks, "agents.circling", "Agents that get nowhere", "Agents at work that do the same steps again and again with the same results, or spend much while no part of their plan gets done, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`.");
+operation!(Circling: CirclingIn => CirclingTasks, "agents.circling", "Agents that get nowhere", "Agents at work that do the same steps again and again with the same results, or use much of their money, requests or time while no part of their plan gets done, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`.");
 impl Query for Circling {
     fn run(v: &View, _: CirclingIn) -> Result<CirclingTasks, Fault> {
         Ok(CirclingTasks { items: known(v)? })
@@ -293,6 +325,11 @@ pub fn known(v: &View) -> Result<Vec<CirclingTask>, Fault> {
             what: if told && s.circle.asked().is_some() { s.circle.what.clone() } else { vec![] },
             cost: s.cost + s.lent,
             limit: s.limit,
+            // Its money says most of one that only repeats itself, if it costs any.
+            nearest: match s.circle.still || s.cost + s.lent == 0 {
+                true => at_limit::nearest(v.as_system(WHY, |v| at_limit::used(v, &r, &s))?),
+                false => None,
+            },
             done: if told { s.plan.iter().filter(|m| m.done).count() as u64 } else { 0 },
             parts: if told { s.plan.len() as u64 } else { 0 },
             no_further: s.circle.still.then(|| NoFurther {

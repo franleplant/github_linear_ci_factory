@@ -133,7 +133,7 @@ An agent asked for access that its task needs.
 
 ## agent.at_limit
 
-An agent used up what one task may cost, and waits for someone who gives it more or ends it.
+An agent used up what one task may cost or how long it may take, and waits for someone who gives it more or ends it.
 
 | Field | Value | |
 |---|---|---|
@@ -204,7 +204,7 @@ A policy that lets work go on without a person stopped holding for an agent.
 
 ## agent.given_more
 
-Someone let an agent spend more on one task.
+Someone gave an agent more for one task.
 
 | Field | Value | |
 |---|---|---|

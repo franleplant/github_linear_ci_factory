@@ -343,6 +343,8 @@ export type AgentHold = {
   /** When whatever set it ends it. */
   until?: number | null;
 };
+/** What one task may use only so much of. */
+export type AgentLimitOf = "money" | "requests" | "time";
 export type AgentLimits = {
   /** The most one task may cost. What the workflow's step says counts too. */
   dollars?: number | null;
@@ -478,6 +480,12 @@ export type AgentTree = {
   can_take_over: boolean;
   /** Places that it has access to and you do not, or not as much. It could do less there once you took it over. */
   beyond_you: (Scope)[];
+};
+/** How much of a limit a task has used. */
+export type AgentUsedOf = {
+  of: AgentLimitOf;
+  used: number;
+  limit: number;
 };
 export type AgentVersionLine = {
   number: number;
@@ -1549,6 +1557,8 @@ export type CirclingTask = {
   /** What it cost so far and what it may cost, in millionths of a dollar. */
   cost: number;
   limit: number;
+  /** The limit that it is nearer to, if that is how often it may ask its model or how long it may work. */
+  nearest?: AgentUsedOf | null;
   /** How many parts of its plan are done, and how many it has. 0 if it made no plan, or you may not see it. */
   done: number;
   parts: number;
@@ -7662,7 +7672,7 @@ export type RunPause = {
   was_cancelling: boolean;
   /** The pause of many agents that paused it, as in `fleet.steering`. */
   steering?: string | null;
-  /** The budget that cannot cover its next step, or `step:` for what one task of an agent may cost. */
+  /** The budget that cannot cover its next step, or `step:` for what one task of an agent may cost, `step:requests` for how often it may ask its model, and `step:time` for how long it may work. */
   short?: string | null;
   /** Other runs wait because of it, and the owner was told (WF-11). */
   told?: boolean;
@@ -8746,7 +8756,7 @@ export type TargetNow = {
   busy?: Deployment | null;
   waiting: (Deployment)[];
 };
-/** A task of an agent that waits because it cost all that it may. */
+/** A task of an agent that waits because it used up what it may. */
 export type TaskAtLimit = {
   run: string;
   agent: string;
@@ -8759,7 +8769,9 @@ export type TaskAtLimit = {
   cost: number;
   /** What it may cost, with all that it was given since. */
   limit: number;
-  /** What `agents.give_more` gives if you name no amount. */
+  /** The limit that it reached, if that is not what it may cost. */
+  reached?: AgentUsedOf | null;
+  /** What `agents.give_more` gives if you name no amount. In millionths of a dollar, or in requests or minutes if `reached` is about that. */
   more: number;
   /** How many parts of its plan are done, and how many it has. 0 if it made no plan, or you may not see it. */
   done: number;
@@ -11236,7 +11248,7 @@ export interface Ops {
   /** When it next looks at its own time limits. */
   alarm?: number | null;
 } };
-  /** Tasks of agents that cost all that they may and wait for you: what each cost, how far it is, and what it said last. */
+  /** Tasks of agents that cost all that they may, asked their model as often as they may, or worked as long as they may, and wait for you: what each cost, how far it is, and what it said last. */
   "agents.at_limit": { input: {
   /** Only this run. */
   run?: string | null;
@@ -11254,7 +11266,7 @@ export interface Ops {
   definition?: AgentDefinition | null;
   problems: (AgentProblem)[];
 } };
-  /** Agents at work that do the same steps again and again with the same results, or spend much while no part of their plan gets done, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`. */
+  /** Agents at work that do the same steps again and again with the same results, or use much of their money, requests or time while no part of their plan gets done, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`. */
   "agents.circling": { input: Record<string, never>; output: {
   /** What goes on longest first. */
   items: (CirclingTask)[];
@@ -11404,7 +11416,7 @@ export interface Ops {
   /** Which agent it improves, and the runs that went wrong. */
   improves?: Improves | null;
 } };
-  /** Ends tasks that cost all that they may, or that get nowhere. What the agents did stays, and their tickets are free for others. */
+  /** Ends tasks that used up what they may, or that get nowhere. What the agents did stays, and their tickets are free for others. */
   "agents.end_tasks": { input: {
   /** The runs, as `agents.at_limit` or `agents.circling` shows them. */
   runs: (string)[];
@@ -11485,11 +11497,11 @@ export interface Ops {
   /** The agents that this was about. */
   agents: (string)[];
 } };
-  /** Lets agents spend more on tasks that cost all that they may. Each goes on where it stopped, and only this task gets more. The budgets of the agent, team and organization still hold. */
+  /** Lets agents go on with tasks that used up what they may: money, requests to their model, or time. Each goes on where it stopped, and only this task gets more. The budgets of the agent, team and organization still hold. */
   "agents.give_more": { input: {
   /** The runs, as `agents.at_limit` shows them. */
   runs: (string)[];
-  /** How much more each may cost. As much as it had in the beginning if left out. */
+  /** How much more each may cost. As much as it had in the beginning if left out. Leave it out for tasks that need more requests or time, and each gets as much of that as it had in the beginning. */
   dollars?: number | null;
 }; output: {
   runs: (string)[];
@@ -27766,22 +27778,22 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.apply_improvement": { title: "Apply improvement", about: "Puts a proposed change to an agent or a workflow in force, exactly as it was compared with the version there is. All tasks of the comparison have to be over, and what it changes must not have changed since.", query: false, destructive: false, needs: ["comparison"], fields: {"comparison":"text"} },
   "agents.ask_access": { title: "Ask for access", about: "For an agent that was refused something its task needs. Those who can give the access see it in their inbox, with your reason. Ask the same again later to learn what they said.", query: false, destructive: false, needs: ["place","level","why"], fields: {"place":"text","level":"text","why":"text"} },
   "agents.assign": { title: "Assign a task to an agent", about: "Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done.", query: false, destructive: false, needs: ["agent","task"], fields: {"agent":"text","task":"text","about":"text","place":"text","dollars":"json"} },
-  "agents.at_limit": { title: "Tasks at their limit", about: "Tasks of agents that cost all that they may and wait for you: what each cost, how far it is, and what it said last.", query: true, destructive: false, needs: [], fields: {"run":"text"} },
+  "agents.at_limit": { title: "Tasks at their limit", about: "Tasks of agents that cost all that they may, asked their model as often as they may, or worked as long as they may, and wait for you: what each cost, how far it is, and what it said last.", query: true, destructive: false, needs: [], fields: {"run":"text"} },
   "agents.check": { title: "Check an agent", about: "Finds the mistakes in the description of an agent without saving it, and turns its text into a form or a form into text.", query: true, destructive: false, needs: [], fields: {"text":"text","definition":"json"} },
-  "agents.circling": { title: "Agents that get nowhere", about: "Agents at work that do the same steps again and again with the same results, or spend much while no part of their plan gets done, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`.", query: true, destructive: false, needs: [], fields: {} },
+  "agents.circling": { title: "Agents that get nowhere", about: "Agents at work that do the same steps again and again with the same results, or use much of their money, requests or time while no part of their plan gets done, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`.", query: true, destructive: false, needs: [], fields: {} },
   "agents.compare": { title: "Compare versions of an agent", about: "Has two versions of an agent do the same past tasks again, to compare how they went, what they cost and how long they took. They only rehearse: nothing they do is kept. It costs what the models cost, for each version and task.", query: false, destructive: false, needs: ["agent","first"], fields: {"agent":"text","first":"json","second":"json","draft":"text","tasks":"texts","most":"json","dollars":"json"} },
   "agents.compare_workflow": { title: "Compare versions of a workflow", about: "Has two versions of a workflow do again what it did for past events, to compare how they went, what they cost and how long they took. Its agents only rehearse, its commands run without secrets, and every other step only says what it would do. It costs what the models and machines cost, for each version and run.", query: false, destructive: false, needs: ["workflow","first"], fields: {"workflow":"text","first":"json","second":"json","draft":"text","runs":"texts","most":"json","dollars":"json"} },
   "agents.comparison": { title: "Comparison of two versions", about: "How two versions of an agent or a workflow did on the same past tasks: how each task went, what it cost and how long it took. It says how many tasks count, and names a better version only if there were enough.", query: true, destructive: false, needs: ["comparison"], fields: {"comparison":"text"} },
   "agents.comparisons": { title: "Comparisons of an agent", about: "Which versions of an agent were compared with each other, the latest first.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "agents.correct_memory": { title: "Correct what an agent remembers", about: "Changes one thing that an agent remembers. It works by your words from its next task on.", query: false, destructive: false, needs: ["agent","memory","text"], fields: {"agent":"text","memory":"text","text":"text"} },
   "agents.draft": { title: "Write from a description", about: "Has a model write a workflow or an agent from what you want in your own words, or change one you have. It takes a moment: read it with agents.get_draft. Nothing is saved until you save the text.", query: false, destructive: false, needs: ["what","wish"], fields: {"what":"text","wish":"text","text":"text","place":"text","model":"text"} },
-  "agents.end_tasks": { title: "End these tasks", about: "Ends tasks that cost all that they may, or that get nowhere. What the agents did stays, and their tickets are free for others.", query: false, destructive: false, needs: ["runs"], fields: {"runs":"texts"} },
+  "agents.end_tasks": { title: "End these tasks", about: "Ends tasks that used up what they may, or that get nowhere. What the agents did stays, and their tickets are free for others.", query: false, destructive: false, needs: ["runs"], fields: {"runs":"texts"} },
   "agents.flow": { title: "Flow of work", about: "All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost.", query: true, destructive: false, needs: [], fields: {"place":"text","days":"json"} },
   "agents.forget": { title: "Make an agent forget", about: "Removes one thing that an agent remembers, or everything that you can see of it. It cannot be brought back.", query: false, destructive: true, needs: ["agent"], fields: {"agent":"text","memory":"text"} },
   "agents.get": { title: "Agent", about: "One agent: how it should work, its model, what it may use and where, its limits, and who answers for it.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","version":"json"} },
   "agents.get_draft": { title: "Read a draft", about: "What became of a workflow or an agent that you had written from a description.", query: true, destructive: false, needs: ["draft"], fields: {"draft":"text"} },
   "agents.give_access": { title: "Give the access", about: "Gives agents exactly the access that they asked for, until you take it back. Work that waits for it goes on by itself. You need to answer for the agent, or manage the organization, and manage the place.", query: false, destructive: false, needs: ["asks"], fields: {"asks":"texts"} },
-  "agents.give_more": { title: "Give more", about: "Lets agents spend more on tasks that cost all that they may. Each goes on where it stopped, and only this task gets more. The budgets of the agent, team and organization still hold.", query: false, destructive: false, needs: ["runs"], fields: {"runs":"texts","dollars":"json"} },
+  "agents.give_more": { title: "Give more", about: "Lets agents go on with tasks that used up what they may: money, requests to their model, or time. Each goes on where it stopped, and only this task gets more. The budgets of the agent, team and organization still hold.", query: false, destructive: false, needs: ["runs"], fields: {"runs":"texts","dollars":"json"} },
   "agents.hand_back": { title: "Hand its machine back", about: "Closes the terminal on an agent's machine. The agent is told that you were there, and goes on.", query: false, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json"} },
   "agents.improve": { title: "Propose an improvement", about: "Has a model read what went wrong in the latest tasks of an agent and propose a change to its text. Read it with agents.get_draft. Nothing changes: give the draft to agents.compare to have it do past tasks beside the version in force, and a person can then put it in force.", query: false, destructive: false, needs: ["agent"], fields: {"agent":"text","model":"text"} },
   "agents.improve_workflow": { title: "Propose an improvement to a workflow", about: "Has a model read what went wrong in the latest runs of a workflow and propose a change to its text. Read it with agents.get_draft. Nothing changes: give the draft to agents.compare_workflow to have it do past runs again beside the version in force, and a person decides then.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text","model":"text"} },
@@ -28568,14 +28580,14 @@ export const events: Record<string, string> = {
   "account.way_in_removed": "A passkey, password or email address was removed from an account.",
   "agent.access_answered": "An agent has the access that it asked for, or a person refused it.",
   "agent.access_asked": "An agent asked for access that its task needs.",
-  "agent.at_limit": "An agent used up what one task may cost, and waits for someone who gives it more or ends it.",
+  "agent.at_limit": "An agent used up what one task may cost or how long it may take, and waits for someone who gives it more or ends it.",
   "agent.changed_by_agent": "An agent added another one, or changed what it is. Whoever answers for it is told.",
   "agent.compared": "Two versions of an agent or a workflow began to do the same past tasks, to compare them.",
   "agent.draft_moved": "A workflow or an agent that is being written from a description got further.",
   "agent.freedom_asked": "An agent changed, so a person has to agree again that a policy holds for it.",
   "agent.freedom_given": "A person let a policy hold for an agent again.",
   "agent.freedom_lost": "A policy that lets work go on without a person stopped holding for an agent.",
-  "agent.given_more": "Someone let an agent spend more on one task.",
+  "agent.given_more": "Someone gave an agent more for one task.",
   "agent.in_circles": "An agent gets nowhere in a task, also after it was told, and whoever answers for it is asked what it should do. It does the same steps again and again, or no part of its plan gets done.",
   "agent.judged": "A person said which version did a task better.",
   "agent.let_go": "A cause for which an agent was paused ended. It works again if that was the last one.",

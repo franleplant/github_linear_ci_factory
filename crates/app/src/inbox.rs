@@ -324,7 +324,7 @@ fn access_asked(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     let whom = agents::lacks::asks_whom(tx, &text(h, "ask"))?;
     whom.iter().try_for_each(|m| tell(tx, h, m, Why::Yours, &n))
 }
-/// A task of an agent cost all that it may. Whoever decides about it hears of it, once for all that wait for
+/// A task of an agent used up what it may. Whoever decides about it hears of it, once for all that wait for
 /// them, until it was given more or ended (FAC-16).
 fn at_limit(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     const MORE: &str = "more money";
@@ -333,7 +333,7 @@ fn at_limit(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     if h.event.kind != "agent.at_limit" {
         return settled(tx, &about, None, |w| w == MORE);
     }
-    let what = "A task of an agent cost all that it may, and waits. Give it more, or end it.";
+    let what = "A task of an agent used up what it may, and waits. Give it more, or end it.";
     let n = Notice { about, ..asks(h, Kind::Request, what, MORE) };
     let whom = agents::at_limit::asks_whom(tx, &run, &text(h, "agent"))?;
     whom.iter().try_for_each(|m| tell(tx, h, m, Why::Yours, &n))
@@ -347,7 +347,7 @@ fn circles(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     if h.event.kind != "agent.in_circles" {
         return settled(tx, &about, None, |w| w == CIRCLES);
     }
-    let what = "An agent gets nowhere, and spends money. Tell it what to do, or end it.";
+    let what = "An agent gets nowhere, and goes on. Tell it what to do, or end it.";
     let n = Notice { about, ..asks(h, Kind::Request, what, CIRCLES) };
     let whom = agents::circles::asks_whom(tx, &run)?;
     whom.iter().try_for_each(|m| tell(tx, h, m, Why::Yours, &n))

@@ -5,6 +5,7 @@ use ::inbox::home::AgentWork;
 use agents::{at_limit, circles, flow::AtWork, lacks, outage, stopped::Cause};
 use kernel::access::names::LevelName;
 use kernel::*;
+use workflows::engine::{REQUESTS, TASK, TIME};
 use workflows::model::{PauseCause, PausedBy};
 
 /// What it takes, and who can do it.
@@ -87,10 +88,15 @@ fn paused(v: &View, agent: &str, r: &AtWork, p: &PausedBy) -> Result<Hold, Fault
 }
 /// The limit of the task itself, or a budget that it shares with others.
 fn money(v: &View, agent: &str, r: &AtWork) -> Result<Hold, Fault> {
-    let needs = "More money to spend".to_owned();
+    let needs = match r.short.as_deref() {
+        Some(REQUESTS) => "More requests to its model",
+        Some(TIME) => "More time",
+        _ => "More money to spend",
+    };
+    let needs = needs.to_owned();
     let of_run = format!("run:{}", r.run);
     Ok(match r.short.as_deref() {
-        Some(b) if b != workflows::engine::TASK && b != of_run => {
+        Some(b) if ![TASK, REQUESTS, TIME, &of_run].contains(&b) => {
             let who = match b.strip_prefix("agent:") {
                 Some(a) => approvals::answer_for(v, a)?,
                 None => vec![],
