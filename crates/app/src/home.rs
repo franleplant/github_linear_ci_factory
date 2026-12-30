@@ -63,6 +63,7 @@ pub fn desk() -> Desk {
             "access_ask",
             "task_cost",
             "circles",
+            "member",
         ],
         doing,
         finished,
@@ -118,6 +119,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(late_reviews(v, &me, teams)?);
     all.extend(crate::outage::needs(v, &me)?);
     all.extend(crate::services::needs(v)?);
+    all.extend(crate::running_out::needs(v)?);
     all.extend(crate::lacks::needs(v)?);
     all.extend(crate::at_limit::needs(v)?);
     all.extend(crate::circles::needs(v)?);

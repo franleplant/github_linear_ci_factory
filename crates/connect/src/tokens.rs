@@ -124,6 +124,7 @@ fn next(tx: &mut Tx, mut c: Connection, new: New) -> Result<Connected, Fault> {
         made_by: c.made_by.clone(),
         for_run: None,
         connection: Some(c.id.clone()),
+        may_end: false,
     };
     // Those before stay for as long as they last, because requests may be on their way with them.
     for old in tx.by::<Token>("client", &(&c.id,), None, usize::MAX)?.items {

@@ -380,7 +380,7 @@ function NeedBody(p: { need: Need }) {
   // A change is looked at before it is approved.
   const review = need.kind === "review";
   // Each of several is a link of its own above.
-  const several = need.others !== undefined || need.actions.some((a) => ((a.input as { more?: string[] }).more ?? []).length > 0);
+  const several = need.others !== undefined || need.actions.some((a) => ((a.input as { more?: string[] }).more ?? []).length > 0 || ((a.input as { clients?: string[] }).clients ?? []).length > 1);
   return (
     <>
       <p>{fromServer(need.what)}</p>

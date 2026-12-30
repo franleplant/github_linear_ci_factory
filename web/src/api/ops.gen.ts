@@ -9228,6 +9228,8 @@ export type TokenInfo = {
   created: number;
   /** To within five minutes. */
   last_used?: number | null;
+  /** It runs out soon, or did so in the last week, and can still work longer. */
+  runs_out?: boolean;
 };
 export type Told = {
   at: number;
@@ -10387,6 +10389,8 @@ export interface Ops {
   created: number;
   /** To within five minutes. */
   last_used?: number | null;
+  /** It runs out soon, or did so in the last week, and can still work longer. */
+  runs_out?: boolean;
 } };
   /** Confirms that someone or something keeps its access, or ends it at once. Nobody confirms their own access, unless there is no one else. */
   "access.answer_review": { input: {
@@ -10595,6 +10599,18 @@ export interface Ops {
   /** Milliseconds since 1970. */
   expires: number;
 } };
+  /** Lets access tokens of yours, or of agents you answer for, work longer with the same secret, so nothing changes in the programs that use them. That also works for a week after they ran out. They can do no more than before. */
+  "access.keep_tokens": { input: {
+  /** Which ones, as `client` in the list of access tokens names them. */
+  clients: (string)[];
+  /** For how many days from now, up to 365. */
+  days: number;
+}; output: (TokenInfo)[] };
+  /** Says that access tokens of yours, or of agents you answer for, may run out when their time is over. The inbox no longer asks about them. Until then they go on working. */
+  "access.let_tokens_end": { input: {
+  /** Which ones, as `client` in the list of access tokens names them. */
+  clients: (string)[];
+}; output: Record<string, never> };
   /** The member you are signed in as. */
   "access.me": { input: Record<string, never>; output: {
   id: string;
@@ -27727,6 +27743,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.held_up": { title: "What is held up", about: "What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints.", query: true, destructive: false, needs: [], fields: {} },
   "access.invitations": { title: "Invitations", about: "Open invitations you can withdraw.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "access.invite": { title: "Invite", about: "Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.", query: false, destructive: false, needs: [], fields: {"email":"text","hash":"text","role":"text","place":"text","level":"text","days":"json"} },
+  "access.keep_tokens": { title: "Let access tokens work longer", about: "Lets access tokens of yours, or of agents you answer for, work longer with the same secret, so nothing changes in the programs that use them. That also works for a week after they ran out. They can do no more than before.", query: false, destructive: false, needs: ["clients","days"], fields: {"clients":"texts","days":"json"} },
+  "access.let_tokens_end": { title: "Let access tokens run out", about: "Says that access tokens of yours, or of agents you answer for, may run out when their time is over. The inbox no longer asks about them. Until then they go on working.", query: false, destructive: false, needs: ["clients"], fields: {"clients":"texts"} },
   "access.me": { title: "Who am I", about: "The member you are signed in as.", query: true, destructive: false, needs: [], fields: {} },
   "access.member": { title: "Member", about: "One member: their profile, teams, access, and the agents they answer for.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
   "access.members": { title: "Members", about: "Everyone in the organization, people and agents. A guest sees those they share a place with.", query: true, destructive: false, needs: [], fields: {"after":"text","left":"flag","limit":"json"} },
@@ -28962,6 +28980,8 @@ export const events: Record<string, string> = {
   "ticket.taken_over": "Someone with manage access took a ticket over from its holder.",
   "ticket.unlinked": "A link of a ticket was removed.",
   "token.added": "A member created an access token.",
+  "token.kept": "Someone let an access token work longer.",
+  "token.may_end": "Someone decided that an access token may run out.",
   "token.revoked": "An access token was revoked.",
   "trouble.heard": "An agent got what a person said to settle trouble that it was in.",
   "trouble.noticed": "Agents get in each other's way, or a person settled it.",

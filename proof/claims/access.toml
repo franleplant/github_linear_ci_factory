@@ -119,6 +119,33 @@ limits = "400 seeds of 60 steps in an area made for the test. Real areas have to
 
 [[claim]]
 supports = ["ACC-6"]
+claim = "An access token that is kept longer never outlives the one it was made with, never gets more time than was asked for, and cannot be kept once it ran out a week ago."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/access.rs"
+check = "a_token_kept_longer_ends_with_the_one_it_was_made_with"
+limits = "All times, for the rule. That the operation uses it is tested with fixed cases."
+
+[[claim]]
+supports = ["ACC-6"]
+claim = "Whoever answers for access tokens that are in use is told before they run out, in one line for all of them, and one answer keeps them with the same secret."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "whoever_answers_for_agents_keeps_their_tokens_before_they_run_out"
+limits = "One case with four agents. A week and a tenth of the token's time are guesses. Keys of connected services and model providers are not covered, because Plumbline does not know when they end."
+
+[[claim]]
+supports = ["ACC-6"]
+claim = "Keeping a token that a program made cannot give it more time than that program's own token has."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "a_token_is_kept_no_longer_than_the_one_it_was_made_with"
+limits = "Fixed cases, one token made with another."
+
+[[claim]]
+supports = ["ACC-6"]
 claim = "A limit on operations allows exactly the operations and areas it names."
 level = "tested"
 covers = "code"

@@ -39,7 +39,7 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it"
   await open(page, "members/t/payments");
   await page.getByRole("button", { name: "Give access" }).click();
   await page.getByRole("combobox", { name: "Member or team" }).fill("Iris");
-  await page.getByRole("option", { name: /Iris/ }).click();
+  await page.getByRole("option", { name: "Iris Agent", exact: true }).click();
   await page.getByLabel("What they can do").selectOption("write");
   await page.getByRole("dialog").getByRole("button", { name: "Give access" }).click();
   await expect(page.getByLabel("Access of Iris")).toHaveValue("write");
@@ -169,6 +169,9 @@ test("a team inside another has what the other was given, and whoever moves it s
 
 test("a limited token does only what it was made for, and the log shows who and through what", { tag: "@film" }, async ({ page, request }) => {
   await payments(Agent.owner(request));
+  // The server judges its own steps with tickets. Without other scripts before this one there would be none.
+  const done = (await Agent.owner(request).use("tickets_create", { team: "payments", title: "Count the coins", unrelated: true })).id as string;
+  await Agent.owner(request).use("tickets_claim", { ticket: done });
   await signIn(page);
   const me = await Agent.owner(request).use("access_me", {});
   await open(page, `members/m/${me.id}`);

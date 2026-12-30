@@ -149,6 +149,7 @@ impl Side {
                         made_by: None,
                         for_run: None,
                         connection: None,
+                        may_end: false,
                     })?;
                     Ok(Value::Null)
                 })

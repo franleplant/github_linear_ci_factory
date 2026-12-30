@@ -105,6 +105,12 @@ export function Tokens(p: { member: string; folded?: boolean }) {
           {t("Expired")}
         </StatusMark>
       );
+    if (x.runs_out)
+      return (
+        <StatusMark mark="warn" tone="wait">
+          {t("Runs out soon")}
+        </StatusMark>
+      );
     return (
       <span className="muted small">
         {x.last_used ? (
@@ -138,7 +144,12 @@ export function Tokens(p: { member: string; folded?: boolean }) {
                 </>
               }
               status={state(x)}
-              actions={<Act op="access.revoke_token" input={{ client: x.client }} label={t("Revoke")} />}
+              actions={
+                <>
+                  {x.runs_out && <Act op="access.keep_tokens" input={{ clients: [x.client], days: 90 }} label={t("Keep for three months")} />}
+                  <Act op="access.revoke_token" input={{ client: x.client }} label={t("Revoke")} />
+                </>
+              }
             />
           ))}
         </Rows>

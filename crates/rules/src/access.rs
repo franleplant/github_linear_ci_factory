@@ -294,9 +294,44 @@ pub fn may_change_sponsor(s: Sponsoring) -> bool {
     s.giver_manages_members || (s.giver_is_member && s.takes_it_on && (s.paused || s.giver_is_sponsor))
 }
 
+const DAY: u64 = 86_400_000;
+/// How long before its end whoever answers for an access token hears of it at most, and how long after its end
+/// they can still have it work again (ACC-6).
+pub const ENDING: u64 = 7 * DAY;
+
+/// From when on to say that an access token runs out: in the last tenth of its time, so that one made for a day
+/// is not announced from the start.
+pub fn ends_from(created: u64, until: u64) -> u64 {
+    until - (until.saturating_sub(created) / 10).min(ENDING)
+}
+/// Whether to say so now. That goes on for a while after its end.
+pub fn is_ending(created: u64, until: u64, now: u64) -> bool {
+    now >= ends_from(created, until) && now < until.saturating_add(ENDING)
+}
+
+/// Until when an access token works if a person lets it work for `more` from now on. `maker` is the end of the
+/// one it was made with. Nothing if that is no longer than it works anyway, or if it ended too long ago.
+pub fn works_until(until: u64, maker: Option<u64>, more: u64, now: u64) -> Option<u64> {
+    let then = now.saturating_add(more).min(maker.unwrap_or(u64::MAX));
+    (then > until && then > now && now < until.saturating_add(ENDING)).then_some(then)
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    /// ACC-6. All times.
+    #[kani::proof]
+    fn a_token_kept_longer_ends_with_the_one_it_was_made_with() {
+        let (until, more, now): (u64, u64, u64) = (kani::any(), kani::any(), kani::any());
+        let maker: Option<u64> = kani::any();
+        if let Some(then) = works_until(until, maker, more, now) {
+            assert!(then > until && then > now);
+            assert!(maker.is_none_or(|m| then <= m));
+            assert!(then - now <= more);
+            assert!(now < until || now - until < ENDING);
+        }
+    }
 
     fn level() -> Level {
         match kani::any::<u8>() % 4 {

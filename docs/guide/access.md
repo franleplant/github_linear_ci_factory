@@ -118,6 +118,13 @@ The agent now works with that secret, and every change it makes is recorded unde
 PLUMBLINE_TOKEN=$SECRET plumbline tickets create payments "Look into the slow checkout"
 ```
 
+A token with an end stops working then. The week before, whoever answers for it finds it in the inbox, if it is in use, and can let it work longer. The secret stays the same, so nothing changes in the program. That also works for a week after it ran out. If it may end, say so, and nobody is asked again. Both take a person.
+
+```sh
+plumbline access keep-tokens $TOKEN --days 90   # refused
+plumbline access let-tokens-end $TOKEN   # refused
+```
+
 A token stops working the moment it is revoked.
 
 ```sh
