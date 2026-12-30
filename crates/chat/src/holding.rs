@@ -63,6 +63,11 @@ pub fn for_agents(v: &View, member: &str) -> Result<Option<String>, Fault> {
     let here = v.as_system("whether they are a person", |v| v.get::<Member>(&s.to))?;
     Ok(here.is_some_and(|m| m.is_active_person()).then_some(s.to))
 }
+/// The people for whom someone decides at the moment what their agents need.
+pub fn agents_of(v: &View, who: &str) -> Result<Vec<String>, Fault> {
+    let all = v.as_system("those they decide for", |v| v.by::<StandIn>("to", &(who,), None, usize::MAX))?.items;
+    Ok(all.into_iter().filter(|s| s.agents && s.until > v.now()).map(|s| s.member).collect())
+}
 /// Whom to tell of a question that was asked of someone: them, or who stands in for them.
 pub fn who_has(v: &View, d: &Decision, asked: &str) -> Result<String, Fault> {
     Ok(stand_in(v, d, asked)?.unwrap_or_else(|| asked.to_owned()))

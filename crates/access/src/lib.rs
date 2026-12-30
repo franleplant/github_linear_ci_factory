@@ -7,6 +7,7 @@ pub mod closing;
 pub mod explain;
 pub mod groups;
 pub mod held_up;
+pub mod instead;
 pub mod invitations;
 pub mod members;
 pub mod model;

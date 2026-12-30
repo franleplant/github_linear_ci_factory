@@ -570,7 +570,7 @@ plumbline access invite --email sam@example.com
 
 ## Let access tokens work longer
 
-Lets access tokens of yours, or of agents you answer for, work longer with the same secret, so nothing changes in the programs that use them. That also works for a week after they ran out. They can do no more than before.
+Lets access tokens of yours, or of agents you answer for or decide about for someone who is away, work longer with the same secret, so nothing changes in the programs that use them. That also works for a week after they ran out. They can do no more than before.
 
 A person has to confirm it with their own sign-in.
 
@@ -595,7 +595,7 @@ plumbline access keep-tokens $TOKEN --days 90   # refused
 
 ## Let access tokens run out
 
-Says that access tokens of yours, or of agents you answer for, may run out when their time is over. The inbox no longer asks about them. Until then they go on working.
+Says that access tokens of yours, or of agents you answer for or decide about for someone who is away, may run out when their time is over. The inbox no longer asks about them. Until then they go on working.
 
 A person has to confirm it with their own sign-in.
 

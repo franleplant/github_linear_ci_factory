@@ -113,7 +113,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(approvals::Ways { tools: approve::tools, changes: freedom::changes, same_since: freedom::same_since })
         .with(exchanges::areas())
         .with(weakened::watch())
-        .with(agents::instead::Instead(chat::holding::for_agents))
+        .with(::access::instead::Instead { by: chat::holding::for_agents, whom: chat::holding::agents_of })
         .with(agents::flags::Versions(pulls::versions))
         .with(trouble::watch())
         .with(corrections::places())
