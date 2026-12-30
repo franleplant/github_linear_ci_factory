@@ -4277,7 +4277,11 @@ fn what_was_wrong_with_two_finished_tickets_is_said_once_for_all_agents() {
     let asked = |now: u64, who: &str, id: &str| {
         e.d.o.at(now, who, "corrections.asked_before", json!({ "about": format!("ticket:{id}") })).unwrap()
     };
-    e.as_rosa(23, "tickets.reopen", json!({ "ticket": bread, "why": "Thanks. The prices have to include the deposit." }));
+    e.as_rosa(
+        23,
+        "tickets.reopen",
+        json!({ "ticket": bread, "why": "Thanks. The prices have to include the deposit." }),
+    );
     assert_eq!(asked(23, &e.rosa, &bread)["before"], json!([]));
     assert_eq!(e.of(23, &bread)["had_finished"]["member"], e.agent);
     e.as_rosa(24, "tickets.reopen", json!({ "ticket": cake, "why": "Every price has to include the deposit." }));

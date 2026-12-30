@@ -46,7 +46,7 @@ export function ResultLine(p: { of: CheckShown; strength?: boolean }) {
           </>
         )}
       </span>
-      {"reported" in r.source && <Tag>{r.source.reported.from ? t("Reported from {place}", { place: r.source.reported.from }) : t("Reported")}</Tag>}
+      {"reported" in r.source && <Tag long>{r.source.reported.from ? t("Reported from {place}", { place: r.source.reported.from }) : t("Reported")}</Tag>}
       {!r.current && <Tag tone="wait">{t("Out of date")}</Tag>}
       {r.current && r.same_inputs && <Tag>{t("Same inputs as {commit}", { commit: r.commit.slice(0, 7) })}</Tag>}
       {r.carried && <Carried commit={r.commit} />}

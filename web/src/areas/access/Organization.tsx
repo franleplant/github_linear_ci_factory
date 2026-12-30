@@ -239,7 +239,7 @@ const kinds = Object.keys(events).filter((k) => /^(access|access_review|invitati
 /** The access token or connected program that acted for someone (ACC-11). */
 function Program(p: { member: string; client: string }) {
   const who = useRead("access.who", p);
-  return <Tag>{who.data?.client ? t("Through {program}", { program: who.data.client }) : t("Through a program")}</Tag>;
+  return <Tag long>{who.data?.client ? t("Through {program}", { program: who.data.client }) : t("Through a program")}</Tag>;
 }
 
 function Entry(p: { entry: AuditEntry }) {
