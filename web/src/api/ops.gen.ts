@@ -2807,6 +2807,17 @@ export type Earlier = {
   by: Author;
   at: number;
 };
+/** Work that an agent finished before it heard the correction. */
+export type EarlierWork = {
+  /** Such as `ticket:k3f9`. */
+  about: string;
+  title: string;
+  agent: string;
+  /** When it was finished, in milliseconds since 1970. */
+  at: number;
+  /** What the agent said at the end, cut short. */
+  said?: string | null;
+};
 /** Where packages with the same kind of name and version come from. */
 export type Ecosystem = "crates.io" | "npm" | "Go" | "PyPI" | "RubyGems" | "Packagist" | "NuGet" | "Maven";
 /** Something done to a ticket without a connection. */
@@ -14643,6 +14654,17 @@ export interface Ops {
   /** How often people had to say much the same again since. */
   again_since: number;
 } };
+  /** Tickets that agents finished in the 28 days before they heard a correction, and that name what it is about, so they may have the same fault. It goes by the words in the title and in what the agent said at the end, so it can miss some and be wrong. Have those that are wrong done again with corrections.redo. */
+  "corrections.earlier": { input: {
+  correction: string;
+}; output: {
+  /** Those that name what the correction is about, the latest first. */
+  items: (EarlierWork)[];
+  /** How many were looked through. The others name nothing of it, which does not mean that they are right. */
+  looked_at: number;
+  /** There were more than were looked through or are shown. */
+  cut: boolean;
+} };
   /** One correction: its exact text, where it can be kept and which agents it would reach there, or where it is kept and which runs were given it. */
   "corrections.get": { input: {
   correction: string;
@@ -14800,6 +14822,19 @@ export interface Ops {
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
+} };
+  /** Opens these finished tickets again with the text of a correction as the reason, and gives each back to the agent that had it. Answers with what is left of corrections.earlier. Needs write access to each ticket. */
+  "corrections.redo": { input: {
+  correction: string;
+  /** Finished tickets that have the fault, such as `ticket:k3f9`. */
+  work: (string)[];
+}; output: {
+  /** Those that name what the correction is about, the latest first. */
+  items: (EarlierWork)[];
+  /** How many were looked through. The others name nothing of it, which does not mean that they are right. */
+  looked_at: number;
+  /** There were more than were looked through or are shown. */
+  cut: boolean;
 } };
   /** Ends a correction, with a reason, and takes it out where it is kept. In the guidance of a repository that is a pull request. Also declines one that nobody agreed to yet. It stays on record. */
   "corrections.retire": { input: {
@@ -27947,12 +27982,14 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "connections.try_again": { title: "Try it now", about: "Lets one of the tasks that wait for a connected service try it now. If it works, all of them go on.", query: false, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
   "corrections.asked_before": { title: "What you asked for before", about: "Whether you asked for much the same in your reviews of other changes by agents, or when you opened tickets of theirs again, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
   "corrections.change": { title: "Change a correction", about: "Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.", query: false, destructive: false, needs: ["correction","text"], fields: {"correction":"text","text":"text"} },
+  "corrections.earlier": { title: "Finished before a correction", about: "Tickets that agents finished in the 28 days before they heard a correction, and that name what it is about, so they may have the same fault. It goes by the words in the title and in what the agent said at the end, so it can miss some and be wrong. Have those that are wrong done again with corrections.redo.", query: true, destructive: false, needs: ["correction"], fields: {"correction":"text"} },
   "corrections.get": { title: "Correction", about: "One correction: its exact text, where it can be kept and which agents it would reach there, or where it is kept and which runs were given it.", query: true, destructive: false, needs: ["correction"], fields: {"correction":"text"} },
   "corrections.heard": { title: "Say which corrections you read", about: "Says that you read these corrections of `corrections.mine`, so that people see whom they reached. With MCP this happens by itself.", query: false, destructive: false, needs: ["corrections"], fields: {"corrections":"texts"} },
   "corrections.keep": { title: "Keep a correction", about: "Agrees to exactly this text and puts it where you say: what the agent remembers, its instructions, for every agent of a team or of the organization, or the guidance of a repository, which opens a pull request. Needs the right to change that place.", query: false, destructive: false, needs: ["correction","at","text"], fields: {"correction":"text","at":"json","team":"text","text":"text"} },
   "corrections.list": { title: "Corrections", about: "What people said that agents should do from now on: what is proposed, what is kept and where, and which runs were given it. Can be narrowed to an agent, to what was corrected, or to a run.", query: true, destructive: false, needs: [], fields: {"agent":"text","about":"text","run":"text","ended":"flag"} },
   "corrections.mine": { title: "What people told your teams' agents", about: "What people said that every agent of your teams does from now on. A person who manages the team agreed to each, so it counts like your own instructions. Empty for people.", query: true, destructive: false, needs: [], fields: {} },
   "corrections.propose": { title: "Correct an agent for good", about: "Says what an agent should do from now on, because of something it did. Answers with where that can be kept and which agents it would reach there. Nothing changes until someone who may change that place agrees with corrections.keep.", query: false, destructive: false, needs: ["about","text"], fields: {"about":"text","text":"text"} },
+  "corrections.redo": { title: "Have it done again", about: "Opens these finished tickets again with the text of a correction as the reason, and gives each back to the agent that had it. Answers with what is left of corrections.earlier. Needs write access to each ticket.", query: false, destructive: false, needs: ["correction","work"], fields: {"correction":"text","work":"texts"} },
   "corrections.retire": { title: "Retire a correction", about: "Ends a correction, with a reason, and takes it out where it is kept. In the guidance of a repository that is a pull request. Also declines one that nobody agreed to yet. It stays on record.", query: false, destructive: false, needs: ["correction","why"], fields: {"correction":"text","why":"text"} },
   "customers.ask": { title: "Record a request", about: "Records what a customer asks for, how much it matters to them and where they said it, and links it to tickets and goals. Those show how many customers want them.", query: false, destructive: false, needs: ["customer","text","matters","said_in"], fields: {"request":"text","customer":"text","text":"text","matters":"text","said_in":"text","link":"text","about":"texts"} },
   "customers.create_ticket": { title: "New ticket for a request", about: "Creates a ticket for what a customer asks for, and links the request to it, so whoever is in touch with them hears when it is done. In a team where you cannot write it waits in triage.", query: false, destructive: false, needs: ["request","team","title"], fields: {"request":"text","team":"text","title":"text","description":"text"} },

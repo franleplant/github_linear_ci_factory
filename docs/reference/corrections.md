@@ -84,6 +84,38 @@ It answers:
 plumbline corrections change CORRECTION 'Always round prices up to whole cents.'   # refused
 ```
 
+## Finished before a correction
+
+Tickets that agents finished in the 28 days before they heard a correction, and that name what it is about, so they may have the same fault. It goes by the words in the title and in what the agent said at the end, so it can miss some and be wrong. Have those that are wrong done again with corrections.redo.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `corrections_earlier` |
+| Command line | `plumbline corrections earlier` |
+| API | `POST /api/v1/ORGANIZATION/corrections.earlier` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `correction` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {about, title, agent, at, said} | Those that name what the correction is about, the latest first. |
+| `looked_at` | number | How many were looked through. The others name nothing of it, which does not mean that they are right. |
+| `cut` | yes or no | There were more than were looked through or are shown. |
+
+```sh
+plumbline corrections earlier CORRECTION   # refused, as there is none yet
+```
+
 ## Correction
 
 One correction: its exact text, where it can be kept and which agents it would reach there, or where it is kept and which runs were given it.
@@ -308,6 +340,37 @@ It answers:
 
 ```sh
 plumbline corrections propose pull:12 'Always round prices to whole cents.'   # refused, as no agent worked here yet
+```
+
+## Have it done again
+
+Opens these finished tickets again with the text of a correction as the reason, and gives each back to the agent that had it. Answers with what is left of corrections.earlier. Needs write access to each ticket.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `corrections_redo` |
+| Command line | `plumbline corrections redo` |
+| API | `POST /api/v1/ORGANIZATION/corrections.redo` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `correction` | text |  |
+| `work` | list of text | Finished tickets that have the fault, such as `ticket:k3f9`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {about, title, agent, at, said} | Those that name what the correction is about, the latest first. |
+| `looked_at` | number | How many were looked through. The others name nothing of it, which does not mean that they are right. |
+| `cut` | yes or no | There were more than were looked through or are shown. |
+
+```sh
+plumbline corrections redo CORRECTION '["ticket:k3f9"]'   # refused, as there is none yet
 ```
 
 ## Retire a correction

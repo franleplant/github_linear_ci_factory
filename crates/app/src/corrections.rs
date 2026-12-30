@@ -4,7 +4,9 @@ use crate::exchanges::is_agent;
 use ::chat::model::Message;
 use ::code::model::{HEADS, Ref, Repo};
 use ::code::ops::edit::{Edit, EditIn, FileEdit};
-use ::corrections::{Asked, Choice, Correction, Kept, KeptAt, Places, Standing, Start, Work, agents_of, told_at};
+use ::corrections::{
+    Asked, Choice, Correction, EarlierWork, Kept, KeptAt, Places, Standing, Start, Work, agents_of, told_at,
+};
 use ::pulls::Pull;
 use ::trouble::heard::sentences;
 use ::trouble::{self as trouble, TroubleKind};
@@ -20,12 +22,13 @@ use pulls::ops::{Create, CreateIn};
 use rulebook::{Proposal, ProposalState};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
-use tickets::model::Ticket;
+use tickets::model::{Category, Ticket};
 use tickets::sent_back::{self, SentBack};
+use tickets::work::ReopenIn;
 use workflows::model::Run;
 
 pub fn places() -> Places {
-    Places { work, choices, keep, change, stands, like, asked, start }
+    Places { work, choices, keep, change, stands, like, asked, finished, redo, tell, start }
 }
 
 fn work(v: &View, about: &str) -> Result<Option<Work>, Fault> {
@@ -317,8 +320,9 @@ fn asked_again(v: &View, c: &Correction, who: &BTreeSet<String>) -> Result<Optio
         if !who.contains(&s.did.member) || !sentences(&s.why).any(|w| ::corrections::says_the_same(w, &c.text)) {
             continue;
         }
-        let knew = !c.is_for_many() || told_at(v, c, &s.did.member)?.is_some_and(|t| t <= s.at);
-        if s.at < kept || knew {
+        let knew = !c.is_for_many() || told_at(v, c, &s.did.member)?.is_some_and(|t| t <= s.done_at);
+        // Finished before, it says nothing about whether the agent heeds it.
+        if s.at < kept || (knew && s.done_at >= kept) {
             all.push(s.at);
         }
     }
@@ -369,6 +373,47 @@ fn asked(v: &View, person: &str) -> Result<Vec<Asked>, Fault> {
     }
     all.sort_by_key(|a| std::cmp::Reverse(a.at));
     Ok(all)
+}
+/// So many finished tickets of an agent are looked through, and of all of them together.
+const EACH: usize = 50;
+const TOGETHER: usize = 300;
+
+fn finished(v: &View, who: &BTreeSet<String>, since: u64) -> Result<(Vec<EarlierWork>, bool), Fault> {
+    let (mut all, mut cut) = (Vec::new(), false);
+    for agent in who {
+        // The latest closed first.
+        let its = v.by::<Ticket>("assignee", &(agent, true), None, EACH)?;
+        cut |= its.next.is_some() && its.items.last().is_some_and(|t| t.closed_at.is_some_and(|at| at >= since));
+        all.extend(its.items.into_iter().filter_map(|t| {
+            let at = t.closed_at.filter(|at| *at >= since && t.category == Category::Done)?;
+            let by = t.word.as_ref().filter(|w| w.by.member == *agent)?.by.clone();
+            Some((at, t, by))
+        }));
+    }
+    all.sort_by(|a, b| (b.0, &a.1.id).cmp(&(a.0, &b.1.id)));
+    cut |= all.len() > TOGETHER;
+    all.truncate(TOGETHER);
+    let one = |(at, t, by): (u64, Ticket, Author)| {
+        let said = crate::away::how_it_ended(v, &t, &by)?;
+        Ok(EarlierWork { about: t.subject(), title: t.title, agent: by.member, at, said })
+    };
+    Ok((all.into_iter().map(one).collect::<Result<_, Fault>>()?, cut))
+}
+fn redo(tx: &mut Tx, about: &str, why: &str) -> Result<(), Fault> {
+    let none = || Fault::not_found("finished ticket of an agent with that name. Give one such as ticket:k3f9");
+    let id = about.strip_prefix("ticket:").ok_or_else(none)?;
+    let t = tx.get::<Ticket>(&id.to_owned())?.ok_or_else(none)?;
+    let Some(w) = t.word.as_ref().filter(|_| t.category == Category::Done) else { return Err(none()) };
+    // One that stopped since cannot do it again. Then it is for whoever takes it.
+    let there = tx.as_system("only whether the agent is still there", |tx| {
+        Ok(tx.get::<Member>(&w.by.member)?.is_some_and(|m| m.active))
+    })?;
+    let same_agent = there && t.assignee.as_ref() == Some(&w.by.member);
+    tickets::work::reopen(tx, ReopenIn { ticket: id.into(), why: Some(why.into()), same_agent }).map(drop)
+}
+fn tell(tx: &mut Tx, agent: &str, text: &str) -> Result<bool, Fault> {
+    let by = tx.actor().author();
+    tx.as_system("a person who may decide it said it to this agent", |tx| agents::own::tell_agent(tx, agent, &by, text))
 }
 /// What holds for an agent because of its teams, for the start of its task.
 pub fn for_teams(v: &View, agent: &str) -> Result<Vec<String>, Fault> {

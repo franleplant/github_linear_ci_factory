@@ -4308,6 +4308,81 @@ fn what_was_wrong_with_two_finished_tickets_is_said_once_for_all_agents() {
     assert!(no.message.contains("a ticket that an agent finished"), "{}", no.message);
 }
 
+/// FAC-32: a correction for many reaches an agent that is at work already, before it thinks on. What was finished
+/// before it and names the same is shown to a person, who has it done again in one step.
+#[test]
+fn a_correction_reaches_work_under_way_and_finds_what_was_finished_before_it() {
+    let e = Ends::new();
+    e.d.at(10, "access.add_to_team", json!({ "team": "core", "member": e.agent }));
+    let till = e.end(20, "Put prices and tax in the till", vec![ends("done", &[])]);
+    let cake = e.end(20, "Prices of cake without tax", vec![ends("done", &[])]);
+    let shelf = e.end(20, "Fill the shelf", vec![ends("done", &[])]);
+    // One is under way: it has written its first note, and thinks about the next step.
+    let tart = e.ticket(21, "Prices of tarts");
+    let steps = vec![note("The next five."), note("Nothing."), ends("done", &[])];
+    e.does.lock().unwrap().insert(tart.clone(), steps);
+    e.as_rosa(21, "tickets.give", json!({ "ticket": tart, "agent": e.agent }));
+    let engine = &e.d.o.engine;
+    while e.of(21, &tart)["note"] == Value::Null {
+        let kinds = &engine.registry().timers;
+        assert!(
+            kinds.keys().any(|kind| engine.ring("r", kind, 21).unwrap())
+                || engine.registry().workers.values().any(|work| work(engine, "r", 21).unwrap())
+        );
+    }
+    let text = "Always give prices with the tax.";
+    let c = e.as_rosa(22, "corrections.propose", json!({ "about": format!("ticket:{cake}"), "text": text }));
+    let which = json!({ "correction": c["id"] });
+    let earlier = |now: u64| e.as_rosa(now, "corrections.earlier", which.clone());
+    assert_eq!(earlier(22)["items"], json!([]), "nobody agreed to it yet");
+    let redo = |work: Value| json!({ "correction": c["id"], "work": work });
+    assert!(e.d.o.at(22, &e.rosa, "corrections.redo", redo(json!([format!("ticket:{cake}")]))).is_err());
+    let keep = json!({ "correction": c["id"], "at": "team", "team": "core", "text": text });
+    let kept = e.d.o.here(23, &e.rosa, "corrections.keep", keep).unwrap();
+    assert_eq!(kept["reach"]["told"], json!([e.agent]), "{kept}");
+
+    e.d.settle(23);
+    let heard = e.d.o.script.heard.lock().unwrap().last().unwrap().turns.clone();
+    let told = |t: &Turn| matches!(t, Turn::Told(x) if x.contains("also for what you are doing") && x.contains(text));
+    assert_eq!(heard.iter().filter(|t| told(t)).count(), 1, "{heard:?}");
+    assert_eq!(e.of(23, &tart)["ticket"]["category"], "done");
+
+    // What was finished before, and not what was finished by an agent that knew, nor what is about something else.
+    let found = earlier(24);
+    let names = |x: &Value| -> BTreeSet<String> {
+        x["items"].as_array().unwrap().iter().map(|i| i["about"].as_str().unwrap().to_owned()).collect()
+    };
+    let of = |id: &str| format!("ticket:{id}");
+    assert_eq!((names(&found), &found["looked_at"]), (BTreeSet::from([of(&till), of(&cake)]), &json!(3)), "{found}");
+    assert_eq!(found["items"][0]["said"], "I typed them.");
+
+    // An agent does not decide that, and neither does someone who may not write there.
+    assert!(e.d.o.at(24, &e.agent, "corrections.redo", redo(json!([of(&cake)]))).is_err());
+    let zed = e.d.o.person("Zed", Some("read"));
+    assert!(e.d.o.at(24, &zed, "corrections.redo", redo(json!([of(&cake)]))).is_err());
+    assert!(e.d.o.at(24, &e.rosa, "corrections.redo", redo(json!([]))).is_err());
+    let left = e.as_rosa(25, "corrections.redo", redo(json!([of(&cake)])));
+    assert_eq!(names(&left), BTreeSet::from([of(&till)]));
+    assert_eq!(
+        (&e.of(25, &cake)["ticket"]["reopened_why"], &e.of(25, &cake)["given"].is_null()),
+        (&json!(text), &false)
+    );
+    assert_eq!(e.of(25, &shelf)["ticket"]["category"], "done");
+    e.d.settle(25);
+    assert_eq!(e.of(25, &cake)["ticket"]["category"], "done");
+    // Done again by an agent that knows it, it is no longer suspected, and nobody ignored anything.
+    assert_eq!(names(&earlier(26)), BTreeSet::from([of(&till)]));
+    let after = e.as_rosa(26, "corrections.get", which.clone());
+    assert_eq!(after["helped"]["since"].as_u64().unwrap_or(0), 0, "{after}");
+
+    // Taken back, it is said to nobody any more, and nothing is done again for it.
+    e.d.o
+        .here(27, &e.rosa, "corrections.retire", json!({ "correction": c["id"], "why": "The till adds it." }))
+        .unwrap();
+    assert_eq!(earlier(27)["items"], json!([]));
+    assert!(e.d.o.at(27, &e.rosa, "corrections.redo", redo(json!([of(&till)]))).is_err());
+}
+
 /// FAC-13: the last words of an agent are only for those who may see all that it read.
 #[test]
 fn the_last_words_of_an_agent_stay_with_those_who_may_see_its_run() {

@@ -202,6 +202,19 @@ pub fn news(tx: &mut Tx, run: &str, agent: &str, text: &str) -> Result<(), Fault
     }
     Ok(())
 }
+/// Tells an agent what a person said in every task that it is at, which it reads before it finishes. Whether
+/// there was one that can hear it. The caller decided that whoever says it may.
+pub fn tell_agent(tx: &mut Tx, agent: &str, by: &Author, text: &str) -> Result<bool, Fault> {
+    // The latest first. One that is still at an older task than these has more to do than to listen.
+    const LOOK: usize = 50;
+    let mut any = false;
+    for s in tx.by::<Session>("agent", &(agent,), None, LOOK)?.items {
+        if tx.get::<Run>(&s.run)?.is_some_and(|r| !r.rehearsal) {
+            any |= tell_one(tx, s, by.clone(), text, false)?;
+        }
+    }
+    Ok(any)
+}
 /// Every run leads back to someone (G17): a person, another run, or an agent that works from outside
 /// and has someone who answers for it.
 fn may_begin(v: &View, s: &Start) -> Result<bool, Fault> {

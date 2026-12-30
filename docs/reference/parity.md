@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-849 views and actions. 790 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+851 views and actions. 792 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -363,12 +363,14 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | What you asked for before | agents | `corrections_asked_before` | `plumbline corrections asked-before` |
 | Change a correction | agents | `corrections_change` | `plumbline corrections change` |
+| Finished before a correction | agents | `corrections_earlier` | `plumbline corrections earlier` |
 | Correction | agents | `corrections_get` | `plumbline corrections get` |
 | Say which corrections you read | Not on screen | `corrections_heard` | `plumbline corrections heard` |
 | Keep a correction | agents | `corrections_keep` | `plumbline corrections keep` |
 | Corrections | agents | `corrections_list` | `plumbline corrections list` |
 | What people told your teams' agents | Not on screen | `corrections_mine` | `plumbline corrections mine` |
 | Correct an agent for good | agents | `corrections_propose` | `plumbline corrections propose` |
+| Have it done again | agents | `corrections_redo` | `plumbline corrections redo` |
 | Retire a correction | agents | `corrections_retire` | `plumbline corrections retire` |
 
 ## customers

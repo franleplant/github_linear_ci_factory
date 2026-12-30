@@ -15,6 +15,9 @@ pub struct SentBack {
     pub by: Author,
     pub at: u64,
     pub why: String,
+    /// When it had been finished. Before the agent heard of something, it could not have heeded that.
+    #[serde(default)]
+    pub done_at: u64,
 }
 impl Record for SentBack {
     const TABLE: &'static str = "ticket_sent_back";
@@ -36,7 +39,15 @@ pub(crate) fn note(tx: &mut Tx, t: &Ticket, why: &str) -> Result<(), Fault> {
         return Ok(());
     };
     let (by, at) = (tx.actor().author(), tx.now());
-    tx.put(&SentBack { ticket: t.id.clone(), team: t.team.clone(), did, by, at, why: why.to_owned() })
+    tx.put(&SentBack {
+        ticket: t.id.clone(),
+        team: t.team.clone(),
+        did,
+        by,
+        at,
+        why: why.to_owned(),
+        done_at: t.closed_at.unwrap_or(at),
+    })
 }
 /// The agent whose work on a ticket someone can speak of: the one that finished it, or that had it before
 /// someone opened it again.

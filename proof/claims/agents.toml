@@ -2509,3 +2509,21 @@ covers = "code"
 file = "web/e2e/sent-back-twice.spec.ts"
 check = "whoever comes back opens two finished tickets again and says once what was wrong"
 limits = "Two agents, and a stand-in for the model. The script knows which two are wrong. Nobody new to Plumbline has tried it."
+
+[[claim]]
+supports = ["FAC-32"]
+claim = "A correction for a team is told at once to an agent of the team that Plumbline runs and that is at work, before it thinks on. Tickets that agents finished before they heard it, and that name what it is about, are listed, and a person has those that are wrong done again by the agents that had them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_correction_reaches_work_under_way_and_finds_what_was_finished_before_it"
+limits = "One agent, four tickets and a scripted model. That the agent was told is known, not that a real model heeds it. Agents with a program of their own hear it with what they ask for next. Earlier work is found by two words in common in its title and in the last words of its agent, so some is missed and some is right as it is. Only tickets are looked through, 50 of each agent and 300 in all, and not merged pull requests. Nothing is listed for guidance in a repository or a rule."
+
+[[claim]]
+supports = ["FAC-32"]
+claim = "In the browser, whoever agreed to a correction sees which finished tickets may have the same fault with what their agents said, and has the wrong one done again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/sent-back-twice.spec.ts"
+check = "whoever comes back opens two finished tickets again and says once what was wrong"
+limits = "Three agents, and a stand-in for the model. The script knows which one is wrong. Nobody new to Plumbline has tried it."
