@@ -85,7 +85,7 @@ function Item(p: { item: FlowItem; flags: Flags }) {
         <RunMark run={{ id: x.run, state: x.state, partly: x.partly }} flags={p.flags} />
         <Time at={x.since} style="age" />
       </Link>
-      {x.about && !x.about.startsWith("workflow:") && <About subject={x.about} plain />}
+      {x.about && !x.about.startsWith("workflow:") && <About subject={x.about} plain whenNear />}
       {agent && (
         <span className="small">
           <Who id={agent.agent} /> {agent.at && <span dir="auto">{agent.at}</span>}
