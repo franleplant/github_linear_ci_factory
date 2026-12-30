@@ -11,6 +11,8 @@ const TEAM = "skerry";
 /** Gives back the pages that one gets to in another way than through a link, such as by pressing a button. */
 export async function furnish(request: APIRequestContext): Promise<string[]> {
   const boss = Agent.owner(request);
+  // A script that ran out of time leaves its stand-in model connected. Then agents need a model that is there.
+  for (const left of (await boss.use("providers_list", {})).items) await boss.use("providers_disconnect", { provider: left.id });
   await boss.use("access_create_team", { name: "Skerry", handle: TEAM, visibility: "organization" });
   await boss.use("teams_set_workflow", { team: TEAM, cycles: { first_day: "2026-01-05", weeks: 2, capacity: 20 }, intake: { introduction: "Tell us what is dark.", form: true } });
   const project = await boss.use("projects_create", { name: "Light the coast", teams: [TEAM], goal: "Every ship sees the shore" });
