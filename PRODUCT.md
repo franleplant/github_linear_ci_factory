@@ -165,6 +165,10 @@ Every requirement is required. There are no optional or later items. Identifiers
 - **ACC-4 Agents as members.** An agent has a name, picture, profile, sponsor, and permissions. It is visibly an agent everywhere it appears. It can be mentioned, assigned, and messaged like a person, with the limits in CHAT-17.
 - **ACC-5 Accountability.** Each agent action shows the agent, its sponsor, and the run it came from. If a sponsor or workflow owner leaves, their agents and workflows pause until someone else takes them over.
 - **ACC-6 Limited credentials.** Anyone can create access tokens limited by ability, by repository or team, and by expiry. The token list shows when each was last used and can revoke any of them immediately.
+  - Before tokens in use run out, whoever answers for them is told in the inbox, in one line for all: their own, and those of agents that they or a team of theirs sponsor. This comes in the last tenth of a token's time, a week before its end at most, and stays for a week after it.
+  - Only a person, in person (ACC-11), can let such tokens work longer. The secret stays the same and the token can do no more than before, so nothing changes in the program that uses it. They can also say that a token may end, and are not asked about it again.
+  - A token made through another token never outlasts that one, also when it is kept longer. A program whose token ran out is told so, and what helps.
+  - Plumbline does not warn before the keys of connected services and model providers run out.
 - **ACC-7 Explain access.** For any member and any object, someone with manage access can ask "can they do this, and why?" and get the rule responsible. When an action is refused, the message says which permission is missing and who can grant it, unless that would reveal something private exists. An agent can ask for it from there (FAC-8).
 - **ACC-8 Audit log.** Administrators can search and export a tamper-evident log of security-relevant and administrative actions, filtered by member, agent, object, and time.
 - **ACC-9 Signed-in devices.** People can see their signed-in devices and sign any of them out.
