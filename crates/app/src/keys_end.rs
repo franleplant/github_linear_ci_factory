@@ -20,21 +20,27 @@ struct Of {
     op: &'static str,
     which: Value,
     key: AboutKey,
+    /// The new key was let in, but not for what an agent wanted first.
+    lacks: bool,
 }
 pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
     let mut all = Vec::new();
     let stopped: BTreeSet<String> = stopped::known(v)?.into_iter().map(|(c, _)| c.id).collect();
     for c in v.list::<connections::Connection>(&(), None, usize::MAX)?.items {
-        let Some(key) = c.about_key.filter(|k| !stopped.contains(&c.id) && is_worth_a_line(k, v.now())) else {
-            continue;
-        };
+        let lacks = c.trouble.is_some() && c.about_key.as_ref().is_some_and(|k| k.untried);
+        let worth = |k: &AboutKey| lacks || is_worth_a_line(k, v.now());
+        let Some(key) = c.about_key.filter(|k| !stopped.contains(&c.id) && worth(k)) else { continue };
         let place = connections::place(&c.id);
         if v.level(&place)? < Level::Manage {
             continue;
         }
         let agents = v.as_system("they manage it, and hear only how many need it", |v| connections::users(v, &c.id))?;
         let (about, which) = (place.0.clone(), json!({ "connection": c.id }));
-        all.push(line(v.now(), Of { name: c.name, about, place, op: "connections.connect", which, key }, agents.len()));
+        all.push(line(
+            v.now(),
+            Of { name: c.name, about, place, op: "connections.connect", which, key, lacks },
+            agents.len(),
+        ));
     }
     if v.level(&Scope::org())? >= Level::Manage {
         let away: BTreeSet<String> = outage::known(v)?.into_iter().map(|(_, p)| p.id).collect();
@@ -44,7 +50,7 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
             };
             let agents = providers::users(v, &p.id)?.len();
             let (about, which) = (format!("provider:{}", p.id), json!({ "provider": p.id, "kind": p.kind }));
-            let of = Of { name: p.name, about, place: Scope::org(), op: "providers.connect", which, key };
+            let of = Of { name: p.name, about, place: Scope::org(), op: "providers.connect", which, key, lacks: false };
             all.push(line(v.now(), of, agents));
         }
     }
@@ -67,6 +73,10 @@ fn line(now: u64, of: Of, agents: usize) -> Need {
     let act = |label: &str| Action { label: Some(label.into()), ..crate::home::action(of.op, of.which.clone()) };
     let mut actions = vec![act("Enter a new key")];
     let (title, what) = match (k.refused, left) {
+        _ if of.lacks => (
+            format!("The new key of {name} did not work for an agent"),
+            "It may lack a right. The key before is not used in its place, because it may do more.".into(),
+        ),
         (Some(_), left) => {
             actions.push(act("Keep the one before"));
             let until = match left {

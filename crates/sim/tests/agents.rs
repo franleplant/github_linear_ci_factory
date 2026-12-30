@@ -1165,6 +1165,8 @@ struct Services {
     down: Mutex<Option<u16>>,
     /// Keys that no service accepts.
     refuses: Mutex<Vec<&'static str>>,
+    /// Keys that every service knows, and that may do nothing there.
+    lacks: Mutex<Vec<&'static str>>,
 }
 impl Network for Services {
     fn call(&self, a: &workflows::outside::Ask) -> Result<workflows::outside::Answer, Unanswered> {
@@ -1177,6 +1179,9 @@ impl Network for Services {
         let key = a.headers.get("authorization").map_or("", |k| k.trim_start_matches("Bearer "));
         if self.refuses.lock().unwrap().contains(&key) {
             return Ok(workflows::outside::Answer { status: 401, ..Default::default() });
+        }
+        if self.lacks.lock().unwrap().contains(&key) {
+            return Ok(workflows::outside::Answer { status: 403, ..Default::default() });
         }
         if a.url.ends_with("/rate_limit") {
             let ends = ("github-authentication-token-expiration".into(), "1970-01-21 00:00:00 UTC".into());
@@ -3122,6 +3127,26 @@ fn a_new_key_that_is_refused_stops_no_agent() {
     assert_eq!((l.over(300), l.told("connection.stops_work"), l.needs(300, owner).len()), (6, 1, 1));
 }
 
+/// FAC-19: a person can want a new key to do less, so the one before is never used for what the new one may not do.
+#[test]
+fn a_new_key_that_may_do_less_is_not_replaced_by_the_one_before() {
+    let l = Locked::new();
+    let owner = &l.o.owner;
+    *l.net.lacks.lock().unwrap() = vec!["a-narrow-key"];
+    l.o.at(100, owner, "connections.connect", json!({ "connection": "sentry", "key": "a-narrow-key" })).unwrap();
+    let before = l.asked();
+    l.give(100, vec![look_there()]);
+    assert_eq!((l.over(100), l.told("connection.key_refused"), l.asked() - before), (3, 0, 3));
+    let asked = l.net.asked.lock().unwrap()[before..].to_vec();
+    assert!(asked.iter().all(|a| a.headers["authorization"] == "Bearer a-narrow-key"));
+    let needs = l.needs(100, owner);
+    assert_eq!((needs.len(), &needs[0]["title"]), (1, &json!("The new key of Sentry did not work for an agent")));
+    // Once it works for something, that is settled.
+    l.net.lacks.lock().unwrap().clear();
+    l.give(100, vec![look_there()]);
+    assert_eq!(l.needs(100, owner), Vec::<Value>::new());
+}
+
 /// FAC-19: where a service says so, a key is checked as soon as it is entered, and its end is known. Whoever
 /// manages the connection hears of that end before.
 #[test]
@@ -3203,6 +3228,15 @@ fn a_new_key_that_a_model_provider_refuses_is_not_used() {
     let p = provider();
     assert_eq!((&p["tried"]["state"], p.get("trouble")), (&json!("failed"), None), "{p}");
     works("a-secret-key");
+    // One that may not use this model is not replaced by the one before, which may do more.
+    enter("a-narrow-key");
+    let before = o.script.heard.lock().unwrap().len();
+    *o.script.down.lock().unwrap() = Some(Trouble::Lacks);
+    o.ok(&o.owner, "providers.try", json!({ "provider": id }));
+    o.settle();
+    *o.script.down.lock().unwrap() = None;
+    let heard: Vec<String> = o.script.heard.lock().unwrap()[before..].iter().map(|a| a.to.key.clone()).collect();
+    assert_eq!((heard, provider()["about_key"]["untried"].clone()), (vec!["a-narrow-key".to_owned()], json!(true)));
     enter("a-new-key");
     works("a-new-key");
     assert_eq!(provider()["about_key"].get("untried"), None);

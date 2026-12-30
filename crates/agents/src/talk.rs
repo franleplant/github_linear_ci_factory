@@ -160,8 +160,10 @@ pub struct Answer {
 pub enum Trouble {
     /// Too busy, or not there now. Asking again later can help.
     Busy,
-    /// The key is wrong, or may not use this model.
+    /// The key is wrong.
     Key,
+    /// The key counts, but may not use this model, or there is no credit.
+    Lacks,
     /// It does not accept what it was asked, and never will.
     Invalid,
 }

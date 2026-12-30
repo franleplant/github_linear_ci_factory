@@ -2373,7 +2373,16 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "a_new_key_that_is_refused_stops_no_agent"
-limits = "Three agents one after another and a stand-in service that answers 401. A new key that is accepted but may do less is noticed only if the service answers 403, and that answer is tried only by itself. Whether a real service treats two keys at once like this was not tried."
+limits = "Three agents one after another and a stand-in service that answers 401. Whether a real service treats two keys at once like this was not tried."
+
+[[claim]]
+supports = ["FAC-19"]
+claim = "A new key of a connected service that is accepted but may do less stays. The key before, which may do more, is not used for what the new one may not do, and whoever manages the connection has a line that the new one may lack a right."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_new_key_that_may_do_less_is_not_replaced_by_the_one_before"
+limits = "A stand-in that answers 403. A service that hides what a key may not do, such as with 404, or that answers 401 for it, cannot be told apart from others. The line is there only until the new key has worked once."
 
 [[claim]]
 supports = ["FAC-19"]

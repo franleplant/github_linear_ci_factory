@@ -103,7 +103,7 @@ fn think(e: &Engine, realm: &str, h: &Held, p: &Prompt, now: u64) -> Result<Thou
 fn why(f: &Failure) -> String {
     match f.trouble {
         Trouble::Busy => "The model is too busy or cannot be reached now. Ask again in a few minutes.".into(),
-        Trouble::Key => {
+        Trouble::Key | Trouble::Lacks => {
             "The service with the model does not accept its key. Whoever manages agents can change it.".into()
         }
         Trouble::Invalid => {
