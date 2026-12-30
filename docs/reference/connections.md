@@ -84,9 +84,9 @@ It answers:
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
 
 ```sh
+plumbline connections connect --connection sentry --key A-NEW-KEY-FROM-SENTRY
 plumbline connections connect --service gitlab --key KEY-FROM-GITLAB --secret a-long-random-secret-of-yours
 plumbline connections connect --service mcp --id weather --name Weather --address https://weather.example.com/mcp
-plumbline connections connect --service sentry --key KEY-FROM-SENTRY
 ```
 
 ## Disconnect a service
@@ -194,9 +194,38 @@ It answers:
 | `gives_secret` | yes or no |  |
 | `listens` | yes or no | Whether it has a secret, without which nothing it sends is accepted. |
 | `examples` | list of text |  |
+| `stops` | {cause, since, agents, tasks, without} | Optional. Work of agents waits for it, because it does not let them in or does not answer. Only for those who manage it. |
 
 ```sh
 plumbline connections get sentry
+```
+
+## Go on without it
+
+Tells the agents that wait for a connected service to go on without it, and to say what they left undone. Until it works again, agents that want something there hear at once that it does not.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `connections_go_without` |
+| Command line | `plumbline connections go-without` |
+| API | `POST /api/v1/ORGANIZATION/connections.go_without` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `tasks` | number | How many tasks waited for it. |
+
+```sh
+plumbline connections go-without sentry   # refused
 ```
 
 ## Connections
@@ -270,4 +299,32 @@ It answers:
 
 ```sh
 plumbline connections services
+```
+
+## Try it now
+
+Lets one of the tasks that wait for a connected service try it now. If it works, all of them go on.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `connections_try_again` |
+| Command line | `plumbline connections try-again` |
+| API | `POST /api/v1/ORGANIZATION/connections.try_again` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `tasks` | number | How many tasks waited for it. |
+
+```sh
+plumbline connections try-again sentry    # refused
 ```

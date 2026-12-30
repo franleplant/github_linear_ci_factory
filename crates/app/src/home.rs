@@ -59,6 +59,7 @@ pub fn desk() -> Desk {
             "trouble",
             "queue",
             "provider",
+            "connection",
             "access_ask",
             "task_cost",
             "circles",
@@ -114,6 +115,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     }
     all.extend(late_reviews(v, &me, teams)?);
     all.extend(crate::outage::needs(v, &me)?);
+    all.extend(crate::services::needs(v)?);
     all.extend(crate::lacks::needs(v)?);
     all.extend(crate::at_limit::needs(v)?);
     all.extend(crate::circles::needs(v)?);
@@ -2113,6 +2115,7 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
             Some(w) => {
                 line_of.insert(r.run.clone(), w.about.clone());
                 w.at = r.at.clone();
+                w.plan = plan(&r);
                 // A run is watched by itself.
                 if w.quiet_since.take().is_some() {
                     w.what = "It is working on this ticket.".into();
@@ -2142,6 +2145,7 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
                 let name = of.map_or(r.name.clone(), |of| format!("{}: {of}", r.name));
                 let mut w = AgentWork {
                     at: r.at.clone(),
+                    plan: plan(&r),
                     ..work(subject.clone(), Some(name), what, r.blocked || r.no_model, r.since)
                 };
                 holds::say(v, agent, &r, &mut w)?;
@@ -2185,6 +2189,9 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
 }
 const ONCE: &str = "It goes on once a person did something.";
 const NO_MODEL: &str = "It waits for a model that does not answer.";
+fn plan(r: &agents::flow::AtWork) -> Option<inbox::home::WorkPlan> {
+    r.plan.map(|p| inbox::home::WorkPlan { done: p.done, parts: p.parts })
+}
 /// The first of these that this run made.
 fn made_in(v: &View, all: &[AgentWork], run: &str) -> Result<Option<String>, Fault> {
     for w in all {
@@ -2213,6 +2220,7 @@ fn work(about: String, title: Option<String>, what: &str, stuck: bool, since: u6
         for_you: false,
         asked: None,
         at: None,
+        plan: None,
         noted: None,
         quiet_since: None,
         goal: None,

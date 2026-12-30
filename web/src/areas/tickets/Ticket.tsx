@@ -430,7 +430,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
           ...(x.estimate != null ? [[t("Estimate"), String(x.estimate)] as [string, ReactNode]] : []),
           ...(flow?.fields ?? []).filter((f) => x.fields[f.id] != null).map((f): [string, ReactNode] => [f.name, <OwnValue key={f.id} type={f.type} value={x.fields[f.id]} />]),
           ...(x.hold?.until ? [[t("Held until"), <Time key="until" at={x.hold.until} style="clock" />] as [string, ReactNode]] : []),
-          ...(x.hold?.length && !x.hold.until ? [[t("Held until"), x.hold.paused ? t("No end while agents are paused") : t("No end while its pull request waits on others")] as [string, ReactNode]] : []),
+          ...(x.hold?.length && !x.hold.until ? [[t("Held until"), x.hold.paused?.by.startsWith("run:") ? t("No end while its agent waits") : x.hold.paused ? t("No end while agents are paused") : t("No end while its pull request waits on others")] as [string, ReactNode]] : []),
           ...(x.put_off ? [[t("Put off until"), <Time key="off" at={x.put_off} />] as [string, ReactNode]] : []),
           [t("Added by"), x.created_by.member ? <By key="who" of={x.created_by} /> : t("Someone outside")],
           [t("Added"), <Time key="when" at={x.created_at} />],

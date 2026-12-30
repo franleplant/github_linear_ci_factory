@@ -6,6 +6,7 @@ use ::find::wish::End;
 use ::inbox::away::{All, Away, AwayLine, AwaySpent, FinishedTicket, GoalMoved, Reader};
 use ::pulls::Pull;
 use ::pulls::model::{Review, Verdict};
+use agents::instead::{self, What};
 use kernel::*;
 use objects::Source as _;
 use std::collections::BTreeSet;
@@ -117,8 +118,26 @@ fn decided(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
             ..nothing(String::new(), String::new(), s.at)
         });
     }
+    // What their agents needed, and someone else decided.
+    let (settled, cut) = instead::since(v, since, LOOK)?;
+    let mut last = BTreeSet::new();
+    for s in settled {
+        let (about, title) = instead::about(v, &s)?;
+        // Only the last about each, because that is what holds.
+        if !last.insert(title.clone()) {
+            continue;
+        }
+        let what = match s.what {
+            What::GaveMore => "It was given more to spend on this.",
+            What::Ended => "It was ended.",
+            What::Told => "It was told what to do.",
+            What::GaveAccess { .. } => "It was given the access that it asked for.",
+            What::RefusedAccess { .. } => "It was refused the access that it asked for.",
+        };
+        lines.push(AwayLine { what: what.into(), by: Some(s.by), ..nothing(about, title, s.at) });
+    }
     lines.sort_by(|a, b| (b.at, &a.about).cmp(&(a.at, &b.about)));
-    Ok(All { lines, at_least })
+    Ok(All { lines, at_least: at_least || cut })
 }
 /// The question as it was asked first.
 fn first(v: &View, mut d: Decision) -> Result<Decision, Fault> {

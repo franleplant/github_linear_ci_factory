@@ -40,7 +40,7 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
         title: Some(title),
         place: Scope::org(),
         kind: NeedKind::Request,
-        what: what.into(),
+        what: crate::at_limit::with_why(all.iter().map(|t| &t.because), what),
         said: Some(said),
         said_by: None,
         part_of: if one { first.about.iter().cloned().collect() } else { vec![] },
@@ -56,6 +56,13 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
         others: vec![],
         alike: None,
     }])
+}
+/// Begins with why it is for them, if that is the same for all of it.
+pub(crate) fn with_why<'a>(mut all: impl Iterator<Item = &'a Option<String>>, what: &str) -> String {
+    match all.next() {
+        Some(Some(why)) if all.all(|w| w.as_ref() == Some(why)) => format!("{why} {what}"),
+        _ => what.into(),
+    }
 }
 /// What came of the money so far.
 fn told(t: &TaskAtLimit) -> String {

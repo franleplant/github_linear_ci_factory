@@ -54,6 +54,8 @@ export type AccessAskOut = {
   who_can: (string)[];
   /** It is for you to answer. If not, whoever answers for the agent can do it. */
   for_you: boolean;
+  /** Why it is for you although you do not answer for the agent, in words. */
+  because?: string | null;
 };
 export type AccessRefused = {
   by: Author;
@@ -279,6 +281,8 @@ export type AgentDoing = {
   asked?: string | null;
   /** The step of its plan it is at, in its own words. */
   at?: string | null;
+  /** How much of its plan is done, if it made one and you may see that. */
+  plan?: WorkPlan | null;
   /** The question it asked, or else what it found, as its last note on the ticket says. These are its own words. */
   noted?: string | null;
   /** When it last did something for this, in milliseconds since 1970. Only there if that is hours ago, so it may have stopped although it holds the ticket. */
@@ -1506,7 +1510,7 @@ export type CheckedVersion = {
 export type Choice = {
   text: string;
 } | "here" | "there";
-/** A task in which an agent does the same again and again. */
+/** A task in which an agent gets nowhere. */
 export type CirclingTask = {
   run: string;
   agent: string;
@@ -1515,7 +1519,7 @@ export type CirclingTask = {
   name: string;
   /** What it is about, such as `ticket:k3f9`. */
   about?: string | null;
-  /** How many of its steps were ones that it had done before, with the same result. */
+  /** How many of its steps were ones that it had done before, with the same result. 0 if that is not why. */
   repeats: number;
   /** What it repeats: operations by their names, and commands. Empty if you may not see what it does. */
   what: (string)[];
@@ -1525,6 +1529,8 @@ export type CirclingTask = {
   /** How many parts of its plan are done, and how many it has. 0 if it made no plan, or you may not see it. */
   done: number;
   parts: number;
+  /** Since when no part of its plan got done, and what it cost since. Absent if that is not why. */
+  no_further?: NoFurther | null;
   /** The last thing it said. Absent if it said nothing, or you may not see what it does. */
   said?: string | null;
   /** It had read something from outside that nobody accepted, so what it said may come from there. */
@@ -1532,6 +1538,8 @@ export type CirclingTask = {
   since: number;
   /** It is for you to decide. If not, whoever answers for it was asked. */
   for_you: boolean;
+  /** Why it is for you although you do not answer for the agent, in words. */
+  because?: string | null;
 };
 /** Someone looked at one version and says that a claim holds (EV-4, reviewed). */
 export type ClaimExamined = {
@@ -3398,6 +3406,8 @@ export type Flagged = {
 export type FlowAgent = {
   agent: string;
   at?: string | null;
+  /** How many parts of its plan are done, and how many it has, if you may see that and it made one. */
+  plan?: PlanParts | null;
 };
 export type FlowCount = {
   succeeded: number;
@@ -3844,7 +3854,9 @@ export type Hold = {
   until?: number | null;
   /** How long it lasts without a sign of life, in milliseconds. Absent if it does not run out. */
   length?: number | null;
-  /** Set while a pause of all agent work here stops the clock (FAC-34). */
+  /** The run in which it was taken, if it was. */
+  run?: string | null;
+  /** Set while a pause of all agent work here stops the clock (FAC-34), or while the run that works on it waits for someone. */
   paused?: PausedHold | null;
 };
 export type HoldDecision = {
@@ -5475,6 +5487,11 @@ export type News = {
   at: number;
 };
 export type NewsState = "sent" | "draft" | "dropped";
+export type NoFurther = {
+  since: number;
+  /** In millionths of a dollar. */
+  cost: number;
+};
 export type NotAllowedStep = {
   /** What it happened to, such as `ticket:k3f9`. */
   subject: string;
@@ -5779,7 +5796,7 @@ export type PastStanding = {
   pull?: string | null;
 };
 export type PausedHold = {
-  /** The pause, as in `fleet.steering`. */
+  /** The pause, as in `fleet.steering`, or `run:ID` for the run that waits. */
   by: string;
   /** How much time was left, in milliseconds. Absent if the clock did not run. */
   left?: number | null;
@@ -5870,6 +5887,10 @@ export type PlacePolicy = {
   set_by: Author;
   /** Milliseconds since 1970. */
   set_at: number;
+};
+export type PlanParts = {
+  done: number;
+  parts: number;
 };
 export type PolicyAgents = {
   /** The most that any agent may do, whatever access it was given. */
@@ -7820,6 +7841,19 @@ export type ServicePart = {
   /** When it last worked. Nothing if it has not since the server started. */
   last_worked?: number | null;
 };
+/** Why nothing can be done there. */
+export type ServiceStop = "key" | "silent";
+/** Why it cannot be used, since when, and how much waits for that. */
+export type ServiceStops = {
+  cause: ServiceStop;
+  since: number;
+  /** The agents whose work waits for it. */
+  agents: (string)[];
+  /** How many of their tasks wait. */
+  tasks: number;
+  /** Someone said that agents should go on without it, until it is right again. */
+  without: boolean;
+};
 /** It no longer holds anything up, and no longer counts. */
 export type SetAside = {
   by: Author;
@@ -8103,6 +8137,8 @@ export type StandInOut = {
   to: Writer;
   /** Milliseconds since 1970. */
   until: number;
+  /** Whether they also decide what that person's agents need. */
+  agents?: boolean;
 };
 /** What someone wants to hear about from now on. */
 export type Standing = {
@@ -8643,6 +8679,8 @@ export type TaskAtLimit = {
   until: number;
   /** It is for you to decide. If not, whoever answers for it was asked. */
   for_you: boolean;
+  /** Why it is for you although you do not answer for the agent, in words. */
+  because?: string | null;
 };
 export type TaskState = "working" | "done" | "failed";
 /** A team, and what you may do in it. */
@@ -9762,6 +9800,11 @@ export type WorkEnvironment = {
 };
 /** What agents and people who work on a ticket do. */
 export type WorkOn = "go_on" | "stop" | "start_over";
+/** How many parts of an agent's plan are done, and how many it has. */
+export type WorkPlan = {
+  done: number;
+  parts: number;
+};
 export type WorkRisk = "low" | "medium" | "high";
 export type WorkState = "going" | "finished" | "cancelled" | "failed";
 /** What makes a door a workbench. */
@@ -11108,7 +11151,7 @@ export interface Ops {
   definition?: AgentDefinition | null;
   problems: (AgentProblem)[];
 } };
-  /** Agents at work that do the same steps again and again with the same results, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`. */
+  /** Agents at work that do the same steps again and again with the same results, or spend much while no part of their plan gets done, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`. */
   "agents.circling": { input: Record<string, never>; output: {
   /** What goes on longest first. */
   items: (CirclingTask)[];
@@ -11258,7 +11301,7 @@ export interface Ops {
   /** Which agent it improves, and the runs that went wrong. */
   improves?: Improves | null;
 } };
-  /** Ends tasks that cost all that they may, or that go in circles. What the agents did stays, and their tickets are free for others. */
+  /** Ends tasks that cost all that they may, or that get nowhere. What the agents did stays, and their tickets are free for others. */
   "agents.end_tasks": { input: {
   /** The runs, as `agents.at_limit` or `agents.circling` shows them. */
   runs: (string)[];
@@ -14419,6 +14462,15 @@ export interface Ops {
   /** Whether it has a secret, without which nothing it sends is accepted. */
   listens: boolean;
   examples: (string)[];
+  /** Work of agents waits for it, because it does not let them in or does not answer. Only for those who manage it. */
+  stops?: ServiceStops | null;
+} };
+  /** Tells the agents that wait for a connected service to go on without it, and to say what they left undone. Until it works again, agents that want something there hear at once that it does not. */
+  "connections.go_without": { input: {
+  connection: string;
+}; output: {
+  /** How many tasks waited for it. */
+  tasks: number;
 } };
   /** The outside services that are connected and that you can use, with the tools each gives agents. Never their keys. */
   "connections.list": { input: Record<string, never>; output: {
@@ -14439,6 +14491,13 @@ export interface Ops {
   /** The outside services that can be connected, what each needs, and which tools agents then have. */
   "connections.services": { input: Record<string, never>; output: {
   items: (OutsideService)[];
+} };
+  /** Lets one of the tasks that wait for a connected service try it now. If it works, all of them go on. */
+  "connections.try_again": { input: {
+  connection: string;
+}; output: {
+  /** How many tasks waited for it. */
+  tasks: number;
 } };
   /** Whether you asked for much the same in your reviews of other changes by agents, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong. */
   "corrections.asked_before": { input: {
@@ -15454,7 +15513,7 @@ export interface Ops {
   set_at: number;
   removed?: boolean;
 } };
-  /** Hands all questions that wait for you, and those that come, to another person until a time you choose, such as while you are on leave. A question where they cannot write still waits for you, and you can always answer yourself. */
+  /** Hands all questions that wait for you, and what your agents ask for, to another person until a time you choose, such as while you are on leave. They can give your agents access that they could give themselves, let them spend more on a task, tell them what to do and end tasks. What is about a place where they cannot write still waits for you, and you can always answer yourself. */
   "decisions.stand_in": { input: {
   /** The person who answers for you. Left out, you answer yourself again. */
   to?: string | null;
@@ -27434,14 +27493,14 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.assign": { title: "Assign a task to an agent", about: "Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done.", query: false, destructive: false, needs: ["agent","task"], fields: {"agent":"text","task":"text","about":"text","place":"text","dollars":"json"} },
   "agents.at_limit": { title: "Tasks at their limit", about: "Tasks of agents that cost all that they may and wait for you: what each cost, how far it is, and what it said last.", query: true, destructive: false, needs: [], fields: {"run":"text"} },
   "agents.check": { title: "Check an agent", about: "Finds the mistakes in the description of an agent without saving it, and turns its text into a form or a form into text.", query: true, destructive: false, needs: [], fields: {"text":"text","definition":"json"} },
-  "agents.circling": { title: "Agents in circles", about: "Agents at work that do the same steps again and again with the same results, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`.", query: true, destructive: false, needs: [], fields: {} },
+  "agents.circling": { title: "Agents that get nowhere", about: "Agents at work that do the same steps again and again with the same results, or spend much while no part of their plan gets done, also after they were told: what each repeats, what it cost so far, and how far it is. Tell them what to do with `agents.tell_these`, or end them with `agents.end_tasks`.", query: true, destructive: false, needs: [], fields: {} },
   "agents.compare": { title: "Compare versions of an agent", about: "Has two versions of an agent do the same past tasks again, to compare how they went, what they cost and how long they took. They only rehearse: nothing they do is kept. It costs what the models cost, for each version and task.", query: false, destructive: false, needs: ["agent","first"], fields: {"agent":"text","first":"json","second":"json","draft":"text","tasks":"texts","most":"json","dollars":"json"} },
   "agents.compare_workflow": { title: "Compare versions of a workflow", about: "Has two versions of a workflow do again what it did for past events, to compare how they went, what they cost and how long they took. Its agents only rehearse, its commands run without secrets, and every other step only says what it would do. It costs what the models and machines cost, for each version and run.", query: false, destructive: false, needs: ["workflow","first"], fields: {"workflow":"text","first":"json","second":"json","draft":"text","runs":"texts","most":"json","dollars":"json"} },
   "agents.comparison": { title: "Comparison of two versions", about: "How two versions of an agent or a workflow did on the same past tasks: how each task went, what it cost and how long it took. It says how many tasks count, and names a better version only if there were enough.", query: true, destructive: false, needs: ["comparison"], fields: {"comparison":"text"} },
   "agents.comparisons": { title: "Comparisons of an agent", about: "Which versions of an agent were compared with each other, the latest first.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "agents.correct_memory": { title: "Correct what an agent remembers", about: "Changes one thing that an agent remembers. It works by your words from its next task on.", query: false, destructive: false, needs: ["agent","memory","text"], fields: {"agent":"text","memory":"text","text":"text"} },
   "agents.draft": { title: "Write from a description", about: "Has a model write a workflow or an agent from what you want in your own words, or change one you have. It takes a moment: read it with agents.get_draft. Nothing is saved until you save the text.", query: false, destructive: false, needs: ["what","wish"], fields: {"what":"text","wish":"text","text":"text","place":"text","model":"text"} },
-  "agents.end_tasks": { title: "End these tasks", about: "Ends tasks that cost all that they may, or that go in circles. What the agents did stays, and their tickets are free for others.", query: false, destructive: false, needs: ["runs"], fields: {"runs":"texts"} },
+  "agents.end_tasks": { title: "End these tasks", about: "Ends tasks that cost all that they may, or that get nowhere. What the agents did stays, and their tickets are free for others.", query: false, destructive: false, needs: ["runs"], fields: {"runs":"texts"} },
   "agents.flow": { title: "Flow of work", about: "All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost.", query: true, destructive: false, needs: [], fields: {"place":"text","days":"json"} },
   "agents.forget": { title: "Make an agent forget", about: "Removes one thing that an agent remembers, or everything that you can see of it. It cannot be brought back.", query: false, destructive: true, needs: ["agent"], fields: {"agent":"text","memory":"text"} },
   "agents.get": { title: "Agent", about: "One agent: how it should work, its model, what it may use and where, its limits, and who answers for it.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","version":"json"} },
@@ -27641,9 +27700,11 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "connections.disconnect": { title: "Disconnect a service", about: "Removes a connection with its key. Agents can no longer use its tools, and it starts no more workflows.", query: false, destructive: true, needs: ["connection"], fields: {"connection":"text"} },
   "connections.find_tools": { title: "Look for tools again", about: "Asks a connected MCP server which tools it has now. New tools, and those it describes differently, have to be allowed before agents can use them.", query: false, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
   "connections.get": { title: "Connection", about: "One connected service: its tools, which of them agents can use, and how it starts workflows.", query: true, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
+  "connections.go_without": { title: "Go on without it", about: "Tells the agents that wait for a connected service to go on without it, and to say what they left undone. Until it works again, agents that want something there hear at once that it does not.", query: false, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
   "connections.list": { title: "Connections", about: "The outside services that are connected and that you can use, with the tools each gives agents. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
   "connections.receive": { title: "Receive from a service", about: "For connected services: says that something happened there, which can start workflows. It is let in by its signature and needs no account.", query: false, destructive: false, needs: ["connection","headers","body"], fields: {"connection":"text","headers":"json","body":"text"} },
   "connections.services": { title: "Services to connect", about: "The outside services that can be connected, what each needs, and which tools agents then have.", query: true, destructive: false, needs: [], fields: {} },
+  "connections.try_again": { title: "Try it now", about: "Lets one of the tasks that wait for a connected service try it now. If it works, all of them go on.", query: false, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
   "corrections.asked_before": { title: "What you asked for before", about: "Whether you asked for much the same in your reviews of other changes by agents, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
   "corrections.change": { title: "Change a correction", about: "Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.", query: false, destructive: false, needs: ["correction","text"], fields: {"correction":"text","text":"text"} },
   "corrections.get": { title: "Correction", about: "One correction: its exact text, where it can be kept and which agents it would reach there, or where it is kept and which runs were given it.", query: true, destructive: false, needs: ["correction"], fields: {"correction":"text"} },
@@ -27683,7 +27744,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","standing":"text","by":"text","closed":"flag","text":"text","after":"text"} },
   "decisions.questions": { title: "How much it asks", about: "How many questions an agent or a workflow asked in the last 12 weeks, how long they waited, and how often the answer was the one it had recommended. Only questions that you can read are counted. To see them, use decisions.list.", query: true, destructive: false, needs: ["by"], fields: {"by":"text"} },
   "decisions.set_standing": { title: "Set a standing answer", about: "Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.", query: false, destructive: false, needs: ["operation","places","most","until","reason"], fields: {"id":"text","operation":"text","places":"texts","most":"json","until":"json","reason":"text"} },
-  "decisions.stand_in": { title: "Let someone answer for you", about: "Hands all questions that wait for you, and those that come, to another person until a time you choose, such as while you are on leave. A question where they cannot write still waits for you, and you can always answer yourself.", query: false, destructive: false, needs: [], fields: {"to":"text","until":"json"} },
+  "decisions.stand_in": { title: "Let someone answer for you", about: "Hands all questions that wait for you, and what your agents ask for, to another person until a time you choose, such as while you are on leave. They can give your agents access that they could give themselves, let them spend more on a task, tell them what to do and end tasks. What is about a place where they cannot write still waits for you, and you can always answer yourself.", query: false, destructive: false, needs: [], fields: {"to":"text","until":"json"} },
   "decisions.stand_ins": { title: "Who answers for whom", about: "Who answers your questions for a while, and for whom you do.", query: true, destructive: false, needs: [], fields: {} },
   "decisions.standing": { title: "Standing answers", about: "The questions that people have settled in advance, where you can see them: which action, where, how much, until when, whose answer it is and how often it was used. To see the questions that one settled, use decisions.list.", query: true, destructive: false, needs: [], fields: {} },
   "decisions.take": { title: "Take", about: "Says that you will answer an open decision, so that the others who were asked need not. They see that you have it, and it waits only for you.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
@@ -28235,11 +28296,11 @@ export const events: Record<string, string> = {
   "agent.freedom_given": "A person let a policy hold for an agent again.",
   "agent.freedom_lost": "A policy that lets work go on without a person stopped holding for an agent.",
   "agent.given_more": "Someone let an agent spend more on one task.",
-  "agent.in_circles": "An agent does the same steps again and again, also after it was told, and whoever answers for it is asked what it should do.",
+  "agent.in_circles": "An agent gets nowhere in a task, also after it was told, and whoever answers for it is asked what it should do. It does the same steps again and again, or no part of its plan gets done.",
   "agent.judged": "A person said which version did a task better.",
   "agent.let_go": "A cause for which an agent was paused ended. It works again if that was the last one.",
   "agent.memory_changed": "Something that an agent remembers was added, changed or removed.",
-  "agent.out_of_circles": "An agent that did the same steps again and again does something else now, was told what to do, or ended.",
+  "agent.out_of_circles": "An agent that got nowhere goes on now, was told what to do, or ended.",
   "agent.paused": "Someone paused an agent, or another cause for which it is paused was added.",
   "agent.saved": "An agent was described, or its description was changed.",
   "agent.sponsor_changed": "Someone else became accountable for an agent.",
@@ -28293,6 +28354,8 @@ export const events: Record<string, string> = {
   "connection.changed": "An outside service was connected, or its connection was changed.",
   "connection.received": "A connected service said that something happened there.",
   "connection.removed": "An outside service was disconnected.",
+  "connection.stops_nothing": "No work waits for a connected service any more: it is right again, or the agents go on without it.",
+  "connection.stops_work": "A connected service does not let agents in, or has not answered for a while, and their work waits for it.",
   "connection.used": "An agent used a tool of a connected service.",
   "correction.changed": "A correction of an agent was proposed, kept, changed or retired.",
   "correction.heard": "An agent was told a correction that a person agreed to for its team.",

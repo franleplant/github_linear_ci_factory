@@ -152,15 +152,17 @@ If the answer lists places under `waits for`, someone who manages those has to g
 
 [All agents](fleet.md) shows how to see every agent at once, wherever it runs, and how to retire one.
 
-## When an agent goes in circles
+## When an agent gets nowhere
 
-An agent that does the same step three times and gets the same answer each time is told so. If it goes on, whoever answers for it has one line in the inbox for all such tasks, with what each repeats, what it cost so far, and what it said last. Only steps that are exactly the same count, so an agent that tries something a little different each time is not noticed.
+An agent that does the same step three times and gets the same answer each time is told so. If it goes on, whoever answers for it has one line in the inbox for all such tasks, with what each repeats, what it cost so far, and what it said last. Only steps that are exactly the same count, and an agent that tries something a little different each time is noticed later, by its plan.
+
+The overview of agents says how many parts of its plan each has done. An agent that spends a third of what its task may cost without getting another part done is told so, and at half it is in the same line of the inbox. Another plan alone is no progress. Plumbline goes by what the agent says is done, so an agent that says so too early is not noticed.
 
 ```sh
 plumbline agents circling
 ```
 
-Tell them what to do, and each reads it before its next step. Or end them, and their tickets are free for others.
+The answer gives `repeats` for steps done again, and `no_further` for a plan that stands still. Tell them what to do, and each reads it before its next step. Or end them, and their tickets are free for others.
 
 ```sh
 plumbline agents tell-these '["RUN"]' "The number is in the ticket for the cellar"   # refused

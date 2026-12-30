@@ -237,6 +237,7 @@ fn automation() -> Vec<Kind> {
         "connections" a::connections::Connection, "connected_by", "Connected services, without their keys.";
         "model-providers" a::providers::Provider, "connected_by", "Connected model providers, without their keys.";
         "model-outages" a::outage::Outage, "", "Models that do not answer now, while work waits for them.";
+        "stopped-services" a::stopped::Stopped, "", "Connected services that agents cannot use now, while work waits for them.";
         "access-asked-for" a::lacks::AccessAsk, "", "Access that agents asked for, and what was refused.";
         "model-uses" a::uses::Uses, "", "Which parts of Plumbline may send content to a model.";
         "agents" a::ops::Agent, "", "How agents are set up.";
@@ -307,6 +308,7 @@ fn personal() -> Vec<Kind> {
         "drafts" c::model::Draft, "member", "What you have not sent yet.";
         "review-comments-not-sent" p::kept::Unsent, "member", "Comments you keep for reviews and have not sent.";
         "stand-ins" c::holding::StandIn, "member", "Who answers what you are asked, and until when.";
+        "decided-for-you" a::instead::Settled, "whose", "What others decided about your agents.";
         "inbox-saved" i::saved::Saved, "member", "What you saved for later, with your notes.";
         "scheduled-messages" c::model::Scheduled, "actor", "Messages that are to be sent later.";
         "read-positions" c::model::Reading, "member", "How far you read each conversation.";

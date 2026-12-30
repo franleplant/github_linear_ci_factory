@@ -69,8 +69,9 @@ pub(crate) fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "export" => Some("Export".into()),
         "budget" => Some(budget_title(v, &id)?),
         "provider" => v.get::<agents::providers::Provider>(&id)?.map(|p| p.name),
+        "connection" => v.get::<agents::connections::Connection>(&id)?.map(|c| c.name),
         "access_ask" => agents::lacks::called(v, &id)?,
-        "circles" => v.get::<Run>(&id)?.map(|r| format!("{} goes in circles", r.name)),
+        "circles" => v.get::<Run>(&id)?.map(|r| format!("{} gets nowhere", r.name)),
         "task_cost" => v.get::<Run>(&id)?.map(|r| format!("Cost of {}", r.name)),
         "report" => Some("Reported content".into()),
         "hold" => Some("Legal hold".into()),
@@ -167,6 +168,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "budget" => budget(tx, h),
         "usage" => costs(tx, h),
         "provider" => model(tx, h),
+        "connection" if h.event.kind.contains(".stops_") => service(tx, h),
         "moderation" => report(tx, h),
         "hold" => hold(tx, h),
         "access_review" => access_review(tx, h),
@@ -300,6 +302,17 @@ fn model(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         _ => Ok(()),
     }
 }
+/// A connected service does not let agents in, or does not answer, and work waits for it. Those who manage the
+/// connection hear of it once (FAC-19).
+fn service(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    const SERVICE: &str = "service";
+    if h.event.kind != "connection.stops_work" {
+        return settled(tx, &h.event.subject, None, |w| w == SERVICE);
+    }
+    let what = "Agents cannot use this service, and their work waits for it. It goes on by itself once they can.";
+    let n = asks(h, Kind::Request, what, SERVICE);
+    managers(tx, &Scope(h.event.subject.clone()))?.iter().try_for_each(|m| tell(tx, h, m, Why::Manages, &n))
+}
 /// An agent asked for access that it lacks. Those who can give it hear of it, once for all who lack the same.
 fn access_asked(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     const ACCESS: &str = "access";
@@ -325,8 +338,8 @@ fn at_limit(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     let whom = agents::at_limit::asks_whom(tx, &run, &text(h, "agent"))?;
     whom.iter().try_for_each(|m| tell(tx, h, m, Why::Yours, &n))
 }
-/// An agent does the same again and again, although it was told. Whoever answers for it hears of it, once for all
-/// that do so meanwhile, until it does something else (FAC-37).
+/// An agent gets nowhere, although it was told. Whoever answers for it hears of it, once for all
+/// that do so meanwhile, until it goes on (FAC-37).
 fn circles(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     const CIRCLES: &str = "circles";
     let run = text(h, "run");
@@ -334,7 +347,7 @@ fn circles(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     if h.event.kind != "agent.in_circles" {
         return settled(tx, &about, None, |w| w == CIRCLES);
     }
-    let what = "An agent does the same again and again, and spends money on it. Tell it what to do, or end it.";
+    let what = "An agent gets nowhere, and spends money. Tell it what to do, or end it.";
     let n = Notice { about, ..asks(h, Kind::Request, what, CIRCLES) };
     let whom = agents::circles::asks_whom(tx, &run)?;
     whom.iter().try_for_each(|m| tell(tx, h, m, Why::Yours, &n))
@@ -897,8 +910,24 @@ fn read(tx: &mut Tx, who: &str, id: &str) -> Result<(), Fault> {
     settled(tx, &conversation(id), Some(who), |w| w == READ)
 }
 
+/// Whoever answers for someone from now on hears of it.
+fn stands_in(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let to = text(h, "to");
+    if to.is_empty() {
+        return Ok(());
+    }
+    let what =
+        "They let you answer for them for a while. What they are asked, and what their agents need, comes to you.";
+    // What happened is the absent person's own, and who they are is everyone's to see.
+    let n = Notice { place: Scope::org(), ..notice(h, Kind::Request, what) };
+    tell(tx, h, &to, Why::Asked, &n)
+}
+
 /// A decision, for those it names, until it is over. Whoever asked hears how it ended.
 fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    if h.event.kind == "decision.stand_in" {
+        return stands_in(tx, h);
+    }
     let Some(d) = tx.get::<Decision>(&text(h, "decision"))? else { return Ok(()) };
     let at = tx.now();
     if h.event.kind == "decision.asked" {

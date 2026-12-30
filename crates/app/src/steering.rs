@@ -19,7 +19,7 @@ pub fn areas() -> Steered {
 /// For the areas that ask before an agent begins or goes on with something.
 pub fn ticket_paused(v: &View, t: &Ticket) -> Result<Option<String>, Fault> {
     // Whoever answers for the agent can pause its hold alone, where they do not manage the team.
-    if let Some(p) = t.hold.as_ref().and_then(|h| h.paused.as_ref()) {
+    if let Some(p) = t.hold.as_ref().and_then(|h| h.paused.as_ref()).filter(|p| !p.waits()) {
         let s = v.as_system("a pause counts for all work, whoever can see it", |v| v.get::<Steering>(&p.by))?;
         return Ok(s.map(|s| steer::why_not(&s)));
     }
@@ -239,7 +239,7 @@ fn held(v: &View, about: &str) -> Result<Option<Held>, Fault> {
     let t = v.get::<Ticket>(&about.strip_prefix("ticket:").unwrap_or_default().to_owned())?;
     Ok(t.map(|t| Held {
         member: t.assignee,
-        by: t.hold.and_then(|h| h.paused).map(|p| p.by),
+        by: t.hold.and_then(|h| h.paused).filter(|p| !p.waits()).map(|p| p.by),
         place: Scope::team(&t.team),
         about: about.into(),
     }))

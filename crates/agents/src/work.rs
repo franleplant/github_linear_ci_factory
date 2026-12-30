@@ -252,6 +252,9 @@ impl Session {
         let mut open = self.wanted.iter().filter(|w| w.result.is_none()).peekable();
         open.peek().is_some() && open.all(|w| w.awaits.as_deref().is_some_and(asks))
     }
+    pub(crate) fn at(&self) -> At {
+        self.key()
+    }
     pub fn attempt(&self) -> Attempt {
         Attempt { run: self.run.clone(), at: self.at, item: self.item, attempt: self.attempt }
     }
@@ -1330,8 +1333,13 @@ pub(crate) fn heard(tx: &mut Tx, at: &At, h: Heard) -> Result<(), Fault> {
 /// Something it wanted waited for a person, and may be tried again now.
 pub(crate) fn again(tx: &mut Tx, at: &At, id: &str) -> Result<(), Fault> {
     let Some(mut s) = tx.get::<Session>(at)?.filter(|s| s.phase == Phase::Acting) else { return Ok(()) };
-    let Some(w) = s.wanted.iter_mut().find(|w| w.awaits.as_deref() == Some(id)) else { return Ok(()) };
-    w.awaits = None;
+    let mut any = false;
+    for w in s.wanted.iter_mut().filter(|w| w.awaits.as_deref() == Some(id)) {
+        (w.awaits, any) = (None, true);
+    }
+    if !any {
+        return Ok(());
+    }
     if is_live(tx, &s)? {
         return act(tx, s);
     }

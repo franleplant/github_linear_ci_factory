@@ -2,7 +2,7 @@
 //! waits for the same says the same, so that twenty agents that wait can be a few lines.
 
 use ::inbox::home::AgentWork;
-use agents::{at_limit, circles, flow::AtWork, lacks, outage};
+use agents::{at_limit, circles, flow::AtWork, lacks, outage, stopped::Cause};
 use kernel::access::names::LevelName;
 use kernel::*;
 use workflows::model::{PauseCause, PausedBy};
@@ -41,9 +41,19 @@ fn hold(v: &View, agent: &str, r: &AtWork) -> Result<Option<Hold>, Fault> {
         };
         return Ok(Some(Hold { needs, who: lacks::who_answers(v, a)?, at: Some(a.subject()) }));
     }
+    if let Some((id, cause)) = &r.service {
+        let place = Scope(format!("connection:{id}"));
+        let name = v.get::<kernel::access::Place>(&place.0)?.map_or_else(|| "A service".into(), |p| p.name);
+        let needs = match cause {
+            Cause::Key => format!("{name} does not let agents in"),
+            Cause::Silent => format!("{name} does not answer"),
+        };
+        let who = v.as_system("only who can put it right", |v| managers(v, &place))?;
+        return Ok(Some(Hold { needs, who, at: Some(place.0) }));
+    }
     if r.circling && !r.blocked {
         let who = at_limit::who_answers(v, &r.run, agent)?;
-        let needs = "Goes in circles, and needs to hear what to do".into();
+        let needs = "Gets nowhere, and needs to hear what to do".into();
         return Ok(Some(Hold { needs, who, at: Some(circles::subject(&r.run)) }));
     }
     if !r.blocked {

@@ -38,6 +38,7 @@ mod queue;
 mod reach;
 mod reviews;
 pub mod sample;
+mod services;
 mod settings;
 mod sizes;
 mod spotchecks;
@@ -110,6 +111,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(approvals::Ways { tools: approve::tools, changes: freedom::changes, same_since: freedom::same_since })
         .with(exchanges::areas())
         .with(weakened::watch())
+        .with(agents::instead::Instead(chat::holding::for_agents))
         .with(agents::flags::Versions(pulls::versions))
         .with(trouble::watch())
         .with(corrections::places())
@@ -193,8 +195,12 @@ pub fn registry() -> Registry {
     let r = convert::register(r);
     let r = r.timer(bridges::WANTED, bridges::supply);
     let r = r.timer(bridges::GIVEN, bridges::take_up).timer(bridges::TO_PLAN, bridges::plan);
-    let r =
-        r.reaction(waits::on_run).reaction(waits::on_decision).reaction(waits::on_message).reaction(guidance::on_code);
+    let r = r
+        .reaction(waits::on_run)
+        .reaction(waits::on_waiting)
+        .reaction(waits::on_decision)
+        .reaction(waits::on_message)
+        .reaction(guidance::on_code);
     let r = ::inbox::register(r);
     let r = ::find::register(r);
     let r = admin::register(r);

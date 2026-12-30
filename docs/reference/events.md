@@ -214,7 +214,7 @@ Someone let an agent spend more on one task.
 
 ## agent.in_circles
 
-An agent does the same steps again and again, also after it was told, and whoever answers for it is asked what it should do.
+An agent gets nowhere in a task, also after it was told, and whoever answers for it is asked what it should do. It does the same steps again and again, or no part of its plan gets done.
 
 | Field | Value | |
 |---|---|---|
@@ -253,7 +253,7 @@ Something that an agent remembers was added, changed or removed.
 
 ## agent.out_of_circles
 
-An agent that did the same steps again and again does something else now, was told what to do, or ended.
+An agent that got nowhere goes on now, was told what to do, or ended.
 
 | Field | Value | |
 |---|---|---|
@@ -805,6 +805,24 @@ A connected service said that something happened there.
 ## connection.removed
 
 An outside service was disconnected.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+
+
+## connection.stops_nothing
+
+No work waits for a connected service any more: it is right again, or the agents go on without it.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+
+
+## connection.stops_work
+
+A connected service does not let agents in, or has not answered for a while, and their work waits for it.
 
 | Field | Value | |
 |---|---|---|

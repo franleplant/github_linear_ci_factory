@@ -3,6 +3,7 @@
 
 use crate::lacks::{self, AccessAsk};
 use crate::operation;
+use crate::stopped::{self, Cause};
 use crate::work::{Phase, Session};
 use kernel::*;
 use schemars::JsonSchema;
@@ -63,6 +64,15 @@ pub struct FlowItem {
 pub struct FlowAgent {
     pub agent: String,
     pub at: Option<String>,
+    /// How many parts of its plan are done, and how many it has, if you may see that and it made one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<Parts>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "PlanParts")]
+pub struct Parts {
+    pub done: u64,
+    pub parts: u64,
 }
 #[derive(Default, Serialize, Deserialize, JsonSchema)]
 pub struct FlowCount {
@@ -201,6 +211,8 @@ pub struct AtWork {
     pub about: Option<String>,
     /// What the agent is at, if whoever asks may see that.
     pub at: Option<String>,
+    /// How much of its plan is done, if whoever asks may see that.
+    pub plan: Option<Parts>,
     /// Goes on only once a person did something.
     pub blocked: bool,
     /// Goes on by itself once its model answers.
@@ -215,7 +227,9 @@ pub struct AtWork {
     pub short: Option<String>,
     /// The access that the agent asked for and waits for, if whoever asks may see what the agent does.
     pub lacks: Option<AccessAsk>,
-    /// It does the same steps again and again, also after it was told.
+    /// The service that it cannot use and waits for, by its short name, and why.
+    pub service: Option<(String, Cause)>,
+    /// It gets nowhere, also after it was told.
     pub circling: bool,
     pub since: u64,
 }
@@ -242,12 +256,13 @@ pub fn at_work(v: &View, agent: &str) -> Result<Vec<AtWork>, Fault> {
         let lacks = if may_see { lacks::waited_for(v, agent, &r.id)? } else { None };
         let i = item(v, r, 0)?;
         let blocked = i.stage == FlowStage::Blocked;
-        let at = i.agents.into_iter().find(|a| a.agent == agent).and_then(|a| a.at);
+        let (at, plan) = i.agents.into_iter().find(|a| a.agent == agent).map_or((None, None), |a| (a.at, a.plan));
         all.push(AtWork {
             run: i.run,
             name,
             about: i.about,
             at,
+            plan,
             blocked,
             no_model,
             place: i.place,
@@ -255,7 +270,8 @@ pub fn at_work(v: &View, agent: &str) -> Result<Vec<AtWork>, Fault> {
             steering,
             short,
             lacks,
-            circling: s.circle.asked().is_some(),
+            service: stopped::waited_for(v, &s)?.map(|o| (o.connection, o.cause)),
+            circling: s.circle.since.is_some(),
             since: i.since,
         });
     }
@@ -285,7 +301,9 @@ fn item(v: &View, r: Run, cost: u64) -> Result<FlowItem, Fault> {
             if let Some(w) = v.as_system("what it is at is shown only with the right", |v| v.get::<Session>(&key))? {
                 needs_person |= rests && w.waits_for_people();
                 let at = w.plan.iter().find(|m| !m.done).map(|m| m.text.clone()).filter(|_| may_see);
-                agents.push(FlowAgent { agent: w.agent, at });
+                let done = w.plan.iter().filter(|m| m.done).count() as u64;
+                let plan = Parts { done, parts: w.plan.len() as u64 };
+                agents.push(FlowAgent { agent: w.agent, at, plan: Some(plan).filter(|p| may_see && p.parts > 0) });
             }
         }
     }

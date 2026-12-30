@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { useRead } from "../../api/client";
 import type { AccessAskOut, LevelName, NeedAction, Ops } from "../../api/ops.gen";
-import { number, rich, t } from "../../text";
+import { fromServer, number, rich, t } from "../../text";
 import { Act, By, FormButton, Loaded, Section, TextField, Time, Who } from "../../ui";
 import { AreaPage } from "./AreaPage";
 
@@ -52,6 +52,7 @@ function One(p: { of: AccessAskOut; named: boolean }) {
           <span className="small muted">{x.refused ? rich("refused by {who} {when}", { who: <By key="who" of={x.refused.by} />, when: <Time key="when" at={x.refused.at} /> }) : <Time at={x.at} />}</span>
         </span>
         <span dir="auto">{x.why ?? <span className="muted">{t("You may not see why.")}</span>}</span>
+        {x.because && <span className="small muted">{fromServer(x.because)}</span>}
         {x.untrusted && <span className="small muted">{t("It read something from outside before it asked.")}</span>}
         {x.refused?.why && <span className="small muted">{t("Refused because: {why}", { why: x.refused.why })}</span>}
       </span>

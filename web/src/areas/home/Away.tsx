@@ -225,7 +225,7 @@ function Lines(p: { title: string; none: string; part: AwayPart; to: string; all
     >
       {lines.map((l) => (
         <Line
-          key={l.about}
+          key={`${l.about} ${l.title}`}
           about={l.about}
           title={l.title}
           what={l.what}

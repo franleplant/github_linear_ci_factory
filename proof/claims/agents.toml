@@ -656,7 +656,7 @@ limits = "One rule of a branch. It goes by how many words the message and the ru
 
 [[claim]]
 supports = ["FAC-37"]
-claim = "Whoever answers for an agent is asked about its going in circles only after the agent was told, once until it is out of the circle. It gets out only by steps that are no repetitions."
+claim = "Whoever answers for an agent is asked about its doing the same again only after the agent was told, once until it is out of the circle. It gets out only by steps that are no repetitions."
 level = "proved"
 covers = "code"
 file = "crates/rules/src/trouble.rs"
@@ -680,6 +680,24 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "an_agent_in_circles_is_ended_in_one_step_and_one_that_listens_bothers_nobody"
 limits = "Circles of one and two steps. Longer ones, up to six, are counted in the same way and are not tried."
+
+[[claim]]
+supports = ["FAC-37"]
+claim = "Whoever answers for an agent that gets no further with its plan is asked only after the agent was told, once until a part gets done, and not before half of what the task may cost was spent since the last one."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/trouble.rs"
+check = "a_person_is_asked_about_a_standstill_only_after_the_agent_was_told"
+limits = "The amounts by themselves. When a part counts as done is tested and not proved."
+
+[[claim]]
+supports = ["FAC-37", "FAC-7"]
+claim = "An agent that does something new each time but gets no part of its plan done is told so, and then whoever answers for it hears of it, sees how long and for how much, and tells it what to do in one step. Planning anew is no progress. An agent that gets a part done now and then is not told, however much it spends. The overview says how many parts each has done."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_that_gets_no_part_of_its_plan_done_is_told_and_then_whoever_answers_for_it"
+limits = "Plumbline believes the agent about what is done, so one that says so too early is not noticed. A part that rightly costs more than half of the limit is asked about too. An agent that works with a program of its own is not covered. The model is a stand-in, so whether a real one listens is not known."
 
 [[claim]]
 supports = ["FAC-16"]
@@ -2266,3 +2284,93 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "a_step_that_cost_all_it_may_is_decided_by_whoever_owns_the_workflow"
 limits = "A workflow with one step, where the agent had the lower limit. Several agents at once in one run are not tried."
+
+[[claim]]
+supports = ["FAC-19"]
+claim = "Agents that need a connected service whose key is refused wait instead of failing. Whoever manages the connection has one line for all of them, others have none, and with a new key every task goes on by itself."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "agents_wait_for_a_service_whose_key_ran_out_and_go_on_with_a_new_one"
+limits = "Three agents, a stand-in service that answers 401, and made-up time. A service that answers 403, or says in words of its own that a key ran out, is told to the agent as before, except for the five answers of that kind that Slack gives. Agents with a program of their own are not tried here."
+
+[[claim]]
+supports = ["FAC-19"]
+claim = "A connected service that does not answer is tried again by one task now and then, and told to whoever manages it only after some minutes. They can let the agents go on without it, and after three days that happens by itself. A change that may have arrived there is never sent again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "agents_wait_for_a_service_that_is_away_unless_someone_says_to_go_on_without_it"
+limits = "Three agents, stand-in services that answer 503, 502 or nothing, and made-up time. Whether a service did something before it answered 503 or 429 cannot be known. Plumbline takes its word that it did not."
+
+[[claim]]
+supports = ["FAC-19", "NAV-2"]
+claim = "In the browser, whoever manages a connection sees one line when its key ran out while three agents need it, enters a new key right there, and the agents finish their work without being given it again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/key-ran-out.spec.ts"
+check = "a service whose key ran out holds up its agents until someone enters a new one"
+limits = "The script knows where to press, and Sentry is a stand-in. Nobody new to Plumbline has tried it."
+
+[[claim]]
+supports = ["NAV-14", "FAC-16"]
+claim = "While someone is away, whoever they let answer for them is asked in their place when a task of their agents cost all that it may, and can give it more. They cannot change the agent or make it theirs. The one who was away sees afterwards what was decided and by whom."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "whoever_answers_for_someone_also_decides_what_their_agents_need"
+limits = "One agent with two tasks. A shared budget that ran out, and costs that jump, still go only to those who manage them."
+
+[[claim]]
+supports = ["NAV-14", "FAC-37"]
+claim = "Whoever answers for someone else for a while is asked what an agent of theirs that gets nowhere should do, and what they say reaches it. Someone who cannot write where it works is not asked and cannot tell it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "whoever_answers_for_someone_tells_their_agents_what_to_do"
+limits = "One task of one agent, with a scripted model."
+
+[[claim]]
+supports = ["NAV-14", "FAC-8", "ACC-5"]
+claim = "Whoever answers for someone else for a while can give that person's agents access only to what they manage themselves. Everything else stays with the one who is away."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "whoever_answers_for_someone_gives_their_agents_only_access_that_is_theirs_to_give"
+limits = "Two agents that ask for one team. Agents that a whole team answers for are not handed on."
+
+[[claim]]
+supports = ["NAV-14"]
+claim = "Once the time is over, whoever answered for someone is no longer asked what their agents need and can no longer decide it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "whoever_answered_for_someone_decides_nothing_once_the_time_is_over"
+limits = "A request for access. Money and agents that get nowhere take the same way and are not tried with a time that ends."
+
+[[claim]]
+supports = ["FAC-8", "FAC-16"]
+claim = "What an agent needs and nobody decides for a day is also asked of those who manage the organization, and says who was asked first."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "what_nobody_decides_for_a_day_is_asked_of_those_who_manage_the_organization"
+limits = "Made-up time. A day is a guess. They get a line where things wait for them, and no notice."
+
+[[claim]]
+supports = ["NAV-14", "FAC-16"]
+claim = "In the browser, someone who goes away chooses who answers. That person sees one line for the two agents that then need more money, gives it, and both finish. The one who was away reads who decided it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/agents-while-away.spec.ts"
+check = "whoever answers for someone also decides what their agents need"
+limits = "The script knows where to press, and the model is a stand-in. Nobody new to Plumbline has tried it."
+
+[[claim]]
+supports = ["TKT-12", "FAC-8"]
+claim = "An agent that waits for a person keeps its ticket for as long as it waits, and finishes it afterwards. If its run ends while it waits, the ticket is free again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_that_waits_for_a_person_keeps_its_ticket"
+limits = "An agent of its own that waits two days for access, with made-up time. That a stopped run frees its ticket is checked by the test after it. Agents that are a step in someone else's workflow, and agents outside of Plumbline, lose a ticket as before. A request for access that nobody ever answers holds the ticket until someone stops the run or takes it over."
