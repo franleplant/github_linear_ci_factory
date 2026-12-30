@@ -36,7 +36,16 @@ impl Org {
     }
     fn try_as(&self, who: &str, op: &str, input: Value) -> Result<Value, String> {
         self.now.set(self.now.get() + 1);
-        match world::ask(&self.engine, "r", &Actor::member(who, "web"), op, input, None, self.now.get()) {
+        // On screen, and with their own sign-in.
+        match world::ask(
+            &self.engine,
+            "r",
+            &Actor { in_person: true, ..Actor::member(who, "web") },
+            op,
+            input,
+            None,
+            self.now.get(),
+        ) {
             Ok(r) => Ok(r.output),
             Err(Fault::Refused(r)) => Err(r.message),
             Err(other) => panic!("{op}: {other:?}"),

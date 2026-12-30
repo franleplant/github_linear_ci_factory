@@ -48,6 +48,8 @@ plumbline usage costs
 
 Says that an agent or workflow is meant to cost as much as it does now. Nobody is told again unless a day costs twice as much as the dearest one so far, or four weeks have passed. Only a person can do it.
 
+A person has to confirm it with their own sign-in.
+
 Not settled yet: it can still change without notice.
 
 | Through | Call |

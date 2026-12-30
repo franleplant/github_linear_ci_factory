@@ -142,10 +142,10 @@ plumbline tickets reopen $OTHER
 plumbline tickets list --team core --closed
 ```
 
-When an agent finishes a ticket, nothing may show that but its word. Such a ticket says so in lists and on its page, with the last words of the agent and what it made. If the agent says that something is left, whoever gave it the ticket hears of it. A person who has looked can say that it is done as it is. For a ticket that you finished yourself there is nothing to confirm:
+When an agent finishes a ticket, nothing may show that but its word. Such a ticket says so in lists and on its page, with the last words of the agent and what it made. If the agent says that something is left, whoever gave it the ticket hears of it. A person who has looked can say that it is done as it is, on screen and with their own sign-in. A program or an agent that acts for them cannot:
 
 ```sh
-plumbline tickets confirm $FIRST  # refused
+plumbline tickets confirm $FIRST   # refused
 ```
 
 A ticket keeps all of its history.

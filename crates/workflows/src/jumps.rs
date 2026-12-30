@@ -236,7 +236,7 @@ impl Query for Jumps {
     }
 }
 
-operation!(Expected: WhichCost => Settled, "usage.expected", "This cost is expected", "Says that an agent or workflow is meant to cost as much as it does now. Nobody is told again unless a day costs twice as much as the dearest one so far, or four weeks have passed. Only a person can do it.");
+operation!(Expected: WhichCost => Settled, "usage.expected", "This cost is expected", "Says that an agent or workflow is meant to cost as much as it does now. Nobody is told again unless a day costs twice as much as the dearest one so far, or four weeks have passed. Only a person can do it.", NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct WhichCost {
     /// `agent:…` or `workflow:…`.

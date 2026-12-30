@@ -61,6 +61,14 @@ impl Org {
             other => panic!("{op}: {other:?}"),
         })
     }
+    /// The same by someone who is there with their own sign-in.
+    fn here(&self, now: u64, who: &str, op: &str, input: Value) -> Result<Value, Refusal> {
+        let who = Actor { in_person: true, ..Actor::member(who, "web") };
+        world::ask(&self.engine, "r", &who, op, input, None, now).map(|r| r.output).map_err(|f| match f {
+            Fault::Refused(r) => r,
+            other => panic!("{op}: {other:?}"),
+        })
+    }
     fn ok(&self, who: &str, op: &str, input: Value) -> Value {
         self.at(10, who, op, input).unwrap_or_else(|r| panic!("{op}: {} {}", r.message, r.detail))
     }
@@ -2598,12 +2606,14 @@ fn whoever_answers_for_an_agent_hears_once_that_it_suddenly_costs_far_more() {
     // The owner manages the organization and can look, and nobody else hears what it costs.
     assert_eq!((jumps(4, &o.owner).len(), needs(4, &o.owner).len()), (1, 0));
     assert_eq!((jumps(4, &zed).len(), needs(4, &zed).len()), (0, 0));
-    assert!(o.at(10 + 4 * DAY, &zed, "usage.expected", json!({ "of": of })).is_err());
+    assert!(o.here(10 + 4 * DAY, &zed, "usage.expected", json!({ "of": of })).is_err());
+    let program = o.at(10 + 4 * DAY, &rosa, "usage.expected", json!({ "of": of })).unwrap_err();
+    assert_eq!(program.code, RefusalCode::NeedsPerson, "a program with a token of Rosa's is not Rosa");
     let limit = json!({ "budget": of, "dollars": 0.5, "days": 1 });
     assert!(o.at(10 + 4 * DAY, &zed, "budgets.set", limit.clone()).is_err());
 
     // Once it is expected, only twice as much is news.
-    o.at(10 + 4 * DAY, &rosa, "usage.expected", json!({ "of": of })).unwrap();
+    o.here(10 + 4 * DAY, &rosa, "usage.expected", json!({ "of": of })).unwrap();
     assert_eq!((jumps(4, &rosa).len(), needs(4, &rosa).len()), (0, 0));
     work(5, 20, "done");
     assert_eq!(told(), 1);
@@ -4085,12 +4095,16 @@ fn a_finished_ticket_says_what_stands_behind_it() {
     assert!(said.contains("Type the other five.") && said.contains("The other five"), "{said}");
 
     // Only a person says that it is enough.
-    let refused = e.d.o.at(30, &e.agent, "tickets.confirm", json!({ "ticket": bare })).unwrap_err();
+    let refused = e.d.o.here(30, &e.agent, "tickets.confirm", json!({ "ticket": bare })).unwrap_err();
     assert!(refused.message.contains("Only a person"), "{}", refused.message);
-    let press = &lines[0]["actions"][0];
-    assert_eq!(e.as_rosa(31, "tickets.confirm", press["input"].clone())["tickets"].as_array().unwrap().len(), 3);
+    // And a person means Rosa herself, not a program with a token of hers (ACC-11).
+    let press = &lines[0]["actions"][0]["input"];
+    let program = e.d.o.at(31, &e.rosa, "tickets.confirm", press.clone()).unwrap_err();
+    assert_eq!((program.code, e.lines(31, &e.rosa).len()), (RefusalCode::NeedsPerson, 1));
+    let confirmed = e.d.o.here(31, &e.rosa, "tickets.confirm", press.clone()).unwrap();
+    assert_eq!(confirmed["tickets"].as_array().unwrap().len(), 3);
     assert_eq!((e.mark(32, &next), e.lines(32, &e.rosa).len()), (Value::Null, 0));
-    assert!(e.d.o.at(32, &e.rosa, "tickets.confirm", json!({ "ticket": next })).is_err());
+    assert!(e.d.o.here(32, &e.rosa, "tickets.confirm", json!({ "ticket": next })).is_err());
 
     // Opened again, nothing of it stays, and what a person finishes needs no such mark.
     e.as_rosa(33, "tickets.reopen", json!({ "ticket": bare }));
