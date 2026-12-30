@@ -175,11 +175,14 @@ fn way(v: &View, c: &Correction, p: &Pull) -> Result<Option<Way>, Fault> {
     Ok(None)
 }
 
+/// Whom a new ticket goes to, and what it is about.
+type New = (Option<String>, Vec<Pull>);
+
 /// Has merged changes repaired, each by the agent that made it: in the ticket that it was made for, or in one
 /// new ticket for all others of the agent in that repository. Gives the ticket of each.
 pub fn repair(tx: &mut Tx, c: &Correction, work: &[&str]) -> Result<Vec<(String, String)>, Fault> {
     let mut given: Vec<(String, String)> = Vec::new();
-    let mut new: BTreeMap<(String, String, String), (Option<String>, Vec<Pull>)> = BTreeMap::new();
+    let mut new: BTreeMap<(String, String, String), New> = BTreeMap::new();
     for about in work {
         let p = pull(tx, about)?;
         let is_agents = match &p {
