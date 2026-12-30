@@ -78,6 +78,8 @@ EPOCH=$(plumbline tickets claim $OTHER --minutes 60 --only hold.epoch)
 
 Or give a ticket to an agent. If Plumbline runs the agent, it starts by itself: at once, or as soon as nothing holds the ticket up. If it cannot start, the ticket says why. Assigning a ticket to an agent in any other way does the same. If its run ends before the ticket is finished or in review, it lets go of the ticket, and whoever gave it sees that under what needs them.
 
+An agent that works elsewhere has to take the ticket by itself. Plumbline cannot see whether its program runs, only when it was heard from. If it gives the ticket back, whoever gave it sees that at once, with its note. If its hold ran out or it never took the ticket, and nothing was heard from it for two hours, they see that too. If it does other things and leaves the ticket for a day, they see it then. A ticket that waits for something stays with it meanwhile.
+
 ```sh
 HELPER=$(plumbline access add-member "Ticket helper" agent --only id)
 GIVEN=$(plumbline tickets create core "Check the links in the manual" --only id)

@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-847 views and actions. 790 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+849 views and actions. 790 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -638,6 +638,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Follow or mute | everywhere | `inbox_follow` | `plumbline inbox follow` |
 | What you follow | inbox | `inbox_following` | `plumbline inbox following` |
 | Whether you follow it | everywhere | `inbox_follows` | `plumbline inbox follows` |
+| Say what you were told | Not on screen | `inbox_heard` | `plumbline inbox heard` |
 | Inbox | inbox | `inbox_list` | `plumbline inbox list` |
 | Put off | inbox | `inbox_put_off` | `plumbline inbox put-off` |
 | Stop alerts in a browser | inbox | `inbox_remove_device` | `plumbline inbox remove-device` |
@@ -647,6 +648,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Choose what alerts show | inbox | `inbox_show_in_alerts` | `plumbline inbox show-in-alerts` |
 | Send a test alert | inbox | `inbox_test_alert` | `plumbline inbox test-alert` |
 | Do not keep | everywhere | `inbox_unsave` | `plumbline inbox unsave` |
+| What you were not told yet | Not on screen | `inbox_untold` | `plumbline inbox untold` |
 
 ## initiatives
 

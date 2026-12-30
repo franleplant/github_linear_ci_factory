@@ -46,6 +46,17 @@ plumbline inbox clear $SEEN
 
 Clearing something does not do it. A ticket that is assigned to you is still yours, and [Home](home.md) goes on showing it.
 
+## Agents that work elsewhere
+
+Nothing rings where an agent runs that Plumbline does not run itself. So with MCP, whatever it asks for, the answer also has what came for it since, in `_new_for_you`: a message from a person, a ticket it was given, or that its ticket has to wait again. It says what happened and where, and not what people wrote. Each thing is told once and stays in the inbox. A program that uses the API or the command line asks for it and says how far it read:
+
+```sh
+NEW=$(PLUMBLINE_TOKEN=$SECRET plumbline inbox untold --only seen)
+PLUMBLINE_TOKEN=$SECRET plumbline inbox heard $NEW
+```
+
+For people it is empty, because they see their inbox.
+
 ## Choose what you follow
 
 You follow what you take part in. You can also follow a ticket, project, document, pull request, workflow, repository, or a path in a repository, or mute it. If it is muted, you still hear what is meant for you, such as a request.

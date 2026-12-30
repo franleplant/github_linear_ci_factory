@@ -190,7 +190,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `agents` | list of {member, purpose, teams, outside, state, work, more, last, cost, record, notes, lately} | By name. |
+| `agents` | list of {member, purpose, teams, outside, state, work, more, last, connected, cost, record, notes, lately} | By name. |
 | `behind` | list of {sponsor, agents, waiting} | People and teams who answer for more agents than they keep up with. |
 
 ```sh

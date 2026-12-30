@@ -196,6 +196,7 @@ pub fn registry() -> Registry {
         .timer(bridges::MENTIONED, bridges::begin);
     let r = convert::register(r);
     let r = r.timer(bridges::WANTED, bridges::supply);
+    let r = r.timer(bridges::ELSEWHERE, bridges::is_silent);
     let r = r.timer(bridges::GIVEN, bridges::take_up).timer(bridges::TO_PLAN, bridges::plan);
     let r = r
         .reaction(waits::on_run)

@@ -5,7 +5,9 @@
 use super::mentions::is_taken_care_of;
 use agents::ops::Agent;
 use agents::own::{self, Task};
-use kernel::{Author, Event, Fault, Record, Scope, Tx, View};
+use kernel::access::Here;
+use kernel::{Author, Event, Fault, Member, Record, Scope, Tx, View};
+use rules::plan::SILENT;
 use serde_json::{Value, json};
 use tickets::given::{self, Given};
 use tickets::model::{Category, Ticket};
@@ -20,6 +22,68 @@ pub const GIVEN: &str = "ticket.given_to_agent";
 /// Rings right after an agent was asked to break a goal down.
 pub const TO_PLAN: &str = "proposal.asked_of_agent";
 
+/// Rings when an agent that works elsewhere may have been silent for too long about a ticket it was given.
+pub const ELSEWHERE: &str = "ticket.given_elsewhere";
+/// However much else it does, whoever gave it the ticket is told after this time.
+const LONGEST: u64 = 24 * 3_600_000;
+
+/// It works elsewhere, and no workflow says what happens with what it is given.
+fn is_elsewhere(v: &View, e: &Event, agent: &str) -> Result<bool, Fault> {
+    let is_agent = v.is_taken::<Member>(&agent.to_owned())?
+        && v.as_system("only what kind of member it is", |v| v.get::<Member>(&agent.to_owned()))?
+            .is_some_and(|m| m.is_agent());
+    Ok(is_agent && !v.is_taken::<Agent>(&agent.to_owned())? && !is_taken_care_of(v, e, agent)?)
+}
+fn watch(tx: &mut Tx, scope: &Scope, g: &Given) -> Result<(), Fault> {
+    let payload = json!({ "ticket": g.ticket, "given": g.at, "from": tx.now() });
+    tx.at(ELSEWHERE, scope, payload, tx.now() + SILENT)?;
+    Ok(())
+}
+fn elsewhere(tx: &Tx, ticket: &str) -> Result<Option<Given>, Fault> {
+    let g = View::as_system(tx, "only whether an agent has it", |v| given::of(v, ticket))?;
+    Ok(g.filter(|g| g.elsewhere && g.ended.is_none()))
+}
+/// Its hold ran out. It may only be slow, so it gets some hours.
+pub fn lapsed(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let ticket = e.data["ticket"].as_str().unwrap_or_default();
+    match elsewhere(tx, ticket)?.filter(|g| e.data["holder"] == g.agent.as_str()) {
+        Some(g) => watch(tx, &e.scope, &g),
+        None => Ok(()),
+    }
+}
+/// It gave the ticket back by itself.
+pub fn given_back(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let ticket = e.data["ticket"].as_str().unwrap_or_default();
+    match elsewhere(tx, ticket)?.filter(|g| e.data["holder"] == g.agent.as_str() && tx.actor().member == g.agent) {
+        Some(_) => given::stopped_elsewhere(tx, ticket, None),
+        None => Ok(()),
+    }
+}
+/// Nobody can see whether it still runs. If it did nothing here for hours, it is told as that.
+pub fn is_silent(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
+    let ticket = payload["ticket"].as_str().unwrap_or_default().to_owned();
+    let Some(g) = elsewhere(tx, &ticket)?.filter(|g| payload["given"] == json!(g.at)) else { return Ok(()) };
+    let Some(t) = tx.get::<Ticket>(&ticket)?.map(|t| t.at(tx.now())) else { return Ok(()) };
+    if t.assignee.as_ref().is_some_and(|a| *a != g.agent) || t.category.is_closed() {
+        return given::note(tx, &ticket, None);
+    }
+    // While it holds the ticket, its hold says how long. What waits rings again once it is free.
+    if t.hold.is_some() || !t.is_ready(tx.now()) {
+        return Ok(());
+    }
+    let here = tx.as_system("only when it was heard from", |tx| tx.get::<Here>(&g.agent))?.map(|h| h.at);
+    let did = tx.as_system("only when it was heard from", |tx| crate::home::heard_from(tx, &g.agent))?;
+    let heard = here.max(did);
+    let from = payload["from"].as_u64().unwrap_or(g.at);
+    let (quiet, longest) = (heard.unwrap_or_default().max(from) + SILENT, from + LONGEST);
+    if tx.now() < quiet.min(longest) {
+        tx.at(ELSEWHERE, &t.scope(), payload.clone(), quiet.min(longest))?;
+        return Ok(());
+    }
+    let silent = heard.unwrap_or(g.at) + SILENT <= tx.now();
+    given::stopped_elsewhere(tx, &ticket, silent.then(|| heard.unwrap_or(g.at)))
+}
+
 fn is_ours(v: &View, e: &Event, agent: &str) -> Result<bool, Fault> {
     Ok(v.is_taken::<Agent>(&agent.to_owned())? && !is_taken_care_of(v, e, agent)?)
 }
@@ -29,12 +93,18 @@ pub fn assigned(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let by = tx.actor().author();
     let to = match e.data["member"].as_str() {
         // What an agent takes for itself it is at already.
-        Some(agent) if agent != by.member && is_ours(tx, e, agent)? => Some((agent, by)),
+        Some(agent) if agent != by.member && is_ours(tx, e, agent)? => Some((agent, by.clone())),
         _ => None,
     };
     if to.is_none() && e.data["member"].is_null() && given::of(tx, ticket)?.is_some_and(|g| g.ended.is_some()) {
         // Nobody took it since the agent stopped.
         return Ok(());
+    }
+    if let Some(agent) = e.data["member"].as_str().filter(|a| to.is_none() && *a != by.member)
+        && is_elsewhere(tx, e, agent)?
+    {
+        given::note_elsewhere(tx, ticket, agent, by)?;
+        return given::of(tx, ticket)?.map_or(Ok(()), |g| watch(tx, &e.scope, &g));
     }
     let is_given = to.is_some();
     given::note(tx, ticket, to)?;
@@ -44,7 +114,11 @@ pub fn assigned(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
 pub fn freed(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let ticket = e.data["ticket"].as_str().unwrap_or_default();
     let waits = tx.as_system("only whether an agent waits for it", |tx| given::of(tx, ticket))?;
-    if waits.is_some_and(|g| g.is_pending()) { ring(tx, e, ticket) } else { Ok(()) }
+    match waits {
+        Some(g) if g.is_pending() => ring(tx, e, ticket),
+        Some(g) if g.elsewhere && g.ended.is_none() => watch(tx, &e.scope, &g),
+        _ => Ok(()),
+    }
 }
 /// In a commit of its own, so that assigning does not wait for it (QUAL-4).
 fn ring(tx: &mut Tx, e: &Event, ticket: &str) -> Result<(), Fault> {

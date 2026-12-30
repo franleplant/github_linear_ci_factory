@@ -11,11 +11,13 @@ pub mod device;
 pub mod follow;
 pub mod home;
 pub mod model;
+
 pub mod ops;
 pub mod routes;
 pub mod saved;
 pub mod sort;
 pub mod tell;
+pub mod untold;
 
 pub use sort::Sources;
 pub use tell::{Notice, news, over, settled, tell};
@@ -30,6 +32,8 @@ pub fn register(r: Registry) -> Registry {
         .command::<home::Look>()
         .command::<home::CaughtUp>()
         .query::<away::Since>()
+        .query::<untold::Untold>()
+        .command::<untold::Heard>()
         .query::<ops::List>()
         .query::<ops::Count>()
         .command::<ops::Clear>()

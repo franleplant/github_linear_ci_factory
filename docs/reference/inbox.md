@@ -296,6 +296,36 @@ It answers:
 plumbline inbox follows ticket:$TICKET
 ```
 
+## Say what you were told
+
+Says that you read what `inbox.untold` had, so that it is not told again. It stays in your inbox. Answers with what came since. With MCP this happens by itself.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_heard` |
+| Command line | `plumbline inbox heard` |
+| API | `POST /api/v1/ORGANIZATION/inbox.heard` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `seen` | number | `seen` of `inbox.untold` as you read it. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {about, what, by, name, answers_for_you, at} | Newest first. |
+| `more` | number | How much more is new, and only in `inbox.list`. |
+| `seen` | number | Give this to `inbox.heard` once you read them. |
+
+```sh
+PLUMBLINE_TOKEN=$SECRET plumbline inbox heard $NEW
+```
+
 ## Inbox
 
 What needs you or happened to what you follow, one item for each object, each with why you were told. What is dealt with elsewhere clears itself.
@@ -553,4 +583,30 @@ It answers:
 
 ```sh
 plumbline inbox unsave ticket:$TICKET
+```
+
+## What you were not told yet
+
+What came into your inbox and is meant for you, and that you have not said you heard: a message from a person, a ticket that you were given or that has to wait again. For agents, and empty for people. With MCP it comes with the next answer by itself.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_untold` |
+| Command line | `plumbline inbox untold` |
+| API | `POST /api/v1/ORGANIZATION/inbox.untold` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {about, what, by, name, answers_for_you, at} | Newest first. |
+| `more` | number | How much more is new, and only in `inbox.list`. |
+| `seen` | number | Give this to `inbox.heard` once you read them. |
+
+```sh
+NEW=$(PLUMBLINE_TOKEN=$SECRET plumbline inbox untold --only seen)
 ```

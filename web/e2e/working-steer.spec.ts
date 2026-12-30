@@ -32,7 +32,8 @@ test("all agent work for a goal is paused in one action, and goes on in another"
   await expect(card).toContainText("Agent work is paused");
   await expect(card).toContainText("2 agents have not said where they stand since");
   await say(page, "Both keep their tickets, and are told. Nobody can take the third one.");
-  await expect(crane.use("tickets_claim_next", { team: "piers" })).resolves.toEqual({ ticket: null });
+  // It gets no more work. It runs elsewhere, and is told that its work is paused.
+  await expect(crane.use("tickets_claim_next", { team: "piers" })).resolves.toMatchObject({ ticket: null, _new_for_you: { items: [{ what: expect.stringContaining("is paused") }] } });
   await crane.use("tickets_note", { ticket: lamps, epoch: held, progress: "Four of nine lamps hang. The rest are in the shed." });
   await expect(card).toContainText("1 agent has not said where it stands since");
   await expect(card).not.toContainText("Mount the pier lamps");

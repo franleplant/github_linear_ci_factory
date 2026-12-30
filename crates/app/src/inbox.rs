@@ -632,7 +632,7 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             // Whoever had it before does not have to do it any more.
             let now =
                 tx.get::<Ticket>(&text(h, "ticket"))?.filter(|t| !t.category.is_closed()).and_then(|t| t.assignee);
-            settled(tx, &e.subject, None, |w| w == "assigned")?;
+            settled(tx, &e.subject, None, |w| w == "assigned" || w == UNDONE)?;
             if now.as_ref() != Some(&to) {
                 return Ok(());
             }
@@ -647,7 +647,10 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             return tell_sponsor_of(tx, h, &p.author.member, "Someone says that a change of your agent brought this.");
         }
         // They began.
-        "ticket.claimed" => return settled(tx, &e.subject, Some(&text(h, "holder")), |_| true),
+        "ticket.claimed" => {
+            settled(tx, &e.subject, None, |w| w == UNDONE)?;
+            return settled(tx, &e.subject, Some(&text(h, "holder")), |_| true);
+        }
         "ticket.taken_over" => {
             let n = notice(h, Kind::Outcome, "Someone else took this ticket over from you.");
             return tell(tx, h, &text(h, "from"), Why::Yours, &n);
@@ -659,6 +662,16 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "ticket.must_wait" => {
             let n = asks(h, Kind::Outcome, "This ticket has to wait for something again.", "wait");
             return tell(tx, h, &text(h, "holder"), Why::Yours, &n);
+        }
+        "ticket.left_undone" => {
+            let Some(g) = tickets::given::of(tx, &text(h, "ticket"))? else { return Ok(()) };
+            let Some(to) = g.tells else { return Ok(()) };
+            let what = match g.silent {
+                Some(_) => "Nothing was heard for hours from the agent that you gave this to.",
+                None => "An agent that you gave this to stopped before it was finished.",
+            };
+            let n = asks(h, Kind::Outcome, what, UNDONE);
+            return tell(tx, h, &to, Why::Yours, &n);
         }
         "ticket.shaken" => {
             let Some(t) = tx.get::<Ticket>(&text(h, "ticket"))? else { return Ok(()) };
@@ -752,6 +765,7 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
 
 /// What a goal that will miss its target waits for: that whoever leads it does something about it.
 const LATE: &str = "late";
+const UNDONE: &str = "undone";
 /// Whoever leads a goal hears once that its target will not hold (PLAN-9).
 fn late(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     let id = text(h, "project");
