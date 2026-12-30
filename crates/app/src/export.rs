@@ -290,6 +290,7 @@ fn automation() -> Vec<Kind> {
         "agent-corrections" corrections::Correction, "by", "What people told agents to do differently from then on.";
         "agent-corrections-given" corrections::Given, "", "Which run was told which correction.";
         "agent-corrections-told" corrections::Told, "", "Which agent was told a correction for its team, and when.";
+        "agent-corrections-repaired" corrections::Repaired, "by", "Which work is done again because of a correction, and in which ticket.";
         "agent-trouble" trouble::Trouble, "", "Where agents got in each other's way.";
         "agent-freedom" freedom::Standing, "", "Which agents lost or got back what they may do without a person, and why.";
         "agent-outcomes" freedom::Outcome, "", "What became of the work of agents.";
@@ -346,7 +347,7 @@ fn personal() -> Vec<Kind> {
         "drafts" c::model::Draft, "member", "What you have not sent yet.";
         "review-comments-not-sent" p::kept::Unsent, "member", "Comments you keep for reviews and have not sent.";
         "stand-ins" c::holding::StandIn, "member", "Who answers what you are asked, and until when.";
-        "decided-for-you" a::instead::Settled, "whose", "What others decided about your agents.";
+        "decided-for-you" ::access::instead::Settled, "whose", "What others decided about your agents.";
         "inbox-saved" i::saved::Saved, "member", "What you saved for later, with your notes.";
         "scheduled-messages" c::model::Scheduled, "actor", "Messages that are to be sent later.";
         "read-positions" c::model::Reading, "member", "How far you read each conversation.";

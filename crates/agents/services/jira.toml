@@ -3,6 +3,7 @@ about = "Issues and comments in Jira Cloud"
 own = "The address of your site, such as https://example.atlassian.net."
 key = "Your email address, a colon, and an API token, such as ana@example.com:TOKEN. Make the token at id.atlassian.com under Security. Agents then do what that account can."
 auth = ["authorization", "Basic {base64}"]
+check = "/rest/api/3/myself"
 [headers]
 accept = "application/json"
 

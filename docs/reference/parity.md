@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-853 views and actions. 793 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+854 views and actions. 794 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -836,11 +836,12 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Connect model provider | agents | `providers_connect` | `plumbline providers connect` |
+| Connect model provider | agents, home | `providers_connect` | `plumbline providers connect` |
 | Disconnect model provider | agents | `providers_disconnect` | `plumbline providers disconnect` |
 | Model providers | agents | `providers_list` | `plumbline providers list` |
 | Choose what uses models | agents | `providers_set_use` | `plumbline providers set-use` |
 | Try model provider | agents | `providers_try` | `plumbline providers try` |
+| Agents that need a provider | agents | `providers_used_by` | `plumbline providers used-by` |
 | What uses models | agents | `providers_uses` | `plumbline providers uses` |
 
 ## pulls
@@ -1246,8 +1247,8 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - See the value of a new access token. Whoever creates a token makes its secret, and Plumbline never has it.
 - Answer access review. Confirms that someone or something keeps its access, or ends it at once. Nobody confirms their own access, unless there is no one else.
 - Delete organization. Deletes the organization with everything in it. It stops at once for everyone. An owner can restore it for 30 days with `account.restore_organization`. Then all of it is erased for good. Export what you want to keep first. Only an owner can do this.
-- Let access tokens work longer. Lets access tokens of yours, or of agents you answer for, work longer with the same secret, so nothing changes in the programs that use them. That also works for a week after they ran out. They can do no more than before.
-- Let access tokens run out. Says that access tokens of yours, or of agents you answer for, may run out when their time is over. The inbox no longer asks about them. Until then they go on working.
+- Let access tokens work longer. Lets access tokens of yours, or of agents you answer for or decide about for someone who is away, work longer with the same secret, so nothing changes in the programs that use them. That also works for a week after they ran out. They can do no more than before.
+- Let access tokens run out. Says that access tokens of yours, or of agents you answer for or decide about for someone who is away, may run out when their time is over. The inbox no longer asks about them. Until then they go on working.
 - Let the provider manage members. Lets the identity provider add and remove members by itself, with SCIM, using a secret you give it.
 - Set when access is reviewed. Decides how often access is reviewed, what is reviewed, and whether what nobody confirms in time ends. The last owner never loses access that way.
 - Set up single sign-on. Lets members sign in through an identity provider, with OpenID Connect or SAML, and can require it.

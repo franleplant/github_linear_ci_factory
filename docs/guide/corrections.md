@@ -35,11 +35,11 @@ A correction from someone who cannot change the place is marked as untrusted. It
 
 ## What was finished before it
 
-Work that agents finished before they heard a correction may have the same fault. The page of the correction lists the tickets that name what it is about, with what their agents said at the end. Choose those that are wrong, and have them done again: each goes back to its agent, with the correction as the reason. In a program:
+Work that agents finished before they heard a correction may have the same fault. The page of the correction lists the tickets that name what it is about, with what their agents said at the end, and the merged pull requests, with the line that names it. If you corrected a merged pull request, others are listed for the same words in a line. What was repaired since is left out. Choose those that are wrong, and have them done again: each goes back to its agent, with the correction as the reason. A pull request that was made for no ticket gets a new one, together with the others of that agent in the repository. In a program:
 
 ```sh
 plumbline corrections earlier CORRECTION   # refused, as there is none yet
-plumbline corrections redo CORRECTION '["ticket:k3f9"]'   # refused, as there is none yet
+plumbline corrections redo CORRECTION '["ticket:k3f9", "pull:12"]'   # refused, as there is none yet
 ```
 
 It goes by the words, and only tickets from the 28 days before are looked through, so it can miss some and be wrong.

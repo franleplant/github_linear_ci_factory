@@ -19,6 +19,7 @@ pub mod flow;
 pub mod hands;
 pub(crate) mod improve;
 pub mod instead;
+pub mod keys;
 pub mod lacks;
 pub mod mcp;
 pub mod memory;

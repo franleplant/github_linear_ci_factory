@@ -58,6 +58,13 @@ Leave the key out to keep the one there is.
 
 ```sh
 plumbline providers connect compatible --provider $OWN --name "House models"
+```
+
+A new key replaces the one before only once the provider has accepted it. If it is refused, the one before is used again in the same moment, and those who manage the organization have a line about it in the inbox. Say when a key ends, as a time in milliseconds, and they hear of that some days before. 0 stands for one that does not end.
+
+```sh
+plumbline providers used-by $CLAUDE
+plumbline providers connect anthropic --provider $CLAUDE --key another-api-key --key-ends 4102444800000
 plumbline providers disconnect $OWN
 ```
 

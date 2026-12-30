@@ -21,6 +21,17 @@ export type About = {
   /** The log position of the newest change here. Pass it to `chat.changes`. */
   changed: number;
 };
+/** What is known of a key. The key itself cannot be read back by anyone. */
+export type AboutKey = {
+  /** When it was entered. */
+  since: number;
+  /** When it ends, as the service says or as a person did. Nothing if nobody knows, or if it does not. */
+  ends?: number | null;
+  /** It replaced another and was not let in yet. If it is refused, the one before is used again. */
+  untried?: boolean;
+  /** When a key that should have replaced this one was refused, so that this one is used again. */
+  refused?: number | null;
+};
 export type AcceptedBy = {
   member: string;
   at: number;
@@ -1878,6 +1889,8 @@ export type Connection = {
   used_at?: number | null;
   /** The last thing that went wrong with it, in words, until it works again. */
   trouble?: string | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
 };
 export type ConnectionTool = {
   name: string;
@@ -2754,6 +2767,11 @@ export type Doing = {
   /** How many pull requests are open, counted up to 100. */
   open_pulls: number;
 };
+export type DoneAgain = {
+  /** Such as `ticket:k3f9`. */
+  ticket: string;
+  done: boolean;
+};
 export type Door = {
   id: string;
   place: Scope;
@@ -2817,16 +2835,26 @@ export type Earlier = {
   by: Author;
   at: number;
 };
+export type EarlierLine = {
+  path: string;
+  /** Where it was when the change merged, counted from 1. */
+  line: number;
+  text: string;
+};
 /** Work that an agent finished before it heard the correction. */
 export type EarlierWork = {
-  /** Such as `ticket:k3f9`. */
+  /** Such as `ticket:k3f9`, or `pull:12` for a merged change. */
   about: string;
   title: string;
   agent: string;
   /** When it was finished, in milliseconds since 1970. */
   at: number;
-  /** What the agent said at the end, cut short. */
+  /** What the agent said at the end or wrote about the change, cut short. */
   said?: string | null;
+  /** The first line that a merged change added and that names it. It is still there. */
+  line?: EarlierLine | null;
+  /** You cannot have it done again: you may not write where its agent works. */
+  cannot?: boolean;
 };
 /** Where packages with the same kind of name and version come from. */
 export type Ecosystem = "crates.io" | "npm" | "Go" | "PyPI" | "RubyGems" | "Packagist" | "NuGet" | "Maven";
@@ -5236,6 +5264,8 @@ export type ModelProvider = {
   trouble?: string | null;
   /** How it went when someone last tried it with `providers.try`, since its settings changed. */
   tried?: ProviderTry | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
 };
 /** An answer exactly as the provider gave it. It goes back unchanged in every later request, which providers check, and which keeps what they have cached usable. */
 export type ModelRaw = {
@@ -5773,6 +5803,8 @@ export type OutsideService = {
   /** What to give as key, and where to get it. Nothing if it needs none. */
   key?: string | null;
   key_optional: boolean;
+  /** It says by itself when a key ends. */
+  tells_end?: boolean;
   tools: (ConnectionTool)[];
   /** How to make it start workflows, if it can. */
   setup?: string | null;
@@ -10599,14 +10631,14 @@ export interface Ops {
   /** Milliseconds since 1970. */
   expires: number;
 } };
-  /** Lets access tokens of yours, or of agents you answer for, work longer with the same secret, so nothing changes in the programs that use them. That also works for a week after they ran out. They can do no more than before. */
+  /** Lets access tokens of yours, or of agents you answer for or decide about for someone who is away, work longer with the same secret, so nothing changes in the programs that use them. That also works for a week after they ran out. They can do no more than before. */
   "access.keep_tokens": { input: {
   /** Which ones, as `client` in the list of access tokens names them. */
   clients: (string)[];
   /** For how many days from now, up to 365. */
   days: number;
 }; output: (TokenInfo)[] };
-  /** Says that access tokens of yours, or of agents you answer for, may run out when their time is over. The inbox no longer asks about them. Until then they go on working. */
+  /** Says that access tokens of yours, or of agents you answer for or decide about for someone who is away, may run out when their time is over. The inbox no longer asks about them. Until then they go on working. */
   "access.let_tokens_end": { input: {
   /** Which ones, as `client` in the list of access tokens names them. */
   clients: (string)[];
@@ -14489,6 +14521,8 @@ export interface Ops {
   used_at?: number | null;
   /** The last thing that went wrong with it, in words, until it works again. */
   trouble?: string | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
 } };
   /** Connects an outside service with a key of yours, or changes one that is connected. The key is sealed and nobody can read it back. Agents can use the tools you allow, and workflows can start from what happens there. */
   "connections.connect": { input: {
@@ -14501,8 +14535,10 @@ export interface Ops {
   name?: string | null;
   /** Where it is reached, if not where everyone reaches it. */
   address?: string | null;
-  /** What lets agents in there. Leave out to keep the one there is. */
+  /** What lets agents in there. Leave out to keep the one there is. If the service refuses a new one, agents go on with the one before. */
   key?: string | null;
+  /** When the key ends, so that whoever manages the connection hears of it before. 0 if it does not. GitHub and GitLab say it themselves. */
+  key_ends?: number | null;
   /** What the service signs with when it says that something happened. Either the service made it, or you make one, of at least 16 random characters, and give it to the service too. */
   secret?: string | null;
   /** Only for those you give access. Everyone in the organization can use it if left out. */
@@ -14531,6 +14567,8 @@ export interface Ops {
   used_at?: number | null;
   /** The last thing that went wrong with it, in words, until it works again. */
   trouble?: string | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
 } };
   /** Removes a connection with its key. Agents can no longer use its tools, and it starts no more workflows. */
   "connections.disconnect": { input: {
@@ -14555,6 +14593,8 @@ export interface Ops {
   used_at?: number | null;
   /** The last thing that went wrong with it, in words, until it works again. */
   trouble?: string | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
 } };
   /** Asks a connected MCP server which tools it has now. New tools, and those it describes differently, have to be allowed before agents can use them. */
   "connections.find_tools": { input: {
@@ -14579,6 +14619,8 @@ export interface Ops {
   used_at?: number | null;
   /** The last thing that went wrong with it, in words, until it works again. */
   trouble?: string | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
 } };
   /** One connected service: its tools, which of them agents can use, and how it starts workflows. */
   "connections.get": { input: {
@@ -14595,6 +14637,8 @@ export interface Ops {
   examples: (string)[];
   /** Work of agents waits for it, because it does not let them in or does not answer. Only for those who manage it. */
   stops?: ServiceStops | null;
+  /** The agents that list a tool of it, by what they are made of. Only for those who manage it. */
+  used_by?: (string)[] | null;
 } };
   /** Tells the agents that wait for a connected service to go on without it, and to say what they left undone. Until it works again, agents that want something there hear at once that it does not. */
   "connections.go_without": { input: {
@@ -14682,7 +14726,7 @@ export interface Ops {
   /** How often people had to say much the same again since. */
   again_since: number;
 } };
-  /** Tickets that agents finished in the 28 days before they heard a correction, and that name what it is about, so they may have the same fault. It goes by the words in the title and in what the agent said at the end, so it can miss some and be wrong. Have those that are wrong done again with corrections.redo. */
+  /** Tickets that agents finished and pull requests of theirs that merged in the 28 days before they heard a correction, and that name what it is about, so they may have the same fault. It goes by words: in the title, in what the agent said, and in the lines that a pull request added and that are still there. So it can miss some and be wrong. Have those that are wrong done again with corrections.redo. */
   "corrections.earlier": { input: {
   correction: string;
 }; output: {
@@ -14692,6 +14736,8 @@ export interface Ops {
   looked_at: number;
   /** There were more than were looked through or are shown. */
   cut: boolean;
+  /** Tickets in which agents do such work again since someone chose it, as far as you can see them. */
+  again?: (DoneAgain)[];
 } };
   /** One correction: its exact text, where it can be kept and which agents it would reach there, or where it is kept and which runs were given it. */
   "corrections.get": { input: {
@@ -14851,10 +14897,10 @@ export interface Ops {
   /** How often people had to say much the same again since. */
   again_since: number;
 } };
-  /** Opens these finished tickets again with the text of a correction as the reason, and gives each back to the agent that had it. Answers with what is left of corrections.earlier. Needs write access to each ticket. */
+  /** Has the agents that did this work do it again, with the text of a correction as the reason. A finished ticket is opened again, and so is the ticket that a merged pull request was made for. For pull requests without one, each agent gets one new ticket in a repository. Answers with what is left of corrections.earlier. Needs write access to each ticket, or to a team of the agent. */
   "corrections.redo": { input: {
   correction: string;
-  /** Finished tickets that have the fault, such as `ticket:k3f9`. */
+  /** Finished tickets and merged pull requests that have the fault, such as `ticket:k3f9` and `pull:12`. */
   work: (string)[];
 }; output: {
   /** Those that name what the correction is about, the latest first. */
@@ -14863,6 +14909,8 @@ export interface Ops {
   looked_at: number;
   /** There were more than were looked through or are shown. */
   cut: boolean;
+  /** Tickets in which agents do such work again since someone chose it, as far as you can see them. */
+  again?: (DoneAgain)[];
 } };
   /** Ends a correction, with a reason, and takes it out where it is kept. In the guidance of a repository that is a pull request. Also declines one that nobody agreed to yet. It stays on record. */
   "corrections.retire": { input: {
@@ -20611,8 +20659,10 @@ export interface Ops {
   name?: string | null;
   /** Where it is reached, such as `https://models.example.com/v1`. The Claude API's own if left out. */
   address?: string | null;
-  /** For the Claude API, an API key from the Claude Console. Leave out to keep the one there is, or if your service asks for none. */
+  /** For the Claude API, an API key from the Claude Console. Leave out to keep the one there is, or if your service asks for none. If a new one is refused, the one before is used again. */
   key?: string | null;
+  /** When the key ends, so that those who manage the organization hear of it before. 0 if it does not. */
+  key_ends?: number | null;
   /** The models agents can use. Known already for the Claude API. */
   models?: (Model)[] | null;
   /** Which parts of Plumbline may send content to a model from now on. `providers.uses` says what each sends. If left out this stays as it is, and with a first provider only agents may. */
@@ -20632,6 +20682,8 @@ export interface Ops {
   trouble?: string | null;
   /** How it went when someone last tried it with `providers.try`, since its settings changed. */
   tried?: ProviderTry | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
 } };
   /** Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing. */
   "providers.disconnect": { input: {
@@ -20651,6 +20703,8 @@ export interface Ops {
   trouble?: string | null;
   /** How it went when someone last tried it with `providers.try`, since its settings changed. */
   tried?: ProviderTry | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
 } };
   /** The services whose models agents think with: which models each has, what they cost, and whether it answers. What each receives is in providers.uses. Never their keys. */
   "providers.list": { input: Record<string, never>; output: {
@@ -20685,6 +20739,14 @@ export interface Ops {
   trouble?: string | null;
   /** How it went when someone last tried it with `providers.try`, since its settings changed. */
   tried?: ProviderTry | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
+} };
+  /** The agents whose next task would think with a model of this provider, as they are now. Only for those who manage the organization. */
+  "providers.used_by": { input: {
+  provider: string;
+}; output: {
+  agents: (string)[];
 } };
   /** Which parts of Plumbline may send content to a model provider, what each sends, and to which provider. What is not on sends nothing. Plumbline itself trains no model with your content. */
   "providers.uses": { input: Record<string, never>; output: {
@@ -27743,8 +27805,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.held_up": { title: "What is held up", about: "What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints.", query: true, destructive: false, needs: [], fields: {} },
   "access.invitations": { title: "Invitations", about: "Open invitations you can withdraw.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "access.invite": { title: "Invite", about: "Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.", query: false, destructive: false, needs: [], fields: {"email":"text","hash":"text","role":"text","place":"text","level":"text","days":"json"} },
-  "access.keep_tokens": { title: "Let access tokens work longer", about: "Lets access tokens of yours, or of agents you answer for, work longer with the same secret, so nothing changes in the programs that use them. That also works for a week after they ran out. They can do no more than before.", query: false, destructive: false, needs: ["clients","days"], fields: {"clients":"texts","days":"json"} },
-  "access.let_tokens_end": { title: "Let access tokens run out", about: "Says that access tokens of yours, or of agents you answer for, may run out when their time is over. The inbox no longer asks about them. Until then they go on working.", query: false, destructive: false, needs: ["clients"], fields: {"clients":"texts"} },
+  "access.keep_tokens": { title: "Let access tokens work longer", about: "Lets access tokens of yours, or of agents you answer for or decide about for someone who is away, work longer with the same secret, so nothing changes in the programs that use them. That also works for a week after they ran out. They can do no more than before.", query: false, destructive: false, needs: ["clients","days"], fields: {"clients":"texts","days":"json"} },
+  "access.let_tokens_end": { title: "Let access tokens run out", about: "Says that access tokens of yours, or of agents you answer for or decide about for someone who is away, may run out when their time is over. The inbox no longer asks about them. Until then they go on working.", query: false, destructive: false, needs: ["clients"], fields: {"clients":"texts"} },
   "access.me": { title: "Who am I", about: "The member you are signed in as.", query: true, destructive: false, needs: [], fields: {} },
   "access.member": { title: "Member", about: "One member: their profile, teams, access, and the agents they answer for.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
   "access.members": { title: "Members", about: "Everyone in the organization, people and agents. A guest sees those they share a place with.", query: true, destructive: false, needs: [], fields: {"after":"text","left":"flag","limit":"json"} },
@@ -28001,7 +28063,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "components.list": { title: "Components", about: "Steps and workflows that you can use in yours: those that are built in, and those that your organization shares.", query: true, destructive: false, needs: [], fields: {"search":"text"} },
   "conformance.get": { title: "Check against the models", about: "Says whether everything that happened to tickets, in merge queues and in runs of workflows here is allowed by the models that Plumbline was checked with, and lists what is not. For administrators.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "connections.allow": { title: "Choose tools", about: "Says which tools of a connected service agents can use.", query: false, destructive: false, needs: ["connection","tools"], fields: {"connection":"text","tools":"texts"} },
-  "connections.connect": { title: "Connect a service", about: "Connects an outside service with a key of yours, or changes one that is connected. The key is sealed and nobody can read it back. Agents can use the tools you allow, and workflows can start from what happens there.", query: false, destructive: false, needs: [], fields: {"connection":"text","service":"text","id":"text","name":"text","address":"text","key":"text","secret":"text","private":"flag","inside":"flag","tools":"texts"} },
+  "connections.connect": { title: "Connect a service", about: "Connects an outside service with a key of yours, or changes one that is connected. The key is sealed and nobody can read it back. Agents can use the tools you allow, and workflows can start from what happens there.", query: false, destructive: false, needs: [], fields: {"connection":"text","service":"text","id":"text","name":"text","address":"text","key":"text","key_ends":"json","secret":"text","private":"flag","inside":"flag","tools":"texts"} },
   "connections.disconnect": { title: "Disconnect a service", about: "Removes a connection with its key. Agents can no longer use its tools, and it starts no more workflows.", query: false, destructive: true, needs: ["connection"], fields: {"connection":"text"} },
   "connections.find_tools": { title: "Look for tools again", about: "Asks a connected MCP server which tools it has now. New tools, and those it describes differently, have to be allowed before agents can use them.", query: false, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
   "connections.get": { title: "Connection", about: "One connected service: its tools, which of them agents can use, and how it starts workflows.", query: true, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
@@ -28012,14 +28074,14 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "connections.try_again": { title: "Try it now", about: "Lets one of the tasks that wait for a connected service try it now. If it works, all of them go on.", query: false, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
   "corrections.asked_before": { title: "What you asked for before", about: "Whether you asked for much the same in your reviews of other changes by agents, or when you opened tickets of theirs again, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
   "corrections.change": { title: "Change a correction", about: "Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.", query: false, destructive: false, needs: ["correction","text"], fields: {"correction":"text","text":"text"} },
-  "corrections.earlier": { title: "Finished before a correction", about: "Tickets that agents finished in the 28 days before they heard a correction, and that name what it is about, so they may have the same fault. It goes by the words in the title and in what the agent said at the end, so it can miss some and be wrong. Have those that are wrong done again with corrections.redo.", query: true, destructive: false, needs: ["correction"], fields: {"correction":"text"} },
+  "corrections.earlier": { title: "Finished before a correction", about: "Tickets that agents finished and pull requests of theirs that merged in the 28 days before they heard a correction, and that name what it is about, so they may have the same fault. It goes by words: in the title, in what the agent said, and in the lines that a pull request added and that are still there. So it can miss some and be wrong. Have those that are wrong done again with corrections.redo.", query: true, destructive: false, needs: ["correction"], fields: {"correction":"text"} },
   "corrections.get": { title: "Correction", about: "One correction: its exact text, where it can be kept and which agents it would reach there, or where it is kept and which runs were given it.", query: true, destructive: false, needs: ["correction"], fields: {"correction":"text"} },
   "corrections.heard": { title: "Say which corrections you read", about: "Says that you read these corrections of `corrections.mine`, so that people see whom they reached. With MCP this happens by itself.", query: false, destructive: false, needs: ["corrections"], fields: {"corrections":"texts"} },
   "corrections.keep": { title: "Keep a correction", about: "Agrees to exactly this text and puts it where you say: what the agent remembers, its instructions, for every agent of a team or of the organization, or the guidance of a repository, which opens a pull request. Needs the right to change that place.", query: false, destructive: false, needs: ["correction","at","text"], fields: {"correction":"text","at":"json","team":"text","text":"text"} },
   "corrections.list": { title: "Corrections", about: "What people said that agents should do from now on: what is proposed, what is kept and where, and which runs were given it. Can be narrowed to an agent, to what was corrected, or to a run.", query: true, destructive: false, needs: [], fields: {"agent":"text","about":"text","run":"text","ended":"flag"} },
   "corrections.mine": { title: "What people told your teams' agents", about: "What people said that every agent of your teams does from now on. A person who manages the team agreed to each, so it counts like your own instructions. Empty for people.", query: true, destructive: false, needs: [], fields: {} },
   "corrections.propose": { title: "Correct an agent for good", about: "Says what an agent should do from now on, because of something it did. Answers with where that can be kept and which agents it would reach there. Nothing changes until someone who may change that place agrees with corrections.keep.", query: false, destructive: false, needs: ["about","text"], fields: {"about":"text","text":"text"} },
-  "corrections.redo": { title: "Have it done again", about: "Opens these finished tickets again with the text of a correction as the reason, and gives each back to the agent that had it. Answers with what is left of corrections.earlier. Needs write access to each ticket.", query: false, destructive: false, needs: ["correction","work"], fields: {"correction":"text","work":"texts"} },
+  "corrections.redo": { title: "Have it done again", about: "Has the agents that did this work do it again, with the text of a correction as the reason. A finished ticket is opened again, and so is the ticket that a merged pull request was made for. For pull requests without one, each agent gets one new ticket in a repository. Answers with what is left of corrections.earlier. Needs write access to each ticket, or to a team of the agent.", query: false, destructive: false, needs: ["correction","work"], fields: {"correction":"text","work":"texts"} },
   "corrections.retire": { title: "Retire a correction", about: "Ends a correction, with a reason, and takes it out where it is kept. In the guidance of a repository that is a pull request. Also declines one that nobody agreed to yet. It stays on record.", query: false, destructive: false, needs: ["correction","why"], fields: {"correction":"text","why":"text"} },
   "customers.ask": { title: "Record a request", about: "Records what a customer asks for, how much it matters to them and where they said it, and links it to tickets and goals. Those show how many customers want them.", query: false, destructive: false, needs: ["customer","text","matters","said_in"], fields: {"request":"text","customer":"text","text":"text","matters":"text","said_in":"text","link":"text","about":"texts"} },
   "customers.create_ticket": { title: "New ticket for a request", about: "Creates a ticket for what a customer asks for, and links the request to it, so whoever is in touch with them hears when it is done. In a team where you cannot write it waits in triage.", query: false, destructive: false, needs: ["request","team","title"], fields: {"request":"text","team":"text","title":"text","description":"text"} },
@@ -28308,11 +28370,12 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "proposals.get": { title: "Proposal", about: "What was proposed for a goal, and what became of it.", query: true, destructive: false, needs: ["proposal"], fields: {"proposal":"text"} },
   "proposals.list": { title: "Proposals", about: "Goals that were asked to be broken into tickets, latest first. Those still open, unless you ask for the others.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","over":"flag","after":"text"} },
   "proposals.write": { title: "Write proposal", about: "Proposes the tickets and links for a goal, or replaces what was proposed. Nothing is created yet. Give each ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["proposal","changes"], fields: {"proposal":"text","changes":"json","remarks":"text"} },
-  "providers.connect": { title: "Connect model provider", about: "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives only what the parts of Plumbline send that you turn on.", query: false, destructive: false, needs: ["kind"], fields: {"provider":"text","kind":"text","name":"text","address":"text","key":"text","models":"json","uses":"texts"} },
+  "providers.connect": { title: "Connect model provider", about: "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives only what the parts of Plumbline send that you turn on.", query: false, destructive: false, needs: ["kind"], fields: {"provider":"text","kind":"text","name":"text","address":"text","key":"text","key_ends":"json","models":"json","uses":"texts"} },
   "providers.disconnect": { title: "Disconnect model provider", about: "Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing.", query: false, destructive: true, needs: ["provider"], fields: {"provider":"text"} },
   "providers.list": { title: "Model providers", about: "The services whose models agents think with: which models each has, what they cost, and whether it answers. What each receives is in providers.uses. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
   "providers.set_use": { title: "Choose what uses models", about: "Lets one part of Plumbline send content to your model providers, or stops that. After it is turned off nothing more is sent for it, also not for work that has begun. See what each part sends with providers.uses.", query: false, destructive: false, needs: ["use","on"], fields: {"use":"text","on":"flag"} },
   "providers.try": { title: "Try model provider", about: "Asks a connected model one short question, to find out whether its key, address and name are right and whether it can use tools, as agents have to. It costs a small part of a cent at most providers. Read how it went with providers.list, in `tried` and `trouble`.", query: false, destructive: false, needs: ["provider"], fields: {"provider":"text","model":"text"} },
+  "providers.used_by": { title: "Agents that need a provider", about: "The agents whose next task would think with a model of this provider, as they are now. Only for those who manage the organization.", query: true, destructive: false, needs: ["provider"], fields: {"provider":"text"} },
   "providers.uses": { title: "What uses models", about: "Which parts of Plumbline may send content to a model provider, what each sends, and to which provider. What is not on sends nothing. Plumbline itself trains no model with your content.", query: true, destructive: false, needs: [], fields: {} },
   "pulls.accept_content": { title: "Accept commits from outside", about: "Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
   "pulls.accept_rules": { title: "Accept change to rules", about: "Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
@@ -28662,6 +28725,7 @@ export const events: Record<string, string> = {
   "claim.withdrawn": "A claim no longer counts, or counts again.",
   "conformance.not_allowed": "Plumbline did something that one of its own models does not allow. That is a mistake in Plumbline.",
   "connection.changed": "An outside service was connected, or its connection was changed.",
+  "connection.key_refused": "A connected service refused its new key, so agents go on with the one before.",
   "connection.received": "A connected service said that something happened there.",
   "connection.removed": "An outside service was disconnected.",
   "connection.stops_nothing": "No work waits for a connected service any more: it is right again, or the agents go on without it.",
@@ -28801,6 +28865,7 @@ export const events: Record<string, string> = {
   "provider.answers": "Nothing waits for a model any more, because it answers again, its settings were changed, or the work was stopped.",
   "provider.connected": "A model provider was connected, or its settings were changed.",
   "provider.disconnected": "A model provider was disconnected.",
+  "provider.key_refused": "A model provider refused its new key, so the one before is used again.",
   "provider.silent": "A model has not answered for a while, and work waits for it.",
   "provider.tried": "Someone had a model provider tried, or it is known how that went.",
   "provider.uses_changed": "What may send content to a model was changed.",

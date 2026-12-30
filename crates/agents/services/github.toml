@@ -4,6 +4,8 @@ address = "https://api.github.com"
 own = "For GitHub Enterprise Server, such as https://github.example.com/api/v3."
 key = "A fine-grained access token, made on GitHub under Settings, Developer settings, with only the repositories and rights that agents need."
 auth = ["authorization", "Bearer {key}"]
+check = "/rate_limit"
+ends = "header:github-authentication-token-expiration"
 [headers]
 accept = "application/vnd.github+json"
 x-github-api-version = "2022-11-28"

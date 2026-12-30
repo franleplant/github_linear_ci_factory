@@ -3,56 +3,15 @@
 //! organization are asked too. Whoever was away can see afterwards what was decided without them (NAV-13).
 
 use crate::at_limit;
-use kernel::record::index;
 use kernel::*;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 use workflows::model::{Run, run_subject};
 
 /// How long only those are asked who answer for the agent.
 const PATIENCE: u64 = 24 * 60 * 60_000;
 const WHY: &str = "who answers for whom, which those hear whom it concerns";
 
-/// Who someone chose to answer for them at the moment. `crates/app` fills it in.
-pub struct Instead(pub fn(&View, &str) -> Result<Option<String>, Fault>);
-
-/// What was decided about work that someone else answers for.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-#[schemars(rename = "SettledWhat")]
-pub enum What {
-    GaveMore,
-    Ended,
-    Told,
-    GaveAccess { place: Scope },
-    RefusedAccess { place: Scope },
-}
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[schemars(rename = "SettledInstead")]
-pub struct Settled {
-    pub id: String,
-    /// Whoever answers for the agent.
-    pub whose: String,
-    pub agent: String,
-    pub run: Option<String>,
-    pub what: What,
-    pub by: Author,
-    pub at: u64,
-}
-impl Record for Settled {
-    const TABLE: &'static str = "settled_instead";
-    type Key = String;
-    fn key(&self) -> String {
-        self.id.clone()
-    }
-    fn scope(&self) -> Scope {
-        Scope::member(&self.whose)
-    }
-    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        // The latest first.
-        vec![index("whose", (&self.whose, u64::MAX - self.at))]
-    }
-}
+pub(crate) use ::access::instead::settled;
+pub use ::access::instead::{Settled, What};
 
 /// Those who are asked, given whoever answers for it. One person who is away is replaced by the one they chose, if
 /// that one has the access that it takes. Where a team answers, the others in it are there already.
@@ -61,7 +20,7 @@ pub(crate) fn asked(v: &View, direct: &[String], place: &Scope, takes: Level) ->
     Ok(vec![chosen(v, one, place, takes)?.unwrap_or_else(|| one.clone())])
 }
 fn chosen(v: &View, one: &str, place: &Scope, takes: Level) -> Result<Option<String>, Fault> {
-    let Some(to) = v.as_system(WHY, |v| (v.service::<Instead>()?.0)(v, one))? else { return Ok(None) };
+    let Some(to) = ::access::instead::chosen(v, one)? else { return Ok(None) };
     Ok((v.level_for(&Actor::member(&to, "web"), place)? >= takes).then_some(to))
 }
 /// Nobody who was asked decided for so long that others are asked too.
@@ -107,23 +66,6 @@ pub(crate) fn because(
         false => format!("{name} was asked more than a day ago."),
     }))
 }
-/// Keeps what someone else decided, for the person who would have had to.
-pub(crate) fn settled(tx: &mut Tx, direct: &[String], agent: &str, run: Option<&str>, what: What) -> Result<(), Fault> {
-    let [one] = direct else { return Ok(()) };
-    if *one == tx.actor().member {
-        return Ok(());
-    }
-    let s = Settled {
-        id: tx.new_id(),
-        whose: one.clone(),
-        agent: agent.to_owned(),
-        run: run.map(Into::into),
-        what,
-        by: tx.actor().author(),
-        at: tx.now(),
-    };
-    tx.as_system("they hear what was decided without them", |tx| tx.put(&s))
-}
 /// What others decided for whoever asks since then, the latest first.
 pub fn since(v: &View, since: u64, most: usize) -> Result<(Vec<Settled>, bool), Fault> {
     let all = v.by::<Settled>("whose", &(&v.actor().member,), None, most)?;
@@ -138,10 +80,11 @@ pub fn about(v: &View, s: &Settled) -> Result<(String, String), Fault> {
             let name = v.get::<kernel::access::Place>(&place.0)?.map_or_else(|| "a place".into(), |p| p.name);
             (format!("member:{}", s.agent), format!("{agent}: access to {name}"))
         }
-        (_, Some(run)) => {
+        (What::GaveMore | What::Ended | What::Told, Some(run)) => {
             let name = v.get::<Run>(run)?.map(|r| at_limit::name_of(&r, &agent));
             (run_subject(run), name.map_or_else(|| agent.clone(), |n| format!("{agent}: {n}")))
         }
+        (What::KeptToken | What::LetTokenEnd, _) => (format!("member:{}", s.agent), format!("{agent}: access token")),
         (_, None) => (format!("member:{}", s.agent), agent),
     })
 }

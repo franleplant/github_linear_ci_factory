@@ -1,3 +1,4 @@
+use crate::earlier::{Found, Look};
 use kernel::record::index;
 use kernel::*;
 use schemars::JsonSchema;
@@ -142,6 +143,29 @@ impl Record for Told {
     }
 }
 
+/// A finished ticket or a merged change is done again because of a correction. A change is not offered again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Repaired {
+    pub correction: String,
+    /// Such as `pull:12` or `ticket:k3f9`.
+    pub about: String,
+    /// Where that happens.
+    pub ticket: String,
+    pub by: Author,
+    pub at: u64,
+}
+impl Record for Repaired {
+    const TABLE: &'static str = "correction_repaired";
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.correction.clone(), self.about.clone())
+    }
+    /// Nobody reads it there. It names a ticket that not everyone who sees the correction can see.
+    fn scope(&self) -> Scope {
+        Scope("corrections".into())
+    }
+}
+
 /// What an agent was corrected about.
 pub struct Work {
     pub agent: String,
@@ -189,6 +213,9 @@ type Changed = Result<Option<String>, Fault>;
 /// When something happened, if that is watched for.
 type Times = Result<Option<Vec<u64>>, Fault>;
 type Finished = Result<(Vec<crate::earlier::EarlierWork>, bool), Fault>;
+/// Pairs of a merged change and the ticket in which it is repaired.
+type Tickets = Result<Vec<(String, String)>, Fault>;
+type Merged = fn(&View, &Correction, who: &BTreeSet<String>, since: u64, &Look) -> Result<Found, Fault>;
 /// Where corrections can be kept. `crates/app` fills it in.
 pub struct Places {
     /// The work of an agent behind an object, if the actor can read it.
@@ -207,8 +234,16 @@ pub struct Places {
     /// The tickets that these agents finished since then, the latest first, as far as the actor can read them,
     /// and whether there are more.
     pub finished: fn(&View, who: &BTreeSet<String>, since: u64) -> Finished,
+    /// The changes of these agents that merged since then, were made before they heard of it, and name the same.
+    pub merged: Merged,
+    /// Has merged changes repaired by the agents that made them. Gives the ticket of each.
+    pub repair: fn(&mut Tx, &Correction, work: &[&str]) -> Tickets,
     /// Has a finished ticket done again, by the agent that had it, for this reason.
     pub redo: fn(&mut Tx, about: &str, why: &str) -> Result<(), Fault>,
+    /// Whether the actor can open this finished ticket again.
+    pub may_redo: fn(&View, about: &str) -> Result<bool, Fault>,
+    /// Whether this ticket is done, if the actor can see it.
+    pub is_done: fn(&View, ticket: &str) -> Result<Option<bool>, Fault>,
     /// Tells an agent something in the tasks that it is at. Whether it is at any.
     pub tell: fn(&mut Tx, agent: &str, text: &str) -> Result<bool, Fault>,
     /// The run that began with this event, if it did.

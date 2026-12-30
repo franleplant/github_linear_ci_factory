@@ -145,7 +145,13 @@ fn work(e: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
                 may_cost: true,
             })
         } else {
-            minds.answer(&ask)
+            let with = |to: &crate::talk::Connection| minds.answer(&Ask { to: to.clone(), ..ask.clone() });
+            let provider = wish.payload["provider"].as_str().unwrap_or_default();
+            match providers::reached(e, realm, provider, &ask.to, now, with)? {
+                // That works, but it is not what was to be tried.
+                (_, true) => Err(Failure { trouble: Trouble::Key, why: WENT_BACK.into(), may_cost: true }),
+                (result, false) => result,
+            }
         };
         let about = wish.payload.clone();
         e.system(realm, "agents.tried", now, move |tx| answered(tx, &about, result).map(|()| Value::Null))?;
@@ -153,6 +159,7 @@ fn work(e: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     e.finish_effect(realm, &wish, Value::Null, now)?;
     Ok(true)
 }
+const WENT_BACK: &str = "It does not accept the new key.";
 fn question(v: &View, p: &Provider, t: &Tried) -> Result<Ask, Fault> {
     let model = p.models.iter().find(|m| m.name == t.model);
     Ok(Ask {
@@ -185,8 +192,11 @@ fn answered(tx: &mut Tx, wish: &Value, result: Result<Answer, Failure>) -> Resul
         Ok(_) => Some("It answered, but did not use the tool that it was asked to use. Agents do everything with tools, so choose a model that can use them.".to_owned()),
         Err(f) => Some(f.why),
     };
+    let went_back = trouble.as_deref() == Some(WENT_BACK);
     let state = if trouble.is_none() { State::Works } else { State::Failed };
     let model = t.model.clone();
+    // It works as it is now.
+    let trouble = trouble.filter(|_| !went_back);
     let p = Provider { trouble, tried: Some(Tried { state, cost, aside: 0, at: tx.now(), ..t }), ..p };
     tx.put(&p)?;
     if state == State::Works {

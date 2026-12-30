@@ -346,34 +346,56 @@ function MayHaveIt(p: { of: CorrectionOut }) {
   const { id } = p.of;
   const x = useRead("corrections.earlier", { correction: id }, p.of.state === "holds").data;
   const [picked, setPicked] = useState<string[]>([]);
-  if (!x?.items.length) return null;
+  if (!x) return null;
+  const again = x.again ?? [];
+  const done = again.length > 0 && (
+    <Section title={t("Done again")} folded note={t("{done} of {all}", { done: number(again.filter((a) => a.done).length), all: number(again.length) })}>
+      <ul className="plain">
+        {again.map((a) => (
+          <li key={a.ticket} className="finger">
+            <Reference subject={a.ticket} />
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+  if (x.items.length === 0) return done || null;
   const work = picked.filter((a) => x.items.some((i) => i.about === a));
   return (
-    <Section title={t("Finished before, and may be wrong")}>
-      <p className="muted">
-        {x.cut
-          ? t("These tickets name what this is about. There are more than were looked through.")
-          : plural(x.looked_at, { one: "Of {n} ticket finished before the agents heard this, it names what this is about.", other: "Of {n} tickets finished before the agents heard this, these name what this is about." })}
-      </p>
-      <fieldset className="correction-earlier">
-        <legend className="unseen">{t("Which are wrong?")}</legend>
-        {x.items.map((i) => (
-          <div key={i.about} className="correction-was">
-            <input type="checkbox" id={`was-${i.about}`} checked={work.includes(i.about)} onChange={(e) => setPicked(e.target.checked ? [...work, i.about] : work.filter((a) => a !== i.about))} />
-            <label htmlFor={`was-${i.about}`} dir="auto">
-              {i.title}
-            </label>
-            <span className="muted small" dir="auto">
-              {i.said}
-            </span>
-            <Link to={`/at/${i.about}`} className="small" aria-label={t("Open {title}", { title: i.title })}>
-              {t("Open")}
-            </Link>
-          </div>
-        ))}
-      </fieldset>
-      {work.length > 0 && <Act op="corrections.redo" input={{ correction: id, work }} label={plural(work.length, { one: "Have {n} done again", other: "Have {n} done again" })} primary />}
-    </Section>
+    <>
+      <Section title={t("Finished before, and may be wrong")}>
+        <p className="muted">
+          {x.cut
+            ? t("These name what this is about. There is more than was looked through.")
+            : plural(x.looked_at, { one: "Agents finished {n} thing before they heard this, and it names what this is about.", other: "Agents finished {n} things before they heard this. These name what it is about." })}
+        </p>
+        <fieldset className="correction-earlier">
+          <legend className="unseen">{t("Which are wrong?")}</legend>
+          {x.items.map((i) => (
+            <div key={i.about} className="correction-was">
+              <input type="checkbox" id={`was-${i.about}`} disabled={i.cannot === true} checked={work.includes(i.about)} onChange={(e) => setPicked(e.target.checked ? [...work, i.about] : work.filter((a) => a !== i.about))} />
+              <label htmlFor={`was-${i.about}`} dir="auto">
+                {i.title}
+              </label>
+              {i.line ? (
+                <code className="small" dir="ltr" title={t("{path}, line {line}", { path: i.line.path, line: number(i.line.line) })}>
+                  {i.line.text}
+                </code>
+              ) : (
+                <span className="muted small" dir="auto">
+                  {i.said}
+                </span>
+              )}
+              <Link to={`/at/${i.about}`} className="small" aria-label={t("Open {title}", { title: i.title })}>
+                {t("Open")}
+              </Link>
+            </div>
+          ))}
+        </fieldset>
+        {work.length > 0 && <Act op="corrections.redo" input={{ correction: id, work }} label={plural(work.length, { one: "Have {n} done again", other: "Have {n} done again" })} primary />}
+      </Section>
+      {done}
+    </>
   );
 }
 

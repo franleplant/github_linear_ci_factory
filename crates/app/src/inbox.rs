@@ -1303,7 +1303,10 @@ fn automation(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             for a in &f.agents {
                 let Some(sponsor) = tx.get::<Member>(a)?.and_then(|m| m.sponsor) else { continue };
                 let (to, why) = match sponsor {
-                    Subject::Member(m) => (vec![m], Why::Yours),
+                    // Also whoever answers for them for now.
+                    Subject::Member(m) => {
+                        (::access::instead::chosen(tx, &m)?.into_iter().chain([m]).collect(), Why::Yours)
+                    }
                     Subject::Team(t) => (team(tx, &t)?, Why::Team(t)),
                 };
                 for m in to {

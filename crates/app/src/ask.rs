@@ -91,7 +91,8 @@ fn think(e: &Engine, realm: &str, h: &Held, p: &Prompt, now: u64) -> Result<Thou
         sees: false,
     };
     let minds = e.look(realm, nobody(), now, |v| v.service::<Minds>().cloned())?.0;
-    Ok(match minds.answer(&ask) {
+    let with = |to: &agents::talk::Connection| minds.answer(&Ask { to: to.clone(), ..ask.clone() });
+    Ok(match providers::reached(e, realm, &h.provider, &ask.to, now, with)?.0 {
         Ok(a) => {
             let used: rule::Used = a.used.into();
             Thought { cost: rule::cost(&model.price(used.all_input()), &used), did: Ok(uses(a)) }
@@ -102,7 +103,7 @@ fn think(e: &Engine, realm: &str, h: &Held, p: &Prompt, now: u64) -> Result<Thou
 fn why(f: &Failure) -> String {
     match f.trouble {
         Trouble::Busy => "The model is too busy or cannot be reached now. Ask again in a few minutes.".into(),
-        Trouble::Key => {
+        Trouble::Key | Trouble::Lacks => {
             "The service with the model does not accept its key. Whoever manages agents can change it.".into()
         }
         Trouble::Invalid => {

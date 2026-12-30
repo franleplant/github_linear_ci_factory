@@ -701,6 +701,7 @@ fn eyes(v: &View, f: &Flag) -> Result<Eyes, Fault> {
     for a in &f.agents {
         let m = v.as_system("who answers for it", |v| v.get::<Member>(a))?;
         sponsor |= m.map(|m| answers_for(v, &m)).transpose()?.unwrap_or(false);
+        sponsor = sponsor || ::access::instead::stands_in(v, a)?.is_some();
     }
     // Where every one of its runs worked, because it is about all of them.
     let mut manages = v.level(&f.place)? >= Level::Manage;

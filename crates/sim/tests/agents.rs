@@ -1163,6 +1163,10 @@ struct Services {
     changed: AtomicBool,
     /// What it answers instead. It does not answer at all for 0.
     down: Mutex<Option<u16>>,
+    /// Keys that no service accepts.
+    refuses: Mutex<Vec<&'static str>>,
+    /// Keys that every service knows, and that may do nothing there.
+    lacks: Mutex<Vec<&'static str>>,
 }
 impl Network for Services {
     fn call(&self, a: &workflows::outside::Ask) -> Result<workflows::outside::Answer, Unanswered> {
@@ -1171,6 +1175,18 @@ impl Network for Services {
             Some(0) => return Err(Unanswered { may_have_arrived: false, why: "It cannot be reached.".into() }),
             Some(status) => return Ok(workflows::outside::Answer { status, ..Default::default() }),
             None => {}
+        }
+        let key = a.headers.get("authorization").map_or("", |k| k.trim_start_matches("Bearer "));
+        if self.refuses.lock().unwrap().contains(&key) {
+            return Ok(workflows::outside::Answer { status: 401, ..Default::default() });
+        }
+        if self.lacks.lock().unwrap().contains(&key) {
+            return Ok(workflows::outside::Answer { status: 403, ..Default::default() });
+        }
+        if a.url.ends_with("/rate_limit") {
+            let ends = ("github-authentication-token-expiration".into(), "1970-01-21 00:00:00 UTC".into());
+            let headers = std::collections::BTreeMap::from([ends]);
+            return Ok(workflows::outside::Answer { status: 200, headers, ..Default::default() });
         }
         let body = if a.url.contains("sentry") {
             json!({ "title": "It crashed", "permalink": "x", "avatar": "no", "culprit": a.headers["authorization"] })
@@ -3071,6 +3087,161 @@ fn agents_wait_for_a_service_whose_key_ran_out_and_go_on_with_a_new_one() {
     l.o.no(&l.o.owner, "connections.try_again", which);
 }
 
+/// FAC-19: a wrong copy of a new key stops nobody, because the one before stays until the new one was let in.
+#[test]
+fn a_new_key_that_is_refused_stops_no_agent() {
+    let l = Locked::new();
+    let owner = &l.o.owner;
+    let refuses = |all: &[&'static str]| *l.net.refuses.lock().unwrap() = all.to_vec();
+    let enter = |now: u64, key: &str| {
+        l.o.at(now, owner, "connections.connect", json!({ "connection": "sentry", "key": key })).unwrap()
+    };
+    let page = || l.o.ok(owner, "connections.get", json!({ "connection": "sentry" }));
+    assert_eq!((page()["used_by"].as_array().unwrap().len(), page()["connection"].get("trouble")), (3, None));
+    assert_eq!(l.o.ok(&l.rosa, "connections.get", json!({ "connection": "sentry" })).get("used_by"), None);
+
+    refuses(&["a-mistyped-key"]);
+    assert_eq!(enter(100, "a-mistyped-key")["about_key"]["untried"], true);
+    l.give(100, vec![look_there()]);
+    assert_eq!((l.over(100), l.told("connection.stops_work"), l.told("connection.key_refused")), (3, 0, 1));
+    assert!(l.heard().contains("Bearer [key]") && !l.heard().contains("the-first-key"), "{}", l.heard());
+    let about = &page()["connection"]["about_key"];
+    assert_eq!((&about["refused"], about.get("untried")), (&json!(100), None));
+    let needs = l.needs(100, owner);
+    assert_eq!((needs.len(), &needs[0]["title"]), (1, &json!("Sentry refused its new key")), "{needs:?}");
+    assert_eq!(l.needs(100, &l.rosa), Vec::<Value>::new());
+    // Whoever manages it can leave it at that.
+    let keep = &needs[0]["actions"][1];
+    assert_eq!(keep["label"], "Keep the one before");
+    l.o.at(110, owner, keep["op"].as_str().unwrap(), keep["input"].clone()).unwrap();
+    assert_eq!(l.needs(110, owner), Vec::<Value>::new());
+
+    // Two in a row before any agent needed it: the last that worked is still there.
+    enter(200, "a-mistyped-key");
+    enter(210, "a-second-key");
+    l.give(210, vec![look_there()]);
+    assert_eq!((l.over(210), page()["connection"]["about_key"].get("untried")), (6, None));
+    // From the first time the new one works, the one before is gone.
+    refuses(&["a-second-key"]);
+    l.give(300, vec![look_there()]);
+    assert_eq!((l.over(300), l.told("connection.stops_work"), l.needs(300, owner).len()), (6, 1, 1));
+}
+
+/// FAC-19: a person can want a new key to do less, so the one before is never used for what the new one may not do.
+#[test]
+fn a_new_key_that_may_do_less_is_not_replaced_by_the_one_before() {
+    let l = Locked::new();
+    let owner = &l.o.owner;
+    *l.net.lacks.lock().unwrap() = vec!["a-narrow-key"];
+    l.o.at(100, owner, "connections.connect", json!({ "connection": "sentry", "key": "a-narrow-key" })).unwrap();
+    let before = l.asked();
+    l.give(100, vec![look_there()]);
+    assert_eq!((l.over(100), l.told("connection.key_refused"), l.asked() - before), (3, 0, 3));
+    let asked = l.net.asked.lock().unwrap()[before..].to_vec();
+    assert!(asked.iter().all(|a| a.headers["authorization"] == "Bearer a-narrow-key"));
+    let needs = l.needs(100, owner);
+    assert_eq!((needs.len(), &needs[0]["title"]), (1, &json!("The new key of Sentry did not work for an agent")));
+    // Once it works for something, that is settled.
+    l.net.lacks.lock().unwrap().clear();
+    l.give(100, vec![look_there()]);
+    assert_eq!(l.needs(100, owner), Vec::<Value>::new());
+}
+
+/// FAC-19: where a service says so, a key is checked as soon as it is entered, and its end is known. Whoever
+/// manages the connection hears of that end before.
+#[test]
+fn whoever_manages_a_connection_hears_of_the_end_of_its_key_before() {
+    const DAY: u64 = 24 * 60 * MINUTE;
+    let l = Locked::new();
+    let owner = &l.o.owner;
+    let connect = |now: u64, input: Value| l.o.at(now, owner, "connections.connect", input);
+    let hub = |now: u64| {
+        let c = l.o.at(now, owner, "connections.get", json!({ "connection": "github" })).unwrap();
+        c["connection"].clone()
+    };
+    connect(100, json!({ "service": "github", "key": "a-key-of-github" })).unwrap();
+    l.settle(100);
+    // The end of the twentieth day.
+    assert_eq!(hub(100)["about_key"], json!({ "since": 100, "ends": 20 * DAY }));
+    *l.net.refuses.lock().unwrap() = vec!["a-mistyped-key"];
+    connect(200, json!({ "connection": "github", "key": "a-mistyped-key" })).unwrap();
+    l.settle(200);
+    // No agent had to try it.
+    assert_eq!(hub(200)["about_key"], json!({ "since": 100, "ends": 20 * DAY, "refused": 200 }));
+    connect(300, json!({ "connection": "github" })).unwrap();
+
+    let titles = |now: u64| l.needs(now, owner).iter().map(|n| n["title"].clone()).collect::<Vec<_>>();
+    assert_eq!(titles(16 * DAY), Vec::<Value>::new());
+    assert_eq!(titles(18 * DAY), ["The key of GitHub runs out in 2 days"]);
+    let needs = l.needs(18 * DAY, owner);
+    assert_eq!(needs[0]["what"], "No agent has it now. Enter a new one before that, and nothing stops.");
+    // Of other services a person says it.
+    let of = |ends: u64| json!({ "connection": "sentry", "key_ends": ends });
+    assert!(connect(18 * DAY, of(17 * DAY)).unwrap_err().message.contains("over already"));
+    connect(18 * DAY, of(19 * DAY)).unwrap();
+    assert_eq!(titles(18 * DAY).len(), 2);
+    assert!(l.needs(18 * DAY, owner).iter().any(|n| n["what"].as_str().unwrap().starts_with("3 agents need it.")));
+    assert!(titles(19 * DAY + 1).contains(&json!("The key of Sentry should have ended")));
+    connect(19 * DAY + 1, of(0)).unwrap();
+    assert_eq!(titles(19 * DAY + 1).len(), 1);
+    // Once it is refused and work waits, that is the only line about it.
+    connect(19 * DAY + 1, of(20 * DAY)).unwrap();
+    l.down(Some(401));
+    l.give(19 * DAY + 1, vec![look_there()]);
+    let about = |t: &Value| t.as_str().unwrap().contains("Sentry");
+    assert_eq!(titles(19 * DAY + 1).iter().filter(|t| about(t)).count(), 1);
+}
+
+/// FAC-2: the same for the key of a model provider, whoever asks it.
+#[test]
+fn a_new_key_that_a_model_provider_refuses_is_not_used() {
+    let o = Org::new().with_a_model();
+    let provider = || o.ok(&o.owner, "providers.list", json!({}))["items"][0].clone();
+    let id = provider()["id"].clone();
+    let enter = |key: &str| {
+        o.ok(&o.owner, "providers.connect", json!({ "kind": "compatible", "provider": id, "key": key }));
+    };
+    let text = "name = 'Helper'\ninstructions = 'Help.'\nmay = { write = ['team:core'] }";
+    let agent = o.ok(&o.owner, "agents.save", json!({ "text": text }))["agent"]["id"].clone();
+    assert_eq!(o.ok(&o.owner, "providers.used_by", json!({ "provider": id }))["agents"], json!([agent]));
+    let works = |key: &str| {
+        o.says(vec![finish()]);
+        let run = o.ok(&o.owner, "agents.assign", json!({ "agent": agent, "task": "Go.", "place": "team:core" }));
+        o.settle();
+        assert_eq!(o.ok(&o.owner, "runs.get", json!({ "run": run["id"] }))["run"]["state"], "succeeded");
+        assert_eq!(o.script.heard.lock().unwrap().last().unwrap().to.key, key);
+    };
+    *o.script.refuses.lock().unwrap() = vec!["a-mistyped-key".into()];
+    enter("a-mistyped-key");
+    assert_eq!(provider()["about_key"]["untried"], true);
+    works("a-secret-key");
+    let p = provider();
+    assert!(p["about_key"].get("refused").is_some() && p.get("trouble").is_none(), "{p}");
+    let needs = o.ok(&o.owner, "home.show", json!({}))["needs"].to_string();
+    assert!(needs.contains("refused its new key") && needs.contains("providers.connect"), "{needs}");
+
+    // Whoever tries the new one hears that, although agents can go on.
+    enter("a-mistyped-key");
+    o.says(vec![vec![("ready", json!({}))]]);
+    o.ok(&o.owner, "providers.try", json!({ "provider": id }));
+    o.settle();
+    let p = provider();
+    assert_eq!((&p["tried"]["state"], p.get("trouble")), (&json!("failed"), None), "{p}");
+    works("a-secret-key");
+    // One that may not use this model is not replaced by the one before, which may do more.
+    enter("a-narrow-key");
+    let before = o.script.heard.lock().unwrap().len();
+    *o.script.down.lock().unwrap() = Some(Trouble::Lacks);
+    o.ok(&o.owner, "providers.try", json!({ "provider": id }));
+    o.settle();
+    *o.script.down.lock().unwrap() = None;
+    let heard: Vec<String> = o.script.heard.lock().unwrap()[before..].iter().map(|a| a.to.key.clone()).collect();
+    assert_eq!((heard, provider()["about_key"]["untried"].clone()), (vec!["a-narrow-key".to_owned()], json!(true)));
+    enter("a-new-key");
+    works("a-new-key");
+    assert_eq!(provider()["about_key"].get("untried"), None);
+}
+
 /// FAC-19: a service that is only away for a moment troubles nobody. One that stays away is told after a while, and
 /// what may have happened there is never done twice.
 #[test]
@@ -4047,6 +4218,87 @@ fn whoever_answers_for_someone_also_decides_what_their_agents_need() {
     );
     assert_eq!(decided[0]["what"], "It was given more to spend on this.");
     assert_eq!(s.o.ok(&ben, "home.away", json!({ "since": 1 }))["decided"]["lines"], json!([]));
+}
+
+/// NAV-14, ACC-6, FAC-30, FAC-37: what comes for the agents of someone who is away and work elsewhere goes to whoever
+/// they let answer for them too: access tokens that run out, what an agent kept trying, and a ticket that all leave.
+#[test]
+fn whoever_answers_for_someone_decides_about_agents_that_work_elsewhere() {
+    let o = Org::new();
+    let [ana, ben, bo] = ["Ana", "Ben", "Bo"].map(|n| o.person(n, Some("write")));
+    let robots = ["One", "Two", "Three"].map(|n| o.elsewhere(n, &ana));
+    let clock = std::cell::Cell::new(10);
+    let does = |who: &str, op: &str, input: Value| {
+        clock.set(clock.get() + 1);
+        o.at(clock.get(), who, op, input)
+    };
+    let ok = |who: &str, op: &str, input: Value| does(who, op, input).unwrap();
+    let hash = |name: &str| kernel::log::sha256_hex(name.as_bytes());
+    let token = |who: &str, name: &str| json!({ "name": name, "hash": hash(name), "member": who, "expires": 30 * DAY });
+    // Two of agents, and one of Ana's own, which is nobody else's to decide.
+    for (whose, name) in [(&robots[0], "robot"), (&robots[1], "second"), (&ana, "laptop")] {
+        ok(&ana, "access.add_token", token(whose, name));
+    }
+    for name in ["robot", "second", "laptop"] {
+        o.engine.sign_in("r", name, "mcp", 28 * DAY).unwrap();
+    }
+    clock.set(28 * DAY);
+    answers_for(&o, clock.get(), &ana, Some(&ben));
+    let ticket = ok(&ana, "tickets.create", json!({ "team": "core", "title": "Clean the shelf" }))["id"].clone();
+    for r in &robots {
+        let epoch = ok(r, "tickets.claim", json!({ "ticket": ticket }))["hold"]["epoch"].clone();
+        ok(r, "tickets.release", json!({ "ticket": ticket, "epoch": epoch }));
+    }
+    for _ in 0..4 {
+        does(&robots[1], "access.create_team", json!({ "handle": "x", "name": "X" })).unwrap_err();
+    }
+    let needs = |who: &str| {
+        while world::follow(&o.engine, "r", clock.get()).unwrap() {}
+        ok(who, "home.show", json!({}))["needs"].as_array().unwrap().clone()
+    };
+    let of = |all: &[Value], kind: &str| {
+        let is = |n: &&Value| n["about"].as_str().unwrap().starts_with(kind);
+        all.iter().find(is).cloned().unwrap_or(Value::Null)
+    };
+    let bens = needs(&ben);
+    for kind in ["member:", "flag:", "trouble:"] {
+        let what = of(&bens, kind)["what"].as_str().unwrap_or_default().to_owned();
+        assert!(what.starts_with("You decide this for Ana. "), "{kind} {bens:?}");
+        assert!(of(&needs(&bo), kind).is_null());
+    }
+    let (kept, left) = (of(&bens, "member:"), of(&needs(&ana), "member:"));
+    assert_eq!(
+        (kept["title"].as_str(), left["title"].as_str()),
+        (Some("The access tokens of 2 agents run out soon"), Some("Your access token “laptop” runs out in 2 days"))
+    );
+
+    // They decide what they are asked, and nothing else about these agents.
+    let now = clock.get();
+    let laptop = json!({ "clients": [&hash("laptop")[..16]], "days": 90 });
+    assert_eq!(o.here(now, &ben, "access.keep_tokens", laptop).unwrap_err().code, RefusalCode::NotFound);
+    assert!(does(&ben, "access.add_token", token(&robots[0], "more")).is_err());
+    assert!(does(&ben, "agents.pause", json!({ "agent": robots[0], "why": "So." })).is_err());
+    let trouble = of(&bens, "trouble:")["about"].as_str().unwrap().replace("trouble:", "");
+    let shown = ok(&ben, "trouble.get", json!({ "trouble": trouble }));
+    assert_eq!(shown["can_pause"], json!([]));
+    let flag = of(&bens, "flag:")["about"].as_str().unwrap().replace("flag:", "");
+    o.here(now, &ben, "access.keep_tokens", kept["actions"][0]["input"].clone()).unwrap();
+    o.here(now, &ben, "flags.decide", json!({ "flag": flag, "harmless": true, "reason": "It needed one." })).unwrap();
+    let say = json!({ "trouble": trouble, "say": "The ladder is in the yard." });
+    o.here(now, &ben, "trouble.settle", say).unwrap();
+    assert!(needs(&ben).is_empty(), "{:?}", needs(&ben));
+
+    // Ana is back: it is hers again, and she reads what was decided, by whom.
+    answers_for(&o, clock.get(), &ana, None);
+    assert!(does(&ben, "flags.get", json!({ "flag": flag })).is_err());
+    let lines = ok(&ana, "home.away", json!({ "since": 28 * DAY }))["decided"]["lines"].clone();
+    let lines = lines.as_array().unwrap();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(lines.iter().all(|l| l["by"]["member"] == ben), "{lines:?}");
+    assert!(lines.iter().any(|l| l["title"] == "Access tokens of 2 agents"), "{lines:?}");
+    for what in ["Kept with the same secret.", "Someone else told them what to do."] {
+        assert!(lines.iter().any(|l| l["what"] == what), "{what} {lines:?}");
+    }
 }
 
 /// The same for an agent that gets nowhere, and someone who cannot write there is not asked.

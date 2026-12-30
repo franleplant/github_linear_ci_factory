@@ -3,6 +3,7 @@ about = "Messages in the channels of a Slack workspace"
 address = "https://slack.com/api"
 key = "The bot token of a Slack app, which starts with xoxb. Make the app at api.slack.com/apps, give it chat:write, channels:read and channels:history, and install it in your workspace."
 auth = ["authorization", "Bearer {key}"]
+check = "/auth.test"
 fails = "error"
 
 [events]

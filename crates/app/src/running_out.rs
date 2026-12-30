@@ -52,6 +52,7 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
     } else {
         format!("{them} refused once that happens. Keep {it}, and they are let in with the same secret.")
     };
+    let what = crate::at_limit::with_why([&::access::instead::because(v, members.iter().copied())?].into_iter(), &what);
     let mut said = Vec::new();
     for t in all.iter().filter(|_| !one) {
         let who = if t.member == me { "You".into() } else { name(&t.member)? };
@@ -98,7 +99,7 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
         alike: None,
     }])
 }
-fn within(left: u64) -> String {
+pub(crate) fn within(left: u64) -> String {
     match left.div_ceil(DAY) {
         0 | 1 => "within a day".into(),
         n => format!("in {n} days"),

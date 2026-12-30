@@ -78,7 +78,7 @@ pub(crate) fn begins(tx: &mut Tx, s: &Session, f: &Failure) -> Result<(), Fault>
         ring(tx, &o)?;
     }
     // A key does not get right by waiting.
-    if !o.told && f.trouble == Trouble::Key {
+    if !o.told && matches!(f.trouble, Trouble::Key | Trouble::Lacks) {
         o.tell(tx)?;
     }
     tx.put(&o)
