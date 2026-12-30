@@ -367,7 +367,7 @@ impl Query for Get {
     }
 }
 
-operation!(Put: PutIn => FirstOut, "projects.put_first", "Put first", "Has agents take the tickets of a project, and what those wait on, before others of its teams. Priorities stay as they are, tickets added later count too, and urgent work still goes ahead. Nobody has to drop what they hold. Only a person can do it.");
+operation!(Put: PutIn => FirstOut, "projects.put_first", "Put first", "Has agents take the tickets of a project, and what those wait on, before others of its teams. Priorities stay as they are, tickets added later count too, and urgent work still goes ahead. Nobody has to drop what they hold. Only a person can do it.", NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "PutFirstIn")]
 pub struct PutIn {
@@ -432,7 +432,7 @@ fn person(v: &View) -> Result<(), Fault> {
     Err(Fault::refuse(RefusalCode::Forbidden, "Only a person can say which goal goes first. Ask one, and say why."))
 }
 
-operation!(End: Which => FirstOut, "projects.not_first", "No longer first", "Has agents take tickets by their priority again, whichever project they belong to. Nobody has to drop what they hold.");
+operation!(End: Which => FirstOut, "projects.not_first", "No longer first", "Has agents take tickets by their priority again, whichever project they belong to. Nobody has to drop what they hold. Only a person can do it.", NEEDS_PERSON);
 impl Command for End {
     fn run(tx: &mut Tx, i: Which) -> Result<FirstOut, Fault> {
         let p = load(tx, &i.project)?;

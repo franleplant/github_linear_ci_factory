@@ -155,7 +155,7 @@ pub(crate) fn indexes(t: &Ticket) -> Vec<(&'static str, Vec<u8>)> {
     run.into_iter().chain(rest).collect()
 }
 
-operation!(Confirm: ConfirmIn => ConfirmedOut, "tickets.confirm", "It is done", "Says that tickets an agent finished are done as they are, when only the agent says so, or when it says that something is left. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen.");
+operation!(Confirm: ConfirmIn => ConfirmedOut, "tickets.confirm", "It is done", "Says that tickets an agent finished are done as they are, when only the agent says so, or when it says that something is left. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen.", NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ConfirmIn {
     pub ticket: String,

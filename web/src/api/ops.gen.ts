@@ -20231,7 +20231,7 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
-  /** Has agents take tickets by their priority again, whichever project they belong to. Nobody has to drop what they hold. */
+  /** Has agents take tickets by their priority again, whichever project they belong to. Nobody has to drop what they hold. Only a person can do it. */
   "projects.not_first": { input: {
   project: string;
 }; output: {
@@ -28080,7 +28080,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "projects.keep_target": { title: "Keep the target", about: "Says that a project keeps its target although it will be late, so that it no longer needs whoever leads it. Everyone still sees that it is late. It comes back only if the project gets much later or its target changes. Only a person can do it.", query: false, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.leave_out": { title: "Leave out of project", about: "Takes tickets that nobody works on out of a project and puts them in the backlog, so that nobody begins them and the project ends sooner. The project keeps a list of them, and they can be taken back.", query: false, destructive: false, needs: ["project","tickets"], fields: {"project":"text","tickets":"texts"} },
   "projects.list": { title: "Projects", about: "Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others.", query: true, destructive: false, needs: [], fields: {"team":"text","over":"flag","after":"text"} },
-  "projects.not_first": { title: "No longer first", about: "Has agents take tickets by their priority again, whichever project they belong to. Nobody has to drop what they hold.", query: false, destructive: false, needs: ["project"], fields: {"project":"text"} },
+  "projects.not_first": { title: "No longer first", about: "Has agents take tickets by their priority again, whichever project they belong to. Nobody has to drop what they hold. Only a person can do it.", query: false, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.post_update": { title: "Post update", about: "Says how a project is going, for everyone who follows it.", query: false, destructive: false, needs: ["project","health","text"], fields: {"project":"text","health":"text","text":"text"} },
   "projects.put_first": { title: "Put first", about: "Has agents take the tickets of a project, and what those wait on, before others of its teams. Priorities stay as they are, tickets added later count too, and urgent work still goes ahead. Nobody has to drop what they hold. Only a person can do it.", query: false, destructive: false, needs: ["project","why"], fields: {"project":"text","why":"text","until":"json"} },
   "projects.take_back": { title: "Take back into project", about: "Puts tickets that were left out back into the project, ready to be taken.", query: false, destructive: false, needs: ["project","tickets"], fields: {"project":"text","tickets":"texts"} },

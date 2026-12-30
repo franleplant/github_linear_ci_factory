@@ -207,6 +207,8 @@ plumbline projects get $PROJECT
 
 Says that a project keeps its target although it will be late, so that it no longer needs whoever leads it. Everyone still sees that it is late. It comes back only if the project gets much later or its target changes. Only a person can do it.
 
+A person has to confirm it with their own sign-in.
+
 Not settled yet: it can still change without notice.
 
 | Through | Call |
@@ -229,7 +231,7 @@ It answers:
 | `at` | number |  |
 
 ```sh
-plumbline projects keep-target $PROJECT
+plumbline projects keep-target $PROJECT   # refused
 ```
 
 ## Leave out of project
@@ -289,7 +291,9 @@ plumbline projects list --team core
 
 ## No longer first
 
-Has agents take tickets by their priority again, whichever project they belong to. Nobody has to drop what they hold.
+Has agents take tickets by their priority again, whichever project they belong to. Nobody has to drop what they hold. Only a person can do it.
+
+A person has to confirm it with their own sign-in.
 
 Not settled yet: it can still change without notice.
 
@@ -324,7 +328,7 @@ It answers:
 | `may` | yes or no | You can put it first, and end that. |
 
 ```sh
-plumbline projects not-first $PROJECT
+plumbline projects not-first $PROJECT   # refused
 ```
 
 ## Post update
@@ -365,6 +369,8 @@ plumbline projects post-update $PROJECT at_risk "The form is ready. Remembering 
 
 Has agents take the tickets of a project, and what those wait on, before others of its teams. Priorities stay as they are, tickets added later count too, and urgent work still goes ahead. Nobody has to drop what they hold. Only a person can do it.
 
+A person has to confirm it with their own sign-in.
+
 Not settled yet: it can still change without notice.
 
 | Through | Call |
@@ -400,7 +406,7 @@ It answers:
 | `may` | yes or no | You can put it first, and end that. |
 
 ```sh
-plumbline projects put-first $PROJECT "The old checkout is switched off in two weeks"
+plumbline projects put-first $PROJECT "The old checkout is switched off in two weeks"   # refused
 ```
 
 ## Take back into project

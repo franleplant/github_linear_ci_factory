@@ -36,13 +36,15 @@ When one project suddenly matters most, look at what putting it first would do: 
 
 ```sh
 plumbline projects first $PROJECT
-plumbline projects put-first $PROJECT "The old checkout is switched off in two weeks"
+plumbline projects put-first $PROJECT "The old checkout is switched off in two weeks"   # refused
 ```
+
+Only a person can put a project first, with their own sign-in. A program or an agent that acts for you is refused and given a link for you.
 
 Whoever takes the next ticket of its teams gets one of these, and reads why. No priority changes, so its tickets keep their own order, and one that you add later counts too. Urgent tickets of others still go ahead, and nobody has to drop what they hold. It ends at the time you give in `--until`, when the project is paused or over, or when someone says so.
 
 ```sh
-plumbline projects not-first $PROJECT
+plumbline projects not-first $PROJECT   # refused
 ```
 
 ## Say how you see it
@@ -76,11 +78,11 @@ What you leave out goes to the backlog, so nobody begins it. A ticket that someo
 plumbline projects take-back $PROJECT $CARDS
 ```
 
-Nobody has to look for this. Once a day it is worked out anew whether a project can still be done by its date. When it cannot, even if the coming weeks go well, whoever leads it finds it in their inbox and on [Now](home.md), or whoever created it if nobody leads it, or whoever answers for that agent. They are told once, and again only when it is twice as late and a week more. It leaves them when the date moves, when it can be in time again, or when a person says that the date stays:
+Nobody has to look for this. Once a day it is worked out anew whether a project can still be done by its date. When it cannot, even if the coming weeks go well, whoever leads it finds it in their inbox and on [Now](home.md), or whoever created it if nobody leads it, or whoever answers for that agent. They are told once, and again only when it is twice as late and a week more. It leaves them when the date moves, when it can be in time again, or when a person says on screen, with their own sign-in, that the date stays:
 
 ```sh
 plumbline projects edit $PROJECT --target 2026-01-15
-plumbline projects keep-target $PROJECT
+plumbline projects keep-target $PROJECT   # refused
 ```
 
 That it is late is still shown to everyone, with who said that the date stays. Or give it a day that can hold:

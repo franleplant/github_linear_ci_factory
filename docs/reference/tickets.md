@@ -349,6 +349,8 @@ plumbline tickets claim-next core
 
 Says that tickets an agent finished are done as they are, when only the agent says so, or when it says that something is left. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen.
 
+A person has to confirm it with their own sign-in.
+
 Not settled yet: it can still change without notice.
 
 | Through | Call |
@@ -371,7 +373,7 @@ It answers:
 | `tickets` | list of text | The tickets that were confirmed. |
 
 ```sh
-plumbline tickets confirm $FIRST  # refused
+plumbline tickets confirm $FIRST   # refused
 ```
 
 ## Conflicts

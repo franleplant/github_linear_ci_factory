@@ -2394,8 +2394,8 @@ check = "a_request_from_an_outside_agent_says_that_nobody_knows_what_it_read"
 limits = "The line in the inbox. The same sentence on the page of requests is not checked."
 
 [[claim]]
-supports = ["PLAN-8", "FAC-11"]
-claim = "A ticket that an agent finished says when only that agent says so, and when the agent itself says that something is left. Its goal counts how many those are, whoever gave it the ticket hears of what is left, and only a person can say that it is done as it is."
+supports = ["PLAN-8", "FAC-11", "ACC-11"]
+claim = "A ticket that an agent finished says when only that agent says so, and when the agent itself says that something is left. Its goal counts how many those are, whoever gave it the ticket hears of what is left, and only a person with their own sign-in can say that it is done as it is, not an agent and not a program with their token."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"

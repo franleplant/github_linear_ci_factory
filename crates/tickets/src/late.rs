@@ -165,7 +165,7 @@ pub(crate) fn kept(v: &View, p: &Project) -> Result<Option<KeptTarget>, Fault> {
     Ok(told.and_then(|t| Some(KeptTarget { by: t.known_by?, at: t.known_at? })))
 }
 
-operation!(Keep: WhichLate => KeptTarget, "projects.keep_target", "Keep the target", "Says that a project keeps its target although it will be late, so that it no longer needs whoever leads it. Everyone still sees that it is late. It comes back only if the project gets much later or its target changes. Only a person can do it.");
+operation!(Keep: WhichLate => KeptTarget, "projects.keep_target", "Keep the target", "Says that a project keeps its target although it will be late, so that it no longer needs whoever leads it. Everyone still sees that it is late. It comes back only if the project gets much later or its target changes. Only a person can do it.", NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct WhichLate {
     pub project: String,

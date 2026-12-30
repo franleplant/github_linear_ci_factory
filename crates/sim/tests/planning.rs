@@ -22,6 +22,10 @@ impl Drop for Org {
         world::conforms_after_all(&self.engine, "r");
     }
 }
+/// Whoever it is, there with their own sign-in.
+fn here(who: &Actor) -> Actor {
+    Actor { in_person: true, ..who.clone() }
+}
 impl Org {
     fn new() -> Self {
         let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
@@ -34,8 +38,9 @@ impl Org {
             other => panic!("{op}: {other:?}"),
         })
     }
+    /// With their own sign-in, and not a program that acts for them.
     fn me(&self) -> Actor {
-        Actor::member(&self.owner, "web")
+        here(&Actor::member(&self.owner, "web"))
     }
     fn ok(&self, op: &str, input: Value) -> Value {
         self.at(&self.me(), op, input).unwrap_or_else(|r| panic!("{op}: {}", r.message))
@@ -797,7 +802,10 @@ fn a_goal_that_was_put_first_gets_the_next_tickets_and_keeps_its_own_order() {
     assert_eq!(ready()[0], points);
 
     let put = json!({ "project": tax, "why": "It begins in two weeks.", "until": 1000 });
-    assert!(o.at(&bot, "projects.put_first", put.clone()).unwrap_err().message.contains("Only a person"));
+    assert!(o.at(&here(&bot), "projects.put_first", put.clone()).unwrap_err().message.contains("Only a person"));
+    // Nor a program with the token of someone who could.
+    let program = Actor { in_person: false, ..o.me() };
+    assert_eq!(o.at(&program, "projects.put_first", put.clone()).unwrap_err().code, op::RefusalCode::NeedsPerson);
     o.ok("projects.put_first", put);
     // The driver is as pressing as the print that waits for it.
     assert_eq!(ready(), [&*driver, &rates, &letters, &points]);
@@ -863,7 +871,7 @@ fn putting_a_goal_first_counts_only_where_that_person_may_change_tickets() {
         make(team, &format!("Tax in {team}"), json!({ "priority": 3, "project": p["id"] }));
     }
     let next = |team: &str| o.ok("tickets.ready", json!({ "team": team }))["tickets"][0]["title"].clone();
-    let shown = o.at(&ann, "projects.put_first", json!({ "project": p["id"], "why": "Soon." })).unwrap();
+    let shown = o.at(&here(&ann), "projects.put_first", json!({ "project": p["id"], "why": "Soon." })).unwrap();
     assert_eq!((&shown["teams"], &shown["not"]), (&json!(["core"]), &json!(["print"])));
     assert_eq!((next("core"), next("print")), (json!("Tax in core"), json!("Other in print")));
     // Someone who may adds the rest, and what was there stays.
@@ -1060,7 +1068,9 @@ fn whoever_leads_a_goal_hears_once_that_its_target_will_not_hold() {
     assert_eq!((times(), needs(&rosa).len()), (Some(1), 1));
 
     // It stays as it is, and that settles it, but everyone still sees that it is late.
-    o.at(&omar, "projects.keep_target", json!({ "project": p })).unwrap();
+    let program = o.at(&omar, "projects.keep_target", json!({ "project": p })).unwrap_err();
+    assert_eq!(program.code, op::RefusalCode::NeedsPerson, "a program with a token of theirs is not them");
+    o.at(&here(&omar), "projects.keep_target", json!({ "project": p })).unwrap();
     assert_eq!((times(), needs(&rosa).len()), (None, 0));
     let shown = o.ok("projects.get", json!({ "project": p }));
     assert_eq!(shown["kept"]["by"]["member"], json!(omar.member));
