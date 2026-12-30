@@ -322,15 +322,16 @@ fn write(e: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     let look = |v: &View| {
         v.as_system(WHY, |v| {
             let Some(d) = awaiting(v, &w)? else { return Ok(None) };
-            Ok(Some((compose(v, &d, w.most)?, v.service::<Minds>()?.clone())))
+            Ok(Some((compose(v, &d, w.most)?, d.provider, v.service::<Minds>()?.clone())))
         })
     };
-    if let Some((ask, minds)) = e.look(realm, Actor::nobody("system"), now, look)?.0 {
+    if let Some((ask, provider, minds)) = e.look(realm, Actor::nobody("system"), now, look)?.0 {
         // Someone took this before and never said what came of it, so it may have to be paid for.
         let result = if wish.attempts > 1 {
             Err(Failure { trouble: Trouble::Busy, why: "The server that asked it stopped.".into(), may_cost: true })
         } else {
-            minds.answer(&ask)
+            let with = |to: &crate::talk::Connection| minds.answer(&Ask { to: to.clone(), ..ask.clone() });
+            providers::reached(e, realm, &provider, &ask.to, now, with)?.0
         };
         e.system(realm, "agents.wrote", now, move |tx| answered(tx, &w, result).map(|()| Value::Null))?;
     }

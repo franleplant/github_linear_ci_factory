@@ -4,6 +4,7 @@ address = "https://api.pagerduty.com"
 own = "For the service region in Europe: https://api.eu.pagerduty.com."
 key = "A REST API key, made in PagerDuty under Integrations, API Access Keys. A read-only one is enough if agents only read."
 auth = ["authorization", "Token token={key}"]
+check = "/abilities"
 [headers]
 accept = "application/vnd.pagerduty+json;version=2"
 

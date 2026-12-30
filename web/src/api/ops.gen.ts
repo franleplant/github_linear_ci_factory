@@ -21,6 +21,17 @@ export type About = {
   /** The log position of the newest change here. Pass it to `chat.changes`. */
   changed: number;
 };
+/** What is known of a key. The key itself cannot be read back by anyone. */
+export type AboutKey = {
+  /** When it was entered. */
+  since: number;
+  /** When it ends, as the service says or as a person did. Nothing if nobody knows, or if it does not. */
+  ends?: number | null;
+  /** It replaced another and was not let in yet. If it is refused, the one before is used again. */
+  untried?: boolean;
+  /** When a key that should have replaced this one was refused, so that this one is used again. */
+  refused?: number | null;
+};
 export type AcceptedBy = {
   member: string;
   at: number;
@@ -1878,6 +1889,8 @@ export type Connection = {
   used_at?: number | null;
   /** The last thing that went wrong with it, in words, until it works again. */
   trouble?: string | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
 };
 export type ConnectionTool = {
   name: string;
@@ -5251,6 +5264,8 @@ export type ModelProvider = {
   trouble?: string | null;
   /** How it went when someone last tried it with `providers.try`, since its settings changed. */
   tried?: ProviderTry | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
 };
 /** An answer exactly as the provider gave it. It goes back unchanged in every later request, which providers check, and which keeps what they have cached usable. */
 export type ModelRaw = {
@@ -5788,6 +5803,8 @@ export type OutsideService = {
   /** What to give as key, and where to get it. Nothing if it needs none. */
   key?: string | null;
   key_optional: boolean;
+  /** It says by itself when a key ends. */
+  tells_end?: boolean;
   tools: (ConnectionTool)[];
   /** How to make it start workflows, if it can. */
   setup?: string | null;
@@ -14504,6 +14521,8 @@ export interface Ops {
   used_at?: number | null;
   /** The last thing that went wrong with it, in words, until it works again. */
   trouble?: string | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
 } };
   /** Connects an outside service with a key of yours, or changes one that is connected. The key is sealed and nobody can read it back. Agents can use the tools you allow, and workflows can start from what happens there. */
   "connections.connect": { input: {
@@ -14516,8 +14535,10 @@ export interface Ops {
   name?: string | null;
   /** Where it is reached, if not where everyone reaches it. */
   address?: string | null;
-  /** What lets agents in there. Leave out to keep the one there is. */
+  /** What lets agents in there. Leave out to keep the one there is. If the service refuses a new one, agents go on with the one before. */
   key?: string | null;
+  /** When the key ends, so that whoever manages the connection hears of it before. 0 if it does not. GitHub and GitLab say it themselves. */
+  key_ends?: number | null;
   /** What the service signs with when it says that something happened. Either the service made it, or you make one, of at least 16 random characters, and give it to the service too. */
   secret?: string | null;
   /** Only for those you give access. Everyone in the organization can use it if left out. */
@@ -14546,6 +14567,8 @@ export interface Ops {
   used_at?: number | null;
   /** The last thing that went wrong with it, in words, until it works again. */
   trouble?: string | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
 } };
   /** Removes a connection with its key. Agents can no longer use its tools, and it starts no more workflows. */
   "connections.disconnect": { input: {
@@ -14570,6 +14593,8 @@ export interface Ops {
   used_at?: number | null;
   /** The last thing that went wrong with it, in words, until it works again. */
   trouble?: string | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
 } };
   /** Asks a connected MCP server which tools it has now. New tools, and those it describes differently, have to be allowed before agents can use them. */
   "connections.find_tools": { input: {
@@ -14594,6 +14619,8 @@ export interface Ops {
   used_at?: number | null;
   /** The last thing that went wrong with it, in words, until it works again. */
   trouble?: string | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
 } };
   /** One connected service: its tools, which of them agents can use, and how it starts workflows. */
   "connections.get": { input: {
@@ -14610,6 +14637,8 @@ export interface Ops {
   examples: (string)[];
   /** Work of agents waits for it, because it does not let them in or does not answer. Only for those who manage it. */
   stops?: ServiceStops | null;
+  /** The agents that list a tool of it, by what they are made of. Only for those who manage it. */
+  used_by?: (string)[] | null;
 } };
   /** Tells the agents that wait for a connected service to go on without it, and to say what they left undone. Until it works again, agents that want something there hear at once that it does not. */
   "connections.go_without": { input: {
@@ -20630,8 +20659,10 @@ export interface Ops {
   name?: string | null;
   /** Where it is reached, such as `https://models.example.com/v1`. The Claude API's own if left out. */
   address?: string | null;
-  /** For the Claude API, an API key from the Claude Console. Leave out to keep the one there is, or if your service asks for none. */
+  /** For the Claude API, an API key from the Claude Console. Leave out to keep the one there is, or if your service asks for none. If a new one is refused, the one before is used again. */
   key?: string | null;
+  /** When the key ends, so that those who manage the organization hear of it before. 0 if it does not. */
+  key_ends?: number | null;
   /** The models agents can use. Known already for the Claude API. */
   models?: (Model)[] | null;
   /** Which parts of Plumbline may send content to a model from now on. `providers.uses` says what each sends. If left out this stays as it is, and with a first provider only agents may. */
@@ -20651,6 +20682,8 @@ export interface Ops {
   trouble?: string | null;
   /** How it went when someone last tried it with `providers.try`, since its settings changed. */
   tried?: ProviderTry | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
 } };
   /** Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing. */
   "providers.disconnect": { input: {
@@ -20670,6 +20703,8 @@ export interface Ops {
   trouble?: string | null;
   /** How it went when someone last tried it with `providers.try`, since its settings changed. */
   tried?: ProviderTry | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
 } };
   /** The services whose models agents think with: which models each has, what they cost, and whether it answers. What each receives is in providers.uses. Never their keys. */
   "providers.list": { input: Record<string, never>; output: {
@@ -20704,6 +20739,14 @@ export interface Ops {
   trouble?: string | null;
   /** How it went when someone last tried it with `providers.try`, since its settings changed. */
   tried?: ProviderTry | null;
+  /** When its key was entered and when it ends, as far as anyone knows. */
+  about_key?: AboutKey | null;
+} };
+  /** The agents whose next task would think with a model of this provider, as they are now. Only for those who manage the organization. */
+  "providers.used_by": { input: {
+  provider: string;
+}; output: {
+  agents: (string)[];
 } };
   /** Which parts of Plumbline may send content to a model provider, what each sends, and to which provider. What is not on sends nothing. Plumbline itself trains no model with your content. */
   "providers.uses": { input: Record<string, never>; output: {
@@ -28020,7 +28063,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "components.list": { title: "Components", about: "Steps and workflows that you can use in yours: those that are built in, and those that your organization shares.", query: true, destructive: false, needs: [], fields: {"search":"text"} },
   "conformance.get": { title: "Check against the models", about: "Says whether everything that happened to tickets, in merge queues and in runs of workflows here is allowed by the models that Plumbline was checked with, and lists what is not. For administrators.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "connections.allow": { title: "Choose tools", about: "Says which tools of a connected service agents can use.", query: false, destructive: false, needs: ["connection","tools"], fields: {"connection":"text","tools":"texts"} },
-  "connections.connect": { title: "Connect a service", about: "Connects an outside service with a key of yours, or changes one that is connected. The key is sealed and nobody can read it back. Agents can use the tools you allow, and workflows can start from what happens there.", query: false, destructive: false, needs: [], fields: {"connection":"text","service":"text","id":"text","name":"text","address":"text","key":"text","secret":"text","private":"flag","inside":"flag","tools":"texts"} },
+  "connections.connect": { title: "Connect a service", about: "Connects an outside service with a key of yours, or changes one that is connected. The key is sealed and nobody can read it back. Agents can use the tools you allow, and workflows can start from what happens there.", query: false, destructive: false, needs: [], fields: {"connection":"text","service":"text","id":"text","name":"text","address":"text","key":"text","key_ends":"json","secret":"text","private":"flag","inside":"flag","tools":"texts"} },
   "connections.disconnect": { title: "Disconnect a service", about: "Removes a connection with its key. Agents can no longer use its tools, and it starts no more workflows.", query: false, destructive: true, needs: ["connection"], fields: {"connection":"text"} },
   "connections.find_tools": { title: "Look for tools again", about: "Asks a connected MCP server which tools it has now. New tools, and those it describes differently, have to be allowed before agents can use them.", query: false, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
   "connections.get": { title: "Connection", about: "One connected service: its tools, which of them agents can use, and how it starts workflows.", query: true, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
@@ -28327,11 +28370,12 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "proposals.get": { title: "Proposal", about: "What was proposed for a goal, and what became of it.", query: true, destructive: false, needs: ["proposal"], fields: {"proposal":"text"} },
   "proposals.list": { title: "Proposals", about: "Goals that were asked to be broken into tickets, latest first. Those still open, unless you ask for the others.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","over":"flag","after":"text"} },
   "proposals.write": { title: "Write proposal", about: "Proposes the tickets and links for a goal, or replaces what was proposed. Nothing is created yet. Give each ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["proposal","changes"], fields: {"proposal":"text","changes":"json","remarks":"text"} },
-  "providers.connect": { title: "Connect model provider", about: "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives only what the parts of Plumbline send that you turn on.", query: false, destructive: false, needs: ["kind"], fields: {"provider":"text","kind":"text","name":"text","address":"text","key":"text","models":"json","uses":"texts"} },
+  "providers.connect": { title: "Connect model provider", about: "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives only what the parts of Plumbline send that you turn on.", query: false, destructive: false, needs: ["kind"], fields: {"provider":"text","kind":"text","name":"text","address":"text","key":"text","key_ends":"json","models":"json","uses":"texts"} },
   "providers.disconnect": { title: "Disconnect model provider", about: "Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing.", query: false, destructive: true, needs: ["provider"], fields: {"provider":"text"} },
   "providers.list": { title: "Model providers", about: "The services whose models agents think with: which models each has, what they cost, and whether it answers. What each receives is in providers.uses. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
   "providers.set_use": { title: "Choose what uses models", about: "Lets one part of Plumbline send content to your model providers, or stops that. After it is turned off nothing more is sent for it, also not for work that has begun. See what each part sends with providers.uses.", query: false, destructive: false, needs: ["use","on"], fields: {"use":"text","on":"flag"} },
   "providers.try": { title: "Try model provider", about: "Asks a connected model one short question, to find out whether its key, address and name are right and whether it can use tools, as agents have to. It costs a small part of a cent at most providers. Read how it went with providers.list, in `tried` and `trouble`.", query: false, destructive: false, needs: ["provider"], fields: {"provider":"text","model":"text"} },
+  "providers.used_by": { title: "Agents that need a provider", about: "The agents whose next task would think with a model of this provider, as they are now. Only for those who manage the organization.", query: true, destructive: false, needs: ["provider"], fields: {"provider":"text"} },
   "providers.uses": { title: "What uses models", about: "Which parts of Plumbline may send content to a model provider, what each sends, and to which provider. What is not on sends nothing. Plumbline itself trains no model with your content.", query: true, destructive: false, needs: [], fields: {} },
   "pulls.accept_content": { title: "Accept commits from outside", about: "Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
   "pulls.accept_rules": { title: "Accept change to rules", about: "Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
@@ -28681,6 +28725,7 @@ export const events: Record<string, string> = {
   "claim.withdrawn": "A claim no longer counts, or counts again.",
   "conformance.not_allowed": "Plumbline did something that one of its own models does not allow. That is a mistake in Plumbline.",
   "connection.changed": "An outside service was connected, or its connection was changed.",
+  "connection.key_refused": "A connected service refused its new key, so agents go on with the one before.",
   "connection.received": "A connected service said that something happened there.",
   "connection.removed": "An outside service was disconnected.",
   "connection.stops_nothing": "No work waits for a connected service any more: it is right again, or the agents go on without it.",
@@ -28820,6 +28865,7 @@ export const events: Record<string, string> = {
   "provider.answers": "Nothing waits for a model any more, because it answers again, its settings were changed, or the work was stopped.",
   "provider.connected": "A model provider was connected, or its settings were changed.",
   "provider.disconnected": "A model provider was disconnected.",
+  "provider.key_refused": "A model provider refused its new key, so the one before is used again.",
   "provider.silent": "A model has not answered for a while, and work waits for it.",
   "provider.tried": "Someone had a model provider tried, or it is known how that went.",
   "provider.uses_changed": "What may send content to a model was changed.",

@@ -55,6 +55,25 @@ From then on, a workflow can begin with `on = [{ event = "connection.received", 
 plumbline connections receive gitlab '{"x-gitlab-token": "a-long-random-secret-of-yours", "x-gitlab-event": "Issue Hook"}' '{"object_kind": "issue"}'
 ```
 
+## Replace its key
+
+Enter the new key while the old one still works, and nothing stops. The one before stays, sealed, until the service has let someone in with the new one. If the service refuses the new one, agents go on with the one before in the same moment, and whoever manages the connection has a line about it in the inbox.
+
+```sh
+plumbline connections connect --connection sentry --key ANOTHER-KEY-FROM-SENTRY
+```
+
+GitHub, GitLab, Jira, PagerDuty, Slack and MCP servers are asked right away whether they accept it. The others are asked by the first agent that needs them.
+
+Whoever manages the connection hears some days before a key ends. GitHub and GitLab say when that is. For others, say it yourself, as a time in milliseconds, or 0 if the key does not end:
+
+```sh
+plumbline connections connect --connection sentry --key-ends 4102444800000
+plumbline connections get sentry
+```
+
+The last command also says which agents need it, as `used_by`.
+
 ## When it stops letting agents in
 
 If a service no longer accepts its key, or does not answer, the agents that need it wait. Whoever manages the connection has one line in the inbox, however many tasks wait. Enter a new key, and all of them go on by themselves:

@@ -5,6 +5,7 @@ import type { Model, Ops } from "../../api/ops.gen";
 import { fromServer, list, number, t } from "../../text";
 import { Act, By, FormButton, Loaded, Notice, Section, SelectField, StatusMark, TextField, Time, toast } from "../../ui";
 import { AreaPage } from "./AreaPage";
+import { ProviderKey } from "./Keys";
 import { dollars } from "./parts";
 
 type Provider = Ops["providers.list"]["output"]["items"][number];
@@ -43,7 +44,7 @@ function ModelTable(p: { models: Model[] }) {
 }
 
 /** Asks it one question right after connecting, so that a wrong key shows here and not in an agent's work. */
-function useTry() {
+export function useTry() {
   const start = useStart();
   return (x: Provider) => void start("providers.try", { provider: x.id }).catch((e: Error) => toast({ text: e.message, problem: true }));
 }
@@ -98,16 +99,16 @@ function Uses(p: { providers: Provider[]; can: boolean }) {
 
 const keyHint = t("Make one in the Claude Console, at platform.claude.com, under API keys. It is stored sealed, sent only to the Claude API, and never shown again.");
 
-function ConnectClaude(p: { primary?: boolean; first?: boolean; provider?: Provider }) {
+function ConnectClaude(p: { primary?: boolean; first?: boolean }) {
   const tryIt = useTry();
   return (
     <FormButton
       op="providers.connect"
-      label={p.provider ? t("Replace the key") : t("Connect Claude")}
-      submit={p.provider ? t("Save") : t("Connect")}
+      label={t("Connect Claude")}
+      submit={t("Connect")}
       {...(p.primary ? { primary: true } : {})}
       onDone={tryIt}
-      input={(form) => ({ kind: "anthropic", key: String(form.get("key")), ...(p.provider ? { provider: p.provider.id } : {}), ...(p.first ? allowed(form) : {}) })}
+      input={(form) => ({ kind: "anthropic", key: String(form.get("key")), ...(p.first ? allowed(form) : {}) })}
     >
       <TextField name="key" type="password" label={t("API key")} tell={keyHint} required autoFocus mono />
       {p.first && <Allowed />}
@@ -314,7 +315,7 @@ export function Models() {
                 {can && (
                   <div className="actions">
                     {p.tried?.state !== "asked" && <Act op="providers.try" input={{ provider: p.id }} label={t("Try it")} />}
-                    {p.kind === "anthropic" ? <ConnectClaude provider={p} /> : <ConnectOther provider={p} />}
+                    {p.kind !== "anthropic" && <ConnectOther provider={p} />}
                     <Act op="providers.disconnect" input={{ provider: p.id }} label={t("Disconnect")} />
                   </div>
                 )}
@@ -330,6 +331,7 @@ export function Models() {
               )}
               {x.items.length > 1 && n === 0 && <p className="small muted">{t("Agents that name no model use the first one here.")}</p>}
               <ModelTable models={p.models} />
+              {can && p.has_key && <ProviderKey provider={p} hint={p.kind === "anthropic" && keyHint} />}
             </section>
           ))}
           <Programs can={can} />

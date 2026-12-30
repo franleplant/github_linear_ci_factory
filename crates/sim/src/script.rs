@@ -19,6 +19,8 @@ pub struct Script {
     answers: Mutex<Option<Box<Answers>>>,
     /// It gives no answer for as long as this is set, and this is why.
     pub down: Mutex<Option<Trouble>>,
+    /// Keys that it does not accept.
+    pub refuses: Mutex<Vec<String>>,
     /// Every request, in order.
     pub heard: Mutex<Vec<Ask>>,
 }
@@ -40,6 +42,9 @@ impl Models for Script {
         self.heard.lock().unwrap().push(ask.clone());
         if let Some(trouble) = *self.down.lock().unwrap() {
             return Err(Failure { trouble, why: "It is a stand-in.".into(), may_cost: false });
+        }
+        if self.refuses.lock().unwrap().contains(&ask.to.key) {
+            return Err(Failure { trouble: Trouble::Key, why: "It knows no such key.".into(), may_cost: false });
         }
         let mut of = self.of.lock().unwrap();
         let own = of.iter_mut().find(|(name, _)| ask.system.starts_with(&format!("You are {name}, ")));

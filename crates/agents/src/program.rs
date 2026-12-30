@@ -442,17 +442,17 @@ fn think(e: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
             let Some((t, s)) = t.zip(s) else { return Ok(None) };
             let live = t.attempt == s.attempt && s.phase != Phase::Ended && work::is_live(v, &s)?;
             let to = if live { Some(providers::way(v, ModelUse::Agents, &s.provider)?) } else { None };
-            Ok(Some((to, t.body.unwrap_or_default())))
+            Ok(Some((to, s.provider, t.body.unwrap_or_default())))
         })
     };
-    if let Some((to, body)) = e.look(realm, Actor::nobody("system"), now, look)?.0 {
+    if let Some((to, provider, body)) = e.look(realm, Actor::nobody("system"), now, look)?.0 {
         let failed = |why: &str, may_cost| Failure { trouble: Trouble::Busy, why: why.into(), may_cost };
         let result = match to {
             _ if lost => Err(failed("The server that asked it stopped.", true)),
             None => Err(failed("The work was stopped.", false)),
             Some(to) => {
                 let minds = e.look(realm, Actor::nobody("system"), now, |v| v.service::<Minds>().cloned())?.0;
-                minds.pass(&to, &body)
+                providers::reached(e, realm, &provider, &to, now, |to| minds.pass(to, &body))?.0
             }
         };
         let w = w.clone();

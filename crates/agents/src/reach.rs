@@ -5,6 +5,7 @@
 
 use crate::connections::{self, Connection, File, LOOK, Spec, Tool, Used};
 use crate::flags;
+use crate::keys::{self, How, Went};
 use crate::mcp::{self, Server, Trouble};
 use crate::stopped::{self, Cause};
 use crate::work::{self, REACH, Wish};
@@ -33,6 +34,8 @@ struct Ready {
     f: File,
     tool: Tool,
     key: Option<String>,
+    before: Option<String>,
+    mark: Option<String>,
     input: Value,
 }
 
@@ -52,17 +55,30 @@ pub fn reach(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
             match engine.look(realm, Actor::nobody("system"), now, look)?.0 {
                 None => None,
                 Some(r) => {
-                    let (text, failed, trouble) = go(engine, realm, &r, &wish.id, now)?;
-                    let text =
-                        r.key.as_ref().filter(|k| k.len() >= 8).map_or(text.clone(), |k| text.replace(k, "[key]"));
-                    Some((text, failed, Some((r.c.id, trouble))))
+                    let mut r = r;
+                    let first = go(engine, realm, &r, &wish.id, now)?;
+                    let all = [r.key.clone(), r.before.clone()];
+                    let ((mut text, failed, trouble), went) = match r.before.take() {
+                        None => (first, None),
+                        Some(before) => keys::either(first, how, || {
+                            r.key = Some(before);
+                            go(engine, realm, &r, &wish.id, now)
+                        })?,
+                    };
+                    for k in all.iter().flatten().filter(|k| k.len() >= 8) {
+                        text = text.replace(k, "[key]");
+                    }
+                    Some((text, failed, Some((r.c.id, trouble, r.mark, went))))
                 }
             }
         }
     };
     if let Some((text, failed, of)) = said {
         engine.system(realm, "agents.reached", now, move |tx| {
-            if let Some((id, trouble)) = of {
+            if let Some((id, trouble, mark, went)) = of {
+                if let Some(went) = went {
+                    connections::key_went(tx, &id, mark.as_deref(), went)?;
+                }
                 connections::went(tx, &id, trouble.as_ref().map(|t| t.why.as_str()))?;
                 match trouble {
                     None => stopped::ends(tx, &id)?,
@@ -151,7 +167,8 @@ fn ready(v: &View, w: &Wish) -> Result<Option<Ready>, Fault> {
         Value::String(t) => serde_json::from_str(t).unwrap_or(Value::Null),
         v => v.clone(),
     };
-    Ok(Some(Ready { f: connections::service(&c.service)?, key: connections::key(v, &c)?, tool, input, c }))
+    let connections::Open { key, before, mark } = connections::open_keys(v, &c)?;
+    Ok(Some(Ready { f: connections::service(&c.service)?, key, before, mark, tool, input, c }))
 }
 
 /// What people have to put right.
@@ -159,14 +176,29 @@ struct Wrong {
     why: String,
     /// The service did nothing, so the agent can wait until it does.
     waits: Option<Cause>,
+    /// The service knows the key, which may not do this.
+    lacks: bool,
 }
 fn wrong(why: impl Into<String>, waits: Option<Cause>) -> Option<Wrong> {
-    Some(Wrong { why: why.into(), waits })
+    Some(Wrong { why: why.into(), waits, lacks: false })
+}
+/// What an answer says about the key.
+fn how((_, failed, wrong): &Told) -> How {
+    match wrong {
+        Some(Wrong { waits: Some(Cause::Key), .. }) => How::Refused,
+        Some(Wrong { lacks: true, .. }) => How::Lacks,
+        _ if *failed => How::Unsure,
+        _ => How::In,
+    }
 }
 /// What the agent is told, whether that is a failure, and what is wrong with the service, if anything.
 type Told = (String, bool, Option<Wrong>);
 /// What a service says of a key instead of answering 401.
 const LOCKED_OUT: [&str; 5] = ["invalid_auth", "not_authed", "token_expired", "token_revoked", "account_inactive"];
+
+fn is_locked_out(status: u16, fails: Option<&Value>) -> bool {
+    status == 401 || fails.and_then(Value::as_str).is_some_and(|f| LOCKED_OUT.contains(&f))
+}
 
 fn go(engine: &Engine, realm: &str, r: &Ready, id: &str, now: u64) -> Result<Told, Fault> {
     let look = |v: &View| v.service::<Outside>().cloned();
@@ -255,12 +287,12 @@ fn call(net: &dyn outside::Network, r: &Ready) -> Told {
     let said: Option<Value> = serde_json::from_str(&a.body).ok();
     let fails = r.f.fails.as_ref().and_then(|f| said.as_ref()?.get(f)).filter(|v| !v.is_null());
     let failed = fails.is_some();
-    let locked_out = a.status == 401 || fails.and_then(Value::as_str).is_some_and(|f| LOCKED_OUT.contains(&f));
+    let locked_out = is_locked_out(a.status, fails);
     if !(200..300).contains(&a.status) || failed {
         let said = |why: &str| format!("It answered {}. {why}", a.status);
         let trouble = match a.status {
             _ if locked_out => wrong("It does not accept the key. That may have run out.", Some(Cause::Key)),
-            403 => wrong(said("Its key may be wrong or lack a right."), None),
+            403 => Some(Wrong { why: said("Its key may be wrong or lack a right."), waits: None, lacks: true }),
             429 | 503 => wrong(said("It can do nothing now."), Some(Cause::Silent)),
             502 | 504 if !t.changes => wrong(said("It can do nothing now."), Some(Cause::Silent)),
             _ => None,
@@ -334,44 +366,107 @@ fn call_mcp(net: &dyn outside::Network, r: &Ready) -> Told {
     }
 }
 
-/// Asks an MCP server which tools it has.
+/// Asks a service whether it accepts a key, and when that ends.
+fn check(net: &dyn outside::Network, f: &File, path: &str, c: &Connection, key: Option<&str>) -> (How, Option<u64>) {
+    let url = format!("{}{path}", c.address.as_deref().unwrap_or_default());
+    let ask = Ask { method: "GET".into(), url, headers: headers(f, key), body: None };
+    let Ok(a) = net.call(&ask) else { return (How::Unsure, None) };
+    let said: Value = serde_json::from_str(&a.body).unwrap_or_default();
+    let fails = f.fails.as_ref().and_then(|f| said.get(f)).filter(|v| !v.is_null());
+    if is_locked_out(a.status, fails) {
+        return (How::Refused, None);
+    }
+    // Anything else can have another reason, such as a key that may do only what agents need.
+    if !(200..300).contains(&a.status) || fails.is_some() {
+        return (How::Unsure, None);
+    }
+    let ends = f.ends.as_ref().and_then(|p| connections::part(p, &a.headers, &said));
+    (How::In, ends.and_then(|e| keys::when(&e)))
+}
+
+/// Asks an MCP server which tools it has, and another service whether it accepts its key.
 pub fn look(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
-    const MOST: usize = 200;
     let Some(wish) = engine.take_effect(realm, LOOK, "server", HOLD, now)? else { return Ok(false) };
     let id = wish.payload["connection"].as_str().unwrap_or_default().to_owned();
     let prepare = |v: &View| {
         v.as_system(WHY, |v| {
             let Some(c) = v.get::<Connection>(&id)? else { return Ok(None) };
-            Ok(Some((connections::service(&c.service)?, connections::key(v, &c)?, c, v.service::<Outside>()?.clone())))
+            let keys = connections::open_keys(v, &c)?;
+            Ok(Some((connections::service(&c.service)?, keys, c, v.service::<Outside>()?.clone())))
         })
     };
-    if let Some((f, key, c, net)) = engine.look(realm, Actor::nobody("system"), now, prepare)?.0 {
-        let headers = headers(&f, key.as_deref());
-        let server = Server { net: &*net.0, url: c.address.as_deref().unwrap_or_default(), headers: &headers };
-        let mut found = Vec::new();
-        let mut next = json!({});
-        let said = loop {
-            match server.ask("tools/list", next, &BTreeMap::new()) {
-                Err(Trouble::LockedOut) => break Err("It does not accept the key.".into()),
-                Err(Trouble::Refused(why) | Trouble::Away(why) | Trouble::Said(why) | Trouble::Unknown(why)) => {
-                    break Err(why);
-                }
-                Ok(v) => {
-                    found.extend(v["tools"].as_array().into_iter().flatten().filter_map(tool));
-                    match v["nextCursor"].as_str().filter(|_| found.len() < MOST) {
-                        Some(n) => next = json!({ "cursor": n }),
-                        None => break Ok(()),
-                    }
-                }
-            }
+    let ready = engine.look(realm, Actor::nobody("system"), now, prepare)?.0;
+    if let Some((f, k, c, net)) = &ready
+        && let Some(path) = &f.check
+    {
+        let ask = |key: &Option<String>| check(&*net.0, f, path, c, key.as_deref());
+        let first = ask(&k.key);
+        let ((mut how, ends), went) = match &k.before {
+            Some(_) => keys::either(first, |x| x.0, || Ok(ask(&k.before)))?,
+            None => (first, None),
         };
-        found.truncate(MOST);
+        if went == Some(Went::Neither) {
+            how = How::Refused;
+        }
+        let mark = k.mark.clone();
+        engine.system(realm, "connections.checked", now, move |tx| {
+            if let Some(went) = went {
+                connections::key_went(tx, &id, mark.as_deref(), went)?;
+            }
+            match how {
+                How::In => connections::checked(tx, &id, None, ends)?,
+                How::Refused => connections::checked(tx, &id, Some("It does not accept the key."), None)?,
+                How::Lacks | How::Unsure => {}
+            }
+            Ok(Value::Null)
+        })?;
+    } else if let Some((f, k, c, net)) = ready {
+        let tools = |key: Option<&str>| tools_of(&*net.0, &f, &c, key);
+        let how = |x: &Listed| match x {
+            Ok(_) => How::In,
+            Err((_, true)) => How::Refused,
+            Err(_) => How::Unsure,
+        };
+        let first = tools(k.key.as_deref());
+        let (said, went) = match &k.before {
+            Some(b) => keys::either(first, how, || Ok(tools(Some(b))))?,
+            None => (first, None),
+        };
         engine.system(realm, "connections.found", now, move |tx| {
-            connections::found(tx, &id, said.map(|()| found)).map(|()| Value::Null)
+            if let Some(went) = went {
+                connections::key_went(tx, &id, k.mark.as_deref(), went)?;
+            }
+            connections::found(tx, &id, said.map_err(|(why, _)| why)).map(|()| Value::Null)
         })?;
     }
     engine.finish_effect(realm, &wish, Value::Null, now)?;
     Ok(true)
+}
+/// Its tools, or why not, and whether that is because of the key.
+type Listed = Result<Vec<Tool>, (String, bool)>;
+fn tools_of(net: &dyn outside::Network, f: &File, c: &Connection, key: Option<&str>) -> Listed {
+    const MOST: usize = 200;
+    let headers = headers(f, key);
+    let server = Server { net, url: c.address.as_deref().unwrap_or_default(), headers: &headers };
+    let mut found = Vec::new();
+    let mut next = json!({});
+    loop {
+        match server.ask("tools/list", next, &BTreeMap::new()) {
+            Err(Trouble::LockedOut) => return Err(("It does not accept the key.".into(), true)),
+            Err(Trouble::Refused(why) | Trouble::Away(why) | Trouble::Said(why) | Trouble::Unknown(why)) => {
+                return Err((why, false));
+            }
+            Ok(v) => {
+                found.extend(v["tools"].as_array().into_iter().flatten().filter_map(tool));
+                match v["nextCursor"].as_str().filter(|_| found.len() < MOST) {
+                    Some(n) => next = json!({ "cursor": n }),
+                    None => break,
+                }
+            }
+        }
+    }
+    found.truncate(MOST);
+    Ok(found)
 }
 fn tool(t: &Value) -> Option<Tool> {
     let name = t["name"].as_str().filter(|n| !n.is_empty() && n.len() <= 128)?;

@@ -28,6 +28,7 @@ mod holds;
 mod home;
 mod import;
 mod inbox;
+mod keys_end;
 mod lacks;
 mod last_words;
 mod merged_before;

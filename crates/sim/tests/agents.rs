@@ -1163,6 +1163,8 @@ struct Services {
     changed: AtomicBool,
     /// What it answers instead. It does not answer at all for 0.
     down: Mutex<Option<u16>>,
+    /// Keys that no service accepts.
+    refuses: Mutex<Vec<&'static str>>,
 }
 impl Network for Services {
     fn call(&self, a: &workflows::outside::Ask) -> Result<workflows::outside::Answer, Unanswered> {
@@ -1171,6 +1173,15 @@ impl Network for Services {
             Some(0) => return Err(Unanswered { may_have_arrived: false, why: "It cannot be reached.".into() }),
             Some(status) => return Ok(workflows::outside::Answer { status, ..Default::default() }),
             None => {}
+        }
+        let key = a.headers.get("authorization").map_or("", |k| k.trim_start_matches("Bearer "));
+        if self.refuses.lock().unwrap().contains(&key) {
+            return Ok(workflows::outside::Answer { status: 401, ..Default::default() });
+        }
+        if a.url.ends_with("/rate_limit") {
+            let ends = ("github-authentication-token-expiration".into(), "1970-01-21 00:00:00 UTC".into());
+            let headers = std::collections::BTreeMap::from([ends]);
+            return Ok(workflows::outside::Answer { status: 200, headers, ..Default::default() });
         }
         let body = if a.url.contains("sentry") {
             json!({ "title": "It crashed", "permalink": "x", "avatar": "no", "culprit": a.headers["authorization"] })
@@ -3069,6 +3080,132 @@ fn agents_wait_for_a_service_whose_key_ran_out_and_go_on_with_a_new_one() {
     l.settle(now + 60 * MINUTE);
     assert_eq!(l.asked(), before);
     l.o.no(&l.o.owner, "connections.try_again", which);
+}
+
+/// FAC-19: a wrong copy of a new key stops nobody, because the one before stays until the new one was let in.
+#[test]
+fn a_new_key_that_is_refused_stops_no_agent() {
+    let l = Locked::new();
+    let owner = &l.o.owner;
+    let refuses = |all: &[&'static str]| *l.net.refuses.lock().unwrap() = all.to_vec();
+    let enter = |now: u64, key: &str| {
+        l.o.at(now, owner, "connections.connect", json!({ "connection": "sentry", "key": key })).unwrap()
+    };
+    let page = || l.o.ok(owner, "connections.get", json!({ "connection": "sentry" }));
+    assert_eq!((page()["used_by"].as_array().unwrap().len(), page()["connection"].get("trouble")), (3, None));
+    assert_eq!(l.o.ok(&l.rosa, "connections.get", json!({ "connection": "sentry" })).get("used_by"), None);
+
+    refuses(&["a-mistyped-key"]);
+    assert_eq!(enter(100, "a-mistyped-key")["about_key"]["untried"], true);
+    l.give(100, vec![look_there()]);
+    assert_eq!((l.over(100), l.told("connection.stops_work"), l.told("connection.key_refused")), (3, 0, 1));
+    assert!(l.heard().contains("Bearer [key]") && !l.heard().contains("the-first-key"), "{}", l.heard());
+    let about = &page()["connection"]["about_key"];
+    assert_eq!((&about["refused"], about.get("untried")), (&json!(100), None));
+    let needs = l.needs(100, owner);
+    assert_eq!((needs.len(), &needs[0]["title"]), (1, &json!("Sentry refused its new key")), "{needs:?}");
+    assert_eq!(l.needs(100, &l.rosa), Vec::<Value>::new());
+    // Whoever manages it can leave it at that.
+    let keep = &needs[0]["actions"][1];
+    assert_eq!(keep["label"], "Keep the one before");
+    l.o.at(110, owner, keep["op"].as_str().unwrap(), keep["input"].clone()).unwrap();
+    assert_eq!(l.needs(110, owner), Vec::<Value>::new());
+
+    // Two in a row before any agent needed it: the last that worked is still there.
+    enter(200, "a-mistyped-key");
+    enter(210, "a-second-key");
+    l.give(210, vec![look_there()]);
+    assert_eq!((l.over(210), page()["connection"]["about_key"].get("untried")), (6, None));
+    // From the first time the new one works, the one before is gone.
+    refuses(&["a-second-key"]);
+    l.give(300, vec![look_there()]);
+    assert_eq!((l.over(300), l.told("connection.stops_work"), l.needs(300, owner).len()), (6, 1, 1));
+}
+
+/// FAC-19: where a service says so, a key is checked as soon as it is entered, and its end is known. Whoever
+/// manages the connection hears of that end before.
+#[test]
+fn whoever_manages_a_connection_hears_of_the_end_of_its_key_before() {
+    const DAY: u64 = 24 * 60 * MINUTE;
+    let l = Locked::new();
+    let owner = &l.o.owner;
+    let connect = |now: u64, input: Value| l.o.at(now, owner, "connections.connect", input);
+    let hub = |now: u64| {
+        let c = l.o.at(now, owner, "connections.get", json!({ "connection": "github" })).unwrap();
+        c["connection"].clone()
+    };
+    connect(100, json!({ "service": "github", "key": "a-key-of-github" })).unwrap();
+    l.settle(100);
+    // The end of the twentieth day.
+    assert_eq!(hub(100)["about_key"], json!({ "since": 100, "ends": 20 * DAY }));
+    *l.net.refuses.lock().unwrap() = vec!["a-mistyped-key"];
+    connect(200, json!({ "connection": "github", "key": "a-mistyped-key" })).unwrap();
+    l.settle(200);
+    // No agent had to try it.
+    assert_eq!(hub(200)["about_key"], json!({ "since": 100, "ends": 20 * DAY, "refused": 200 }));
+    connect(300, json!({ "connection": "github" })).unwrap();
+
+    let titles = |now: u64| l.needs(now, owner).iter().map(|n| n["title"].clone()).collect::<Vec<_>>();
+    assert_eq!(titles(16 * DAY), Vec::<Value>::new());
+    assert_eq!(titles(18 * DAY), ["The key of GitHub runs out in 2 days"]);
+    let needs = l.needs(18 * DAY, owner);
+    assert_eq!(needs[0]["what"], "No agent has it now. Enter a new one before that, and nothing stops.");
+    // Of other services a person says it.
+    let of = |ends: u64| json!({ "connection": "sentry", "key_ends": ends });
+    assert!(connect(18 * DAY, of(17 * DAY)).unwrap_err().message.contains("over already"));
+    connect(18 * DAY, of(19 * DAY)).unwrap();
+    assert_eq!(titles(18 * DAY).len(), 2);
+    assert!(l.needs(18 * DAY, owner).iter().any(|n| n["what"].as_str().unwrap().starts_with("3 agents need it.")));
+    assert!(titles(19 * DAY + 1).contains(&json!("The key of Sentry should have ended")));
+    connect(19 * DAY + 1, of(0)).unwrap();
+    assert_eq!(titles(19 * DAY + 1).len(), 1);
+    // Once it is refused and work waits, that is the only line about it.
+    connect(19 * DAY + 1, of(20 * DAY)).unwrap();
+    l.down(Some(401));
+    l.give(19 * DAY + 1, vec![look_there()]);
+    let about = |t: &Value| t.as_str().unwrap().contains("Sentry");
+    assert_eq!(titles(19 * DAY + 1).iter().filter(|t| about(t)).count(), 1);
+}
+
+/// FAC-2: the same for the key of a model provider, whoever asks it.
+#[test]
+fn a_new_key_that_a_model_provider_refuses_is_not_used() {
+    let o = Org::new().with_a_model();
+    let provider = || o.ok(&o.owner, "providers.list", json!({}))["items"][0].clone();
+    let id = provider()["id"].clone();
+    let enter = |key: &str| {
+        o.ok(&o.owner, "providers.connect", json!({ "kind": "compatible", "provider": id, "key": key }));
+    };
+    let text = "name = 'Helper'\ninstructions = 'Help.'\nmay = { write = ['team:core'] }";
+    let agent = o.ok(&o.owner, "agents.save", json!({ "text": text }))["agent"]["id"].clone();
+    assert_eq!(o.ok(&o.owner, "providers.used_by", json!({ "provider": id }))["agents"], json!([agent]));
+    let works = |key: &str| {
+        o.says(vec![finish()]);
+        let run = o.ok(&o.owner, "agents.assign", json!({ "agent": agent, "task": "Go.", "place": "team:core" }));
+        o.settle();
+        assert_eq!(o.ok(&o.owner, "runs.get", json!({ "run": run["id"] }))["run"]["state"], "succeeded");
+        assert_eq!(o.script.heard.lock().unwrap().last().unwrap().to.key, key);
+    };
+    *o.script.refuses.lock().unwrap() = vec!["a-mistyped-key".into()];
+    enter("a-mistyped-key");
+    assert_eq!(provider()["about_key"]["untried"], true);
+    works("a-secret-key");
+    let p = provider();
+    assert!(p["about_key"].get("refused").is_some() && p.get("trouble").is_none(), "{p}");
+    let needs = o.ok(&o.owner, "home.show", json!({}))["needs"].to_string();
+    assert!(needs.contains("refused its new key") && needs.contains("providers.connect"), "{needs}");
+
+    // Whoever tries the new one hears that, although agents can go on.
+    enter("a-mistyped-key");
+    o.says(vec![vec![("ready", json!({}))]]);
+    o.ok(&o.owner, "providers.try", json!({ "provider": id }));
+    o.settle();
+    let p = provider();
+    assert_eq!((&p["tried"]["state"], p.get("trouble")), (&json!("failed"), None), "{p}");
+    works("a-secret-key");
+    enter("a-new-key");
+    works("a-new-key");
+    assert_eq!(provider()["about_key"].get("untried"), None);
 }
 
 /// FAC-19: a service that is only away for a moment troubles nobody. One that stays away is told after a while, and

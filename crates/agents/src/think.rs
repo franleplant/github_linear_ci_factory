@@ -2,7 +2,7 @@
 //! server that made it dies, and its answer is taken once.
 
 use crate::providers;
-use crate::talk::{Ask, Failure, Minds, PATIENCE, Trouble};
+use crate::talk::{Ask, Connection, Failure, Minds, PATIENCE, Trouble};
 use crate::uses::ModelUse;
 use crate::work::{self, Session, THINK, Wish};
 use kernel::{Actor, Engine, Fault, View};
@@ -17,7 +17,11 @@ pub fn think(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     let look = |v: &View| {
         v.as_system(WHY, |v| {
             let Some(s) = work::awaiting(v, &w)? else { return Ok(None) };
-            if !work::is_live(v, &s)? { Ok(Some(None)) } else { compose(v, &s, &w).map(|a| Some(Some(a))) }
+            if !work::is_live(v, &s)? {
+                Ok(Some(None))
+            } else {
+                compose(v, &s, &w).map(|a| Some(Some((a, s.provider))))
+            }
         })
     };
     // Someone took this before and never said what came of it, so it may have to be paid for.
@@ -36,9 +40,10 @@ pub fn think(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
                     may_cost: true,
                 }),
                 None => return Err(Fault::Broken("agents: nothing to ask".into())),
-                Some(ask) => {
+                Some((ask, provider)) => {
                     let minds = engine.look(realm, Actor::nobody("system"), now, |v| v.service::<Minds>().cloned())?.0;
-                    minds.answer(&ask)
+                    let ask_it = |to: &Connection| minds.answer(&Ask { to: to.clone(), ..ask.clone() });
+                    providers::reached(engine, realm, &provider, &ask.to, now, ask_it)?.0
                 }
             };
             let w = w.clone();

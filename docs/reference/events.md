@@ -791,6 +791,15 @@ An outside service was connected, or its connection was changed.
 | `connection` | text |  |
 
 
+## connection.key_refused
+
+A connected service refused its new key, so agents go on with the one before.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+
+
 ## connection.received
 
 A connected service said that something happened there.
@@ -2156,6 +2165,15 @@ A model provider was connected, or its settings were changed.
 ## provider.disconnected
 
 A model provider was disconnected.
+
+| Field | Value | |
+|---|---|---|
+| `provider` | text |  |
+
+
+## provider.key_refused
+
+A model provider refused its new key, so the one before is used again.
 
 | Field | Value | |
 |---|---|---|
