@@ -412,7 +412,8 @@ fn redo(tx: &mut Tx, about: &str, why: &str) -> Result<(), Fault> {
     tickets::work::reopen(tx, ReopenIn { ticket: id.into(), why: Some(why.into()), same_agent }).map(drop)
 }
 fn tell(tx: &mut Tx, agent: &str, text: &str) -> Result<bool, Fault> {
-    tx.as_system("a person who may decide it said it to this agent", |tx| agents::own::tell_agent(tx, agent, text))
+    let by = tx.actor().author();
+    tx.as_system("a person who may decide it said it to this agent", |tx| agents::own::tell_agent(tx, agent, &by, text))
 }
 /// What holds for an agent because of its teams, for the start of its task.
 pub fn for_teams(v: &View, agent: &str) -> Result<Vec<String>, Fault> {

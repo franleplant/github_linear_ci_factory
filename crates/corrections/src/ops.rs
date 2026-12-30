@@ -398,7 +398,7 @@ impl Command for Keep {
         let through = (tx.service::<Places>()?.keep)(tx, &c, &i.at, i.team.as_deref())?;
         let team = i.team.filter(|_| i.at == KeptAt::Team);
         c.kept = Some(Kept { at: i.at, team, by: tx.actor().author(), when: tx.now(), through });
-        tell(tx, &c, &format!("A person said what holds from now on, also for what you are doing: {}", c.text))?;
+        tell(tx, &c, &format!("This holds from now on, also for what you are doing: {}", c.text))?;
         save(tx, c)
     }
 }
@@ -423,7 +423,7 @@ impl Command for Change {
                 }
                 (k.by, k.when) = (tx.actor().author(), tx.now());
                 c.kept = Some(k);
-                let news = format!("A person changed what holds from now on. Before: {} Now: {new}", c.text);
+                let news = format!("This changed. Before: {} From now on, also for what you are doing: {new}", c.text);
                 tell(tx, &c, &news)?;
             }
             None => may_decide(tx, &c)?,
@@ -464,7 +464,7 @@ impl Command for Retire {
                     k.through = Some(pull);
                     c.kept = Some(k);
                 }
-                tell(tx, &c, &format!("A person took this back, so it no longer holds: {}", c.text))?;
+                tell(tx, &c, &format!("This no longer holds: {}", c.text))?;
             }
             None => may_decide(tx, &c)?,
         }
