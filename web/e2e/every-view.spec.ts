@@ -7,7 +7,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./film";
 import { Agent, org, signIn, signInToEmpty } from "./product";
 import { Keys, signUp } from "./person";
-import { explain, pause, fits, settle, shape, views, visit } from "./views";
+import { explain, menuReads, pause, fits, settle, shape, views, visit } from "./views";
 
 async function accessible(page: Page, where: string): Promise<void> {
   const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -335,7 +335,10 @@ for (let part = 0; part < parts; part++) {
     const defects: string[] = [];
     page.on("pageerror", (e) => defects.push(`${page.url()}: ${e.message}`));
     const seen = new Set<string>();
-    for (const { path, reads } of await views(page, 15_000)) {
+    const areas = new Set<string>();
+    const all = await views(page, 15_000);
+    const menu = menuReads();
+    for (const { path, reads } of all) {
       // Pages of one shape fail in the same way, so one of each is enough.
       if (seen.has(shape(path))) continue;
       seen.add(shape(path));
@@ -358,9 +361,12 @@ for (let part = 0; part < parts; part++) {
         await expect.soft(page.locator(`#main [data-state="${f.state}"]`).first(), `${path}, ${f.name}`).toBeVisible();
         await expect.soft(page.getByRole("button", { name: "Try again" }).first(), `${path}, ${f.name}`).toBeVisible();
       }
-      // One part failing alone leaves the rest standing.
-      for (const op of reads) {
-        await failing([op], failures[2]?.answer ?? null);
+      // One part failing alone leaves the rest standing. The menu does so as a whole, and its parts on one page of each area.
+      const [area = ""] = path.split("/");
+      const apart = areas.has(area) ? [...reads.filter((op) => !menu.includes(op)).map((op) => [op]), ...(menu.length > 0 ? [menu] : [])] : reads.map((op) => [op]);
+      areas.add(area);
+      for (const ops of apart) {
+        await failing(ops, failures[2]?.answer ?? null);
         await expect(page.locator("#main")).not.toBeEmpty();
         await page.waitForTimeout(100);
       }
