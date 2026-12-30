@@ -524,6 +524,9 @@ Checks, deployments, and agent automations are all workflows. This section cover
   - A request that the provider rejects as invalid fails, because waiting does not help. So does a step that is allowed to fail, a test run, or a cleanup, because nothing should wait for it. An agent program of one's own (FAC-39) decides itself whether to try again.
 - **FAC-3 Ability to work.** An agent can read and change code, run commands, use a browser and see the screen, use Plumbline through MCP, and use connected outside tools, each only if granted.
 - **FAC-4 Outside agents.** Agents that run elsewhere, such as in a developer's editor or terminal, can join through MCP, claim tickets, and produce evidence. They appear as members with a sponsor, and their work is distinguished from work run by Plumbline.
+  - Plumbline cannot see whether such an agent still runs, only when it was last heard from, and says so wherever it shows what the agent does.
+  - Whoever gave it a ticket is told when it gives the ticket back, with its note, and when it neither holds nor finishes the ticket and nothing was heard from it for some hours, or for a day if it does other things meanwhile. All such tickets are one line, which goes when the agent is back. A ticket that waits for something stays with it.
+  - What comes for it, such as a message from a person or that its ticket has to wait again, is told with the next answer it gets through MCP. It is told once and stays in its inbox. It says what happened, who did it, and where to read it. It never contains what others wrote, which could be untrusted content (ACC-14). Through the API or the command line, the agent asks for it.
 - **FAC-5 Repository guidance.** Agents follow guidance files kept in the repository. The run shows which guidance was used.
 
 **Running and steering**
