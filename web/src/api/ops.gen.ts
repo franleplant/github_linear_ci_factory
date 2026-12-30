@@ -741,7 +741,7 @@ export type AskedBefore = {
   /** Milliseconds since 1970. */
   at: number;
 };
-/** Another change of an agent for which the same was asked. */
+/** Another change of an agent, or a ticket that it had finished, for which the same was asked. */
 export type AskedElsewhere = {
   about: string;
   agent: string;
@@ -1964,7 +1964,7 @@ export type CorrectionOut = {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -3331,6 +3331,10 @@ export type FinishedTicket = {
   only_said?: boolean;
   /** The agent that did it says that something is left. */
   left?: boolean;
+  /** What the agent that did it said at the end, cut short. Its word, and no proof. */
+  said?: string | null;
+  /** What that took, in millionths of a dollar, if it is far more than the others here did. */
+  costly?: number | null;
 };
 /** What the organization has already, as far as whoever asks can see. */
 export type FirstUseHas = {
@@ -5562,6 +5566,21 @@ export type NotImported = {
   instead?: string | null;
 };
 export type NotStartedReason = "condition" | "overlap" | "too_many" | "loop" | "emergency" | "paused" | "access" | "broken";
+/** One thing that you were not told yet. What people wrote is not in it, only where to read it. */
+export type NotTold = {
+  /** The object, such as `ticket:CORE-7` or `conversation:…`. */
+  about: string;
+  /** What happened, in one sentence. */
+  what: string;
+  /** Whoever did it. Absent if Plumbline did it by itself. */
+  by?: Author | null;
+  /** What they are called. */
+  name?: string | null;
+  /** It was a person who answers for you. */
+  answers_for_you?: boolean;
+  /** Milliseconds since 1970. */
+  at: number;
+};
 /** What the holder leaves for whoever comes next (TKT-13). */
 export type Note = {
   ticket: string;
@@ -7338,6 +7357,8 @@ export type Rostered = {
   more: number;
   /** The last thing it did that you can see. Absent if that is not known. */
   last?: RosterLast | null;
+  /** When its program last connected to Plumbline, to within five minutes, if it works elsewhere. Whether it still runs cannot be known here. */
+  connected?: number | null;
   /** In the last 28 days, in millionths of a dollar. Absent if it is not known, as with agents that work elsewhere. */
   cost?: number | null;
   record: RosterRecord;
@@ -9043,6 +9064,10 @@ export type TicketGiven = {
   ended?: number | null;
   /** The person who has to know that it goes no further: whoever gave it, or who answers for them. */
   tells?: string | null;
+  /** The agent works elsewhere, so no run is begun for it. It takes the ticket by itself. */
+  elsewhere?: boolean;
+  /** When it was last heard from, if it ended because nothing was heard for hours. */
+  silent?: number | null;
 };
 export type TicketGroup = {
   /** What its tickets have in common, such as a status or a member's identifier. Absent for those that have none. */
@@ -14566,9 +14591,9 @@ export interface Ops {
   /** How many tasks waited for it. */
   tasks: number;
 } };
-  /** Whether you asked for much the same in your reviews of other changes by agents, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong. */
+  /** Whether you asked for much the same in your reviews of other changes by agents, or when you opened tickets of theirs again, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong. */
   "corrections.asked_before": { input: {
-  /** The work that you asked to be changed, such as `pull:12`. */
+  /** The work that you asked to be changed, such as `pull:12`, or the ticket that you opened again. */
   about: string;
 }; output: {
   /** What you asked for here and elsewhere too, in the words you used here. */
@@ -14613,7 +14638,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -14653,7 +14678,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -14707,7 +14732,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -14771,7 +14796,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -14812,7 +14837,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -18577,6 +18602,18 @@ export interface Ops {
   /** Milliseconds since 1970. */
   at?: number | null;
 } };
+  /** Says that you read what `inbox.untold` had, so that it is not told again. It stays in your inbox. Answers with what came since. With MCP this happens by itself. */
+  "inbox.heard": { input: {
+  /** `seen` of `inbox.untold` as you read it. */
+  seen: number;
+}; output: {
+  /** Newest first. */
+  items: (NotTold)[];
+  /** How much more is new, and only in `inbox.list`. */
+  more: number;
+  /** Give this to `inbox.heard` once you read them. */
+  seen: number;
+} };
   /** What needs you or happened to what you follow, one item for each object, each with why you were told. What is dealt with elsewhere clears itself. */
   "inbox.list": { input: {
   /** `open` if left out. */
@@ -18686,6 +18723,15 @@ export interface Ops {
   about: string;
 }; output: {
   about: string;
+} };
+  /** What came into your inbox and is meant for you, and that you have not said you heard: a message from a person, a ticket that you were given or that has to wait again. For agents, and empty for people. With MCP it comes with the next answer by itself. */
+  "inbox.untold": { input: Record<string, never>; output: {
+  /** Newest first. */
+  items: (NotTold)[];
+  /** How much more is new, and only in `inbox.list`. */
+  more: number;
+  /** Give this to `inbox.heard` once you read them. */
+  seen: number;
 } };
   /** Creates a larger goal that several projects serve. */
   "initiatives.create": { input: {
@@ -25266,6 +25312,8 @@ export interface Ops {
   word?: AgentsWordOut | null;
   /** What it was built on and was opened again, after this was finished. */
   built_on?: OpenedAgain | null;
+  /** The agent that had finished it, if someone opened it again since and said why. */
+  had_finished?: Author | null;
   /** Its text is from outside the team, or from a run that read such text, and nobody here has accepted it (ACC-14). */
   untrusted: boolean;
   /** What it was promised by the team's targets, and whether that was kept (PLAN-12). */
@@ -25312,6 +25360,8 @@ export interface Ops {
   word?: AgentsWordOut | null;
   /** What it was built on and was opened again, after this was finished. */
   built_on?: OpenedAgain | null;
+  /** The agent that had finished it, if someone opened it again since and said why. */
+  had_finished?: Author | null;
   /** Its text is from outside the team, or from a run that read such text, and nobody here has accepted it (ACC-14). */
   untrusted: boolean;
   /** What it was promised by the team's targets, and whether that was kept (PLAN-12). */
@@ -27895,7 +27945,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "connections.receive": { title: "Receive from a service", about: "For connected services: says that something happened there, which can start workflows. It is let in by its signature and needs no account.", query: false, destructive: false, needs: ["connection","headers","body"], fields: {"connection":"text","headers":"json","body":"text"} },
   "connections.services": { title: "Services to connect", about: "The outside services that can be connected, what each needs, and which tools agents then have.", query: true, destructive: false, needs: [], fields: {} },
   "connections.try_again": { title: "Try it now", about: "Lets one of the tasks that wait for a connected service try it now. If it works, all of them go on.", query: false, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
-  "corrections.asked_before": { title: "What you asked for before", about: "Whether you asked for much the same in your reviews of other changes by agents, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
+  "corrections.asked_before": { title: "What you asked for before", about: "Whether you asked for much the same in your reviews of other changes by agents, or when you opened tickets of theirs again, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
   "corrections.change": { title: "Change a correction", about: "Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.", query: false, destructive: false, needs: ["correction","text"], fields: {"correction":"text","text":"text"} },
   "corrections.get": { title: "Correction", about: "One correction: its exact text, where it can be kept and which agents it would reach there, or where it is kept and which runs were given it.", query: true, destructive: false, needs: ["correction"], fields: {"correction":"text"} },
   "corrections.heard": { title: "Say which corrections you read", about: "Says that you read these corrections of `corrections.mine`, so that people see whom they reached. With MCP this happens by itself.", query: false, destructive: false, needs: ["corrections"], fields: {"corrections":"texts"} },
@@ -28077,6 +28127,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "inbox.follow": { title: "Follow or mute", about: "Chooses what you hear of a ticket, project, document, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.", query: false, destructive: false, needs: ["subject","choice"], fields: {"subject":"text","choice":"text"} },
   "inbox.following": { title: "What you follow", about: "Everything you follow, muted, or chose not to follow, and what taking part made you follow. The latest comes first.", query: true, destructive: false, needs: [], fields: {"after":"text","limit":"json"} },
   "inbox.follows": { title: "Whether you follow it", about: "Whether you follow an object, a repository or a path in it, and whether you chose that for it or for something it is in.", query: true, destructive: false, needs: ["subject"], fields: {"subject":"text"} },
+  "inbox.heard": { title: "Say what you were told", about: "Says that you read what `inbox.untold` had, so that it is not told again. It stays in your inbox. Answers with what came since. With MCP this happens by itself.", query: false, destructive: false, needs: ["seen"], fields: {"seen":"json"} },
   "inbox.list": { title: "Inbox", about: "What needs you or happened to what you follow, one item for each object, each with why you were told. What is dealt with elsewhere clears itself.", query: true, destructive: false, needs: [], fields: {"part":"text","kind":"text","after":"text","limit":"json"} },
   "inbox.put_off": { title: "Put off", about: "Takes items out of the way until a time. They come back sooner if you are asked for something new about them.", query: false, destructive: false, needs: ["about","until"], fields: {"about":"texts","until":"json"} },
   "inbox.remove_device": { title: "Stop alerts in a browser", about: "Stops the alerts in one of your browsers or phones, such as one you no longer have.", query: false, destructive: false, needs: ["device"], fields: {"device":"text"} },
@@ -28086,6 +28137,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "inbox.show_in_alerts": { title: "Choose what alerts show", about: "Chooses whether alerts in one of your browsers or phones show what they are about, which others can then read on a locked screen. If not, they say only what kind of thing it is and whose doing.", query: false, destructive: false, needs: ["device","whole"], fields: {"device":"text","whole":"flag"} },
   "inbox.test_alert": { title: "Send a test alert", about: "Sends an alert to one of your browsers or phones, to see whether it arrives.", query: false, destructive: false, needs: ["device"], fields: {"device":"text"} },
   "inbox.unsave": { title: "Do not keep", about: "Takes something off what you saved, with its note and its reminder.", query: false, destructive: false, needs: ["about"], fields: {"about":"text"} },
+  "inbox.untold": { title: "What you were not told yet", about: "What came into your inbox and is meant for you, and that you have not said you heard: a message from a person, a ticket that you were given or that has to wait again. For agents, and empty for people. With MCP it comes with the next answer by itself.", query: true, destructive: false, needs: [], fields: {} },
   "initiatives.create": { title: "New goal", about: "Creates a larger goal that several projects serve.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","goal":"text","teams":"texts","target":"text"} },
   "initiatives.edit": { title: "Edit goal", about: "Changes what you give and leaves the rest.", query: false, destructive: false, needs: ["initiative"], fields: {"initiative":"text","name":"text","goal":"text","target":"text","over":"flag"} },
   "initiatives.get": { title: "Goal", about: "A larger goal, whether it moves, waits for a person or is stuck, who works on it, every project that serves it, and how far they have come.", query: true, destructive: false, needs: ["initiative"], fields: {"initiative":"text"} },
@@ -28835,6 +28887,7 @@ export const events: Record<string, string> = {
   "ticket.imported": "An import brought a ticket from another service, or changes to it.",
   "ticket.labelled": "A ticket got a label that it did not have before. The new ones are named by their places in its list of labels, from 0.",
   "ticket.late": "A ticket missed a target of its team.",
+  "ticket.left_undone": "An agent that works elsewhere gave back a ticket that it was given, or was not heard from for hours.",
   "ticket.linked": "A ticket was linked to another, or to something it waits on.",
   "ticket.moved": "A ticket changed status.",
   "ticket.moved_team": "A ticket moved from one team to another.",

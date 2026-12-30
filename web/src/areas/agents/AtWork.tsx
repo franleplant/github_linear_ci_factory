@@ -350,8 +350,9 @@ export function WorkIn(p: { agents: string[] }) {
 }
 
 /** How one agent stands. What an agent does in a program elsewhere is known only as far as it is recorded here. */
-export function DoingNow(p: { work: AgentDoing[] | undefined; outside: boolean }) {
+export function DoingNow(p: { work: AgentDoing[] | undefined; outside: boolean; /** When its program last connected. */ connected?: number | null | undefined }) {
   const first = p.work?.[0];
+  if (!first && p.outside && p.connected) return <span className="muted small">{rich("Last connected {when}", { when: <Time key="when" at={p.connected} /> })}</span>;
   if (!first) return <span className="muted small">{p.outside ? t("No open work on record") : t("Nothing now")}</span>;
   return (
     <StatusMark mark={first.stuck ? "paused" : first.quiet_since != null ? "dashed" : "half"} tone={first.stuck || first.quiet_since != null ? "wait" : "active"}>

@@ -546,6 +546,9 @@ pub fn reopen(tx: &mut Tx, i: ReopenIn) -> Result<Ticket, Fault> {
     }
     let had = t.assignee.clone().filter(|_| i.same_agent);
     let had = had.map(|a| tx.as_system("only what kind of member it is", |tx| tx.get::<Member>(&a))).transpose()?;
+    if let Some(why) = &why {
+        crate::sent_back::note(tx, &t, why)?;
+    }
     let t = life::reopen(tx, t, why)?;
     let Some(agent) = had.flatten() else {
         return Ok(t);

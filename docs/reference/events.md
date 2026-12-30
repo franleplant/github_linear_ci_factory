@@ -3788,6 +3788,15 @@ A ticket missed a target of its team.
 | `due` | number |  |
 
 
+## ticket.left_undone
+
+An agent that works elsewhere gave back a ticket that it was given, or was not heard from for hours.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
 ## ticket.linked
 
 A ticket was linked to another, or to something it waits on.

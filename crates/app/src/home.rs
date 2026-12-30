@@ -196,6 +196,10 @@ struct Left {
     why: Vec<String>,
 }
 impl Left {
+    /// It works elsewhere, and that nothing was heard from it is all that is known.
+    fn is_silent(&self) -> bool {
+        self.its.iter().all(|(g, _)| g.silent.is_some())
+    }
     fn tickets(&self) -> String {
         /// So many are named.
         const FIRST: usize = 8;
@@ -206,8 +210,22 @@ impl Left {
         self.its.iter().map(|(g, _)| g.ended.unwrap_or(g.at)).max().unwrap_or_default()
     }
 }
+const SILENT: &str =
+    "Nothing was heard from it for hours. It works elsewhere, so Plumbline cannot see whether it still runs.";
+fn last_note(v: &View, t: &Ticket) -> Result<Option<Note>, Fault> {
+    Ok(v.list::<Note>(&(&t.id,), None, 1)?.items.pop())
+}
 /// Why an agent stopped on a ticket, in its own words or those of its run.
 fn why_left(v: &View, g: &Given, t: &Ticket) -> Result<Option<String>, Fault> {
+    if g.elsewhere
+        && g.ended.is_some()
+        && (g.silent.is_some() || last_note(v, t)?.is_none_or(|n| n.at < g.at || n.author.member != g.agent))
+    {
+        return Ok(Some(match g.silent {
+            Some(_) => SILENT.into(),
+            None => "It did not say why.".into(),
+        }));
+    }
     let mut why = g.not_started.clone();
     if let Some(run) = g.run.as_ref().filter(|_| why.is_none())
         && v.may_know_run(run)?
@@ -219,7 +237,9 @@ fn why_left(v: &View, g: &Given, t: &Ticket) -> Result<Option<String>, Fault> {
             _ => s.note,
         });
     }
-    let noted = v.list::<Note>(&(&t.id,), None, 1)?.items.pop().map(|n| n.findings);
+    // An agent that works elsewhere has no last words, only its note.
+    let noted = last_note(v, t)?.map(|n| [n.findings, n.next, n.progress].into_iter().find(|s| !s.trim().is_empty()));
+    let noted = noted.flatten();
     let said = why.filter(|w| !w.trim().is_empty()).or(noted).filter(|w| !w.trim().is_empty());
     // On one line, because it stands in a list.
     Ok(said.map(|w| excerpt(&w.split_whitespace().collect::<Vec<_>>().join(" "), BEGINNING)))
@@ -262,12 +282,18 @@ fn of_one(v: &View, l: Left) -> Result<Need, Fault> {
     let (name, n) = (&l.agent.name, l.its.len());
     let (g, t) = &l.its[0];
     let more: Vec<&String> = l.its[1..].iter().map(|(_, t)| &t.id).collect();
-    let label = if more.is_empty() { "Give it again" } else { "Give all of them again" };
+    let label = match more.len() {
+        // It hears of it once it is back.
+        _ if l.is_silent() => "Wait longer",
+        0 => "Give it again",
+        _ => "Give all of them again",
+    };
     let again = action("tickets.give", json!({ "ticket": t.id, "agent": g.agent, "more": more }));
     let (title, what) = match (n, l.not_started) {
         (1, true) => (t.title.clone(), format!("{name} could not start on this.")),
         (1, false) => (t.title.clone(), format!("{name} stopped before this was finished.")),
         (_, true) => (format!("{name} could not start on {n} tickets"), "You gave it these.".into()),
+        (_, false) if l.is_silent() => (format!("{name} fell silent with {n} tickets"), "You gave it these.".into()),
         (_, false) => (
             format!("{name} stopped before {n} tickets were finished"),
             "You gave it these, and nobody goes on with them now.".into(),
@@ -285,18 +311,32 @@ fn of_many(v: &View, all: Vec<Left>) -> Result<Need, Fault> {
         let n = l.its.len();
         format!("- **{}**, {n} {}: {why}", l.agent.name, if n == 1 { "ticket" } else { "tickets" })
     };
-    let said: Vec<String> = all.iter().map(each).collect();
+    let silent = all.iter().all(Left::is_silent);
+    let mut said: Vec<String> = all.iter().map(each).collect();
+    if silent {
+        said = all.iter().map(|l| format!("- **{}**: {}", l.agent.name, l.tickets())).collect();
+    }
     let (agents, n) = (all.len(), all.iter().map(|l| l.its.len()).sum::<usize>());
     let title = match all[0].not_started {
+        _ if silent => format!("{agents} agents fell silent with {n} tickets"),
         true => format!("{agents} agents could not start on {n} tickets"),
         false => format!("{agents} agents stopped before {n} tickets were finished"),
     };
     let to = all.iter().filter(|l| l.agent.active).flat_map(|l| &l.its).take(STEP);
     let to: Vec<_> = to.map(|(g, t)| json!({ "ticket": t.id, "agent": g.agent })).collect();
-    let label = if to.len() < n { format!("Give {} of them again", to.len()) } else { "Give all of them again".into() };
+    let label = if silent && to.len() == n {
+        "Wait longer for all".into()
+    } else if to.len() < n {
+        format!("Give {} of them again", to.len())
+    } else {
+        "Give all of them again".into()
+    };
     let again = Action { label: Some(label), ..action("tickets.give_out", json!({ "to": to })) };
-    let what = "Put right what stopped them first, or it stops them again.".into();
-    lost(v, title, what, said.join("\n"), &all, again)
+    let what = match silent {
+        true => "They work elsewhere, so Plumbline cannot see whether they still run.",
+        false => "Put right what stopped them first, or it stops them again.",
+    };
+    lost(v, title, what.into(), said.join("\n"), &all, again)
 }
 fn lost(v: &View, title: String, what: String, said: String, all: &[Left], again: Action) -> Result<Need, Fault> {
     let first = &all[0].its[0].1;

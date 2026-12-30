@@ -31,6 +31,9 @@ pub fn expire(tx: &mut Tx, id: &String) -> Result<(), Fault> {
         let Some(h) = t.hold.clone() else { return Ok(()) };
         let from = t.category;
         t.let_go();
+        // Nothing is wrong with an agent that stops while its ticket has to wait, so it stays the agent's.
+        let keeps = t.waiting && crate::given::of(tx, id)?.is_some_and(|g| g.elsewhere && g.agent == h.holder);
+        t.assignee = keeps.then(|| h.holder.clone());
         Flow::of(tx, &t.team)?.fit(&mut t);
         tx.put(&t)?;
         record(tx, &t, Some(from), Some(Cause::HoldEnded), h.until.unwrap_or(tx.now()), &h.holder)?;

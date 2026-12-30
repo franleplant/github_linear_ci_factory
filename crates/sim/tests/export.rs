@@ -430,3 +430,76 @@ fn what_a_hold_kept_is_only_in_an_announced_export() {
         }
     }
 }
+
+/// Tickets of a team that Ada can see are linked to tickets of a team that she cannot see.
+#[test]
+fn what_they_cannot_see_is_not_named() {
+    let w = World::new();
+    let secret = json!({ "handle": "secret", "name": "Secret", "visibility": "private" });
+    w.ask(0, "access.create_team", secret, 10).unwrap();
+    let mut now = 100;
+    let mut make = |who: usize, team: &str, title: &str| {
+        now += 1;
+        let t = w.ask(who, "tickets.create", json!({ "team": team, "title": title }), now).unwrap();
+        t["id"].as_str().unwrap().to_owned()
+    };
+    let (seen, other) = (make(1, "core", "Paint the door"), make(1, "core", "Buy paint"));
+    let copy = make(1, "core", "Paint the door again");
+    let hidden = ["Plan", "Budget", "Reason", "Old plan"].map(|t| make(0, "secret", t));
+    let link = |ticket: &str, how: &str, to: &str, now: u64| {
+        let input = json!({ "ticket": ticket, "kind": how, "other": to });
+        w.ask(0, "tickets.link", input, now).unwrap();
+    };
+    link(&seen, "child_of", &hidden[0], 201);
+    link(&seen, "blocked_by", &hidden[1], 202);
+    link(&seen, "related_to", &hidden[2], 203);
+    link(&seen, "blocked_by", &other, 204);
+    link(&copy, "duplicate_of", &hidden[3], 205);
+    // She could see this one, and followed it, until it was moved.
+    let moved = make(1, "core", "Later secret");
+    w.ask(0, "chat.post", json!({ "conversation": format!("ticket:{moved}"), "text": "Look at this" }), 300).unwrap();
+    w.ask(0, "tickets.move", json!({ "ticket": moved, "team": "secret" }), 400).unwrap();
+    assert!(w.ask(1, "tickets.get", json!({ "ticket": moved }), 401).is_err());
+
+    // And she was told of something in the other team while she was in it.
+    let left = make(0, "secret", "Only for a while");
+    w.ask(0, "access.add_to_team", json!({ "team": "secret", "member": w.ids[1] }), 500).unwrap();
+    w.ask(0, "tickets.update", json!({ "ticket": left, "assignee": w.ids[1] }), 501).unwrap();
+    while world::follow(&w.engine, "r", 501).unwrap() {}
+    let told = |now: u64| w.ask(1, "inbox.list", json!({}), now).unwrap().to_string().contains(&left);
+    assert!(told(502));
+    w.ask(0, "access.remove_from_team", json!({ "team": "secret", "member": w.ids[1] }), 503).unwrap();
+    assert!(!told(504));
+
+    let export = |who: usize, of: &str, private: bool, mut now: u64| {
+        let input = json!({ "of": of, "private": private, "reason": if private { "A legal case" } else { "" } });
+        let id = w.ask(who, "exports.start", input, now).unwrap()["id"].as_str().unwrap().to_owned();
+        now += if private { DAY } else { 0 };
+        while w.work(now) {}
+        w.unpack(who, &id, now).unwrap()
+    };
+    let found = |f: &Folder, id: &str| run(&f.0, "sh", &["-c", &format!("grep -rF '{id}' . || true")]);
+    let mine = export(1, "mine", false, HOUR);
+    let own = mine.lines("tickets");
+    assert_eq!(own.len(), 3, "{own:?}");
+    for id in hidden.iter().chain([&moved, &left]) {
+        assert_eq!(found(&mine, id), "");
+    }
+    assert!(!mine.lines("inbox").is_empty());
+    let secret = |i: &Value| i["lines"].as_array().unwrap().iter().any(|l| l["place"] != "team:core");
+    assert!(!mine.lines("inbox").iter().any(secret), "{:?}", mine.lines("inbox"));
+    // It says that there is something, as the ticket itself does, and what she can see is there.
+    let ticket = |id: &str| own.iter().find(|t| t["id"] == id).unwrap().clone();
+    assert_eq!(ticket(&seen)["parent"], "hidden");
+    assert_eq!(ticket(&copy)["duplicate_of"], "hidden");
+    assert!(!found(&mine, &other).is_empty() && mine.read("README.md").contains("`hidden`"));
+
+    // The owner sees every team, so nothing is taken out for them.
+    for (private, at) in [(false, 2 * HOUR), (true, 3 * HOUR)] {
+        let all = export(0, "organization", private, at);
+        assert!(hidden.iter().chain([&moved, &left]).all(|id| !found(&all, id).is_empty()));
+        let of = |l: &Value| l["blocked"] == seen.as_str() && l["blocker"] == hidden[1].as_str();
+        assert!(all.lines("ticket-dependencies").iter().any(of));
+        assert_eq!(all.lines("ticket-dependencies").len(), 2);
+    }
+}

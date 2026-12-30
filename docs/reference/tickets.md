@@ -713,10 +713,11 @@ It answers:
 | `done_without_support` | yes or no | Done, although not all of its criteria are supported by evidence. |
 | `word` | {by, left, shown, on_word, last} | Optional. An agent finished it. What it said at the end, and what there is of its work. |
 | `built_on` | {tickets, hidden} | Optional. What it was built on and was opened again, after this was finished. |
+| `had_finished` | {member, client, run} | Optional. The agent that had finished it, if someone opened it again since and said why. |
 | `untrusted` | yes or no | Its text is from outside the team, or from a run that read such text, and nobody here has accepted it. |
 | `promises` | list of {ticket, team, promise, target, since, due, flagged, missed, kept} | What it was promised by the team's targets, and whether that was kept. |
 | `from_outside` | {at, email, said} | Optional. It was sent through the public form or by email, and this was said since. |
-| `given` | {ticket, team, agent, by, at, run, not_started, ended, tells} | Optional. The agent it was given to, and the run that began because of it. |
+| `given` | {ticket, team, agent, by, at, run, not_started, ended, tells, elsewhere, silent} | Optional. The agent it was given to, and the run that began because of it. |
 | `version` | number | Pass as `expect` when changing the ticket, to be refused if it changed in between. |
 
 ```sh
@@ -763,10 +764,11 @@ It answers:
 | `done_without_support` | yes or no | Done, although not all of its criteria are supported by evidence. |
 | `word` | {by, left, shown, on_word, last} | Optional. An agent finished it. What it said at the end, and what there is of its work. |
 | `built_on` | {tickets, hidden} | Optional. What it was built on and was opened again, after this was finished. |
+| `had_finished` | {member, client, run} | Optional. The agent that had finished it, if someone opened it again since and said why. |
 | `untrusted` | yes or no | Its text is from outside the team, or from a run that read such text, and nobody here has accepted it. |
 | `promises` | list of {ticket, team, promise, target, since, due, flagged, missed, kept} | What it was promised by the team's targets, and whether that was kept. |
 | `from_outside` | {at, email, said} | Optional. It was sent through the public form or by email, and this was said since. |
-| `given` | {ticket, team, agent, by, at, run, not_started, ended, tells} | Optional. The agent it was given to, and the run that began because of it. |
+| `given` | {ticket, team, agent, by, at, run, not_started, ended, tells, elsewhere, silent} | Optional. The agent it was given to, and the run that began because of it. |
 | `version` | number | Pass as `expect` when changing the ticket, to be refused if it changed in between. |
 
 ```sh

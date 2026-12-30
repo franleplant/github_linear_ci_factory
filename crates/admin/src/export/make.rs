@@ -1,12 +1,12 @@
 use super::archive::{END, room};
-use super::contents::{Batch, Contents, For, Held};
+use super::contents::{Batch, Contents, For, Held, Names};
 use super::model::*;
 use ::files::store::Files;
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 pub const MAKE: &str = "exports.make";
@@ -207,7 +207,7 @@ fn step(v: &View, e: &Export, s: &Step) -> Result<Outcome, Fault> {
     let contents = v.service::<Contents>()?;
     let mut to = Keeping { files: v.service::<Files>()?, entries: Vec::new(), missing: Vec::new() };
     let after = s.after.as_deref();
-    let (name, b) = match contents.kinds.get(s.kind) {
+    let (name, mut b) = match contents.kinds.get(s.kind) {
         Some(k) => (k.name, (k.read)(v, &For::from(e), after, LINES)?),
         None if s.kind == contents.kinds.len() => (HISTORY, history(v, e, after)?),
         None => {
@@ -215,6 +215,10 @@ fn step(v: &View, e: &Export, s: &Step) -> Result<Outcome, Fault> {
             return Ok(Outcome::Made { entries: to.entries, records: None, missing: 0, next: None });
         }
     };
+    let whole = e.of == Of::Organization;
+    let asked = rules::export::Asked { whole, announced: whole && e.private };
+    let mut names = Names { view: v, asked, contents, known: BTreeMap::new() };
+    b.lines.iter_mut().try_for_each(|l| names.clean(l))?;
     let mut file = s.file;
     let count = b.lines.len() as u64;
     if count > 0 {
@@ -349,5 +353,5 @@ Everything here is in open formats:
 - `files` has what was uploaded or made by runs, in a folder named after the file's identifier in the records.
 - `SHA256SUMS` is for checking that everything arrived: run `sha256sum --check SHA256SUMS` in this folder.
 
-Times are in milliseconds since 1970, in UTC. Where a field says `ticket:k3f9` or `member:ab12`, it means the record with that identifier.
+Times are in milliseconds since 1970, in UTC. Where a field says `ticket:k3f9` or `member:ab12`, it means the record with that identifier. Where it says `hidden`, there is something that whoever asked for this export could not see.
 ";

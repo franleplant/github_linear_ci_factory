@@ -1,6 +1,9 @@
 //! Tickets given to agents that Plumbline runs (TKT-1, ACC-4). Assigning a ticket to one starts it, at
 //! once or as soon as nothing holds the ticket up. Which run that is, or why there is none, is kept here.
 //! Tickets do not know what an agent is, so `app` begins the work.
+//!
+//! An agent that works elsewhere takes the ticket by itself. Plumbline cannot see whether it runs, only when it
+//! was heard from, so whoever gave the ticket is told when it fell silent or gave the ticket back.
 
 use crate::life::{self, load};
 use crate::model::{Category, Ticket, said, subject};
@@ -27,11 +30,17 @@ pub struct Given {
     pub ended: Option<u64>,
     /// The person who has to know that it goes no further: whoever gave it, or who answers for them.
     pub tells: Option<String>,
+    /// The agent works elsewhere, so no run is begun for it. It takes the ticket by itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub elsewhere: bool,
+    /// When it was last heard from, if it ended because nothing was heard for hours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub silent: Option<u64>,
 }
 impl Given {
     /// It begins once nothing holds the ticket up.
     pub fn is_pending(&self) -> bool {
-        self.run.is_none() && self.not_started.is_none()
+        !self.elsewhere && self.run.is_none() && self.not_started.is_none()
     }
     /// It stopped on this ticket, and nobody went on with it since.
     pub fn still_waits(&self, t: &Ticket) -> bool {
@@ -61,6 +70,13 @@ pub fn of(v: &View, ticket: &str) -> Result<Option<Given>, Fault> {
 }
 /// Remembers to whom a ticket was given just now, or that no agent has it.
 pub fn note(tx: &mut Tx, ticket: &str, to: Option<(&str, Author)>) -> Result<(), Fault> {
+    keep(tx, ticket, to, false)
+}
+/// The same for an agent that works elsewhere.
+pub fn note_elsewhere(tx: &mut Tx, ticket: &str, agent: &str, by: Author) -> Result<(), Fault> {
+    keep(tx, ticket, Some((agent, by)), true)
+}
+fn keep(tx: &mut Tx, ticket: &str, to: Option<(&str, Author)>, elsewhere: bool) -> Result<(), Fault> {
     let old = of(tx, ticket)?;
     let Some(t) = tx.get::<Ticket>(&ticket.to_owned())? else { return Ok(()) };
     tx.as_system("whoever assigned the ticket gave it", |tx| match (to, old) {
@@ -74,6 +90,8 @@ pub fn note(tx: &mut Tx, ticket: &str, to: Option<(&str, Author)>) -> Result<(),
             not_started: None,
             ended: None,
             tells: None,
+            elsewhere,
+            silent: None,
         }),
         (None, Some(old)) => tx.remove(&old),
         (None, None) => Ok(()),
@@ -114,9 +132,36 @@ pub fn ended(tx: &mut Tx, ticket: &str, run: &str, on_purpose: bool) -> Result<(
         life::pass_on(tx, t, None)
     })
 }
+/// An agent that works elsewhere gave a ticket back that it was given, or does not go on with it. `silent`
+/// says when it was last heard from, if nothing was for hours. A ticket that waits stays with it.
+pub fn stopped_elsewhere(tx: &mut Tx, ticket: &str, silent: Option<u64>) -> Result<(), Fault> {
+    tx.as_system("whoever gave a ticket has to know that nobody goes on with it", |tx| {
+        let Some(g) = of(tx, ticket)?.filter(|g| g.elsewhere && g.ended.is_none()) else { return Ok(()) };
+        let Some(mut t) = tx.get::<Ticket>(&g.ticket)?.map(|t| t.at(tx.now())) else { return Ok(()) };
+        if t.hold.is_some() || t.category != Category::NotStarted {
+            return Ok(());
+        }
+        if t.waiting {
+            t.assignee = Some(g.agent);
+            return tx.put(&t);
+        }
+        let tells = who_knows(tx, &g)?;
+        let done = Given { ended: Some(tx.now()), tells, silent, ..g };
+        tx.put(&done)?;
+        tx.emit(&t.scope(), &t.subject(), &said::LeftUndone { ticket: t.id.clone() })
+    })
+}
+fn is_held_by(v: &View, g: &Given) -> Result<bool, Fault> {
+    Ok(v.get::<Ticket>(&g.ticket)?.and_then(|t| t.hold).is_some_and(|h| h.holder == g.agent))
+}
 /// Someone went on with it, or it is over, so that an agent stopped no longer matters.
 pub fn went_on(tx: &mut Tx, ticket: &str) -> Result<(), Fault> {
     match of(tx, ticket)? {
+        // It is back, and may fall silent once more.
+        Some(g) if g.elsewhere && g.ended.is_some() && is_held_by(tx, &g)? => tx
+            .as_system("whoever gave the ticket is told again", |tx| {
+                tx.put(&Given { ended: None, tells: None, silent: None, ..g })
+            }),
         Some(g) if g.ended.is_some() || g.not_started.is_some() => note(tx, ticket, None),
         _ => Ok(()),
     }

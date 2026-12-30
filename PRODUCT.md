@@ -524,6 +524,9 @@ Checks, deployments, and agent automations are all workflows. This section cover
   - A request that the provider rejects as invalid fails, because waiting does not help. So does a step that is allowed to fail, a test run, or a cleanup, because nothing should wait for it. An agent program of one's own (FAC-39) decides itself whether to try again.
 - **FAC-3 Ability to work.** An agent can read and change code, run commands, use a browser and see the screen, use Plumbline through MCP, and use connected outside tools, each only if granted.
 - **FAC-4 Outside agents.** Agents that run elsewhere, such as in a developer's editor or terminal, can join through MCP, claim tickets, and produce evidence. They appear as members with a sponsor, and their work is distinguished from work run by Plumbline.
+  - Plumbline cannot see whether such an agent still runs, only when it was last heard from, and says so wherever it shows what the agent does.
+  - Whoever gave it a ticket is told when it gives the ticket back, with its note, and when it neither holds nor finishes the ticket and nothing was heard from it for some hours, or for a day if it does other things meanwhile. All such tickets are one line, which goes when the agent is back. A ticket that waits for something stays with it.
+  - What comes for it, such as a message from a person or that its ticket has to wait again, is told with the next answer it gets through MCP. It is told once and stays in its inbox. It says what happened, who did it, and where to read it. It never contains what others wrote, which could be untrusted content (ACC-14). Through the API or the command line, the agent asks for it.
 - **FAC-5 Repository guidance.** Agents follow guidance files kept in the repository. The run shows which guidance was used.
 
 **Running and steering**
@@ -613,6 +616,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
   - It is kept only when someone who may change that place agrees. A correction to guidance in a repository is a pull request like any other.
   - A correction from someone without write access is untrusted content (ACC-14). It is only a proposal, and is marked as such to whoever decides to keep it.
   - Later runs show which corrections they were given. If the same correction is needed again, the person is told that the earlier one did not work, and can make it a check or a rule instead.
+  - When a person sends work back for much the same reason as other agents' work lately, in a review or by opening a finished ticket again (PLAN-10), they are told, and can say it once for all of those agents. Reasons are compared by their words, so some are missed, and the page says so. Nobody else learns what the person had asked for.
   - Corrections can be listed, changed, and retired. Two that contradict each other are shown together, for a person to settle.
 - **FAC-33 Spot checks.** Policy can have a share of the work that no person looked at, such as unattended merges and closed tickets, picked for a person to look at afterwards. That person took no part in it and does not sponsor an agent that did. Where there is nobody else with access, one who did may look, and the result says so.
   - Plumbline picks at random, with a larger share where the risk is higher. No agent can influence the choice or learn of it before its work has ended, and the choice can be verified later.
@@ -715,6 +719,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
   - In this order: what waits for them now, what was decided without them and by whom or by which default, how each goal moved, what merged or was deployed with no person involved, flags, and what was spent.
   - It fits on one screen however much happened. It says how much it leaves out, and every line opens what it stands for.
   - The items and numbers come from the record. Where a model writes the words, they are marked as such, and the messages it reads are untrusted to it (FAC-14). Without a model provider the same items are shown as a plain list.
+  - Under each finished ticket stand the last words of its agent, cut short and shown as its word, not as proof (PLAN-8). They let a person find what is not what they wanted without opening every ticket. A ticket that cost far more than the others finished in that time is marked.
   - It covers only what the person may read. They can choose the period, and get it as a daily or weekly summary (NAV-4).
 - **NAV-14 Fewer questions.** Questions for people are the scarcest thing agents spend, and Plumbline keeps them few.
   - The same question from several agents or runs is shown as one, with everyone who asked, and one answer settles it for all of them. The person can take one out and answer it separately. Plumbline combines questions only when their options and what they affect are alike, and shows why it did. A combined question lists what each asker will do. Approvals under FAC-9 can be shown together, but each action is listed and agreed to by itself.

@@ -4263,6 +4263,47 @@ fn work_built_on_two_things_opened_again_names_each_that_the_reader_can_see() {
     assert_eq!((e.of(27, &labels)["built_on"].clone(), e.lines(27, &e.rosa).len()), (Value::Null, 0));
 }
 
+/// FAC-32, NAV-13: whoever comes back reads how each finished ticket ended, opens those again that are not what
+/// was wanted, and says it once for all agents when the same was wrong twice.
+#[test]
+fn what_was_wrong_with_two_finished_tickets_is_said_once_for_all_agents() {
+    let e = Ends::new();
+    let bread = e.end(20, "Bread", vec![ends("done", &[])]);
+    let cake = e.end(21, "Cake", vec![ends("done", &[])]);
+    let away = e.as_rosa(22, "home.away", json!({ "since": 15 }));
+    let finished = away["goals"][0]["finished"].as_array().unwrap();
+    assert!(finished.len() == 2 && finished.iter().all(|f| f["said"] == "I typed them."), "{away}");
+
+    let asked = |now: u64, who: &str, id: &str| {
+        e.d.o.at(now, who, "corrections.asked_before", json!({ "about": format!("ticket:{id}") })).unwrap()
+    };
+    e.as_rosa(23, "tickets.reopen", json!({ "ticket": bread, "why": "Thanks. The prices have to include the deposit." }));
+    assert_eq!(asked(23, &e.rosa, &bread)["before"], json!([]));
+    assert_eq!(e.of(23, &bread)["had_finished"]["member"], e.agent);
+    e.as_rosa(24, "tickets.reopen", json!({ "ticket": cake, "why": "Every price has to include the deposit." }));
+    let found = asked(24, &e.rosa, &cake);
+    assert_eq!(found["text"], "Every price has to include the deposit.", "{found}");
+    assert_eq!(
+        (&found["before"][0]["about"], &found["before"][0]["agent"]),
+        (&json!(format!("ticket:{bread}")), &json!(e.agent))
+    );
+    // What Rosa asked for is hers. The owner, who sees the same tickets, learns nothing of it here.
+    assert_eq!(asked(24, &e.d.o.owner, &cake)["text"], Value::Null);
+
+    let text = "Always include the deposit in prices.";
+    let c =
+        e.d.o
+            .here(25, &e.rosa, "corrections.propose", json!({ "about": format!("ticket:{cake}"), "text": text }))
+            .unwrap();
+    assert_eq!((&c["agent"], &c["place"]), (&json!(e.agent), &json!("team:core")), "{c}");
+
+    // A ticket that no agent finished is nobody's work to correct.
+    let bare = e.ticket(26, "Tart");
+    let no = json!({ "about": format!("ticket:{bare}"), "text": text });
+    let no = e.d.o.here(26, &e.rosa, "corrections.propose", no).unwrap_err();
+    assert!(no.message.contains("a ticket that an agent finished"), "{}", no.message);
+}
+
 /// FAC-13: the last words of an agent are only for those who may see all that it read.
 #[test]
 fn the_last_words_of_an_agent_stay_with_those_who_may_see_its_run() {
@@ -4293,4 +4334,105 @@ fn the_last_words_of_an_agent_stay_with_those_who_may_see_its_run() {
     let said =
         |who: &str| e.d.o.at(30, who, "tickets.get", json!({ "ticket": id })).unwrap()["word"]["last"]["said"].clone();
     assert_eq!((said(&e.rosa), said(&zed)), (json!("I typed them."), json!("")));
+}
+
+/// FAC-8, ACC-4: an agent that works elsewhere cannot be watched. Whoever gave it a ticket hears when it fell
+/// silent or gave the ticket back, and it hears what came for it.
+#[test]
+fn whoever_gave_work_to_an_agent_elsewhere_hears_that_it_fell_silent() {
+    const HOUR: u64 = 3_600_000;
+    let e = Ends::new();
+    let i = json!({ "name": "Shelf filler", "kind": "agent" });
+    let filler = e.d.at(20, "access.add_member", i)["id"].as_str().unwrap().to_owned();
+    e.d.at(20, "access.give", json!({ "place": "team:core", "to": { "member": filler }, "level": "write" }));
+    e.d.at(20, "access.set_sponsor", json!({ "agent": filler, "sponsor": { "member": e.rosa } }));
+    let does = |now: u64, op: &str, i: Value| e.d.o.at(now, &filler, op, i).unwrap();
+    let give = |now: u64, id: &str| {
+        e.as_rosa(now, "tickets.give", json!({ "ticket": id, "agent": filler }));
+        e.d.settle(now);
+    };
+    let claim = |now: u64, id: &str| {
+        let t = does(now, "tickets.claim", json!({ "ticket": id }));
+        e.d.settle(now);
+        t["hold"]["epoch"].clone()
+    };
+    let lines = |now: u64| -> Vec<Value> {
+        e.d.settle(now);
+        let all = e.as_rosa(now, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        all.into_iter().filter(|n| n["actions"][0]["op"] == "tickets.give").collect()
+    };
+
+    let shelves = e.ticket(20, "Shelves");
+    give(20, &shelves);
+    let given = e.of(20, &shelves)["given"].clone();
+    assert_eq!((&given["elsewhere"], &given["run"]), (&json!(true), &Value::Null), "{given}");
+    // It is told that it has it, once.
+    let new = does(21, "inbox.untold", json!({}));
+    assert_eq!(
+        (&new["items"][0]["about"], &new["items"][0]["name"]),
+        (&json!(format!("ticket:{shelves}")), &json!("Rosa"))
+    );
+    assert_eq!(new["items"][0]["answers_for_you"], true, "{new}");
+    assert_eq!(does(21, "inbox.heard", json!({ "seen": new["seen"] }))["items"], json!([]));
+    assert_eq!(e.as_rosa(21, "inbox.untold", json!({}))["items"], json!([]), "people see their inbox");
+
+    // Its hold runs out after half an hour. It may only be slow, so nobody is bothered at once.
+    claim(30, &shelves);
+    assert!(lines(HOUR).is_empty());
+    let one = lines(3 * HOUR);
+    assert_eq!(one.len(), 1, "{one:?}");
+    assert_eq!(one[0]["actions"][0]["label"], "Wait longer");
+    assert!(one[0]["said"].as_str().unwrap().contains("cannot see whether it still runs"), "{one:?}");
+    let inbox = e.as_rosa(3 * HOUR, "inbox.list", json!({})).to_string();
+    assert!(inbox.contains("Nothing was heard for hours from the agent"), "{inbox}");
+    // It is back, and the line goes. If it falls silent again, that is told again.
+    let epoch = claim(4 * HOUR, &shelves);
+    assert!(lines(4 * HOUR).is_empty());
+    let inbox = e.as_rosa(4 * HOUR, "inbox.list", json!({})).to_string();
+    assert!(!inbox.contains("Nothing was heard for hours from the agent"), "{inbox}");
+
+    // It gives the ticket back and says why. That is told at once.
+    let why = "The shelves are not delivered.";
+    does(
+        4 * HOUR,
+        "tickets.note",
+        json!({ "ticket": shelves, "epoch": epoch, "progress": "Looked.", "findings": why }),
+    );
+    does(4 * HOUR, "tickets.release", json!({ "ticket": shelves, "epoch": epoch }));
+    let back = lines(4 * HOUR);
+    assert_eq!(
+        (back.len(), &back[0]["said"], &back[0]["actions"][0]["label"]),
+        (1, &json!(why), &json!("Give it again"))
+    );
+
+    // One that it never took. While the ticket waits, nobody expects anything of it.
+    let base = e.ticket(5 * HOUR, "Prices");
+    let labels = e.ticket(5 * HOUR, "Labels");
+    e.as_rosa(5 * HOUR, "tickets.link", json!({ "ticket": labels, "kind": "blocked_by", "other": base }));
+    give(5 * HOUR, &labels);
+    assert_eq!(lines(20 * HOUR).len(), 1);
+    e.as_rosa(20 * HOUR, "tickets.claim", json!({ "ticket": base }));
+    let epoch = e.of(20 * HOUR, &base)["ticket"]["hold"]["epoch"].clone();
+    e.as_rosa(20 * HOUR, "tickets.finish", json!({ "ticket": base, "epoch": epoch }));
+    assert_eq!(lines(20 * HOUR).len(), 1);
+    claim(21 * HOUR, &labels);
+
+    // What it builds on is opened again: it hears that, and keeps the ticket also when its hold runs out.
+    let seen = does(21 * HOUR, "inbox.untold", json!({}))["seen"].clone();
+    does(21 * HOUR, "inbox.heard", json!({ "seen": seen }));
+    e.as_rosa(21 * HOUR + 1, "tickets.reopen", json!({ "ticket": base, "why": "The tax is missing." }));
+    e.d.settle(21 * HOUR + 1);
+    let new = does(21 * HOUR + 1, "inbox.untold", json!({}))["items"].clone();
+    assert!(new[0]["what"].as_str().unwrap().contains("has to wait"), "{new}");
+    e.d.settle(22 * HOUR);
+    let t = e.of(40 * HOUR, &labels)["ticket"].clone();
+    assert_eq!((&t["assignee"], &t["hold"]), (&json!(filler), &Value::Null), "{t}");
+    assert_eq!(lines(40 * HOUR).len(), 1, "only the one that it gave back");
+    // The work ends, and nothing is heard from it for hours: now it is told.
+    e.as_rosa(40 * HOUR, "tickets.claim", json!({ "ticket": base }));
+    let epoch = e.of(40 * HOUR, &base)["ticket"]["hold"]["epoch"].clone();
+    e.as_rosa(40 * HOUR, "tickets.finish", json!({ "ticket": base, "epoch": epoch }));
+    e.d.settle(40 * HOUR);
+    let all = lines(43 * HOUR);
+    assert!(all.iter().any(|n| n["actions"][0]["input"].to_string().contains(&labels)), "{all:?}");
 }

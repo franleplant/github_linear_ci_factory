@@ -1,6 +1,7 @@
 //! What an export has of each area (ADM-8). A new kind of record gets a line here: in `KINDS`, or
 //! in `LEFT_OUT` with the reason that people read. A test makes sure of it.
 
+use crate::objects::Product;
 use ::access::model as access;
 use ::agents as a;
 use ::chat as c;
@@ -18,7 +19,42 @@ use objects::Oid;
 use rules::access::Action;
 
 pub fn contents() -> Contents {
-    Contents { kinds: kinds(), left_out: LEFT_OUT }
+    Contents { kinds: kinds(), left_out: LEFT_OUT, hidden }
+}
+
+/// Fields that have the bare identifier of what they are called.
+const NAMED_BY_FIELD: &[&str] =
+    &["run", "decision", "project", "initiative", "cycle", "document", "proposal", "template", "pull"];
+
+/// Whether this names something that the reader cannot see: `run:x9`, a ticket such as `k3f9a`, or
+/// what the field is called. Members are never hidden, or nobody could tell who did what.
+fn hidden(v: &View, field: &str, s: &str) -> Result<bool, Fault> {
+    let name = s.split_once('#').map_or(s, |(name, _)| name);
+    if name.is_empty() || name.len() > 200 || name.contains(char::is_whitespace) {
+        return Ok(false);
+    }
+    if let Some((kind, _)) = name.split_once(':') {
+        return if kind == "member" { Ok(false) } else { is_out_of_sight(v, name) };
+    }
+    if NAMED_BY_FIELD.contains(&field) && is_out_of_sight(v, &format!("{field}:{name}"))? {
+        return Ok(true);
+    }
+    Ok(t::ops::is_short_id(name) && is_out_of_sight(v, &format!("ticket:{name}"))?)
+}
+type Finds = fn(&View, &str) -> Result<bool, Fault>;
+fn is_out_of_sight(v: &View, object: &str) -> Result<bool, Fault> {
+    // Its record says best where it is now. The log knows it even when the record is gone.
+    let ways: [Finds; 3] = [
+        |v, o| Ok(!o.starts_with("evidence:") && <Product as c::Objects>::place(v, o)?.is_some()),
+        |v, o| Ok(v.get::<Place>(&o.to_owned())?.is_some()),
+        |v, o| Ok(v.place_of(o)?.is_some()),
+    ];
+    for is_there in ways {
+        if v.as_system("only whether there is such a thing", |v| is_there(v, object))? {
+            return Ok(!is_there(v, object)?);
+        }
+    }
+    Ok(false)
 }
 
 fn kinds() -> Vec<Kind> {
@@ -109,6 +145,7 @@ fn work() -> Vec<Kind> {
         "ticket-pull-requests" t::model::Pull, "", "Which pull request is for which ticket.";
         "ticket-notes" t::model::Note, "author", "Notes that agents and people left while working.";
         "ticket-grounds" t::shaken::Ground, "", "Which finished tickets were built on one that was opened again since.";
+        "ticket-sent-back" t::sent_back::SentBack, "by", "Why someone opened a ticket again that an agent had finished.";
         "ticket-given" t::given::Given, "by", "Which tickets were given to an agent, and the run that began.";
         "ticket-steps" t::model::Moved, "by", "When a ticket went from one state to another.";
         "ticket-conflicts" t::offline::Conflict, "by", "Changes made without a connection that did not fit.";
@@ -462,6 +499,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("import_name", AGAIN),
     ("import_seen", AGAIN),
     ("inbox_going", AGAIN),
+    ("inbox_heard", AGAIN),
     ("inbox_out", AGAIN),
     ("inbox_sorted", AGAIN),
     ("manifest", AGAIN),

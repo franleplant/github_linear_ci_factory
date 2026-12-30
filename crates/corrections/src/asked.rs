@@ -13,10 +13,10 @@ use trouble::heard::words;
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AskedBeforeIn {
-    /// The work that you asked to be changed, such as `pull:12`.
+    /// The work that you asked to be changed, such as `pull:12`, or the ticket that you opened again.
     pub about: String,
 }
-/// Another change of an agent for which the same was asked.
+/// Another change of an agent, or a ticket that it had finished, for which the same was asked.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AskedElsewhere {
     pub about: String,
@@ -42,7 +42,7 @@ pub struct AskedBefore {
     pub before: Vec<AskedElsewhere>,
     pub said: Option<SaidAlready>,
 }
-operation!(AskedAlready: AskedBeforeIn => AskedBefore, "corrections.asked_before", "What you asked for before", "Whether you asked for much the same in your reviews of other changes by agents, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong.");
+operation!(AskedAlready: AskedBeforeIn => AskedBefore, "corrections.asked_before", "What you asked for before", "Whether you asked for much the same in your reviews of other changes by agents, or when you opened tickets of theirs again, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong.");
 impl Query for AskedAlready {
     fn run(v: &View, i: AskedBeforeIn) -> Result<AskedBefore, Fault> {
         let places = v.service::<Places>()?;

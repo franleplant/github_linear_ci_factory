@@ -2455,3 +2455,57 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "a_finished_ticket_says_what_stands_behind_it"
 limits = "It creates one document. What it read is kept without giving it access to a place of its own."
+
+[[claim]]
+supports = ["ACC-4", "FAC-8"]
+claim = "Whoever gave a ticket to an agent that works elsewhere gets one line when nothing was heard from it for hours, or at once when it gave the ticket back, with its note. The line goes when the agent is back, and comes again if it falls silent again. A ticket that waits for something stays with the agent and makes no line."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "whoever_gave_work_to_an_agent_elsewhere_hears_that_it_fell_silent"
+limits = "One agent and three tickets. Plumbline cannot know whether a program elsewhere still runs, only that it did nothing here, so a slow one is told as silent. Two hours is a guess. Nobody is told of a ticket that an agent took by itself and left. That an agent busy with other work is told after a day is not tried."
+
+[[claim]]
+supports = ["FAC-8", "MCP-3"]
+claim = "An agent that works elsewhere hears over MCP with whatever it does next that a person wrote to it, once and without the words, and a refusal for want of access says how to ask for it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/mcp.rs"
+check = "an_agent_elsewhere_hears_what_came_for_it_and_how_to_ask_for_access"
+limits = "One message and one refusal. An agent that asks for nothing hears nothing, and whether a real model heeds it is not known. With the API or the command line it has to ask."
+
+[[claim]]
+supports = ["ACC-4", "FAC-8"]
+claim = "In the browser, someone gives a ticket to an agent that works elsewhere and writes to it. The agent hears both with the next thing it does, gives the ticket back, and that person sees why on Now and gives it again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/works-elsewhere.spec.ts"
+check = "a person steers an agent that works elsewhere"
+limits = "The agent is the script, not a model. That it falls silent for hours is not shown here. Nobody new to Plumbline has tried it."
+
+[[claim]]
+supports = ["FAC-32", "NAV-13"]
+claim = "Whoever comes back reads in one place how the agent of each finished ticket ended. If they open two of them again for much the same reason, they learn that at the second one, and can correct every agent from there. Nobody else learns what they asked for."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "what_was_wrong_with_two_finished_tickets_is_said_once_for_all_agents"
+limits = "One agent and two tickets. What it says at the end is its word, and nothing here notices that it is not what was wanted: a person has to read it. Reasons are compared by English words, so some are missed. Tickets opened again without a reason are not compared."
+
+[[claim]]
+supports = ["NAV-13"]
+claim = "A finished ticket that took at least four times as much money as the middle one of those finished meanwhile, and at least a dollar, is marked."
+level = "tested"
+covers = "code"
+file = "crates/app/src/away.rs"
+check = "one_costly_ticket_stands_out_and_ordinary_differences_do_not"
+limits = "Only the bound is tried here, not how the cost of a ticket is found. It counts the last run of the agent that finished it, not earlier tries. Four times and one dollar are guesses. Up to 20 tickets of each goal are compared."
+
+[[claim]]
+supports = ["FAC-32", "NAV-13"]
+claim = "In the browser, someone who was away sees what each agent said at the end, opens two tickets again for the same reason, and says it once for all agents of the team from the second one."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/sent-back-twice.spec.ts"
+check = "whoever comes back opens two finished tickets again and says once what was wrong"
+limits = "Two agents, and a stand-in for the model. The script knows which two are wrong. Nobody new to Plumbline has tried it."

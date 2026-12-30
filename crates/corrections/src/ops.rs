@@ -93,7 +93,7 @@ pub struct CorrectionOut {
     pub runs: Vec<String>,
     /// If it is kept for a team or for everyone.
     pub reach: Option<Reach>,
-    /// If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews.
+    /// If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again.
     pub helped: Option<Helped>,
     /// How often people had to say much the same again since.
     pub again_since: usize,
@@ -323,7 +323,7 @@ impl Command for Propose {
         let work = (tx.service::<Places>()?.work)(tx, &i.about)?;
         let w = work.ok_or_else(|| {
             Fault::not_found(
-                "work of an agent with that name. Give a pull request, a run, a message or odd behavior of an agent, such as pull:12",
+                "work of an agent with that name. Give a pull request, a ticket that an agent finished, a run, a message or odd behavior of an agent, such as pull:12",
             )
         })?;
         let untrusted = tx.level(&w.place)? < Level::Write && !answers_for(tx, &w.agent)?;

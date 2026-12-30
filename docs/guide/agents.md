@@ -131,7 +131,7 @@ plumbline agents refuse-access '["ID"]' --why "People order paper"   # refused
 
 Nobody is asked where giving it would not help, such as when whoever answers for the agent does not have the access either. The agent is told so at once.
 
-An agent that works outside of Plumbline asks this way, and asks the same again later to learn the answer:
+An agent that works outside of Plumbline asks this way, and asks the same again later to learn the answer. With MCP, a refusal for want of access has this ready to use in `_next`:
 
 ```sh
 plumbline agents ask-access team:core write "The ticket asks for a change there"   # refused

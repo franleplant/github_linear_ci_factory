@@ -74,6 +74,12 @@ pub struct FinishedTicket {
     /// The agent that did it says that something is left.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub left: bool,
+    /// What the agent that did it said at the end, cut short. Its word, and no proof.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
+    /// What that took, in millionths of a dollar, if it is far more than the others here did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub costly: Option<u64>,
 }
 /// How a goal moved.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -138,6 +144,9 @@ pub struct Away {
     /// something they follow.
     pub decided: fn(&View, &Reader, u64) -> Result<All, Fault>,
     pub goals: fn(&View, &Reader, u64) -> Result<Vec<GoalMoved>, Fault>,
+    /// Fills in what was said at the end of the finished tickets of these goals, and which of them cost far
+    /// more than the others.
+    pub came: fn(&View, &mut [GoalMoved]) -> Result<(), Fault>,
     /// What merged or was deployed with no person involved, what most deserves a look first.
     pub alone: fn(&View, &Reader, u64) -> Result<All, Fault>,
     pub flags: fn(&View, &Reader, u64) -> Result<All, Fault>,
@@ -240,6 +249,7 @@ impl Query for Since {
         let stuck = goals.iter().filter(|g| g.stuck).count();
         let more_goals = goals.len().saturating_sub(LINES);
         goals.truncate(LINES);
+        (away.came)(v, &mut goals)?;
         Ok(AwayOut {
             since,
             waits,
