@@ -4048,6 +4048,25 @@ A member created an access token.
 | `client` | text |  |
 
 
+## token.kept
+
+Someone let an access token work longer.
+
+| Field | Value | |
+|---|---|---|
+| `client` | text |  |
+| `until` | number |  |
+
+
+## token.may_end
+
+Someone decided that an access token may run out.
+
+| Field | Value | |
+|---|---|---|
+| `client` | text |  |
+
+
 ## token.revoked
 
 An access token was revoked.

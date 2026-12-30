@@ -54,6 +54,8 @@ events! {
     InvitationWithdrawn "invitation.withdrawn" "An invitation was withdrawn." { invitation: String }
     InvitationAccepted "invitation.accepted" "Someone accepted an invitation." { invitation: String, member: String }
     TokenAdded "token.added" "A member created an access token." { client: String }
+    TokenKept "token.kept" "Someone let an access token work longer." { client: String, until: u64 }
+    TokenMayEnd "token.may_end" "Someone decided that an access token may run out." { client: String }
     TokenRevoked "token.revoked" "An access token was revoked." { client: String }
     ReviewRulesChanged "organization.access_review_changed" "When access is reviewed changed, or what follows if nobody confirms it." { every_days: u32, ends: bool }
     ReviewStarted "access_review.started" "A review of who and what has access started." { review: String }

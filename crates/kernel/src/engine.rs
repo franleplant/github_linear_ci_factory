@@ -458,6 +458,8 @@ impl Engine {
     pub fn sign_in(&self, realm: &str, secret: &str, route: &str, now: u64) -> Result<Actor, Fault> {
         let hash = sha256_hex(secret.as_bytes());
         let (token, _) = self.look(realm, Actor::nobody(route), now, |v| v.state.get::<Token>(&hash))?;
+        let ends = |t: &Token| t.for_run.is_none() && t.connection.is_none();
+        let ran_out = token.as_ref().is_some_and(|t| ends(t) && t.expires.is_some_and(|e| now >= e));
         match token.filter(|t| t.expires.is_none_or(|e| now < e)) {
             Some(t) => {
                 // Close enough to be useful, and not a commit for every request.
@@ -483,6 +485,11 @@ impl Engine {
                 }
                 Ok(actor)
             }
+            // Whoever has the secret may know that.
+            None if ran_out => Err(Fault::refuse(
+                RefusalCode::SignIn,
+                "This access token ran out. Whoever made it can let it work longer for a week after that, and nothing changes here. After that a new one is needed.",
+            )),
             None => Err(Fault::refuse(
                 RefusalCode::SignIn,
                 "This access token is not valid. It may have expired or been revoked. Create a new one.",

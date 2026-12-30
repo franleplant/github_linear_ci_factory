@@ -81,6 +81,7 @@ impl Filling {
             made_by: None,
             for_run: None,
             connection: None,
+            may_end: false,
         };
         let put = move |tx: &mut kernel::Tx| tx.put(&t).map(|()| Value::Null);
         self.engine.system(ORG, "load.token", now(), put).unwrap();

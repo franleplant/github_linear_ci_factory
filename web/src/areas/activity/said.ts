@@ -292,6 +292,8 @@ export const said: Record<string, string | null> = {
   "ticket.shaken": t("Something that it was built on was opened again"),
   "ticket.partly_done": t("{who} finished it, and said that something is left"),
   "token.added": t("{who} created an access token"),
+  "token.kept": t("{who} let an access token work longer"),
+  "token.may_end": t("{who} let an access token run out"),
   "token.revoked": t("{who} revoked an access token"),
   "trouble.heard": t("{who} got what a person said to settle something it was in"),
   "trouble.noticed": t("Agents got in each other's way, or a person settled it"),

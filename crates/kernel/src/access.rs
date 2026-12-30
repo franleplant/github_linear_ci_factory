@@ -561,6 +561,9 @@ pub struct Token {
     /// what is done with any of them is done by that program.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connection: Option<String>,
+    /// Whoever answers for it said that it may run out, so nobody is asked about it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub may_end: bool,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ForRun {

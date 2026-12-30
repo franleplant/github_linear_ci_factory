@@ -2182,6 +2182,7 @@ impl Doing {
                 helps: me.helps,
             }),
             connection: None,
+            may_end: false,
         };
         hold.client = Some(t.client());
         tx.put(&t)

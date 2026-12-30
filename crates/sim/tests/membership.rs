@@ -244,6 +244,102 @@ fn a_token_never_outgrows_what_made_it() {
     assert!(make(&run, "fifth", json!({})).is_err());
 }
 
+/// Tokens made on one day end on one day. Whoever answers for them hears of it in time, once for all of them, and
+/// one answer keeps them.
+#[test]
+fn whoever_answers_for_agents_keeps_their_tokens_before_they_run_out() {
+    let o = Org::new();
+    let (ana, bo) = (o.add("Ana", "person", "member"), o.add("Bo", "person", "member"));
+    let here = |who: &str| Actor { in_person: true, ..Actor::member(who, "web") };
+    let end = 10 + 90 * DAY;
+    let robots: Vec<String> = ["Door", "Lamp", "Shelf", "Idle"]
+        .iter()
+        .map(|name| {
+            let r = o.add(name, "agent", "member");
+            let sponsor = json!({ "agent": r, "sponsor": { "member": ana } });
+            o.at(10, &here(&o.owner), "access.set_sponsor", sponsor).unwrap();
+            let input = json!({ "name": "t", "hash": sha256_hex(name.as_bytes()), "member": r, "expires": end });
+            o.at(10, &Actor::member(&ana, "web"), "access.add_token", input).unwrap();
+            r
+        })
+        .collect();
+    let lets_in = |name: &str, now| match o.engine.sign_in("r", name, "mcp", now) {
+        Ok(_) => Ok(()),
+        Err(Fault::Refused(r)) => Err(r.message),
+        Err(e) => panic!("{e:?}"),
+    };
+    let used = |now| ["Door", "Lamp", "Shelf"].iter().for_each(|n| lets_in(n, now).unwrap());
+    let asked = |now, who: &str| {
+        let all = o.at(now, &Actor::member(who, "web"), "home.show", json!({})).unwrap().output["needs"].clone();
+        let all = all.as_array().unwrap().iter();
+        let ours: Vec<Value> = all.filter(|n| n["actions"][0]["op"] == "access.keep_tokens").cloned().collect();
+        assert!(ours.len() <= 1, "{ours:?}");
+        ours.into_iter().next()
+    };
+    used(end - 8 * DAY);
+    assert!(asked(end - 8 * DAY, &ana).is_none(), "too early to be of use");
+    let need = asked(end - 6 * DAY, &ana).unwrap();
+    assert_eq!(need["title"], "The access tokens of 3 agents run out soon");
+    assert!(!need["said"].as_str().unwrap().contains("Idle"), "nobody misses one that is not used");
+    assert_eq!(need["said"].as_str().unwrap().matches("runs out in 6 days").count(), 3, "{need}");
+    assert!(asked(end - 6 * DAY, &bo).is_none() && asked(end - 6 * DAY, &robots[0]).is_none());
+
+    // The programs are told what helps, and it still helps then.
+    let r = lets_in("Door", end + DAY).unwrap_err();
+    assert!(r.contains("ran out") && r.contains("can let it work longer"), "{r}");
+    let need = asked(end + DAY, &ana).unwrap();
+    assert_eq!(need["title"], "The access tokens of 3 agents ran out");
+    let (keep, input) = ("access.keep_tokens", need["actions"][0]["input"].clone());
+    let r = o.at(end + DAY, &Actor::member(&ana, "web"), keep, input.clone()).unwrap_err();
+    assert_eq!(r.code, RefusalCode::NeedsPerson, "not for a program with a person's token");
+    let r = o.at(end + DAY, &here(&bo), keep, input.clone()).unwrap_err();
+    assert_eq!(r.code, RefusalCode::NotFound);
+    let late = o.at(end + 7 * DAY, &here(&ana), keep, input.clone()).unwrap_err();
+    assert!(late.message.contains("more than a week ago"), "{}", late.message);
+    let kept = o.at(end + DAY, &here(&ana), keep, input.clone()).unwrap().output;
+    assert!(kept.as_array().unwrap().iter().all(|t| t["expires"] == end + 91 * DAY), "{kept}");
+    used(end + DAY);
+    assert!(asked(end + DAY, &ana).is_none());
+    let shorter = json!({ "clients": input["clients"], "days": 5 });
+    let r = o.at(end + DAY, &here(&ana), keep, shorter).unwrap_err();
+    assert!(r.message.contains("longer than that already"), "{}", r.message);
+
+    // Asked again before the next end, and not after they said that these may go.
+    let next = end + 91 * DAY;
+    used(next - 2 * DAY);
+    let need = asked(next - 2 * DAY, &ana).unwrap();
+    let list =
+        o.at(next - 2 * DAY, &Actor::member(&ana, "web"), "access.tokens", json!({ "member": robots[0] })).unwrap();
+    assert_eq!(list.output[0]["runs_out"], true, "its page says it too");
+    let end_them = need["actions"][1]["input"].clone();
+    o.at(next - 2 * DAY, &here(&ana), "access.let_tokens_end", end_them).unwrap();
+    assert!(asked(next - DAY, &ana).is_none() && asked(next + DAY, &ana).is_none());
+    lets_in("Door", next - 1).unwrap();
+    assert!(lets_in("Door", next).is_err());
+}
+
+/// A token that a program made ends with that program's own, also when it is kept longer.
+#[test]
+fn a_token_is_kept_no_longer_than_the_one_it_was_made_with() {
+    let o = Org::new();
+    let here = Actor { in_person: true, ..Actor::member(&o.owner, "web") };
+    let make = |by: &Actor, name: &str, end: u64| {
+        let input = json!({ "name": name, "hash": sha256_hex(name.as_bytes()), "expires": end });
+        o.at(10, by, "access.add_token", input).unwrap().output["client"].as_str().unwrap().to_owned()
+    };
+    let first = make(&here, "first", 30 * DAY);
+    let by = o.engine.sign_in("r", "first", "mcp", 20).unwrap();
+    let second = make(&by, "second", 20 * DAY);
+    let keep = |clients: Value, days: u32| {
+        o.at(19 * DAY, &here, "access.keep_tokens", json!({ "clients": clients, "days": days }))
+    };
+    let kept = keep(json!([second]), 90).unwrap().output;
+    assert_eq!(kept[0]["expires"], 30 * DAY);
+    assert!(keep(json!([second]), 90).unwrap_err().message.contains("made with another access token"));
+    let kept = keep(json!([second, first]), 90).unwrap().output;
+    assert!(kept.as_array().unwrap().iter().all(|t| t["expires"] == 109 * DAY), "{kept}");
+}
+
 #[test]
 fn only_those_who_answer_for_an_agent_handle_its_tokens() {
     let o = Org::new();

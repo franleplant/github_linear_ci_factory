@@ -104,6 +104,7 @@ It answers:
 | `expires` | number | Optional. Milliseconds since 1970, as are the others. |
 | `created` | number |  |
 | `last_used` | number | Optional. To within five minutes. |
+| `runs_out` | yes or no | Optional. It runs out soon, or did so in the last week, and can still work longer. |
 
 ```sh
 TOKEN=$(plumbline access add-token "Ada's laptop" $HASH --member $ADA --only client)
@@ -565,6 +566,55 @@ It answers:
 INVITED=$(plumbline access invite --email kim@example.com --role guest --place team:payments --days 3 --only id)
 plumbline access invite --email ada@example.com --place team:payments --level write
 plumbline access invite --email sam@example.com
+```
+
+## Let access tokens work longer
+
+Lets access tokens of yours, or of agents you answer for, work longer with the same secret, so nothing changes in the programs that use them. That also works for a week after they ran out. They can do no more than before.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `access_keep_tokens` |
+| Command line | `plumbline access keep-tokens` |
+| API | `POST /api/v1/ORGANIZATION/access.keep_tokens` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `clients` | list of text | Which ones, as `client` in the list of access tokens names them. |
+| `days` | number | For how many days from now, up to 365. |
+
+```sh
+plumbline access keep-tokens $TOKEN --days 90   # refused
+```
+
+## Let access tokens run out
+
+Says that access tokens of yours, or of agents you answer for, may run out when their time is over. The inbox no longer asks about them. Until then they go on working.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `access_let_tokens_end` |
+| Command line | `plumbline access let-tokens-end` |
+| API | `POST /api/v1/ORGANIZATION/access.let_tokens_end` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `clients` | list of text | Which ones, as `client` in the list of access tokens names them. |
+
+```sh
+plumbline access let-tokens-end $TOKEN   # refused
 ```
 
 ## Who am I

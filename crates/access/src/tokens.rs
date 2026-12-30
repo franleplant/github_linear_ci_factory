@@ -17,6 +17,9 @@ pub struct TokenInfo {
     pub created: u64,
     /// To within five minutes.
     pub last_used: Option<u64>,
+    /// It runs out soon, or did so in the last week, and can still work longer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub runs_out: bool,
 }
 impl From<Token> for TokenInfo {
     fn from(t: Token) -> Self {
@@ -28,6 +31,7 @@ impl From<Token> for TokenInfo {
             expires: t.expires,
             created: t.created,
             last_used: t.last_used,
+            runs_out: false,
         }
     }
 }
@@ -72,7 +76,10 @@ impl Query for Tokens {
             return Err(Fault::not_found("such member"));
         }
         let all = view.as_system("decided above", |v| v.by::<Token>("member", &(&member,), None, 1000))?;
-        Ok(all.items.into_iter().filter(|t| t.connection.is_none()).map(Into::into).collect())
+        let now = view.now();
+        let runs_out = |t: &Token| t.expires.is_some_and(|e| rules::access::is_ending(t.created, e, now));
+        let shown = |t: Token| TokenInfo { runs_out: runs_out(&t), ..t.into() };
+        Ok(all.items.into_iter().filter(|t| t.connection.is_none()).map(shown).collect())
     }
 }
 
@@ -128,6 +135,7 @@ impl Command for AddToken {
             made_by: me.client,
             for_run: None,
             connection: None,
+            may_end: false,
         };
         let client = t.client();
         tx.as_system("decided above", |tx| {
@@ -136,6 +144,128 @@ impl Command for AddToken {
         })?;
         tx.emit(&Scope::member(&member), &subject(&member), &TokenAdded { client })?;
         Ok(t.into())
+    }
+}
+
+/// The longest that a token is given at once.
+const LONGEST: u32 = 365;
+const DAY: u64 = 86_400_000;
+/// One that was not used for so long is not missed.
+const USED: u64 = 14 * DAY;
+
+/// The access tokens that run out soon, or did so in the last days, and were in use until then: yours and those
+/// of agents you answer for, what ends first in front. Without those of which someone said that they may end.
+pub fn ending(view: &View) -> Result<Vec<Token>, Fault> {
+    let (me, now) = (view.actor().member.clone(), view.now());
+    // As in the list of them.
+    if view.level(&Scope::member(&me))? < Level::Read {
+        return Ok(vec![]);
+    }
+    view.as_system("only those of members they answer for", |v| {
+        let Some(who) = v.get::<Member>(&me)?.filter(Member::is_active_person) else { return Ok(vec![]) };
+        let mut members = v.by::<Member>("sponsor", &("member", &me), None, usize::MAX)?.items;
+        for team in v.teams_of(&me)? {
+            members.extend(v.by::<Member>("sponsor", &("team", &team), None, usize::MAX)?.items);
+        }
+        members.retain(|m| m.active && m.is_agent());
+        members.push(who);
+        let mut all = Vec::new();
+        for m in members {
+            all.extend(v.by::<Token>("member", &(&m.id,), None, 1000)?.items.into_iter().filter(|t| {
+                let in_use = |end: u64| t.last_used.is_some_and(|u| u + USED > now.min(end));
+                let soon = |end: u64| rules::access::is_ending(t.created, end, now) && in_use(end);
+                t.connection.is_none() && !t.may_end && t.expires.is_some_and(soon)
+            }));
+        }
+        all.sort_by_key(|t| (t.expires, t.hash.clone()));
+        all.dedup_by(|a, b| a.hash == b.hash);
+        Ok(all)
+    })
+}
+
+/// Tokens that the actor answers for, each once.
+fn answered_for(tx: &mut Tx, clients: &[String]) -> Result<Vec<Token>, Fault> {
+    tx.require(&Scope::member(&tx.actor().member.clone()), Level::Write)?;
+    if clients.is_empty() || clients.len() > 100 {
+        return Err(Fault::invalid("Name between 1 and 100 access tokens."));
+    }
+    let mut all = Vec::new();
+    for c in clients.iter().collect::<std::collections::BTreeSet<_>>() {
+        let t = tx.as_system("whether they may is decided before anything is said", |v| {
+            Ok(v.by::<Token>("client", &(c,), None, 1)?.items.pop())
+        })?;
+        match t {
+            Some(t) if t.connection.is_none() && t.for_run.is_none() && answers_for(tx, &t.member)? => all.push(t),
+            _ => return Err(Fault::not_found("such token")),
+        }
+    }
+    Ok(all)
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct KeepTokensIn {
+    /// Which ones, as `client` in the list of access tokens names them.
+    pub clients: Vec<String>,
+    /// For how many days from now, up to 365.
+    pub days: u32,
+}
+operation!(KeepTokens: KeepTokensIn => Vec<TokenInfo>, "access.keep_tokens", "Let access tokens work longer", "Lets access tokens of yours, or of agents you answer for, work longer with the same secret, so nothing changes in the programs that use them. That also works for a week after they ran out. They can do no more than before.", NEEDS_PERSON);
+impl Command for KeepTokens {
+    fn run(tx: &mut Tx, i: KeepTokensIn) -> Result<Vec<TokenInfo>, Fault> {
+        if i.days == 0 || i.days > LONGEST {
+            return Err(Fault::invalid("Give between 1 and 365 days."));
+        }
+        let mut all = answered_for(tx, &i.clients)?;
+        // One that was made with another lasts no longer than that, so the other goes first.
+        all.sort_by_key(|t| t.made_by.is_some());
+        let mut kept = Vec::new();
+        for mut t in all {
+            let Some(until) = t.expires else {
+                return Err(Fault::conflict(format!("“{}” works until it is revoked.", t.name)));
+            };
+            let maker = match &t.made_by {
+                None => None,
+                Some(m) => tx.as_system("only when it ends", |v| {
+                    Ok(v.by::<Token>("client", &(m,), None, 1)?.items.pop().map(|m| m.expires))
+                })?,
+            };
+            let (now, more) = (tx.now(), u64::from(i.days) * DAY);
+            let Some(then) = rules::access::works_until(until, maker.flatten(), more, now) else {
+                return Err(Fault::conflict(if now >= until.saturating_add(rules::access::ENDING) {
+                    format!("“{}” ran out more than a week ago. Create a new one.", t.name)
+                } else if until >= now.saturating_add(more) {
+                    format!("“{}” works longer than that already.", t.name)
+                } else {
+                    format!(
+                        "“{}” was made with another access token, which ends no later. Let that one work longer first.",
+                        t.name
+                    )
+                }));
+            };
+            (t.expires, t.may_end) = (Some(then), false);
+            tx.as_system("decided above", |tx| tx.put(&t))?;
+            let what = TokenKept { client: t.client(), until: then };
+            tx.emit(&Scope::member(&t.member), &subject(&t.member), &what)?;
+            kept.push(t.into());
+        }
+        Ok(kept)
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct LetTokensEndIn {
+    /// Which ones, as `client` in the list of access tokens names them.
+    pub clients: Vec<String>,
+}
+operation!(LetTokensEnd: LetTokensEndIn => Nothing, "access.let_tokens_end", "Let access tokens run out", "Says that access tokens of yours, or of agents you answer for, may run out when their time is over. The inbox no longer asks about them. Until then they go on working.", NEEDS_PERSON);
+impl Command for LetTokensEnd {
+    fn run(tx: &mut Tx, i: LetTokensEndIn) -> Result<Nothing, Fault> {
+        for mut t in answered_for(tx, &i.clients)?.into_iter().filter(|t| !t.may_end) {
+            t.may_end = true;
+            tx.as_system("decided above", |tx| tx.put(&t))?;
+            tx.emit(&Scope::member(&t.member), &subject(&t.member), &TokenMayEnd { client: t.client() })?;
+        }
+        Ok(Nothing {})
     }
 }
 
