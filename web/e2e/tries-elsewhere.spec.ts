@@ -6,23 +6,23 @@ test.use({ full: false });
 
 test("a person stops an agent from outside that keeps trying, and says what is missing in a ticket that several left", { tag: "@film" }, async ({ page, request, browser }) => {
   const owner = Agent.owner(request);
-  await owner.use("access_create_team", { handle: "ferry-desk", name: "Ferry desk" });
+  await owner.use("access_create_team", { handle: "kiosk-row", name: "Kiosk row" });
   const runa = await member(browser, "Runa Holm");
-  await owner.use("access_give", { place: "team:ferry-desk", to: { member: runa.id }, level: "write" });
+  await owner.use("access_give", { place: "team:kiosk-row", to: { member: runa.id }, level: "write" });
   const crew: Agent[] = [];
-  for (const name of ["Ferry caller", "Ferry clerk", "Ferry scout"]) {
-    const a = await Agent.join(request, name, "ferry-desk", "Helps at the ferry desk");
+  for (const name of ["Kiosk caller", "Kiosk clerk", "Kiosk scout"]) {
+    const a = await Agent.join(request, name, "kiosk-row", "Helps at the kiosks");
     await asSam(request, "access_set_sponsor", { agent: a.id, sponsor: { member: runa.id } });
     crew.push(a);
   }
   await page.context().addCookies(runa.cookies);
   const [caller] = crew as [Agent, Agent, Agent];
-  for (let n = 0; n < 6; n++) await caller.use("access_create_team", { handle: "ferry-robots", name: "Ferry robots" }).then(() => expect(n, "it was allowed").toBe(-1), () => {});
+  for (let n = 0; n < 6; n++) await caller.use("access_create_team", { handle: "kiosk-robots", name: "Kiosk robots" }).then(() => expect(n, "it was allowed").toBe(-1), () => {});
 
   await open(page, "home");
-  const line = page.getByRole("link", { name: "Ferry caller kept trying what it was refused" }).first();
+  const line = page.getByRole("link", { name: "Kiosk caller kept trying what it was refused" }).first();
   await expect(line).toBeVisible();
-  await say(page, "Ferry caller runs in a program of its own. It was refused the same thing six times, and that is one line for Runa, who answers for it.");
+  await say(page, "Kiosk caller runs in a program of its own. It was refused the same thing six times, and that is one line for Runa, who answers for it.");
   await look(page);
   await line.click();
   await expect(page.getByText("6 times").first()).toBeVisible();
@@ -30,7 +30,7 @@ test("a person stops an agent from outside that keeps trying, and says what is m
   await say(page, "Runa pauses it from here. Whoever wonders why it does nothing reads the reason.");
   await look(page);
   await page.getByRole("dialog").getByRole("button", { name: "Pause" }).click();
-  await expect.poll(async () => String(await caller.use("tickets_list", { place: "team:ferry-desk" }).catch((e: Error) => e))).toContain("is paused");
+  await expect.poll(async () => String(await caller.use("tickets_list", { place: "team:kiosk-row" }).catch((e: Error) => e))).toContain("is paused");
   await expect(page.getByText("Paused", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Decide", exact: true }).first().click();
   const decide = page.getByRole("dialog");
@@ -39,7 +39,7 @@ test("a person stops an agent from outside that keeps trying, and says what is m
   await decide.getByRole("button", { name: "Decide" }).click();
   await expect(decide).toBeHidden();
 
-  const ticket = (await owner.use("tickets_create", { team: "ferry-desk", title: "Print the winter timetable", unrelated: true })).id as string;
+  const ticket = (await owner.use("tickets_create", { team: "kiosk-row", title: "Print the winter timetable", unrelated: true })).id as string;
   for (const [i, findings] of [[1, "There is no winter timetable to print."], [2, "I found only the summer times."], [1, "Still nothing to print."]] as const) {
     const a = crew[i] as Agent;
     const epoch = (await a.use("tickets_claim", { ticket })).hold.epoch as number;
