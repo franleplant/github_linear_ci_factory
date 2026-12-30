@@ -87,7 +87,8 @@ fn invalid(why: String) -> Failure {
 /// sent, but never the key, which is left out in any case.
 fn refused(to: &Connection, status: u16, message: &str) -> Failure {
     let trouble = match status {
-        401..=403 => Trouble::Key,
+        401 => Trouble::Key,
+        402 | 403 => Trouble::Lacks,
         408 | 409 | 425 | 429 | 500.. => Trouble::Busy,
         _ => Trouble::Invalid,
     };
@@ -96,8 +97,10 @@ fn refused(to: &Connection, status: u16, message: &str) -> Failure {
         why = why.replace(&to.key, "(the key)");
     }
     let why = match (trouble, why.is_empty()) {
-        (Trouble::Key, true) => format!("It does not accept the key (status {status})."),
-        (Trouble::Key, false) => format!("It does not accept the key, or the key may not use this model: {why}"),
+        (Trouble::Key | Trouble::Lacks, true) => format!("It does not accept the key (status {status})."),
+        (Trouble::Key | Trouble::Lacks, false) => {
+            format!("It does not accept the key, or the key may not use this model: {why}")
+        }
         (_, true) => format!("It answered with status {status}."),
         (_, false) => why,
     };

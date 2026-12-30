@@ -176,17 +176,14 @@ struct Wrong {
     why: String,
     /// The service did nothing, so the agent can wait until it does.
     waits: Option<Cause>,
-    /// The service knows the key, which may not do this.
-    lacks: bool,
 }
 fn wrong(why: impl Into<String>, waits: Option<Cause>) -> Option<Wrong> {
-    Some(Wrong { why: why.into(), waits, lacks: false })
+    Some(Wrong { why: why.into(), waits })
 }
 /// What an answer says about the key.
 fn how((_, failed, wrong): &Told) -> How {
     match wrong {
         Some(Wrong { waits: Some(Cause::Key), .. }) => How::Refused,
-        Some(Wrong { lacks: true, .. }) => How::Lacks,
         _ if *failed => How::Unsure,
         _ => How::In,
     }
@@ -292,7 +289,7 @@ fn call(net: &dyn outside::Network, r: &Ready) -> Told {
         let said = |why: &str| format!("It answered {}. {why}", a.status);
         let trouble = match a.status {
             _ if locked_out => wrong("It does not accept the key. That may have run out.", Some(Cause::Key)),
-            403 => Some(Wrong { why: said("Its key may be wrong or lack a right."), waits: None, lacks: true }),
+            403 => wrong(said("Its key may be wrong or lack a right."), None),
             429 | 503 => wrong(said("It can do nothing now."), Some(Cause::Silent)),
             502 | 504 if !t.changes => wrong(said("It can do nothing now."), Some(Cause::Silent)),
             _ => None,
@@ -416,7 +413,7 @@ pub fn look(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
             match how {
                 How::In => connections::checked(tx, &id, None, ends)?,
                 How::Refused => connections::checked(tx, &id, Some("It does not accept the key."), None)?,
-                How::Lacks | How::Unsure => {}
+                How::Unsure => {}
             }
             Ok(Value::Null)
         })?;

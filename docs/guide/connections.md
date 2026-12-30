@@ -57,7 +57,7 @@ plumbline connections receive gitlab '{"x-gitlab-token": "a-long-random-secret-o
 
 ## Replace its key
 
-Enter the new key while the old one still works, and nothing stops. The one before stays, sealed, until the service has let someone in with the new one. If the service refuses the new one, agents go on with the one before in the same moment, and whoever manages the connection has a line about it in the inbox.
+Enter the new key while the old one still works, and nothing stops. The one before stays, sealed, until the service has let someone in with the new one. If the service refuses the new one, agents go on with the one before in the same moment, and whoever manages the connection has a line about it in the inbox. A new key that is accepted but may do less stays: the one before is not used for what the new one may not do.
 
 ```sh
 plumbline connections connect --connection sentry --key ANOTHER-KEY-FROM-SENTRY

@@ -65,8 +65,8 @@ pub(crate) fn end(now: u64, said: Option<u64>) -> Result<Option<Option<u64>>, Fa
 pub(crate) enum How {
     In,
     Refused,
-    /// The key counts, but not for this.
-    Lacks,
+    /// Also when the key counts but may not do this. A person can have wanted just that, so the one before,
+    /// which may do more, is not used for it.
     Unsure,
 }
 /// Which key let us in, if that is certain.
@@ -91,11 +91,10 @@ pub(crate) fn either<T>(
         return Ok((first, None));
     }
     let second = with_before()?;
-    Ok(match (new, how(&second)) {
-        (_, How::In) => (second, Some(Went::Before)),
-        (How::Refused, How::Refused) => (first, Some(Went::Neither)),
-        (How::Refused, _) => (second, None),
-        _ => (first, None),
+    Ok(match how(&second) {
+        How::In => (second, Some(Went::Before)),
+        How::Refused => (first, Some(Went::Neither)),
+        How::Unsure => (second, None),
     })
 }
 
@@ -155,15 +154,12 @@ mod tests {
     fn the_one_before_is_asked_only_if_the_new_one_is_refused() {
         use How::*;
         let went = |new: How, old: How| either(new, |h| *h, || Ok(old)).unwrap().1;
-        for old in [In, Refused, Lacks, Unsure] {
+        for old in [In, Refused, Unsure] {
             assert_eq!(went(In, old), Some(Went::New));
             assert_eq!(went(Unsure, old), None);
         }
         assert_eq!(went(Refused, In), Some(Went::Before));
-        assert_eq!(went(Lacks, In), Some(Went::Before));
         assert_eq!(went(Refused, Refused), Some(Went::Neither));
-        for (new, old) in [(Refused, Lacks), (Refused, Unsure), (Lacks, Refused), (Lacks, Lacks), (Lacks, Unsure)] {
-            assert_eq!(went(new, old), None);
-        }
+        assert_eq!(went(Refused, Unsure), None);
     }
 }
