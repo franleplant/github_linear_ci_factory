@@ -509,6 +509,9 @@ pub struct Detail {
     /// An agent finished it. What it said at the end, and what there is of its work.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub word: Option<crate::word::WordOut>,
+    /// What it was built on and was opened again, after this was finished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub built_on: Option<crate::shaken::Opened>,
     /// Its text is from outside the team, or from a run that read such text, and nobody here has
     /// accepted it (ACC-14).
     pub untrusted: bool,
@@ -585,6 +588,7 @@ impl Query for Get {
             compact,
             done_without_support,
             word,
+            built_on: crate::shaken::show(v, &ticket)?,
             promises: crate::targets::of(v, &id)?,
             from_outside: crate::intake::of(v, &id)?,
             given: crate::given::of(v, &id)?,

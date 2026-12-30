@@ -73,6 +73,7 @@ pub fn over(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     for d in tx.by::<Ticket>("duplicate", &(&id,), None, usize::MAX)?.items {
         ripple(tx, On::Ticket(d.id))?;
     }
+    crate::shaken::settled(tx, &mut t.clone())?;
     tx.remove(&t)?;
     let left: Vec<&str> = blocked.iter().map(|b| b.blocked.as_str()).chain(t.parent.as_deref()).collect();
     refresh(tx, &left)

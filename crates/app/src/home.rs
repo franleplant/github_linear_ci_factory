@@ -405,32 +405,46 @@ fn with_rest(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
 fn built_on(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
     /// As many as can be settled in one step.
     const STEP: usize = 100;
-    let mut by: Vec<(String, u64, Vec<Ticket>)> = Vec::new();
+    let mut by: Vec<(Vec<Ticket>, usize, u64, Vec<Ticket>)> = Vec::new();
     for t in tickets::shaken::shaken_for(v, me, STEP)? {
-        let Some(s) = t.shaken.clone() else { continue };
-        match by.iter_mut().find(|(on, ..)| *on == s.on) {
+        let Some(at) = t.shaken.as_ref().map(|s| s.at) else { continue };
+        let (on, hidden) = tickets::shaken::grounds(v, &t)?;
+        let is_same = |(o, h, ..): &&mut (Vec<Ticket>, usize, u64, Vec<Ticket>)| {
+            *h == hidden && o.iter().map(|b| &b.id).eq(on.iter().map(|b| &b.id))
+        };
+        match by.iter_mut().find(is_same) {
             Some((.., all)) => all.push(t),
-            None => by.push((s.on, s.at, vec![t])),
+            None => by.push((on, hidden, at, vec![t])),
         }
     }
     let labelled = |label: &str, a: Action| Action { label: Some(label.into()), ..a };
     let mut needs = Vec::new();
-    for (on, since, all) in by {
-        let base = v.get::<Ticket>(&on)?;
+    for (on, hidden, since, all) in by {
         let first = &all[0];
         let named: Vec<String> = all.iter().map(|t| format!("- {} (#{})", t.title, t.id)).collect();
-        let why = base.as_ref().and_then(|b| b.reopened_why.clone());
-        let open = base.as_ref().is_none_or(|b| !b.category.is_closed());
-        let (one, name) = (all.len() == 1, base.as_ref().map(|b| b.title.clone()));
-        let what = match (&name, open) {
-            (Some(name), true) => format!("“{name}” was opened again. This was built on it, and finished before that."),
-            (Some(name), false) => {
-                format!("“{name}” was opened again and is finished anew. This was built on it before.")
+        let one = all.len() == 1;
+        let names: Vec<String> = on.iter().map(|b| format!("“{}”", b.title)).collect();
+        let open = on.iter().any(|b| !b.category.is_closed());
+        let what = match names.split_last() {
+            None => "Something that this was built on was opened again.".to_owned(),
+            Some((last, rest)) => {
+                let and = if hidden > 0 { ", and something else that you cannot see" } else { "" };
+                let (names, were) = match rest {
+                    [] => (format!("{last}{and}"), if hidden > 0 { "were" } else { "was" }),
+                    rest => (format!("{} and {last}{and}", rest.join(", ")), "were"),
+                };
+                match open || hidden > 0 {
+                    true => format!("{names} {were} opened again. This was built on it, and finished before that."),
+                    false => format!("{names} {were} opened again, and finished anew. This was built on it before."),
+                }
             }
-            (None, _) => "Something that this was built on was opened again.".into(),
         };
         let what = if one { what } else { what.replace("This was", "These were") };
-        let said = why.into_iter().chain((!one).then(|| named.join("\n"))).collect::<Vec<_>>().join("\n\n");
+        let what = if on.len() + hidden > 1 { what.replace("built on it", "built on them") } else { what };
+        // With more than one, each reason says what it is about.
+        let whys = on.iter().filter_map(|b| b.reopened_why.as_ref().map(|why| (b, why)));
+        let whys = whys.map(|(b, why)| if on.len() == 1 { why.clone() } else { format!("{}: {why}", b.title) });
+        let said = whys.chain((!one).then(|| named.join("\n"))).collect::<Vec<_>>().join("\n\n");
         let more: Vec<&String> = all[1..].iter().map(|t| &t.id).collect();
         let mut keep = json!({ "ticket": first.id });
         if !one {

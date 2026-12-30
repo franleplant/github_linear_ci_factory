@@ -12,7 +12,7 @@ use kernel::*;
 use serde_json::{Value, json};
 use sim::script::Script;
 use sim::world;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use workflows::outside::{Network, Outside, Unanswered};
@@ -4200,6 +4200,67 @@ fn work_built_on_something_opened_again_does_not_go_on_as_if_nothing_happened() 
         let t = e.of(27, id)["ticket"].clone();
         assert_eq!((&t["category"], &t["shaken"]), (&json!("done"), &Value::Null), "{t}");
     }
+}
+
+/// PLAN-10: work built on two tickets names both when both are opened again, and who cannot see one of them
+/// learns only that there is one.
+#[test]
+fn work_built_on_two_things_opened_again_names_each_that_the_reader_can_see() {
+    let e = Ends::new();
+    let done = |now: u64, team: &str, title: &str| {
+        let i = json!({ "team": team, "title": title, "unrelated": true });
+        let id = e.d.at(now, "tickets.create", i)["id"].as_str().unwrap().to_owned();
+        let hold = e.d.at(now, "tickets.claim", json!({ "ticket": id }));
+        let epoch = e.d.at(now, "tickets.get", json!({ "ticket": id }))["ticket"]["hold"]["epoch"].clone();
+        assert!(epoch.is_u64(), "{hold}");
+        e.d.at(now, "tickets.finish", json!({ "ticket": id, "epoch": epoch }));
+        id
+    };
+    e.d.at(10, "access.create_team", json!({ "handle": "secret", "name": "Secret" }));
+    e.d.at(10, "access.change_team", json!({ "team": "secret", "visibility": "private" }));
+    let prices = done(20, "core", "Prices");
+    let sizes = done(20, "core", "Sizes");
+    let hidden = done(20, "secret", "Salaries");
+    let labels = e.ticket(21, "Labels");
+    for other in [&prices, &sizes, &hidden] {
+        e.d.at(21, "tickets.link", json!({ "ticket": labels, "kind": "blocked_by", "other": other }));
+    }
+    e.does.lock().unwrap().insert(labels.clone(), vec![ends("done", &[])]);
+    e.as_rosa(22, "tickets.give", json!({ "ticket": labels, "agent": e.agent }));
+    e.d.settle(22);
+    assert_eq!(e.of(22, &labels)["ticket"]["category"], "done");
+
+    for (now, id, why) in [(23, &prices, "No tax."), (24, &sizes, "Too small."), (25, &hidden, "Too high.")] {
+        e.d.at(now, "tickets.reopen", json!({ "ticket": id, "why": why }));
+    }
+    // Rosa, who gave it out, sees both that she can see, with their reasons, and that there is one more.
+    let rosas = e.of(26, &labels);
+    let names = |of: &Value| -> BTreeSet<String> {
+        of["built_on"]["tickets"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap().into()).collect()
+    };
+    let both = BTreeSet::from(["Prices".to_owned(), "Sizes".to_owned()]);
+    assert_eq!((names(&rosas), &rosas["built_on"]["hidden"]), (both, &json!(1)), "{rosas}");
+    let owners = e.d.at(26, "tickets.get", json!({ "ticket": labels }));
+    assert_eq!((names(&owners).len(), &owners["built_on"]["hidden"]), (3, &json!(0)));
+    let lines = e.lines(26, &e.rosa);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let text = lines[0].to_string();
+    assert!(["Prices", "No tax.", "Sizes", "Too small.", "cannot see"].iter().all(|w| text.contains(w)), "{text}");
+    // Neither the ticket, nor lists, nor its history, nor what happened says which the hidden one is.
+    let about = json!({ "ticket": labels });
+    let list = e.as_rosa(26, "tickets.list", json!({ "team": "core", "closed": true }));
+    let past = e.as_rosa(26, "tickets.history", about.clone());
+    assert!(past.to_string().contains("ticket.shaken"), "{past}");
+    let happened = e.d.o.engine.look("r", Actor::member(&e.rosa, "web"), 26, |v: &View| v.events(0, usize::MAX));
+    let shaken: Vec<_> = happened.unwrap().0.0.into_iter().filter(|h| h.event.kind == "ticket.shaken").collect();
+    assert_eq!(shaken.len(), 3);
+    for said in [rosas, json!(lines), list, json!(shaken.iter().map(|h| &h.event.data).collect::<Vec<_>>())] {
+        assert!(!said.to_string().contains(&hidden) && !said.to_string().contains("Salaries"), "{said}");
+    }
+
+    // One answer is about all of them, and nothing is left of it.
+    e.d.o.here(27, &e.rosa, "tickets.confirm", about).unwrap();
+    assert_eq!((e.of(27, &labels)["built_on"].clone(), e.lines(27, &e.rosa).len()), (Value::Null, 0));
 }
 
 /// FAC-13: the last words of an agent are only for those who may see all that it read.

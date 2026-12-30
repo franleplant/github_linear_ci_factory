@@ -192,7 +192,8 @@ fn enter_with(
     }
     let (from, was) = (t.category, t.status.clone());
     if to != Category::Done {
-        (t.word, t.shaken) = (None, None);
+        t.word = None;
+        crate::shaken::settled(tx, t)?;
     } else if from != to && matches!(cause, Cause::Finished | Cause::ByHand) {
         t.word = crate::word::given(tx, t)?;
     }

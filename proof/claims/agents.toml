@@ -2430,6 +2430,15 @@ check = "work_built_on_something_opened_again_does_not_go_on_as_if_nothing_happe
 limits = "One agent, three tickets that wait directly for one, and a scripted model. That the agent was told is known, not that a real model heeds it. Agents with a program of their own cannot be told while they work, only find out when they finish. Work that nobody linked as waiting is not found. A reverted pull request takes the same way and is not tried here."
 
 [[claim]]
+supports = ["PLAN-10"]
+claim = "Finished work that was built on several tickets names each of them that is opened again and that the reader can see, with its reason, and says only how many others there are. One answer settles all of them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "work_built_on_two_things_opened_again_names_each_that_the_reader_can_see"
+limits = "One finished ticket, two tickets that the reader can see and one that they cannot. The ticket, the list, the inbox and the event are searched for the hidden one. Exports, which name every link, are not."
+
+[[claim]]
 supports = ["PLAN-8", "FAC-11"]
 claim = "In the browser, a person opens a ticket again and says why, finds on their inbox and on the goal what was built on it, has that done again, and both agents go on by themselves once the first ticket is finished anew."
 level = "demonstrated"
