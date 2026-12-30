@@ -10,7 +10,7 @@ use agents::instead::{self, What};
 use agents::work::Session;
 use kernel::*;
 use objects::Source as _;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use tickets::model::{Category, Note, Ticket};
 use tickets::projects::{self, Initiative, Project, ProjectState};
 use tickets::word::OnWord;
@@ -123,10 +123,24 @@ fn decided(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
     // What their agents needed, and someone else decided.
     let (settled, cut) = instead::since(v, since, LOOK)?;
     let mut last = BTreeSet::new();
+    // One answer for the access tokens of several agents is one line.
+    let of_tokens = |s: &instead::Settled| matches!(s.what, What::KeptToken | What::LetTokenEnd);
+    let mut at_once = BTreeMap::<_, BTreeSet<String>>::new();
+    for s in settled.iter().filter(|s| of_tokens(s)) {
+        at_once.entry((s.at, s.by.member.clone())).or_default().insert(s.agent.clone());
+    }
     for s in settled {
-        let (about, title) = instead::about(v, &s)?;
+        let (about, mut title) = instead::about(v, &s)?;
+        let mut several = false;
+        if of_tokens(&s) {
+            match at_once.remove(&(s.at, s.by.member.clone())).map(|a| a.len()) {
+                None => continue,
+                Some(1) => {}
+                Some(n) => (title, several) = (format!("Access tokens of {n} agents"), true),
+            }
+        }
         // Only the last about each, because that is what holds.
-        if !last.insert(title.clone()) {
+        if !several && !last.insert(title.clone()) {
             continue;
         }
         let what = match s.what {
@@ -134,6 +148,8 @@ fn decided(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
             What::Ended => "It was ended.",
             What::Told => "It was told what to do.",
             What::GaveAccess { .. } => "It was given the access that it asked for.",
+            What::KeptToken => "Kept with the same secret.",
+            What::LetTokenEnd => "May run out.",
             What::RefusedAccess { .. } => "It was refused the access that it asked for.",
         };
         lines.push(AwayLine { what: what.into(), by: Some(s.by), ..nothing(about, title, s.at) });

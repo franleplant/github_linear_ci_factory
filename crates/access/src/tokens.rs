@@ -1,3 +1,4 @@
+use crate::instead::{self, What};
 use crate::model::*;
 use kernel::*;
 use schemars::JsonSchema;
@@ -180,7 +181,7 @@ pub struct Ending {
 }
 
 /// The access tokens that run out soon, or did so in the last days, and were in use until then: yours and those
-/// of agents you answer for, what ends first in front. Without those of which someone said that they may end, and those
+/// of agents you answer for, also for someone who let you, what ends first in front. Without those of which someone said that they may end, and those
 /// that a connected program made for itself, which last an hour.
 pub fn ending(view: &View) -> Result<Vec<Ending>, Fault> {
     let (me, now) = (view.actor().member.clone(), view.now());
@@ -190,11 +191,17 @@ pub fn ending(view: &View) -> Result<Vec<Ending>, Fault> {
     }
     view.as_system("only those of members they answer for", |v| {
         let Some(who) = v.get::<Member>(&me)?.filter(Member::is_active_person) else { return Ok(vec![]) };
-        let mut members = v.by::<Member>("sponsor", &("member", &me), None, usize::MAX)?.items;
-        for team in v.teams_of(&me)? {
-            members.extend(v.by::<Member>("sponsor", &("team", &team), None, usize::MAX)?.items);
+        let mut members = Vec::new();
+        for m in instead::sponsored(v, &me)? {
+            if !instead::is_handed_over(v, &m.id)? {
+                members.push(m);
+            }
         }
-        members.retain(|m| m.active && m.is_agent());
+        for a in instead::others(v)? {
+            if instead::stands_in(v, &a)?.is_some() {
+                members.extend(v.get::<Member>(&a)?);
+            }
+        }
         members.push(who);
         let mut all = Vec::new();
         for m in members {
@@ -229,7 +236,7 @@ pub fn ending(view: &View) -> Result<Vec<Ending>, Fault> {
     })
 }
 
-/// Tokens that the actor answers for, each once.
+/// Tokens that the actor answers for, or decides about for someone who let them, each once.
 fn answered_for(tx: &mut Tx, clients: &[String]) -> Result<Vec<Token>, Fault> {
     tx.require(&Scope::member(&tx.actor().member.clone()), Level::Write)?;
     if clients.is_empty() || clients.len() > 100 {
@@ -241,7 +248,13 @@ fn answered_for(tx: &mut Tx, clients: &[String]) -> Result<Vec<Token>, Fault> {
             Ok(v.by::<Token>("client", &(c,), None, 1)?.items.pop())
         })?;
         match t {
-            Some(t) if t.connection.is_none() && t.for_run.is_none() && answers_for(tx, &t.member)? => all.push(t),
+            Some(t)
+                if t.connection.is_none()
+                    && t.for_run.is_none()
+                    && (answers_for(tx, &t.member)? || instead::stands_in(tx, &t.member)?.is_some()) =>
+            {
+                all.push(t);
+            }
             _ => return Err(Fault::not_found("such token")),
         }
     }
@@ -255,7 +268,7 @@ pub struct KeepTokensIn {
     /// For how many days from now, up to 365.
     pub days: u32,
 }
-operation!(KeepTokens: KeepTokensIn => Vec<TokenInfo>, "access.keep_tokens", "Let access tokens work longer", "Lets access tokens of yours, or of agents you answer for, work longer with the same secret, so nothing changes in the programs that use them. That also works for a week after they ran out. They can do no more than before.", NEEDS_PERSON);
+operation!(KeepTokens: KeepTokensIn => Vec<TokenInfo>, "access.keep_tokens", "Let access tokens work longer", "Lets access tokens of yours, or of agents you answer for or decide about for someone who is away, work longer with the same secret, so nothing changes in the programs that use them. That also works for a week after they ran out. They can do no more than before.", NEEDS_PERSON);
 impl Command for KeepTokens {
     fn run(tx: &mut Tx, i: KeepTokensIn) -> Result<Vec<TokenInfo>, Fault> {
         if i.days == 0 || i.days > LONGEST {
@@ -297,6 +310,7 @@ impl Command for KeepTokens {
             tx.as_system("decided above", |tx| tx.put(&t))?;
             let what = TokenKept { client: t.client(), until: then };
             tx.emit(&Scope::member(&t.member), &subject(&t.member), &what)?;
+            instead::decided(tx, &t.member, What::KeptToken)?;
             kept.push(t.into());
         }
         Ok(kept)
@@ -308,13 +322,14 @@ pub struct LetTokensEndIn {
     /// Which ones, as `client` in the list of access tokens names them.
     pub clients: Vec<String>,
 }
-operation!(LetTokensEnd: LetTokensEndIn => Nothing, "access.let_tokens_end", "Let access tokens run out", "Says that access tokens of yours, or of agents you answer for, may run out when their time is over. The inbox no longer asks about them. Until then they go on working.", NEEDS_PERSON);
+operation!(LetTokensEnd: LetTokensEndIn => Nothing, "access.let_tokens_end", "Let access tokens run out", "Says that access tokens of yours, or of agents you answer for or decide about for someone who is away, may run out when their time is over. The inbox no longer asks about them. Until then they go on working.", NEEDS_PERSON);
 impl Command for LetTokensEnd {
     fn run(tx: &mut Tx, i: LetTokensEndIn) -> Result<Nothing, Fault> {
         for mut t in answered_for(tx, &i.clients)?.into_iter().filter(|t| !t.may_end) {
             t.may_end = true;
             tx.as_system("decided above", |tx| tx.put(&t))?;
             tx.emit(&Scope::member(&t.member), &subject(&t.member), &TokenMayEnd { client: t.client() })?;
+            instead::decided(tx, &t.member, What::LetTokenEnd)?;
         }
         Ok(Nothing {})
     }

@@ -1,6 +1,7 @@
 //! What needs someone in each area. An area where something can wait for a person adds it here. See
 //! `inbox::home`.
 
+use crate::at_limit::with_why;
 use crate::by_agents::{self, still_to_review};
 use crate::holds;
 use crate::objects;
@@ -869,17 +870,19 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
     let open =
         <agents::flags::List as Query>::run(v, agents::flags::FlagsIn { run: None, agent: None, decided: false })?
             .items;
-    let need = |f: agents::flags::FlagOut| Need {
+    let need = |f: agents::flags::FlagOut, why: Option<String>| Need {
         about: format!("flag:{}", f.flag.id),
         title: Some(f.title),
         place: f.flag.place,
         kind: NeedKind::Look,
-        what: if f.holds {
-            "What came of this work waits until a person has looked."
-        } else {
-            "A person should look at what happened."
-        }
-        .into(),
+        what: with_why(
+            [&why].into_iter(),
+            if f.holds {
+                "What came of this work waits until a person has looked."
+            } else {
+                "A person should look at what happened."
+            },
+        ),
         part_of: vec![],
         said: None,
         said_by: None,
@@ -905,7 +908,12 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
     for (kind, all) in by_kind {
         let agents: BTreeSet<&String> = all.iter().flat_map(|f| &f.flag.agents).collect();
         let (n, title) = (agents.len(), kind.of_several(agents.len()));
-        let mut each = all.into_iter().map(need);
+        let mut each = Vec::new();
+        for f in all {
+            let why = ::access::instead::because(v, &f.flag.agents)?;
+            each.push(need(f, why));
+        }
+        let mut each = each.into_iter();
         if n < MANY || each.len() < MANY {
             needs.extend(each);
         } else if let Some(mut first) = each.next() {
@@ -951,18 +959,22 @@ fn in_the_way(v: &View) -> Result<Vec<Need>, Fault> {
             },
             _ => trouble_in_words(&t),
         };
+        let why = ::access::instead::because(v, &t.agents)?;
         Ok(Need {
             about: format!("trouble:{}", t.id),
             title: Some(name),
             place: t.place,
             kind: NeedKind::Look,
-            what: match t.before {
-                Some(_) => "A person told them what to do, and it goes on.".into(),
-                None if t.kind == ::trouble::TroubleKind::PassedOn => {
-                    "The next one will leave it too, unless a person says what is missing.".into()
-                }
-                None => "It goes on until a person tells them what to do.".into(),
-            },
+            what: with_why(
+                [&why].into_iter(),
+                match t.before {
+                    Some(_) => "A person told them what to do, and it goes on.",
+                    None if t.kind == ::trouble::TroubleKind::PassedOn => {
+                        "The next one will leave it too, unless a person says what is missing."
+                    }
+                    None => "It goes on until a person tells them what to do.",
+                },
+            ),
             part_of: Some(t.about).filter(|a| a.starts_with("ticket:")).into_iter().collect(),
             said: None,
             said_by: None,

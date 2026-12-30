@@ -4049,6 +4049,87 @@ fn whoever_answers_for_someone_also_decides_what_their_agents_need() {
     assert_eq!(s.o.ok(&ben, "home.away", json!({ "since": 1 }))["decided"]["lines"], json!([]));
 }
 
+/// NAV-14, ACC-6, FAC-30, FAC-37: what comes for the agents of someone who is away and work elsewhere goes to whoever
+/// they let answer for them too: access tokens that run out, what an agent kept trying, and a ticket that all leave.
+#[test]
+fn whoever_answers_for_someone_decides_about_agents_that_work_elsewhere() {
+    let o = Org::new();
+    let [ana, ben, bo] = ["Ana", "Ben", "Bo"].map(|n| o.person(n, Some("write")));
+    let robots = ["One", "Two", "Three"].map(|n| o.elsewhere(n, &ana));
+    let clock = std::cell::Cell::new(10);
+    let does = |who: &str, op: &str, input: Value| {
+        clock.set(clock.get() + 1);
+        o.at(clock.get(), who, op, input)
+    };
+    let ok = |who: &str, op: &str, input: Value| does(who, op, input).unwrap();
+    let hash = |name: &str| kernel::log::sha256_hex(name.as_bytes());
+    let token = |who: &str, name: &str| json!({ "name": name, "hash": hash(name), "member": who, "expires": 30 * DAY });
+    // Two of agents, and one of Ana's own, which is nobody else's to decide.
+    for (whose, name) in [(&robots[0], "robot"), (&robots[1], "second"), (&ana, "laptop")] {
+        ok(&ana, "access.add_token", token(whose, name));
+    }
+    for name in ["robot", "second", "laptop"] {
+        o.engine.sign_in("r", name, "mcp", 28 * DAY).unwrap();
+    }
+    clock.set(28 * DAY);
+    answers_for(&o, clock.get(), &ana, Some(&ben));
+    let ticket = ok(&ana, "tickets.create", json!({ "team": "core", "title": "Clean the shelf" }))["id"].clone();
+    for r in &robots {
+        let epoch = ok(r, "tickets.claim", json!({ "ticket": ticket }))["hold"]["epoch"].clone();
+        ok(r, "tickets.release", json!({ "ticket": ticket, "epoch": epoch }));
+    }
+    for _ in 0..4 {
+        does(&robots[1], "access.create_team", json!({ "handle": "x", "name": "X" })).unwrap_err();
+    }
+    let needs = |who: &str| {
+        while world::follow(&o.engine, "r", clock.get()).unwrap() {}
+        ok(who, "home.show", json!({}))["needs"].as_array().unwrap().clone()
+    };
+    let of = |all: &[Value], kind: &str| {
+        let is = |n: &&Value| n["about"].as_str().unwrap().starts_with(kind);
+        all.iter().find(is).cloned().unwrap_or(Value::Null)
+    };
+    let bens = needs(&ben);
+    for kind in ["member:", "flag:", "trouble:"] {
+        let what = of(&bens, kind)["what"].as_str().unwrap_or_default().to_owned();
+        assert!(what.starts_with("You decide this for Ana. "), "{kind} {bens:?}");
+        assert!(of(&needs(&bo), kind).is_null());
+    }
+    let (kept, left) = (of(&bens, "member:"), of(&needs(&ana), "member:"));
+    assert_eq!(
+        (kept["title"].as_str(), left["title"].as_str()),
+        (Some("The access tokens of 2 agents run out soon"), Some("Your access token “laptop” runs out in 2 days"))
+    );
+
+    // They decide what they are asked, and nothing else about these agents.
+    let now = clock.get();
+    let laptop = json!({ "clients": [&hash("laptop")[..16]], "days": 90 });
+    assert_eq!(o.here(now, &ben, "access.keep_tokens", laptop).unwrap_err().code, RefusalCode::NotFound);
+    assert!(does(&ben, "access.add_token", token(&robots[0], "more")).is_err());
+    assert!(does(&ben, "agents.pause", json!({ "agent": robots[0], "why": "So." })).is_err());
+    let trouble = of(&bens, "trouble:")["about"].as_str().unwrap().replace("trouble:", "");
+    let shown = ok(&ben, "trouble.get", json!({ "trouble": trouble }));
+    assert_eq!(shown["can_pause"], json!([]));
+    let flag = of(&bens, "flag:")["about"].as_str().unwrap().replace("flag:", "");
+    o.here(now, &ben, "access.keep_tokens", kept["actions"][0]["input"].clone()).unwrap();
+    o.here(now, &ben, "flags.decide", json!({ "flag": flag, "harmless": true, "reason": "It needed one." })).unwrap();
+    let say = json!({ "trouble": trouble, "say": "The ladder is in the yard." });
+    o.here(now, &ben, "trouble.settle", say).unwrap();
+    assert!(needs(&ben).is_empty(), "{:?}", needs(&ben));
+
+    // Ana is back: it is hers again, and she reads what was decided, by whom.
+    answers_for(&o, clock.get(), &ana, None);
+    assert!(does(&ben, "flags.get", json!({ "flag": flag })).is_err());
+    let lines = ok(&ana, "home.away", json!({ "since": 28 * DAY }))["decided"]["lines"].clone();
+    let lines = lines.as_array().unwrap();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(lines.iter().all(|l| l["by"]["member"] == ben), "{lines:?}");
+    assert!(lines.iter().any(|l| l["title"] == "Access tokens of 2 agents"), "{lines:?}");
+    for what in ["Kept with the same secret.", "Someone else told them what to do."] {
+        assert!(lines.iter().any(|l| l["what"] == what), "{what} {lines:?}");
+    }
+}
+
 /// The same for an agent that gets nowhere, and someone who cannot write there is not asked.
 #[test]
 fn whoever_answers_for_someone_tells_their_agents_what_to_do() {

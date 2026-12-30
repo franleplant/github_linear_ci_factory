@@ -2394,6 +2394,15 @@ check = "whoever_answers_for_someone_also_decides_what_their_agents_need"
 limits = "One agent with two tasks. A shared budget that ran out, and costs that jump, still go only to those who manage them."
 
 [[claim]]
+supports = ["NAV-14", "ACC-6", "FAC-30", "FAC-37"]
+claim = "Whoever answers for someone else for a while also decides about that person's agents that work elsewhere: access tokens that run out, what an agent kept trying, and a ticket that all of them leave. They cannot create tokens for these agents, pause them, or decide about the other person's own tokens. The one who was away sees afterwards what was decided and by whom."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "whoever_answers_for_someone_decides_about_agents_that_work_elsewhere"
+limits = "One person with three agents. Lost keys of connected services, costs that jump, and tickets that the person gave out and an agent left are not handed on."
+
+[[claim]]
 supports = ["NAV-14", "FAC-37"]
 claim = "Whoever answers for someone else for a while is asked what an agent of theirs that gets nowhere should do, and what they say reaches it. Someone who cannot write where it works is not asked and cannot tell it."
 level = "tested"

@@ -128,7 +128,7 @@ A question that a team was asked and that nobody takes within 4 hours moves on t
 
 Hand a question to someone who knows better, or all of yours for a while, such as when you are on leave. Whoever gets it has to be able to write where it was asked. Whoever asked sees who has it now.
 
-Whoever answers for you for a while also decides what your agents need: more money for a task, what an agent that gets nowhere should do, and access that they could give themselves. They cannot change your agents. When you are back, `home.away` lists what they decided. What nobody decides within a day is also asked of those who manage the organization.
+Whoever answers for you for a while also decides what your agents need: more money for a task, what an agent that gets nowhere should do, and access that they could give themselves. They also decide whether access tokens of your agents work longer, whether what an agent kept trying was harmless, and what agents that get in each other's way should do. They cannot change your agents, pause them, or sign in as them. When you are back, `home.away` lists what they decided. What nobody decides within a day is also asked of those who manage the organization.
 
 ```sh
 ZOE=$(plumbline access add-member Zoe person --only id)

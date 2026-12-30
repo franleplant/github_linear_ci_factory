@@ -143,7 +143,8 @@ fn shown(v: &View, t: Trouble) -> Result<Option<TroubleOut>, Fault> {
     let (mut mine, mut can_pause) = (manages, Vec::new());
     for a in &t.agents {
         let answers = manages || answers_for(v, a)?;
-        mine |= answers;
+        // Whoever decides for someone tells their agents what to do, and does not pause them.
+        mine = mine || answers || ::access::instead::stands_in(v, a)?.is_some();
         if let Some(m) = v.get::<Member>(a)?.filter(|m| answers && m.active && m.id != v.actor().member)
             && !v.is_paused(&m)?
         {
