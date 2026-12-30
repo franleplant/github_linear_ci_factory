@@ -2,3 +2,5 @@
    for a finger and apart from the name over it. */
 .away-on-line { position: relative; z-index: 1; display: inline-flex; margin-block: 3px; min-inline-size: 0; }
 .away-on-line > :is(a, button) { display: inline-flex; align-items: center; min-block-size: 24px; }
+/* What the agent said at the end, under the ticket it finished. */
+.away-said { display: block; color: var(--muted); overflow-wrap: anywhere; }

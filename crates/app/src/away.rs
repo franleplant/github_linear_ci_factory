@@ -7,14 +7,15 @@ use ::inbox::away::{All, Away, AwayLine, AwaySpent, FinishedTicket, GoalMoved, R
 use ::pulls::Pull;
 use ::pulls::model::{Review, Verdict};
 use agents::instead::{self, What};
+use agents::work::Session;
 use kernel::*;
 use objects::Source as _;
 use std::collections::BTreeSet;
-use tickets::model::{Category, Ticket};
+use tickets::model::{Category, Note, Ticket};
 use tickets::projects::{self, Initiative, Project, ProjectState};
 use tickets::word::OnWord;
 use workflows::deploy::{self, Deployment, Target};
-use workflows::model::DeploymentState;
+use workflows::model::{DeploymentState, Run};
 use workflows::usage;
 
 /// How many of each kind are looked through.
@@ -31,7 +32,7 @@ const LARGE: (u64, usize) = (1000, 50);
 const MEASURED: usize = 50;
 
 pub fn away() -> Away {
-    Away { decided, goals, alone, flags, spent }
+    Away { decided, goals, came, alone, flags, spent }
 }
 
 fn decided(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
@@ -203,7 +204,15 @@ fn goals(v: &View, r: &Reader, since: u64) -> Result<Vec<GoalMoved>, Fault> {
                 if left {
                     g.left = Some(g.left.unwrap_or_default() + 1);
                 }
-                g.finished.push(FinishedTicket { about, title: t.title, at, only_said, left });
+                g.finished.push(FinishedTicket {
+                    about,
+                    title: t.title,
+                    at,
+                    only_said,
+                    left,
+                    said: None,
+                    costly: None,
+                });
             }
         }
         g.finished.sort_by(|a, b| (b.at, &a.about).cmp(&(a.at, &b.about)));
@@ -213,6 +222,50 @@ fn goals(v: &View, r: &Reader, since: u64) -> Result<Vec<GoalMoved>, Fault> {
         }
     }
     Ok(all)
+}
+
+/// From where on one of these took far more than the others: four times the middle one, and a dollar at least.
+/// Among fewer than four nothing is usual.
+fn far_more(mut costs: Vec<u64>) -> Option<u64> {
+    const LEAST: u64 = 1_000_000;
+    costs.sort_unstable();
+    let usual = costs.get(costs.len() / 2).copied().filter(|_| costs.len() >= 4)?;
+    Some(usual.saturating_mul(4).max(LEAST))
+}
+/// Whoever has little time sees here which work is not what they wanted, without opening each ticket.
+fn came(v: &View, goals: &mut [GoalMoved]) -> Result<(), Fault> {
+    /// So much is said about each.
+    const SAID: usize = 160;
+    let mut costs = Vec::new();
+    for f in goals.iter_mut().flat_map(|g| &mut g.finished) {
+        let id = f.about.trim_start_matches("ticket:").to_owned();
+        let Some(t) = v.get::<Ticket>(&id)? else { continue };
+        let Some(by) = t.word.as_ref().map(|w| w.by.clone()) else { continue };
+        let mut said = crate::last_words::of(v, &t, &by)?.said;
+        if said.is_empty() {
+            // One that works elsewhere has no last words, only its note.
+            let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop();
+            let note = note.filter(|n| n.author.member == by.member && n.seq > t.reopened);
+            said = note.map(|n| if n.findings.is_empty() { n.progress } else { n.findings }).unwrap_or_default();
+        }
+        let line = said.split_whitespace().collect::<Vec<_>>().join(" ");
+        f.said = Some(excerpt(&line, SAID)).filter(|s| !s.is_empty());
+        if let Some(run) = &by.run
+            && v.get::<Run>(run)?.is_some()
+        {
+            let all = v.as_system("what a run cost is for all who can see the run, as asked above", |v| {
+                v.list::<Session>(&(run,), None, LOOK)
+            })?;
+            let cost = all.items.iter().filter(|s| s.agent == by.member).map(|s| s.cost).sum();
+            f.costly = Some(cost);
+            costs.push(cost);
+        }
+    }
+    let most = far_more(costs);
+    for f in goals.iter_mut().flat_map(|g| &mut g.finished) {
+        f.costly = f.costly.filter(|c| most.is_some_and(|m| *c >= m));
+    }
+    Ok(())
 }
 
 /// A line that says nothing yet.
@@ -400,4 +453,18 @@ fn spent(v: &View, since: u64) -> Result<AwaySpent, Fault> {
     let input = usage::UsageIn { place: None, workflow: None, days: Some(days) };
     let all = <usage::Get as Query>::run(v, input)?.all;
     Ok(AwaySpent { cost: all.cost, runs: all.runs, since: since / DAY * DAY })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::far_more;
+
+    #[test]
+    fn one_costly_ticket_stands_out_and_ordinary_differences_do_not() {
+        const DOLLAR: u64 = 1_000_000;
+        assert_eq!(far_more(vec![DOLLAR, 9 * DOLLAR, DOLLAR, DOLLAR]), Some(4 * DOLLAR));
+        // Four times nearly nothing is still nearly nothing.
+        assert_eq!(far_more(vec![10, 900, 10, 10]), Some(DOLLAR));
+        assert_eq!(far_more(vec![10, 9 * DOLLAR, 10]), None);
+    }
 }

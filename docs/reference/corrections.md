@@ -5,7 +5,7 @@ Everything that can be done with corrections. [The guide](../guide/corrections.m
 
 ## What you asked for before
 
-Whether you asked for much the same in your reviews of other changes by agents, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong.
+Whether you asked for much the same in your reviews of other changes by agents, or when you opened tickets of theirs again, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong.
 
 Changes nothing.
 
@@ -21,7 +21,7 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `about` | text | The work that you asked to be changed, such as `pull:12`. |
+| `about` | text | The work that you asked to be changed, such as `pull:12`, or the ticket that you opened again. |
 
 It answers:
 
@@ -77,7 +77,7 @@ It answers:
 | `given` | number | How many runs began with it, and the latest of them that you can read. |
 | `runs` | list of text |  |
 | `reach` | {told, waiting} | Optional. If it is kept for a team or for everyone. |
-| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. |
+| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. |
 | `again_since` | number | How often people had to say much the same again since. |
 
 ```sh
@@ -125,7 +125,7 @@ It answers:
 | `given` | number | How many runs began with it, and the latest of them that you can read. |
 | `runs` | list of text |  |
 | `reach` | {told, waiting} | Optional. If it is kept for a team or for everyone. |
-| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. |
+| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. |
 | `again_since` | number | How often people had to say much the same again since. |
 
 ```sh
@@ -202,7 +202,7 @@ It answers:
 | `given` | number | How many runs began with it, and the latest of them that you can read. |
 | `runs` | list of text |  |
 | `reach` | {told, waiting} | Optional. If it is kept for a team or for everyone. |
-| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. |
+| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. |
 | `again_since` | number | How often people had to say much the same again since. |
 
 ```sh
@@ -303,7 +303,7 @@ It answers:
 | `given` | number | How many runs began with it, and the latest of them that you can read. |
 | `runs` | list of text |  |
 | `reach` | {told, waiting} | Optional. If it is kept for a team or for everyone. |
-| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. |
+| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. |
 | `again_since` | number | How often people had to say much the same again since. |
 
 ```sh
@@ -352,7 +352,7 @@ It answers:
 | `given` | number | How many runs began with it, and the latest of them that you can read. |
 | `runs` | list of text |  |
 | `reach` | {told, waiting} | Optional. If it is kept for a team or for everyone. |
-| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. |
+| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. |
 | `again_since` | number | How often people had to say much the same again since. |
 
 ```sh

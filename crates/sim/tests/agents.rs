@@ -4263,6 +4263,47 @@ fn work_built_on_two_things_opened_again_names_each_that_the_reader_can_see() {
     assert_eq!((e.of(27, &labels)["built_on"].clone(), e.lines(27, &e.rosa).len()), (Value::Null, 0));
 }
 
+/// FAC-32, NAV-13: whoever comes back reads how each finished ticket ended, opens those again that are not what
+/// was wanted, and says it once for all agents when the same was wrong twice.
+#[test]
+fn what_was_wrong_with_two_finished_tickets_is_said_once_for_all_agents() {
+    let e = Ends::new();
+    let bread = e.end(20, "Bread", vec![ends("done", &[])]);
+    let cake = e.end(21, "Cake", vec![ends("done", &[])]);
+    let away = e.as_rosa(22, "home.away", json!({ "since": 15 }));
+    let finished = away["goals"][0]["finished"].as_array().unwrap();
+    assert!(finished.len() == 2 && finished.iter().all(|f| f["said"] == "I typed them."), "{away}");
+
+    let asked = |now: u64, who: &str, id: &str| {
+        e.d.o.at(now, who, "corrections.asked_before", json!({ "about": format!("ticket:{id}") })).unwrap()
+    };
+    e.as_rosa(23, "tickets.reopen", json!({ "ticket": bread, "why": "Thanks. The prices have to include the deposit." }));
+    assert_eq!(asked(23, &e.rosa, &bread)["before"], json!([]));
+    assert_eq!(e.of(23, &bread)["had_finished"]["member"], e.agent);
+    e.as_rosa(24, "tickets.reopen", json!({ "ticket": cake, "why": "Every price has to include the deposit." }));
+    let found = asked(24, &e.rosa, &cake);
+    assert_eq!(found["text"], "Every price has to include the deposit.", "{found}");
+    assert_eq!(
+        (&found["before"][0]["about"], &found["before"][0]["agent"]),
+        (&json!(format!("ticket:{bread}")), &json!(e.agent))
+    );
+    // What Rosa asked for is hers. The owner, who sees the same tickets, learns nothing of it here.
+    assert_eq!(asked(24, &e.d.o.owner, &cake)["text"], Value::Null);
+
+    let text = "Always include the deposit in prices.";
+    let c =
+        e.d.o
+            .here(25, &e.rosa, "corrections.propose", json!({ "about": format!("ticket:{cake}"), "text": text }))
+            .unwrap();
+    assert_eq!((&c["agent"], &c["place"]), (&json!(e.agent), &json!("team:core")), "{c}");
+
+    // A ticket that no agent finished is nobody's work to correct.
+    let bare = e.ticket(26, "Tart");
+    let no = json!({ "about": format!("ticket:{bare}"), "text": text });
+    let no = e.d.o.here(26, &e.rosa, "corrections.propose", no).unwrap_err();
+    assert!(no.message.contains("a ticket that an agent finished"), "{}", no.message);
+}
+
 /// FAC-13: the last words of an agent are only for those who may see all that it read.
 #[test]
 fn the_last_words_of_an_agent_stay_with_those_who_may_see_its_run() {

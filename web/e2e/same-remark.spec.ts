@@ -60,7 +60,7 @@ test("a reviewer who asks several agents for the same says it once for all of th
   await expect(page.getByRole("radio", { name: /All agents of .*Clockwork.*reaches 4 agents/ })).toBeChecked();
   await expect(page.getByText("It reaches all 3 agents that you asked.")).toBeVisible();
   await page.getByRole("button", { name: "Keep exactly this" }).click();
-  await expect(page.getByText("People asked for it in 3 reviews in the week before.")).toBeVisible();
+  await expect(page.getByText("People asked for it 3 times in the week before.")).toBeVisible();
   const correction = page.url();
 
   // One was told and does it all the same. Whoever asks again learns that, and the count goes on.
@@ -69,7 +69,7 @@ test("a reviewer who asks several agents for the same says it once for all of th
   await expect(before).toContainText("The agent was told this");
   await before.getByRole("link", { name: "See whether it helps" }).click();
   await expect(page).toHaveURL(correction);
-  await expect(page.getByText("People asked for it in 3 reviews in the week before. 1 time since they were told.")).toBeVisible();
+  await expect(page.getByText("People asked for it 3 times in the week before. 1 time since they were told.")).toBeVisible();
   await expect(page.getByText("Something that is checked holds better than something that is read.")).toBeVisible();
 
   // Taken back, it says nothing any more, and those who heard it are told.

@@ -55,6 +55,8 @@ This tells you on one screen what waits for you, what was decided without you an
 plumbline home away
 ```
 
+Each finished ticket of a goal has in `said` how its agent ended, cut short, so that you can see which work is not what you wanted without opening every ticket. That is the word of the agent and no proof. `costly` is there where one took far more money than the others.
+
 What merged by itself comes with how it turned out: `wrong` if it is said to have brought a fault that is still there, or if checks fail since, and `see` leads to what shows it. `ordinary` means that nothing about it stands out, so that whoever has little time can leave it. `can_change` says that you can still decide a question differently.
 
 After more than eight hours, `home show` has `away_since` until you say that you read it. A short look in between does not lose it.

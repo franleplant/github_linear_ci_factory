@@ -6,6 +6,7 @@ import { type Refused, nowIn, useAct, useActNow, useAll, useRead, useStart } fro
 import { type LinkKind, type Ops, type Project, type RelationKind } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
 import { Act, By, CheckField, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Rarely, Reaches, Reference, Row, Rows, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, usePrefs, useTeams } from "../../ui";
+import { AskedBefore, CorrectForGood } from "../agents/Corrections";
 import { SpotCheck } from "../agents/SpotChecks";
 import { Moderate, Order } from "../moderation/parts";
 import { CameBefore } from "./Before";
@@ -539,7 +540,7 @@ function Behind(p: { detail: Detail }) {
           ))}
         </ul>
       )}
-      {!plain && last.said && !(left && rest.length > 0) && <Said text={last.said} />}
+      {last.said && !(left && rest.length > 0) && <Said text={last.said} />}
       {!plain && !last.said && rest.length === 0 && <p className="muted">{t("It did not say what it did.")}</p>}
       {last.made.length > 0 && (
         <ul className="plain">
@@ -812,6 +813,7 @@ export function One() {
             {!isClosed(x.category) && x.reopened_why && (
               <Notice title={t("Why it was opened again")}>
                 <Said text={x.reopened_why} />
+                {d.had_finished && <AskedBefore about={`ticket:${x.id}`} review={x.reopened_why} first={<CorrectForGood about={`ticket:${x.id}`} text={x.reopened_why} />} />}
               </Notice>
             )}
             {d.built_on && (
