@@ -108,6 +108,7 @@ fn work() -> Vec<Kind> {
         "ticket-links" t::model::Outside, "", "What a ticket links to elsewhere.";
         "ticket-pull-requests" t::model::Pull, "", "Which pull request is for which ticket.";
         "ticket-notes" t::model::Note, "author", "Notes that agents and people left while working.";
+        "ticket-grounds" t::shaken::Ground, "", "Which finished tickets were built on one that was opened again since.";
         "ticket-given" t::given::Given, "by", "Which tickets were given to an agent, and the run that began.";
         "ticket-steps" t::model::Moved, "by", "When a ticket went from one state to another.";
         "ticket-conflicts" t::offline::Conflict, "by", "Changes made without a connection that did not fit.";

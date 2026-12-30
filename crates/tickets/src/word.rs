@@ -200,7 +200,8 @@ impl Command for Confirm {
                 }
                 continue;
             }
-            (t.word, t.shaken) = (None, None);
+            t.word = None;
+            crate::shaken::settled(tx, &mut t)?;
             tx.put(&t)?;
             tx.emit(&t.scope(), &t.subject(), &said::Confirmed { ticket: t.id.clone() })?;
             tickets.push(t.id);

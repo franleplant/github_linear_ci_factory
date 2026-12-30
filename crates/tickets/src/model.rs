@@ -766,7 +766,7 @@ pub mod said {
         Noted "ticket.noted" "The holder wrote down where the work stands." { ticket: String }
         Closed "ticket.closed" "A ticket was finished, cancelled, or closed as a duplicate." { ticket: String, category: Category }
         Partly "ticket.partly_done" "An agent finished a ticket, and says that something of it is left." { ticket: String }
-        Shaken "ticket.shaken" "Something that a finished ticket was built on was opened again." { ticket: String, other: String }
+        Shaken "ticket.shaken" "Something that a finished ticket was built on was opened again." { ticket: String }
         Confirmed "ticket.confirmed" "A person said that a finished ticket about which there was a doubt is done as it is." { ticket: String }
         Reopened "ticket.reopened" "A closed ticket was opened again." { ticket: String }
         Ready "ticket.ready" "What a ticket waited on has finished, so it can be started." { ticket: String }

@@ -814,9 +814,14 @@ export function One() {
                 <Said text={x.reopened_why} />
               </Notice>
             )}
-            {x.category === "done" && x.shaken && (
+            {d.built_on && (
               <Notice title={t("What it was built on was opened again")}>
-                <Reference subject={`ticket:${x.shaken.on}`} />
+                {d.built_on.tickets.map((b) => (
+                  <p key={b.id}>
+                    <Reference subject={`ticket:${b.id}`} />
+                  </p>
+                ))}
+                {d.built_on.hidden > 0 && <p>{plural(d.built_on.hidden, { one: "1 ticket is somewhere you cannot see.", other: "{n} tickets are somewhere you cannot see." })}</p>}
               </Notice>
             )}
             <Behind detail={d} />

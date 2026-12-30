@@ -3947,7 +3947,6 @@ Something that a finished ticket was built on was opened again.
 | Field | Value | |
 |---|---|---|
 | `ticket` | text |  |
-| `other` | text |  |
 
 
 ## ticket.step_removed

@@ -5649,6 +5649,12 @@ export type OneCheckGiven = {
   check: string;
   gives: CheckGiven;
 };
+/** What a finished ticket was built on and was opened again, as far as the reader can see it. */
+export type OpenedAgain = {
+  tickets: (Brief)[];
+  /** How many more there are that you cannot see. */
+  hidden: number;
+};
 /** Where one piece of content came from. Made by [`crate::Tx::origin`], and kept beside the content. */
 export type Origin = {
   /** Identifies the exact content, which is what someone accepts. */
@@ -7983,10 +7989,9 @@ export type SettledForMe = {
 export type SettledHow = "go_on" | "link" | "put_off" | "one_first";
 /** How bad it is, as its publisher says or as its CVSS score comes out. */
 export type Severity = "unknown" | "low" | "medium" | "high" | "notice" | "critical";
-/** What a finished ticket was built on was opened again. */
+/** Something that a finished ticket was built on was opened again. What that is stays out of the ticket, because not everyone who reads the ticket may know of it. `tickets.get` names what the reader can see. */
 export type Shaken = {
-  /** The ticket that was opened again. */
-  on: string;
+  /** When that happened last. */
   at: number;
   /** The person who hears of it. */
   tells?: string | null;
@@ -25259,6 +25264,8 @@ export interface Ops {
   done_without_support: boolean;
   /** An agent finished it. What it said at the end, and what there is of its work. */
   word?: AgentsWordOut | null;
+  /** What it was built on and was opened again, after this was finished. */
+  built_on?: OpenedAgain | null;
   /** Its text is from outside the team, or from a run that read such text, and nobody here has accepted it (ACC-14). */
   untrusted: boolean;
   /** What it was promised by the team's targets, and whether that was kept (PLAN-12). */
@@ -25303,6 +25310,8 @@ export interface Ops {
   done_without_support: boolean;
   /** An agent finished it. What it said at the end, and what there is of its work. */
   word?: AgentsWordOut | null;
+  /** What it was built on and was opened again, after this was finished. */
+  built_on?: OpenedAgain | null;
   /** Its text is from outside the team, or from a run that read such text, and nobody here has accepted it (ACC-14). */
   untrusted: boolean;
   /** What it was promised by the team's targets, and whether that was kept (PLAN-12). */

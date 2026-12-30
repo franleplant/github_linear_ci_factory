@@ -48,7 +48,7 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
     case "ticket.partly_done":
       return t("Its agent said that something is left");
     case "ticket.shaken":
-      return rich("{other}, which it was built on, was opened again", { other: link });
+      return t("Something that it was built on was opened again");
     case "ticket.confirmed":
       return rich("{who} said that it is done as it is", { who: by });
     case "ticket.reopened":
