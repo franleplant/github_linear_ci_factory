@@ -811,6 +811,24 @@ An outside service was disconnected.
 | `connection` | text |  |
 
 
+## connection.stops_nothing
+
+No work waits for a connected service any more: it is right again, or the agents go on without it.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+
+
+## connection.stops_work
+
+A connected service does not let agents in, or has not answered for a while, and their work waits for it.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+
+
 ## connection.used
 
 An agent used a tool of a connected service.

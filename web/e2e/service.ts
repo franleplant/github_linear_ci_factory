@@ -7,13 +7,16 @@ export class Service {
   private readonly server: Server;
   /** The requests it got, for checks. */
   readonly heard: { method: string; url: string; key: string }[] = [];
+  /** What it answers to a request with this key, if not 200. */
+  status = (_key: string): number => 200;
 
   constructor(answer: (url: string) => object) {
     this.server = createServer((request, response) => {
       const url = request.url ?? "";
       this.heard.push({ method: request.method ?? "", url, key: request.headers.authorization ?? "" });
       response.setHeader("content-type", "application/json");
-      response.end(JSON.stringify(answer(url)));
+      response.statusCode = this.status(request.headers.authorization ?? "");
+      response.end(JSON.stringify(response.statusCode === 200 ? answer(url) : {}));
     });
   }
   async start(): Promise<string> {

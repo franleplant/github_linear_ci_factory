@@ -357,6 +357,9 @@ pub struct ConnectionPage {
     /// Whether it has a secret, without which nothing it sends is accepted.
     pub listens: bool,
     pub examples: Vec<String>,
+    /// Work of agents waits for it, because it does not let them in or does not answer. Only for those who manage it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stops: Option<crate::stopped::Stops>,
 }
 operation!(Get: Which => ConnectionPage, "connections.get", "Connection", "One connected service: its tools, which of them agents can use, and how it starts workflows.");
 impl Query for Get {
@@ -369,6 +372,7 @@ impl Query for Get {
             hook: f.events.as_ref().map(|_| format!("connections/{}", c.id)),
             setup: f.events.as_ref().map(|e| e.setup.clone()),
             gives_secret: f.events.as_ref().is_some_and(|e| e.theirs),
+            stops: crate::stopped::stops(v, &c.id)?,
             listens: keys.is_some_and(|k| k.secret.is_some()),
             examples: f.events.map(|e| e.examples).unwrap_or_default(),
             connection: c,
@@ -491,6 +495,7 @@ impl Command for Connect {
         if f.speaks_mcp && (old.is_none() || i.key.is_some() || old.is_some_and(|o| o.address != c.address)) {
             look(tx, &c.id)?;
         }
+        crate::stopped::ends(tx, &c.id)?;
         tx.emit(&place(&c.id), &place(&c.id).0, &Changed { connection: c.id.clone() })?;
         Ok(c)
     }
@@ -594,6 +599,7 @@ pub(crate) fn found(tx: &mut Tx, id: &str, said: Result<Vec<Tool>, String>) -> R
             };
             c.tools = tools.into_iter().map(known).collect();
             c.trouble = None;
+            crate::stopped::ends(tx, id)?;
         }
     }
     tx.put(&c)?;
@@ -617,6 +623,7 @@ impl Command for Disconnect {
         tx.emit(&at, &at.0, &Gone { connection: c.id.clone() })?;
         crate::memory::source_goes(tx, &at)?;
         tx.as_system("a connection goes with its key and with who could use it", |tx| {
+            crate::stopped::gone(tx, &c.id)?;
             tx.remove(&c)?;
             if let Some(k) = tx.get::<Keys>(&c.id)? {
                 tx.remove(&k)?;

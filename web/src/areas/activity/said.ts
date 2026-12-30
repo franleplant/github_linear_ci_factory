@@ -72,6 +72,8 @@ export const said: Record<string, string | null> = {
   "connection.changed": t("{who} connected it, or changed how"),
   "connection.received": t("It said that something happened there"),
   "connection.removed": t("{who} disconnected it"),
+  "connection.stops_nothing": t("No work waits for it any more"),
+  "connection.stops_work": t("Agents could not use it, and their work waited for it"),
   "correction.heard": t("{who} was told a correction for its team"),
   "correction.changed": t("{who} corrected an agent for good, or changed such a correction"),
   "cycle.planned": t("{who} planned the coming cycles"),

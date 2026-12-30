@@ -6,6 +6,7 @@
 use crate::connections::{self, Connection, File, LOOK, Spec, Tool, Used};
 use crate::flags;
 use crate::mcp::{self, Server, Trouble};
+use crate::stopped::{self, Cause};
 use crate::work::{self, REACH, Wish};
 use base64::Engine as _;
 use kernel::{Actor, Engine, Fault, Level, Tx, View};
@@ -62,11 +63,18 @@ pub fn reach(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     if let Some((text, failed, of)) = said {
         engine.system(realm, "agents.reached", now, move |tx| {
             if let Some((id, trouble)) = of {
+                connections::went(tx, &id, trouble.as_ref().map(|t| t.why.as_str()))?;
+                match trouble {
+                    None => stopped::ends(tx, &id)?,
+                    Some(Wrong { waits: Some(cause), .. }) if stopped::begins(tx, &after, &id, cause)? => {
+                        return Ok(Value::Null);
+                    }
+                    Some(_) => {}
+                }
                 // What an outside service says is not to be relied on (ACC-14), and is only for those
                 // who can use the connection.
                 tx.mark_untrusted(&after.at.0);
                 tx.has_read(&after.at.0, &connections::place(&id))?;
-                connections::went(tx, &id, trouble.as_deref())?;
             }
             work::did(tx, &after, &text, failed).map(|()| Value::Null)
         })?;
@@ -146,8 +154,19 @@ fn ready(v: &View, w: &Wish) -> Result<Option<Ready>, Fault> {
     Ok(Some(Ready { f: connections::service(&c.service)?, key: connections::key(v, &c)?, tool, input, c }))
 }
 
-/// What the agent is told, whether that is a failure, and what people have to put right, if anything.
-type Told = (String, bool, Option<String>);
+/// What people have to put right.
+struct Wrong {
+    why: String,
+    /// The service did nothing, so the agent can wait until it does.
+    waits: Option<Cause>,
+}
+fn wrong(why: impl Into<String>, waits: Option<Cause>) -> Option<Wrong> {
+    Some(Wrong { why: why.into(), waits })
+}
+/// What the agent is told, whether that is a failure, and what is wrong with the service, if anything.
+type Told = (String, bool, Option<Wrong>);
+/// What a service says of a key instead of answering 401.
+const LOCKED_OUT: [&str; 5] = ["invalid_auth", "not_authed", "token_expired", "token_revoked", "account_inactive"];
 
 fn go(engine: &Engine, realm: &str, r: &Ready, id: &str, now: u64) -> Result<Told, Fault> {
     let look = |v: &View| v.service::<Outside>().cloned();
@@ -168,7 +187,7 @@ fn letter(post: &dyn Mailer, id: &str, input: &Value) -> Told {
     }
     match post.send(id, &to, &subject, &text("text")) {
         Ok(()) => ("Sent.".into(), false, None),
-        Err(why) => (format!("It could not be sent: {why}"), true, Some(why)),
+        Err(why) => (format!("It could not be sent: {why}"), true, wrong(why, None)),
     }
 }
 
@@ -225,15 +244,27 @@ fn call(net: &dyn outside::Network, r: &Ready) -> Told {
     let a = match net.call(&ask) {
         Ok(a) => a,
         Err(Unanswered { may_have_arrived: true, why }) if t.changes => {
-            return (format!("{why} Nobody knows whether it happened. Look before you try it again."), true, Some(why));
+            return (
+                format!("{why} Nobody knows whether it happened. Look before you try it again."),
+                true,
+                wrong(why, None),
+            );
         }
-        Err(u) => return (u.why.clone(), true, Some(u.why)),
+        Err(u) => return (u.why.clone(), true, wrong(u.why, Some(Cause::Silent))),
     };
     let said: Option<Value> = serde_json::from_str(&a.body).ok();
-    let failed = r.f.fails.as_ref().and_then(|f| said.as_ref()?.get(f)).filter(|v| !v.is_null()).is_some();
+    let fails = r.f.fails.as_ref().and_then(|f| said.as_ref()?.get(f)).filter(|v| !v.is_null());
+    let failed = fails.is_some();
+    let locked_out = a.status == 401 || fails.and_then(Value::as_str).is_some_and(|f| LOCKED_OUT.contains(&f));
     if !(200..300).contains(&a.status) || failed {
-        let trouble = matches!(a.status, 401 | 403)
-            .then(|| format!("It answered {}. Its key may be wrong or lack a right.", a.status));
+        let said = |why: &str| format!("It answered {}. {why}", a.status);
+        let trouble = match a.status {
+            _ if locked_out => wrong("It does not accept the key. That may have run out.", Some(Cause::Key)),
+            403 => wrong(said("Its key may be wrong or lack a right."), None),
+            429 | 503 => wrong(said("It can do nothing now."), Some(Cause::Silent)),
+            502 | 504 if !t.changes => wrong(said("It can do nothing now."), Some(Cause::Silent)),
+            _ => None,
+        };
         return (format!("The service answered {}: {}", a.status, expr::cut(&a.body, 2_000)), true, trouble);
     }
     let text = match said {
@@ -290,9 +321,15 @@ fn call_mcp(net: &dyn outside::Network, r: &Ready) -> Told {
             (text, v["isError"] == true, None)
         }
         Err(Trouble::Said(why)) => (why, true, None),
-        Err(Trouble::Refused(why)) => (why.clone(), true, Some(why)),
+        Err(Trouble::Refused(why)) => (why.clone(), true, wrong(why, None)),
+        Err(Trouble::LockedOut) => {
+            let why = "It does not accept the key. That may have run out.";
+            (why.into(), true, wrong(why, Some(Cause::Key)))
+        }
+        Err(Trouble::Away(why)) => (why.clone(), true, wrong(why, Some(Cause::Silent))),
+        Err(Trouble::Unknown(why)) if !r.tool.changes => (why.clone(), true, wrong(why, Some(Cause::Silent))),
         Err(Trouble::Unknown(why)) => {
-            (format!("{why} Nobody knows whether it happened. Look before you try it again."), true, Some(why))
+            (format!("{why} Nobody knows whether it happened. Look before you try it again."), true, wrong(why, None))
         }
     }
 }
@@ -315,7 +352,10 @@ pub fn look(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
         let mut next = json!({});
         let said = loop {
             match server.ask("tools/list", next, &BTreeMap::new()) {
-                Err(Trouble::Refused(why) | Trouble::Said(why) | Trouble::Unknown(why)) => break Err(why),
+                Err(Trouble::LockedOut) => break Err("It does not accept the key.".into()),
+                Err(Trouble::Refused(why) | Trouble::Away(why) | Trouble::Said(why) | Trouble::Unknown(why)) => {
+                    break Err(why);
+                }
                 Ok(v) => {
                     found.extend(v["tools"].as_array().into_iter().flatten().filter_map(tool));
                     match v["nextCursor"].as_str().filter(|_| found.len() < MOST) {

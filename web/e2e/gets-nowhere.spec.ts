@@ -47,7 +47,11 @@ test("the overview says how far each agent is, and one whose plan stands still i
     const work = page.getByRole("listitem").filter({ hasText: "Brine taster" });
     const part = page.getByRole("heading", { name: "At work" });
     await expect(part).toBeVisible();
-    if (!(await work.isVisible())) await part.click();
+    // The part can still open by itself while this looks, so it looks again before it goes on.
+    await expect(async () => {
+      if (!(await work.isVisible())) await part.click();
+      await expect(work).toBeVisible({ timeout: 1000 });
+    }).toPass();
     await expect(work).toContainText("Write it down");
     await expect(work).toContainText("2 of 3 done");
     await say(page, "Both agents are busy. One has two of three parts done. The other found something new to try each time, and got nowhere.");

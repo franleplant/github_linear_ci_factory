@@ -17,6 +17,10 @@ pub struct Server<'a> {
 }
 #[derive(Debug, PartialEq)]
 pub enum Trouble {
+    /// It does not accept the key.
+    LockedOut,
+    /// It did nothing, because it could not be reached or can do nothing now. In words.
+    Away(String),
     /// It said no, or something that is not an answer. In words.
     Refused(String),
     /// It understood, and answered that this cannot be done.
@@ -26,7 +30,7 @@ pub enum Trouble {
 }
 impl From<Unanswered> for Trouble {
     fn from(u: Unanswered) -> Self {
-        if u.may_have_arrived { Trouble::Unknown(u.why) } else { Trouble::Refused(u.why) }
+        if u.may_have_arrived { Trouble::Unknown(u.why) } else { Trouble::Away(u.why) }
     }
 }
 /// A server of the earlier version is only recognized by how it refuses the new one.
@@ -112,6 +116,8 @@ fn result(a: &Answer, said: Option<Value>) -> Result<Value, Trouble> {
         Some(mut v) if v.get("result").is_some() => Ok(v["result"].take()),
         Some(v) => Err(Trouble::Said(format!("It said: {}", v["error"]["message"].as_str().unwrap_or("no")))),
         None if (200..300).contains(&a.status) => Err(Trouble::Unknown("Its answer could not be read.".into())),
+        None if a.status == 401 => Err(Trouble::LockedOut),
+        None if matches!(a.status, 429 | 503) => Err(Trouble::Away(format!("It answered {}.", a.status))),
         None if a.status >= 500 => Err(Trouble::Unknown(format!("It answered {}.", a.status))),
         None => Err(Trouble::Refused(format!("It answered {}.", a.status))),
     }

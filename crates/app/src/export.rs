@@ -237,6 +237,7 @@ fn automation() -> Vec<Kind> {
         "connections" a::connections::Connection, "connected_by", "Connected services, without their keys.";
         "model-providers" a::providers::Provider, "connected_by", "Connected model providers, without their keys.";
         "model-outages" a::outage::Outage, "", "Models that do not answer now, while work waits for them.";
+        "stopped-services" a::stopped::Stopped, "", "Connected services that agents cannot use now, while work waits for them.";
         "access-asked-for" a::lacks::AccessAsk, "", "Access that agents asked for, and what was refused.";
         "model-uses" a::uses::Uses, "", "Which parts of Plumbline may send content to a model.";
         "agents" a::ops::Agent, "", "How agents are set up.";

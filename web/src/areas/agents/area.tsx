@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Bot, Cpu, Flag, Hand, Coins, KeyRound, PenLine, Repeat, Scale, SlidersHorizontal, Workflow } from "lucide-react";
+import { ArrowRightLeft, Bot, Cpu, Flag, Hand, Coins, KeyRound, PenLine, Repeat, Scale, SlidersHorizontal, Unplug, Workflow } from "lucide-react";
 import { lazy } from "react";
 import { call } from "../../api/client";
 import { fromServer, t } from "../../text";
@@ -87,6 +87,13 @@ export const agents: Area = {
         const x = (await call("agents.at_limit", { run: id })).items[0];
         return { title: x ? x.name : t("Cost of a task") };
       },
+    },
+    {
+      kind: "connection",
+      name: t("Connected service"),
+      icon: Unplug,
+      to: (id) => `/agents/connections/${id}`,
+      look: async (id) => ({ title: (await call("connections.get", { connection: id })).connection.name }),
     },
     {
       kind: "provider",

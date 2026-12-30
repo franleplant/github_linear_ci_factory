@@ -1153,10 +1153,17 @@ fn ready_made_workflows_work_as_they_are() {
 struct Services {
     asked: Mutex<Vec<workflows::outside::Ask>>,
     changed: AtomicBool,
+    /// What it answers instead. It does not answer at all for 0.
+    down: Mutex<Option<u16>>,
 }
 impl Network for Services {
     fn call(&self, a: &workflows::outside::Ask) -> Result<workflows::outside::Answer, Unanswered> {
         self.asked.lock().unwrap().push(a.clone());
+        match *self.down.lock().unwrap() {
+            Some(0) => return Err(Unanswered { may_have_arrived: false, why: "It cannot be reached.".into() }),
+            Some(status) => return Ok(workflows::outside::Answer { status, ..Default::default() }),
+            None => {}
+        }
         let body = if a.url.contains("sentry") {
             json!({ "title": "It crashed", "permalink": "x", "avatar": "no", "culprit": a.headers["authorization"] })
         } else {
@@ -2775,6 +2782,213 @@ fn work_waits_for_a_model_that_does_not_answer_and_goes_on_by_itself() {
         "The budget of Cid",
     ];
     assert_eq!(titles(now + 73 * 60 * MINUTE, &rosa), still);
+}
+
+const MINUTE: u64 = 60_000;
+/// Agents that need a service that lets none of them in, or does not answer.
+struct Locked {
+    o: Org,
+    net: Arc<Services>,
+    rosa: String,
+    agents: Vec<String>,
+}
+impl Locked {
+    fn new() -> Self {
+        let net = Arc::new(Services::default());
+        let o = Org::reaching(net.clone()).with_a_model();
+        let rosa = o.person("Rosa", Some("manage"));
+        for (service, id) in [("sentry", "sentry"), ("mcp", "wiki")] {
+            let c = json!({ "service": service, "id": id, "key": "the-first-key", "address": format!("https://{id}.example/mcp") });
+            o.ok(&o.owner, "connections.connect", c);
+        }
+        o.settle();
+        o.ok(&o.owner, "connections.allow", json!({ "connection": "wiki", "tools": ["look", "wipe"] }));
+        let tools = "tools = ['tickets.*', '@sentry.*', '@wiki.*']\nmay = { write = ['team:core'] }";
+        let save = |name: &str| {
+            let text = format!("name = '{name}'\ninstructions = 'Help.'\n{tools}");
+            let a = o.ok(&o.owner, "agents.save", json!({ "text": text }))["agent"]["id"].as_str().unwrap().to_owned();
+            o.ok(&o.owner, "access.set_sponsor", json!({ "agent": a, "sponsor": { "member": rosa } }));
+            a
+        };
+        let agents = ["Ann", "Bob", "Cid"].map(save).to_vec();
+        Self { o, net, rosa, agents }
+    }
+    fn down(&self, status: Option<u16>) {
+        *self.net.down.lock().unwrap() = status;
+    }
+    fn settle(&self, now: u64) {
+        let e = &self.o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+    }
+    /// Every agent asks for these at once and ends with what it heard.
+    fn give(&self, now: u64, wants: Vec<(&'static str, Value)>) {
+        self.o.script.answers(move |r| match r.turns.last() {
+            Some(Turn::Results(all)) => {
+                let heard: Vec<&str> = all.iter().map(|d| d.text.as_str()).collect();
+                vec![("finish", json!({ "outcome": "done", "summary": heard.join(" / ") }))]
+            }
+            _ => wants.clone(),
+        });
+        for a in &self.agents {
+            let give = json!({ "agent": a, "task": "Go.", "place": "team:core" });
+            self.o.at(now, &self.o.owner, "agents.assign", give).unwrap();
+        }
+        self.settle(now);
+    }
+    fn asked(&self) -> usize {
+        self.net.asked.lock().unwrap().len()
+    }
+    fn told(&self, kind: &str) -> usize {
+        let look = |v: &View| v.events(0, usize::MAX);
+        let all = self.o.engine.look("r", Actor::member(&self.o.owner, "web"), 10, look).unwrap().0.0;
+        all.iter().filter(|e| e.event.kind == kind).count()
+    }
+    fn needs(&self, now: u64, who: &str) -> Vec<Value> {
+        let all = self.o.at(now, who, "home.show", json!({})).unwrap()["needs"].as_array().unwrap().clone();
+        all.into_iter().filter(|n| n["about"].as_str().unwrap().starts_with("connection:")).collect()
+    }
+    /// How many tasks are over.
+    fn over(&self, now: u64) -> usize {
+        let all = self.o.at(now, &self.o.owner, "runs.list", json!({ "place": "team:core" })).unwrap();
+        all["items"].as_array().unwrap().iter().filter(|r| r["state"] == "succeeded").count()
+    }
+    /// What the agents heard last, from what each was told.
+    fn heard(&self) -> String {
+        let heard = self.o.script.heard.lock().unwrap();
+        let Some(Turn::Results(all)) = heard.last().unwrap().turns.last() else { panic!() };
+        all.iter().map(|d| d.text.clone()).collect::<Vec<_>>().join(" / ")
+    }
+}
+fn look_there() -> (&'static str, Value) {
+    outside("@sentry.get_issue", json!({ "organization": "acme", "issue": "77" }))
+}
+
+/// FAC-19: when a service stops accepting its key, agents wait instead of failing one by one. Whoever manages the
+/// connection hears of it once, and with a new key everything goes on by itself.
+#[test]
+fn agents_wait_for_a_service_whose_key_ran_out_and_go_on_with_a_new_one() {
+    let l = Locked::new();
+    l.down(Some(401));
+    // Two wishes of one step at once wait together.
+    l.give(100, vec![look_there(), look_there()]);
+    assert_eq!((l.over(100), l.told("connection.stops_work"), l.told("connection.stops_nothing")), (0, 1, 0));
+    let needs = l.needs(100, &l.o.owner);
+    assert_eq!(needs.len(), 1, "{needs:?}");
+    assert_eq!(needs[0]["title"], "3 tasks wait: Sentry does not let agents in");
+    assert_eq!(needs[0]["holds_up"].as_array().unwrap().len(), 3);
+    let ops: Vec<&Value> = needs[0]["actions"].as_array().unwrap().iter().map(|a| &a["op"]).collect();
+    assert_eq!(ops, ["connections.connect", "connections.go_without"]);
+    // Rosa answers for the agents, but the connection is not hers.
+    assert_eq!(l.needs(100, &l.rosa), Vec::<Value>::new());
+    let page = |who: &str| l.o.ok(who, "connections.get", json!({ "connection": "sentry" }));
+    assert_eq!((&page(&l.o.owner)["stops"]["tasks"], &page(&l.rosa)["stops"]), (&json!(3), &Value::Null));
+    let which = json!({ "connection": "sentry" });
+    for op in ["connections.try_again", "connections.go_without"] {
+        l.o.no(&l.rosa, op, which.clone());
+    }
+    // It is one line in the inbox too.
+    let inbox = l.o.ok(&l.o.owner, "inbox.list", json!({})).to_string();
+    assert_eq!(inbox.matches("Agents cannot use this service").count(), 1, "{inbox}");
+    // The overview of agents says what each waits for.
+    let at_work = l.o.at(100, &l.o.owner, "home.agents", json!({})).unwrap().to_string();
+    assert!(at_work.matches("Sentry does not let agents in").count() >= 3, "{at_work}");
+
+    // Only one of them tries now and then, and only what it wanted.
+    let before = l.asked();
+    l.settle(100 + MINUTE);
+    assert_eq!((l.asked() - before, l.over(100 + MINUTE)), (2, 0));
+    assert_eq!(l.o.at(100 + MINUTE, &l.o.owner, "connections.try_again", which.clone()).unwrap()["tasks"], 3);
+    l.settle(100 + MINUTE);
+    assert_eq!((l.asked() - before, l.told("connection.stops_work")), (4, 1));
+    // A key that is wrong too changes nothing for them. They hear of it anew, because they did something.
+    let key = |k: &str| json!({ "connection": "sentry", "key": k });
+    let now = 2 * MINUTE;
+    l.o.at(now, &l.o.owner, "connections.connect", key("a-second-key")).unwrap();
+    l.settle(now);
+    assert_eq!((l.over(now), l.needs(now, &l.o.owner).len()), (0, 1));
+    l.down(None);
+    let before = l.asked();
+    l.o.at(now, &l.o.owner, "connections.connect", key("a-third-key")).unwrap();
+    l.settle(now);
+    assert_eq!((l.over(now), l.asked() - before, l.needs(now, &l.o.owner).len()), (3, 3, 0));
+    // What it was not told while it waited counts as nothing read from outside. What it reads now does.
+    let heard = l.heard();
+    assert!(heard.contains("It crashed") && !heard.contains("key.") && heard.contains("from outside"), "{heard}");
+    assert_eq!((l.told("connection.stops_work"), l.told("connection.stops_nothing")), (2, 2));
+    // Nothing is left that would ring again.
+    let before = l.asked();
+    l.settle(now + 60 * MINUTE);
+    assert_eq!(l.asked(), before);
+    l.o.no(&l.o.owner, "connections.try_again", which);
+}
+
+/// FAC-19: a service that is only away for a moment troubles nobody. One that stays away is told after a while, and
+/// what may have happened there is never done twice.
+#[test]
+fn agents_wait_for_a_service_that_is_away_unless_someone_says_to_go_on_without_it() {
+    let l = Locked::new();
+    let look = || outside("@wiki.look", json!({}));
+    l.down(Some(503));
+    l.give(100, vec![look()]);
+    assert_eq!((l.over(100), l.told("connection.stops_work"), l.needs(100, &l.o.owner).len()), (0, 0, 0));
+    l.down(None);
+    l.settle(100 + MINUTE);
+    assert_eq!((l.over(100 + MINUTE), l.told("connection.stops_work")), (3, 0));
+
+    // One that cannot be reached for longer is told once.
+    l.down(Some(0));
+    let start = 60 * MINUTE;
+    l.give(start, vec![look()]);
+    for m in 1..=30 {
+        l.settle(start + m * MINUTE);
+    }
+    let now = start + 30 * MINUTE;
+    let needs = l.needs(now, &l.o.owner);
+    assert_eq!((needs.len(), l.told("connection.stops_work")), (1, 1), "{needs:?}");
+    assert_eq!(needs[0]["actions"][0]["op"], "connections.try_again");
+    let which = json!({ "connection": "wiki" });
+    l.o.at(now, &l.o.owner, "connections.go_without", which).unwrap();
+    l.settle(now);
+    assert_eq!((l.over(now), l.needs(now, &l.o.owner).len(), l.told("connection.stops_nothing")), (6, 0, 1));
+    assert!(l.heard().contains("A person said not to wait for it."), "{}", l.heard());
+    // From then on agents hear at once that it is away, until it works again.
+    l.give(now, vec![look()]);
+    assert_eq!(l.over(now), 9);
+    l.down(None);
+    l.give(now, vec![look()]);
+    l.down(Some(503));
+    l.give(now, vec![look()]);
+    assert_eq!(l.over(now), 12);
+    // Disconnected, it is waited for by nobody.
+    l.o.at(now, &l.o.owner, "connections.disconnect", json!({ "connection": "wiki" })).unwrap();
+    l.settle(now);
+    assert_eq!(l.over(now), 15);
+    assert!(l.heard().contains("It was disconnected."), "{}", l.heard());
+
+    // What changes something there and may have arrived is told to the agent, and not tried again.
+    l.o.at(
+        now,
+        &l.o.owner,
+        "connections.allow",
+        json!({ "connection": "sentry", "tools": ["get_issue", "resolve_issue"] }),
+    )
+    .unwrap();
+    l.down(Some(502));
+    let before = l.asked();
+    l.give(now, vec![outside("@sentry.resolve_issue", json!({ "organization": "acme", "issue": "77" }))]);
+    assert_eq!((l.over(now), l.asked() - before), (18, 3));
+    // Nobody does anything about it for three days, so they go on without it.
+    l.down(Some(401));
+    l.give(now, vec![look_there()]);
+    let mut at = now;
+    while at < now + 3 * 24 * 60 * MINUTE + 20 * MINUTE {
+        at += 5 * MINUTE;
+        l.settle(at);
+    }
+    assert_eq!(l.over(at), 21);
+    assert!(l.heard().contains("for three days"), "{}", l.heard());
 }
 
 /// Work of an agent whose model does not answer.

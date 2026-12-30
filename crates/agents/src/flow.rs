@@ -3,6 +3,7 @@
 
 use crate::lacks::{self, AccessAsk};
 use crate::operation;
+use crate::stopped::{self, Cause};
 use crate::work::{Phase, Session};
 use kernel::*;
 use schemars::JsonSchema;
@@ -226,6 +227,8 @@ pub struct AtWork {
     pub short: Option<String>,
     /// The access that the agent asked for and waits for, if whoever asks may see what the agent does.
     pub lacks: Option<AccessAsk>,
+    /// The service that it cannot use and waits for, by its short name, and why.
+    pub service: Option<(String, Cause)>,
     /// It gets nowhere, also after it was told.
     pub circling: bool,
     pub since: u64,
@@ -267,6 +270,7 @@ pub fn at_work(v: &View, agent: &str) -> Result<Vec<AtWork>, Fault> {
             steering,
             short,
             lacks,
+            service: stopped::waited_for(v, &s)?.map(|o| (o.connection, o.cause)),
             circling: s.circle.since.is_some(),
             since: i.since,
         });

@@ -7835,6 +7835,19 @@ export type ServicePart = {
   /** When it last worked. Nothing if it has not since the server started. */
   last_worked?: number | null;
 };
+/** Why nothing can be done there. */
+export type ServiceStop = "key" | "silent";
+/** Why it cannot be used, since when, and how much waits for that. */
+export type ServiceStops = {
+  cause: ServiceStop;
+  since: number;
+  /** The agents whose work waits for it. */
+  agents: (string)[];
+  /** How many of their tasks wait. */
+  tasks: number;
+  /** Someone said that agents should go on without it, until it is right again. */
+  without: boolean;
+};
 /** It no longer holds anything up, and no longer counts. */
 export type SetAside = {
   by: Author;
@@ -14439,6 +14452,15 @@ export interface Ops {
   /** Whether it has a secret, without which nothing it sends is accepted. */
   listens: boolean;
   examples: (string)[];
+  /** Work of agents waits for it, because it does not let them in or does not answer. Only for those who manage it. */
+  stops?: ServiceStops | null;
+} };
+  /** Tells the agents that wait for a connected service to go on without it, and to say what they left undone. Until it works again, agents that want something there hear at once that it does not. */
+  "connections.go_without": { input: {
+  connection: string;
+}; output: {
+  /** How many tasks waited for it. */
+  tasks: number;
 } };
   /** The outside services that are connected and that you can use, with the tools each gives agents. Never their keys. */
   "connections.list": { input: Record<string, never>; output: {
@@ -14459,6 +14481,13 @@ export interface Ops {
   /** The outside services that can be connected, what each needs, and which tools agents then have. */
   "connections.services": { input: Record<string, never>; output: {
   items: (OutsideService)[];
+} };
+  /** Lets one of the tasks that wait for a connected service try it now. If it works, all of them go on. */
+  "connections.try_again": { input: {
+  connection: string;
+}; output: {
+  /** How many tasks waited for it. */
+  tasks: number;
 } };
   /** Whether you asked for much the same in your reviews of other changes by agents, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong. */
   "corrections.asked_before": { input: {
@@ -27661,9 +27690,11 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "connections.disconnect": { title: "Disconnect a service", about: "Removes a connection with its key. Agents can no longer use its tools, and it starts no more workflows.", query: false, destructive: true, needs: ["connection"], fields: {"connection":"text"} },
   "connections.find_tools": { title: "Look for tools again", about: "Asks a connected MCP server which tools it has now. New tools, and those it describes differently, have to be allowed before agents can use them.", query: false, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
   "connections.get": { title: "Connection", about: "One connected service: its tools, which of them agents can use, and how it starts workflows.", query: true, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
+  "connections.go_without": { title: "Go on without it", about: "Tells the agents that wait for a connected service to go on without it, and to say what they left undone. Until it works again, agents that want something there hear at once that it does not.", query: false, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
   "connections.list": { title: "Connections", about: "The outside services that are connected and that you can use, with the tools each gives agents. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
   "connections.receive": { title: "Receive from a service", about: "For connected services: says that something happened there, which can start workflows. It is let in by its signature and needs no account.", query: false, destructive: false, needs: ["connection","headers","body"], fields: {"connection":"text","headers":"json","body":"text"} },
   "connections.services": { title: "Services to connect", about: "The outside services that can be connected, what each needs, and which tools agents then have.", query: true, destructive: false, needs: [], fields: {} },
+  "connections.try_again": { title: "Try it now", about: "Lets one of the tasks that wait for a connected service try it now. If it works, all of them go on.", query: false, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
   "corrections.asked_before": { title: "What you asked for before", about: "Whether you asked for much the same in your reviews of other changes by agents, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
   "corrections.change": { title: "Change a correction", about: "Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.", query: false, destructive: false, needs: ["correction","text"], fields: {"correction":"text","text":"text"} },
   "corrections.get": { title: "Correction", about: "One correction: its exact text, where it can be kept and which agents it would reach there, or where it is kept and which runs were given it.", query: true, destructive: false, needs: ["correction"], fields: {"correction":"text"} },
@@ -28313,6 +28344,8 @@ export const events: Record<string, string> = {
   "connection.changed": "An outside service was connected, or its connection was changed.",
   "connection.received": "A connected service said that something happened there.",
   "connection.removed": "An outside service was disconnected.",
+  "connection.stops_nothing": "No work waits for a connected service any more: it is right again, or the agents go on without it.",
+  "connection.stops_work": "A connected service does not let agents in, or has not answered for a while, and their work waits for it.",
   "connection.used": "An agent used a tool of a connected service.",
   "correction.changed": "A correction of an agent was proposed, kept, changed or retired.",
   "correction.heard": "An agent was told a correction that a person agreed to for its team.",

@@ -69,6 +69,7 @@ pub(crate) fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "export" => Some("Export".into()),
         "budget" => Some(budget_title(v, &id)?),
         "provider" => v.get::<agents::providers::Provider>(&id)?.map(|p| p.name),
+        "connection" => v.get::<agents::connections::Connection>(&id)?.map(|c| c.name),
         "access_ask" => agents::lacks::called(v, &id)?,
         "circles" => v.get::<Run>(&id)?.map(|r| format!("{} gets nowhere", r.name)),
         "task_cost" => v.get::<Run>(&id)?.map(|r| format!("Cost of {}", r.name)),
@@ -167,6 +168,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "budget" => budget(tx, h),
         "usage" => costs(tx, h),
         "provider" => model(tx, h),
+        "connection" if h.event.kind.contains(".stops_") => service(tx, h),
         "moderation" => report(tx, h),
         "hold" => hold(tx, h),
         "access_review" => access_review(tx, h),
@@ -299,6 +301,17 @@ fn model(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "provider.answers" => settled(tx, &h.event.subject, None, |w| w == MODEL),
         _ => Ok(()),
     }
+}
+/// A connected service does not let agents in, or does not answer, and work waits for it. Those who manage the
+/// connection hear of it once (FAC-19).
+fn service(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    const SERVICE: &str = "service";
+    if h.event.kind != "connection.stops_work" {
+        return settled(tx, &h.event.subject, None, |w| w == SERVICE);
+    }
+    let what = "Agents cannot use this service, and their work waits for it. It goes on by itself once they can.";
+    let n = asks(h, Kind::Request, what, SERVICE);
+    managers(tx, &Scope(h.event.subject.clone()))?.iter().try_for_each(|m| tell(tx, h, m, Why::Manages, &n))
 }
 /// An agent asked for access that it lacks. Those who can give it hear of it, once for all who lack the same.
 fn access_asked(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {

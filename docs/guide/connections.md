@@ -55,6 +55,23 @@ From then on, a workflow can begin with `on = [{ event = "connection.received", 
 plumbline connections receive gitlab '{"x-gitlab-token": "a-long-random-secret-of-yours", "x-gitlab-event": "Issue Hook"}' '{"object_kind": "issue"}'
 ```
 
+## When it stops letting agents in
+
+If a service no longer accepts its key, or does not answer, the agents that need it wait. Whoever manages the connection has one line in the inbox, however many tasks wait. Enter a new key, and all of them go on by themselves:
+
+```sh
+plumbline connections connect --connection sentry --key A-NEW-KEY-FROM-SENTRY
+```
+
+A service that is only away is tried again every few minutes. You can also have it tried now, or tell the agents to go on without it and to report what they left undone. Both are refused while no work waits for the service.
+
+```sh
+plumbline connections try-again sentry    # refused
+plumbline connections go-without sentry   # refused
+```
+
+After three days without an answer, the agents go on without it by themselves. An agent that may have changed something there before the service broke off is told so, and nothing is sent twice.
+
 ## Disconnect
 
 The key is removed at once. Agents can no longer use its tools, and it starts nothing any more.

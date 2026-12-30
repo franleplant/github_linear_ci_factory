@@ -4,9 +4,10 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { org, useAct, useRead } from "../../api/client";
 import type { Connection, ConnectionTool, Ops, OutsideService } from "../../api/ops.gen";
-import { fromServer, plural, t } from "../../text";
+import { fromServer, plural, rich, t } from "../../text";
 import { Act, CheckField, Copyable, FormButton, Loaded, Notice, Page, PlaceAccess, Section, StatusMark, Tag, TextField, Time, longSecret } from "../../ui";
 import { AreaPage } from "./AreaPage";
+import { ServiceNeed } from "./Stopped";
 
 type One = Ops["connections.get"]["output"];
 const text = (form: FormData, name: string): string => String(form.get(name) ?? "").trim();
@@ -247,6 +248,12 @@ export function OneConnection() {
                 {c.address && <span className="mono small muted">{c.address}</span>}
               </div>
               {c.trouble && <p className="refusal">{c.trouble}</p>}
+              {x.stops && (x.stops.without || x.stops.tasks > 0) && (
+                <Section title={x.stops.without ? t("Agents go on without it") : plural(x.stops.tasks, { one: "{n} task waits for it", other: "{n} tasks wait for it" })}>
+                  <p className="small muted">{x.stops.without ? t("They hear at once that it cannot be used, until it works again.") : rich("It began {when}. The work goes on by itself once agents can use it again.", { when: <Time key="when" at={x.stops.since} /> })}</p>
+                  {!x.stops.without && <ServiceNeed connection={c.id} cause={x.stops.cause} />}
+                </Section>
+              )}
               <Section title={t("What agents can do there")} actions={x.can_manage && c.service === "mcp" && <Act op="connections.find_tools" input={{ connection: c.id }} label={t("Look for tools again")} />}>
                 {c.tools.length === 0 ? (
                   <p className="muted">{c.trouble ? t("Its tools are not known, because it did not answer.") : t("It is being asked which tools it has.")}</p>
