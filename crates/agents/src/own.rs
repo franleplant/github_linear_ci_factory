@@ -202,6 +202,24 @@ pub fn news(tx: &mut Tx, run: &str, agent: &str, text: &str) -> Result<(), Fault
     }
     Ok(())
 }
+/// Tells an agent something in every task that it is at. Whether there was one that can hear it.
+pub fn tell_agent(tx: &mut Tx, agent: &str, text: &str) -> Result<bool, Fault> {
+    // The latest first. One that is still at an older task than these has more to do than to listen.
+    const LOOK: usize = 50;
+    let mut any = false;
+    let mut runs = std::collections::BTreeSet::new();
+    for s in tx.by::<Session>("agent", &(agent,), None, LOOK)?.items {
+        let over = tx.get::<StepRun>(&s.key())?.is_none_or(|x| x.state.is_over());
+        if over || s.program.is_some() || s.phase == work::Phase::Ended || !runs.insert(s.run.clone()) {
+            continue;
+        }
+        if tx.get::<Run>(&s.run)?.is_some_and(|r| !r.rehearsal) {
+            news(tx, &s.run, agent, text)?;
+            any = true;
+        }
+    }
+    Ok(any)
+}
 /// Every run leads back to someone (G17): a person, another run, or an agent that works from outside
 /// and has someone who answers for it.
 fn may_begin(v: &View, s: &Start) -> Result<bool, Fault> {

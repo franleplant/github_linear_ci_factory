@@ -204,7 +204,7 @@ fn out(v: &View, c: Correction) -> Result<CorrectionOut, Fault> {
         correction: c,
     })
 }
-fn find(v: &View, id: &str) -> Result<Correction, Fault> {
+pub(crate) fn find(v: &View, id: &str) -> Result<Correction, Fault> {
     let c = v
         .as_system(WHY, |v| v.get::<Correction>(&id.to_owned()))?
         .ok_or_else(|| Fault::not_found("such correction"))?;
@@ -213,7 +213,7 @@ fn find(v: &View, id: &str) -> Result<Correction, Fault> {
     }
     Ok(c)
 }
-fn is_person(v: &View) -> Result<bool, Fault> {
+pub(crate) fn is_person(v: &View) -> Result<bool, Fault> {
     Ok(v.actor().run.is_none() && v.get::<Member>(&v.actor().member)?.is_some_and(|m| m.is_active_person()))
 }
 fn text(t: &str) -> Result<String, Fault> {
@@ -356,6 +356,24 @@ impl Command for Propose {
     }
 }
 
+/// Tells those it is for in the tasks that they are at. The others hear it when they begin.
+fn tell(tx: &mut Tx, c: &Correction, news: &str) -> Result<(), Fault> {
+    let Some(k) = &c.kept else { return Ok(()) };
+    let who = match k.at {
+        KeptAt::Team | KeptAt::Everyone => told::agents_of(tx, &k.at, k.team.as_deref())?,
+        KeptAt::Memory | KeptAt::Instructions => BTreeSet::from([c.agent.clone()]),
+        // That holds when its pull request merges, or once the rule is agreed to.
+        KeptAt::Guidance { .. } | KeptAt::Rule { .. } => return Ok(()),
+    };
+    let tell = tx.service::<Places>()?.tell;
+    for a in &who {
+        if tell(tx, a, news)? && c.is_for_many() {
+            told::note(tx, c, a)?;
+        }
+    }
+    Ok(())
+}
+
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct KeepCorrectionIn {
     pub correction: String,
@@ -380,6 +398,7 @@ impl Command for Keep {
         let through = (tx.service::<Places>()?.keep)(tx, &c, &i.at, i.team.as_deref())?;
         let team = i.team.filter(|_| i.at == KeptAt::Team);
         c.kept = Some(Kept { at: i.at, team, by: tx.actor().author(), when: tx.now(), through });
+        tell(tx, &c, &format!("A person said what holds from now on, also for what you are doing: {}", c.text))?;
         save(tx, c)
     }
 }
@@ -404,6 +423,8 @@ impl Command for Change {
                 }
                 (k.by, k.when) = (tx.actor().author(), tx.now());
                 c.kept = Some(k);
+                let news = format!("A person changed what holds from now on. Before: {} Now: {new}", c.text);
+                tell(tx, &c, &news)?;
             }
             None => may_decide(tx, &c)?,
         }
@@ -443,6 +464,7 @@ impl Command for Retire {
                     k.through = Some(pull);
                     c.kept = Some(k);
                 }
+                tell(tx, &c, &format!("A person took this back, so it no longer holds: {}", c.text))?;
             }
             None => may_decide(tx, &c)?,
         }

@@ -33,6 +33,17 @@ plumbline corrections keep CORRECTION '"memory"' 'Always round prices to whole c
 
 A correction from someone who cannot change the place is marked as untrusted. It is only a proposal.
 
+## What was finished before it
+
+Work that agents finished before they heard a correction may have the same fault. The page of the correction lists the tickets that name what it is about, with what their agents said at the end. Choose those that are wrong, and have them done again: each goes back to its agent, with the correction as the reason. In a program:
+
+```sh
+plumbline corrections earlier CORRECTION   # refused, as there is none yet
+plumbline corrections redo CORRECTION '["ticket:k3f9"]'   # refused, as there is none yet
+```
+
+It goes by the words, and only tickets from the 28 days before are looked through, so it can miss some and be wrong.
+
 ## See whether it helps
 
 ```sh
@@ -45,7 +56,7 @@ One for a team or for all agents says in `reach` who was told and who was not ye
 
 ## How agents hear of it
 
-An agent that Plumbline runs reads the corrections for its teams before every task. One that works elsewhere finds them in `tickets context`. With MCP they also come with the next answer it gets, whatever it asked for, so agents at work already do not have to start again. The answer has them in `_from_a_person`, and once more with each ticket it takes. A program that uses the API or the command line asks for them and says which ones it read:
+An agent that Plumbline runs reads the corrections for its teams before every task. If it is at work when you agree, it is told before its next step. One that works elsewhere finds them in `tickets context`. With MCP they also come with the next answer it gets, whatever it asked for, so agents at work already do not have to start again. The answer has them in `_from_a_person`, and once more with each ticket it takes. A program that uses the API or the command line asks for them and says which ones it read:
 
 ```sh
 plumbline corrections mine

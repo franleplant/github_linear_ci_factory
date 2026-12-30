@@ -9,7 +9,7 @@ use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use trouble::heard::words;
+use trouble::heard::topics;
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AskedBeforeIn {
@@ -50,7 +50,7 @@ impl Query for AskedAlready {
         let all = (places.asked)(v, &v.actor().member)?;
         let (here, elsewhere): (Vec<_>, Vec<_>) = all.into_iter().partition(|a| a.about == i.about);
         // "Thanks." twice is no wish.
-        let says = |a: &&Asked| words(&a.text).len() >= 2;
+        let says = |a: &&Asked| topics(&a.text).len() >= 2;
         let known = others(v, &work.agent, None)?;
         let mut best = AskedBefore::default();
         for a in here.iter().filter(says) {

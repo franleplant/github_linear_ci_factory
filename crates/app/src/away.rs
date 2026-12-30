@@ -232,24 +232,27 @@ fn far_more(mut costs: Vec<u64>) -> Option<u64> {
     let usual = costs.get(costs.len() / 2).copied().filter(|_| costs.len() >= 4)?;
     Some(usual.saturating_mul(4).max(LEAST))
 }
+/// What the agent that finished a ticket said at the end, in one line. Its word, and no proof.
+pub(crate) fn how_it_ended(v: &View, t: &Ticket, by: &Author) -> Result<Option<String>, Fault> {
+    const SAID: usize = 160;
+    let mut said = crate::last_words::of(v, t, by)?.said;
+    if said.is_empty() {
+        // One that works elsewhere has no last words, only its note.
+        let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop();
+        let note = note.filter(|n| n.author.member == by.member && n.seq > t.reopened);
+        said = note.map(|n| if n.findings.is_empty() { n.progress } else { n.findings }).unwrap_or_default();
+    }
+    let line = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    Ok(Some(excerpt(&line, SAID)).filter(|s| !s.is_empty()))
+}
 /// Whoever has little time sees here which work is not what they wanted, without opening each ticket.
 fn came(v: &View, goals: &mut [GoalMoved]) -> Result<(), Fault> {
-    /// So much is said about each.
-    const SAID: usize = 160;
     let mut costs = Vec::new();
     for f in goals.iter_mut().flat_map(|g| &mut g.finished) {
         let id = f.about.trim_start_matches("ticket:").to_owned();
         let Some(t) = v.get::<Ticket>(&id)? else { continue };
         let Some(by) = t.word.as_ref().map(|w| w.by.clone()) else { continue };
-        let mut said = crate::last_words::of(v, &t, &by)?.said;
-        if said.is_empty() {
-            // One that works elsewhere has no last words, only its note.
-            let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop();
-            let note = note.filter(|n| n.author.member == by.member && n.seq > t.reopened);
-            said = note.map(|n| if n.findings.is_empty() { n.progress } else { n.findings }).unwrap_or_default();
-        }
-        let line = said.split_whitespace().collect::<Vec<_>>().join(" ");
-        f.said = Some(excerpt(&line, SAID)).filter(|s| !s.is_empty());
+        f.said = how_it_ended(v, &t, &by)?;
         if let Some(run) = &by.run
             && v.get::<Run>(run)?.is_some()
         {

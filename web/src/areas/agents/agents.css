@@ -497,6 +497,13 @@
 .agent-state > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 5px; }
 .correction-places { display: grid; gap: var(--s2); margin: 0; padding: 0; border: 0; }
 .correction-places label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s2); }
+/* The words of the agent stand under the title, so that they can be read down the page. */
+.correction-earlier { display: grid; gap: var(--s3); margin: 0; padding: var(--s2) 0; border: 0; min-inline-size: 0; }
+.correction-was { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); overflow-wrap: anywhere; }
+.correction-was > input { inline-size: 18px; block-size: 18px; margin: 3px; }
+.correction-was > label { min-block-size: 24px; align-content: center; }
+.correction-was > span { grid-column: 2; grid-row: 2; }
+.correction-was > a { grid-column: 3; grid-row: 1; min-block-size: 24px; min-inline-size: 24px; align-content: center; }
 .trouble-said { margin: 0; padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .trouble-reads { flex-basis: 100%; margin-inline-start: var(--s5); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--small); }
 .roster-group[open]:not(:last-child) { margin-block-end: var(--s5); }

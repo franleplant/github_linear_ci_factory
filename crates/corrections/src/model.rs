@@ -188,6 +188,7 @@ pub struct Choice {
 type Changed = Result<Option<String>, Fault>;
 /// When something happened, if that is watched for.
 type Times = Result<Option<Vec<u64>>, Fault>;
+type Finished = Result<(Vec<crate::earlier::EarlierWork>, bool), Fault>;
 /// Where corrections can be kept. `crates/app` fills it in.
 pub struct Places {
     /// The work of an agent behind an object, if the actor can read it.
@@ -203,6 +204,13 @@ pub struct Places {
     pub like: fn(&View, &Correction, &BTreeSet<String>) -> Times,
     /// What this person asked agents to change lately, the latest first, as far as the actor can read it.
     pub asked: fn(&View, person: &str) -> Result<Vec<Asked>, Fault>,
+    /// The tickets that these agents finished since then, the latest first, as far as the actor can read them,
+    /// and whether there are more.
+    pub finished: fn(&View, who: &BTreeSet<String>, since: u64) -> Finished,
+    /// Has a finished ticket done again, by the agent that had it, for this reason.
+    pub redo: fn(&mut Tx, about: &str, why: &str) -> Result<(), Fault>,
+    /// Tells an agent something in the tasks that it is at. Whether it is at any.
+    pub tell: fn(&mut Tx, agent: &str, text: &str) -> Result<bool, Fault>,
     /// The run that began with this event, if it did.
     pub start: fn(&View, &Event) -> Result<Option<Start>, Fault>,
 }
