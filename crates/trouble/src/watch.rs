@@ -27,6 +27,8 @@ pub struct Watch {
     pub named: fn(&View, &str) -> Result<Named, Fault>,
     /// Whether an object is there and not finished.
     pub open: fn(&View, &str) -> Result<bool, Fault>,
+    /// Whether a person took it on.
+    pub in_hand: fn(&View, &str) -> Result<bool, Fault>,
     /// Whether something came of a conversation.
     pub led: fn(&View, &str) -> Result<bool, Fault>,
     /// What the rules in force ask for, in plain words.
@@ -93,6 +95,10 @@ pub enum Act {
         about: String,
         failed: bool,
     },
+    /// It had this ticket and left it unfinished.
+    Left {
+        ticket: String,
+    },
     None,
 }
 /// Some lines of a file that became others, each side by its hash.
@@ -127,6 +133,7 @@ pub(crate) fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             Act::Wrote { talk, text } => forbids(tx, h.at, &did, talk, text)?,
             Act::Directs { by, text } => directs(tx, h.at, &did.on, by, text)?,
             Act::Ran { about, failed } => ran(tx, h.at, &did, about, *failed)?,
+            Act::Left { ticket } => left(tx, h.at, &did, ticket)?,
             Act::None => {}
         }
     }
@@ -153,9 +160,13 @@ fn note(tx: &mut Tx, kind: TroubleKind, about: &str, place: &Scope, at: u64, sig
         }
     };
     t.last = at;
+    // The same agent can leave the same ticket twice.
+    let passes = kind == TroubleKind::PassedOn;
     for s in signs {
         t.agents.insert(s.agent.clone());
-        if t.signs.len() < MOST && !t.signs.iter().any(|x| x.on == s.on && x.what == s.what) {
+        if t.signs.len() < MOST
+            && !t.signs.iter().any(|x| x.on == s.on && x.what == s.what && (!passes || x.at == s.at))
+        {
             t.signs.push(s);
         }
     }
@@ -383,6 +394,23 @@ fn directs(tx: &mut Tx, at: u64, on: &str, by: &Author, text: &str) -> Result<()
     Ok(())
 }
 
+fn left(tx: &mut Tx, at: u64, did: &Did, ticket: &str) -> Result<(), Fault> {
+    let known = tx.get::<Leaves>(&ticket.to_owned())?;
+    let mut l = known.unwrap_or_else(|| Leaves { ticket: ticket.into(), signs: vec![] });
+    // After a person said what is to be done with it, it takes as many again.
+    let last = tx.by::<Trouble>("about", &("PassedOn", ticket), None, 1)?.items.pop();
+    let since = last.and_then(|t| t.settled).map_or(0, |s| s.at).max(at.saturating_sub(LATELY));
+    l.signs.retain(|s| s.at > since);
+    l.signs.push(sign(did, at, None));
+    let agents: BTreeSet<&String> = l.signs.iter().map(|s| &s.agent).collect();
+    if rule::is_passed_on(l.signs.len(), agents.len()) {
+        note(tx, TroubleKind::PassedOn, ticket, &did.place, at, l.signs.clone())?;
+    }
+    if l.signs.len() > MOST {
+        l.signs.remove(0);
+    }
+    tx.put(&l)
+}
 fn ran(tx: &mut Tx, at: u64, did: &Did, about: &str, failed: bool) -> Result<(), Fault> {
     let known = tx.get::<Failures>(&(did.agent.clone(), about.to_owned()))?;
     if !failed {

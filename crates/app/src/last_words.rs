@@ -3,7 +3,7 @@
 
 use crate::fleet::said;
 use ::evidence::model::Batch;
-use agents::work::{How, Session};
+use agents::work::{How, Outcome, Session};
 use chat::text::excerpt;
 use kernel::*;
 use std::collections::BTreeSet;
@@ -25,17 +25,22 @@ pub fn of(v: &View, t: &Ticket, by: &Author) -> Result<Last, Fault> {
     if !v.may_know_run(run)? {
         return Ok(last);
     }
-    let sessions = v.as_system("only for those who may know the run, as asked above", |v| {
-        let mut all = v.list::<Session>(&(run,), None, LOOK)?.items;
-        all.retain(|s| s.agent == by.member && s.ended_at.is_some());
-        all.iter().map(|s| said(v, s)).collect::<Result<Vec<_>, _>>()
-    })?;
-    let Some(o) = sessions.into_iter().flatten().next_back() else { return Ok(last) };
-    if v.is_untrusted_run(run)? {
-        v.note_untrusted();
-    }
+    let Some(o) = report(v, run, Some(&by.member))? else { return Ok(last) };
     last.said = excerpt(o.summary.trim(), WORDS);
     last.not_done = o.not_done.iter().map(|n| excerpt(n.trim(), WORDS)).filter(|n| !n.is_empty()).collect();
+    Ok(last)
+}
+/// How an agent says that its work in a run went, the last one that did. Ask first whether they may know the run.
+pub fn report(v: &View, run: &String, by: Option<&String>) -> Result<Option<Outcome>, Fault> {
+    let sessions = v.as_system("only for those who may know the run, as asked before", |v| {
+        let mut all = v.list::<Session>(&(run,), None, LOOK)?.items;
+        all.retain(|s| by.is_none_or(|b| s.agent == *b) && s.ended_at.is_some());
+        all.iter().map(|s| said(v, s)).collect::<Result<Vec<_>, _>>()
+    })?;
+    let last = sessions.into_iter().flatten().next_back();
+    if last.is_some() && v.is_untrusted_run(run)? {
+        v.note_untrusted();
+    }
     Ok(last)
 }
 /// Documents that it wrote and tickets that it created in this run, as far as whoever asks can see them.

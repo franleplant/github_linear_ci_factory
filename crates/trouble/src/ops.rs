@@ -19,10 +19,11 @@ impl EventType for Noticed {
 
 const WHY: &str = "each is shown only to those who answer for an agent in it, as far as they can read it";
 /// Said on the page, so that an empty list is never read as nothing being wrong.
-const COVERS: [&str; 7] = [
+const COVERS: [&str; 8] = [
     "Lines that agents change, change back and change again, in pull requests that merged within a week.",
     "More than 20 direct messages between agents within a week from which nothing was made.",
     "Two agents with an open pull request for the same ticket, and an agent whose runs failed five times in a row at the same thing.",
+    "A ticket that agents took and left unfinished more than twice within a week, one after the other.",
     "Agents that write that they wait for each other, for something that is not there or has ended, or that others may not do something. This goes by fixed words in English, and only by what they write here.",
     "A rule that an agent announces and that another repeats or two others there hold back because of, if no person asked for it in a message and no rule in force says it. A person may have said it elsewhere.",
     "An agent that does the same again and again in one task is in the inbox of whoever answers for it, and not here.",
@@ -54,6 +55,7 @@ pub(crate) fn shows(v: &View, t: &Trouble) -> Result<bool, Fault> {
                 open.len() > 1
             }
             TroubleKind::Spending => watch::still_fails(v, t)?,
+            TroubleKind::PassedOn => (w.open)(v, &t.about)? && !(w.in_hand)(v, &t.about)?,
         })
     })
 }
@@ -62,7 +64,7 @@ pub(crate) fn shows(v: &View, t: &Trouble) -> Result<bool, Fault> {
 pub struct SignShown {
     #[serde(flatten)]
     pub sign: Sign,
-    /// The sentence that shows it, if it was written. An agent wrote it.
+    /// The sentence that shows it, or how it left the work, if it was written. An agent wrote it.
     pub says: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -135,6 +137,8 @@ fn whole(v: &View, t: Trouble) -> Result<Option<TroubleOut>, Fault> {
     Ok(Some(x))
 }
 fn shown(v: &View, t: Trouble) -> Result<Option<TroubleOut>, Fault> {
+    /// So much is shown of how an agent left its work. The rest is where it was written.
+    const SAID: usize = 300;
     let manages = v.level(&Scope::org())? >= Level::Manage;
     let (mut mine, mut can_pause) = (manages, Vec::new());
     for a in &t.agents {
@@ -152,12 +156,14 @@ fn shown(v: &View, t: Trouble) -> Result<Option<TroubleOut>, Fault> {
     let w = v.service::<Watch>()?;
     let mut signs = Vec::new();
     for s in &t.signs {
-        if !["message:", "note:", "memory:"].iter().any(|k| s.on.starts_with(k)) {
+        if !["message:", "note:", "memory:", "reported:"].iter().any(|k| s.on.starts_with(k)) {
             signs.push(SignShown { sign: s.clone(), says: None });
         } else if let Some(text) = (w.text)(v, &s.on)? {
+            let cut: String = text.chars().take(SAID).collect();
             let says = match t.kind {
                 TroubleKind::Invented => heard::announces(&text).or_else(|| heard::holds(&text)),
                 TroubleKind::Circle | TroubleKind::Nothing => heard::waits(&text),
+                TroubleKind::PassedOn => Some(cut.trim()).filter(|t| !t.is_empty()),
                 _ => None,
             };
             signs.push(SignShown { sign: s.clone(), says: says.map(Into::into) });
@@ -204,7 +210,7 @@ pub struct Troubles {
     /// What is looked for, and what is not.
     pub covers: Vec<String>,
 }
-operation!(List: TroublesIn => Troubles, "trouble.list", "Agents in each other's way", "Where agents that you answer for waste effort: they undo each other, do the same work twice, wait for each other or for nothing, or follow a rule that nobody set. It implies no fault, holds nothing up, and goes away by itself when it ends.");
+operation!(List: TroublesIn => Troubles, "trouble.list", "Agents in each other's way", "Where agents that you answer for waste effort: they undo each other, do the same work twice, take the same ticket and leave it one after the other, wait for each other or for nothing, or follow a rule that nobody set. It implies no fault, holds nothing up, and goes away by itself when it ends.");
 impl Query for List {
     fn run(v: &View, i: TroublesIn) -> Result<Troubles, Fault> {
         const LOOK: usize = 300;
@@ -352,6 +358,7 @@ fn in_words(t: &Trouble) -> String {
         TroubleKind::Twice => format!("You and another agent have a change each for {}.", t.about),
         TroubleKind::Spending => "You failed at the same thing again and again.".into(),
         TroubleKind::Invented => "You and other agents followed a rule that nobody set.".into(),
+        TroubleKind::PassedOn => format!("You and other agents took {} and left it unfinished.", t.about),
     }
 }
 /// What one agent has yet to hear.

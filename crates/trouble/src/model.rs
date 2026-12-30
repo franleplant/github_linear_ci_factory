@@ -21,6 +21,8 @@ pub enum TroubleKind {
     Spending,
     /// They hold to something as a rule that nobody set.
     Invented,
+    /// One after the other takes the same ticket and leaves it unfinished.
+    PassedOn,
 }
 
 /// Something that shows it, and where to read it.
@@ -29,7 +31,8 @@ pub struct Sign {
     pub at: u64,
     pub agent: String,
     pub run: Option<String>,
-    /// The message or note that says so, such as `message:k3f9`, or the object, such as `pull:12`.
+    /// The message or note that says so, such as `message:k3f9`, or the object, such as `pull:12`, or what an
+    /// agent said at the end of a run, such as `reported:k3f9`.
     pub on: String,
     /// The file whose lines were changed, or what is waited for.
     pub what: Option<String>,
@@ -194,6 +197,22 @@ impl Record for Directs {
     type Key = (u64, String);
     fn key(&self) -> Self::Key {
         (u64::MAX - self.at, self.on.clone())
+    }
+    fn scope(&self) -> Scope {
+        sealed()
+    }
+}
+/// Each time an agent took a ticket and left it unfinished, the latest last.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct Leaves {
+    pub ticket: String,
+    pub signs: Vec<Sign>,
+}
+impl Record for Leaves {
+    const TABLE: &'static str = "trouble_leaves";
+    type Key = String;
+    fn key(&self) -> String {
+        self.ticket.clone()
     }
     fn scope(&self) -> Scope {
         sealed()

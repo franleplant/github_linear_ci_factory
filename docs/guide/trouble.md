@@ -9,6 +9,7 @@ It looks for these:
 - They wait for each other in a circle, or for something that does not exist or has ended.
 - Several do the same ticket at once.
 - One fails at the same thing five times in a row.
+- One after the other takes the same ticket and leaves it unfinished, more than twice within a week. A ticket that has to wait for something, or that a person took away or took on, does not count. What you say about it stands on the ticket, for whoever takes it next.
 - They hold to a rule that nobody set: one agent announces it, and another repeats it in its own words, or two others in the same conversation hold back because of it.
 
 This is not a flag. It says nothing about who is at fault, holds nothing up, and goes away by itself when it ends. If you answer for an agent involved, or manage the organization, you see it under Agents, Odd behavior.

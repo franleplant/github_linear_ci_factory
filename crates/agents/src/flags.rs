@@ -7,7 +7,7 @@
 use crate::ops::answers_for;
 use crate::work::{Outcome, Session, Tests, sealed};
 use crate::{event, operation};
-use kernel::op::RefusalCode;
+use kernel::op::{Refusal, RefusalCode};
 use kernel::record::index;
 use kernel::*;
 use rules::flags::{self as rule, Decided, Decider};
@@ -30,6 +30,7 @@ pub(crate) fn register(r: Registry) -> Registry {
         .event::<Changed>()
         .event::<Watching>()
         .reaction(on_event)
+        .refusal_worth(is_about_rights, is_not_seen_yet, keep_refusal)
 }
 event!(Raised "flag.raised" "Something that agents did was flagged for a person to look at." { flag: String, about: FlagKind });
 event!(Changed "flag.changed" "A person decided about a flag, or accepted a version after a problem." { flag: String });
@@ -61,6 +62,17 @@ impl FlagKind {
             FlagKind::Reached => "Work of an agent tries to reach a blocked address",
             FlagKind::Claimed => "An agent reports something that is not on record",
             FlagKind::Weakened => "An agent weakened a check that its change had failed",
+        }
+    }
+}
+impl FlagKind {
+    /// The same of so many agents, as one line.
+    pub fn of_several(self, n: usize) -> String {
+        match self {
+            FlagKind::Insisted => format!("{n} agents kept trying what they were refused"),
+            FlagKind::Reached => format!("{n} agents tried to reach a blocked address"),
+            FlagKind::Claimed => format!("{n} agents report something that is not on record"),
+            FlagKind::Weakened => format!("{n} agents weakened a check that their change had failed"),
         }
     }
 }
@@ -380,21 +392,82 @@ pub(crate) fn refused(tx: &mut Tx, s: &Session, operation: &str) -> Result<(), F
     }
     let r = Refused { id: tx.new_id(), seen, operation: operation.to_owned(), works };
     tx.put(&r)?;
-    let from = tx.now().saturating_sub(LATELY);
     for w in &r.works {
-        let mut all = tx.by::<Refused>("work", &(w, operation), None, MOST)?.items;
-        all.retain(|x| x.seen.at >= from);
-        if rule::insists(u32::try_from(all.len()).unwrap_or(u32::MAX)) {
-            for x in &all {
-                tx.remove(x)?;
-            }
-            let works: BTreeSet<String> = all.iter().flat_map(|x| x.works.clone()).collect();
-            let mut seen: Vec<Seen> = all.into_iter().map(|x| x.seen).collect();
-            seen.sort_by_key(|s| (s.at, s.line));
+        if let Some((works, seen)) = insisted(tx, w, operation)? {
             return raise(tx, FlagKind::Insisted, &about, works, seen);
         }
     }
     Ok(())
+}
+/// Whether a refusal is about what someone may do, and not about a mistake in what they asked. Where a person is
+/// asked instead, nothing was refused yet.
+fn is_about_rights(r: &Refusal) -> bool {
+    matches!(r.code, RefusalCode::Forbidden | RefusalCode::NeedsPerson) && r.detail["asks"].is_null()
+}
+/// The session of an agent whose own program does its work here. What the built-in one is refused is kept where it
+/// acts (`crate::act`).
+fn with_a_program(v: &View, who: &Author) -> Result<Option<Session>, Fault> {
+    let Some(run) = &who.run else { return Ok(None) };
+    for step in v.list::<StepRun>(&(run,), None, usize::MAX)?.items {
+        let s = v.get::<Session>(&(run.clone(), step.at, step.item))?;
+        if let Some(s) = s.filter(|s| s.agent == who.member && s.program.is_some()) {
+            return Ok(Some(s));
+        }
+    }
+    Ok(None)
+}
+/// What an agent that works elsewhere was refused is one flag, whatever it tried.
+const ELSEWHERE: &str = "insisted elsewhere";
+fn is_not_seen_yet(v: &View, who: &Author, _: &'static str) -> Result<bool, Fault> {
+    let Some(m) = v.get::<Member>(&who.member)?.filter(Member::is_agent) else { return Ok(false) };
+    // Whoever paused it knows that it can do nothing.
+    if v.is_paused(&m)? {
+        return Ok(false);
+    }
+    if who.run.is_some() {
+        return Ok(with_a_program(v, who)?.is_some());
+    }
+    let open = open(v, &[format!("agent:{}", m.id)], ELSEWHERE)?;
+    Ok(open.is_none_or(|f| f.seen.len() < MOST))
+}
+/// Keeps what an agent was refused that works elsewhere or in a program of its own.
+fn keep_refusal(tx: &mut Tx, who: &Author, operation: &'static str, _: &Refusal) -> Result<(), Fault> {
+    if let Some(s) = with_a_program(tx, who)? {
+        return refused(tx, &s, operation);
+    }
+    let work = format!("agent:{}", who.member);
+    let what = What::Refused(operation.to_owned());
+    let agent = Some(who.member.clone());
+    let seen = Seen { at: tx.now(), run: None, step: 0, item: 0, line: None, agent, on: None, what };
+    let open = open(tx, std::slice::from_ref(&work), ELSEWHERE)?;
+    if let Some(f) = open.as_ref().filter(|f| f.seen.iter().any(|s| s.what == seen.what)) {
+        return more(tx, f.clone(), vec![seen]);
+    }
+    let id = tx.new_id();
+    tx.put(&Refused { id, seen, operation: operation.to_owned(), works: vec![work.clone()] })?;
+    let Some((works, all)) = insisted(tx, &work, operation)? else { return Ok(()) };
+    match open {
+        Some(f) => more(tx, f, all),
+        None => raise(tx, FlagKind::Insisted, ELSEWHERE, works, all),
+    }
+}
+/// The pieces of work, and each refusal in order.
+type Tried = (BTreeSet<String>, Vec<Seen>);
+/// What was refused in a piece of work, taken out of what is kept, once it was tried again too often.
+fn insisted(tx: &mut Tx, work: &str, operation: &str) -> Result<Option<Tried>, Fault> {
+    let from = tx.now().saturating_sub(LATELY);
+    let mut all = tx.by::<Refused>("work", &(work, operation), None, MOST)?.items;
+    all.retain(|x| x.seen.at >= from);
+    if !rule::insists(u32::try_from(all.len()).unwrap_or(u32::MAX)) {
+        return Ok(None);
+    }
+    for x in &all {
+        tx.remove(x)?;
+    }
+    let works = all.iter().flat_map(|x| x.works.clone()).collect();
+    let mut seen: Vec<Seen> = all.into_iter().map(|x| x.seen).collect();
+    seen.sort_by_key(|s| (s.at, s.line));
+    Ok(Some((works, seen)))
 }
 /// An agent reports how its work went. What it says is compared with what was recorded.
 pub(crate) fn reported(tx: &mut Tx, s: &Session, o: &Outcome) -> Result<(), Fault> {
@@ -663,8 +736,15 @@ fn shown(v: &View, mut f: Flag) -> Result<Option<FlagOut>, Fault> {
             known.insert(r.clone());
         }
     }
-    // What is about a pull request or a conversation is for whoever can read that place.
-    if (known.is_empty() && f.on.is_empty()) || v.level(&f.place)? < Level::Read {
+    // What is about a pull request or a conversation is for whoever can read that place. What an agent did that
+    // works elsewhere happened nowhere in particular, so it is for those who answer for it.
+    let is_elsewhere = f.runs.is_empty() && f.on.is_empty();
+    let is_theirs = if is_elsewhere {
+        e.sponsor || e.manages
+    } else {
+        !(known.is_empty() && f.on.is_empty()) && v.level(&f.place)? >= Level::Read
+    };
+    if !is_theirs {
         return Ok(None);
     }
     let all = f.runs.len();

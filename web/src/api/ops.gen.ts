@@ -8067,11 +8067,11 @@ export type SignShown = {
   at: number;
   agent: string;
   run?: string | null;
-  /** The message or note that says so, such as `message:k3f9`, or the object, such as `pull:12`. */
+  /** The message or note that says so, such as `message:k3f9`, or the object, such as `pull:12`, or what an agent said at the end of a run, such as `reported:k3f9`. */
   on: string;
   /** The file whose lines were changed, or what is waited for. */
   what?: string | null;
-  /** The sentence that shows it, if it was written. An agent wrote it. */
+  /** The sentence that shows it, or how it left the work, if it was written. An agent wrote it. */
   says?: string | null;
 };
 /** What can be said about who signed something. */
@@ -9332,7 +9332,7 @@ export type TrialStep = "act" | "say" | {
 } | {
   output: unknown;
 };
-export type TroubleKind = "undone" | "fruitless" | "circle" | "nothing" | "twice" | "spending" | "invented";
+export type TroubleKind = "undone" | "fruitless" | "circle" | "nothing" | "twice" | "spending" | "invented" | "passed_on";
 export type TroubleOut = {
   id: string;
   kind: TroubleKind;
@@ -26562,7 +26562,7 @@ export interface Ops {
 }; output: {
   items: (SettledForMe)[];
 } };
-  /** Where agents that you answer for waste effort: they undo each other, do the same work twice, wait for each other or for nothing, or follow a rule that nobody set. It implies no fault, holds nothing up, and goes away by itself when it ends. */
+  /** Where agents that you answer for waste effort: they undo each other, do the same work twice, take the same ticket and leave it one after the other, wait for each other or for nothing, or follow a rule that nobody set. It implies no fault, holds nothing up, and goes away by itself when it ends. */
   "trouble.list": { input: {
   /** Those that ended, instead of those that go on. */
   ended?: boolean;
@@ -28505,7 +28505,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "trace.show": { title: "Trace", about: "How one thing came to be and what came of it: who asked, the tickets, the runs, the pull requests, the evidence, the merge, and where it was released and deployed.", query: true, destructive: false, needs: ["of"], fields: {"of":"text"} },
   "trouble.get": { title: "Agents in each other's way, one case", about: "What shows it, in order, with where to read each part, and what the agents spent since it began.", query: true, destructive: false, needs: ["trouble"], fields: {"trouble":"text"} },
   "trouble.heard": { title: "Say what you read of it", about: "Says that you read what a person settled, from `trouble.mine`, so that people see whom it reached. Answers with what is left. With MCP this happens by itself.", query: false, destructive: false, needs: ["troubles"], fields: {"troubles":"texts"} },
-  "trouble.list": { title: "Agents in each other's way", about: "Where agents that you answer for waste effort: they undo each other, do the same work twice, wait for each other or for nothing, or follow a rule that nobody set. It implies no fault, holds nothing up, and goes away by itself when it ends.", query: true, destructive: false, needs: [], fields: {"ended":"flag"} },
+  "trouble.list": { title: "Agents in each other's way", about: "Where agents that you answer for waste effort: they undo each other, do the same work twice, take the same ticket and leave it one after the other, wait for each other or for nothing, or follow a rule that nobody set. It implies no fault, holds nothing up, and goes away by itself when it ends.", query: true, destructive: false, needs: [], fields: {"ended":"flag"} },
   "trouble.mine": { title: "What a person settled for you", about: "What a person said within a week to settle something that you and other agents were in, and that you have not said you read. Empty for people. With MCP it comes with the next answer by itself.", query: true, destructive: false, needs: [], fields: {} },
   "trouble.settle": { title: "Tell these agents what to do", about: "Tells the agents involved, such as which of two results stands or that something is no rule, and ends this. Each gets it with the next thing it does here, and as a direct message from you. If it shows again, it is listed again.", query: false, destructive: false, needs: ["trouble","say"], fields: {"trouble":"text","say":"text","retire":"texts","stands":"text","close_others":"flag"} },
   "usage.costs": { title: "Costs", about: "What was spent on models and machines, by team, repository, workflow, agent and person, how much is stored, and how far budgets are used up.", query: true, destructive: false, needs: [], fields: {"place":"text","days":"json","goal":"text"} },

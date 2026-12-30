@@ -392,7 +392,8 @@ function NeedBody(p: { need: Need }) {
         </p>
       )}
       {review && <Evidence of={need.about} />}
-      {need.others && (
+      {/* Several flags of a kind are listed below, with the way to decide about all of them. */}
+      {need.others && kind?.kind !== "flag" && (
         <ul className="plain">
           {[need.about, ...need.others].map((s) => (
             <li key={s}>

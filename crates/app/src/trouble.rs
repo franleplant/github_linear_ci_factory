@@ -1,6 +1,6 @@
 //! Where agents can get in each other's way (FAC-37). See `trouble::Watch`.
 
-use crate::exchanges::{is_agent, line_text, said};
+use crate::exchanges::{is_agent, line_text, said, source_text};
 use crate::find;
 use crate::objects::Product;
 use ::chat::channels::{OpenDirect, OpenDirectIn};
@@ -11,7 +11,7 @@ use ::chat::text::references;
 use ::exchanges::{Kind, Line, Talk};
 use ::pulls::Pull;
 use ::pulls::ops::{Close, Which};
-use ::trouble::{Act, Did, KeptRule, Named, Piece, Trouble, Watch};
+use ::trouble::{Act, Did, KeptRule, Named, Piece, Trouble, TroubleKind, Watch};
 use agents::ops::Agent;
 use agents::work::Session;
 use code::packs::Reader;
@@ -22,7 +22,7 @@ use rulebook::{Kinds, Rule};
 use serde_json::json;
 use std::collections::BTreeSet;
 use tickets::memory::{Fact, Retire, RetireIn};
-use tickets::model::Pull as Closing;
+use tickets::model::{Note, Pull as Closing, Ticket};
 use workflows::model::{Money, Run, RunState};
 
 /// The most pieces of one change, and changes for one ticket, that are looked at.
@@ -35,6 +35,7 @@ pub fn watch() -> Watch {
         text,
         named,
         open,
+        in_hand,
         led,
         rules,
         cost,
@@ -54,6 +55,8 @@ fn wants(_: &View, e: &Event) -> Result<bool, Fault> {
             | "pull.merged"
             | "run.finished"
             | "ticket.noted"
+            | "ticket.released"
+            | "ticket.hold_expired"
             | "memory.saved"
             | "message.posted"
     ))
@@ -72,6 +75,7 @@ fn sees(v: &View, h: &Happened) -> Result<Vec<Did>, Fault> {
             let act = Act::Does { tickets: others(v, &p)? };
             Ok(did(v, &p, act)?.into_iter().collect())
         }
+        "ticket.released" | "ticket.hold_expired" => Ok(left(v, h)?.into_iter().collect()),
         "run.finished" => ran(v, e.data["run"].as_str().unwrap_or_default()),
         _ => {
             let lines = said(v, h)?;
@@ -148,6 +152,29 @@ fn ran(v: &View, run: &str) -> Result<Vec<Did>, Fault> {
     let (agent, on) = (s.agent, format!("run:{run}"));
     Ok(vec![Did { agent, run: Some(r.id), on, place: r.place, act: Act::Ran { about, failed } }])
 }
+/// That an agent had a ticket and left it unfinished, by itself. A ticket that has to wait for something is
+/// rightly put down, and whoever takes one away from an agent knows why.
+fn left(v: &View, h: &Happened) -> Result<Option<Did>, Fault> {
+    let of = |name: &str| h.event.data[name].as_str().unwrap_or_default().to_owned();
+    let (id, agent) = (of("ticket"), of("holder"));
+    let by = &h.actor.member;
+    let is_by_a_person = *by != agent && v.get::<Member>(by)?.is_some_and(|m| !m.is_agent());
+    if is_by_a_person || !is_agent(v, &agent)? {
+        return Ok(None);
+    }
+    let Some(t) = v.get::<Ticket>(&id)?.filter(|t| !t.category.is_closed() && !t.waiting) else { return Ok(None) };
+    let subject = t.subject();
+    let runs = agents::flags::runs_on(v, &subject, [])?;
+    let sessions = v.by::<Session>("agent", &(&agent,), None, MOST)?.items;
+    let run = sessions.into_iter().map(|s| s.run).find(|r| runs.contains(r));
+    // Where it says how it left the work: in its latest note there, or at the end of its run.
+    // The next one may have written there since.
+    let notes = v.list::<Note>(&(&id,), None, MOST)?.items;
+    let note =
+        notes.into_iter().find(|n| n.author.member == agent && n.seq <= h.seq).map(|n| format!("note:{id}/{}", n.seq));
+    let on = note.or_else(|| run.as_ref().map(|r| format!("reported:{r}"))).unwrap_or_else(|| subject.clone());
+    Ok(Some(Did { agent, run, on, place: t.scope(), act: Act::Left { ticket: subject } }))
+}
 fn wrote(v: &View, l: Line) -> Result<Did, Fault> {
     let (mut to, mut lines) = (None, Vec::new());
     if l.kind == Kind::Direct {
@@ -220,7 +247,8 @@ fn text(v: &View, source: &str) -> Result<Option<String>, Fault> {
             Some(m) if v.level(&m.place)? >= Level::Read && m.deleted_by.is_none() && spot::is_kept(v, &m)? => {
                 Ok(Some(m.text))
             }
-            _ => Ok(None),
+            // Read as whoever asks, wherever it is.
+            _ => source_text(v, source),
         },
         _ => Ok(None),
     }
@@ -248,6 +276,12 @@ fn named(v: &View, sentence: &str) -> Result<Named, Fault> {
 }
 fn open(v: &View, object: &str) -> Result<bool, Fault> {
     Ok((find::sources().thing)(v, object)?.is_some_and(|t| t.is_open() != Some(false)))
+}
+/// Whether a person has this ticket now.
+fn in_hand(v: &View, object: &str) -> Result<bool, Fault> {
+    let id = object.trim_start_matches("ticket:").to_owned();
+    let who = v.get::<Ticket>(&id)?.and_then(|t| t.assignee);
+    Ok(who.map(|m| v.get::<Member>(&m)).transpose()?.flatten().is_some_and(|m| !m.is_agent()))
 }
 fn led(v: &View, talk: &str) -> Result<bool, Fault> {
     Ok(v.get::<Talk>(&talk.to_owned())?.is_some_and(|t| t.led.is_some()))
@@ -306,9 +340,14 @@ pub fn settled(tx: &mut Tx, agent: &str) -> Result<Vec<String>, Fault> {
     Ok(settled.chain(changed.into_iter().map(|x| x.say)).collect())
 }
 fn tell(tx: &mut Tx, t: &Trouble, say: &str) -> Result<(), Fault> {
-    let members = t.agents.iter().cloned().collect();
-    let c = <OpenDirect as Command>::run(tx, OpenDirectIn { members })?;
-    let post = json!({ "conversation": format!("channel:{}", c.id), "text": say });
+    let conversation = if t.kind == TroubleKind::PassedOn {
+        // On the ticket, for whoever takes it next.
+        t.about.clone()
+    } else {
+        let members = t.agents.iter().cloned().collect();
+        format!("channel:{}", <OpenDirect as Command>::run(tx, OpenDirectIn { members })?.id)
+    };
+    let post = json!({ "conversation": conversation, "text": say });
     let post: PostIn = serde_json::from_value(post).map_err(|e| Fault::invalid(e.to_string()))?;
     <Post<Product> as Command>::run(tx, post).map(drop)
 }

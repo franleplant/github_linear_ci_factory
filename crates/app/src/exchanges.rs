@@ -126,7 +126,11 @@ fn helper(v: &View, id: &str) -> Result<Vec<Line>, Fault> {
 }
 
 pub(crate) fn line_text(v: &View, l: &Line) -> Result<Option<String>, Fault> {
-    let Some((kind, id)) = l.source.split_once(':') else { return Ok(None) };
+    source_text(v, &l.source)
+}
+/// What was written there, such as `note:k3f9/12`, if whoever asks may read it.
+pub(crate) fn source_text(v: &View, source: &str) -> Result<Option<String>, Fault> {
+    let Some((kind, id)) = source.split_once(':') else { return Ok(None) };
     match kind {
         "message" => match spot::message_by_id(v, id)? {
             Some(m) if m.deleted_by.is_none() && spot::is_kept(v, &m)? => Ok(Some(m.text)),
@@ -150,7 +154,12 @@ pub(crate) fn line_text(v: &View, l: &Line) -> Result<Option<String>, Fault> {
             if kind == "asked" {
                 return Ok(r.inputs.get("task").and_then(|t| t.as_str()).map(Into::into));
             }
-            Ok(Some(r.output["report"]["summary"].as_str().map_or(r.note, Into::into)))
+            if let Some(said) = r.output["report"]["summary"].as_str() {
+                return Ok(Some(said.into()));
+            }
+            // A run that failed has no result, but its agent may have said why.
+            let said = crate::last_words::report(v, &r.id, None)?.map(|o| o.summary);
+            Ok(Some(said.filter(|s| !s.trim().is_empty()).unwrap_or(r.note)))
         }
         _ => Ok(None),
     }
