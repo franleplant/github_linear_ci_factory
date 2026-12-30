@@ -20,6 +20,8 @@ use pulls::ops::{Create, CreateIn};
 use rulebook::{Proposal, ProposalState};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
+use tickets::model::Ticket;
+use tickets::sent_back::{self, SentBack};
 use workflows::model::Run;
 
 pub fn places() -> Places {
@@ -41,6 +43,10 @@ fn work(v: &View, about: &str) -> Result<Option<Work>, Fault> {
                 }
                 found
             }
+            None => None,
+        },
+        "ticket" => match v.get::<Ticket>(&id.to_owned())? {
+            Some(t) => sent_back::whose(v, &t)?.map(|a| Work { agent: a.member, place: t.scope(), run: a.run }),
             None => None,
         },
         "run" => {
@@ -273,7 +279,7 @@ fn like(v: &View, c: &Correction, who: &BTreeSet<String>) -> Result<Option<Vec<u
     match c.about.split_once(':') {
         Some(("flag", id)) => agents::flags::same_kind(v, id, who),
         Some(("trouble", id)) => trouble::same_kind(v, id, who),
-        Some(("pull", _)) => asked_again(v, c, who),
+        Some(("pull" | "ticket", _)) => asked_again(v, c, who),
         _ => Ok(None),
     }
 }
@@ -282,7 +288,7 @@ fn like(v: &View, c: &Correction, who: &BTreeSet<String>) -> Result<Option<Vec<u
 const LOOKED_AT: usize = 500;
 const DAY: u64 = 24 * 3_600_000;
 
-/// What people asked for in reviews of these agents' changes, in words like those of the correction, from
+/// What people asked for in reviews of these agents' changes, or when they opened a ticket of theirs again, in words like those of the correction, from
 /// a week before it was kept, and from then on only of agents that had heard it. Not known if nobody ever
 /// did, as it was corrected for another reason.
 fn asked_again(v: &View, c: &Correction, who: &BTreeSet<String>) -> Result<Option<Vec<u64>>, Fault> {
@@ -304,9 +310,23 @@ fn asked_again(v: &View, c: &Correction, who: &BTreeSet<String>) -> Result<Optio
             all.push(r.at);
         }
     }
+    for s in v.by_from::<SentBack>("latest", &(), &(last,), LOOKED_AT)?.items {
+        if s.at < kept.saturating_sub(7 * DAY) {
+            break;
+        }
+        if !who.contains(&s.did.member) || !sentences(&s.why).any(|w| ::corrections::says_the_same(w, &c.text)) {
+            continue;
+        }
+        let knew = !c.is_for_many() || told_at(v, c, &s.did.member)?.is_some_and(|t| t <= s.at);
+        if s.at < kept || knew {
+            all.push(s.at);
+        }
+    }
+    all.sort_unstable_by_key(|at| std::cmp::Reverse(*at));
     Ok((!all.is_empty()).then_some(all))
 }
-/// One entry for each sentence of a review that asks for changes, and of a comment on lines.
+/// One entry for each sentence of a review that asks for changes, of a comment on lines, and of why a ticket
+/// was opened again.
 fn asked(v: &View, person: &str) -> Result<Vec<Asked>, Fault> {
     let since = v.now().saturating_sub(28 * DAY);
     let mut said = Vec::new();
@@ -334,6 +354,20 @@ fn asked(v: &View, person: &str) -> Result<Vec<Asked>, Fault> {
             all.extend(sentences(&text).filter(|s| !s.is_empty()).map(one));
         }
     }
+    for s in v.by::<SentBack>("latest", &(), None, LOOKED_AT)?.items {
+        // It may be in another team by now.
+        if s.by.member != person || s.at < since || v.get::<Ticket>(&s.ticket)?.is_none() {
+            continue;
+        }
+        let one = |w: &str| Asked {
+            about: tickets::model::subject(&s.ticket),
+            agent: s.did.member.clone(),
+            at: s.at,
+            text: w.to_owned(),
+        };
+        all.extend(sentences(&s.why).filter(|w| !w.is_empty()).map(one));
+    }
+    all.sort_by_key(|a| std::cmp::Reverse(a.at));
     Ok(all)
 }
 /// What holds for an agent because of its teams, for the start of its task.

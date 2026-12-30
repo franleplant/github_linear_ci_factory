@@ -164,14 +164,24 @@ function Finished(p: { goal: GoalMoved }) {
   const { kind, id } = useKind(about);
   const many = plural(done, { one: "{n} ticket finished", other: "{n} tickets finished" });
   const left = p.goal.left ?? 0;
+  const costly = finished.filter((x) => x.costly != null).length;
+  const stands = [
+    left > 0 && plural(left, { one: "{n} with something left", other: "{n} with something left" }),
+    costly > 0 && plural(costly, { one: "{n} cost far more than the others", other: "{n} cost far more than the others" }),
+  ].filter((s) => s !== false);
   if (finished.length === 0) return <span>{many}</span>;
   return (
     <details className="home-finished">
-      <summary>{left > 0 ? `${many}, ${plural(left, { one: "{n} with something left", other: "{n} with something left" })}` : many}</summary>
+      <summary>{[many, ...stands].join(", ")}</summary>
       <ul>
         {finished.map((x) => (
           <li key={x.about}>
-            <Reference subject={x.about} plain /> {x.left ? <Tag tone="wait">{t("Something is left")}</Tag> : x.only_said && <Tag>{t("Only its agent says so")}</Tag>}
+            <Reference subject={x.about} plain /> {x.costly != null && <Tag tone="wait">{t("Cost {amount}, far more than the others", { amount: dollars(x.costly) })}</Tag>} {x.left ? <Tag tone="wait">{t("Something is left")}</Tag> : x.only_said && <Tag>{t("Only its agent says so")}</Tag>}
+            {x.said && (
+              <span className="away-said" dir="auto">
+                {x.said}
+              </span>
+            )}
           </li>
         ))}
         {done > finished.length && kind && (

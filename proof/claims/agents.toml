@@ -2482,3 +2482,30 @@ covers = "code"
 file = "web/e2e/works-elsewhere.spec.ts"
 check = "a person steers an agent that works elsewhere"
 limits = "The agent is the script, not a model. That it falls silent for hours is not shown here. Nobody new to Plumbline has tried it."
+
+[[claim]]
+supports = ["FAC-32", "NAV-13"]
+claim = "Whoever comes back reads in one place how the agent of each finished ticket ended. If they open two of them again for much the same reason, they learn that at the second one, and can correct every agent from there. Nobody else learns what they asked for."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "what_was_wrong_with_two_finished_tickets_is_said_once_for_all_agents"
+limits = "One agent and two tickets. What it says at the end is its word, and nothing here notices that it is not what was wanted: a person has to read it. Reasons are compared by English words, so some are missed. Tickets opened again without a reason are not compared."
+
+[[claim]]
+supports = ["NAV-13"]
+claim = "A finished ticket that took at least four times as much money as the middle one of those finished meanwhile, and at least a dollar, is marked."
+level = "tested"
+covers = "code"
+file = "crates/app/src/away.rs"
+check = "one_costly_ticket_stands_out_and_ordinary_differences_do_not"
+limits = "Only the bound is tried here, not how the cost of a ticket is found. It counts the last run of the agent that finished it, not earlier tries. Four times and one dollar are guesses. Up to 20 tickets of each goal are compared."
+
+[[claim]]
+supports = ["FAC-32", "NAV-13"]
+claim = "In the browser, someone who was away sees what each agent said at the end, opens two tickets again for the same reason, and says it once for all agents of the team from the second one."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/sent-back-twice.spec.ts"
+check = "whoever comes back opens two finished tickets again and says once what was wrong"
+limits = "Two agents, and a stand-in for the model. The script knows which two are wrong. Nobody new to Plumbline has tried it."

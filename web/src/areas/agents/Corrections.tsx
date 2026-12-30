@@ -1,7 +1,7 @@
 // Corrections that last (FAC-32): saying what an agent should do from now on, choosing where that is
 // kept, and seeing which work was given it.
 import { Archive } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { CorrectionChoice as Choice, CorrectionOut, CorrectionState, KeptAt } from "../../api/ops.gen";
@@ -63,7 +63,7 @@ export function CorrectForGood(p: { about: string; text?: string | undefined; la
  * Where a reviewer just asked for changes: that they asked other agents for much the same, with the way to
  * say it once for all of them, or that a correction says it already. Nothing the first time.
  */
-export function AskedBefore(p: { about: string; /** The whole review, if it is on the screen. */ review?: string }) {
+export function AskedBefore(p: { about: string; /** The whole review, if it is on the screen. */ review?: string; /** What to show the first time. */ first?: ReactNode }) {
   const x = useRead("corrections.asked_before", { about: p.about }).data;
   if (!x) return null;
   const { said, before, text } = x;
@@ -82,7 +82,7 @@ export function AskedBefore(p: { about: string; /** The whole review, if it is o
         </p>
       </div>
     );
-  if (before.length === 0 || !text) return null;
+  if (before.length === 0 || !text) return p.first ?? null;
   const agents = new Set(before.map((b) => b.agent)).size;
   const shown = before.slice(0, 3);
   return (
@@ -308,7 +308,7 @@ function Outcome(p: { of: CorrectionOut }) {
   if (state !== "holds" || !(reach || helped || again > 0)) return null;
   const all = reach ? reach.told.length + reach.waiting.length : 0;
   // Of a pull request it counts what people asked for, and only of agents that had heard it.
-  const asks = of.about.startsWith("pull:");
+  const asks = /^(pull|ticket):/.test(of.about);
   return (
     <Section title={t("Did it help?")}>
       {reach && (
@@ -319,7 +319,7 @@ function Outcome(p: { of: CorrectionOut }) {
       {helped && (
         <p>
           {asks
-            ? plural(helped.before, { one: "People asked for it in {n} review in the week before.", other: "People asked for it in {n} reviews in the week before." })
+            ? plural(helped.before, { one: "People asked for it {n} time in the week before.", other: "People asked for it {n} times in the week before." })
             : plural(helped.before, { one: "It happened {n} time in the week before.", other: "It happened {n} times in the week before." })}{" "}
           {/* What nobody heard cannot have helped. */}
           {(helped.since > 0 || reach?.told.length !== 0) && <strong>{since(helped.since, reach != null && asks)}</strong>}

@@ -512,6 +512,9 @@ pub struct Detail {
     /// What it was built on and was opened again, after this was finished.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built_on: Option<crate::shaken::Opened>,
+    /// The agent that had finished it, if someone opened it again since and said why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub had_finished: Option<Author>,
     /// Its text is from outside the team, or from a run that read such text, and nobody here has
     /// accepted it (ACC-14).
     pub untrusted: bool,
@@ -589,6 +592,7 @@ impl Query for Get {
             done_without_support,
             word,
             built_on: crate::shaken::show(v, &ticket)?,
+            had_finished: crate::sent_back::before(v, &ticket)?,
             promises: crate::targets::of(v, &id)?,
             from_outside: crate::intake::of(v, &id)?,
             given: crate::given::of(v, &id)?,

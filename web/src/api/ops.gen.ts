@@ -741,7 +741,7 @@ export type AskedBefore = {
   /** Milliseconds since 1970. */
   at: number;
 };
-/** Another change of an agent for which the same was asked. */
+/** Another change of an agent, or a ticket that it had finished, for which the same was asked. */
 export type AskedElsewhere = {
   about: string;
   agent: string;
@@ -1964,7 +1964,7 @@ export type CorrectionOut = {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -3331,6 +3331,10 @@ export type FinishedTicket = {
   only_said?: boolean;
   /** The agent that did it says that something is left. */
   left?: boolean;
+  /** What the agent that did it said at the end, cut short. Its word, and no proof. */
+  said?: string | null;
+  /** What that took, in millionths of a dollar, if it is far more than the others here did. */
+  costly?: number | null;
 };
 /** What the organization has already, as far as whoever asks can see. */
 export type FirstUseHas = {
@@ -14587,9 +14591,9 @@ export interface Ops {
   /** How many tasks waited for it. */
   tasks: number;
 } };
-  /** Whether you asked for much the same in your reviews of other changes by agents, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong. */
+  /** Whether you asked for much the same in your reviews of other changes by agents, or when you opened tickets of theirs again, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong. */
   "corrections.asked_before": { input: {
-  /** The work that you asked to be changed, such as `pull:12`. */
+  /** The work that you asked to be changed, such as `pull:12`, or the ticket that you opened again. */
   about: string;
 }; output: {
   /** What you asked for here and elsewhere too, in the words you used here. */
@@ -14634,7 +14638,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -14674,7 +14678,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -14728,7 +14732,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -14792,7 +14796,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -14833,7 +14837,7 @@ export interface Ops {
   runs: (string)[];
   /** If it is kept for a team or for everyone. */
   reach?: Reach | null;
-  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews. */
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. */
   helped?: Helped | null;
   /** How often people had to say much the same again since. */
   again_since: number;
@@ -25308,6 +25312,8 @@ export interface Ops {
   word?: AgentsWordOut | null;
   /** What it was built on and was opened again, after this was finished. */
   built_on?: OpenedAgain | null;
+  /** The agent that had finished it, if someone opened it again since and said why. */
+  had_finished?: Author | null;
   /** Its text is from outside the team, or from a run that read such text, and nobody here has accepted it (ACC-14). */
   untrusted: boolean;
   /** What it was promised by the team's targets, and whether that was kept (PLAN-12). */
@@ -25354,6 +25360,8 @@ export interface Ops {
   word?: AgentsWordOut | null;
   /** What it was built on and was opened again, after this was finished. */
   built_on?: OpenedAgain | null;
+  /** The agent that had finished it, if someone opened it again since and said why. */
+  had_finished?: Author | null;
   /** Its text is from outside the team, or from a run that read such text, and nobody here has accepted it (ACC-14). */
   untrusted: boolean;
   /** What it was promised by the team's targets, and whether that was kept (PLAN-12). */
@@ -27937,7 +27945,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "connections.receive": { title: "Receive from a service", about: "For connected services: says that something happened there, which can start workflows. It is let in by its signature and needs no account.", query: false, destructive: false, needs: ["connection","headers","body"], fields: {"connection":"text","headers":"json","body":"text"} },
   "connections.services": { title: "Services to connect", about: "The outside services that can be connected, what each needs, and which tools agents then have.", query: true, destructive: false, needs: [], fields: {} },
   "connections.try_again": { title: "Try it now", about: "Lets one of the tasks that wait for a connected service try it now. If it works, all of them go on.", query: false, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
-  "corrections.asked_before": { title: "What you asked for before", about: "Whether you asked for much the same in your reviews of other changes by agents, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
+  "corrections.asked_before": { title: "What you asked for before", about: "Whether you asked for much the same in your reviews of other changes by agents, or when you opened tickets of theirs again, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
   "corrections.change": { title: "Change a correction", about: "Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.", query: false, destructive: false, needs: ["correction","text"], fields: {"correction":"text","text":"text"} },
   "corrections.get": { title: "Correction", about: "One correction: its exact text, where it can be kept and which agents it would reach there, or where it is kept and which runs were given it.", query: true, destructive: false, needs: ["correction"], fields: {"correction":"text"} },
   "corrections.heard": { title: "Say which corrections you read", about: "Says that you read these corrections of `corrections.mine`, so that people see whom they reached. With MCP this happens by itself.", query: false, destructive: false, needs: ["corrections"], fields: {"corrections":"texts"} },
