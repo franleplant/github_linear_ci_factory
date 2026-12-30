@@ -10,7 +10,7 @@ import { CorrectForGood } from "./Corrections";
 import { PauseAgent } from "./Pause";
 import { dollars } from "./parts";
 
-const kinds: Record<TroubleKind, { name: string; why: string; end: string; /** Where one of them can be chosen. */ which?: string }> = {
+const kinds: Record<TroubleKind, { name: string; why: string; end: string; /** Where one of them can be chosen. */ which?: string; /** Who gets what is said, if not only those in it. */ reaches?: string }> = {
   undone: {
     name: t("Agents undo each other's changes"),
     why: t("The same lines were changed, changed back, and changed again. Each merge looks fine by itself, but together they are no progress."),
@@ -49,6 +49,12 @@ const kinds: Record<TroubleKind, { name: string; why: string; end: string; /** W
     why: t("An agent said this, and others follow it. As far as Plumbline can tell, no person asked for it. Nothing is refused because of it."),
     end: t("Say that it is no rule, or which rule there is instead."),
   },
+  passed_on: {
+    name: t("Agents take the same ticket and leave it"),
+    why: t("Each took it and left it unfinished, so something about it is missing or unclear."),
+    end: t("Say what is missing, or what should be done instead."),
+    reaches: t("It stands on the ticket for whoever takes it next. Those who left it get it too."),
+  },
 };
 
 /** What it is about, beside its name. What someone said is part of the title instead. */
@@ -60,7 +66,7 @@ function Short(p: { of: TroubleOut }) {
 }
 export function troubleTitle(x: TroubleOut): string {
   const says = x.signs.find((s) => s.says)?.says;
-  return says ? t("{what}: “{quote}”", { what: kinds[x.kind].name, quote: says }) : kinds[x.kind].name;
+  return says && x.kind !== "passed_on" ? t("{what}: “{quote}”", { what: kinds[x.kind].name, quote: says }) : kinds[x.kind].name;
 }
 const cost = (x: TroubleOut) => (x.cost == null ? t("Cost not known") : dollars(x.cost));
 
@@ -146,6 +152,7 @@ export function Troubles() {
 
 /** Where to read it. A message between agents is read in its conversation. */
 function where(kind: TroubleKind, s: SignShown): string {
+  if (s.on.startsWith("reported:")) return `run:${s.on.slice(9)}`;
   return kind === "fruitless" ? "" : s.on.startsWith("note:") ? `ticket:${s.on.slice(5).split("/")[0]}` : s.on;
 }
 /** Someone's words, leading to where they were written. */
@@ -161,7 +168,7 @@ function Showed(p: { of: SignShown; kind: TroubleKind; stands?: boolean }) {
     <li>
       <Time at={s.at} />
       <div>
-        <Who id={s.agent} /> {s.says ? <Said at={at} says={s.says} /> : <>{p.kind === "undone" && s.what && <bdi className="mono small">{s.what}</bdi>} {at && <Reference subject={at} />} {p.stands && <Tag>{t("Stands now")}</Tag>}</>}
+        <Who id={s.agent} /> {s.says ? <Said at={at} says={s.says} /> : p.kind === "passed_on" ? <span className="muted">{t("Did not say why.")}</span> : <>{p.kind === "undone" && s.what && <bdi className="mono small">{s.what}</bdi>} {at && <Reference subject={at} />} {p.stands && <Tag>{t("Stands now")}</Tag>}</>}
       </div>
     </li>
   );
@@ -175,7 +182,7 @@ function Shown(p: { of: TroubleOut }) {
     <>
       <ol className="record">
         {x.signs.map((s) => (
-          <Showed key={`${s.on} ${s.what ?? ""}`} of={s} kind={x.kind} stands={last.get(s.what) === s} />
+          <Showed key={`${s.on} ${s.what ?? ""} ${s.at}`} of={s} kind={x.kind} stands={last.get(s.what) === s} />
         ))}
       </ol>
       {x.kind === "fruitless" && <Link to={`/agents/between/${encodeURIComponent(x.about)}`}>{t("Read what they wrote")}</Link>}
@@ -257,7 +264,7 @@ function TellFields(p: { of: TroubleOut }) {
           ))}
         </fieldset>
       )}
-      <TextField key={`${at} ${title}`} name="say" label={all.length > 1 ? t("What they are told") : kinds[x.kind].end} hint={t("Each gets it with the next thing it does here, and as a direct message from you.")} rows={3} required defaultValue={words()} />
+      <TextField key={`${at} ${title}`} name="say" label={all.length > 1 ? t("What they are told") : kinds[x.kind].end} hint={kinds[x.kind].reaches ?? t("Each gets it with the next thing it does here, and as a direct message from you.")} rows={3} required defaultValue={words()} />
       {x.kind === "twice" && all.length > 1 && <CheckField name="close" defaultChecked label={t("Also close the others")} hint={t("They can be opened again.")} />}
       {kept.map((k) => (
         <CheckField key={k.fact} name={`retire:${k.fact}`} defaultChecked label={t("Also end the saved fact “{text}”", { text: k.text })} hint={t("Otherwise agents that start there later still get it.")} />

@@ -35,7 +35,7 @@ pub fn register(r: Registry) -> Registry {
         .event::<ProposalClosed>()
         .event::<RuleQuestioned>()
         .event::<RuleStopped>()
-        .refusal(stops::is_of_a_rule, stops::keep)
+        .refusal(stops::is_of_a_rule, |tx, who, _, r| stops::keep(tx, who, r))
 }
 
 /// What a text would set, and where.

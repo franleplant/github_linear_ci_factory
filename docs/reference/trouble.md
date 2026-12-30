@@ -26,7 +26,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `kind` | undone\|fruitless\|circle\|nothing\|twice\|spending\|invented |  |
+| `kind` | undone\|fruitless\|circle\|nothing\|twice\|spending\|invented\|passed_on |  |
 | `about` | text | What it is about: a conversation, a ticket, or a branch as `REPOSITORY/BRANCH`. |
 | `place` | text |  |
 | `at` | number |  |
@@ -76,7 +76,7 @@ plumbline trouble heard TROUBLE
 
 ## Agents in each other's way
 
-Where agents that you answer for waste effort: they undo each other, do the same work twice, wait for each other or for nothing, or follow a rule that nobody set. It implies no fault, holds nothing up, and goes away by itself when it ends.
+Where agents that you answer for waste effort: they undo each other, do the same work twice, take the same ticket and leave it one after the other, wait for each other or for nothing, or follow a rule that nobody set. It implies no fault, holds nothing up, and goes away by itself when it ends.
 
 Changes nothing.
 
@@ -156,7 +156,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `kind` | undone\|fruitless\|circle\|nothing\|twice\|spending\|invented |  |
+| `kind` | undone\|fruitless\|circle\|nothing\|twice\|spending\|invented\|passed_on |  |
 | `about` | text | What it is about: a conversation, a ticket, or a branch as `REPOSITORY/BRANCH`. |
 | `place` | text |  |
 | `at` | number |  |

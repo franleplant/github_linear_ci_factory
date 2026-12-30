@@ -223,10 +223,14 @@ pub type Worker = fn(&Engine, realm: &str, now: u64) -> Result<bool, Fault>;
 /// Looks at what a command did and would keep, and can still call it off. It is not called for what
 /// Plumbline does by itself.
 pub type Check = fn(&mut Tx, operation: &'static str, input: &Value) -> Result<(), Fault>;
-pub type KeepRefusal = fn(&mut Tx, who: &crate::Author, &Refusal) -> Result<(), Fault>;
+/// `operation` is what was refused.
+pub type KeepRefusal = fn(&mut Tx, who: &crate::Author, operation: &'static str, &Refusal) -> Result<(), Fault>;
+/// Whether there is something to keep. Looks only, so that most refusals write nothing.
+pub type WorthKeeping = fn(&View, who: &crate::Author, operation: &'static str) -> Result<bool, Fault>;
 #[derive(Clone, Copy)]
 pub struct OnRefusal {
     pub wants: fn(&Refusal) -> bool,
+    pub worth: Option<WorthKeeping>,
     pub keep: KeepRefusal,
     /// The refusal says that this happened, so it is not given if this fails.
     pub promised: bool,
@@ -328,13 +332,19 @@ impl Registry {
     /// nothing behind, so this runs by itself afterwards, and not for a preview. It is for keeping
     /// track, and a refusal stands whether or not this works.
     pub fn refusal(mut self, wants: fn(&Refusal) -> bool, keep: KeepRefusal) -> Self {
-        self.refusals.push(OnRefusal { wants, keep, promised: false });
+        self.refusals.push(OnRefusal { wants, worth: None, keep, promised: false });
+        self
+    }
+    /// The same for refusals that are often nothing to keep, which `worth` finds out without a commit. It
+    /// also hears of what was refused to look at.
+    pub fn refusal_worth(mut self, wants: fn(&Refusal) -> bool, worth: WorthKeeping, keep: KeepRefusal) -> Self {
+        self.refusals.push(OnRefusal { wants, worth: Some(worth), keep, promised: false });
         self
     }
     /// The same for a refusal that says what `keep` does, such as that people are asked now. If that
     /// fails, whoever is refused gets that answer instead, and can try again.
     pub fn refusal_that_does(mut self, wants: fn(&Refusal) -> bool, keep: KeepRefusal) -> Self {
-        self.refusals.push(OnRefusal { wants, keep, promised: true });
+        self.refusals.push(OnRefusal { wants, worth: None, keep, promised: true });
         self
     }
     pub fn worker(mut self, name: &'static str, w: Worker) -> Self {

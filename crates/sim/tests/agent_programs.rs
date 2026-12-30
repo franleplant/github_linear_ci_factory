@@ -6,6 +6,7 @@
 use agents::talk::Minds;
 use files::store::Files;
 use kernel::log::sha256_hex;
+use kernel::op::RefusalCode;
 use kernel::store::MemStore;
 use kernel::*;
 use serde_json::{Value, json};
@@ -199,4 +200,22 @@ fn only_a_person_chooses_a_program_and_only_by_its_exact_contents() {
     o.ok("agent_programs.remove", json!({ "name": "own" }));
     let gone = o.agent("").unwrap_err();
     assert!(format!("{} {}", gone.message, gone.detail).contains("no agent program called own"));
+}
+
+/// FAC-30: what an agent is refused counts the same if a program of its own does its work.
+#[test]
+fn a_program_that_keeps_trying_what_it_was_refused_is_flagged_with_its_run() {
+    let o = Org::new("");
+    let (run, work, _) = o.begin();
+    let all = o.ok("access.members", json!({}))["items"].as_array().unwrap().clone();
+    let agent = all.iter().find(|m| m["name"] == "Helper").unwrap()["id"].as_str().unwrap().to_owned();
+    let who = Actor { run: Some(run.as_str().unwrap().into()), ..Actor::member(&agent, "mcp") };
+    let flags = || o.ok("flags.list", json!({}))["items"].as_array().unwrap().clone();
+    for n in 0..4 {
+        assert_eq!(flags().len(), 0, "after {n}");
+        let r = o.ask(&who, "access.create_team", json!({ "handle": "x", "name": "X" })).unwrap_err();
+        assert_eq!(r.code, RefusalCode::Forbidden, "{work}");
+    }
+    let f = flags();
+    assert_eq!((f.len(), &f[0]["runs"], &f[0]["seen"][0]["run"]), (1, &json!([run]), &run), "{f:?}");
 }

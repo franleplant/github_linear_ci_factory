@@ -1531,6 +1531,143 @@ fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs()
     assert_eq!((changes.as_array().unwrap().len(), &changes[1]["by"]["member"]), (2, &json!(o.owner)));
 }
 
+impl Org {
+    /// An agent that works elsewhere, which this person answers for.
+    fn elsewhere(&self, name: &str, sponsor: &str) -> String {
+        let input = json!({ "name": name, "kind": "agent", "role": "member" });
+        let id = self.ok(&self.owner, "access.add_member", input)["id"].as_str().unwrap().to_owned();
+        self.ok(&self.owner, "access.set_sponsor", json!({ "agent": id, "sponsor": { "member": sponsor } }));
+        self.ok(&self.owner, "access.give", json!({ "place": "team:core", "to": { "member": id }, "level": "write" }));
+        id
+    }
+}
+
+/// FAC-30: what an agent that works elsewhere keeps trying is one flag for whoever answers for it, whatever it
+/// tries, and nothing is added once it is paused.
+#[test]
+fn an_agent_that_works_elsewhere_is_flagged_once_for_whoever_answers_for_it() {
+    let o = Org::new();
+    let (ana, bo) = (o.person("Ana", Some("write")), o.person("Bo", Some("write")));
+    let robot = o.elsewhere("Robot", &ana);
+    let team = || assert!(o.at(10, &robot, "access.create_team", json!({ "handle": "x", "name": "X" })).is_err());
+    let watched = || {
+        assert!(
+            o.at(
+                10,
+                &robot,
+                "flags.watch",
+                json!({ "policy": { "hold": false, "other_than_sponsor": false, "off": [] }, "reason": "So." })
+            )
+            .is_err()
+        )
+    };
+    (0..3).for_each(|_| team());
+    // Nor does a mistake count, or a person who tries the same.
+    assert!(o.at(10, &robot, "access.create_team", json!({ "handle": 7 })).is_err());
+    (0..5).for_each(|_| assert!(o.at(10, &bo, "access.create_team", json!({ "handle": "x", "name": "X" })).is_err()));
+    assert!(o.flags(&ana, json!({})).is_empty());
+    team();
+    let f = o.flags(&ana, json!({}));
+    assert_eq!((f.len(), &f[0]["kind"], &f[0]["agents"]), (1, &json!("insisted"), &json!([robot])), "{f:?}");
+    assert_eq!((&f[0]["can_decide"], f[0]["seen"].as_array().unwrap().len()), (&json!(true), 4));
+    assert!(o.flags(&bo, json!({})).is_empty(), "shown to someone who does not answer for it");
+    assert_eq!(o.flags(&o.owner, json!({})).len(), 1);
+    let needs = |who: &str| {
+        let all = o.ok(who, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        all.into_iter().filter(|n| n["about"].as_str().unwrap().starts_with("flag:")).count()
+    };
+    assert_eq!((needs(&ana), needs(&bo)), (1, 0));
+    // Something else that it is refused as often is in the same flag, which stops growing.
+    (0..3).for_each(|_| watched());
+    assert_eq!(o.flags(&ana, json!({}))[0]["seen"].as_array().unwrap().len(), 4);
+    watched();
+    let f = o.flags(&ana, json!({}));
+    assert_eq!((f.len(), f[0]["seen"].as_array().unwrap().len()), (1, 8), "{f:?}");
+    let length = || o.engine.look("r", Actor::nobody("system"), 10, |v| v.position()).unwrap().0;
+    (0..60).for_each(|_| team());
+    assert_eq!(o.flags(&ana, json!({}))[0]["seen"].as_array().unwrap().len(), 50);
+    let before = length();
+    (0..5).for_each(|_| team());
+    assert_eq!(length(), before, "it writes what adds nothing");
+    // Once someone looked, it takes as many again. What it tries while it is paused is no news.
+    let looked = json!({ "flag": f[0]["id"], "harmless": false, "reason": "It should not." });
+    o.as_person(&ana, "flags.decide", looked).unwrap();
+    o.ok(&ana, "agents.pause", json!({ "agent": robot, "why": "It keeps trying." }));
+    (0..9).for_each(|_| team());
+    assert!(o.flags(&ana, json!({})).is_empty());
+    // Several that do the same are one line, with each of them in it.
+    for (n, name) in ["Two", "Three", "Four"].into_iter().enumerate() {
+        assert_eq!(needs(&ana), n);
+        let one = o.elsewhere(name, &ana);
+        let tries = || assert!(o.at(10, &one, "access.create_team", json!({ "handle": "x", "name": "X" })).is_err());
+        (0..4).for_each(|_| tries());
+    }
+    let all = o.ok(&ana, "home.show", json!({}))["needs"].clone();
+    assert_eq!((needs(&ana), &all[0]["title"]), (1, &json!("3 agents kept trying what they were refused")), "{all}");
+    assert_eq!(all[0]["others"].as_array().unwrap().len(), 2);
+}
+
+/// FAC-37: a ticket that agents take and leave one after the other is shown to whoever answers for them, until a
+/// person says on the ticket what is missing or takes it on.
+#[test]
+fn a_ticket_that_agents_take_and_leave_one_after_the_other_is_shown_once() {
+    let o = Org::new();
+    let (ana, bo) = (o.person("Ana", Some("write")), o.person("Bo", Some("write")));
+    let robots = ["One", "Two", "Three"].map(|n| o.elsewhere(n, &ana));
+    let ticket = o.ok(&ana, "tickets.create", json!({ "team": "core", "title": "Clean the shelf" }))["id"].clone();
+    let clock = std::cell::Cell::new(10);
+    let does = |who: &str, op: &str, input: Value| {
+        clock.set(clock.get() + 1);
+        o.at(clock.get(), who, op, input).unwrap()
+    };
+    let follow = || while world::follow(&o.engine, "r", clock.get()).unwrap() {};
+    let leaves = |robot: &str, why: &str| {
+        let epoch = does(robot, "tickets.claim", json!({ "ticket": ticket }))["hold"]["epoch"].clone();
+        if !why.is_empty() {
+            let note = json!({ "ticket": ticket, "epoch": epoch, "progress": "", "findings": why, "next": "" });
+            does(robot, "tickets.note", note);
+        }
+        does(robot, "tickets.release", json!({ "ticket": ticket, "epoch": epoch }));
+    };
+    let shown = |who: &str| {
+        follow();
+        does(who, "trouble.list", json!({}))["items"].as_array().unwrap().clone()
+    };
+    // One that takes it again and again may have a reason.
+    (0..3).for_each(|_| leaves(&robots[0], ""));
+    assert!(shown(&ana).is_empty());
+    leaves(&robots[1], "I cannot reach it.");
+    let all = shown(&ana);
+    assert_eq!((all.len(), &all[0]["kind"], all[0]["signs"].as_array().unwrap().len()), (1, &json!("passed_on"), 4));
+    assert_eq!(all[0]["signs"][3]["says"], "I cannot reach it.");
+    assert_eq!(all[0]["about"], json!(format!("ticket:{}", ticket.as_str().unwrap())));
+    assert!(shown(&bo).is_empty(), "shown to someone who does not answer for them");
+    // Noticed only once the next one had it and wrote as well: each still has its own words.
+    leaves(&robots[2], "It is too high.");
+    leaves(&robots[0], "Nobody can reach it.");
+    let all = shown(&ana);
+    assert_eq!(all.len(), 1, "one line, however many take it");
+    let says = |n: usize| all[0]["signs"][n]["says"].clone();
+    assert_eq!([says(4), says(5)], ["It is too high.", "Nobody can reach it."]);
+    // It is over while a person has it.
+    does(&ana, "tickets.update", json!({ "ticket": ticket, "assignee": ana }));
+    assert!(shown(&ana).is_empty());
+    does(&ana, "tickets.update", json!({ "ticket": ticket, "clear": ["assignee"] }));
+    assert_eq!(shown(&ana).len(), 1);
+    let say = json!({ "trouble": all[0]["id"], "say": "The ladder is in the yard." });
+    o.here(clock.get(), &ana, "trouble.settle", say).unwrap();
+    // For whoever takes it next, and for those who had it.
+    let talk = json!({ "conversation": format!("ticket:{}", ticket.as_str().unwrap()) });
+    assert!(does(&bo, "chat.read", talk).to_string().contains("The ladder is in the yard."));
+    assert_eq!(does(&robots[0], "trouble.mine", json!({}))["items"][0]["say"], "The ladder is in the yard.");
+    // It takes as many again.
+    leaves(&robots[0], "");
+    leaves(&robots[1], "");
+    assert!(shown(&ana).is_empty());
+    leaves(&robots[2], "");
+    assert_eq!(shown(&ana).len(), 1);
+}
+
 /// FAC-11: a run in which nothing broke still says when an agent in it did only a part of its work.
 #[test]
 fn a_run_says_when_its_agent_did_only_a_part() {

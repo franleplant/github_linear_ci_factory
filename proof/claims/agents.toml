@@ -463,7 +463,25 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs"
-limits = "Counted for each operation by itself, over 7 days, and only for agents that Plumbline runs. Trying to reach the same end by another operation is not seen as the same."
+limits = "Counted for each operation by itself, over 7 days. Trying to reach the same end by another operation is not seen as the same."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "What an agent that works elsewhere keeps trying after refusals is one flag, whatever it tries, shown only to whoever answers for it or manages the organization. The flag stops growing at 50, and what a paused agent tries is not added."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_that_works_elsewhere_is_flagged_once_for_whoever_answers_for_it"
+limits = "One agent. Only refusals for lack of a right count, not what it is told does not exist. What it does before it asks Plumbline is not seen."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "An agent that works with a program of its own is flagged like any other for trying again what it was refused, and the flag names its run."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agent_programs.rs"
+check = "a_program_that_keeps_trying_what_it_was_refused_is_flagged_with_its_run"
+limits = "The calls are made as the run would make them, not by a real program on a machine."
 
 [[claim]]
 supports = ["FAC-30"]
@@ -599,6 +617,24 @@ covers = "code"
 file = "crates/sim/tests/between.rs"
 check = "the_same_work_done_twice_is_shown_while_both_are_open"
 limits = "Only where both say which ticket they close. The same work under two tickets is not noticed."
+
+[[claim]]
+supports = ["FAC-37"]
+claim = "A ticket that agents take and leave unfinished one after the other is shown once to whoever answers for them, with what each said. What that person says about it stands on the ticket, and it takes as many again before it is shown again. It is over while a person has the ticket."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_ticket_that_agents_take_and_leave_one_after_the_other_is_shown_once"
+limits = "Three agents that work elsewhere and give the ticket back. That running out of time or the end of a run counts the same is not in this test. Whether what a person says helps is not measured."
+
+[[claim]]
+supports = ["FAC-37"]
+claim = "A ticket is shown as passed on only once it was left more than twice, and by more than one agent."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/trouble.rs"
+check = "a_ticket_is_passed_on_only_by_several_and_more_than_twice"
+limits = "The rule alone. What counts as leaving a ticket is found elsewhere."
 
 [[claim]]
 supports = ["FAC-37"]
@@ -2518,6 +2554,15 @@ covers = "code"
 file = "web/e2e/works-elsewhere.spec.ts"
 check = "a person steers an agent that works elsewhere"
 limits = "The agent is the script, not a model. That it falls silent for hours is not shown here. Nobody new to Plumbline has tried it."
+
+[[claim]]
+supports = ["FAC-30", "FAC-37"]
+claim = "In the browser, whoever answers for agents that work elsewhere sees in the inbox that one keeps trying what it was refused and pauses it from there, and that a ticket goes from one to the next, and says what is missing, which then stands on the ticket."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/tries-elsewhere.spec.ts"
+check = "a person stops an agent from outside that keeps trying, and says what is missing in a ticket that several left"
+limits = "The agents are the script, not models. Three agents. Nobody new to Plumbline has tried it."
 
 [[claim]]
 supports = ["FAC-32", "NAV-13"]

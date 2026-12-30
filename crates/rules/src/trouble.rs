@@ -21,6 +21,13 @@ pub const TRIES: usize = 4;
 pub fn spends_in_vain(failures: usize) -> bool {
     failures > TRIES
 }
+/// So many times may agents take a ticket and leave it unfinished.
+pub const LEAVES: usize = 2;
+/// Whether a ticket goes from one agent to the next without getting done. One agent that takes the same ticket
+/// again and again may have a reason, such as something that it waits for.
+pub fn is_passed_on(left: usize, agents: usize) -> bool {
+    left > LEAVES && agents > 1
+}
 /// Whether something that agents say holds for others is repeated: more than one of them says it.
 /// What one agent says once is a request.
 pub fn is_repeated(agents: usize) -> bool {
@@ -170,6 +177,13 @@ mod proofs {
         let turns: usize = kani::any();
         assert!(goes_on(turns, Some(true)) && !goes_on(turns, Some(false)));
         assert_eq!(goes_on(turns, None), back_and_forth(turns));
+    }
+
+    /// FAC-37. All counts: a ticket that one agent alone leaves is no trouble, nor is one that was left twice.
+    #[kani::proof]
+    fn a_ticket_is_passed_on_only_by_several_and_more_than_twice() {
+        let (left, agents): (usize, usize) = (kani::any(), kani::any());
+        assert_eq!(is_passed_on(left, agents), left >= 3 && agents >= 2);
     }
 
     /// FAC-37. All counts: a rule that nobody follows is no trouble, nor is one that a single other agent

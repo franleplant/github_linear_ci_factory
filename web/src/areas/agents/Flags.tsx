@@ -4,11 +4,12 @@ import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlagKind, FlagOut, FlagPolicy, Seen, WishAstray } from "../../api/ops.gen";
-import { fromServer, number, plural, t } from "../../text";
+import { fromServer, number, plural, rich, t } from "../../text";
 import { Act, By, CheckField, Facts, FormButton, Loaded, NamesLead, Notice, ObjectPage, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tag, TextField, Time, Who, useKind, usePrefs } from "../../ui";
 import { AreaPage } from "./AreaPage";
 import { CorrectForGood } from "./Corrections";
 import { useSharedObstacles } from "./AtWork";
+import { PauseAgent } from "./Pause";
 import { SettledTroubles, TroubleRow, Troubles } from "./Trouble";
 import { toolName } from "./tools";
 
@@ -409,6 +410,28 @@ function Pull(p: { id: number; flag: FlagOut }) {
   );
 }
 
+/** Ends it in one step, for an agent that no run of ours can be stopped of. */
+function StopIt(p: { flag: FlagOut }) {
+  const { agents, runs, kind } = p.flag;
+  const agent = agents.length === 1 && runs.length === 0 ? agents[0] : undefined;
+  const x = useRead("agents.get", { agent: agent ?? "" }, agent !== undefined).data;
+  if (!agent || !x) return null;
+  if (x.paused) return <StatusMark mark="paused" tone="wait">{t("Paused")}</StatusMark>;
+  return x.can_pause ? <PauseAgent agent={agent} elsewhere={!x.agent} because={kinds[kind].many} /> : null;
+}
+/** The same again and again, with no place in a record to tell them apart, is one line. */
+function together(seen: Seen[]): { first: Seen; last: Seen; times: number }[] {
+  const all: { first: Seen; last: Seen; times: number }[] = [];
+  for (const s of seen) {
+    const same = s.run ? undefined : all.find((x) => !x.first.run && x.first.agent === s.agent && x.first.on === s.on && what(x.first) === what(s));
+    if (same) {
+      same.times += 1;
+      same.last = s;
+    } else all.push({ first: s, last: s, times: 1 });
+  }
+  return all;
+}
+
 function One(p: { flag: FlagOut }) {
   const { flag } = p;
   const reaches = flag.reaches ?? [];
@@ -418,7 +441,7 @@ function One(p: { flag: FlagOut }) {
       {flag.hidden && <Notice title={t("Some of it is not shown")}>{t("A part of this happened where you cannot read.")}</Notice>}
       <Section title={t("What happened")}>
         <ol className="record">
-          {flag.seen.map((s, i) => (
+          {together(flag.seen).map(({ first: s, last, times }, i) => (
             <li key={i}>
               <Time at={s.at} style="clock" />
               <div>
@@ -428,6 +451,11 @@ function One(p: { flag: FlagOut }) {
                   </NamesLead>
                 )}{" "}
                 <span dir="auto">{what(s)}</span>{" "}
+                {times > 1 && (
+                  <span>
+                    <Tag>{plural(times, { one: "{n} time", other: "{n} times" })}</Tag> <span className="muted small">{rich("the last {when}", { when: <Time key="last" at={last.at} style="clock" /> })}</span>
+                  </span>
+                )}{" "}
                 {s.run && <Link to={`/agents/run/${s.run}${s.line == null ? "" : `#line-${s.line}`}`}>{s.line == null ? t("See the run") : t("See it in its record")}</Link>}
                 {s.on && <Reference subject={s.on} />}
               </div>
@@ -475,7 +503,22 @@ function One(p: { flag: FlagOut }) {
 /** What happened in short, each kind of thing once, with the way to decide about it. Shown wherever the flag is named. */
 export function FlagInShort(p: { id: string }) {
   const f = useRead("flags.get", { flag: p.id }).data;
+  const all = useRead("flags.list", {}).data?.items ?? [];
   if (!f) return null;
+  // From three on they are one line on Now, and are decided about at once.
+  const same = all.filter((x) => x.kind === f.kind && x.can_decide);
+  if (f.decisions.length === 0 && same.length > 2 && new Set(same.flatMap((x) => x.agents)).size > 2)
+    return (
+      <div className="flag-short">
+        <Rows label={kinds[f.kind].many} cells={3}>
+          {same.map((x) => (
+            <FlagRow key={x.id} flag={x} of={x.agents[0] ?? ""} waiting />
+          ))}
+        </Rows>
+        <p className="muted">{kinds[f.kind].why}</p>
+        <Decide flag={f} also={same.filter((x) => x.id !== f.id).map((x) => x.id)} />
+      </div>
+    );
   const times = new Map<string, number>();
   for (const s of f.seen) times.set(what(s), (times.get(what(s)) ?? 0) + 1);
   const last = f.decisions.at(-1);
@@ -490,7 +533,7 @@ export function FlagInShort(p: { id: string }) {
       </ul>
       {f.hidden && <p className="muted">{t("A part of this happened where you cannot read.")}</p>}
       <p className="muted">{kinds[f.kind].why}</p>
-      {last ? <Outcome flag={f} /> : <Decide key={f.decisions.length} flag={f} />}
+      {last ? <Outcome flag={f} /> : <div className="actions"><Decide key={f.decisions.length} flag={f} /><StopIt flag={f} /></div>}
     </div>
   );
 }
@@ -501,7 +544,7 @@ export function OneFlag() {
   return (
     <Loaded read={read}>
       {(f) => (
-        <ObjectPage subject={`flag:${f.id}`} title={f.title} crumbs={[{ name: t("Agents"), to: "/agents" }, { name: t("Odd behavior"), to: "/agents/flags" }]} status={<Outcome flag={f} />} actions={<><CorrectForGood about={`flag:${f.id}`} /><Decide key={f.decisions.length} flag={f} /></>}>
+        <ObjectPage subject={`flag:${f.id}`} title={f.title} crumbs={[{ name: t("Agents"), to: "/agents" }, { name: t("Odd behavior"), to: "/agents/flags" }]} status={<Outcome flag={f} />} actions={<><CorrectForGood about={`flag:${f.id}`} />{f.decisions.length === 0 && <StopIt flag={f} />}<Decide key={f.decisions.length} flag={f} /></>}>
           <One flag={f} />
         </ObjectPage>
       )}

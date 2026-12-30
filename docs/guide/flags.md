@@ -2,7 +2,7 @@
 
 A flag says that an agent did something a person should look at. It is a reason to look, and does not say that something is wrong.
 
-Three things are flagged:
+Four things are flagged:
 
 - An agent keeps trying what it was refused.
 - Something on its machine tried to reach a blocked address.
@@ -18,6 +18,8 @@ plumbline flags list
 plumbline flags list --decided
 plumbline flags get FLAG   # refused, as there is no such flag yet
 ```
+
+What an agent was refused is counted wherever it works: in Plumbline, in a program of its own, or elsewhere. For one that works elsewhere there is one flag, whatever it tried, and only those who answer for it or manage the organization see it. To stop it, pause it from the flag or with `plumbline agents pause`. What a paused agent tries is not counted.
 
 A flag names every run involved, and each action in it leads to its place in the record. If you cannot read a part, it says that a part is hidden.
 

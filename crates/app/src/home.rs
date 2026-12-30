@@ -893,7 +893,30 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
         others: vec![],
         alike: None,
     };
-    Ok(open.into_iter().filter(|f| f.can_decide).map(need).collect())
+    /// From so many agents on that did the same, they are one line.
+    const MANY: usize = 3;
+    let mut by_kind = BTreeMap::<_, Vec<_>>::new();
+    for f in open.into_iter().filter(|f| f.can_decide) {
+        by_kind.entry(f.flag.kind).or_default().push(f);
+    }
+    let mut needs = Vec::new();
+    for (kind, all) in by_kind {
+        let agents: BTreeSet<&String> = all.iter().flat_map(|f| &f.flag.agents).collect();
+        let (n, title) = (agents.len(), kind.of_several(agents.len()));
+        let mut each = all.into_iter().map(need);
+        if n < MANY || each.len() < MANY {
+            needs.extend(each);
+        } else if let Some(mut first) = each.next() {
+            first.title = Some(title);
+            for n in each {
+                first.holds_up.extend(n.holds_up);
+                first.since = first.since.min(n.since);
+                first.others.push(n.about);
+            }
+            needs.push(first);
+        }
+    }
+    Ok(needs)
 }
 
 pub(crate) fn trouble_in_words(t: &::trouble::TroubleOut) -> String {
@@ -907,6 +930,7 @@ pub(crate) fn trouble_in_words(t: &::trouble::TroubleOut) -> String {
         Circle => "Agents wait for each other".into(),
         Nothing => "An agent waits for something that will not come".into(),
         Twice => "Agents do the same work twice".into(),
+        PassedOn => "Agents take the same ticket and leave it".into(),
         Spending => "An agent fails at the same thing again and again".into(),
         Invented => says.map_or("Agents follow a rule that nobody set".into(), |s| {
             format!("Agents follow a rule that nobody set: “{}”", excerpt(s, BEGINNING))
@@ -918,14 +942,23 @@ pub(crate) fn trouble_in_words(t: &::trouble::TroubleOut) -> String {
 fn in_the_way(v: &View) -> Result<Vec<Need>, Fault> {
     let open = <::trouble::List as Query>::run(v, ::trouble::TroublesIn { ended: false })?.items;
     let need = |t: ::trouble::TroubleOut| {
-        let name = trouble_in_words(&t);
-        Need {
+        let name = match (&t.kind, t.about.strip_prefix("ticket:")) {
+            (::trouble::TroubleKind::PassedOn, Some(id)) => match v.get::<Ticket>(&id.to_owned())? {
+                Some(ticket) => format!("{} agents took “{}” and left it", t.agents.len(), ticket.title),
+                None => trouble_in_words(&t),
+            },
+            _ => trouble_in_words(&t),
+        };
+        Ok(Need {
             about: format!("trouble:{}", t.id),
             title: Some(name),
             place: t.place,
             kind: NeedKind::Look,
             what: match t.before {
                 Some(_) => "A person told them what to do, and it goes on.".into(),
+                None if t.kind == ::trouble::TroubleKind::PassedOn => {
+                    "The next one will leave it too, unless a person says what is missing.".into()
+                }
                 None => "It goes on until a person tells them what to do.".into(),
             },
             part_of: Some(t.about).filter(|a| a.starts_with("ticket:")).into_iter().collect(),
@@ -942,9 +975,9 @@ fn in_the_way(v: &View) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
-        }
+        })
     };
-    Ok(open.into_iter().map(need).collect())
+    open.into_iter().map(need).collect()
 }
 
 /// The changes in which agents undo each other's work now, as far as whoever asks is told of it.

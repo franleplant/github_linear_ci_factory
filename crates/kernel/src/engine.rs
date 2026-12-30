@@ -233,13 +233,17 @@ impl Engine {
             .ok_or_else(|| Fault::invalid(format!("There is no operation called {}.", request.op)))?;
         op.belongs_in(realm)?;
         match op.run {
-            Run::Query(f) => self
-                .look(realm, request.actor, now, |view| {
-                    access::may_run(view.state, view.actor(), op.name)?;
-                    fields::check(&op, &request.input)?;
-                    f(view, request.input.clone())
-                })
-                .map(|(output, seq)| Reply { seq, output, events: Vec::new(), repeated: false }),
+            Run::Query(f) => {
+                let answer = self
+                    .look(realm, request.actor.clone(), now, |view| {
+                        access::may_run(view.state, view.actor(), op.name)?;
+                        fields::check(&op, &request.input)?;
+                        f(view, request.input.clone())
+                    })
+                    .map(|(output, seq)| Reply { seq, output, events: Vec::new(), repeated: false });
+                self.refused(realm, &request.actor, &op, &answer, now)?;
+                answer
+            }
             Run::Command(f) => {
                 let (actor, preview) = (request.actor.clone(), request.preview);
                 let prepared = match op.prepare.filter(|_| !request.preview) {
@@ -247,7 +251,7 @@ impl Engine {
                     None => Value::Null,
                 };
                 let learned = Noted::default();
-                let told = Arc::clone(&learned);
+                let (told, kind) = (Arc::clone(&learned), op.clone());
                 let answer = self.line_up(
                     realm,
                     Box::new(move |engine, state, head, log| {
@@ -258,7 +262,7 @@ impl Engine {
                 let learned = lock(&learned).clone();
                 self.remember(realm, &actor, learned, now)?;
                 if !preview {
-                    self.refused(realm, &actor, &answer, now)?;
+                    self.refused(realm, &actor, &kind, &answer, now)?;
                 }
                 answer
             }
@@ -267,11 +271,22 @@ impl Engine {
 
     /// Tells whoever keeps track of such refusals. If that fails, the refusal stands all the same, and
     /// only the record of it is missing, unless the refusal promises it.
-    fn refused(&self, realm: &str, who: &Actor, answer: &Answer, now: u64) -> Result<(), Fault> {
+    fn refused(&self, realm: &str, who: &Actor, op: &OpInfo, answer: &Answer, now: u64) -> Result<(), Fault> {
         let Err(Fault::Refused(r)) = answer else { return Ok(()) };
         for on in self.registry.refusals.iter().filter(|on| (on.wants)(r)) {
-            let (keep, who, r) = (on.keep, who.author(), r.clone());
-            let kept = self.system(realm, "refusal.kept", now, move |tx| keep(tx, &who, &r).map(|()| Value::Null));
+            let (keep, who, r, name) = (on.keep, who.author(), r.clone(), op.name);
+            match on.worth {
+                Some(worth) => {
+                    let look = |v: &View| v.as_system("only whether to keep it", |v| worth(v, &who, name));
+                    if !matches!(self.look(realm, Actor::nobody("system"), now, look), Ok((true, _))) {
+                        continue;
+                    }
+                }
+                None if op.is_query() => continue,
+                None => {}
+            }
+            let kept =
+                self.system(realm, "refusal.kept", now, move |tx| keep(tx, &who, name, &r).map(|()| Value::Null));
             if on.promised {
                 kept?;
             }
@@ -361,7 +376,7 @@ impl Engine {
         );
         let learned = lock(&learned).clone();
         self.remember(realm, &who, learned, now)?;
-        self.refused(realm, &who, &answer, now)?;
+        self.refused(realm, &who, op, &answer, now)?;
         answer
     }
 

@@ -1,5 +1,5 @@
 //! Agents that get in each other's way (FAC-37): they undo each other's work, wait in a circle or for
-//! nothing, write to each other without result, do the same twice, fail at the same thing again and
+//! nothing, write to each other without result, do the same twice, pass a ticket on unfinished, fail at the same thing again and
 //! again, or hold to a rule that nobody set.
 //!
 //! This is apart from flags (FAC-30). It implies no fault, holds nothing up, and nobody has to close
