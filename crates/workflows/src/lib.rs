@@ -40,6 +40,7 @@ pub mod runners;
 pub mod schedule;
 pub mod secrets;
 pub mod spending;
+pub mod stands;
 pub mod trial;
 pub mod triggers;
 pub mod trouble;

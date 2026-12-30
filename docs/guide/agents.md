@@ -170,7 +170,7 @@ plumbline agents tell-these '["RUN"]' "The number is in the ticket for the cella
 
 ## When a task used up what it may
 
-Shortly before, an agent is asked to say what it has, what is left, and what it takes to finish. An agent that reaches `limits.dollars`, has asked its model as often as `limits.requests` says, or has worked for an hour on something it was given directly, stops where it is and waits. Whoever answers for it has one line in the inbox for all such tasks, with what each cost, how far it is, and what it said then. For an agent that is a step in a workflow, that is whoever answers for the workflow.
+Shortly before, an agent is asked to say what it has, what is left, and what it takes to finish. An agent that reaches `limits.dollars`, has asked its model as often as `limits.requests` says, or has worked for an hour on something it was given directly, stops where it is and waits. Whoever answers for it has one line in the inbox for all such tasks, with what each cost, how far it is, and what it said then. For an agent that is a step in a workflow, that is whoever answers for the workflow. A [program of your own](agent_programs.md) keeps its machine for two hours meanwhile.
 
 ```sh
 plumbline agents at-limit

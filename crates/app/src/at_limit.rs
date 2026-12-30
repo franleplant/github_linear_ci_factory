@@ -46,7 +46,19 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
     };
     let end = if one { "End it" } else { "End them" };
     let what = match one {
+        true if first.kept_until.is_some() => {
+            "It waits. With more in the next two hours it goes on where it stopped. After that its machine is gone, with \
+             all that it did not push. If you end it, its ticket is free again."
+        }
+        true if first.begins_again => {
+            "It waits. Its machine is gone, so with more it begins again, and finds what it had pushed. If you end it, \
+             its ticket is free again."
+        }
         true => "It waits. With more it goes on where it stopped. If you end it, its ticket is free again.",
+        false if all.iter().any(|t| t.kept_until.is_some()) => {
+            "They wait. With more they go on where they stopped. Some have files on a machine that is kept for only two \
+             hours. If you end them, their tickets are free again."
+        }
         false => "They wait. With more they go on where they stopped. If you end them, their tickets are free again.",
     };
     Ok(vec![Need {
@@ -89,6 +101,9 @@ fn told(t: &TaskAtLimit) -> String {
         Some(r) if t.cost == 0 => format!("{}{parts}.", r.in_words()),
         Some(r) => format!("{}, {} spent{parts}.", r.in_words(), dollars(t.cost)),
     }];
+    if t.rest_elsewhere {
+        all.push("The rest of what it may cost went to its machine or to other steps.".into());
+    }
     if t.repeats.is_some() {
         all.push("It went in circles.".into());
     }

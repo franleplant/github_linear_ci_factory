@@ -1442,12 +1442,57 @@ completes = true
 
 [[claim]]
 supports = ["FAC-39", "FAC-15"]
-claim = "Once an agent program has used up its budget, its model is not asked again."
+claim = "Once an agent program has used up its budget, its model is not asked again until someone gives it more."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agent_programs.rs"
 check = "a_program_that_spent_its_budget_is_not_answered"
 limits = "The budget of one task. Budgets of teams and of the organization go through the same reservation, which is checked for the built-in agent."
+
+[[claim]]
+supports = ["FAC-39", "FAC-16"]
+claim = "An agent program is told before it reaches a limit, in its last request at the latest. At the limit its next question waits, while its machine and its files stay and its time stands still. Once whoever answers for it gives more, it hears the answer and goes on there, and nothing is asked twice."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agent_programs.rs"
+check = "a_program_that_used_up_its_requests_waits_on_its_machine_and_goes_on_there"
+limits = "The machine, the program and the model are played by the test. How long a real program waits for an answer is its own choice, and one that gives up ends its task. A machine that no shared budget can pay for is not kept, and the task pauses as others do."
+
+[[claim]]
+supports = ["FAC-16"]
+claim = "Where a task cannot even pay for its machine, what is offered as more is enough for the machine and its next step."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agent_programs.rs"
+check = "a_task_that_cannot_pay_for_its_machine_is_offered_enough_for_one"
+limits = "The task's own budget. A budget that it shares with others is raised by whoever looks after that."
+
+[[claim]]
+supports = ["FAC-39", "FAC-16", "FAC-21"]
+claim = "Whoever answers for an agent with a program of its own reads in the inbox how far it is and how long its machine is kept, and gives it more in one press. The question that waited is answered, and the run goes on where it was."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/program-waits.spec.ts"
+check = "an agent that works in a program of its own keeps its machine at its limit, and goes on there once it gets more"
+limits = "The script plays the machine and the program, and a stand-in plays the model. It looks at the limit of requests. Money and time are looked at in simulation."
+
+[[claim]]
+supports = ["FAC-39", "FAC-16"]
+claim = "The machine of an agent program that waits for more is kept for two hours. After that the task pauses, and with more it begins again on a new machine, told that it had begun before."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agent_programs.rs"
+check = "a_program_that_waited_too_long_begins_again_and_is_told_so"
+limits = "What it did not push by then is lost. The test looks at one run and at what the program is told, not at what it makes of that."
+
+[[claim]]
+supports = ["FAC-39", "FAC-16"]
+claim = "An agent program that worked for as long as one task may keeps its machine until it gets more time, and is told shortly before."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agent_programs.rs"
+check = "a_program_that_worked_as_long_as_it_may_keeps_its_machine_until_it_gets_more_time"
+limits = "It is told with what its model hears, so a program that asks its model nothing in the last fifth of its time is not told. What it does on its machine without asking goes on for up to two hours more. An agent that is a step in someone's workflow still ends at that workflow's time limit."
 
 [[claim]]
 supports = ["FAC-39", "CODE-18"]

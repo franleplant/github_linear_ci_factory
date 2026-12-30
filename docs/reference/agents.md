@@ -219,6 +219,7 @@ It answers:
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
 | `pause` | {cause, by, at, also, until, still_since, was_cancelling, steering, short, told} | Optional. |
+| `stands` | {short, since, until} | Optional. It runs, but the program of an agent in it waits on its machine for more of what it used up. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_at` | number | Optional. |
@@ -260,7 +261,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {run, agent, agent_name, name, about, cost, limit, reached, more, done, parts, said, untrusted, repeats, since, until, for_you, because} |  |
+| `items` | list of {run, agent, agent_name, name, about, cost, limit, rest_elsewhere, reached, more, done, parts, said, untrusted, repeats, since, until, kept_until, begins_again, for_you, because} |  |
 
 ```sh
 plumbline agents at-limit

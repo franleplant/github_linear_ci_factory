@@ -230,7 +230,7 @@ pub struct Limits {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused_hours: Option<u64>,
 }
-const MINUTE: u64 = 60_000;
+pub(crate) const MINUTE: u64 = 60_000;
 impl Limits {
     pub fn millis(&self) -> u64 {
         self.minutes.unwrap_or(60) * MINUTE

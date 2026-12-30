@@ -3077,6 +3077,16 @@ Something else keeps a paused run from going on too, or one of several causes is
 | `workflow` | text |  |
 
 
+## run.stands
+
+The program of an agent used up what it may, and waits on its machine until it is given more. If nobody gives it more in time, the run pauses.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `workflow` | text |  |
+
+
 ## sample.changed
 
 The sample project was made, or removed.
