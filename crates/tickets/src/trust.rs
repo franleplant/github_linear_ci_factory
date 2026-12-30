@@ -65,7 +65,8 @@ pub(crate) fn read_by_me(v: &View, document: &str) -> Result<Option<DocRead>, Fa
     if me.is_empty() {
         return Ok(None);
     }
-    v.get::<DocRead>(&(me.clone(), document.to_owned()))
+    // An agent that may work only in some places may not write in its own, but what it read it still read.
+    v.as_system("only what they themselves read", |v| v.get::<DocRead>(&(me.clone(), document.to_owned())))
 }
 /// Whether a person began it or said that it is right.
 pub(crate) fn by_person(v: &View, d: &Doc) -> Result<bool, Fault> {
@@ -107,7 +108,8 @@ pub(crate) fn has_read(tx: &mut Tx, d: &Doc, version: u64) -> Result<(), Fault> 
     if member.is_empty() {
         return Ok(());
     }
-    tx.put(&DocRead { member, document: d.id.clone(), version, at: tx.now() })
+    let read = DocRead { member, document: d.id.clone(), version, at: tx.now() };
+    tx.as_system("only what they themselves read", |tx| tx.put(&read))
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]

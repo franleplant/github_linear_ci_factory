@@ -3924,3 +3924,211 @@ fn a_ticket_of_a_run_that_was_stopped_while_it_waited_is_free_again() {
     };
     assert_eq!(at(DAY + HOUR), Value::Null);
 }
+
+/// TKT-12: the same for an agent that is a step in someone's workflow.
+#[test]
+fn an_agent_in_a_workflow_keeps_its_ticket_while_it_waits() {
+    let s = Spent::new(0.03);
+    s.o.ok(&s.o.owner, "access.give", json!({ "place": "team:core", "to": { "member": s.ana }, "level": "write" }));
+    s.o.workflow("", "");
+    s.o.script.answers(|ask| {
+        let Turn::Told(task) = &ask.turns[0] else { panic!() };
+        let ticket = task.split("ticket:").nth(1).unwrap();
+        let ticket: String = ticket.chars().take_while(char::is_ascii_alphanumeric).collect();
+        match ask.turns.iter().filter(|t| matches!(t, Turn::Model { .. })).count() {
+            0 => vec![("use", json!({ "operation": "tickets.claim", "input": { "ticket": ticket } }))],
+            1..28 => vec![create("One more")],
+            28 => vec![("use", json!({ "operation": "tickets.finish", "input": { "ticket": ticket, "epoch": 1 } }))],
+            _ => finish(),
+        }
+    });
+    let run = s.o.run()["run"].clone();
+    assert_eq!(s.state(&run["id"]), "paused");
+    let ticket = run["about"].as_str().unwrap().strip_prefix("ticket:").unwrap().to_owned();
+    let of = |now: u64| s.o.at(now, &s.o.owner, "tickets.get", json!({ "ticket": ticket })).unwrap()["ticket"].clone();
+    let hold = of(DAY)["hold"].clone();
+    assert_eq!((&hold["until"], &hold["run"]), (&Value::Null, &run["id"]), "{hold}");
+    s.o.ok(&s.o.owner, "agents.give_more", json!({ "runs": [run["id"]], "dollars": 1 }));
+    s.o.settle();
+    assert_eq!((s.state(&run["id"]), of(10)["category"].clone()), (json!("succeeded"), json!("done")));
+}
+
+/// FAC-8: Plumbline cannot know what an agent that works elsewhere has read, and says so where it asks.
+#[test]
+fn a_request_from_an_outside_agent_says_that_nobody_knows_what_it_read() {
+    let (o, rosa) = Office::new("Rosa", Some("manage"));
+    let ask = json!({ "place": "team:office", "level": "write", "why": "To order pens." });
+    o.d.o.at(20, &o.agents[0], "agents.ask_access", ask).unwrap();
+    let line = o.line(20, &rosa).unwrap();
+    assert!(line["said"].as_str().unwrap().contains("does not know what it read"), "{line}");
+    o.press(20, &rosa, &line["actions"][0]).unwrap();
+    // One that Plumbline runs itself is known.
+    o.begin(30);
+    let line = o.line(30, &rosa).unwrap();
+    assert!(!line["said"].as_str().unwrap().contains("does not know"), "{line}");
+}
+
+/// What it wants to use, one after another, and how it ends.
+type Steps = Vec<(&'static str, Value)>;
+/// An agent that ends its tickets in every way there is, for Rosa, who gave them to it.
+struct Ends {
+    d: Down,
+    agent: String,
+    rosa: String,
+    goal: String,
+    /// What it does for each ticket after it took it, and what it says at the end.
+    does: Arc<Mutex<BTreeMap<String, Steps>>>,
+}
+impl Ends {
+    fn new() -> Self {
+        let d = Down::new();
+        let rosa = d.o.person("Rosa", Some("manage"));
+        let text = "name = 'Ann'\ninstructions = 'Help.'\ntools = ['tickets.*', 'documents.*']\nmay = { write = ['team:core'] }";
+        let agent = d.at(10, "agents.save", json!({ "text": text }))["agent"]["id"].as_str().unwrap().to_owned();
+        d.at(10, "access.set_sponsor", json!({ "agent": agent, "sponsor": { "member": rosa } }));
+        let goal = d.at(10, "projects.create", json!({ "name": "Shop", "teams": ["core"], "lead": rosa }))["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let does = Arc::new(Mutex::new(BTreeMap::<String, Steps>::new()));
+        let all = does.clone();
+        d.o.script.answers(move |ask| {
+            let Turn::Told(task) = &ask.turns[0] else { panic!() };
+            let id: String =
+                task.split("ticket:").nth(1).unwrap().chars().take_while(char::is_ascii_alphanumeric).collect();
+            let n = ask.turns.iter().filter(|t| matches!(t, Turn::Model { .. })).count();
+            let on = |op: &str, i: Value| ("use", json!({ "operation": op, "input": i }));
+            let mut steps = vec![on("tickets.claim", json!({ "ticket": id }))];
+            let mut rest = all.lock().unwrap()[&id].clone();
+            let end = rest.pop().unwrap();
+            for (tool, mut input) in rest {
+                if input["operation"] == "tickets.note" {
+                    input["input"]["ticket"] = json!(id);
+                }
+                steps.push((tool, input));
+            }
+            steps.push(on("tickets.finish", json!({ "ticket": id, "epoch": 1 })));
+            vec![steps.get(n).cloned().unwrap_or(end)]
+        });
+        Self { d, agent, rosa, goal, does }
+    }
+    fn ticket(&self, now: u64, title: &str) -> String {
+        let i = json!({ "team": "core", "title": title, "project": self.goal, "unrelated": true });
+        self.as_rosa(now, "tickets.create", i)["id"].as_str().unwrap().to_owned()
+    }
+    fn as_rosa(&self, now: u64, op: &str, i: Value) -> Value {
+        self.d.o.at(now, &self.rosa, op, i).unwrap_or_else(|r| panic!("{op}: {}", r.message))
+    }
+    /// Rosa gives it a ticket, and it ends it that way.
+    fn end(&self, now: u64, title: &str, does: Steps) -> String {
+        let id = self.ticket(now, title);
+        self.does.lock().unwrap().insert(id.clone(), does);
+        self.as_rosa(now, "tickets.give", json!({ "ticket": id, "agent": self.agent }));
+        self.d.settle(now);
+        assert_eq!(self.of(now, &id)["ticket"]["category"], "done", "{title}");
+        id
+    }
+    fn of(&self, now: u64, id: &str) -> Value {
+        self.as_rosa(now, "tickets.get", json!({ "ticket": id }))
+    }
+    /// How lists mark it.
+    fn mark(&self, now: u64, id: &str) -> Value {
+        let all = self.as_rosa(now, "tickets.list", json!({ "team": "core", "closed": true }));
+        all["items"].as_array().unwrap().iter().find(|t| t["id"] == id).unwrap()["word"].clone()
+    }
+    fn lines(&self, now: u64, who: &str) -> Vec<Value> {
+        let all = self.d.o.at(now, who, "home.show", json!({})).unwrap()["needs"].as_array().unwrap().clone();
+        all.into_iter().filter(|n| n["actions"][0]["op"] == "tickets.confirm").collect()
+    }
+}
+fn note(next: &str) -> (&'static str, Value) {
+    let i = json!({ "epoch": 1, "progress": "Five are typed.", "next": next });
+    ("use", json!({ "operation": "tickets.note", "input": i }))
+}
+fn ends(how: &str, not_done: &[&str]) -> (&'static str, Value) {
+    ("finish", json!({ "outcome": how, "summary": "I typed them.", "not_done": not_done }))
+}
+
+/// PLAN-8, FAC-11: what only its agent calls done says so, and what the agent itself calls unfinished says that.
+#[test]
+fn a_finished_ticket_says_what_stands_behind_it() {
+    let e = Ends::new();
+    let bare = e.end(20, "Bare", vec![ends("done", &[])]);
+    let nothing = e.end(21, "Nothing next", vec![note("Nothing."), ends("done", &[])]);
+    let next = e.end(22, "Next", vec![note("Type the other five."), ends("done", &[])]);
+    let partly = e.end(23, "Partly", vec![ends("partly", &["The other five"])]);
+    let parts = json!({ "milestones": [{ "text": "Type", "done": true }, { "text": "Check", "done": false }] });
+    let plan = e.end(24, "Plan", vec![("plan", parts), ends("done", &[])]);
+    let doc =
+        json!({ "operation": "documents.create", "input": { "title": "Labels", "team": "core", "text": "Bread" } });
+    let made = e.end(25, "Made", vec![("use", doc), ends("done", &[])]);
+
+    let marks = [&bare, &nothing, &next, &partly, &plan, &made].map(|t| e.mark(30, t));
+    assert_eq!(marks, [json!("said"), json!("said"), json!("left"), json!("left"), json!("left"), Value::Null]);
+    let word = |id: &str| e.of(30, id)["word"].clone();
+    assert_eq!((&word(&bare)["last"]["said"], &word(&bare)["shown"]), (&json!("I typed them."), &json!(false)));
+    assert_eq!(word(&partly)["last"]["not_done"], json!(["The other five"]));
+    let of = word(&made);
+    assert!(of["last"]["made"][0].as_str().unwrap().starts_with("document:"), "{of}");
+
+    // The goal counts them as done, and says of which only an agent says so.
+    let far = e.as_rosa(30, "projects.get", json!({ "project": e.goal }))["progress"].clone();
+    assert_eq!((&far["done"], far["on_word"].as_array().unwrap().len()), (&json!(6), 5), "{far}");
+    let away = e.as_rosa(30, "home.away", json!({ "since": 15 }));
+    let goal = &away["goals"][0];
+    assert_eq!((&goal["done"], &goal["left"]), (&json!(6), &json!(3)), "{away}");
+
+    // Rosa, who gave them, has one line for the three of which something is left. Nobody else is asked.
+    let lines = e.lines(30, &e.rosa);
+    assert_eq!((lines.len(), e.lines(30, &e.d.o.owner).len()), (1, 0), "{lines:?}");
+    let said = lines[0]["said"].as_str().unwrap();
+    assert!(said.contains("Type the other five.") && said.contains("The other five"), "{said}");
+
+    // Only a person says that it is enough.
+    let refused = e.d.o.at(30, &e.agent, "tickets.confirm", json!({ "ticket": bare })).unwrap_err();
+    assert!(refused.message.contains("Only a person"), "{}", refused.message);
+    let press = &lines[0]["actions"][0];
+    assert_eq!(e.as_rosa(31, "tickets.confirm", press["input"].clone())["tickets"].as_array().unwrap().len(), 3);
+    assert_eq!((e.mark(32, &next), e.lines(32, &e.rosa).len()), (Value::Null, 0));
+    assert!(e.d.o.at(32, &e.rosa, "tickets.confirm", json!({ "ticket": next })).is_err());
+
+    // Opened again, nothing of it stays, and what a person finishes needs no such mark.
+    e.as_rosa(33, "tickets.reopen", json!({ "ticket": bare }));
+    assert_eq!(e.of(33, &bare)["word"], Value::Null);
+    e.as_rosa(34, "tickets.claim", json!({ "ticket": bare }));
+    let epoch = e.of(34, &bare)["ticket"]["hold"]["epoch"].clone();
+    e.as_rosa(34, "tickets.finish", json!({ "ticket": bare, "epoch": epoch }));
+    assert_eq!(e.mark(35, &bare), Value::Null);
+}
+
+/// FAC-13: the last words of an agent are only for those who may see all that it read.
+#[test]
+fn the_last_words_of_an_agent_stay_with_those_who_may_see_its_run() {
+    let e = Ends::new();
+    e.d.at(10, "access.create_team", json!({ "handle": "secret", "name": "Secret" }));
+    e.d.at(10, "access.change_team", json!({ "team": "secret", "visibility": "private" }));
+    for who in [&e.agent, &e.rosa] {
+        e.d.at(10, "access.give", json!({ "place": "team:secret", "to": { "member": who }, "level": "read" }));
+    }
+    let text = "name = 'Ann'\ninstructions = 'Help.'\ntools = ['tickets.*']\nmay = { write = ['team:core'], read = ['team:secret'] }";
+    e.d.at(11, "agents.save", json!({ "agent": e.agent, "text": text }));
+    let id = e.ticket(20, "Pay");
+    e.d.at(20, "tickets.create", json!({ "team": "secret", "title": "Salaries" }));
+    e.does.lock().unwrap().insert(id.clone(), vec![ends("done", &[])]);
+    let of = id.clone();
+    e.d.o.script.answers(move |ask| {
+        let on = |op: &str, i: Value| vec![("use", json!({ "operation": op, "input": i }))];
+        match ask.turns.iter().filter(|t| matches!(t, Turn::Model { .. })).count() {
+            0 => on("tickets.claim", json!({ "ticket": of })),
+            1 => on("tickets.finish", json!({ "ticket": of, "epoch": 1 })),
+            2 => on("tickets.list", json!({ "team": "secret" })),
+            _ => vec![ends("done", &[])],
+        }
+    });
+    e.as_rosa(20, "tickets.give", json!({ "ticket": id, "agent": e.agent }));
+    e.d.settle(20);
+    let zed = e.d.o.person("Zed", Some("write"));
+    let said =
+        |who: &str| e.d.o.at(30, who, "tickets.get", json!({ "ticket": id })).unwrap()["word"]["last"]["said"].clone();
+    assert_eq!((said(&e.rosa), said(&zed)), (json!("I typed them."), json!("")));
+}

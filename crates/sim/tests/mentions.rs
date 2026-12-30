@@ -413,6 +413,11 @@ fn an_agent_that_stops_lets_go_of_its_ticket_and_who_gave_it_hears_of_it() {
     assert!(needs.iter().all(|n| !n["about"].as_str().unwrap().starts_with("run:")), "{needs:?}");
     o.settle();
     assert_eq!(get(&b)["ticket"]["category"], json!("done"));
+    // It says that it did not do "The rest", so Ada is asked whether that is enough, and only once.
+    let needs = stopped(&ada);
+    assert_eq!((needs.len(), &needs[0]["said"]), (1, &json!("The rest")), "{needs:?}");
+    let enough = &needs[0]["actions"][0];
+    o.ask(&ada, enough["op"].as_str().unwrap(), enough["input"].clone());
     assert!(stopped(&ada).is_empty());
 
     // Whoever stops it knows that it stopped. The ticket is free all the same.

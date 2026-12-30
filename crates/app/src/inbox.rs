@@ -674,7 +674,14 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             let what = match text(h, "category").as_str() {
                 "cancelled" => "This ticket was cancelled.",
                 "duplicate" => "This ticket was closed as a duplicate of another.",
-                _ => return news(tx, h, &e.subject, &e.scope, "This ticket was finished."),
+                _ => {
+                    let left = tx.get::<Ticket>(&text(h, "ticket"))?.and_then(|t| t.word).is_some_and(|w| w.left);
+                    let what = match left {
+                        true => "An agent finished this ticket, and says that something is left.",
+                        false => "This ticket was finished.",
+                    };
+                    return news(tx, h, &e.subject, &e.scope, what);
+                }
             };
             // Whoever was at work on it would go on for nothing.
             if let Some(to) = tx.get::<Ticket>(&text(h, "ticket"))?.and_then(|t| t.assignee) {

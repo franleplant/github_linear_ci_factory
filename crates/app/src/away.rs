@@ -12,6 +12,7 @@ use objects::Source as _;
 use std::collections::BTreeSet;
 use tickets::model::{Category, Ticket};
 use tickets::projects::{self, Initiative, Project, ProjectState};
+use tickets::word::OnWord;
 use workflows::deploy::{self, Deployment, Target};
 use workflows::model::DeploymentState;
 use workflows::usage;
@@ -189,13 +190,19 @@ fn goals(v: &View, r: &Reader, since: u64) -> Result<Vec<GoalMoved>, Fault> {
         let stuck = p.state != ProjectState::Paused && !p.state.over();
         let now = projects::movement(v, &p)?;
         let stuck = stuck && now.is_stuck() && now.after.is_empty();
-        let mut g = GoalMoved { about, title: p.name, done: 0, added: 0, open: 0, stuck, finished: Vec::new() };
+        let mut g =
+            GoalMoved { about, title: p.name, done: 0, added: 0, open: 0, stuck, left: None, finished: Vec::new() };
         for t in v.by::<Ticket>("project", &(&p.id,), None, usize::MAX)?.items {
             g.added += u64::from(t.created_at > since);
             g.open += u64::from(!t.category.is_closed());
             if let Some(at) = t.closed_at.filter(|at| t.category == Category::Done && *at > since) {
                 g.done += 1;
-                g.finished.push(FinishedTicket { about: format!("ticket:{}", t.id), title: t.title, at });
+                let (word, about) = (t.on_word(), t.subject());
+                let (only_said, left) = (word == Some(OnWord::Said), word == Some(OnWord::Left));
+                if left {
+                    g.left = Some(g.left.unwrap_or_default() + 1);
+                }
+                g.finished.push(FinishedTicket { about, title: t.title, at, only_said, left });
             }
         }
         g.finished.sort_by(|a, b| (b.at, &a.about).cmp(&(a.at, &b.about)));

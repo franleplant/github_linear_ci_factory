@@ -60,7 +60,13 @@ fn line(all: &[AccessAskOut], level: &str, can_give: bool, manages: bool) -> Nee
     }
     let reason = |a: &AccessAskOut| {
         let why = a.why.clone().unwrap_or_else(|| "You may not see why.".into());
-        if a.untrusted { format!("{why} (It read something from outside before it asked.)") } else { why }
+        match (a.untrusted, a.from_outside) {
+            (true, _) => format!("{why} (It read something from outside before it asked.)"),
+            (_, true) => {
+                format!("{why} (It works outside of Plumbline, which does not know what it read before it asked.)")
+            }
+            _ => why,
+        }
     };
     let said = match all {
         [one] => reason(one),

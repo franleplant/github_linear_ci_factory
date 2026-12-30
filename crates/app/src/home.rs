@@ -100,6 +100,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(twice(v, &me)?);
     all.extend(done_already(v, &me)?);
     all.extend(unfinished(v, &me)?);
+    all.extend(with_rest(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
             all.push(own(v, &me, p)?);
@@ -320,6 +321,82 @@ fn lost(v: &View, title: String, what: String, said: String, all: &[Left], again
         others: vec![],
         alike: None,
     })
+}
+
+/// What is left of a ticket that an agent finished, in the words of that agent.
+fn rest(v: &View, t: &Ticket, by: &Author) -> Result<String, Fault> {
+    let last = crate::last_words::of(v, t, by)?;
+    let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop().filter(|n| n.author.member == by.member);
+    let next = note.map(|n| n.next).unwrap_or_default();
+    let said = if !last.not_done.is_empty() { last.not_done.join(" / ") } else { last.said };
+    let said = if next.trim().is_empty() { said } else { next };
+    Ok(excerpt(&said.split_whitespace().collect::<Vec<_>>().join(" "), BEGINNING))
+}
+/// Tickets that agents finished although something is left, as they say themselves. Nobody works on those
+/// any more, so a person says whether that is enough (FAC-11). Many are one line.
+fn with_rest(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    /// From so many on.
+    const MANY: usize = 3;
+    /// As many as can be confirmed in one step.
+    const STEP: usize = 100;
+    let mut all = Vec::new();
+    for t in tickets::word::left_for(v, me, STEP)? {
+        let Some(by) = t.word.as_ref().map(|w| w.by.clone()) else { continue };
+        let name = v.get::<Member>(&by.member)?.map(|m| m.name).unwrap_or_default();
+        let said = rest(v, &t, &by)?;
+        all.push((t, name, said));
+    }
+    let need = |t: &Ticket, title: String, what: String, said: String, actions: Vec<Action>| Need {
+        about: t.subject(),
+        title: Some(title),
+        place: t.scope(),
+        kind: NeedKind::Look,
+        what,
+        said: Some(said).filter(|s| !s.is_empty()),
+        said_by: None,
+        part_of: vec![],
+        work: 0,
+        serves: None,
+        holds_up: vec![],
+        urgent: false,
+        due: None,
+        since: t.closed_at.unwrap_or(t.updated_at),
+        actions,
+        own_words: false,
+        same: vec![],
+        others: vec![],
+        alike: None,
+    };
+    let labelled = |label: &str, a: Action| Action { label: Some(label.into()), ..a };
+    if all.len() >= MANY {
+        let line = |(t, name, said): &(Ticket, String, String)| {
+            let said = if said.is_empty() { "It did not say what." } else { said };
+            format!("- **{name}**, #{}: {said}", t.id)
+        };
+        let said: Vec<String> = all.iter().map(line).collect();
+        let more: Vec<&String> = all[1..].iter().map(|(t, ..)| &t.id).collect();
+        let first = &all[0].0;
+        let enough =
+            labelled("All of this is enough", action("tickets.confirm", json!({ "ticket": first.id, "more": more })));
+        let what =
+            "Agents finished these, and nobody goes on with what is left. Open a ticket again if you want the rest.";
+        let title = format!("{} finished tickets with something left", all.len());
+        let mut n = need(first, title, what.into(), said.join("\n"), vec![enough]);
+        let ids: Vec<String> = all.iter().map(|(t, ..)| t.id.clone()).collect();
+        n.part_of = part_of(v, &ids)?.into_iter().filter(|g| !g.starts_with("ticket:")).collect();
+        return Ok(vec![n]);
+    }
+    let mut needs = Vec::new();
+    for (t, name, said) in all {
+        let enough = labelled("That is enough", action("tickets.confirm", json!({ "ticket": t.id })));
+        let again = labelled("Open it again", action("tickets.reopen", json!({ "ticket": t.id })));
+        let what = format!("{name} finished this, and says that something is left.");
+        let mut n = need(&t, t.title.clone(), what, said, vec![enough, again]);
+        n.part_of =
+            part_of(v, std::slice::from_ref(&t.id))?.into_iter().filter(|g| !g.starts_with("ticket:")).collect();
+        needs.push(n);
+    }
+    Ok(needs)
 }
 
 /// Longer letters are read, and sent, on the customer's page.

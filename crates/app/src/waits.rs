@@ -1,11 +1,13 @@
 //! Tells tickets about what they can wait on elsewhere (TKT-6), in the commit that changes it.
 
+use agents::work::Session;
 use chat::model::{
     Decision, DecisionAnswered, DecisionAsked, DecisionExpired, DecisionWithdrawn, MessagePosted, Outcome,
 };
 use kernel::{Actor, Event, EventType, Fault, Tx};
+use std::collections::BTreeMap;
 use tickets::model::{Outside, OutsideKind, Ticket};
-use workflows::model::{PauseChanged, Run, RunEnded, RunMoved, RunState, Workflow};
+use workflows::model::{PauseChanged, Run, RunEnded, RunMoved, RunState, StepMoved, StepRun, StepState, Workflow};
 
 /// A run began, moved on or ended.
 pub fn on_run(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
@@ -35,15 +37,34 @@ pub fn on_run(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
 
 /// A run waits for someone, or goes on. The tickets that its agent works on stay with it meanwhile.
 pub fn on_waiting(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
-    if ![RunMoved::KIND, PauseChanged::KIND, RunEnded::KIND].contains(&e.kind.as_str()) {
+    if ![RunMoved::KIND, PauseChanged::KIND, RunEnded::KIND, StepMoved::KIND].contains(&e.kind.as_str()) {
         return Ok(());
     }
     let Some(id) = e.data["run"].as_str() else { return Ok(()) };
     tx.as_system("an agent keeps its ticket while it waits, whoever can see it", |tx| {
         let Some(run) = tx.get::<Run>(&id.to_owned())? else { return Ok(()) };
-        let Some(agent) = tx.get::<Workflow>(&run.workflow)?.and_then(|w| w.of_agent) else { return Ok(()) };
-        let waits = matches!(run.state, RunState::Waiting | RunState::Paused);
-        tickets::life::run_waits(tx, &run.id, &agent, &run.about, waits)
+        // Those who work in it, and whether each of them waits. Someone with a program of its own has no session.
+        let mut all: BTreeMap<String, bool> = BTreeMap::new();
+        if let Some(agent) = tx.get::<Workflow>(&run.workflow)?.and_then(|w| w.of_agent) {
+            all.insert(agent, matches!(run.state, RunState::Waiting | RunState::Paused));
+        } else if run.has_agent {
+            for s in tx.list::<Session>(&(&run.id,), None, usize::MAX)?.items {
+                let step = tx.get::<StepRun>(&(s.run.clone(), s.at, s.item))?.map(|s| s.state);
+                let waits = match run.state {
+                    RunState::Paused => true,
+                    state if state.is_final() => false,
+                    _ => step == Some(StepState::Waiting),
+                };
+                // What works in another step meanwhile keeps the ticket by working.
+                let works = step == Some(StepState::Running) && run.state != RunState::Paused;
+                let before = all.entry(s.agent).or_insert(false);
+                *before = (*before || waits) && !works;
+            }
+        }
+        for (agent, waits) in all {
+            tickets::life::run_waits(tx, &run.id, &agent, &run.about, waits)?;
+        }
+        Ok(())
     })
 }
 

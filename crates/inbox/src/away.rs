@@ -68,6 +68,12 @@ pub struct FinishedTicket {
     pub title: String,
     /// Milliseconds since 1970.
     pub at: u64,
+    /// Only the agent that did it says that it is done.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub only_said: bool,
+    /// The agent that did it says that something is left.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left: bool,
 }
 /// How a goal moved.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -81,6 +87,9 @@ pub struct GoalMoved {
     pub open: u64,
     /// Nothing happens on it any more, though work is left and nobody said that it rests.
     pub stuck: bool,
+    /// Of how many that were finished something is left, as the agents say that did them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<u64>,
     /// Those that were finished, the latest first, up to 20.
     pub finished: Vec<FinishedTicket>,
 }

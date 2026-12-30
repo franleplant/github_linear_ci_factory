@@ -107,6 +107,7 @@ It answers:
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |

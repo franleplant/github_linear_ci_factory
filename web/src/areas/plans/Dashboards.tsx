@@ -172,7 +172,7 @@ function Numbers(p: { show: TileOf; of: TileNumbers }) {
         {of.out_of != null && show.of !== "project" && <span className="muted">{t("of {n}", { n: number(of.out_of) })}</span>}
         {of.bad > 0 && <span className="tile-bad">{failed}</span>}
       </p>
-      {show.of === "project" && <Share percent={of.number} label={t("{n} percent of the work can be shown to be done", { n: of.number })} />}
+      {show.of === "project" && <Share percent={of.number} label={t("{n} percent of the work is done", { n: of.number })} />}
       {of.points.length > 0 && <Bars show={show} of={of} said={said} />}
       {of.rows.length > 0 && (
         <ul className="tile-rows">

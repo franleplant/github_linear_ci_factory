@@ -92,7 +92,7 @@ pub fn began(tx: &mut Tx, mut g: Given, run: Result<String, String>) -> Result<(
         tx.put(&g)
     })
 }
-fn who_knows(v: &View, g: &Given) -> Result<Option<String>, Fault> {
+pub(crate) fn who_knows(v: &View, g: &Given) -> Result<Option<String>, Fault> {
     let is_agent = v.get::<Member>(&g.by.member)?.is_some_and(|m| m.is_agent());
     if is_agent { kernel::access::person_behind(v, &g.by.member) } else { Ok(Some(g.by.member.clone())) }
 }

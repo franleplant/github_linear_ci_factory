@@ -385,6 +385,9 @@ pub struct AccessAskOut {
     pub why: Option<String>,
     /// It had read something from outside that nobody accepted, so its reason may come from there.
     pub untrusted: bool,
+    /// It works outside of Plumbline, which does not know what it read before it asked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_outside: bool,
     pub at: u64,
     pub refused: Option<AccessRefused>,
     /// You can give it. You can refuse it if you answer for the agent.
@@ -464,6 +467,7 @@ pub fn known(v: &View) -> Result<Vec<AccessAskOut>, Fault> {
             level: a.level,
             why: told.then_some(a.why),
             untrusted,
+            from_outside: a.run.is_none(),
             at: a.at,
             refused: a.refused,
             can_give,

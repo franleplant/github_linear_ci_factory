@@ -1,0 +1,84 @@
+//! What an agent said at the end of its work on a ticket, and what it made for it, so that whoever sees the
+//! ticket as done knows what stands behind that. See `tickets::word`.
+
+use crate::fleet::said;
+use ::evidence::model::Batch;
+use agents::work::{How, Session};
+use chat::text::excerpt;
+use kernel::*;
+use std::collections::BTreeSet;
+use tickets::documents::Doc;
+use tickets::model::{Relation, Ticket, subject};
+use tickets::word::Last;
+use workflows::model::{Run, RunEnded, StepMoved, StepRun};
+
+/// How many of each kind are looked through for what a run made.
+const LOOK: usize = 200;
+/// So much of its last words is shown. The rest is on the page of what it did.
+const WORDS: usize = 600;
+
+pub fn of(v: &View, t: &Ticket, by: &Author) -> Result<Last, Fault> {
+    // Someone with a program of its own works in no run, and what it made cannot be told from the rest.
+    let Some(run) = &by.run else { return Ok(Last::default()) };
+    let mut last = Last { made: made(v, t, run)?, ..Last::default() };
+    last.evidence = !v.by::<Batch>("run", &(run,), None, 1)?.items.is_empty();
+    if !v.may_know_run(run)? {
+        return Ok(last);
+    }
+    let sessions = v.as_system("only for those who may know the run, as asked above", |v| {
+        let mut all = v.list::<Session>(&(run,), None, LOOK)?.items;
+        all.retain(|s| s.agent == by.member && s.ended_at.is_some());
+        all.iter().map(|s| said(v, s)).collect::<Result<Vec<_>, _>>()
+    })?;
+    let Some(o) = sessions.into_iter().flatten().next_back() else { return Ok(last) };
+    if v.is_untrusted_run(run)? {
+        v.note_untrusted();
+    }
+    last.said = excerpt(o.summary.trim(), WORDS);
+    last.not_done = o.not_done.iter().map(|n| excerpt(n.trim(), WORDS)).filter(|n| !n.is_empty()).collect();
+    Ok(last)
+}
+/// Documents that it wrote and tickets that it created in this run, as far as whoever asks can see them.
+fn made(v: &View, t: &Ticket, run: &str) -> Result<Vec<String>, Fault> {
+    let its = |a: &Author| a.run.as_deref() == Some(run);
+    let mut all = BTreeSet::new();
+    let places = std::iter::once(t.scope()).chain(t.project.as_ref().map(|p| tickets::projects::place(p)));
+    for place in places {
+        let docs = v.by::<Doc>("place", &(&place.0, false), None, LOOK)?.items;
+        all.extend(docs.iter().filter(|d| its(&d.created_by) || its(&d.changed_by)).map(Doc::subject));
+    }
+    let mut others: Vec<String> =
+        v.list::<Relation>(&(&t.id,), None, LOOK)?.items.into_iter().map(|r| r.other).collect();
+    others.extend(v.by::<Relation>("other", &(&t.id,), None, LOOK)?.items.into_iter().map(|r| r.ticket));
+    others.extend(v.by::<Ticket>("parent", &(&t.id,), None, LOOK)?.items.into_iter().map(|c| c.id));
+    for id in others {
+        if v.get::<Ticket>(&id)?.is_some_and(|o| its(&o.created_by)) {
+            all.insert(subject(&id));
+        }
+    }
+    Ok(all.into_iter().collect())
+}
+
+/// An agent stopped. If it said that it did not do everything, the tickets that it finished say so too.
+pub fn on_end(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if ![RunEnded::KIND, StepMoved::KIND].contains(&e.kind.as_str()) {
+        return Ok(());
+    }
+    let Some(id) = e.data["run"].as_str() else { return Ok(()) };
+    tx.as_system("what an agent says at the end counts, whoever can see its tickets", |tx| {
+        if !tx.get::<Run>(&id.to_owned())?.is_some_and(|r| r.has_agent && !r.rehearsal) {
+            return Ok(());
+        }
+        for s in tx.list::<Session>(&(id,), None, usize::MAX)?.items {
+            let over = tx.get::<StepRun>(&(s.run.clone(), s.at, s.item))?.is_some_and(|x| x.state.is_over());
+            if !over {
+                continue;
+            }
+            // Parts of its plan that it left open say the same.
+            let open = s.plan.iter().any(|m| !m.done);
+            let rest = said(tx, &s)?.is_some_and(|o| o.outcome != How::Done || !o.not_done.is_empty());
+            tickets::word::ended(tx, id, &s.agent, open || rest)?;
+        }
+        Ok(())
+    })
+}

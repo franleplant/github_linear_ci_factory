@@ -29,6 +29,7 @@ mod home;
 mod import;
 mod inbox;
 mod lacks;
+mod last_words;
 mod moderation;
 mod moves;
 mod outage;
@@ -143,6 +144,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(::tickets::standing::ByAgents(by_agents::for_goals))
         .with(::tickets::standing::HeardFrom(home::heard_from))
         .with(::tickets::standing::ForYou(home::waits_for_me))
+        .with(::tickets::word::LastOf(last_words::of))
         .with(::tickets::free::Idle(home::idle))
         .with(workflows::spending::GoalOf(costs::goal_of))
         .with(admin::usage::Goals(costs::goal))
@@ -198,6 +200,7 @@ pub fn registry() -> Registry {
     let r = r
         .reaction(waits::on_run)
         .reaction(waits::on_waiting)
+        .reaction(last_words::on_end)
         .reaction(waits::on_decision)
         .reaction(waits::on_message)
         .reaction(guidance::on_code);

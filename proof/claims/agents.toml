@@ -2373,4 +2373,58 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "an_agent_that_waits_for_a_person_keeps_its_ticket"
-limits = "An agent of its own that waits two days for access, with made-up time. That a stopped run frees its ticket is checked by the test after it. Agents that are a step in someone else's workflow, and agents outside of Plumbline, lose a ticket as before. A request for access that nobody ever answers holds the ticket until someone stops the run or takes it over."
+limits = "An agent of its own that waits two days for access, with made-up time. That a stopped run frees its ticket is checked by the test after it. Agents that are a step in someone else's workflow are in a test of their own. Agents outside of Plumbline lose a ticket as before. A request for access that nobody ever answers holds the ticket until someone stops the run or takes it over."
+
+[[claim]]
+supports = ["TKT-12"]
+claim = "An agent that is a step in someone's workflow keeps its ticket while it waits, and finishes it afterwards."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_in_a_workflow_keeps_its_ticket_while_it_waits"
+limits = "One agent in one workflow that waits a day because its task cost all that it may, with made-up time. Several agents in one run that hold different tickets are not tried."
+
+[[claim]]
+supports = ["FAC-8"]
+claim = "A request for access from an agent that works outside of Plumbline says that nobody here knows what it read before it asked."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_request_from_an_outside_agent_says_that_nobody_knows_what_it_read"
+limits = "The line in the inbox. The same sentence on the page of requests is not checked."
+
+[[claim]]
+supports = ["PLAN-8", "FAC-11"]
+claim = "A ticket that an agent finished says when only that agent says so, and when the agent itself says that something is left. Its goal counts how many those are, whoever gave it the ticket hears of what is left, and only a person can say that it is done as it is."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_finished_ticket_says_what_stands_behind_it"
+limits = "One agent that ends six tickets in six ways, with a scripted model. What an agent says only in its last sentence, while it reports that all is done, is shown and not recognized as something left. That a document exists does not show that it is right. Tickets that a merged change closed, and those finished before this existed, are not marked."
+
+[[claim]]
+supports = ["FAC-13"]
+claim = "The last words of an agent on a finished ticket are shown only to those who may see everything that its run read."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "the_last_words_of_an_agent_stay_with_those_who_may_see_its_run"
+limits = "One agent that read a private team after it finished the ticket. Everyone who sees the ticket still sees that only the agent says so."
+
+[[claim]]
+supports = ["PLAN-8", "FAC-11"]
+claim = "In the browser, someone sees on a goal which finished tickets rest only on an agent's word, opens what an agent made, and says that a ticket is enough as it is."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-stands-behind-done.spec.ts"
+check = "a person sees which finished work rests only on an agent's word"
+limits = "Three agents. The script knows where to press, and the model is a stand-in. Nobody new to Plumbline has tried it."
+
+[[claim]]
+supports = ["PLAN-11"]
+claim = "An agent that may work only in some places can write documents there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_finished_ticket_says_what_stands_behind_it"
+limits = "It creates one document. What it read is kept without giving it access to a place of its own."

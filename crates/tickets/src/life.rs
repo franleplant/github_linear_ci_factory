@@ -191,6 +191,11 @@ fn enter_with(
         flow.refuse_without(t, &flow.lacks(t))?;
     }
     let (from, was) = (t.category, t.status.clone());
+    if to != Category::Done {
+        t.word = None;
+    } else if from != to && matches!(cause, Cause::Finished | Cause::ByHand) {
+        t.word = crate::word::given(tx, t)?;
+    }
     if !from.is_held() && to.is_held() {
         t.home = if from == Category::NotStarted { t.status.clone() } else { flow.first(Category::NotStarted) };
     }
@@ -234,6 +239,9 @@ fn enter_with(
     }
     if to.is_closed() {
         tx.emit(&t.scope(), &t.subject(), &said::Closed { ticket: t.id.clone(), category: to })?;
+        if from != to {
+            crate::word::tell(tx, t)?;
+        }
         crate::compact::closed(tx, t)?;
     }
     Ok(())

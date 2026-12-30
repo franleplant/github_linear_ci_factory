@@ -6,7 +6,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { useAll, useRead, useStart } from "../../api/client";
 import type { AwayPart, AwayWhole, GoalMoved, Ops } from "../../api/ops.gen";
 import { clock, fromServer, list, plural, shortDate, t } from "../../text";
-import { By, FormButton, Loaded, Page, Reference, Rows, Section, SelectField, StatusMark, Tabs, TextField, useKind } from "../../ui";
+import { By, FormButton, Loaded, Page, Reference, Rows, Section, SelectField, StatusMark, Tabs, Tag, TextField, useKind } from "../../ui";
 import { dollars } from "../workflows/common";
 import { ChangeIt } from "../chat/Decision";
 import { Line } from "./Line";
@@ -163,14 +163,15 @@ function Finished(p: { goal: GoalMoved }) {
   const { done, finished, about } = p.goal;
   const { kind, id } = useKind(about);
   const many = plural(done, { one: "{n} ticket finished", other: "{n} tickets finished" });
+  const left = p.goal.left ?? 0;
   if (finished.length === 0) return <span>{many}</span>;
   return (
     <details className="home-finished">
-      <summary>{many}</summary>
+      <summary>{left > 0 ? `${many}, ${plural(left, { one: "{n} with something left", other: "{n} with something left" })}` : many}</summary>
       <ul>
         {finished.map((x) => (
           <li key={x.about}>
-            <Reference subject={x.about} plain />
+            <Reference subject={x.about} plain /> {x.left ? <Tag tone="wait">{t("Something is left")}</Tag> : x.only_said && <Tag>{t("Only its agent says so")}</Tag>}
           </li>
         ))}
         {done > finished.length && kind && (

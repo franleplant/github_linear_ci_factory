@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-846 views and actions. 789 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+847 views and actions. 790 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -1094,6 +1094,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What may have brought it | tickets | `tickets_causes` | `plumbline tickets causes` |
 | Take ticket | tickets | `tickets_claim` | `plumbline tickets claim` |
 | Take next ticket | Not on screen | `tickets_claim_next` | `plumbline tickets claim-next` |
+| It is done | tickets | `tickets_confirm` | `plumbline tickets confirm` |
 | Conflicts | tickets | `tickets_conflicts` | `plumbline tickets conflicts` |
 | Starting context | tickets | `tickets_context` | `plumbline tickets context` |
 | New ticket | tickets, workflows | `tickets_create` | `plumbline tickets create` |

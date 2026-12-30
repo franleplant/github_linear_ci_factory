@@ -44,6 +44,7 @@ pub mod triage;
 pub mod trust;
 pub mod versions;
 pub mod views;
+pub mod word;
 pub mod work;
 
 use kernel::Registry;
@@ -107,6 +108,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<work::AddNote>()
         .query::<work::Notes>()
         .command::<work::Finish>()
+        .command::<word::Confirm>()
         .command::<work::Cancel>()
         .command::<work::Reopen>()
         .command::<work::SetStatus>()

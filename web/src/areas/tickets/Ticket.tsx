@@ -518,6 +518,45 @@ function useMoved(x: Ticket) {
 }
 
 /** The next step for whoever opens it. */
+/** What stands behind a ticket that an agent finished: its last words, what it says is left, and what it made. */
+function Behind(p: { detail: Detail }) {
+  const { word, note } = p.detail;
+  if (!word) return null;
+  const { last, by, left } = word;
+  const next = left && note?.author.member === by.member ? note.next : "";
+  const rest = last.not_done.length > 0 ? last.not_done : next ? [next] : [];
+  const who = <Who id={by.member} />;
+  const plain = !word.on_word;
+  if (plain && last.made.length === 0) return null;
+  return (
+    <Section title={left ? t("Something is left") : plain ? t("What came of it") : t("Only its agent says that it is done")}>
+      {left && rest.length > 0 && (
+        <ul className="plain">
+          {rest.map((r) => (
+            <li key={r}>
+              <Said text={r} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {!plain && last.said && !(left && rest.length > 0) && <Said text={last.said} />}
+      {!plain && !last.said && rest.length === 0 && <p className="muted">{t("It did not say what it did.")}</p>}
+      {last.made.length > 0 && (
+        <ul className="plain">
+          {last.made.map((m) => (
+            <li key={m}>
+              <Reference subject={m} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="muted small">
+        {who} {by.run && <Link to={`/agents/run/${by.run}`}>{t("What it did")}</Link>}
+      </p>
+    </Section>
+  );
+}
+
 function Actions(p: { detail: Detail; mine: number | undefined }) {
   const { mine, detail: d } = p;
   const x = d.ticket;
@@ -527,7 +566,14 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
   // These show at once where nothing is known that stands against them.
   const canClaim = me !== undefined && d.ready && (!x.assignee || x.assignee === me);
   const canFinish = d.blocked_by.length + d.waits_on.length + d.pulls.length + x.criteria.length === 0;
-  if (isClosed(x.category)) return <Act op="tickets.reopen" input={{ ticket: x.id }} />;
+  if (isClosed(x.category))
+    return (
+      <>
+        {/* What stands behind it is said on the page. Whoever has looked says so here. */}
+        {x.category === "done" && d.word?.on_word && me !== undefined && !agents.some((a) => a.id === me) && <Act op="tickets.confirm" input={{ ticket: x.id }} label={d.word.left ? t("That is enough") : t("It is done")} />}
+        <Act op="tickets.reopen" input={{ ticket: x.id }} />
+      </>
+    );
   if (mine !== undefined && x.category === "in_review") return <Act op="tickets.hand_back" input={{ ticket: x.id, epoch: mine }} primary />;
   if (mine !== undefined && x.category === "in_progress") return <Act op="tickets.finish" input={{ ticket: x.id, epoch: mine }} primary now={canFinish ? moved("done") : undefined} />;
   if (x.category === "not_started") {
@@ -683,7 +729,7 @@ export function One() {
                     <span>{rich("Temporary, gone {when}", { when: <Time at={x.temporary_until} /> })}</span>
                   </Tag>
                 )}
-                {d.done_without_support && <Tag tone="wait">{t("Done, but not all of it is supported by evidence")}</Tag>}
+                {d.done_without_support && !d.word?.on_word && <Tag tone="wait">{t("Done, but not all of it is supported by evidence")}</Tag>}
               </>
             }
             actions={<Actions detail={d} mine={mine} />}
@@ -752,6 +798,7 @@ export function One() {
                 <Said text={x.reason} />
               </Notice>
             )}
+            <Behind detail={d} />
             {x.description ? <Said text={x.description} /> : !d.compact && x.summary && <p className="muted">{t("No description.")}</p>}
             {x.type === "bug" && <WhatBroughtIt ticket={x} />}
             <Overlapping about={`ticket:${x.id}`} />
