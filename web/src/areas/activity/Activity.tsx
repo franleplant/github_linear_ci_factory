@@ -55,7 +55,7 @@ const nouns: Record<string, string> = {
 function Thing(p: { subject: string }) {
   const { kind, id } = useKind(p.subject);
   // The line says what happened to it. How it stands is on its page.
-  if (kind) return <Reference subject={p.subject} plain />;
+  if (kind) return <Reference subject={p.subject} plain whenNear />;
   const [what = ""] = p.subject.split(":");
   return (
     <span>
