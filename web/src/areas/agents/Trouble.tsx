@@ -62,7 +62,7 @@ function Short(p: { of: TroubleOut }) {
   const x = p.of;
   const file = x.signs.find((s) => s.what)?.what;
   if (x.kind === "undone" && file) return <bdi className="mono small">{file}</bdi>;
-  return x.about.startsWith("ticket:") ? <Reference subject={x.about} plain /> : null;
+  return x.about.startsWith("ticket:") ? <Reference subject={x.about} plain whenNear /> : null;
 }
 export function troubleTitle(x: TroubleOut): string {
   const says = x.signs.find((s) => s.says)?.says;
@@ -258,7 +258,7 @@ function TellFields(p: { of: TroubleOut }) {
           {all.map((s, i) => (
             <label key={s.on} className="check-line">
               <input type="radio" name="stands" value={s.on} checked={at === i} required onChange={() => setAt(i)} />
-              {x.kind !== "circle" && <Reference subject={s.on} plain />} <Who id={s.agent} /> {x.kind === "undone" && i === 0 && <Tag>{t("Stands now")}</Tag>}
+              {x.kind !== "circle" && <Reference subject={s.on} plain whenNear />} <Who id={s.agent} /> {x.kind === "undone" && i === 0 && <Tag>{t("Stands now")}</Tag>}
               {x.kind === "undone" && all[0] && <Reads now={all[0]} after={i === 0} />}
             </label>
           ))}

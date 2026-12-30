@@ -1,5 +1,5 @@
 import { History, ImagePlus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { LevelName, Member, Ops, RoleName } from "../../api/ops.gen";
@@ -28,6 +28,7 @@ import {
   Time,
   levels,
   subjectFrom,
+  useCameNear,
   useGlance,
   useKind,
   useSubjects,
@@ -165,9 +166,11 @@ function Remove(p: { member: Member; agents: number; onDone: (stay: boolean) => 
 /** A place they were given access to, by its name if you can see it. */
 function Reached(p: { place: string; level: string; given: React.ReactNode }) {
   const { kind } = useKind(p.place);
-  const { data } = useGlance(p.place);
+  // Whoever began many repositories has as many of these, so each is asked for once it comes near the screen.
+  const line = useRef<HTMLSpanElement>(null);
+  const { data } = useGlance(p.place, useCameNear(line, true));
   // Not every place has a page of its own.
-  return <Row title={data?.title ?? p.place} {...(kind ? { to: `/at/${p.place}` } : {})} meta={<>{p.level}{p.given}</>} />;
+  return <Row title={data?.title ?? p.place} {...(kind ? { to: `/at/${p.place}` } : {})} meta={<><span ref={line} />{p.level}{p.given}</>} />;
 }
 
 /** The teams someone is in, and the places they were given access to. */

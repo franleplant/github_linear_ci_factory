@@ -62,7 +62,7 @@ export function Task(p: { of: TaskAtLimit | CirclingTask; cost: string; also?: R
   return (
     <li className="row asked-row">
       <span className="asked-what">
-        {x.about?.startsWith("ticket:") ? <Reference subject={x.about} plain /> : <Link to={`/workflows/run/${x.run}`} dir="auto">{x.name}</Link>}
+        {x.about?.startsWith("ticket:") ? <Reference subject={x.about} plain whenNear /> : <Link to={`/workflows/run/${x.run}`} dir="auto">{x.name}</Link>}
         <span className="asked-who small muted">
           <Who id={x.agent} />
           <span>{p.cost}</span>
