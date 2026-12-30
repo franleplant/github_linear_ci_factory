@@ -6,6 +6,7 @@ use kernel::*;
 use schemars::generate::SchemaSettings;
 use schemars::{JsonSchema, Schema};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 /// A file that belongs to a record.
 pub enum Held {
@@ -109,8 +110,74 @@ impl Kind {
     }
 }
 
+/// What stands where a record refers to something that whoever asked cannot see.
+pub const HIDDEN: &str = "hidden";
+
+/// Takes the names of what whoever asked cannot see out of what goes in. A record that they can see may
+/// refer to others that they cannot, such as a ticket to its parent in a private team.
+pub(crate) struct Names<'a> {
+    pub view: &'a View<'a>,
+    pub asked: rules::export::Asked,
+    pub contents: &'a Contents,
+    /// What was asked already. The same names come again and again.
+    pub known: BTreeMap<(String, String), bool>,
+}
+impl Names<'_> {
+    pub fn clean(&mut self, line: &mut Value) -> Result<(), Fault> {
+        if rules::export::is_named(self.asked, false) { Ok(()) } else { self.look("", line) }
+    }
+    /// `field` is what it is called in the record, for a list too.
+    fn look(&mut self, field: &str, value: &mut Value) -> Result<(), Fault> {
+        match value {
+            Value::String(s) => {
+                if self.is_hidden(field, s)? {
+                    HIDDEN.clone_into(s);
+                }
+            }
+            Value::Array(all) => {
+                let mut kept = Vec::with_capacity(all.len());
+                for mut one in std::mem::take(all) {
+                    // A part that belongs to another place than the record, such as a line in an inbox.
+                    let elsewhere = one["place"].as_str().map(|p| self.is_closed(p)).transpose()?;
+                    if elsewhere != Some(true) {
+                        self.look(field, &mut one)?;
+                        kept.push(one);
+                    }
+                }
+                *all = kept;
+            }
+            Value::Object(fields) => {
+                for (name, mut one) in std::mem::take(fields) {
+                    if !self.is_hidden("", &name)? {
+                        self.look(&name, &mut one)?;
+                        fields.insert(name, one);
+                    }
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    fn is_hidden(&mut self, field: &str, s: &str) -> Result<bool, Fault> {
+        let key = (field.to_owned(), s.to_owned());
+        if let Some(known) = self.known.get(&key) {
+            return Ok(*known);
+        }
+        let hidden = (self.contents.hidden)(self.view, field, s)?;
+        self.known.insert(key, hidden);
+        Ok(hidden)
+    }
+    fn is_closed(&self, place: &str) -> Result<bool, Fault> {
+        let place = Scope(place.to_owned());
+        let is_one = self.view.as_system("only whether there is such a place", |v| v.get::<Place>(&place.0))?.is_some();
+        Ok(is_one && self.view.level(&place)? < Level::Read)
+    }
+}
+
 /// What the engine is given: every kind, and the tables that are left out, each with the reason.
 pub struct Contents {
     pub kinds: Vec<Kind>,
     pub left_out: &'static [(&'static str, &'static str)],
+    /// Whether text in this field names something that is there, and that the actor cannot see.
+    pub hidden: fn(&View, &str, &str) -> Result<bool, Fault>,
 }
