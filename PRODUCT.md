@@ -168,7 +168,7 @@ Every requirement is required. There are no optional or later items. Identifiers
   - Before tokens in use run out, whoever answers for them is told in the inbox, in one line for all: their own, and those of agents that they or a team of theirs sponsor. While someone else answers for them, that person is told about the tokens of their agents instead (NAV-14). This comes in the last tenth of a token's time, a week before its end at most, and stays for a week after it.
   - Only a person, in person (ACC-11), can let such tokens work longer. The secret stays the same and the token can do no more than before, so nothing changes in the program that uses it. They can also say that a token may end, and are not asked about it again.
   - A token made through another token never outlasts that one, also when it is kept longer. A program whose token ran out is told so, and what helps.
-  - Plumbline does not warn before the keys of connected services and model providers run out.
+  - Keys of connected services and model providers are covered in FAC-19.
 - **ACC-7 Explain access.** For any member and any object, someone with manage access can ask "can they do this, and why?" and get the rule responsible. When an action is refused, the message says which permission is missing and who can grant it, unless that would reveal something private exists. An agent can ask for it from there (FAC-8).
 - **ACC-8 Audit log.** Administrators can search and export a tamper-evident log of security-relevant and administrative actions, filtered by member, agent, object, and time.
 - **ACC-9 Signed-in devices.** People can see their signed-in devices and sign any of them out.
@@ -526,6 +526,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
   - When a model does not answer, work waits and does not fail. An agent tries again, then its fallback, and then its run pauses. Plumbline tries again now and then. Once the model answers, or the provider's settings change, everything that waited goes on by itself, unless something else holds it too.
   - Those who manage the organization are told: at once when a key is refused, and after a few minutes when a service is only busy. They and those whose work waits see one line for all of it, with the reason, however much waits.
   - A request that the provider rejects as invalid fails, because waiting does not help. So does a step that is allowed to fail, a test run, or a cleanup, because nothing should wait for it. An agent program of one's own (FAC-39) decides itself whether to try again.
+  - A provider's key is replaced, and its end announced, as in FAC-19. Those who manage the organization are told.
 - **FAC-3 Ability to work.** An agent can read and change code, run commands, use a browser and see the screen, use Plumbline through MCP, and use connected outside tools, each only if granted.
 - **FAC-4 Outside agents.** Agents that run elsewhere, such as in a developer's editor or terminal, can join through MCP, claim tickets, and produce evidence. They appear as members with a sponsor, and their work is distinguished from work run by Plumbline.
   - Plumbline cannot see whether such an agent still runs, only when it was last heard from, and says so wherever it shows what the agent does.
@@ -561,6 +562,10 @@ Checks, deployments, and agent automations are all workflows. This section cover
 **Building a factory**
 
 - **FAC-19 Connections.** Built-in connections to outside services supply triggers and tools. They include GitHub, GitLab, Slack, Linear, Jira, Sentry, PagerDuty, and email. Any MCP server can be connected as a tool, with control over which of its tools are allowed.
+  - A key can be replaced without stopping an agent. The one before stays, sealed, until the service has accepted the new one. If the new one is refused, the same request is made with the one before, which is then kept, and whoever manages the connection is told.
+  - Where the service offers a way to ask, a new key is tried as soon as it is entered. Otherwise the first agent that uses it finds out. The documentation says which services are tried at once.
+  - Whoever manages a connection is told in the inbox some days before its key ends, with how many agents need it. The service says when that is, or a person does. Where neither did, nobody is warned.
+  - Those who manage it can see which agents need the key. Workflows that the service starts are not in that list.
 - **FAC-20 Ready-made workflows.** The product ships with these, each usable in a few clicks and fully editable:
   - ticket to pull request
   - review a pull request
@@ -745,7 +750,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
   - A person can hand one question, or all of theirs for a period, to another person who may answer them. The asker sees who has it now.
   - Whoever answers all of someone's questions for a period also decides what that person's agents need, and is told so when chosen: more money for a task (FAC-16), what an agent that gets nowhere should do (FAC-37), and access (FAC-8). They can do so only where they have the access it takes themselves. Only a person can be chosen for this, and no run or agent does it for them. Their own access token can be used, as the sponsor's can, except where access needs a person (FAC-8). They cannot change those agents in any other way or become their sponsor, and it ends with the period.
   - In the same way they decide whether access tokens of those agents work longer or may end (ACC-6), about flags (FAC-30), and what agents that get in each other's way should do (FAC-37). Each of these takes their own sign-in, and the last two also take read access to where it happened, if it happened in one place. Where policy keeps a flag from the sponsor, it keeps it from them too. They cannot create tokens for those agents, pause them, or decide about the person's own tokens.
-  - This holds for agents that the person alone answers for, since a team has others. Tickets that the person gave out and an agent left (FAC-4), costs that jump, and keys of connected services still wait for the person.
+  - This holds for agents that the person alone answers for, since a team has others. Tickets that the person gave out and an agent left (FAC-4) and costs that jump still wait for the person. Keys of connected services are for those who manage the connection (FAC-19), and are not handed on.
   - What an agent needs and nobody decided for a day is also asked of those who manage the organization and have the access it takes. It says who was asked first.
   - Whoever was away sees what others decided for them, and who did (NAV-13).
   - For each agent and workflow, its sponsor or owner can see how many questions it asked, how long they waited, and how often the answer was the one it had recommended.
