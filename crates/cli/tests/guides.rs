@@ -227,6 +227,8 @@ const AGREES: &str = "# A person agrees to it in Plumbline, under Agents, Rules.
 const NOT_YET: &[(&str, &str)] = &[
     ("agents.ask_access", "is for an agent that was refused something, and guides act as a person"),
     ("agents.give_access", "needs an agent that asked for access"),
+    ("connections.try_again", "needs an agent that waits for a service that does not answer"),
+    ("connections.go_without", "needs an agent that waits for a service that does not answer"),
     ("agents.give_more", "needs a task that cost all that it may"),
     ("agents.end_tasks", "needs a task that cost all that it may"),
     ("agents.tell_these", "needs an agent at work, and here it finishes at once"),

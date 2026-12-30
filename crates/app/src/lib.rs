@@ -38,6 +38,7 @@ mod queue;
 mod reach;
 mod reviews;
 pub mod sample;
+mod services;
 mod settings;
 mod sizes;
 mod spotchecks;

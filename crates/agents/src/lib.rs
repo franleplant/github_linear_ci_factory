@@ -32,6 +32,7 @@ pub mod providers;
 pub mod quality;
 pub mod reach;
 pub mod ready;
+pub mod stopped;
 pub mod talk;
 pub mod think;
 pub mod transcript;
@@ -77,7 +78,7 @@ pub fn register(r: Registry) -> Registry {
     let r = own::register(r);
     let r = memory::register(r);
     let r = tryout::register(providers::register(r));
-    let r = outage::register(r);
+    let r = stopped::register(outage::register(r));
     let r = circles::register(at_limit::register(lacks::register(r)));
     let r = quality::register(r);
     let r = ready::register(r);

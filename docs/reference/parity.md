@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-844 views and actions. 787 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+846 views and actions. 789 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -347,13 +347,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Choose tools | agents | `connections_allow` | `plumbline connections allow` |
-| Connect a service | agents | `connections_connect` | `plumbline connections connect` |
+| Connect a service | agents, home | `connections_connect` | `plumbline connections connect` |
 | Disconnect a service | agents | `connections_disconnect` | `plumbline connections disconnect` |
 | Look for tools again | agents | `connections_find_tools` | `plumbline connections find-tools` |
 | Connection | agents | `connections_get` | `plumbline connections get` |
+| Go on without it | agents, home | `connections_go_without` | `plumbline connections go-without` |
 | Connections | agents | `connections_list` | `plumbline connections list` |
 | Receive from a service | Not on screen | `connections_receive` | `plumbline connections receive` |
 | Services to connect | agents | `connections_services` | `plumbline connections services` |
+| Try it now | agents | `connections_try_again` | `plumbline connections try-again` |
 
 ## corrections
 

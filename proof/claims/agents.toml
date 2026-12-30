@@ -2284,3 +2284,30 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "a_step_that_cost_all_it_may_is_decided_by_whoever_owns_the_workflow"
 limits = "A workflow with one step, where the agent had the lower limit. Several agents at once in one run are not tried."
+
+[[claim]]
+supports = ["FAC-19"]
+claim = "Agents that need a connected service whose key is refused wait instead of failing. Whoever manages the connection has one line for all of them, others have none, and with a new key every task goes on by itself."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "agents_wait_for_a_service_whose_key_ran_out_and_go_on_with_a_new_one"
+limits = "Three agents, a stand-in service that answers 401, and made-up time. A service that answers 403, or says in words of its own that a key ran out, is told to the agent as before, except for the five answers of that kind that Slack gives. Agents with a program of their own are not tried here."
+
+[[claim]]
+supports = ["FAC-19"]
+claim = "A connected service that does not answer is tried again by one task now and then, and told to whoever manages it only after some minutes. They can let the agents go on without it, and after three days that happens by itself. A change that may have arrived there is never sent again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "agents_wait_for_a_service_that_is_away_unless_someone_says_to_go_on_without_it"
+limits = "Three agents, stand-in services that answer 503, 502 or nothing, and made-up time. Whether a service did something before it answered 503 or 429 cannot be known. Plumbline takes its word that it did not."
+
+[[claim]]
+supports = ["FAC-19", "NAV-2"]
+claim = "In the browser, whoever manages a connection sees one line when its key ran out while three agents need it, enters a new key right there, and the agents finish their work without being given it again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/key-ran-out.spec.ts"
+check = "a service whose key ran out holds up its agents until someone enters a new one"
+limits = "The script knows where to press, and Sentry is a stand-in. Nobody new to Plumbline has tried it."

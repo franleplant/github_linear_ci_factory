@@ -20,6 +20,7 @@ import { LateNeed } from "../plans/LateSteps";
 import { AskedNeed } from "../agents/Asked";
 import { CirclesNeed } from "../agents/Circles";
 import { LimitNeed } from "../agents/Limits";
+import { ServiceNeed } from "../agents/Stopped";
 import { JumpNeed } from "../agents/Jump";
 import { Line } from "./Line";
 import { type Item, gather, unlike } from "./alike";
@@ -429,6 +430,10 @@ function NeedBody(p: { need: Need }) {
         </LimitNeed>
       ) : need.about.startsWith("circles:") ? (
         <CirclesNeed actions={need.actions} />
+      ) : need.actions.some((a) => a.op === "connections.go_without") ? (
+        <ServiceNeed connection={need.about.slice("connection:".length)} cause={need.actions.some((a) => a.op === "connections.connect") ? "key" : "silent"}>
+          <Open about={need.about} />
+        </ServiceNeed>
       ) : need.actions.some((a) => a.op === "usage.expected") ? (
         <JumpNeed of={need.about}>
           <Open about={need.about} />
