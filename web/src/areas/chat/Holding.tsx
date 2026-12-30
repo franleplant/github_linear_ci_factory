@@ -26,7 +26,7 @@ export function Holding(p: { out: DecisionOut }) {
     <div className="holding">
       <p className="muted small">
         {isMine ? t("You answer this.") : d.taken ? t("{who} answers this.", { who: names }) : names ? t("Waits for {names}.", { names }) : t("Anyone who can write here may answer.")}{" "}
-        {last && (last.from ? t("{who} handed it on.", { who: name(last.from) }) : t("It moved on, because nobody took it."))} {last?.why && <bdi>{last.why}</bdi>}
+        {last && (last.gone && last.from ? t("{who} was asked first, and is no longer here.", { who: name(last.from) }) : last.from ? t("{who} handed it on.", { who: name(last.from) }) : t("It moved on, because nobody took it."))} {last?.why && <bdi>{last.why}</bdi>}
       </p>
       {can_answer && me?.kind === "person" && (
         <p className="holding-does">

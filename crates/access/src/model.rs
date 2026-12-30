@@ -36,7 +36,8 @@ events! {
     MemberChanged "member.changed" "A member's name, description or picture changed." { member: String }
     MemberRemoved "member.removed" "Someone left the organization or was removed from it." { member: String, paused_agents: u64 }
     RoleChanged "member.role_changed" "A member was given another role in the organization." { member: String, from: names::RoleName, to: names::RoleName }
-    SponsorChanged "agent.sponsor_changed" "Someone else became accountable for an agent." { agent: String, sponsor: Subject }
+    SponsorChanged "agent.sponsor_changed" "Someone else became accountable for an agent." { agent: String, sponsor: Subject, with_all_of: Option<String> }
+    AgentsHandedOver "agents.handed_over" "All agents of someone went to another person or a team, who answers for them now." { from: String, to: Subject, agents: u64 }
     OrganizationChanged "organization.changed" "A setting of the whole organization changed." { trusts_members: bool }
     OrganizationClosed "organization.closed" "An owner deleted the organization. It can be restored until a set time." { until: u64 }
     OrganizationRestored "organization.restored" "An owner restored the organization." {}

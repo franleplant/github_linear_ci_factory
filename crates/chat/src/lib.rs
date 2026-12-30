@@ -132,6 +132,7 @@ pub fn register<O: Objects>(r: Registry) -> Registry {
         .query::<holding::ShowStandIns>()
         .command::<holding::SetStandIn>()
         .timer(holding::MOVE_ON, holding::on_move)
+        .reaction(holding::on_leaving)
         .reaction(channels::on_access);
     model::events(r)
 }

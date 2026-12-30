@@ -52,7 +52,7 @@ It answers:
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
 | `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
-| `handed` | list of {from, to, why, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
+| `handed` | list of {from, to, why, gone, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
 | `closed_by` | {member, client, run} | Optional. |
@@ -176,7 +176,7 @@ It answers:
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
 | `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
-| `handed` | list of {from, to, why, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
+| `handed` | list of {from, to, why, gone, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
 | `closed_by` | {member, client, run} | Optional. |
@@ -241,7 +241,7 @@ It answers:
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
 | `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
-| `handed` | list of {from, to, why, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
+| `handed` | list of {from, to, why, gone, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
 | `closed_by` | {member, client, run} | Optional. |
@@ -373,7 +373,7 @@ It answers:
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
 | `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
-| `handed` | list of {from, to, why, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
+| `handed` | list of {from, to, why, gone, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
 | `closed_by` | {member, client, run} | Optional. |
@@ -435,7 +435,7 @@ It answers:
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
 | `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
-| `handed` | list of {from, to, why, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
+| `handed` | list of {from, to, why, gone, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
 | `closed_by` | {member, client, run} | Optional. |
@@ -706,7 +706,7 @@ It answers:
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
 | `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
-| `handed` | list of {from, to, why, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
+| `handed` | list of {from, to, why, gone, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
 | `closed_by` | {member, client, run} | Optional. |
@@ -766,7 +766,7 @@ It answers:
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
 | `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
-| `handed` | list of {from, to, why, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
+| `handed` | list of {from, to, why, gone, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
 | `closed_by` | {member, client, run} | Optional. |

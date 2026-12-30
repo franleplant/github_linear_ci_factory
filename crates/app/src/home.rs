@@ -122,6 +122,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(crate::services::needs(v)?);
     all.extend(crate::running_out::needs(v)?);
     all.extend(crate::keys_end::needs(v)?);
+    all.extend(crate::left_behind::needs(v)?);
     all.extend(crate::lacks::needs(v)?);
     all.extend(crate::at_limit::needs(v)?);
     all.extend(crate::circles::needs(v)?);
@@ -637,6 +638,9 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
         (true, _) if first.taken.is_some() => "You took this, so it waits only for you.",
         (true, _) if first.handed.last().is_some_and(|h| h.to == me && h.from.is_none()) => {
             "Nobody took this in time, so it is your turn to decide it."
+        }
+        (true, _) if first.handed.last().is_some_and(|h| h.to == me && h.gone) => {
+            "Whoever was asked this is no longer here, so it is yours to decide."
         }
         (true, _) if first.handed.last().is_some_and(|h| h.to == me) => "This was handed to you to decide.",
         (true, n) if n > 0 && !first.ask.iter().any(|m| m == me) => "You answer this for someone who is away or busy.",

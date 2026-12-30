@@ -6,6 +6,7 @@ pub mod audit;
 pub mod closing;
 pub mod explain;
 pub mod groups;
+pub mod handing;
 pub mod held_up;
 pub mod instead;
 pub mod invitations;
@@ -34,6 +35,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<members::SetRole>()
         .command::<members::RemoveMember>()
         .command::<members::HandOver>()
+        .query::<handing::Before>()
         .command::<members::SetSponsor>()
         .query::<members::GetOrganization>()
         .command::<members::ChangeOrganization>()
@@ -78,6 +80,7 @@ pub fn register(r: Registry) -> Registry {
         .event::<model::MemberRemoved>()
         .event::<model::RoleChanged>()
         .event::<model::SponsorChanged>()
+        .event::<model::AgentsHandedOver>()
         .event::<model::OrganizationChanged>()
         .event::<model::OrganizationClosed>()
         .event::<model::OrganizationRestored>()

@@ -143,14 +143,19 @@ plumbline access picture $GRACE
 plumbline access pictures
 ```
 
-Someone who is removed loses access at once. What they did stays on record under their name. Agents they answered for stop until someone else becomes their sponsor. Name that person or team with `--agents-to`, and the agents go on without a pause. `hand-over` does the same for all agents of someone at once, also after they left:
+Someone who is removed loses access at once. What they did stays on record under their name. Agents they answered for stop until someone else becomes their sponsor. Name that person or team with `--agents-to`, and the agents go on without a pause. `hand-over` does the same for all agents of someone at once, also after they left.
+
+Whoever takes them on may have less access, and then the agents can do less too. `before-hand-over` says where, as far as you can see the place. Add `--with-access` to give the new one the same access there, where you manage it:
 
 ```sh
 ME=$(plumbline access me --only id)
-plumbline access hand-over $GRACE "{\"member\": \"$ME\"}"
+plumbline access before-hand-over $GRACE "{\"member\": \"$ME\"}"
+plumbline access hand-over $GRACE "{\"member\": \"$ME\"}" --with-access
 plumbline access remove-member $GRACE --preview
 plumbline access remove-member $GRACE
 ```
+
+A question that only they were asked goes to whoever answers for the agent that asked it, or else to someone who manages the place. If nobody was named for their agents, those who manage members have a line in the inbox until somebody answers for them.
 
 ## The organization
 

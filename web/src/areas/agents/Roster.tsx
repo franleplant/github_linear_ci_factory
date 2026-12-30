@@ -32,7 +32,7 @@ const groupings: { value: Grouping; name: string }[] = [
 ];
 
 /** What a member or team is called in a sentence. */
-function useSubjectName(): (s: Subject | null | undefined) => string {
+export function useSubjectName(): (s: Subject | null | undefined) => string {
   const name = useNames();
   const teams = useTeams();
   return (s) => (!s ? t("Nobody") : "member" in s ? name(s.member) : t("The {team} team", { team: teams.get(s.team) ?? s.team }));
@@ -58,7 +58,8 @@ export function resultsOf(all: Rostered[]): string {
   return said.join(", ");
 }
 
-function AgentRow(p: { agent: Rostered; grouping: Grouping }) {
+/** What one agent is, does now, and did last, on one line. `oneSponsor` where it was said already who answers for all of them. */
+export function AgentRow(p: { agent: Rostered; grouping: Grouping; oneSponsor?: boolean }) {
   const a = p.agent;
   const [state, mark, tone] = states[a.state];
   const first = a.work[0];
@@ -106,7 +107,7 @@ function AgentRow(p: { agent: Rostered; grouping: Grouping }) {
           </span>
         )}
       </span>
-      <span className="roster-sponsor small">{!s ? t("Nobody") : "member" in s ? <Who id={s.member} /> : <bdi>{teams.get(s.team) ?? s.team}</bdi>}</span>
+      <span className="roster-sponsor small">{p.oneSponsor ? null : !s ? t("Nobody") : "member" in s ? <Who id={s.member} /> : <bdi>{teams.get(s.team) ?? s.team}</bdi>}</span>
       {(full || p.grouping === "team" || p.grouping === "sponsor") && <span className="roster-results small">{results(a)}</span>}
       {full && <span className="roster-cost small tabular">{a.cost == null ? <span className="muted">{t("Not known")}</span> : dollars(a.cost)}</span>}
       <span className="roster-age small muted">{a.last ? <Time at={a.last.at} style="age" /> : <span title={t("When it last did something is not known")}>{t("never seen")}</span>}</span>

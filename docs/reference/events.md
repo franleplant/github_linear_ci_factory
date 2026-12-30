@@ -288,6 +288,7 @@ Someone else became accountable for an agent.
 |---|---|---|
 | `agent` | text |  |
 | `sponsor` | {member}\|{team} |  |
+| `with_all_of` | text | Optional. |
 
 
 ## agent.steered
@@ -331,6 +332,17 @@ Someone chose an agent program, another version of one, or removed one.
 |---|---|---|
 | `program` | text |  |
 | `version` | number |  |
+
+
+## agents.handed_over
+
+All agents of someone went to another person or a team, who answers for them now.
+
+| Field | Value | |
+|---|---|---|
+| `from` | text |  |
+| `to` | {member}\|{team} |  |
+| `agents` | number |  |
 
 
 ## approval.agent_set
