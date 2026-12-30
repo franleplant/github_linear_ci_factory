@@ -683,12 +683,48 @@ limits = "Circles of one and two steps. Longer ones, up to six, are counted in t
 
 [[claim]]
 supports = ["FAC-37"]
-claim = "Whoever answers for an agent that gets no further with its plan is asked only after the agent was told, once until a part gets done, and not before half of what the task may cost was spent since the last one."
+claim = "Whoever answers for an agent that gets no further with its plan is asked only after the agent was told, once until a part gets done, and not before half of what the task may cost, of its requests or of its time was used since the last one."
 level = "proved"
 covers = "code"
 file = "crates/rules/src/trouble.rs"
 check = "a_person_is_asked_about_a_standstill_only_after_the_agent_was_told"
-limits = "The amounts by themselves. When a part counts as done is tested and not proved."
+limits = "The amounts by themselves. When a part counts as done, and how requests and time are counted, is tested and not proved."
+
+[[claim]]
+supports = ["FAC-37", "FAC-16"]
+claim = "An agent with a model that costs next to nothing is noticed by how often it asked: it is told, then whoever answers for it is asked. Shortly before its requests are used up it is asked to say where it is. Then the task waits instead of failing, and one press gives it as many again, after which it goes on to its end."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_cheap_agent_that_gets_no_further_is_noticed_by_its_requests_and_waits_when_they_are_used_up"
+limits = "One task that was given to an agent directly, with a stand-in model. A helper of another agent and a rehearsal fail at this limit as before. An agent with a program of its own is refused its next request and does not wait. Agents that work outside of Plumbline are not covered."
+
+[[claim]]
+supports = ["FAC-37", "FAC-16"]
+claim = "An agent whose model is slow is noticed in the same way by how long it worked, and when the hour of its task is over the task waits for whoever answers for it instead of failing."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_slow_agent_that_gets_no_further_is_noticed_by_its_time_and_waits_when_that_is_over"
+limits = "Made-up time, and a task that was given to an agent directly. A workflow that someone wrote still ends at its own time limit, also if an agent is at work in it. How long a task may take cannot be set for an agent."
+
+[[claim]]
+supports = ["TKT-12"]
+claim = "An agent that Plumbline runs keeps the ticket it took for as long as it works, although it does nothing to the ticket itself. If its run ends and the ticket is not finished, the ticket is free at once."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_keeps_its_ticket_while_it_works_and_leaves_none_behind"
+limits = "One agent that took one ticket by itself, with made-up time. A single step that takes longer than the hold still loses it. Agents with a program of their own keep it only by what they do in Plumbline."
+
+[[claim]]
+supports = ["FAC-37", "FAC-16"]
+claim = "In the browser, whoever answers for an agent whose model costs nothing sees that it gets nowhere, then that it used all its requests, gives it as many again with one press, and it finishes its ticket."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/costs-nothing.spec.ts"
+check = "an agent whose model costs nothing is noticed by its requests, and waits for more of them instead of failing"
+limits = "One agent with a scripted model and a limit of 30 requests, which is far less than usual. The limit of time is not tried in the browser."
 
 [[claim]]
 supports = ["FAC-37", "FAC-7"]

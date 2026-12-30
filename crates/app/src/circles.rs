@@ -1,7 +1,7 @@
 //! Agents that get nowhere in one task, for whoever answers for them (FAC-37).
 
 use crate::at_limit::{dollars, quoted};
-use agents::circles::{self, CirclingTask};
+use agents::circles::{self, CirclingTask, NoFurther};
 use inbox::home::{Action, Need, NeedKind};
 use kernel::*;
 use serde_json::json;
@@ -24,8 +24,9 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
         }
     };
     let what = match one {
+        true if first.cost == 0 => "It was told, and goes on until you tell it what to do, or end it.",
         true => "It was told, and goes on. It spends money until you tell it what to do, or end it.",
-        false => "They were told, and go on. They spend money until you tell them what to do, or end them.",
+        false => "They were told, and go on until you tell them what to do, or end them.",
     };
     let ids: Vec<&String> = all.iter().take(100).map(|t| &t.run).collect();
     let end = crate::home::action("agents.end_tasks", json!({ "runs": ids }));
@@ -53,17 +54,25 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
     }])
 }
 fn told(v: &View, t: &CirclingTask) -> String {
+    let ago = |n: &NoFurther| lasted(v.now().saturating_sub(n.since));
     let parts = match (&t.no_further, t.parts, t.done) {
+        // Where the money is not what counts, how long it has been says more.
+        (Some(n), 0, _) if t.nearest.is_some() => format!(", and no part of a plan done in {}", ago(n)),
+        (Some(n), all, done @ 1..) if t.nearest.is_some() => {
+            format!(", {done} of {all} parts done, the last one {} ago", ago(n))
+        }
         (None, 0, _) => String::new(),
         (Some(n), 0, _) => format!(", and no part of a plan done for {}", dollars(n.cost)),
-        (Some(n), all, 0) => format!(", 0 of {all} parts done in {}", lasted(v.now().saturating_sub(n.since))),
+        (Some(n), all, 0) => format!(", 0 of {all} parts done in {}", ago(n)),
         (Some(n), all, done) => {
-            let ago = lasted(v.now().saturating_sub(n.since));
-            format!(", {done} of {all} parts done, the last one {} and {ago} ago", dollars(n.cost))
+            format!(", {done} of {all} parts done, the last one {} and {} ago", dollars(n.cost), ago(n))
         }
         (None, all, done) => format!(", {done} of {all} parts done"),
     };
-    let mut all = vec![format!("{} of {} spent{parts}.", dollars(t.cost), dollars(t.limit))];
+    let mut all = vec![match &t.nearest {
+        None => format!("{} of {} spent{parts}.", dollars(t.cost), dollars(t.limit)),
+        Some(n) => format!("{}{parts}.", n.in_words()),
+    }];
     let repeated = (t.repeats > 0).then(|| match t.what.as_slice() {
         [] => format!("It repeated itself {} times.", t.repeats),
         what => {

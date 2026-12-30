@@ -140,6 +140,9 @@ pub struct Session {
     /// Set aside for the request that is out, and from which budgets.
     pub aside: u64,
     pub draws: Vec<String>,
+    /// How much more often it may ask its model than its limit says, because someone gave it that.
+    #[serde(default)]
+    pub more_requests: u64,
     /// The most it may cost.
     pub limit: u64,
     /// How much of that someone gave it since it began, because it was not enough.
@@ -208,7 +211,7 @@ pub struct Session {
     /// What it did last, and how often that was the same.
     #[serde(default)]
     pub circle: circles::Going,
-    /// The line of its record in which it was asked to say where it is, because its money runs out.
+    /// The line of its record in which it was asked to say where it is, because it comes near a limit.
     #[serde(default)]
     pub sums_up: Option<u64>,
     /// It stopped without saying how it went, and was asked.
@@ -245,6 +248,10 @@ impl Session {
     /// What it can still spend, in millionths.
     pub(crate) fn rest(&self) -> u64 {
         self.limit.saturating_sub(self.cost).saturating_sub(self.lent)
+    }
+    /// How often it may ask its model in this task.
+    pub(crate) fn may_ask(&self, d: &Definition) -> u64 {
+        d.limits.requests().saturating_add(self.more_requests)
     }
     /// Whether all that it still waits for is what people have to answer.
     pub(crate) fn waits_for_people(&self) -> bool {
@@ -411,6 +418,7 @@ pub(crate) fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "step.errand" => BACK,
         "step.handed_back" => HANDED,
         "step.changed" => return own::on_step(tx, e),
+        "run.changed" => return at_limit::on_run(tx, e),
         "run.finished" => return own::on_finished(tx, e),
         _ => return Ok(()),
     };
@@ -592,6 +600,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         draws: Vec::new(),
         limit,
         given: 0,
+        more_requests: 0,
         cost: 0,
         lent: 0,
         helped: !g.definition.helpers.is_empty(),
@@ -893,9 +902,16 @@ fn ask(tx: &mut Tx, mut s: Session, delay: u64) -> Result<(), Fault> {
             Err(why) => return fail(tx, s, &why),
         }
     }
-    if s.requests >= d.limits.requests() {
-        let why = format!("It asked its model {} times, which is its limit for one task.", s.requests);
-        return fail(tx, s, &why);
+    if s.requests >= s.may_ask(&d) {
+        // Whoever it helps set that limit, and nobody waits for a rehearsal.
+        if s.rehearses || tx.get::<workflows::model::Run>(&s.run)?.is_none_or(|r| r.within.is_some()) {
+            let why = format!("It asked its model {} times, which is its limit for one task.", s.requests);
+            return fail(tx, s, &why);
+        }
+        add(tx, &mut s, Part::Note("Paused, because it asked its model as often as one task may.".into()))?;
+        save(tx, &s)?;
+        engine::short_of_money(tx, &s.attempt(), engine::REQUESTS)?;
+        return at_limit::reached(tx, &s.run, &s.agent);
     }
     for text in std::mem::take(&mut s.news) {
         add(tx, &mut s, Part::Told { by: None, text })?;
@@ -906,7 +922,7 @@ fn ask(tx: &mut Tx, mut s: Session, delay: u64) -> Result<(), Fault> {
     for t in std::mem::take(&mut s.told) {
         add(tx, &mut s, Part::Told { by: Some(t.by), text: t.text })?;
     }
-    at_limit::comes_near(tx, &mut s)?;
+    at_limit::comes_near(tx, &mut s, &d)?;
     let mut input = s.known + s.fresh + AROUND;
     let wanted = s.model.output.min(WANTED);
     // Near the end of what the model can take in, it sums up what it knows and starts afresh.

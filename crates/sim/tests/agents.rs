@@ -3404,9 +3404,12 @@ struct Spent {
 }
 impl Spent {
     fn new(dollars: f64) -> Self {
+        Self::of(&format!("dollars = {dollars}"))
+    }
+    fn of(limits: &str) -> Self {
         let o = Org::new().with_a_model();
         let ana = o.person("Ana", Some("read"));
-        let text = format!("{TOOLS}\nlimits = {{ dollars = {dollars} }}");
+        let text = format!("{TOOLS}\nlimits = {{ {limits} }}");
         let agent = o.agent(&o.owner, &text).unwrap()["agent"]["id"].clone();
         o.ok(&o.owner, "access.set_sponsor", json!({ "agent": agent, "sponsor": { "member": ana } }));
         Self { o, ana, agent }
@@ -3642,7 +3645,8 @@ fn an_agent_in_circles_is_ended_in_one_step_and_one_that_listens_bothers_nobody(
 #[test]
 fn an_agent_that_gets_no_part_of_its_plan_done_is_told_and_then_whoever_answers_for_it() {
     const STILL: &str = "no part of your plan got done";
-    let s = Spent::new(0.3);
+    // Its money is what runs out first.
+    let s = Spent::of("dollars = 0.3, requests = 900");
     let ana = s.ana.clone();
     // Another plan in other words is no progress. A part done is.
     let plan = |done: usize, way: usize| {
@@ -3691,6 +3695,132 @@ fn an_agent_that_gets_no_part_of_its_plan_done_is_told_and_then_whoever_answers_
     }
     let heard = s.o.script.heard.lock().unwrap();
     assert!(heard.len() - begin > begin && !heard[begin..].iter().any(|a| was_told(a, STILL)));
+}
+
+impl Spent {
+    /// What the server does next by itself, with a model that takes three minutes for each answer. Also what time
+    /// it is then.
+    fn next_slowly(&self) -> (bool, u64) {
+        let now = 10 + 3 * MINUTE * self.o.script.heard.lock().unwrap().len() as u64;
+        let e = &self.o.engine;
+        let any = e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap());
+        (any, now)
+    }
+    fn line(&self, now: u64, kind: &str) -> Option<Value> {
+        let all = self.o.at(now, &self.ana, "home.show", json!({})).unwrap()["needs"].as_array().unwrap().clone();
+        all.into_iter().find(|n| n["about"].as_str().unwrap().starts_with(kind))
+    }
+}
+fn two_parts() -> (&'static str, Value) {
+    ("plan", json!({ "milestones": [{ "text": "Count", "done": false }, { "text": "Write", "done": false }] }))
+}
+
+/// FAC-37, FAC-16: a model that costs next to nothing can keep an agent busy for long. Then its requests count: the
+/// agent is told at a third of them and whoever answers for it at half. When they are used up the task waits
+/// instead of failing, and goes on with as many again.
+#[test]
+fn a_cheap_agent_that_gets_no_further_is_noticed_by_its_requests_and_waits_when_they_are_used_up() {
+    let s = Spent::of("dollars = 100, requests = 40");
+    let ana = s.ana.clone();
+    s.o.script.answers(|ask| match ask.turns.len() / 2 {
+        0 => vec![two_parts()],
+        n if n < 45 => vec![("say", json!("One more box.")), ("find", json!({ "words": format!("box {n}") }))],
+        _ => finish(),
+    });
+    let run = s.give("Count the boxes.");
+    s.until_asked(18);
+    assert!(
+        s.o.script.heard.lock().unwrap().iter().any(|a| was_told(a, "of the 40 answers that you may be asked for"))
+    );
+    assert_eq!((s.circles(&ana).len(), s.notices(&ana)), (0, 0));
+    s.until_asked(26);
+    let line = s.circles(&ana)[0].clone();
+    assert_eq!((&line["title"], s.notices(&ana)), (&json!("Helper gets nowhere with “Count the boxes.”"), 1));
+    let said = line["said"].as_str().unwrap();
+    assert!(said.contains(" of 40 requests to its model used, 0 of 2 parts done"), "{said}");
+    s.o.settle();
+    assert_eq!((s.state(&run), s.o.script.heard.lock().unwrap().len()), (json!("paused"), 40));
+    assert!(s.o.script.heard.lock().unwrap().iter().any(|a| was_told(a, "asked for 40 answers, and you gave 32")));
+    let line = s.needs(&ana)[0].clone();
+    assert_eq!(line["title"], "Helper asked its model as often as it may for “Count the boxes.”");
+    assert_eq!((&line["actions"][0]["label"], s.waits(&ana)), (&json!("Give 40 more requests"), 1));
+    assert!(line["said"].as_str().unwrap().starts_with("40 of 40 requests to its model used"), "{line}");
+    let work = s.o.ok(&ana, "home.agents", json!({}))["agents"][0]["work"][0].clone();
+    assert_eq!((&work["needs"], &work["for_you"]), (&json!("More requests to its model"), &json!(true)));
+    // Money is not what it lacks, and resuming alone does not help.
+    assert!(s.o.no(&ana, "agents.give_more", json!({ "runs": [run], "dollars": 3 })).contains("has money left"));
+    s.o.ok(&s.o.owner, "runs.resume", json!({ "run": run }));
+    s.o.settle();
+    assert_eq!((s.state(&run), s.waits(&ana)), (json!("paused"), 1));
+    s.o.ok(&ana, "agents.give_more", line["actions"][0]["input"].clone());
+    s.o.settle();
+    assert_eq!((s.state(&run), s.waits(&ana), s.needs(&ana).len()), (json!("succeeded"), 0, 0));
+}
+
+/// FAC-37, FAC-16: the same for a slow model and the time that a task may take.
+#[test]
+fn a_slow_agent_that_gets_no_further_is_noticed_by_its_time_and_waits_when_that_is_over() {
+    let s = Spent::of("dollars = 100");
+    s.o.script.answers(|ask| match ask.turns.len() / 2 {
+        0 => vec![two_parts()],
+        n if n < 25 => vec![("find", json!({ "words": format!("box {n}") }))],
+        _ => finish(),
+    });
+    let run = s.give("Count the boxes.");
+    let mut now = 10;
+    while s.line(now, "circles:").is_none() {
+        let (any, at) = s.next_slowly();
+        assert!(any, "nothing is left to do");
+        now = at;
+    }
+    assert!(s.o.script.heard.lock().unwrap().iter().any(|a| was_told(a, "of the 60 minutes that this task may take")));
+    let said = s.line(now, "circles:").unwrap()["said"].as_str().unwrap().to_owned();
+    assert!(said.contains(" of 60 minutes used, 0 of 2 parts done in 3"), "{said}");
+    while s.next_slowly().0 {}
+    let now = s.next_slowly().1;
+    // Nothing else happens meanwhile, so only the clock says that its time is over.
+    let line = s.line(now, "task_cost:").expect("asked when its time is over");
+    assert_eq!(
+        (s.state(&run), &line["title"]),
+        (json!("paused"), &json!("Helper worked as long as it may on “Count the boxes.”"))
+    );
+    assert_eq!(line["actions"][0]["label"], "Give 60 more minutes");
+    assert!(line["said"].as_str().unwrap().starts_with("60 of 60 minutes used"), "{line}");
+    let work = s.o.at(now, &s.ana, "home.agents", json!({})).unwrap()["agents"][0]["work"][0].clone();
+    assert_eq!((&work["needs"], &work["for_you"]), (&json!("More time"), &json!(true)));
+    s.o.at(now, &s.ana, "agents.give_more", line["actions"][0]["input"].clone()).unwrap();
+    while s.next_slowly().0 {}
+    assert_eq!((s.state(&run), s.waits(&s.ana)), (json!("succeeded"), 0));
+}
+
+/// TKT-12: an agent at work keeps its ticket for as long as it works, although it does nothing to the ticket itself.
+/// What it took by itself and left is free as soon as its run is over.
+#[test]
+fn an_agent_keeps_its_ticket_while_it_works_and_leaves_none_behind() {
+    let s = Spent::of("dollars = 100");
+    let owner = s.o.owner.clone();
+    s.o.ok(&owner, "access.give", json!({ "place": "team:core", "to": { "member": s.ana }, "level": "write" }));
+    let ticket = s.o.ok(&owner, "tickets.create", json!({ "team": "core", "title": "Lids" }))["id"].clone();
+    let claim = json!({ "operation": "tickets.claim", "input": { "ticket": ticket } });
+    let of = move |turns: usize| match turns / 2 {
+        0 => vec![("use", claim.clone())],
+        n if n < 18 => vec![("find", json!({ "words": format!("lid {n}") }))],
+        _ => vec![("finish", json!({ "outcome": "failed", "summary": "The lids are too large." }))],
+    };
+    s.o.script.answers(move |ask| of(ask.turns.len()));
+    s.give("Look for something to do.");
+    let get = |now: u64| s.o.at(now, &owner, "tickets.get", json!({ "ticket": ticket })).unwrap()["ticket"].clone();
+    // Three minutes for each answer, so this is well after the half hour that a hold lasts.
+    while s.o.script.heard.lock().unwrap().len() < 15 {
+        assert!(s.next_slowly().0, "nothing is left to do");
+    }
+    let now = s.next_slowly().1;
+    assert!(now > 40 * MINUTE);
+    assert_eq!((&get(now)["category"], &get(now)["hold"]["holder"]), (&json!("in_progress"), &s.agent));
+    while s.next_slowly().0 {}
+    let now = s.next_slowly().1;
+    assert_eq!((&get(now)["category"], &get(now)["hold"]), (&json!("not_started"), &Value::Null), "{}", get(now));
 }
 
 /// FAC-16: before its money is gone an agent says where it is, and whoever decides reads that instead of the

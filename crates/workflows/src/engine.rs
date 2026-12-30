@@ -237,11 +237,13 @@ pub fn spend(tx: &mut Tx, a: &Attempt, agent: &str, draws: &[String], most: u64,
 }
 /// Stands for the limit of one task of an agent, where a budget is named.
 pub const TASK: &str = "step:";
+/// The same for how often it may ask its model, and for how long it may work.
+pub const REQUESTS: &str = "step:requests";
+pub const TIME: &str = "step:time";
 /// A budget cannot cover what a step has to do next, so its run pauses.
 pub fn short_of_money(tx: &mut Tx, a: &Attempt, budget: &str) -> Result<(), Fault> {
     if Doing::load(tx, &a.run)?.live(a).is_some() && pause(tx, &a.run, PauseCause::Budget, None)? {
         let mut doing = Doing::load(tx, &a.run)?;
-        doing.run.note = format!("Paused, because {} cannot cover the next step.", budget_name(budget));
         doing.is_short_of(budget);
         doing.save(tx)?;
     }
@@ -258,6 +260,13 @@ pub fn give_more(tx: &mut Tx, run: &Run, more: u64, left: u64) -> Result<(), Fau
         tx.put(&m)?;
     }
     over(tx, run, PauseCause::Budget)
+}
+/// A run may work for this many minutes more. If that is what it waited for, it goes on.
+pub fn more_time(tx: &mut Tx, run: &Run, minutes: u64) -> Result<(), Fault> {
+    let mut run = tx.get::<Run>(&run.id)?.ok_or_else(|| broken("no run"))?;
+    run.limits.minutes = Some((run.limits.millis() / 60_000).saturating_add(minutes));
+    tx.put(&run)?;
+    over(tx, &run, PauseCause::Budget)
 }
 /// Whether this step can wait for a model that does not answer. Nobody waits with it where someone looks at
 /// a test, where the workflow goes on without the step, or while it cleans up.
@@ -781,6 +790,10 @@ pub fn has_more(tx: &mut Tx, budget: &str) -> Result<(), Fault> {
     tx.as_system("what waited for this budget is tried again", |tx| {
         for r in tx.by::<Run>("open", &(), None, usize::MAX)?.items {
             // A run does not say which agents spend from budgets of their own in it.
+            // More for all of them does not raise what one task may use.
+            if r.pause.as_ref().and_then(|p| p.short.as_deref()).is_some_and(|s| s == REQUESTS || s == TIME) {
+                continue;
+            }
             if r.draws.iter().any(|d| d == budget) || r.has_agent && budget.starts_with("agent:") {
                 over(tx, &r, PauseCause::Budget)?;
             }
@@ -1616,8 +1629,8 @@ impl Doing {
             let most = self.d.cleanup_cost();
             if let Err(short) = set_aside(tx, &self.run.draws, most)? {
                 self.pause(tx, PauseCause::Budget, None)?;
-                self.run.note = format!("{} cannot cover the cost of cleaning up after this run.", budget_name(&short));
                 self.is_short_of(&short);
+                self.run.note = format!("{} cannot cover the cost of cleaning up after this run.", budget_name(&short));
                 return Ok(());
             }
             self.run.cleanup_aside = most;
@@ -1660,6 +1673,11 @@ impl Doing {
     }
     /// Says which budget keeps it paused.
     fn is_short_of(&mut self, budget: &str) {
+        self.run.note = match budget {
+            REQUESTS => "Paused, because it asked its model as often as one task may.".into(),
+            TIME => "Paused, because it worked for as long as one task may.".into(),
+            _ => format!("Paused, because {} cannot cover the next step.", budget_name(budget)),
+        };
         if let Some(p) = &mut self.run.pause {
             p.short = Some(budget.to_owned());
         }
@@ -1717,6 +1735,11 @@ impl Doing {
         Ok(true)
     }
 
+    /// Not a rehearsal or a test, which nobody waits for, nor help, which whoever asked for it decides about.
+    fn is_an_agents_task(&self) -> bool {
+        let r = &self.run;
+        self.workflow.of_agent.is_some() && r.within.is_none() && r.trial.is_none() && !r.rehearsal
+    }
     fn is_steered(&self) -> bool {
         self.run.pause.as_ref().is_some_and(|p| p.has(PauseCause::Steered))
     }
@@ -1736,6 +1759,11 @@ impl Doing {
             return Ok(());
         }
         if self.run.state != RunState::Cancelling && self.deadline().is_some_and(|d| d <= tx.now()) {
+            // What an agent was asked to do is not lost for that. Whoever answers for it says if it is worth more.
+            if self.is_an_agents_task() && !self.work_is_settled()? && self.pause(tx, PauseCause::Budget, None)? {
+                self.is_short_of(TIME);
+                return Ok(());
+            }
             self.time_is_up(tx)?;
         }
         let mut short = None;
@@ -1791,7 +1819,6 @@ impl Doing {
         match short {
             Some(budget) if !busy => {
                 self.pause(tx, PauseCause::Budget, None)?;
-                self.run.note = format!("Paused, because {} cannot cover the next step.", budget_name(&budget));
                 self.is_short_of(&budget);
             }
             _ if busy && self.run.state == RunState::Waiting => self.move_run(tx, RunMove::Wake)?,

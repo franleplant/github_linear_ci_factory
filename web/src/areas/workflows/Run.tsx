@@ -29,15 +29,20 @@ const pauses: Record<RunPauseCause, string> = {
   author: t("Paused, because an agent that added or changed what runs here is paused or gone"),
 };
 
-/** An agent in it cost all that its task may, so that only more for this task helps. */
-const isAtLimit = (r: Run): boolean => r.pause?.short === "step:" || r.pause?.short === `run:${r.id}`;
+/** An agent in it used up what its task may, so that only more for this task helps. Says of what. */
+const usedUp = (r: Run): string | undefined => {
+  const short = r.pause?.short;
+  if (short === "step:requests") return t("Paused, because it asked its model as often as it may");
+  if (short === "step:time") return t("Paused, because it worked as long as it may");
+  return short === "step:" || short === `run:${r.id}` ? t("Paused, because it cost all that it may") : undefined;
+};
 
 /** Everything that keeps it paused, which has to be gone before it goes on (LIFE-4). */
-function Paused(p: { pause: NonNullable<Run["pause"]>; atLimit: boolean }) {
+function Paused(p: { pause: NonNullable<Run["pause"]>; atLimit: string | undefined }) {
   const all = [p.pause, ...(p.pause.also ?? [])];
   const one = (c: (typeof all)[number]) => (
     <>
-      <span>{c.cause === "budget" && p.atLimit ? t("Paused, because it cost all that it may") : pauses[c.cause]}</span> {c.by && <By of={c.by} />}
+      <span>{(c.cause === "budget" && p.atLimit) || pauses[c.cause]}</span> {c.by && <By of={c.by} />}
       {c.cause === "steered" && p.pause.steering && <> <Reference subject={`steering:${p.pause.steering}`} plain /></>}
     </>
   );
@@ -401,7 +406,7 @@ function Actions(p: { detail: Detail }) {
   if (!over(run.state))
     return (
       <>
-        {run.state === "paused" ? <RunAtLimit run={isAtLimit(run) ? run.id : undefined}><Act op="runs.resume" input={{ run: run.id }} primary /></RunAtLimit> : run.state !== "cancelling" && <Act op="runs.pause" input={{ run: run.id }} expect={expect} />}
+        {run.state === "paused" ? <RunAtLimit run={usedUp(run) ? run.id : undefined}><Act op="runs.resume" input={{ run: run.id }} primary /></RunAtLimit> : run.state !== "cancelling" && <Act op="runs.pause" input={{ run: run.id }} expect={expect} />}
         {run.state !== "cancelling" && <Act op="runs.cancel" input={{ run: run.id }} />}
       </>
     );
@@ -522,7 +527,7 @@ export function OneRun() {
             }
           >
             {run.pause && !over(run.state) && (
-              <Paused pause={run.pause} atLimit={isAtLimit(run)} />
+              <Paused pause={run.pause} atLimit={usedUp(run)} />
             )}
             {refused && <Refused step={refused} run={run} />}
             {run.note && !run.pause && !refused && (
