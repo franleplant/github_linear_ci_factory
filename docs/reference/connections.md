@@ -36,6 +36,7 @@ It answers:
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
 | `used_at` | number | Optional. The last time an agent used one of its tools. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
+| `about_key` | {since, ends, untried, refused} | Optional. When its key was entered and when it ends, as far as anyone knows. |
 
 ```sh
 plumbline connections allow sentry get_issue resolve_issue
@@ -60,7 +61,8 @@ It takes:
 | `id` | text | Optional. For a new one: its short name in tools and workflows, such as `sentry`. The service's if left out. Cannot be changed. |
 | `name` | text | Optional. |
 | `address` | text | Optional. Where it is reached, if not where everyone reaches it. |
-| `key` | text | Optional. What lets agents in there. Leave out to keep the one there is. |
+| `key` | text | Optional. What lets agents in there. Leave out to keep the one there is. If the service refuses a new one, agents go on with the one before. |
+| `key_ends` | number | Optional. When the key ends, so that whoever manages the connection hears of it before. 0 if it does not. GitHub and GitLab say it themselves. |
 | `secret` | text | Optional. What the service signs with when it says that something happened. Either the service made it, or you make one, of at least 16 random characters, and give it to the service too. |
 | `private` | yes or no | Optional. Only for those you give access. Everyone in the organization can use it if left out. |
 | `inside` | yes or no | Optional. Whether only those who can use this connection can read what is in the service. |
@@ -82,11 +84,12 @@ It answers:
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
 | `used_at` | number | Optional. The last time an agent used one of its tools. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
+| `about_key` | {since, ends, untried, refused} | Optional. When its key was entered and when it ends, as far as anyone knows. |
 
 ```sh
 plumbline connections connect --connection sentry --key A-NEW-KEY-FROM-SENTRY
-plumbline connections connect --service gitlab --key KEY-FROM-GITLAB --secret a-long-random-secret-of-yours
-plumbline connections connect --service mcp --id weather --name Weather --address https://weather.example.com/mcp
+plumbline connections connect --connection sentry --key-ends 4102444800000
+plumbline connections connect --connection sentry --key ANOTHER-KEY-FROM-SENTRY
 ```
 
 ## Disconnect a service
@@ -123,6 +126,7 @@ It answers:
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
 | `used_at` | number | Optional. The last time an agent used one of its tools. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
+| `about_key` | {since, ends, untried, refused} | Optional. When its key was entered and when it ends, as far as anyone knows. |
 
 ```sh
 plumbline connections disconnect sentry
@@ -160,6 +164,7 @@ It answers:
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
 | `used_at` | number | Optional. The last time an agent used one of its tools. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
+| `about_key` | {since, ends, untried, refused} | Optional. When its key was entered and when it ends, as far as anyone knows. |
 
 ```sh
 plumbline connections find-tools weather
@@ -187,7 +192,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `connection` | {id, service, name, address, tools, has_key, inside, connected_by, at, heard_at, used_at, trouble} |  |
+| `connection` | {id, service, name, address, tools, has_key, inside, connected_by, at, heard_at, used_at, trouble, about_key} |  |
 | `can_manage` | yes or no |  |
 | `hook` | text | Optional. The end of the address to which it sends what happens, after your organization's own. |
 | `setup` | text | Optional. |
@@ -195,6 +200,7 @@ It answers:
 | `listens` | yes or no | Whether it has a secret, without which nothing it sends is accepted. |
 | `examples` | list of text |  |
 | `stops` | {cause, since, agents, tasks, without} | Optional. Work of agents waits for it, because it does not let them in or does not answer. Only for those who manage it. |
+| `used_by` | list of text | Optional. The agents that list a tool of it, by what they are made of. Only for those who manage it. |
 
 ```sh
 plumbline connections get sentry
@@ -244,7 +250,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, service, name, address, tools, has_key, inside, connected_by, at, heard_at, used_at, trouble} |  |
+| `items` | list of {id, service, name, address, tools, has_key, inside, connected_by, at, heard_at, used_at, trouble, about_key} |  |
 
 ```sh
 plumbline connections list
@@ -295,7 +301,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, name, about, address, own_address, key, key_optional, tools, setup, gives_secret, examples} |  |
+| `items` | list of {id, name, about, address, own_address, key, key_optional, tells_end, tools, setup, gives_secret, examples} |  |
 
 ```sh
 plumbline connections services

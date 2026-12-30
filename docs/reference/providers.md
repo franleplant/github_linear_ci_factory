@@ -21,7 +21,8 @@ It takes:
 | `kind` | anthropic\|compatible | `anthropic` for the Claude API, or `compatible` for a service that speaks the chat completions protocol, such as a model of your own. |
 | `name` | text | Optional. |
 | `address` | text | Optional. Where it is reached, such as `https://models.example.com/v1`. The Claude API's own if left out. |
-| `key` | text | Optional. For the Claude API, an API key from the Claude Console. Leave out to keep the one there is, or if your service asks for none. |
+| `key` | text | Optional. For the Claude API, an API key from the Claude Console. Leave out to keep the one there is, or if your service asks for none. If a new one is refused, the one before is used again. |
+| `key_ends` | number | Optional. When the key ends, so that those who manage the organization hear of it before. 0 if it does not. |
 | `models` | list of {name, title, context, output, costs, long, sees} | Optional. The models agents can use. Known already for the Claude API. |
 | `uses` | list of agents\|drafts\|answers\|suggestions\|retellings\|descriptions | Optional. Which parts of Plumbline may send content to a model from now on. `providers.uses` says what each sends. If left out this stays as it is, and with a first provider only agents may. |
 
@@ -39,11 +40,12 @@ It answers:
 | `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it answers again. |
 | `tried` | {state, model, by, at, cost, aside} | Optional. How it went when someone last tried it with `providers.try`, since its settings changed. |
+| `about_key` | {since, ends, untried, refused} | Optional. When its key was entered and when it ends, as far as anyone knows. |
 
 ```sh
+plumbline providers connect anthropic --provider $CLAUDE --key another-api-key --key-ends 4102444800000
 plumbline providers connect compatible --provider $OWN --name "House models"
 OWN=$(plumbline providers connect compatible --name "Our own" --address https://models.example.com/v1 --models '[{"name": "house-model", "title": "House model", "context": 128000, "output": 8000}]' --only id)
-CLAUDE=$(plumbline providers connect anthropic --name "Claude" --key an-api-key --only id)
 ```
 
 ## Disconnect model provider
@@ -78,6 +80,7 @@ It answers:
 | `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it answers again. |
 | `tried` | {state, model, by, at, cost, aside} | Optional. How it went when someone last tried it with `providers.try`, since its settings changed. |
+| `about_key` | {since, ends, untried, refused} | Optional. When its key was entered and when it ends, as far as anyone knows. |
 
 ```sh
 plumbline providers disconnect $OWN
@@ -99,7 +102,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, name, kind, address, models, has_key, connected_by, since, trouble, tried} |  |
+| `items` | list of {id, name, kind, address, models, has_key, connected_by, since, trouble, tried, about_key} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -166,9 +169,40 @@ It answers:
 | `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it answers again. |
 | `tried` | {state, model, by, at, cost, aside} | Optional. How it went when someone last tried it with `providers.try`, since its settings changed. |
+| `about_key` | {since, ends, untried, refused} | Optional. When its key was entered and when it ends, as far as anyone knows. |
 
 ```sh
 plumbline providers try $OWN
+```
+
+## Agents that need a provider
+
+The agents whose next task would think with a model of this provider, as they are now. Only for those who manage the organization.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `providers_used_by` |
+| Command line | `plumbline providers used-by` |
+| API | `POST /api/v1/ORGANIZATION/providers.used_by` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `provider` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agents` | list of text |  |
+
+```sh
+plumbline providers used-by $CLAUDE
 ```
 
 ## What uses models

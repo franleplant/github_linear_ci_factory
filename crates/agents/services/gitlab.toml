@@ -4,6 +4,8 @@ address = "https://gitlab.com/api/v4"
 own = "For a GitLab of your own, such as https://gitlab.example.com/api/v4."
 key = "A project or group access token, made on GitLab under Settings, Access tokens, with the scope api, or read_api if agents only read."
 auth = ["private-token", "{key}"]
+check = "/personal_access_tokens/self"
+ends = "body:expires_at"
 
 [events]
 setup = "On GitLab, open the project's settings, Webhooks, and add one with this address and this secret token."

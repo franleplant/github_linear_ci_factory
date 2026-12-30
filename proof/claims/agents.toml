@@ -2368,6 +2368,42 @@ limits = "Three agents, a stand-in service that answers 401, and made-up time. A
 
 [[claim]]
 supports = ["FAC-19"]
+claim = "The key of a connected service that is replaced stays until the service accepted the new one. If the new one is refused, agents use the one before in the same moment and none of them stops. Whoever manages the connection has a line about it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_new_key_that_is_refused_stops_no_agent"
+limits = "Three agents one after another and a stand-in service that answers 401. A new key that is accepted but may do less is noticed only if the service answers 403, and that answer is tried only by itself. Whether a real service treats two keys at once like this was not tried."
+
+[[claim]]
+supports = ["FAC-19"]
+claim = "Whoever manages a connection hears some days before its key ends, with how many agents need it. Where a service says when that is, nobody has to enter it, and a wrong key is noticed before any agent uses it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "whoever_manages_a_connection_hears_of_the_end_of_its_key_before"
+limits = "A stand-in that answers like GitHub, and made-up time. GitHub and GitLab themselves were not asked. Of other services the end is what a person said, and keys that were entered before this was kept have none."
+
+[[claim]]
+supports = ["FAC-2"]
+claim = "A new key that a model provider refuses is not used: the request is made again with the one before, whoever tried the new one hears that, and those who manage the organization have a line about it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_new_key_that_a_model_provider_refuses_is_not_used"
+limits = "One agent and a stand-in model. Two requests at the same moment, of which one finds out first, are not tried. Drafts, answers to questions and agents with a program of their own go the same way in the code, but are not tried here. No real provider was asked."
+
+[[claim]]
+supports = ["FAC-19", "NAV-2"]
+claim = "In the browser, whoever manages a connection replaces its key while three agents need it. A mistyped one stops none of them, the inbox says that it was refused, and the page of the connection says when the key ends and which agents need it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/key-replaced.spec.ts"
+check = "a key that is replaced while agents need it stops none of them, even if it is mistyped"
+limits = "The script knows where to press, and Sentry is a stand-in. Nobody new to Plumbline has tried it."
+
+[[claim]]
+supports = ["FAC-19"]
 claim = "A connected service that does not answer is tried again by one task now and then, and told to whoever manages it only after some minutes. They can let the agents go on without it, and after three days that happens by itself. A change that may have arrived there is never sent again."
 level = "tested"
 covers = "code"

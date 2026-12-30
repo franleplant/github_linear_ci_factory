@@ -99,7 +99,7 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
         alike: None,
     }])
 }
-fn within(left: u64) -> String {
+pub(crate) fn within(left: u64) -> String {
     match left.div_ceil(DAY) {
         0 | 1 => "within a day".into(),
         n => format!("in {n} days"),

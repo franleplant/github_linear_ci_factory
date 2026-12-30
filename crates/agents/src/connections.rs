@@ -5,6 +5,7 @@
 //!
 //! Agents name its tools as `@sentry.get_issue`. `reach` carries out what they ask for.
 
+use crate::keys::{self, AboutKey, Before, Went};
 use crate::{event, operation};
 use kernel::access::Place;
 use kernel::op::RefusalCode;
@@ -27,11 +28,13 @@ pub(crate) fn register(r: Registry) -> Registry {
         .event::<Changed>()
         .event::<Gone>()
         .event::<Used>()
+        .event::<KeyRefused>()
         .event::<Received>()
         .effect(LOOK, |_, _, _| Ok(()))
 }
 event!(Changed "connection.changed" "An outside service was connected, or its connection was changed." { connection: String });
 event!(Gone "connection.removed" "An outside service was disconnected." { connection: String });
+event!(KeyRefused "connection.key_refused" "A connected service refused its new key, so agents go on with the one before." { connection: String });
 event!(Used "connection.used" "An agent used a tool of a connected service." { connection: String, tool: String, run: String, member: String });
 /// Never in the log itself, because what a service says is text that people wrote. Workflows get it
 /// with `event.data.kind`, such as `issue.created`, and all of it in `event.data.body`.
@@ -48,7 +51,7 @@ impl EventType for Received {
     const ABOUT: &'static str = "A connected service said that something happened there.";
 }
 
-/// Asks a server which tools it has.
+/// Asks an MCP server which tools it has, and another service whether it accepts its key.
 pub(crate) const LOOK: &str = "connections.look";
 /// The most that a service can send at once.
 const LARGEST: usize = 1 << 20;
@@ -80,6 +83,10 @@ pub(crate) struct File {
     /// The header that lets us in. `{key}` is the key, and `{base64}` the same encoded.
     pub auth: Option<(String, String)>,
     pub headers: BTreeMap<String, String>,
+    /// What can be asked with any key, only to see whether it is accepted.
+    pub check: Option<String>,
+    /// Where the answer to that says when the key ends, as `header:x` or `body:a.b`.
+    pub ends: Option<String>,
     /// Where an answer says that it failed although its status does not.
     pub fails: Option<String>,
     pub mail: bool,
@@ -175,6 +182,9 @@ pub struct Connection {
     /// The last thing that went wrong with it, in words, until it works again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trouble: Option<String>,
+    /// When its key was entered and when it ends, as far as anyone knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about_key: Option<AboutKey>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "ConnectionTool")]
@@ -210,6 +220,8 @@ impl Record for Connection {
 struct Keys {
     connection: String,
     key: Option<String>,
+    #[serde(default)]
+    before: Option<Before>,
     /// What the service signs with.
     secret: Option<String>,
 }
@@ -248,10 +260,44 @@ fn bound(c: &Connection) -> String {
 fn bound_secret(id: &str) -> String {
     format!("connection {id} secret")
 }
-/// For the server itself, never for an answer.
-pub(crate) fn key(v: &View, c: &Connection) -> Result<Option<String>, Fault> {
+/// The keys of a connection, opened. For the server itself, never for an answer.
+pub(crate) struct Open {
+    pub key: Option<String>,
+    /// The one before, until the new one was let in.
+    pub before: Option<String>,
+    /// Tells later whether the key is still the same.
+    pub mark: Option<String>,
+}
+pub(crate) fn open_keys(v: &View, c: &Connection) -> Result<Open, Fault> {
     let keys = v.as_system(SEALED, |v| v.get::<Keys>(&c.id))?;
-    keys.and_then(|k| k.key).map(|k| v.service::<Vault>()?.open(&bound(c), &k)).transpose()
+    let (mark, before) = keys.map_or((None, None), |k| (k.key, k.before.map(|b| b.sealed)));
+    let open = |k: &Option<String>| match k {
+        Some(k) => v.service::<Vault>()?.open(&bound(c), k).map(Some),
+        None => Ok(None),
+    };
+    Ok(Open { key: open(&mark)?, before: open(&before)?, mark })
+}
+/// Which of two keys let us in. From then on only that one is there.
+pub(crate) fn key_went(tx: &mut Tx, id: &str, mark: Option<&str>, went: Went) -> Result<(), Fault> {
+    let now = tx.now();
+    let refused = tx.as_system(SEALED, |tx| {
+        let Some(k) = tx.get::<Keys>(&id.to_owned())?.filter(|k| k.key.as_deref() == mark) else { return Ok(false) };
+        let Some(c) = tx.get::<Connection>(&id.to_owned())? else { return Ok(false) };
+        let Some(b) = k.before.clone() else { return Ok(false) };
+        let (key, about) = match went {
+            Went::Before => (Some(b.sealed), AboutKey { refused: Some(now), untried: false, ..b.about }),
+            _ => (k.key.clone(), AboutKey { untried: false, ..c.about_key.clone().unwrap_or_default() }),
+        };
+        tx.put(&Keys { key, before: None, ..k })?;
+        tx.put(&Connection { about_key: Some(about), ..c })?;
+        Ok(went == Went::Before)
+    })?;
+    if refused { tx.emit(&place(id), &place(id).0, &KeyRefused { connection: id.into() }) } else { Ok(()) }
+}
+/// The agents that list a tool of it.
+pub fn users(v: &View, id: &str) -> Result<Vec<String>, Fault> {
+    let tool = format!("@{id}.");
+    keys::users(v, |d| Ok(d.tools.iter().any(|t| t.starts_with(&tool))))
 }
 
 /// Whether there is such a tool, `sentry.get_issue`, or `sentry.*`, that whoever asks can see.
@@ -282,6 +328,9 @@ pub struct ServiceView {
     /// What to give as key, and where to get it. Nothing if it needs none.
     pub key: Option<String>,
     pub key_optional: bool,
+    /// It says by itself when a key ends.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tells_end: bool,
     pub tools: Vec<Tool>,
     /// How to make it start workflows, if it can.
     pub setup: Option<String>,
@@ -308,6 +357,7 @@ impl Query for Services {
                 own_address: f.own,
                 key: f.key,
                 key_optional: f.key_optional,
+                tells_end: f.ends.is_some(),
             })
         });
         Ok(ServicesOut { items: items.collect::<Result<_, Fault>>()? })
@@ -360,6 +410,9 @@ pub struct ConnectionPage {
     /// Work of agents waits for it, because it does not let them in or does not answer. Only for those who manage it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stops: Option<crate::stopped::Stops>,
+    /// The agents that list a tool of it, by what they are made of. Only for those who manage it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used_by: Option<Vec<String>>,
 }
 operation!(Get: Which => ConnectionPage, "connections.get", "Connection", "One connected service: its tools, which of them agents can use, and how it starts workflows.");
 impl Query for Get {
@@ -367,8 +420,12 @@ impl Query for Get {
         let c = v.get::<Connection>(&i.connection)?.ok_or_else(|| Fault::not_found("such connection"))?;
         let f = service(&c.service)?;
         let keys = v.as_system("only whether there is one", |v| v.get::<Keys>(&c.id))?;
+        let can_manage = v.level(&place(&c.id))? >= Level::Manage;
+        let who = |v: &View| users(v, &c.id);
+        let used_by = can_manage.then(|| v.as_system("they manage it, and hear only which agents need it", who));
         Ok(ConnectionPage {
-            can_manage: v.level(&place(&c.id))? >= Level::Manage,
+            can_manage,
+            used_by: used_by.transpose()?,
             hook: f.events.as_ref().map(|_| format!("connections/{}", c.id)),
             setup: f.events.as_ref().map(|e| e.setup.clone()),
             gives_secret: f.events.as_ref().is_some_and(|e| e.theirs),
@@ -398,9 +455,14 @@ pub struct ConnectIn {
     /// Where it is reached, if not where everyone reaches it.
     #[serde(default)]
     pub address: Option<String>,
-    /// What lets agents in there. Leave out to keep the one there is.
+    /// What lets agents in there. Leave out to keep the one there is. If the service refuses a new one,
+    /// agents go on with the one before.
     #[serde(default)]
     pub key: Option<String>,
+    /// When the key ends, so that whoever manages the connection hears of it before. 0 if it does not.
+    /// GitHub and GitLab say it themselves.
+    #[serde(default)]
+    pub key_ends: Option<u64>,
     /// What the service signs with when it says that something happened. Either the service made it,
     /// or you make one, of at least 16 random characters, and give it to the service too.
     #[serde(default)]
@@ -458,6 +520,7 @@ impl Command for Connect {
             used_at: old.and_then(|c| c.used_at),
             heard_at: old.and_then(|c| c.heard_at),
             trouble: None,
+            about_key: old.and_then(|c| c.about_key.clone()),
             service: kind,
             address,
             id,
@@ -487,12 +550,16 @@ impl Command for Connect {
                 "Give the key again, because the address changed. A key is only ever sent where it was given for.",
             ));
         }
-        keep(tx, &c, &f, i.key.as_deref().map(str::trim), i.secret)?;
+        let ends = keys::end(tx.now(), i.key_ends)?;
+        let about_key = keep(tx, &c, old, &f, i.key.as_deref().map(str::trim), ends, i.secret)?;
+        let c = Connection { about_key, ..c };
         if old.is_none() || i.private.is_some() {
             open(tx, &c, i.private.unwrap_or(false), old.is_none())?;
         }
         tx.as_system("whether they may was decided above", |tx| tx.put(&c))?;
-        if f.speaks_mcp && (old.is_none() || i.key.is_some() || old.is_some_and(|o| o.address != c.address)) {
+        if (f.speaks_mcp || f.check.is_some())
+            && (old.is_none() || i.key.is_some() || old.is_some_and(|o| o.address != c.address))
+        {
             look(tx, &c.id)?;
         }
         crate::stopped::ends(tx, &c.id)?;
@@ -500,12 +567,33 @@ impl Command for Connect {
         Ok(c)
     }
 }
-/// Seals what was given.
-fn keep(tx: &mut Tx, c: &Connection, f: &File, key: Option<&str>, secret: Option<String>) -> Result<(), Fault> {
+/// Seals what was given. Says what is known of the key then.
+fn keep(
+    tx: &mut Tx,
+    c: &Connection,
+    old: Option<&Connection>,
+    f: &File,
+    key: Option<&str>,
+    ends: Option<Option<u64>>,
+    secret: Option<String>,
+) -> Result<Option<AboutKey>, Fault> {
     let had = tx.as_system(SEALED, |tx| tx.get::<Keys>(&c.id))?;
-    let mut keys = had.unwrap_or(Keys { connection: c.id.clone(), key: None, secret: None });
+    let mut keys = had.unwrap_or(Keys { connection: c.id.clone(), key: None, before: None, secret: None });
+    let mut about = c.about_key.clone().or(c.has_key.then(|| AboutKey { since: c.at, ..AboutKey::default() }));
+    if let Some(a) = &mut about {
+        a.refused = None;
+    }
     if let Some(k) = key {
-        keys.key = Some(tx.service::<Vault>()?.seal(&bound(c), k)?);
+        let sealed = tx.service::<Vault>()?.seal(&bound(c), k)?;
+        // One for another address cannot be used here.
+        let same = old.is_some_and(|o| bound(o) == bound(c));
+        let had = keys.key.take().zip(about).map(|(sealed, about)| Before { sealed, about }).filter(|_| same);
+        let before = keys.before.take().filter(|_| same);
+        let (now_known, before) = keys::replaces(tx.now(), had, before, &sealed, None);
+        (keys.key, keys.before, about) = (Some(sealed), before, Some(now_known));
+    }
+    if let (Some(a), Some(ends)) = (&mut about, ends) {
+        a.ends = ends;
     }
     let given = secret.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
     if let Some(s) = &given {
@@ -517,7 +605,8 @@ fn keep(tx: &mut Tx, c: &Connection, f: &File, key: Option<&str>, secret: Option
         }
         keys.secret = Some(tx.service::<Vault>()?.seal(&bound_secret(&c.id), s)?);
     }
-    tx.as_system(SEALED, |tx| tx.put(&keys))
+    tx.as_system(SEALED, |tx| tx.put(&keys))?;
+    Ok(about)
 }
 /// Makes it a place, or changes who can use it.
 fn open(tx: &mut Tx, c: &Connection, private: bool, new: bool) -> Result<(), Fault> {
@@ -601,6 +690,20 @@ pub(crate) fn found(tx: &mut Tx, id: &str, said: Result<Vec<Tool>, String>) -> R
             c.trouble = None;
             crate::stopped::ends(tx, id)?;
         }
+    }
+    tx.put(&c)?;
+    tx.emit(&place(&c.id), &place(&c.id).0, &Changed { connection: c.id.clone() })
+}
+/// Whether the service accepts its key, and when that ends if it says so.
+pub(crate) fn checked(tx: &mut Tx, id: &str, trouble: Option<&str>, ends: Option<u64>) -> Result<(), Fault> {
+    let Some(mut c) = tx.get::<Connection>(&id.to_owned())? else { return Ok(()) };
+    let before = c.clone();
+    c.trouble = trouble.map(Into::into);
+    if let (Some(a), Some(_)) = (&mut c.about_key, ends) {
+        a.ends = ends;
+    }
+    if c == before {
+        return Ok(());
     }
     tx.put(&c)?;
     tx.emit(&place(&c.id), &place(&c.id).0, &Changed { connection: c.id.clone() })
@@ -721,7 +824,7 @@ fn is_signed(e: &Events, secret: &str, headers: &BTreeMap<String, String>, body:
     }
 }
 /// `header:x` or `body:a.b` of what was sent, or the text itself.
-fn part(p: &str, headers: &BTreeMap<String, String>, body: &Value) -> Option<String> {
+pub(crate) fn part(p: &str, headers: &BTreeMap<String, String>, body: &Value) -> Option<String> {
     let found = match p.split_once(':') {
         Some(("header", name)) => headers.get(name).cloned(),
         Some((_, path)) => path.split('.').try_fold(body, |v, k| v.get(k)).and_then(Value::as_str).map(Into::into),

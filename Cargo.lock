@@ -110,6 +110,7 @@ dependencies = [
  "access",
  "approvals",
  "base64 0.22.1",
+ "jiff",
  "kernel",
  "proptest",
  "rulebook",

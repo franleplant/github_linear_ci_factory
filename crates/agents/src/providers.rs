@@ -2,7 +2,8 @@
 //! are sealed and cannot be read back. Without one, everything but agents works.
 
 use crate::definition::millionths;
-use crate::talk::{Connection, Kind};
+use crate::keys::{self, AboutKey, Before, How, Went};
+use crate::talk::{Connection, Failure, Kind, Trouble};
 use crate::uses::{self, ModelUse};
 use crate::{event, operation};
 use kernel::tx::Page;
@@ -18,11 +19,15 @@ pub(crate) fn register(r: Registry) -> Registry {
         .command::<Connect>()
         .query::<List>()
         .command::<Disconnect>()
+        .query::<UsedBy>()
+        .event::<KeyRefused>()
         .event::<ProviderSet>()
         .event::<ProviderGone>()
 }
 event!(ProviderSet "provider.connected" "A model provider was connected, or its settings were changed." { provider: String });
 event!(ProviderGone "provider.disconnected" "A model provider was disconnected." { provider: String });
+
+event!(KeyRefused "provider.key_refused" "A model provider refused its new key, so the one before is used again." { provider: String });
 
 /// A model and what it costs, in dollars for a million tokens.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -132,6 +137,9 @@ pub struct Provider {
     /// How it went when someone last tried it with `providers.try`, since its settings changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tried: Option<crate::tryout::Tried>,
+    /// When its key was entered and when it ends, as far as anyone knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about_key: Option<AboutKey>,
 }
 impl Record for Provider {
     const TABLE: &'static str = "model_provider";
@@ -152,6 +160,8 @@ impl Record for Provider {
 struct Key {
     provider: String,
     sealed: String,
+    #[serde(default)]
+    before: Option<Before>,
 }
 impl Record for Key {
     const TABLE: &'static str = "model_provider_key";
@@ -190,9 +200,12 @@ pub struct ConnectIn {
     #[serde(default)]
     pub address: Option<String>,
     /// For the Claude API, an API key from the Claude Console. Leave out to keep the one there is,
-    /// or if your service asks for none.
+    /// or if your service asks for none. If a new one is refused, the one before is used again.
     #[serde(default)]
     pub key: Option<String>,
+    /// When the key ends, so that those who manage the organization hear of it before. 0 if it does not.
+    #[serde(default)]
+    pub key_ends: Option<u64>,
     /// The models agents can use. Known already for the Claude API.
     #[serde(default)]
     pub models: Option<Vec<Model>>,
@@ -219,7 +232,8 @@ impl Command for Connect {
             Kind::Compatible => ("Our own model", None, Vec::new()),
         };
         let old = old.as_ref();
-        let p = Provider {
+        let ends = keys::end(tx.now(), i.key_ends)?;
+        let mut p = Provider {
             id: old.map_or_else(|| tx.new_id(), |o| o.id.clone()),
             name: i.name.or(old.map(|o| o.name.clone())).unwrap_or_else(|| name.into()).trim().to_owned(),
             kind: i.kind,
@@ -237,6 +251,11 @@ impl Command for Connect {
             trouble: None,
             // How the old settings did says nothing about these.
             tried: None,
+            about_key: old.and_then(|o| {
+                // One from before anyone kept this.
+                let known = o.about_key.clone().or(o.has_key.then(AboutKey::default));
+                known.map(|a| AboutKey { refused: None, ..a })
+            }),
         };
         if p.name.is_empty() || p.name.chars().count() > 60 {
             return Err(Fault::invalid("A name has 1 to 60 characters."));
@@ -265,8 +284,17 @@ impl Command for Connect {
                 if k.len() < 8 || k.len() > 10_000 || !k.chars().all(|c| c.is_ascii_graphic()) {
                     return Err(Fault::invalid("This does not look like a key. Copy it again, without spaces."));
                 }
-                let key = Key { provider: p.id.clone(), sealed: tx.service::<Vault>()?.seal(&bound(&p), k)? };
-                tx.as_system("a key is stored where nobody can read it", |tx| tx.put(&key))?;
+                let sealed = tx.service::<Vault>()?.seal(&bound(&p), k)?;
+                let known = p.about_key.take();
+                p.about_key = tx.as_system("a key is stored where nobody can read it", |tx| {
+                    // One for another address cannot be used here.
+                    let had = tx.get::<Key>(&p.id)?.filter(|_| old.is_some_and(|o| bound(o) == bound(&p)));
+                    let (had, before) = had.map_or((None, None), |k| (Some(k.sealed), k.before));
+                    let had = had.zip(known).map(|(sealed, about)| Before { sealed, about });
+                    let (about, before) = keys::replaces(tx.now(), had, before, &sealed, None);
+                    tx.put(&Key { provider: p.id.clone(), sealed, before })?;
+                    Ok::<_, Fault>(Some(about))
+                })?;
             }
             None if p.kind == Kind::Anthropic && !p.has_key => {
                 return Err(Fault::invalid(
@@ -279,6 +307,9 @@ impl Command for Connect {
                 ));
             }
             None => {}
+        }
+        if let (Some(a), Some(ends)) = (&mut p.about_key, ends) {
+            a.ends = ends;
         }
         if let Some(o) = old {
             crate::tryout::nobody_waits(tx, o)?;
@@ -325,6 +356,25 @@ impl Command for Disconnect {
     }
 }
 
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ProviderUsedBy")]
+pub struct Users {
+    pub agents: Vec<String>,
+}
+operation!(UsedBy: WhichProvider => Users, "providers.used_by", "Agents that need a provider", "The agents whose next task would think with a model of this provider, as they are now. Only for those who manage the organization.");
+impl Query for UsedBy {
+    fn run(v: &View, i: WhichProvider) -> Result<Users, Fault> {
+        v.require(&Scope::org(), Level::Manage)?;
+        let p = v.get::<Provider>(&i.provider)?.ok_or_else(|| Fault::not_found("such provider"))?;
+        Ok(Users { agents: users(v, &p.id)? })
+    }
+}
+pub fn users(v: &View, id: &str) -> Result<Vec<String>, Fault> {
+    v.as_system("they manage the organization, and hear only which agents need it", |v| {
+        keys::users(v, |d| Ok(crate::work::choose(v, d)?.is_ok_and(|(p, ..)| p.id == id)))
+    })
+}
+
 /// The provider that has this model, or the first model there is. None for what may not use one.
 pub fn find(v: &View, what: ModelUse, model: Option<&str>) -> Result<Option<(Provider, Model)>, Fault> {
     if !uses::is_on(v, what)? {
@@ -346,6 +396,64 @@ pub fn way(v: &View, what: ModelUse, provider: &str) -> Result<Connection, Fault
         Some(p) if uses::is_on(v, what)? => connection(v, &p),
         _ => Ok(Connection { kind: Kind::Compatible, address: String::new(), key: String::new() }),
     }
+}
+/// Asks a provider, and again with the key before if it refuses a new one. Says which of them it accepted, if
+/// that was not known.
+pub fn reached<T>(
+    e: &Engine,
+    realm: &str,
+    provider: &str,
+    to: &Connection,
+    now: u64,
+    ask: impl Fn(&Connection) -> Result<T, Failure>,
+) -> Result<(Result<T, Failure>, bool), Fault> {
+    let first = ask(to);
+    let look = |v: &View| {
+        v.as_system("the server itself asks the model", |v| {
+            let Some(p) = v.get::<Provider>(&provider.to_owned())? else { return Ok(None) };
+            let Some(k) = v.get::<Key>(&p.id)? else { return Ok(None) };
+            if p.address != to.address {
+                return Ok(None);
+            }
+            let vault = v.service::<Vault>()?;
+            let key = vault.open(&bound(&p), &k.sealed)?;
+            // It was replaced while this was asked, or someone else found out that it is refused.
+            if key != to.key {
+                return Ok(Some((key, None)));
+            }
+            let Some(b) = &k.before else { return Ok(None) };
+            Ok(Some((vault.open(&bound(&p), &b.sealed)?, Some(k.sealed))))
+        })
+    };
+    let Some((other, mark)) = e.look(realm, Actor::nobody("system"), now, look)?.0 else { return Ok((first, false)) };
+    let how = |r: &Result<T, Failure>| match r {
+        Ok(_) => How::In,
+        Err(f) if f.trouble == Trouble::Key => How::Refused,
+        Err(_) => How::Unsure,
+    };
+    let (result, went) = keys::either(first, how, || Ok(ask(&Connection { key: other, ..to.clone() })))?;
+    if let Some((went, mark)) = went.zip(mark.clone()) {
+        let id = provider.to_owned();
+        e.system(realm, "providers.key_went", now, move |tx| {
+            key_went(tx, &id, &mark, went).map(|()| serde_json::Value::Null)
+        })?;
+    }
+    Ok((result, mark.is_some() && went == Some(Went::Before)))
+}
+/// Which of two keys let us in. From then on only that one is there.
+fn key_went(tx: &mut Tx, id: &str, mark: &str, went: Went) -> Result<(), Fault> {
+    let Some(p) = tx.get::<Provider>(&id.to_owned())? else { return Ok(()) };
+    let Some(k) = tx.get::<Key>(&p.id)?.filter(|k| k.sealed == mark) else { return Ok(()) };
+    let Some(b) = k.before.clone() else { return Ok(()) };
+    let (sealed, about) = match went {
+        Went::Before => (b.sealed, AboutKey { refused: Some(tx.now()), untried: false, ..b.about }),
+        _ => (k.sealed.clone(), AboutKey { untried: false, ..p.about_key.clone().unwrap_or_default() }),
+    };
+    tx.put(&Key { sealed, before: None, ..k })?;
+    let p = Provider { about_key: Some(about), ..p };
+    tx.put(&p)?;
+    let event = KeyRefused { provider: p.id.clone() };
+    if went == Went::Before { tx.emit(&Scope::org(), &subject(&p), &event) } else { Ok(()) }
 }
 /// Only for trying whether it works, which sends nothing of the organization's.
 pub(crate) fn connection(v: &View, p: &Provider) -> Result<Connection, Fault> {
