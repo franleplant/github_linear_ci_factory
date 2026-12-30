@@ -4,12 +4,13 @@
 // address, `/at/ticket:k3f9`, which keeps working if an area moves its pages.
 import { type Query, useQueries, useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
-import { type ComponentType, Suspense, createContext, type ReactNode, useContext } from "react";
+import { type ComponentType, Suspense, createContext, type ReactNode, useContext, useRef } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
 import { type Refused, isShownToo, useAll } from "../api/client";
 import type { Happened } from "../api/ops.gen";
 import { t } from "../text";
 import type { Screen } from "./screen";
+import { useCameNear } from "./seen";
 import { Notice, Waiting } from "./states";
 
 /** What is known about an object at a glance. */
@@ -109,12 +110,12 @@ export function useViewed(): string | undefined {
   return kind && `${kind.kind}:${id}`;
 }
 
-export function useGlance(subject: string) {
+export function useGlance(subject: string, wanted = true) {
   const { kind, id } = useKind(subject);
   return useQuery<Glance, Refused>({
     queryKey: ["glance", subject],
     queryFn: () => (kind ? kind.look(id) : Promise.reject(new Error(subject))),
-    enabled: kind !== undefined,
+    enabled: kind !== undefined && wanted,
     retry: false,
     staleTime: (q) => (isShownToo(q as unknown as Query) ? Number.POSITIVE_INFINITY : 5000),
   });
@@ -129,9 +130,15 @@ const bare = (title: string): string =>
     .toLowerCase();
 
 /** A link to an object by its name, with its title and state. Says so if the reader cannot see it. Until that is known, it is marked as loading. */
-export function Reference(p: { subject: string; part?: string; plain?: boolean; /** What stands before it. A title that says the same is not said twice. */ said?: string }) {
+export function Reference(p: { subject: string; part?: string; plain?: boolean; /** What stands before it. A title that says the same is not said twice. */ said?: string; /** Its title, if whoever shows it has read it already. With `plain`, nothing is read then. */ title?: string | null | undefined; /** In long lists: it is read once it comes near the screen, and shows its identifier before. */ whenNear?: boolean }) {
   const { kind, id } = useKind(p.subject);
-  const { data, isError, isPending } = useGlance(p.subject);
+  const place = useRef<HTMLAnchorElement>(null);
+  const near = useCameNear(place, p.whenNear === true);
+  const wanted = near && !(p.plain && p.title);
+  const read = useGlance(p.subject, wanted);
+  const data = read.data ?? (p.title ? { title: p.title } : undefined);
+  const isPending = wanted && !data;
+  const { isError } = read;
   if (!kind) return <span className="mono">{p.subject}</span>;
   if (isError)
     return (
@@ -143,7 +150,7 @@ export function Reference(p: { subject: string; part?: string; plain?: boolean; 
       </span>
     );
   return (
-    <Link className="reference" to={kind.to(id) + (p.part ? `#${p.part}` : "")} data-state={isPending ? "loading" : undefined}>
+    <Link ref={place} className="reference" to={kind.to(id) + (p.part ? `#${p.part}` : "")} data-state={isPending ? "loading" : undefined}>
       <kind.icon aria-label={kind.name} />
       {data && p.said && bare(p.said).includes(bare(data.title)) ? (
         <>
