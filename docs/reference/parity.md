@@ -775,7 +775,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Overlapping work | tickets | `overlaps_list` | `plumbline overlaps list` |
-| Settle an overlap | tickets | `overlaps_settle` | `plumbline overlaps settle` |
+| Settle an overlap | home, tickets | `overlaps_settle` | `plumbline overlaps settle` |
 
 ## policy
 
