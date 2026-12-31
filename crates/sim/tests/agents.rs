@@ -4613,6 +4613,8 @@ fn a_finished_ticket_says_what_stands_behind_it() {
     let goal = &away["goals"][0];
     assert_eq!((&goal["done"], &goal["left"]), (&json!(6), &json!(3)), "{away}");
 
+    // While the goal goes on, whether it is reached is no question yet.
+    e.ticket(30, "Still open");
     // Rosa, who gave them, has one line for the three of which something is left. Nobody else is asked.
     let lines = e.lines(30, &e.rosa);
     assert_eq!((lines.len(), e.lines(30, &e.d.o.owner).len()), (1, 0), "{lines:?}");
@@ -5477,6 +5479,83 @@ fn an_agent_elsewhere_asks_waits_and_names_its_guesses_like_one_that_runs_here()
     o.here(now, &ana, "tickets.confirm", json!({ "ticket": menu })).unwrap();
     let all = o.at(now, &ana, "home.show", json!({})).unwrap()["needs"].to_string();
     assert!(!all.contains(&format!("ticket:{menu}")), "{all}");
+}
+
+/// Whether a goal is reached is asked of whoever leads it, once, when every ticket is closed, with what speaks
+/// against it. An agent that marks the goal as done does not settle it, and a person's word does.
+#[test]
+fn whoever_leads_a_goal_is_asked_whether_it_is_reached_once_every_ticket_is_closed() {
+    let o = Org::new();
+    let ana = o.person("Ana", Some("manage"));
+    let ben = o.person("Ben", Some("write"));
+    let nico = o.elsewhere("Nico", &ana);
+    let ok = |who: &str, op: &str, i: Value| o.at(10, who, op, i).unwrap();
+    let id = |x: Value| x["id"].as_str().unwrap().to_owned();
+    let goal = json!({ "name": "Order cakes", "goal": "Customers pay by card.", "teams": ["core"], "lead": ana, "state": "active" });
+    let p = id(ok(&ana, "projects.create", goal));
+    let place = format!("project:{p}");
+    ok(&ana, "access.give", json!({ "place": place, "to": { "member": nico }, "level": "write" }));
+    let writes = |title: &str| {
+        id(ok(&ana, "tickets.create", json!({ "team": "core", "title": title, "project": p, "unrelated": true })))
+    };
+    let finishes = |t: &str, more: Value| {
+        let epoch = ok(&nico, "tickets.claim", json!({ "ticket": t }))["hold"]["epoch"].clone();
+        let mut note = json!({ "ticket": t, "epoch": epoch, "progress": "Done." });
+        note.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        ok(&nico, "tickets.note", note);
+        ok(&nico, "tickets.finish", json!({ "ticket": t, "epoch": epoch }));
+    };
+    let needs = |who: &str| ok(who, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+    let asked = |who: &str| needs(who).into_iter().find(|n| n["about"] == format!("project:{p}"));
+    let outcome = || ok(&ana, "projects.get", json!({ "project": p }))["outcome"].clone();
+
+    let (form, sends, tries) = (writes("Build the form"), writes("Send orders"), writes("Ask customers"));
+    let card = writes("Pay by card");
+    finishes(&form, json!({ "assumed": ["Nobody orders for today."] }));
+    finishes(&sends, json!({ "next": "Try two orders at once." }));
+    ok(&ben, "tickets.cancel", json!({ "ticket": card, "reason": "The bank needs three weeks." }));
+    // While a ticket is open nobody is asked, and the two with something to say have a line each.
+    assert!(asked(&ana).is_none() && outcome().is_null());
+    assert_eq!(needs(&ana).len(), 2);
+    finishes(&tries, json!({ "findings": "One could not pay by card." }));
+
+    // Now it is one line, for whoever leads the goal and nobody else.
+    let one = asked(&ana).unwrap();
+    assert_eq!(needs(&ana).len(), 1, "{one}");
+    let what = one["what"].as_str().unwrap();
+    for part in ["1 cancelled", "1 with something left", "1 built on a guess", "1 done only by an agent's word"] {
+        assert!(what.contains(part), "{what}");
+    }
+    assert!(asked(&ben).is_none());
+    let x = outcome();
+    assert_eq!(x["cancelled"][0]["why"], "The bank needs three weeks.");
+    let rests: Vec<&str> = x["finished"].as_array().unwrap().iter().map(|f| f["rests_on"].as_str().unwrap()).collect();
+    assert_eq!(rests, ["left", "guess", "word"]);
+    assert_eq!(x["finished"][0]["left"], json!(["Try two orders at once."]));
+    assert_eq!(x["finished"][1]["assumed"], json!(["Nobody orders for today."]));
+    assert_eq!(x["finished"][2]["found"], "One could not pay by card.");
+
+    // While tickets are proposed for it, or one was opened again, it goes on.
+    let more = ok(&ana, "proposals.ask", json!({ "team": "core", "goal": "Pay by card.", "project": p }));
+    assert!(asked(&ana).is_none());
+    ok(&ana, "proposals.drop", json!({ "proposal": more["id"] }));
+    assert!(asked(&ana).is_some());
+    ok(&ana, "tickets.reopen", json!({ "ticket": card }));
+    assert!(asked(&ana).is_none() && outcome().is_null());
+    ok(&ben, "tickets.cancel", json!({ "ticket": card, "reason": "Not this year." }));
+
+    // An agent says that it is done, and a person is still asked.
+    ok(&nico, "projects.edit", json!({ "project": p, "state": "done" }));
+    assert_eq!(outcome()["settled"], json!(false));
+    assert!(asked(&ana).unwrap()["what"].as_str().unwrap().starts_with("Nico marked it as done"));
+    // A person says so, and nobody is asked about what is left any more. It still stands there.
+    ok(&ana, "projects.edit", json!({ "project": p, "state": "done" }));
+    assert_eq!(needs(&ana), Vec::<Value>::new());
+    let x = outcome();
+    assert_eq!((&x["settled"], &x["finished"][0]["rests_on"]), (&json!(true), &json!("left")));
+    // Whoever takes it up again is asked again.
+    ok(&ana, "projects.edit", json!({ "project": p, "state": "active" }));
+    assert!(asked(&ana).is_some() && needs(&ana).len() == 1);
 }
 
 /// What a ticket means is asked of whoever wrote it, before the agent begins. Whoever gave it out is asked too once

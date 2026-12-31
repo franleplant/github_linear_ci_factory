@@ -13,6 +13,8 @@ test("a customer's wish is counted, and they hear when it is there", { tag: "@fi
   // Someone with nothing else to do: what comes last does not show among the first fifty things in an inbox.
   const keeper = await member(browser, "Edda Lindqvist");
   await boss.use("access_give", { place: "team:quayside", to: { member: keeper.id }, level: "write" });
+  // Whoever administers begins, because the place for customers is there from the first one on.
+  await boss.use("customers_save", { name: "Quayside tours" });
   await boss.use("access_give", { place: "customers", to: { member: keeper.id }, level: "write" });
   await page.context().addCookies(keeper.cookies);
   await open(page, "plans/customers");

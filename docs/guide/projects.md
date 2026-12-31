@@ -30,6 +30,18 @@ plumbline projects list --team core
 
 How far it has come goes by merged changes and by acceptance criteria that evidence supports, not by what anyone says. The answer also names what is most likely to delay it, first the worst, and gives an earliest and latest week in which it is likely to be done. When too little has been finished to tell, there is no such range, instead of a guess.
 
+## Is the goal reached?
+
+That every ticket is closed does not say that the goal is reached. Whoever leads the project is asked, in their inbox, and `outcome` in this answer has what to look at first.
+
+```sh
+plumbline projects get $PROJECT
+```
+
+`cancelled` are the tickets that will not be done, each with the reason that was given. `finished` says for each other ticket what it rests on, those with most against them first: something is left, a guess, only an agent's word, a person's word, or something that shows it. There is no `outcome` while a ticket is open.
+
+Say that it is reached with `projects edit`, or open a ticket again, or have more tickets proposed. An agent can mark a project as done too, but the person who leads it is still asked.
+
 ## Put it first
 
 When one project suddenly matters most, look at what putting it first would do: which of its tickets agents take next, what those wait on elsewhere, how many agents hold no ticket, and which projects wait longer. Then do it, and say why.

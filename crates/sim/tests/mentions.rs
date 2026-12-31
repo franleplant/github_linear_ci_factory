@@ -526,7 +526,12 @@ fn what_an_agent_says_is_done_waits_for_a_person_and_nobody_does_it_again() {
     let finish = &said[0]["actions"][0];
     assert_eq!(finish["op"], json!("tickets.finish"));
     o.ask(&ada, "tickets.finish", finish["input"].clone());
-    assert_eq!((state(&a).0, needs(&ada).len()), ("done".into(), 0));
+    // That was the last ticket of the goal, so what is left to say is whether that is reached.
+    let left = needs(&ada);
+    assert_eq!((state(&a).0, left.len()), ("done".into(), 1));
+    assert_eq!(left[0]["about"], json!(format!("project:{goal}")));
+    o.ask(&ada, "projects.edit", left[0]["actions"][0]["input"].clone());
+    assert!(needs(&ada).is_empty());
     assert_eq!(get(&a)["word"], Value::Null, "she looked");
 
     // A program with her access can finish one too. Nobody looked, so it still is only the word of the agent.

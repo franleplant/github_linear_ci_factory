@@ -1115,6 +1115,16 @@ export type CameFrom = {
   /** When it was written there. Milliseconds since 1970. */
   at: number;
 };
+export type CameTo = {
+  ticket: Brief;
+  rests_on: RestsOn;
+  /** What the agent that did it says is left. */
+  left?: (string)[];
+  /** What it took for granted. */
+  assumed?: (string)[];
+  /** What it says that came of it, or found out. */
+  found?: string;
+};
 export type CancelIn = {
   ticket: string;
   reason: string;
@@ -3848,6 +3858,14 @@ export type GoalMoved = {
   /** Those that were finished, the latest first, up to 20. */
   finished: (FinishedTicket)[];
 };
+/** What there is to look at before someone says that a goal is reached. */
+export type GoalOutcome = {
+  /** A person said that the project is done. Until then nobody did, whatever its state says. */
+  settled: boolean;
+  cancelled: (NotDone)[];
+  /** Those with most against them first, 100 at most. */
+  finished: (CameTo)[];
+};
 export type GoalStand = "empty" | "not_begun" | "moves" | "paused" | "waits_for_person" | "stuck" | "finished";
 /** What a project's goal was from some moment on. Whoever began before the latest one may not know it. */
 export type GoalVersion = {
@@ -5762,6 +5780,12 @@ export type NotBegun = {
   agent: string;
   ticket: Brief;
 };
+/** A ticket that will not be done. */
+export type NotDone = {
+  ticket: Brief;
+  /** What whoever cancelled it gave as the reason. */
+  why?: string | null;
+};
 /** Something that cannot come along, or not all of it. */
 export type NotImported = {
   /** What it is called there. */
@@ -7341,6 +7365,8 @@ export type RequestShown = {
   request: CustomerRequest;
   customer: string;
 };
+/** What a finished ticket rests on. Those with most against them come first. */
+export type RestsOn = "shaken" | "left" | "unproven" | "guess" | "word" | "person" | "shown";
 export type Retired = {
   by: Author;
   at: number;
@@ -20641,7 +20667,7 @@ export interface Ops {
   /** You can put it first, and end that. */
   may: boolean;
 } };
-  /** A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. */
+  /** A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. Once every ticket is closed, also what came of them: which were cancelled and why, and what each finished one rests on. */
   "projects.get": { input: {
   project: string;
 }; output: {
@@ -20673,6 +20699,8 @@ export interface Ops {
   first?: PutFirst | null;
   /** Other projects of its teams that were put first, such as `project:…`. Its own tickets wait for theirs. */
   goes_after?: (string)[];
+  /** What came of its tickets. Only once every one of them is closed, for a person to say whether the goal is reached. */
+  outcome?: GoalOutcome | null;
 } };
   /** Says that a project keeps its target although it will be late, so that it no longer needs whoever leads it. Everyone still sees that it is late. It comes back only if the project gets much later or its target changes. Only a person can do it. */
   "projects.keep_target": { input: {
@@ -28725,7 +28753,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "projects.create": { title: "New project", about: "Creates a project for one or more teams, with a goal and, if you like, dates, milestones, and projects that come first.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts"} },
   "projects.edit": { title: "Edit project", about: "Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project.", query: false, destructive: false, needs: ["project"], fields: {"project":"text","name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts","clear":"texts"} },
   "projects.first": { title: "What goes first", about: "Whether a project was put first, or what would happen if it were: which of its tickets agents take next, what they wait on elsewhere, how many agents are free, and which projects wait longer. Changes nothing.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
-  "projects.get": { title: "Project", about: "A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
+  "projects.get": { title: "Project", about: "A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. Once every ticket is closed, also what came of them: which were cancelled and why, and what each finished one rests on.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.keep_target": { title: "Keep the target", about: "Says that a project keeps its target although it will be late, so that it no longer needs whoever leads it. Everyone still sees that it is late. It comes back only if the project gets much later or its target changes. Only a person can do it.", query: false, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.leave_out": { title: "Leave out of project", about: "Takes tickets that nobody works on out of a project and puts them in the backlog, so that nobody begins them and the project ends sooner. The project keeps a list of them, and they can be taken back.", query: false, destructive: false, needs: ["project","tickets"], fields: {"project":"text","tickets":"texts"} },
   "projects.list": { title: "Projects", about: "Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others.", query: true, destructive: false, needs: [], fields: {"team":"text","over":"flag","after":"text"} },

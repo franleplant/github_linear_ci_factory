@@ -155,3 +155,8 @@
 .goes-first li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px var(--s3); min-block-size: 32px; border-block-end: 1px solid var(--line); }
 .is-first { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding-block-end: var(--s3); border-block-end: 1px solid var(--line); }
 .is-first p { margin: 0; }
+.came-to { list-style: none; padding: 0; inline-size: 100%; display: grid; grid-template-columns: minmax(0, 1fr); }
+.came-to > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s1) var(--s4); padding-block: var(--s2); border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+.came-to > li:last-child { border-block-end: 0; }
+.came-to-words { min-inline-size: 0; display: grid; justify-items: start; gap: 2px; }
+.came-to-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s3); }

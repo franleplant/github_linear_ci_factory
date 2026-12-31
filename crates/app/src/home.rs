@@ -27,6 +27,7 @@ use tickets::dates;
 use tickets::direction::{DirectionKind, DirectionOut, DirectionState};
 use tickets::given::Given;
 use tickets::model::{Block, Category, Note, Ticket};
+use tickets::outcome::RestsOn;
 use tickets::overlap;
 use tickets::projects::{self, Project, ProjectState};
 use tickets::proposals::{Proposal as Goal, ProposalState};
@@ -103,7 +104,9 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(twice(v, &me)?);
     all.extend(done_already(v, &me)?);
     all.extend(unfinished(v, &me)?);
-    all.extend(with_rest(v, &me)?);
+    let (reached, asked) = reached(v, &me)?;
+    all.extend(reached);
+    all.extend(with_rest(v, &me, &asked)?);
     all.extend(built_on(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
@@ -440,13 +443,16 @@ fn rest(v: &View, t: &Ticket, by: &Author) -> Result<String, Fault> {
 }
 /// Tickets that agents finished although something is left or guessed, as they say themselves. Nobody works on those
 /// any more, so a person says whether that is enough (FAC-11). Many are one line.
-fn with_rest(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+fn with_rest(v: &View, me: &str, asked: &BTreeSet<String>) -> Result<Vec<Need>, Fault> {
     /// From so many on.
     const MANY: usize = 3;
     /// As many as can be confirmed in one step.
     const STEP: usize = 100;
     let mut all = Vec::new();
-    for t in tickets::word::left_for(v, me, STEP)? {
+    let mut left = tickets::word::left_for(v, me, STEP)?;
+    // Whether their goal is reached is one question, with all of this in view.
+    left.retain(|t| t.project.as_ref().is_none_or(|p| !asked.contains(p)));
+    for t in left {
         let Some(by) = t.word.as_ref().map(|w| w.by.clone()) else { continue };
         let name = v.get::<Member>(&by.member)?.map(|m| m.name).unwrap_or_default();
         let said = rest(v, &t, &by)?;
@@ -1103,6 +1109,67 @@ pub(crate) fn undone(v: &View) -> Result<BTreeSet<String>, Fault> {
     let open = <::trouble::List as Query>::run(v, ::trouble::TroublesIn { ended: false })?.items;
     let open = open.into_iter().filter(|t| t.kind == ::trouble::TroubleKind::Undone);
     Ok(open.flat_map(|t| t.signs).map(|s| s.sign.on).collect())
+}
+
+/// Goals they lead of which every ticket is closed. Whether a goal is reached only a person can say, and what
+/// speaks against it is counted here and named on its page. Also gives the projects.
+fn reached(v: &View, me: &str) -> Result<(Vec<Need>, BTreeSet<String>), Fault> {
+    let mut all = Vec::new();
+    let mut projects = BTreeSet::new();
+    for u in tickets::outcome::unsettled(v, me, MOST)? {
+        let (p, o) = (u.project, u.outcome);
+        let on = |r: &[RestsOn]| o.finished.iter().filter(|f| r.contains(&f.rests_on)).count();
+        let mut against = Vec::new();
+        for (n, what) in [
+            (o.cancelled.len(), "cancelled"),
+            (on(&[RestsOn::Left]), "with something left"),
+            (on(&[RestsOn::Shaken]), "built on something that was opened again"),
+            (on(&[RestsOn::Unproven]), "without the evidence they need"),
+            (on(&[RestsOn::Guess]), "built on a guess"),
+            (on(&[RestsOn::Word]), "done only by an agent's word"),
+        ] {
+            if n > 0 {
+                against.push(format!("{n} {what}"));
+            }
+        }
+        let who = p.state_by.as_ref().filter(|_| p.state.over()).map(|a| v.get::<Member>(&a.member)).transpose()?;
+        let mut what = match who.flatten() {
+            Some(m) => format!("{} marked it as done, and no person has said so.", m.name),
+            None => "Every ticket of it is closed.".into(),
+        };
+        if !against.is_empty() {
+            what.push_str(&format!(" Among them: {}.", against.join(", ")));
+        }
+        let yes = Action {
+            label: Some("It is reached".into()),
+            then: Some("The goal is done, and nobody is asked about what is left of its tickets any more.".into()),
+            ..action("projects.edit", json!({ "project": p.id, "state": "done" }))
+        };
+        projects.insert(p.id.clone());
+        all.push(Need {
+            about: p.subject(),
+            title: Some(format!("Is it reached? {}", p.name)),
+            place: p.scope(),
+            kind: NeedKind::Look,
+            what,
+            said: Some(excerpt(p.goal.trim(), BEGINNING)).filter(|s| !s.is_empty()),
+            said_by: None,
+            part_of: vec![],
+            work: 0,
+            serves: None,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since: u.since,
+            actions: vec![yes],
+            own_words: false,
+            same: vec![],
+            others: vec![],
+            alike: None,
+            handed_in: None,
+        });
+    }
+    Ok((all, projects))
 }
 
 /// Goals they lead on which nothing happens, though nobody said that they rest. What they are asked

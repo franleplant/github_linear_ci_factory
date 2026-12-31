@@ -309,7 +309,9 @@ pub fn plan(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
             "Break a goal into tickets. Read what is asked with proposals.get, for {}, and look at what the team has \
              about it already, so that you do not propose what exists. Each ticket is one piece of work that can be \
              reviewed by itself, with criteria that can be checked. Link a ticket only to what it really has to wait \
-             on. Then write the proposal with proposals.write. People change it and decide.",
+             on. If it is for a project, read that with projects.get. Where its tickets are closed, `outcome` says \
+             what was cancelled, what is left, and what rests on a guess: propose only what is still missing. Then \
+             write the proposal with proposals.write. People change it and decide.",
             p.subject()
         ),
         information: Vec::new(),
