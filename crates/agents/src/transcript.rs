@@ -60,12 +60,13 @@ fn steers(v: &View, who: &str, level: Level, run: &Run, s: &Session) -> Result<b
     Ok(level >= Level::Manage || (level >= Level::Read && sponsor) || (level >= Level::Write && started))
 }
 /// Whether this person may steer an agent at work, by what they wrote and not by what they do now.
-pub fn may_tell(v: &View, who: &str, run: &Run, s: &Session) -> Result<bool, Fault> {
-    let is_person = v.as_system("only what kind of member it is", |v| v.get::<Member>(&who.to_owned()))?;
-    if !is_person.is_some_and(|m| m.is_active_person()) {
+/// They have the limits of the program with which they wrote it.
+pub fn may_tell(v: &View, who: &Actor, run: &Run, s: &Session) -> Result<bool, Fault> {
+    let is_person = v.as_system("only what kind of member it is", |v| v.get::<Member>(&who.member))?;
+    if !is_person.is_some_and(|m| m.is_active_person()) || !who.caps.iter().all(|c| c.allows(Tell::NAME)) {
         return Ok(false);
     }
-    steers(v, who, v.level_for(&Actor::member(who, "system"), &run.place)?, run, s)
+    steers(v, &who.member, v.level_for(who, &run.place)?, run, s)
 }
 /// What a person told an agent that it read last. Ask first whether they may know the run.
 pub fn heard(v: &View, s: &Session) -> Result<Option<AgentHeard>, Fault> {

@@ -361,6 +361,9 @@ pub fn post<O: Objects>(tx: &mut Tx, who: &Actor, conversation: &str, new: New) 
         pinned: false,
     };
     let mut m = append(tx, &s, who, m)?;
+    if who.run.is_none() && !who.caps.is_empty() {
+        crate::answers::written_with(tx, &m, &who.caps)?;
+    }
 
     if s.is_thread() || s.channel.is_none() {
         let read = own_place(tx, who, &s.id)?;
@@ -530,6 +533,9 @@ pub fn change<O: Objects>(tx: &mut Tx, who: &Actor, id: &str, i: Change) -> Resu
             m.origin.untrusted = m.origin.untrusted.or(Some(Untrusted::Run));
         }
         (m.text, m.objects) = (text, refs.objects);
+        if who.run.is_none() {
+            crate::answers::written_with(tx, &m, &who.caps)?;
+        }
     }
     if i.progress.is_some() {
         m.progress = i.progress;

@@ -6,6 +6,7 @@ use super::hears;
 use crate::objects::Product;
 use agents::ops::Agent;
 use agents::own::{self, Task};
+use agents::transcript::may_tell;
 use agents::work::{Outcome, Session};
 use chat::answers::{self, Asked};
 use chat::messages::{self, New};
@@ -52,6 +53,7 @@ pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     let Some(a) = answers::asked(tx, &text("message"))? else { return Ok(()) };
     let Some(agent) = tx.get::<Member>(&text("agent"))?.filter(|m| m.active) else { return Ok(()) };
     if let Some(at_it) = answers::under_way(tx, &a.conversation, &agent.id, &a.by)?
+        && may_add(tx, &a, &at_it.run)?
         && own::tell(tx, &at_it.run, by(&a), &answers::said(tx, &a.message)?, a.message.origin.untrusted.is_some())?
     {
         let Some((who, _)) = acting(tx, &at_it.run)? else { return Ok(()) };
@@ -83,6 +85,18 @@ pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     }
 }
 
+/// Whether what was written may be added to the work it asks about. Whoever asked for that work may, but not through
+/// a program that may not steer agents.
+fn may_add(v: &View, a: &Asked, run: &str) -> Result<bool, Fault> {
+    let who = answers::writer(v, &a.message)?;
+    if who.caps.is_empty() {
+        return Ok(true);
+    }
+    let Some(s) = v.as_system("whether they may steer it", |v| v.get::<Session>(&(run.to_owned(), 0, 0)))? else {
+        return Ok(false);
+    };
+    may_tell(v, &who, &Doing::load(v, run)?.run, &s)
+}
 /// If it is at work on what the conversation is about, whoever may steer it means that work, and no second one
 /// begins beside it. Whether that is so.
 fn goes_on_with(tx: &mut Tx, a: &Asked, agent: &Member) -> Result<bool, Fault> {
@@ -124,7 +138,8 @@ fn by(a: &Asked) -> Author {
 fn start(tx: &mut Tx, a: &Asked, agent: &Member, event: Value) -> Result<Result<Run, String>, Fault> {
     let m = &a.message;
     // Reading is enough to comment on something, but work costs money.
-    if tx.level_for(&Actor::member(&a.by, "system"), &m.place)? < Level::Write {
+    let who = Actor { member: a.by.clone(), ..answers::writer(tx, m)? };
+    if tx.level_for(&who, &m.place)? < Level::Write {
         return Ok(Err("I only take on work from people who can change things here.".into()));
     }
     let parent = m.run.as_ref().map(|r| tx.get::<Run>(r)).transpose()?.flatten();

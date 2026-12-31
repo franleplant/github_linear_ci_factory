@@ -118,14 +118,14 @@ pub fn hear(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     Ok(())
 }
 /// Whether an agent at work may read what is written in a place, and whoever writes there may steer it.
-fn listens(v: &View, a: &AtWork, by: &str, place: &Scope) -> Result<bool, Fault> {
+fn listens(v: &View, a: &AtWork, by: &Actor, place: &Scope) -> Result<bool, Fault> {
     let reads = v.level_for(&Actor::member(&a.session.agent, "system"), place)? >= Level::Read;
     Ok(reads && may_tell(v, by, &a.run, &a.session)?)
 }
 /// Tells an agent at work what this message says, if whoever wrote it may, and if the agent may read it.
 /// Whether it hears it.
 pub(super) fn tell(tx: &mut Tx, a: &AtWork, m: &Message) -> Result<bool, Fault> {
-    if !listens(tx, a, &m.by, &m.place)? {
+    if !listens(tx, a, &answers::writer(tx, m)?, &m.place)? {
         return Ok(false);
     }
     let said = format!("{}\n\nThis was written in {}.", answers::said(tx, m)?, m.conversation);
@@ -139,6 +139,9 @@ pub(super) fn tell(tx: &mut Tx, a: &AtWork, m: &Message) -> Result<bool, Fault> 
 /// Who reads what the actor writes here, for the line below the box.
 pub fn who(v: &View, conversation: &str, place: &Scope) -> Result<Vec<Hears>, Fault> {
     let me = v.actor().member.clone();
+    // What programs write reaches it only if it names it.
+    let typed = v.actor().run.is_none() && v.actor().client.is_none() && v.actor().route == "web";
+    let writer = Actor { caps: v.actor().caps.clone(), ..Actor::member(&me, "system") };
     let mut all = Vec::new();
     for a in meant(v, conversation, &me)? {
         let s = &a.session;
@@ -149,7 +152,7 @@ pub fn who(v: &View, conversation: &str, place: &Scope) -> Result<Vec<Hears>, Fa
             agent: s.agent.clone(),
             run: a.run.id.clone(),
             at_work: true,
-            reads: v.actor().run.is_none() && listens(v, &a, &me, place)?,
+            reads: typed && listens(v, &a, &writer, place)?,
             unread: s.told.iter().filter(|t| t.by.member == me).count() as u64,
             read_at: heard(v, s)?.filter(|h| h.by.member == me).map(|h| h.at),
         });

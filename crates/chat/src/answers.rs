@@ -4,7 +4,7 @@
 use crate::messages::{self, Change, New};
 use crate::model::*;
 use crate::objects::Objects;
-use crate::spot::{all_here_since, first_kept, is_kept, message_by_id};
+use crate::spot::{all_here_since, drop, first_kept, is_kept, message_by_id, save};
 use crate::{channels, reading};
 use kernel::record::index;
 use kernel::*;
@@ -87,6 +87,20 @@ pub fn asked(v: &View, id: &str) -> Result<Option<Asked>, Fault> {
         untrusted,
         message: m,
     }))
+}
+/// Keeps the limits with which a message was written, for whatever happens because of it.
+pub(crate) fn written_with(tx: &mut Tx, m: &Message, caps: &[Caps]) -> Result<(), Fault> {
+    let old = tx.as_system("not shown", |v| v.get::<WrittenWith>(&m.id))?;
+    match (old, caps) {
+        (Some(old), []) => drop(tx, &old),
+        (None, []) => Ok(()),
+        _ => save(tx, &WrittenWith { message: m.id.clone(), place: m.place.clone(), caps: caps.to_vec() }),
+    }
+}
+/// Whoever wrote a message, with the limits they had then. What they may do is looked up now.
+pub fn writer(v: &View, m: &Message) -> Result<Actor, Fault> {
+    let with = v.as_system("not shown", |v| v.get::<WrittenWith>(&m.id))?;
+    Ok(Actor { caps: with.map(|w| w.caps).unwrap_or_default(), ..Actor::member(&m.by, "system") })
 }
 /// A message as an agent reads it.
 pub fn said(v: &View, m: &Message) -> Result<String, Fault> {
