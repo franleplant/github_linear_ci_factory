@@ -240,3 +240,19 @@ export function Said(p: {
     </Around>
   );
 }
+
+/** The first paragraph of what someone reported. The rest opens below it. */
+export function InBrief(p: { text: string }) {
+  const [first = "", ...rest] = p.text.trim().split(/\n\s*\n/);
+  return (
+    <>
+      <Said text={first} />
+      {rest.length > 0 && (
+        <details>
+          <summary className="muted small">{t("Read all of it")}</summary>
+          <Said text={rest.join("\n\n")} />
+        </details>
+      )}
+    </>
+  );
+}

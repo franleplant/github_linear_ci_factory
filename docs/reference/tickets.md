@@ -415,7 +415,7 @@ CONFLICT=$(plumbline tickets conflicts --team core --only items.0.id)
 
 ## Starting context
 
-What you need to begin on a ticket: what it asks for, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it.
+What you need to begin on a ticket: what it asks for, what people wrote on it lately, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it.
 
 Changes nothing.
 
@@ -728,7 +728,7 @@ VERSION=$(plumbline tickets get $ID --only version)
 
 ## Give to an agent
 
-Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more.
+Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing.
 
 | Through | Call |
 |---|---|
@@ -743,6 +743,7 @@ It takes:
 | `ticket` | text |  |
 | `agent` | text | The agent that should do it. |
 | `more` | list of text | Optional. Other tickets to give to it along with this one. Those that someone holds by now, or that are closed, are left as they are. |
+| `why` | text | Optional. What is wrong or missing, if it comes back. Whoever goes on with it reads this first. At most 2000 characters. |
 
 It answers:
 

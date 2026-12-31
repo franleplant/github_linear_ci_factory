@@ -39,10 +39,22 @@ export function amount(text: string): Amount | undefined {
   return all.reduce<Amount | undefined>((most, a) => (most && most.value >= a.value ? most : a), undefined);
 }
 
-/** Why one of them needs a look of its own: it is about far more money than is usual, or nothing was found out for it. */
-export type Unlike = { amount: string } | "nothing_found";
+/** Why one of them needs a look of its own: it is about far more money than is usual, or nothing was found out for
+ * it. Of work that is said to be done: something is left all the same, nothing was said, or there is nothing to see. */
+export type Unlike = { amount: string } | "nothing_found" | "left" | "says_nothing" | "shows_nothing";
+/** What an agent made for it can be looked at. */
+const shows = (n: Need): boolean => n.handed_in != null && (n.handed_in.evidence || n.handed_in.made.length > 0);
 export function unlike(needs: Need[]): Map<string, Unlike> {
   const out = new Map<string, Unlike>();
+  if (needs.every((n) => n.handed_in)) {
+    const most = needs.filter(shows).length * 2 > needs.length;
+    for (const n of needs) {
+      if (n.handed_in?.left.length) out.set(n.about, "left");
+      else if (!n.said) out.set(n.about, "says_nothing");
+      else if (most && !shows(n)) out.set(n.about, "shows_nothing");
+    }
+    return out;
+  }
   const found = needs.filter((n) => n.said);
   if (found.length * 2 > needs.length) for (const n of needs) if (!n.said) out.set(n.about, "nothing_found");
   const money = found.flatMap((n) => {

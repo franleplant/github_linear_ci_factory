@@ -47,10 +47,12 @@ test("an agent holds its ticket while it works, and what it says is done waits f
     await say(page, "It says that it is done. That is its word, so the ticket waits in review for a person.");
     await look(page);
 
-    await page.getByRole("button", { name: "Give it again" }).click();
+    await page.getByRole("button", { name: "Send back", exact: true }).click();
+    await page.getByLabel("What is wrong or missing").fill("The back is still rough.");
+    await page.getByRole("button", { name: "Send back", exact: true }).last().click();
     const second = await works("The back is planed too.");
     await expect(notice).toHaveCount(0);
-    await say(page, "Vera saw that something was missing, and gave it back with one press.");
+    await say(page, "Vera saw that something was missing. She sent it back and said what.");
     await second();
     await expect(notice).toBeVisible({ timeout: 30_000 });
 

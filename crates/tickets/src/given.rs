@@ -226,8 +226,12 @@ pub struct GiveIn {
     /// closed, are left as they are.
     #[serde(default)]
     pub more: Vec<String>,
+    /// What is wrong or missing, if it comes back. Whoever goes on with it reads this first. At most 2000
+    /// characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
-operation!(Give: GiveIn => Detail, "tickets.give", "Give to an agent", "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more.");
+operation!(Give: GiveIn => Detail, "tickets.give", "Give to an agent", "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing.");
 impl Command for Give {
     fn run(tx: &mut Tx, i: GiveIn) -> Result<Detail, Fault> {
         let t = load(tx, &i.ticket)?;
@@ -235,7 +239,8 @@ impl Command for Give {
         if t.category.is_closed() {
             return Err(Fault::conflict("This ticket is closed. Reopen it first if there is more to do."));
         }
-        let t = looked_at(tx, t)?;
+        let why = i.why.as_deref().filter(|w| !w.trim().is_empty()).map(crate::work::reason).transpose()?;
+        let t = comes_back(tx, t, why.as_deref())?;
         if t.hold.is_some() {
             return Err(Fault::conflict(
                 "Someone holds this ticket. They have to give it back, or someone who manages the team takes it over.",
@@ -251,7 +256,7 @@ impl Command for Give {
         for other in i.more.iter().filter(|other| **other != id) {
             let t = load(tx, other)?;
             tx.require(&t.scope(), Level::Write)?;
-            let t = looked_at(tx, t)?;
+            let t = comes_back(tx, t, why.as_deref())?;
             if t.hold.is_none() && !t.category.is_closed() {
                 ops::check_member(tx, &i.agent, &t.team)?;
                 give(tx, t, &i.agent)?;
@@ -259,6 +264,17 @@ impl Command for Give {
         }
         Get::run(tx, GetIn { ticket: id, full: false })
     }
+}
+/// Whoever gives it again has looked at what was handed in, and may say what is wrong or missing. The caller saves it.
+fn comes_back(tx: &mut Tx, t: Ticket, why: Option<&str>) -> Result<Ticket, Fault> {
+    if let Some(why) = why {
+        crate::sent_back::note(tx, &t, why)?;
+    }
+    let mut t = looked_at(tx, t)?;
+    if why.is_some() && t.hold.is_none() && !t.category.is_closed() {
+        t.reopened_why = why.map(str::to_owned);
+    }
+    Ok(t)
 }
 pub(crate) fn give(tx: &mut Tx, mut t: Ticket, agent: &str) -> Result<(), Fault> {
     t.assignee = Some(agent.to_owned());

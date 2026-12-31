@@ -56,7 +56,7 @@ test("a person opens a ticket again, and what was built on it does not go on as 
     await say(page, "The prices are wrong, and two more agents have built on them. Jona opens the ticket again and says why.");
     await look(page);
     await page.locator("form").getByRole("button", { name: "Reopen" }).click();
-    await expect(page.getByText("Why it was opened again")).toBeVisible();
+    await expect(page.getByText("Why it came back")).toBeVisible();
     await expect(page.getByText("The jars themselves were not counted.")).toBeVisible();
 
     await open(page, "home");

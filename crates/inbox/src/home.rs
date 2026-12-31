@@ -117,11 +117,25 @@ pub struct SameQuestion {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AskedAlike {
     /// The same for questions of the same step of a workflow, or of the same agent, with the same options in the
-    /// same place. What each is about differs, so each has an answer of its own.
+    /// same place, and `done` for tickets that agents say are done. What each is about differs, so each has an
+    /// answer of its own.
     pub key: String,
     /// The workflow that asks, such as `workflow:x7k2`. Absent if an agent or a person asks by themselves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workflow: Option<String>,
+}
+/// What there is of work that an agent says is done.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct HandedIn {
+    /// Documents and tickets that it made for it, such as `document:x7k2`, as far as you can see them.
+    pub made: Vec<String>,
+    /// Its run recorded evidence.
+    pub evidence: bool,
+    /// What is left all the same, from the next step in its note and the open parts of its plan.
+    pub left: Vec<String>,
+    /// What someone had said was missing when it came back before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<String>,
 }
 /// Something that needs you.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -170,9 +184,12 @@ pub struct Need {
     /// Other objects that need just the same from you, for the same reason. They are not listed again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub others: Vec<String>,
-    /// Look through this question together with the others that have the same key here.
+    /// Look through this together with the others that have the same key here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alike: Option<AskedAlike>,
+    /// An agent says that this ticket is done. `said` holds its words, and `said_by` its run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handed_in: Option<HandedIn>,
 }
 /// Something an agent is doing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -537,6 +554,7 @@ fn asked(v: &View, me: &str, said: &[&str], needs: &mut Vec<Need>) -> Result<(),
                     same: vec![],
                     others: vec![],
                     alike: None,
+                    handed_in: None,
                 });
                 break;
             }

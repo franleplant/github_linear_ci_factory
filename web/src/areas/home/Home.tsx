@@ -23,6 +23,7 @@ import { LimitNeed } from "../agents/Limits";
 import { KeyNeed } from "../agents/Keys";
 import { ServiceNeed } from "../agents/Stopped";
 import { JumpNeed } from "../agents/Jump";
+import { DoneNeed, ToLookAt } from "./Done";
 import { Line } from "./Line";
 import { type Item, gather, unlike } from "./alike";
 import "./home.css";
@@ -68,7 +69,7 @@ function NeedRow(p: { need: Item; twin: boolean }) {
       <Icon aria-label={direct ? t("Direct message") : kind?.name} className="home-kind" />
       <Link className="row-main" to={to}>
         <span className="name" dir="auto">
-          {need.each ? <Asking of={need} each={need.each} /> : (need.title ?? id)}
+          {need.each ? <Asking of={need} /> : (need.title ?? id)}
         </span>
       </Link>
       <span className="home-what">
@@ -110,14 +111,24 @@ function NeedRow(p: { need: Item; twin: boolean }) {
   );
 }
 
-/** What several questions of one kind ask. Where the words differ, who asks says it for all of them. */
-function Asking(p: { of: Item; each: Need[] }) {
-  const { of, each } = p;
+/** What several of one kind ask. Where the words differ, who asks says it for all of them. */
+function useAsked(of: Item): string {
   const name = useNames();
   const workflow = useGlance(of.alike?.workflow ?? "").data?.title;
-  if (each.every((n) => n.title === of.title)) return of.title;
+  const { each } = of;
+  const title = of.title ?? of.about;
+  if (each && of.handed_in) {
+    const agents = new Set(each.map((n) => n.said_by?.member)).size;
+    return agents === 1
+      ? plural(each.length, { one: "{who} says that {n} ticket is done", other: "{who} says that {n} tickets are done" }, { who: name(of.said_by?.member ?? "") })
+      : plural(agents, { one: "{n} agent says that {tickets} tickets are done", other: "{n} agents say that {tickets} tickets are done" }, { tickets: each.length });
+  }
+  if (!each || each.every((n) => n.title === of.title)) return title;
   const who = workflow ?? (of.holds_up[0] ? name(of.holds_up[0]) : undefined);
-  return who ? plural(each.length, { one: "{n} question from {who}", other: "{n} questions from {who}" }, { who }) : of.title;
+  return who ? plural(each.length, { one: "{n} question from {who}", other: "{n} questions from {who}" }, { who }) : title;
+}
+function Asking(p: { of: Item }) {
+  return useAsked(p.of);
 }
 /** How many there are, and how many of them need a look of their own. */
 function OfThem(p: { of: Item; each: Need[] }) {
@@ -126,10 +137,10 @@ function OfThem(p: { of: Item; each: Need[] }) {
   return (
     <>
       {/* Where the words differ, the line above says how many. */}
-      {p.each.every((n) => n.title === p.of.title) && <span>{workflow ? rich("{n} from {who}", { n: p.each.length, who: <bdi key="w">{workflow}</bdi> }) : plural(p.each.length, { one: "{n} question", other: "{n} questions" })}</span>}
+      {!p.of.handed_in && p.each.every((n) => n.title === p.of.title) && <span>{workflow ? rich("{n} from {who}", { n: p.each.length, who: <bdi key="w">{workflow}</bdi> }) : plural(p.each.length, { one: "{n} question", other: "{n} questions" })}</span>}
       {odd > 0 && (
         <StatusMark mark="warn" tone="wait">
-          {plural(odd, { one: "{n} is unlike the others", other: "{n} are unlike the others" })}
+          {p.of.handed_in ? plural(odd, { one: "Look closely at {n}", other: "Look closely at {n}" }) : plural(odd, { one: "{n} is unlike the others", other: "{n} are unlike the others" })}
         </StatusMark>
       )}
     </>
@@ -330,11 +341,9 @@ function Answering(p: { need: Need }) {
 function NeedOpen(p: { need: Item }) {
   const { need } = p;
   const { kind, id } = useKind(need.about);
-  const name = useNames();
-  const workflow = useGlance(need.alike?.workflow ?? "").data?.title;
+  const asked = useAsked(need);
   const area = useAreas().find((a) => kind && a.kinds?.includes(kind))?.path;
-  const who = workflow ?? (need.holds_up[0] ? name(need.holds_up[0]) : undefined);
-  const title = need.each && who && !need.each.every((n) => n.title === need.title) ? plural(need.each.length, { one: "{n} question from {who}", other: "{n} questions from {who}" }, { who }) : (need.title ?? id);
+  const title = need.each ? asked : (need.title ?? id);
   return (
     <Page
       title={title}
@@ -362,7 +371,9 @@ function NeedOpen(p: { need: Item }) {
           <p>
             {need.alike?.workflow
               ? rich("{who} asks this for {n} different cases. Each gets an answer of its own.", { who: <Reference key="w" subject={need.alike.workflow} plain />, n: need.each.length })
-              : t("Each gets an answer of its own.")}
+              : need.handed_in
+                ? t("Finish what is good, and send back what is not. Until then nobody else takes them.")
+                : t("Each gets an answer of its own.")}
           </p>
           <Each item={{ ...need, each: need.each }} />
         </>
@@ -412,10 +423,13 @@ function NeedBody(p: { need: Need }) {
           <Said text={need.said} />
         </blockquote>
       )}
+      <ToLookAt need={need} />
       {/* What is agreed to is read before it is agreed to. */}
       {chooses && <InShort subject={need.about} />}
       {chooses ? (
         <Options need={need} />
+      ) : need.handed_in ? (
+        <DoneNeed need={need} />
       ) : need.kind === "conversation" && need.actions.some((a) => a.op === "chat.post") ? (
         <Answering need={need} />
       ) : need.actions.some((a) => a.op === "projects.keep_target") ? (

@@ -2,7 +2,7 @@
 //! know each other, so they meet here.
 
 mod given;
-mod hears;
+pub(crate) mod hears;
 pub(crate) mod mentions;
 mod wanted;
 

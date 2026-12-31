@@ -63,7 +63,7 @@ pub struct Context {
     pub limit: usize,
 }
 
-operation!(Start: StartIn => Context, "tickets.context", "Starting context", "What you need to begin on a ticket: what it asks for, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it.");
+operation!(Start: StartIn => Context, "tickets.context", "Starting context", "What you need to begin on a ticket: what it asks for, what people wrote on it lately, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct StartIn {
     pub ticket: String,
@@ -84,6 +84,15 @@ pub struct Beyond {
     pub asked: fn(&View, &Pull) -> Result<Vec<Asked>, Fault>,
     /// What people said that every agent of the reader's teams does, and where that is kept.
     pub told: fn(&View) -> Result<Vec<Told>, Fault>,
+    /// The latest that people wrote on this ticket, oldest first.
+    pub written: fn(&View, &str) -> Result<Vec<Written>, Fault>,
+}
+pub struct Written {
+    pub by: String,
+    pub text: String,
+    pub message: String,
+    /// It came from outside and nobody accepted it.
+    pub untrusted: bool,
 }
 pub struct Place {
     pub name: String,
@@ -156,7 +165,7 @@ fn way(t: &Ticket, repositories: &[Place]) -> String {
         }
     }
 }
-/// Why it is open again, if somebody said so.
+/// Why it came back, if somebody said so.
 fn open_again(t: &Ticket) -> Option<&str> {
     t.reopened_why.as_deref().filter(|_| !t.category.is_closed())
 }
@@ -168,7 +177,7 @@ fn summary(v: &View, t: &Ticket) -> Result<String, Fault> {
     };
     let mut text = format!("{} ({}, {})", t.title, t.id, state(t));
     if let Some(why) = open_again(t) {
-        text += &format!("\nIt was finished before, and opened again: {}", first_lines(why, 400));
+        text += &format!("\nSomeone looked at what was done before, and sent it back: {}", first_lines(why, 400));
     }
     if !said.is_empty() {
         text += &format!("\n{said}");
@@ -204,7 +213,7 @@ impl Query for Start {
             description.push_str("\n\n");
         }
         if let Some(why) = open_again(&t) {
-            description += &format!("It was finished before, and opened again: {why}\n\n");
+            description += &format!("Someone looked at what was done before, and sent it back: {why}\n\n");
         }
         let beyond = *v.service::<Beyond>()?;
         let mut called = Vec::new();
@@ -227,6 +236,19 @@ impl Query for Start {
         for (from, text) in (beyond.told)(v)? {
             let title = "A person said that every agent of your team does this".into();
             bag.add(title, text, from, "corrections.mine", json!({}));
+        }
+
+        // What people wrote on it since may change what it asks for.
+        let guarded = v.actor().run.is_some() && !v.in_untrusted_run();
+        for w in (beyond.written)(v, &t.id)? {
+            let title = format!("{} wrote on this ticket", w.by);
+            let input = json!({ "conversation": here(&t.id) });
+            if guarded && w.untrusted {
+                let what = format!("{title}, which came from outside and nobody accepted");
+                bag.leave(what, w.text.chars().count(), "chat.read", input);
+            } else {
+                bag.add(title, w.text, format!("message:{}", w.message), "chat.read", input);
+            }
         }
 
         if let Some(p) = t.project.as_ref().map(|p| v.get::<Project>(p)).transpose()?.flatten() {
@@ -259,7 +281,6 @@ impl Query for Start {
         }
         // Someone who begins may be about to do again what is there. One with just the same title is
         // more likely to be the last of a kind that comes back.
-        let guarded = v.actor().run.is_some() && !v.in_untrusted_run();
         let like = v.as_system("to choose the one to tell of, which is then read as the reader", |v| {
             let all = crate::triage::alike(v, &t.team, &t.title, &t.id, 5)?.into_iter();
             all.filter(|a| a.percent >= 60).map(|a| v.get::<Ticket>(&a.ticket.id)).collect::<Result<Vec<_>, _>>()

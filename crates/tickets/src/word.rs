@@ -99,11 +99,15 @@ pub(crate) fn show(v: &View, t: &Ticket) -> Result<Option<WordOut>, Fault> {
 
 /// Whether the agent wrote down that something comes next. Many write a word there to say that nothing does.
 fn has_rest(v: &View, t: &Ticket, agent: &str) -> Result<bool, Fault> {
+    Ok(rest(v, t, agent)?.is_some())
+}
+/// What that is.
+pub fn rest(v: &View, t: &Ticket, agent: &str) -> Result<Option<String>, Fault> {
     const NOTHING: [&str; 7] = ["", "nothing", "none", "n/a", "na", "no", "nothing left"];
     let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop();
     let note = note.filter(|n| n.author.member == agent && n.seq > t.reopened);
-    Ok(note.is_some_and(|n| {
-        let next = n.next.trim().trim_end_matches(['.', '!']).to_lowercase();
+    Ok(note.map(|n| n.next).filter(|n| {
+        let next = n.trim().trim_end_matches(['.', '!']).to_lowercase();
         !NOTHING.contains(&next.as_str()) && next.chars().any(char::is_alphanumeric)
     }))
 }

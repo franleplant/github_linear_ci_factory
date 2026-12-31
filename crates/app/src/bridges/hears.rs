@@ -9,10 +9,12 @@ use agents::work::{Phase, Session};
 use chat::answers::{self, Answering};
 use chat::hears::Hears;
 use chat::model::Message;
+use chat::reading;
 use chat::spot::message_by_id;
-use kernel::{Actor, Event, Fault, Level, Record, Scope, Tx, View};
+use kernel::{Actor, Event, Fault, Level, MemberKind, Record, Scope, Tx, View};
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use tickets::context::Written;
 use tickets::given;
 use tickets::model::Ticket;
 use workflows::model::{Run, StepRun};
@@ -134,6 +136,42 @@ pub(super) fn tell(tx: &mut Tx, a: &AtWork, m: &Message) -> Result<bool, Fault> 
     }
     tx.has_read(&a.run.id, &m.place)?;
     Ok(true)
+}
+
+/// The latest that people wrote on a ticket, oldest first, for whoever begins on it.
+pub fn written(v: &View, ticket: &str) -> Result<Vec<Written>, Fault> {
+    /// So many are looked through, and so many are told.
+    const LOOK: u64 = 50;
+    const TOLD: usize = 5;
+    let conversation = format!("ticket:{ticket}");
+    let Some(c) = reading::line(v, &conversation)? else { return Ok(vec![]) };
+    if v.level(&c.place)? < Level::Read {
+        return Ok(vec![]);
+    }
+    let from = c.last.saturating_sub(LOOK - 1);
+    let mut all = v.as_system("what there is where they can read, before deciding whether to read it", |v| {
+        reading::from_number(v, &conversation, from, c.last, LOOK as usize)
+    })?;
+    // With whatever program a person wrote it. What agents and workflows write there is not theirs.
+    all.retain(|m| m.run.is_none() && !m.workflow && m.deleted_by.is_none() && m.hidden.is_none());
+    let mut by = BTreeMap::new();
+    for m in &all {
+        if !by.contains_key(&m.by) {
+            by.insert(m.by.clone(), reading::author(v, &m.by)?);
+        }
+    }
+    all.retain(|m| by[&m.by].kind != MemberKind::Agent && !m.text.trim().is_empty());
+    let guarded = v.actor().run.is_some() && !v.in_untrusted_run();
+    let mut told = Vec::new();
+    for m in all.split_off(all.len().saturating_sub(TOLD)) {
+        let untrusted = !v.is_trusted(&m.place, &m.origin)?;
+        if !(untrusted && guarded) {
+            // Read by them, so that what they do next is known to rest on it.
+            v.get::<Message>(&m.key())?;
+        }
+        told.push(Written { by: by[&m.by].name.clone(), text: m.text, message: m.id, untrusted });
+    }
+    Ok(told)
 }
 
 /// Who reads what the actor writes here, for the line below the box.

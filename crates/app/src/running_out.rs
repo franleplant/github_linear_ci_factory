@@ -97,6 +97,7 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
         same: vec![],
         others: vec![],
         alike: None,
+        handed_in: None,
     }])
 }
 pub(crate) fn within(left: u64) -> String {
