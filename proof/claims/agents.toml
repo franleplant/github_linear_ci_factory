@@ -2897,3 +2897,21 @@ covers = "code"
 file = "web/e2e/changes-an-answer.spec.ts"
 check = "whoever changes an answer sends back what was done with the old one, or it is marked"
 limits = "One story in Chromium with two agents and two tickets, with a script in place of the model."
+
+[[claim]]
+supports = ["TKT-25", "FAC-21"]
+claim = "Before tickets are given out to agents, it is said which of them have nothing but a title, and which have nearly the same title as one that someone has already or that is given out with them. Two that are linked are not pointed out. Agents that go on by themselves leave such a second ticket to a person."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "tickets_that_need_a_look_are_named_before_they_are_given_out"
+limits = "Likeness is that of the words in the titles, so the same wish in other words is missed, and so are tickets that contradict each other. An agent that asks for its next ticket by itself is told nothing before it begins. A comment that says more than the title is not noticed."
+
+[[claim]]
+supports = ["TKT-25", "FAC-21"]
+claim = "Where many tickets are given out in one step, those that need a look come first with the reason. The second of two that ask for the same is not ticked."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/looks-first.spec.ts"
+check = "whoever gives out many tickets sees first which of them need a look"
+limits = "One story in Chromium with four agents that run elsewhere and five tickets."
