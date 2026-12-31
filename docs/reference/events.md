@@ -3678,7 +3678,7 @@ An agent no longer takes the next ticket of a team by itself.
 |---|---|---|
 | `team` | text |  |
 | `agent` | text |  |
-| `why` | time\|stopped\|stuck\|no_access\|enough |  |
+| `why` | time\|stopped\|stuck\|no_access\|enough\|replaced |  |
 
 
 ## ticket.agents_keep_on
@@ -3827,6 +3827,18 @@ An import brought a ticket from another service, or changes to it.
 | `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
 | `holder` | text | Optional. |
 | `epoch` | number |  |
+
+
+## ticket.keep_on_ended_for
+
+Someone ended that agents go on by themselves for another person, or lets them go on in their own name instead.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `agents` | number |  |
+| `of` | text |  |
+| `replaced` | yes or no |  |
 
 
 ## ticket.labelled

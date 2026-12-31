@@ -55,6 +55,8 @@ const morning = (): string => {
   const two = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T08:00`;
 };
+/** The hour matters here, and not only the day. */
+const At = (p: { at: number }) => <time dateTime={new Date(p.at).toISOString()}>{t("{day}, {time}", { day: shortDate(p.at), time: clock(p.at) })}</time>;
 const Until = () => <TextField name="until" type="datetime-local" label={t("Until")} defaultValue={morning()} required />;
 const untilOf = (form: FormData) => new Date(String(form.get("until"))).getTime();
 const goOn = () => toast({ text: t("They go on by themselves now") });
@@ -67,6 +69,12 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
   const helps = ready[0] !== undefined && holdsUp.has(`ticket:${ready[0].id}`);
   const [on, setOn] = useState(false);
   const busy = p.all.at_work?.find((x) => x.team === p.team.team)?.agents ?? [];
+  const me = useRead("access.me", {}).data?.id;
+  // An agent goes on for one person in one team at a time.
+  const elsewhere = (p.all.keep_on ?? []).filter((x) => x.on && (x.team !== p.team.team || x.by.member !== me));
+  const goesOn = (x: KeptOnTeam) => x.agents.filter((a) => a.why == null && [...agents, ...busy].includes(a.agent)).map((a) => a.agent);
+  const mayTake = elsewhere.filter((x) => x.can_stop && goesOn(x).length > 0);
+  const taken = (form: FormData) => elsewhere.filter((x) => !mayTake.includes(x) || form.get("replace") === null).flatMap(goesOn);
   const pairs = agents.slice(0, ready.length).flatMap((agent, i) => (ready[i] ? [{ agent, ticket: ready[i] }] : []));
   const picked = (form: FormData) => pairs.filter((x) => form.get(x.ticket.id) !== null);
   return (
@@ -77,7 +85,15 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
       about={p.team.team}
       input={(form) =>
         on
-          ? { team: p.team.team, agents: [...picked(form).map((x) => x.agent), ...agents.slice(pairs.length), ...busy], until: untilOf(form) }
+          ? {
+              team: p.team.team,
+              agents: [...picked(form).map((x) => x.agent), ...agents.slice(pairs.length), ...busy].filter((a) => !taken(form).includes(a)),
+              until: untilOf(form),
+              replace: form.get("replace") !== null,
+              first: picked(form)
+                .filter((x) => !taken(form).includes(x.agent))
+                .map((x) => ({ agent: x.agent, ticket: x.ticket.id })),
+            }
           : { to: picked(form).map((x) => ({ agent: x.agent, ticket: x.ticket.id })) }
       }
       onDone={(out) =>
@@ -97,11 +113,25 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
       </ul>
       <CheckField name="on" label={t("Then go on with the next ones")} defaultChecked={on} onChange={setOn} />
       {on && <Until />}
+      {on && mayTake.length > 0 && (
+        <CheckField
+          name="replace"
+          label={plural(new Set(mayTake.flatMap(goesOn)).size, { one: "Also take {n} agent that already goes on for someone", other: "Also take {n} agents that already go on for someone" })}
+          tell={
+            <>
+              {mayTake.map((x) => (
+                <span key={`${x.team} ${x.at}`}>{rich("{who} set it, until {until}.", { who: <Who key="who" id={x.by.member} />, until: <At key="until" at={x.until} /> })} </span>
+              ))}
+              {t("They are told.")}
+            </>
+          }
+        />
+      )}
       <p className="muted">
         {on ? (
           <>
             {busy.length > 0 && <>{plural(busy.length, { one: "{n} agent that is at work now goes on too.", other: "{n} agents that are at work now go on too." })} </>}
-            {LEFT_OUT()}
+            {t("The tickets above go out first. After that, tickets that an agent stopped at and those whose text came from outside are left out.")}
           </>
         ) : (
           <>
@@ -172,12 +202,7 @@ function GoesOn(p: { of: KeptOnTeam }) {
   const x = p.of;
   const teams = useTeams();
   const sum = (key: "took" | "done" | "left") => x.agents.reduce((n, a) => n + a[key], 0);
-  // The hour matters here, and not only the day.
-  const until = (
-    <time key="until" dateTime={new Date(x.until).toISOString()}>
-      {t("{day}, {time}", { day: shortDate(x.until), time: clock(x.until) })}
-    </time>
-  );
+  const until = <At key="until" at={x.until} />;
   const stuck = x.agents.filter((a) => a.why === "stuck").length;
   return (
     <li className="row free-row">
@@ -190,7 +215,7 @@ function GoesOn(p: { of: KeptOnTeam }) {
         <span className="small muted">{agentsOf(x.agents.length)}</span>
       </span>
       <span className="free-why">
-        {x.on ? rich("Go on by themselves until {until}", { until }) : t("Went on by themselves, which is over")}
+        {x.on ? rich("Go on by themselves until {until}", { until }) : x.agents.every((a) => a.why === "replaced") ? t("Went on by themselves, until someone else took them over") : t("Went on by themselves, which is over")}
         <br />
         <span className="small muted">
           {[

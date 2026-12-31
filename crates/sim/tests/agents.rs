@@ -5134,10 +5134,59 @@ fn agents_that_a_person_let_go_on_take_the_next_ticket_until_it_ends() {
     assert_eq!(has(end + 2, &late), (Value::Null, json!("not_started")));
     assert_eq!(of(end + 2, &ann)["why"], "no_access");
 
+    // What the person chose goes out first, also if an agent stopped at it before.
+    let left = o.at(end + 2, &o.owner, "tickets.list", json!({ "team": "core" })).unwrap()["items"].clone();
+    let left = left.as_array().unwrap().iter().find(|t| t["category"] == "not_started" && t["id"] != json!(late));
+    let left = left.unwrap()["id"].as_str().unwrap().to_owned();
+    let with = |agent: &str| {
+        let mut input = on(json!([ann]), end + HOUR);
+        input["first"] = json!([{ "ticket": left, "agent": agent }]);
+        input
+    };
+    let no = o.here(end + 3, &o.owner, "tickets.keep_on", with(&bob)).unwrap_err().message;
+    assert!(no.contains("also in `agents`"), "{no}");
+    o.here(end + 3, &o.owner, "tickets.keep_on", with(&ann)).unwrap();
+    assert_eq!((has(end + 3, &left).0, of(end + 3, &ann)["took"].clone()), (json!(ann), json!(1)));
+
     // Whoever can change the tickets ends it.
     o.here(end + 3, &o.owner, "tickets.keep_on", on(json!([ann, cid]), end + HOUR)).unwrap();
     let only = json!({ "team": "core", "agents": [ann] });
     assert_eq!(o.at(end + 3, &o.owner, "tickets.keep_on_no_more", only).unwrap()["agents"], json!([ann]));
     settle(end + 3);
     assert_ne!(has(end + 3, &late).0, json!(ann));
+
+    // Someone else who lets it go on learns whose it is first, and that person is told.
+    let sue = o.person("Sue", Some("manage"));
+    let since = end + 4;
+    let of_cid = |until: u64, more: Value| {
+        let mut input = on(json!([cid]), until);
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        input
+    };
+    let no = o.here(since, &sue, "tickets.keep_on", of_cid(end + 2 * HOUR, json!({}))).unwrap_err().message;
+    assert!(no.contains("already goes on") && no.contains("`replace`"), "{no}");
+    let groups = |now: u64| o.at(now, &o.owner, "tickets.free_agents", json!({})).unwrap()["keep_on"].clone();
+    assert_eq!(groups(since)[0]["until"], json!(end + HOUR));
+    o.here(since, &sue, "tickets.keep_on", of_cid(end + 2 * HOUR, json!({ "replace": true }))).unwrap();
+    let all = groups(since);
+    assert_eq!((&all[0]["by"]["member"], &all[0]["on"]), (&json!(sue), &json!(true)), "{all}");
+    let before = all[1]["agents"].as_array().unwrap().iter().find(|a| a["agent"] == cid).unwrap().clone();
+    assert_eq!((&all[1]["by"]["member"], &before["why"]), (&json!(o.owner), &json!("replaced")), "{all}");
+    while world::follow(&o.engine, "r", since).unwrap() {}
+    let told = |who: &str| o.at(since, who, "inbox.list", json!({})).unwrap().to_string();
+    assert!(told(&o.owner).contains("They let an agent go on in their own name"), "{}", told(&o.owner));
+    assert!(!told(&sue).contains("go on in their own name"));
+    // Setting another time oneself asks nothing, and what it took stays.
+    o.here(since + 1, &sue, "tickets.keep_on", of_cid(end + 3 * HOUR, json!({}))).unwrap();
+    let all = groups(since + 1);
+    assert_eq!((&all[0]["until"], &all[1]["by"]["member"]), (&json!(end + 3 * HOUR), &json!(o.owner)), "{all}");
+    // In a team that Sue may not change, it is not hers to end, and she learns neither whose nor where.
+    o.ok(&o.owner, "access.create_team", json!({ "handle": "cellar", "name": "Cellar", "visibility": "private" }));
+    let give = |to: &str| json!({ "place": "team:cellar", "to": { "member": to }, "level": "write" });
+    o.ok(&o.owner, "access.give", give(&cid));
+    let there = json!({ "team": "cellar", "agents": [cid], "until": end + HOUR, "replace": true });
+    o.here(since + 2, &o.owner, "tickets.keep_on", there).unwrap();
+    let no = o.here(since + 3, &sue, "tickets.keep_on", of_cid(end + HOUR, json!({ "replace": true })));
+    let no = no.unwrap_err().message;
+    assert!(no.contains("in another team") && !no.contains("cellar"), "{no}");
 }

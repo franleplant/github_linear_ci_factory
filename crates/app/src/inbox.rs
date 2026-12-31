@@ -721,6 +721,16 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "ticket.at_risk" => return flagged(tx, h, "This ticket is close to missing a target of its team."),
         "ticket.late" => return flagged(tx, h, "This ticket missed a target of its team."),
         "ticket.review_waits" => return review_waits(tx, h),
+        "ticket.keep_on_ended_for" => {
+            let n = e.data["agents"].as_u64().unwrap_or_default();
+            let of = if n == 1 { "an agent".to_owned() } else { format!("{n} agents") };
+            let what = if e.data["replaced"] == true {
+                format!("They let {of} go on in their own name that went on by themselves for you.")
+            } else {
+                format!("They ended that {of} went on by themselves for you.")
+            };
+            return tell(tx, h, &text(h, "of"), Why::Yours, &notice(h, Kind::Outcome, &what));
+        }
         "ticket.repeat_skipped" => return no_ticket_came(tx, h),
         // It works again, someone changed it, or it is gone.
         "ticket.repeated" | "ticket.schedule_saved" => {
