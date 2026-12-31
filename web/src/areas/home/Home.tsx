@@ -40,7 +40,9 @@ type Screen = Ops["home.show"]["output"];
 const REVIEWS = 5;
 type Held = keyof ReturnType<typeof headings>;
 
-const keyOf = (n: Item): string => (n.each ? `alike-${n.alike?.key}` : `${n.kind}-${n.about}`);
+/** One ticket can be like several others, and each pair is looked at by itself. */
+const pairOf = (n: Item): string => (n.others?.length === 1 && n.actions.some((a) => a.op === "overlaps.settle") ? `+${n.others[0]}` : "");
+const keyOf = (n: Item): string => (n.each ? `alike-${n.alike?.key}` : `${n.kind}-${n.about}${pairOf(n)}`);
 
 /** Read up to a message, and not one message by itself: that is so where everything is said to them. */
 const isDirect = (n: Need): boolean => n.kind === "conversation" && n.about.startsWith("channel:") && n.actions.some((a) => a.op === "chat.mark_read" && (a.input as Ops["chat.mark_read"]["input"]).upto != null);
