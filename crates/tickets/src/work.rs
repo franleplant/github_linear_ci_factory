@@ -1,7 +1,8 @@
 //! Finding, holding, and finishing work.
 
 use crate::first;
-use crate::life::{self, lease_fault, load, may_move, mine, missing, not_paused, paused, take};
+use crate::given::{is_handed_in, looked_at};
+use crate::life::{self, lease_fault, load, may_move, mine, missing, not_paused, paused, sign_of_life, take};
 use crate::links::{self, Shown};
 use crate::model::*;
 use crate::operation;
@@ -166,6 +167,9 @@ impl Query for Why {
             Category::Triage => Some("Nobody has accepted it from triage yet."),
             Category::Backlog => Some("It is in the backlog. Plan it to make it ready."),
             Category::NotStarted => None,
+            Category::InReview if is_handed_in(v, &t)? => {
+                Some("Its agent says that it is done, and it waits for a person to look.")
+            }
             Category::InProgress | Category::InReview => Some("Someone is already working on it."),
             _ => Some("It is closed."),
         };
@@ -205,7 +209,18 @@ pub struct ClaimIn {
 }
 impl Command for Claim {
     fn run(tx: &mut Tx, i: ClaimIn) -> Result<Ticket, Fault> {
-        let t = mine(tx, &i.ticket)?;
+        let mut t = mine(tx, &i.ticket)?;
+        if is_its(tx, &t) {
+            // It has had it since it began, and only asks for what it needs to know.
+            if let (Some(m), Some(h)) = (i.minutes, t.hold.as_mut()) {
+                crate::flow::check_minutes(m)?;
+                h.length = Some(m * 60_000);
+            }
+            sign_of_life(tx, &mut t);
+            tx.put(&t)?;
+            return Ok(t);
+        }
+        let t = looked_at(tx, t)?;
         if t.hold.is_some() {
             return Err(lease_fault(tx, LeaseError::Held, &t));
         }
@@ -226,6 +241,17 @@ impl Command for Claim {
         not_paused(tx, &t)?;
         take(tx, t, i.minutes)
     }
+}
+/// Whether the actor holds it already, in this same run.
+fn is_its(tx: &Tx, t: &Ticket) -> bool {
+    let a = tx.actor();
+    let same = |h: &Hold| h.holder == a.member && h.run.is_some() && h.run == a.run;
+    t.category == Category::InProgress && t.hold.as_ref().is_some_and(same)
+}
+pub(crate) fn is_agent(tx: &Tx) -> Result<bool, Fault> {
+    let me = &tx.actor().member;
+    let member = View::as_system(tx, "only what kind of member it is", |v| v.get::<Member>(me))?;
+    Ok(tx.actor().run.is_some() || member.is_none_or(|m| m.is_agent()))
 }
 /// Refuses if the ticket waits on anything unfinished (TKT-5), and says what.
 fn still_waits(tx: &Tx, t: &Ticket, what: &str) -> Result<(), Fault> {
@@ -262,6 +288,16 @@ impl Command for ClaimNext {
     fn run(tx: &mut Tx, i: ClaimNextIn) -> Result<ClaimNextOut, Fault> {
         tx.require(&Scope::team(&i.team), Level::Write)?;
         let me = tx.actor().member.clone();
+        // What it was given and began with comes first, until it is finished or given back.
+        if let Some(run) = tx.actor().run.clone() {
+            for (t, _) in life::held_in(tx, &run, &me, "")? {
+                let is_given = crate::given::of(tx, &t.id)?.is_some_and(|g| g.run.as_ref() == Some(&run));
+                if is_given && t.team == i.team && t.category == Category::InProgress {
+                    let because = Some("You hold it already, because it was given to you.".into());
+                    return Ok(ClaimNextOut { ticket: Some(t), because });
+                }
+            }
+        }
         // Nobody else can take what was given to them, so it would lie there while they do something else.
         if let Some(t) = first_of_mine(tx, &i, &me)? {
             let t = load(tx, &t.id)?;
@@ -451,7 +487,7 @@ impl Query for Notes {
     }
 }
 
-operation!(Finish: FinishIn => Ticket, "tickets.finish", "Finish", "Marks a ticket you hold as done. Refused while something is missing, unless you manage the team and say why it is done anyway.");
+operation!(Finish: FinishIn => Ticket, "tickets.finish", "Finish", "Marks a ticket you hold as done, or one that an agent says it is done with. Refused while something is missing, unless you manage the team and say why it is done anyway.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct FinishIn {
     pub ticket: String,
@@ -477,10 +513,14 @@ impl Command for Finish {
         if t.category.is_closed() {
             return Err(closed(&t));
         }
+        // The agent that holds it is done, and waits for a person to say so (TKT-24).
+        let looked = i.epoch.is_none() && !is_agent(tx)? && is_handed_in(tx, &t)?;
         if t.hold.is_none() && i.epoch.is_none() {
             return Err(Fault::conflict("Take this ticket with tickets.claim before you finish it."));
         }
-        may_move(tx, &t, i.epoch)?;
+        if !looked {
+            may_move(tx, &t, i.epoch)?;
+        }
         not_paused(tx, &t)?;
         still_waits(tx, &t, "cannot be done while it")?;
         if let Some(what) = missing(tx, &t)? {

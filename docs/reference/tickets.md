@@ -545,7 +545,7 @@ GIVEN=$(plumbline tickets create core "Check the links in the manual" --only id)
 
 ## Finish
 
-Marks a ticket you hold as done. Refused while something is missing, unless you manage the team and say why it is done anyway.
+Marks a ticket you hold as done, or one that an agent says it is done with. Refused while something is missing, unless you manage the team and say why it is done anyway.
 
 | Through | Call |
 |---|---|
@@ -717,7 +717,7 @@ It answers:
 | `untrusted` | yes or no | Its text is from outside the team, or from a run that read such text, and nobody here has accepted it. |
 | `promises` | list of {ticket, team, promise, target, since, due, flagged, missed, kept} | What it was promised by the team's targets, and whether that was kept. |
 | `from_outside` | {at, email, said} | Optional. It was sent through the public form or by email, and this was said since. |
-| `given` | {ticket, team, agent, by, at, run, not_started, ended, tells, elsewhere, silent} | Optional. The agent it was given to, and the run that began because of it. |
+| `given` | {ticket, team, agent, by, at, run, not_started, ended, tells, elsewhere, silent, done} | Optional. The agent it was given to, and the run that began because of it. |
 | `version` | number | Pass as `expect` when changing the ticket, to be refused if it changed in between. |
 
 ```sh
@@ -768,7 +768,7 @@ It answers:
 | `untrusted` | yes or no | Its text is from outside the team, or from a run that read such text, and nobody here has accepted it. |
 | `promises` | list of {ticket, team, promise, target, since, due, flagged, missed, kept} | What it was promised by the team's targets, and whether that was kept. |
 | `from_outside` | {at, email, said} | Optional. It was sent through the public form or by email, and this was said since. |
-| `given` | {ticket, team, agent, by, at, run, not_started, ended, tells, elsewhere, silent} | Optional. The agent it was given to, and the run that began because of it. |
+| `given` | {ticket, team, agent, by, at, run, not_started, ended, tells, elsewhere, silent, done} | Optional. The agent it was given to, and the run that began because of it. |
 | `version` | number | Pass as `expect` when changing the ticket, to be refused if it changed in between. |
 
 ```sh

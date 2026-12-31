@@ -47,6 +47,7 @@ test("someone says a goal, an agent proposes the tickets, and another does them"
           ? []
           : [{ uses: [use("tickets.finish", { ticket, epoch: 1 })] }]),
     ];
+    if (told.includes(LEFT) && turn >= lines.length) return { uses: [["finish", { outcome: "partly", summary: "The words are there, the letter is not.", not_done: ["Send it"] }]] };
     return lines[turn] ?? finish("It is ready to be looked at.");
   }, 100);
   let provider: { id: string } | undefined;

@@ -10,11 +10,13 @@ const WHY: Record<string, string> = { "Wick trimmer": "The tide table did not lo
 test("a model that refuses its key holds work up, and what several agents could not do is one line", { tag: "@film" }, async ({ page, request, browser }) => {
   const owner = Agent.owner(request);
   let fails = false;
+  // Each time that they begin they hold their tickets anew.
+  let epoch = 1;
   const mind = new Mind((turn, messages): Line => {
     const told = JSON.stringify(messages);
     const ticket = /ticket:([a-z0-9]+) was assigned to you/.exec(told)?.[1] ?? "";
     if (fails) return { uses: [["finish", { outcome: "failed", summary: WHY[Object.keys(WHY).find((n) => told.includes(`You are ${n}`)) ?? ""] }]] };
-    const lines: Line[] = [{ uses: [["use", { operation: "tickets.claim", input: { ticket } }]] }, { uses: [["use", { operation: "tickets.finish", input: { ticket, epoch: 1 } }]] }];
+    const lines: Line[] = [{ uses: [["use", { operation: "tickets.claim", input: { ticket } }]] }, { uses: [["use", { operation: "tickets.finish", input: { ticket, epoch } }]] }];
     return lines[turn] ?? { uses: [["finish", { outcome: "done", summary: "It is done." }]] };
   }, 10);
   let provider: { id: string } | undefined;
@@ -65,6 +67,7 @@ test("a model that refuses its key holds work up, and what several agents could 
     await say(page, "This time they stopped for a reason of their own. Each says it in its words, and it is easy to see that it is one.");
     await look(page);
     fails = false;
+    epoch = 2;
     await page.getByRole("button", { name: "Give all of them again" }).click();
     await done(second);
     await say(page, "Once that is put right, one press gives all of it again.");

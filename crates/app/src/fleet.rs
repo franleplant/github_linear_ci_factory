@@ -52,6 +52,7 @@ fn known(v: &View, m: &Member, from: u64) -> Result<Known, Fault> {
             goes_on: w.about.starts_with("ticket:")
                 && !w.stuck
                 && w.what != home::PAUSED
+                && w.what != home::HANDED_IN
                 && w.quiet_since.is_none()
                 && !asked.iter().any(|(_, about)| about.contains(&w.about)),
             silent: w.quiet_since.is_some(),

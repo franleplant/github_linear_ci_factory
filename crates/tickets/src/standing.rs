@@ -158,7 +158,9 @@ impl Count {
             self.facts.open += 1;
             self.ready += u32::from(t.is_ready(v.now()));
             self.blocked += u32::from(t.waiting);
-            self.workers.extend(t.hold.as_ref().map(|h| h.holder.clone()));
+            if !given::is_handed_in(v, &t)? {
+                self.workers.extend(t.hold.as_ref().map(|h| h.holder.clone()));
+            }
             if direction::is_stopped(v, &t.id)? {
                 // What is still open of it, such as a change, waits for nobody.
                 self.facts.paused += 1;
@@ -332,7 +334,8 @@ pub struct ByAgents(pub fn(&View, &str) -> Result<Option<u64>, Fault>);
 
 /// Something that has to be done before a ticket can go on.
 struct Asked {
-    kind: OutsideKind,
+    /// None if a person has to look at the ticket itself, because its agent says that it is done.
+    kind: Option<OutsideKind>,
     id: String,
     /// Only agents were asked, the last of them at this time.
     by_agents: Option<u64>,
@@ -342,7 +345,7 @@ struct Asked {
 fn asked(v: &View, ticket: &str) -> Result<Vec<Asked>, Fault> {
     v.as_system("a goal waits for a person, whoever can see the question", |v| {
         let decision = OutsideKind::Decision;
-        let question = |id| Asked { kind: decision, id, by_agents: None };
+        let question = |id| Asked { kind: Some(decision), id, by_agents: None };
         let about = v.by::<Outside>("about", &(subject(ticket), decision.name()), None, usize::MAX)?.items;
         let mut all: Vec<_> = about.into_iter().filter(|o| !o.finished).map(|o| question(o.id)).collect();
         for a in v.list::<Await>(&(ticket, decision.name()), None, usize::MAX)?.items {
@@ -353,16 +356,21 @@ fn asked(v: &View, ticket: &str) -> Result<Vec<Asked>, Fault> {
         for p in links::closers(v, &ticket.to_owned())? {
             if p.state == PullState::Open && !p.needs_work {
                 let by_agents = v.service::<ByAgents>().map(|s| s.0).map_or(Ok(None), |by| by(v, &p.id))?;
-                all.push(Asked { kind: OutsideKind::PullRequest, id: p.id, by_agents });
+                all.push(Asked { kind: Some(OutsideKind::PullRequest), id: p.id, by_agents });
             }
+        }
+        let its = v.get::<Ticket>(&ticket.to_owned())?;
+        if its.map(|t| given::is_handed_in(v, &t)).transpose()? == Some(true) {
+            all.push(Asked { kind: None, id: ticket.into(), by_agents: None });
         }
         Ok(all)
     })
 }
 fn readable(v: &View, Asked { kind, id, .. }: Asked) -> Result<Option<String>, Fault> {
     Ok(match kind {
-        OutsideKind::PullRequest => v.get::<Pull>(&id)?.map(|p| format!("pull:{}", p.id)),
-        _ => v.get::<Outside>(&(kind.name().into(), id))?.map(|o| format!("{}:{}", kind.name(), o.id)),
+        None => v.get::<Ticket>(&id)?.map(|t| t.subject()),
+        Some(OutsideKind::PullRequest) => v.get::<Pull>(&id)?.map(|p| format!("pull:{}", p.id)),
+        Some(kind) => v.get::<Outside>(&(kind.name().into(), id))?.map(|o| format!("{}:{}", kind.name(), o.id)),
     })
 }
 

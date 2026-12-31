@@ -2806,8 +2806,9 @@ fn work_waits_for_a_model_that_does_not_answer_and_goes_on_by_itself() {
     };
     let give = |now: u64, title: &str| -> Vec<String> {
         let mut to = Vec::new();
-        for a in &agents {
-            let t = json!({ "team": "core", "title": title, "unrelated": true });
+        // Tickets that ask for the same are pointed out once agents hold them.
+        for (a, of) in agents.iter().zip(["the orchard gate", "every chimney", "winter boats"]) {
+            let t = json!({ "team": "core", "title": format!("{title} {of}"), "unrelated": true });
             to.push(json!({ "ticket": o.at(now, &rosa, "tickets.create", t).unwrap()["id"], "agent": a }));
         }
         o.at(now, &rosa, "tickets.give_out", json!({ "to": to })).unwrap();

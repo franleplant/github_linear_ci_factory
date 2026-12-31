@@ -116,7 +116,7 @@ pub(crate) fn indexes(t: &Ticket) -> Option<(&'static str, Vec<u8>)> {
 /// agent, so it keeps the ticket, and begins once more when nothing holds that up. Call as the system.
 pub(crate) fn waits_again(tx: &mut Tx, g: given::Given, mut t: Ticket) -> Result<(), Fault> {
     let agent = g.agent.clone();
-    tx.put(&given::Given { run: None, not_started: None, ended: None, tells: None, ..g })?;
+    tx.put(&given::Given { run: None, not_started: None, ended: None, tells: None, done: false, ..g })?;
     crate::life::give_back(tx, &mut t)?;
     t.assignee = Some(agent);
     tx.put(&t)
