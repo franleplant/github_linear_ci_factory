@@ -197,7 +197,7 @@ fn enter_with(
     if to != Category::Done {
         t.word = None;
         crate::shaken::settled(tx, t)?;
-    } else if from != to && matches!(cause, Cause::Finished | Cause::ByHand) {
+    } else if from != to && (matches!(cause, Cause::Finished | Cause::ByHand) || crate::given::is_handed_in(tx, t)?) {
         t.word = crate::word::given(tx, t)?;
     }
     if !from.is_held() && to.is_held() {

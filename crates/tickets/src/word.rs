@@ -107,10 +107,16 @@ fn has_rest(v: &View, t: &Ticket, agent: &str) -> Result<bool, Fault> {
         !NOTHING.contains(&next.as_str()) && next.chars().any(char::is_alphanumeric)
     }))
 }
-/// Notes that whoever does this has nothing but its word for it, if it is an agent. Call before the ticket is
-/// saved as done.
+/// Notes that whoever does this has nothing but its word for it, if it is an agent. So does a program that
+/// finishes for a person what an agent says is done, because no person looked. Call before the ticket is saved as
+/// done.
 pub(crate) fn given(tx: &Tx, t: &Ticket) -> Result<Option<Word>, Fault> {
-    let by = tx.actor().author();
+    let looked = tx.actor().is_on_screen() || tx.actor().in_person;
+    let mut by = tx.actor().author();
+    if !looked && crate::given::is_handed_in(tx, t)? {
+        let given = View::as_system(tx, "whose word it is", |v| crate::given::of(v, &t.id))?;
+        by = given.map_or(by, |g| Author { member: g.agent, client: None, run: g.run });
+    }
     View::as_system(tx, "what stands behind a finished ticket, whoever can see it", |v| {
         if !v.get::<Member>(&by.member)?.is_some_and(|m| m.is_agent()) {
             return Ok(None);

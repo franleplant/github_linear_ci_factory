@@ -527,6 +527,19 @@ fn what_an_agent_says_is_done_waits_for_a_person_and_nobody_does_it_again() {
     assert_eq!(finish["op"], json!("tickets.finish"));
     o.ask(&ada, "tickets.finish", finish["input"].clone());
     assert_eq!((state(&a).0, needs(&ada).len()), ("done".into(), 0));
+    assert_eq!(get(&a)["word"], Value::Null, "she looked");
+
+    // A program with her access can finish one too. Nobody looked, so it still is only the word of the agent.
+    let p = new("By a program");
+    give(&p);
+    let program = Actor::member(&ada, "api");
+    let now = o.now.get() + 1;
+    world::ask(&o.engine, "r", &program, "tickets.finish", json!({ "ticket": p }), None, now).unwrap();
+    let d = get(&p);
+    assert_eq!((state(&p).0, &d["word"]["on_word"]), ("done".into(), &json!("said")), "{d}");
+    assert_eq!(d["word"]["by"]["member"], json!(scout));
+    o.ask(&ada, "tickets.confirm", json!({ "ticket": p }));
+    assert_eq!(get(&p)["word"], Value::Null);
 
     // Not good enough: it is given again, and is at work on it, not in review.
     let b = new("Second");
