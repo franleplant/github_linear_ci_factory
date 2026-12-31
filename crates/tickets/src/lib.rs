@@ -21,6 +21,7 @@ pub mod free;
 pub mod given;
 pub mod insights;
 pub mod intake;
+pub mod keeps_on;
 pub mod labels;
 pub mod late;
 pub mod life;
@@ -217,6 +218,8 @@ pub fn register(r: Registry) -> Registry {
         .query::<projects::Roadmap>()
         .query::<free::Free>()
         .command::<given::GiveOut>()
+        .command::<keeps_on::KeepOn>()
+        .command::<keeps_on::Stop>()
         .query::<first::Get>()
         .command::<first::Put>()
         .command::<first::End>()
@@ -241,7 +244,7 @@ pub fn register(r: Registry) -> Registry {
     let r = labels::register(r);
     let r =
         dashboards::register_events(customers::register_events(overlap::register_events(cause::register_events(r))));
-    let r = late::register_events(first::register_events(r));
+    let r = late::register_events(first::register_events(keeps_on::register_events(r)));
     let r = direction::register_events(documents::register_events(r));
     let r = targets::register_events(recurring::register_events(intake::register_events(r)));
     let r = projects::register_events(cycles::register_events(views::register_events(r)));

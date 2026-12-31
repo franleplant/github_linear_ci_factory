@@ -11,6 +11,7 @@ use kernel::{Author, Event, Fault, Member, Record, Scope, Tx, View};
 use rules::plan::SILENT;
 use serde_json::{Value, json};
 use tickets::given::{self, Ended, Given};
+use tickets::keeps_on;
 use tickets::life;
 use tickets::model::{Category, Ticket};
 use tickets::proposals::{self, Proposal, ProposalState};
@@ -92,7 +93,10 @@ fn is_ours(v: &View, e: &Event, agent: &str) -> Result<bool, Fault> {
 
 pub fn assigned(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let ticket = e.data["ticket"].as_str().unwrap_or_default();
-    let by = tx.actor().author();
+    let mut by = tx.actor().author();
+    if let Some(agent) = e.data["member"].as_str().filter(|_| by.member.is_empty()) {
+        by = keeps_on::in_name_of(tx, agent, ticket)?.unwrap_or(by);
+    }
     let to = match e.data["member"].as_str() {
         // What an agent takes for itself it is at already.
         Some(agent) if agent != by.member && is_ours(tx, e, agent)? => Some((agent, by.clone())),
@@ -281,7 +285,8 @@ pub fn ended(tx: &mut Tx, run: &str) -> Result<(), Fault> {
                 RunState::Succeeded if says_done(tx, run)? => Ended::Done,
                 _ => Ended::Before,
             };
-            given::ended(tx, ticket, run, how)
+            given::ended(tx, ticket, run, how)?;
+            goes_on(tx, ticket)
         }
         None => Ok(()),
     }
@@ -301,6 +306,74 @@ pub fn moved_team(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         if g.team == t.team { Ok(()) } else { tx.put(&Given { team: t.team, ..g }) }
     })
 }
+/// Rings when an agent that goes on by itself may be free.
+pub const NEXT: &str = "ticket.next_for_agent";
+/// How often it is looked whether an agent is free, besides when its work ends or a ticket is ready.
+const EVERY: u64 = 10 * 60_000;
+
+/// A person let these agents go on by themselves.
+pub fn keep_on(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    for agent in e.data["agents"].as_array().into_iter().flatten() {
+        tx.at(NEXT, &e.scope, json!({ "agent": agent, "from": tx.now() }), tx.now())?;
+    }
+    Ok(())
+}
+/// A ticket of the team is ready. If agents go on there, one that is free takes it.
+pub fn one_more(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let Some(team) = e.scope.0.strip_prefix("team:") else { return Ok(()) };
+    let goes_on = View::as_system(tx, "only whether agents go on there", |v| keeps_on::in_team(v, team, 1))?;
+    if !goes_on.is_empty() {
+        tx.at(NEXT, &e.scope, json!({ "team": team }), tx.now())?;
+    }
+    Ok(())
+}
+/// Its work for a ticket is over.
+fn goes_on(tx: &mut Tx, ticket: &str) -> Result<(), Fault> {
+    let k = View::as_system(tx, "only whether its agent goes on", |v| {
+        Ok(match given::of(v, ticket)? {
+            Some(g) => keeps_on::of(v, &g.agent)?,
+            None => None,
+        })
+    })?;
+    if let Some(k) = k {
+        tx.at(NEXT, &k.scope(), json!({ "agent": k.agent }), tx.now())?;
+    }
+    Ok(())
+}
+/// Those that are free take their next ticket.
+pub fn next(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
+    if let Some(team) = payload["team"].as_str() {
+        for k in keeps_on::in_team(tx, team, usize::MAX)? {
+            if can_take(tx, &k.agent)? && !keeps_on::take(tx, k)? {
+                break;
+            }
+        }
+        return Ok(());
+    }
+    let Some(k) = keeps_on::of(tx, payload["agent"].as_str().unwrap_or_default())? else { return Ok(()) };
+    let (scope, agent, until, at) = (k.scope(), k.agent.clone(), k.until, k.at);
+    if tx.now() >= until || can_take(tx, &agent)? {
+        keeps_on::take(tx, k)?;
+    }
+    // One that was set anew has a clock of its own.
+    if payload["from"] == json!(at) && keeps_on::of(tx, &agent)?.is_some() {
+        tx.at(NEXT, &scope, payload.clone(), (tx.now() + EVERY).min(until))?;
+    }
+    Ok(())
+}
+fn can_take(tx: &Tx, agent: &str) -> Result<bool, Fault> {
+    let m = tx.get::<Member>(&agent.to_owned())?;
+    let Some(m) = m.filter(|m| m.active) else { return Ok(false) };
+    if tx.is_paused(&m)? {
+        return Ok(false);
+    }
+    // What it was given a moment ago begins in a commit of its own.
+    if tickets::free::has_one(tx, agent)? {
+        return Ok(false);
+    }
+    View::as_system(tx, "only whether it is free", |v| crate::home::takes_more(v, agent))
+}
+
 pub fn is_free(e: &Event) -> bool {
     e.kind == "ticket.ready" || e.data["to"] == json!(Category::NotStarted)
 }

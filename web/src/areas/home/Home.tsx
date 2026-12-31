@@ -626,14 +626,18 @@ function Agents(p: { home: Screen }) {
   // They come with those at work first, so what is not shown is idle unless all that is shown works.
   const idle = working.length < p.home.agents.length || p.home.more_agents === 0;
   // Whoever answers for many has to see here that some do nothing, or nobody ever tells them.
-  const goes = (a: AgentNow) => a.work.some((w) => !w.stuck && w.quiet_since == null && (w.waits_for ?? []).length === 0);
+  const goes = (a: AgentNow) => a.work.some((w) => !w.rests && !w.stuck && w.quiet_since == null && (w.waits_for ?? []).length === 0);
   const going = working.filter(goes).length;
-  const waiting = working.filter((a) => !goes(a) && a.work.some((w) => (w.waits_for ?? []).length > 0)).length;
+  // What they did waits for a look, which does not keep them from something else.
+  const rests = (a: AgentNow) => a.work.length > 0 && a.work.every((w) => w.rests);
+  const more = working.filter(rests).length;
+  const waiting = working.filter((a) => !goes(a) && !rests(a) && a.work.some((w) => (w.waits_for ?? []).length > 0)).length;
   const note = list(
     [
       stuck > 0 && plural(stuck, { one: "{n} is stuck", other: "{n} are stuck" }),
       going > 0 && plural(going, { one: "{n} at work", other: "{n} at work" }),
       waiting > 0 && plural(waiting, { one: "{n} waits for someone", other: "{n} wait for someone" }),
+      more > 0 && plural(more, { one: "{n} could take more", other: "{n} could take more" }),
       idle && others > 0 && plural(others, { one: "{n} without work", other: "{n} without work" }),
     ].filter((x) => x !== false),
   );

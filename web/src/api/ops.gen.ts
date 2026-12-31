@@ -302,6 +302,8 @@ export type AgentDoing = {
   quiet_since?: number | null;
   /** The goal it serves, such as `project:x7k2`. */
   goal?: string | null;
+  /** Its part is done, and it only waits for someone to look at it, so the agent can do something else. */
+  rests?: boolean;
   /** Milliseconds since 1970. */
   since: number;
 };
@@ -3665,6 +3667,8 @@ export type FreeTeam = {
   ready: (Brief)[];
   /** How many tickets are ready in all, counted up to 100. */
   ready_count: number;
+  /** How many of those an agent stopped at, and nobody went on with them since. */
+  stopped_at?: number;
   /** Open tickets that wait on something unfinished. This and the next ones are counted up to 200. */
   waiting: number;
   /** What is at the bottom of that, as far as you can see it. At most two, with what holds up most first. */
@@ -4426,6 +4430,29 @@ export type KeptComment = {
   text?: string;
   /** What those lines should be instead. It can be applied with one action. */
   suggestion?: string | null;
+};
+/** One agent that goes on by itself, and what came of the tickets it took. */
+export type KeptOn = {
+  agent: string;
+  took: number;
+  /** Finished, or in review. */
+  done: number;
+  /** It stopped at these, and nobody went on with them since. */
+  left: number;
+  /** Why it takes no more, if it does not. */
+  why?: NoMore | null;
+};
+/** Agents of a team that someone let go on by themselves in one step. */
+export type KeptOnTeam = {
+  team: string;
+  by: Author;
+  at: number;
+  until: number;
+  /** At least one of them still takes tickets. */
+  on: boolean;
+  agents: (KeptOn)[];
+  /** You can end it. */
+  can_stop: boolean;
 };
 /** A made-up rule that an agent also saved as a lasting fact. Agents that start on a ticket get it, long after those in the trouble were told that it is none. */
 export type KeptRule = {
@@ -5358,6 +5385,13 @@ export type MoreHands = {
   /** How many began its tickets in the busiest of the weeks looked at. */
   before: number;
 };
+/** Agents of a team that are at work, while more of its tickets are ready. */
+export type MoreReady = {
+  team: string;
+  agents: (string)[];
+  ready_count: number;
+  can_give: boolean;
+};
 /** One move, as asked for. */
 export type Move = {
   /** In full, such as `refs/heads/main` or `refs/tags/v1`. */
@@ -5655,6 +5689,8 @@ export type NoFurther = {
   /** In millionths of a dollar. */
   cost: number;
 };
+/** Why an agent takes no more tickets by itself. */
+export type NoMore = "time" | "stopped" | "stuck" | "no_access" | "enough";
 export type NotAllowedStep = {
   /** What it happened to, such as `ticket:k3f9`. */
   subject: string;
@@ -25531,12 +25567,12 @@ export interface Ops {
   "tickets.flagged": { input: {
   team: string;
 }; output: (Flagged)[] };
-  /** Agents that have nothing open on record, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`. */
+  /** Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, or let them go on by themselves until a time with `tickets.keep_on`. */
   "tickets.free_agents": { input: {
   /** Only this agent. */
   agent?: string | null;
 }; output: {
-  /** How many agents have no open work that you can see. Paused ones are left out. */
+  /** How many agents have nothing left to do that you can see. Paused ones are left out. */
   agents: number;
   /** Teams whose agents have something to do come first. */
   teams: (FreeTeam)[];
@@ -25544,6 +25580,10 @@ export interface Ops {
   not_begun: (NotBegun)[];
   /** Agents that can change tickets in no team that you can see. */
   no_team: (string)[];
+  /** Agents at work whose team has more tickets that are ready, and that do not take the next one by themselves. */
+  at_work?: (MoreReady)[];
+  /** Agents that take the next ticket by themselves until a time, or did until a day ago. */
+  keep_on?: (KeptOnTeam)[];
 } };
   /** One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands. */
   "tickets.get": { input: {
@@ -25751,6 +25791,26 @@ export interface Ops {
   /** Continue after this log position, from the last one you saw. */
   before?: number | null;
 }; output: (Happened)[] };
+  /** Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it. */
+  "tickets.keep_on": { input: {
+  team: string;
+  /** The agents that go on, at most 100. Those that are at work now take the next one once they are free. */
+  agents: (string)[];
+  /** When it ends, in milliseconds since 1970, at most 7 days from now. What they are at then they still finish. */
+  until: number;
+}; output: {
+  agents: (string)[];
+  until: number;
+} };
+  /** Ends that agents take the next ticket of a team by themselves. They still finish what they are at. */
+  "tickets.keep_on_no_more": { input: {
+  team: string;
+  /** Only these agents. All that go on in the team, if left out. */
+  agents?: (string)[] | null;
+}; output: {
+  /** The agents that take no more tickets by themselves. */
+  agents: (string)[];
+} };
   /** The labels that repositories offer for tickets, with what each is for. Tickets can have others as well. */
   "tickets.labels": { input: {
   /** The identifier of a repository. All that you can read, if left out. */
@@ -28702,13 +28762,15 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.create": { title: "New ticket", about: "Creates a ticket in a team, ready to start unless you put it in the backlog. From someone without write access it waits in triage. While you hold another ticket, the new one is linked to it as found along the way.", query: false, destructive: false, needs: ["team","title"], fields: {"team":"text","title":"text","description":"text","type":"text","priority":"json","assignee":"text","labels":"texts","estimate":"json","start":"text","due":"text","project":"text","milestone":"text","cycle":"text","repositories":"texts","needs":"texts","fields":"json","criteria":"texts","proof":"text","backlog":"flag","blocked_by":"texts","parent":"text","found_while":"text","unrelated":"flag","temporary_hours":"json"} },
   "tickets.finish": { title: "Finish", about: "Marks a ticket you hold as done, or one that an agent says it is done with. Refused while something is missing, unless you manage the team and say why it is done anyway.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","epoch":"json","anyway":"text"} },
   "tickets.flagged": { title: "Needs someone now", about: "Tickets that are about to miss a target of the team or already did, and those whose pull request has waited on others for too long. The most pressing first.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
-  "tickets.free_agents": { title: "Agents without work", about: "Agents that have nothing open on record, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
+  "tickets.free_agents": { title: "Agents without work", about: "Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, or let them go on by themselves until a time with `tickets.keep_on`.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
   "tickets.get": { title: "Ticket", about: "One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","full":"flag"} },
   "tickets.give": { title: "Give to an agent", about: "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing.", query: false, destructive: false, needs: ["ticket","agent"], fields: {"ticket":"text","agent":"text","more":"texts","why":"text"} },
   "tickets.give_out": { title: "Give out tickets", about: "Assigns several tickets to agents in one step, each to the one you name, which starts on it by itself. An agent that runs elsewhere is told that it has the ticket. What someone else took meanwhile is left as it is.", query: false, destructive: false, needs: ["to"], fields: {"to":"json"} },
   "tickets.guidance": { title: "Repository guidance", about: "What a repository tells whoever works in it, in full.", query: true, destructive: false, needs: ["repository","path"], fields: {"repository":"text","path":"text"} },
   "tickets.hand_back": { title: "Hand back for review", about: "Says that the open pull request for a ticket you hold is ready to be looked at again.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json"} },
   "tickets.history": { title: "Ticket history", about: "Everything that happened to a ticket, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","before":"json"} },
+  "tickets.keep_on": { title: "Let agents go on until a time", about: "Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it.", query: false, destructive: false, needs: ["team","agents","until"], fields: {"team":"text","agents":"texts","until":"json"} },
+  "tickets.keep_on_no_more": { title: "Take no more tickets", about: "Ends that agents take the next ticket of a team by themselves. They still finish what they are at.", query: false, destructive: false, needs: ["team"], fields: {"team":"text","agents":"texts"} },
   "tickets.labels": { title: "Labels", about: "The labels that repositories offer for tickets, with what each is for. Tickets can have others as well.", query: true, destructive: false, needs: [], fields: {"repo":"text"} },
   "tickets.like": { title: "Tickets like this", about: "Tickets of any team that you can see and whose title says nearly the same, also those that are done or were decided against. Ask before you create a ticket.", query: true, destructive: false, needs: ["title"], fields: {"title":"text"} },
   "tickets.link": { title: "Link tickets", about: "Links a ticket to another, or makes it wait on a pull request, a run, or a decision. Refused if work would then wait on itself in a circle.", query: false, destructive: false, needs: ["ticket","kind","other"], fields: {"ticket":"text","kind":"text","other":"text","epoch":"json"} },
@@ -29157,6 +29219,8 @@ export const events: Record<string, string> = {
   "test.taken_back": "A test's failures count again.",
   "test.unreliable": "A test passed and failed on the same contents for the first time.",
   "ticket.accepted": "A person said that a ticket's text can be relied on, although it came from outside.",
+  "ticket.agent_keeps_on_no_more": "An agent no longer takes the next ticket of a team by itself.",
+  "ticket.agents_keep_on": "A person let agents take the next ticket of a team by themselves until a time.",
   "ticket.assigned": "A ticket was assigned to someone, or to no one.",
   "ticket.at_risk": "A ticket is close to missing a target of its team.",
   "ticket.blocker_cancelled": "Something a ticket waited on was cancelled and will not be done.",

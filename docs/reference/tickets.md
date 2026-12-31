@@ -643,7 +643,7 @@ plumbline tickets flagged core
 
 ## Agents without work
 
-Agents that have nothing open on record, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`.
+Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, or let them go on by themselves until a time with `tickets.keep_on`.
 
 Changes nothing.
 
@@ -665,10 +665,12 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `agents` | number | How many agents have no open work that you can see. Paused ones are left out. |
-| `teams` | list of {team, agents, why, ready, ready_count, waiting, first, paused, put_off, until, not_planned, taken, can_give} | Teams whose agents have something to do come first. |
+| `agents` | number | How many agents have nothing left to do that you can see. Paused ones are left out. |
+| `teams` | list of {team, agents, why, ready, ready_count, stopped_at, waiting, first, paused, put_off, until, not_planned, taken, can_give} | Teams whose agents have something to do come first. |
 | `not_begun` | list of {agent, ticket} | Agents that have a ticket already and did not begin. One ticket for each. |
 | `no_team` | list of text | Agents that can change tickets in no team that you can see. |
+| `at_work` | list of {team, agents, ready_count, can_give} | Optional. Agents at work whose team has more tickets that are ready, and that do not take the next one by themselves. |
+| `keep_on` | list of {team, by, at, until, on, agents, can_stop} | Optional. Agents that take the next ticket by themselves until a time, or did until a day ago. |
 
 ```sh
 plumbline tickets free-agents
@@ -932,6 +934,68 @@ It takes:
 
 ```sh
 plumbline tickets history $FIRST
+```
+
+## Let agents go on until a time
+
+Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_keep_on` |
+| Command line | `plumbline tickets keep-on` |
+| API | `POST /api/v1/ORGANIZATION/tickets.keep_on` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `agents` | list of text | The agents that go on, at most 100. Those that are at work now take the next one once they are free. |
+| `until` | number | When it ends, in milliseconds since 1970, at most 7 days from now. What they are at then they still finish. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agents` | list of text |  |
+| `until` | number |  |
+
+```sh
+plumbline tickets keep-on core "[\"$IDLE\"]" $UNTIL   # refused
+```
+
+## Take no more tickets
+
+Ends that agents take the next ticket of a team by themselves. They still finish what they are at.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_keep_on_no_more` |
+| Command line | `plumbline tickets keep-on-no-more` |
+| API | `POST /api/v1/ORGANIZATION/tickets.keep_on_no_more` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `agents` | list of text | Optional. Only these agents. All that go on in the team, if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agents` | list of text | The agents that take no more tickets by themselves. |
+
+```sh
+plumbline tickets keep-on-no-more core
 ```
 
 ## Labels

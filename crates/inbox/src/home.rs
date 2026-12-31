@@ -230,6 +230,9 @@ pub struct AgentWork {
     /// The goal it serves, such as `project:x7k2`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal: Option<String>,
+    /// Its part is done, and it only waits for someone to look at it, so the agent can do something else.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rests: bool,
     /// Milliseconds since 1970.
     pub since: u64,
 }

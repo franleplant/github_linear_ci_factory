@@ -18,6 +18,7 @@ use ::inbox::home::{
 use ::pulls::model::Verdict;
 use ::pulls::ready::{Asking, Waits, standing};
 use ::pulls::{Pull, State};
+use ::tickets::free::AgentsNow;
 use kernel::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -2378,19 +2379,31 @@ fn doing(v: &View, agents: Vec<String>) -> Result<Vec<AgentNow>, Fault> {
     let now = |agent: String| Ok(AgentNow { work: one(v, &agent, asked.remove(&agent).unwrap_or_default())?, agent });
     agents.into_iter().map(now).collect()
 }
-/// The agents without open work on record, by name, except those that can do nothing now.
-pub(crate) fn idle(v: &View) -> Result<Vec<Member>, Fault> {
-    let mut all = Vec::new();
-    for a in doing(v, ::access::members::agents(v)?)?.into_iter().filter(|a| a.work.is_empty()) {
+/// The agents that have nothing left to do, and those at work, by name, except those that can do nothing now.
+pub(crate) fn idle(v: &View) -> Result<AgentsNow, Fault> {
+    let mut all = AgentsNow { idle: vec![], busy: vec![] };
+    for a in doing(v, ::access::members::agents(v)?)? {
         let m = v.as_system("these are the agents that whoever asks may know of", |v| v.get::<Member>(&a.agent))?;
         if let Some(m) = m
             && !v.is_paused(&m)?
         {
-            all.push(m);
+            if a.work.iter().all(|w| w.rests) { &mut all.idle } else { &mut all.busy }.push(m);
         }
     }
-    all.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+    for part in [&mut all.idle, &mut all.busy] {
+        part.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+    }
     Ok(all)
+}
+/// Whether an agent that goes on by itself can take another ticket: nothing is under way, and not much of it
+/// waits for an answer. A question that nobody answers at night does not end its work.
+pub(crate) fn takes_more(v: &View, agent: &str) -> Result<bool, Fault> {
+    /// Answers that come late would otherwise all begin at the same time.
+    const ASKED: usize = 3;
+    let now = doing(v, vec![agent.to_owned()])?;
+    let work: Vec<&AgentWork> = now.iter().flat_map(|a| &a.work).filter(|w| !w.rests).collect();
+    let is_question = |w: &&AgentWork| w.asked.as_ref().is_some_and(|a| a.starts_with("decision:"));
+    Ok(work.iter().all(is_question) && work.len() < ASKED)
 }
 /// Its open pull requests and the tickets it holds, and which of those tickets the pull requests are for.
 pub(crate) const HANDED_IN: &str = "It says that this is done, and a person has to look.";
@@ -2412,6 +2425,7 @@ pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<St
         all.push(AgentWork {
             waits_for: if stuck || p.state != State::Open { vec![] } else { waits_for },
             goal: goal(&part_of),
+            rests: !stuck && p.state != State::Draft,
             ..work(p.subject(), Some(p.title), what, stuck, p.updated_at)
         });
     }
@@ -2433,7 +2447,8 @@ pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<St
         let waits_for = given.filter(|_| handed_in).and_then(|g| g.tells).into_iter().collect();
         let what = if handed_in { HANDED_IN } else { what };
         let ticket = work(format!("ticket:{}", t.id), Some(t.title), what, !runs, t.updated_at);
-        all.push(AgentWork { goal, quiet_since, waits_for, noted: noted.map(|x| excerpt(&x, BEGINNING)), ..ticket });
+        let noted = noted.map(|x| excerpt(&x, BEGINNING));
+        all.push(AgentWork { goal, quiet_since, waits_for, noted, rests: handed_in, ..ticket });
     }
     Ok((all, covered))
 }
@@ -2465,6 +2480,7 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
                 line_of.insert(r.run.clone(), w.about.clone());
                 w.at = r.at.clone();
                 w.plan = plan(&r);
+                w.rests = false;
                 // A run is watched by itself.
                 if w.quiet_since.take().is_some() {
                     w.what = "It is working on this ticket.".into();
@@ -2513,6 +2529,7 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
             Some(w) => {
                 (w.what, w.stuck, w.waits_for, w.asked) = (WAITS.into(), true, waits_for, Some(d.subject()));
                 w.quiet_since = None;
+                w.rests = false;
                 w.for_you = w.waits_for.contains(&v.actor().member);
                 w.noted = Some(excerpt(&d.question, BEGINNING));
                 w.needs.clone_from(&w.noted);
@@ -2573,6 +2590,7 @@ fn work(about: String, title: Option<String>, what: &str, stuck: bool, since: u6
         noted: None,
         quiet_since: None,
         goal: None,
+        rests: false,
         since,
     }
 }

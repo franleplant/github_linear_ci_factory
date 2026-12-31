@@ -5035,3 +5035,109 @@ fn whoever_gave_work_to_an_agent_elsewhere_hears_that_it_fell_silent() {
     let all = lines(43 * HOUR);
     assert!(all.iter().any(|n| n["actions"][0]["input"].to_string().contains(&labels)), "{all:?}");
 }
+
+#[test]
+fn agents_that_a_person_let_go_on_take_the_next_ticket_until_it_ends() {
+    const HOUR: u64 = 3_600_000;
+    let o = Org::new().with_a_model();
+    let rosa = o.person("Rosa", Some("manage"));
+    let agent = |name: &str| {
+        let text = format!("name = '{name}'\ninstructions = 'Help.'\n{TOOLS}");
+        o.ok(&o.owner, "agents.save", json!({ "text": text }))["agent"]["id"].as_str().unwrap().to_owned()
+    };
+    let (ann, bob, cid) = (agent("Ann"), agent("Bob"), agent("Cid"));
+    let settle = |now: u64| {
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+    };
+    // Ann does what she is given, Bob never can, and Cid asks something about each.
+    o.script.answers(move |r| {
+        let options = json!([{ "label": "Yes" }, { "label": "No" }]);
+        vec![match () {
+            () if r.system.starts_with("You are Ann") => ("finish", json!({ "outcome": "done", "summary": "Done." })),
+            () if r.system.starts_with("You are Bob") => {
+                ("finish", json!({ "outcome": "failed", "summary": "I have no key.", "not_done": ["All."] }))
+            }
+            () => ("ask", json!({ "question": "Go?", "options": options })),
+        }]
+    });
+    let new = |now: u64, title: &str| {
+        let t = json!({ "team": "core", "title": title, "unrelated": true });
+        o.at(now, &rosa, "tickets.create", t).unwrap()["id"].as_str().unwrap().to_owned()
+    };
+    for title in ["Paint gates", "Sweep chimneys", "Mend boats", "Oil hinges", "Count apples", "Wash windows"] {
+        new(10, title);
+    }
+    let outsider = Actor { untrusted: true, ..Actor::member(&o.owner, "web") };
+    let t = json!({ "team": "core", "title": "Words of a stranger", "unrelated": true });
+    let strange = world::ask(&o.engine, "r", &outsider, "tickets.create", t, None, 10).unwrap().output["id"].clone();
+
+    let on = |agents: Value, until: u64| json!({ "team": "core", "agents": agents, "until": until });
+    let all = json!([ann, bob, cid]);
+    assert!(o.no(&rosa, "tickets.keep_on", on(all.clone(), 10 + HOUR)).starts_with("A person has to confirm"));
+    let no = |who: &str, input: Value| o.here(10, who, "tickets.keep_on", input).unwrap_err().message;
+    let ida = o.person("Ida", Some("read"));
+    no(&ida, on(all.clone(), 10 + HOUR));
+    assert!(no(&rosa, on(all.clone(), 10)).contains("in the future"));
+    assert!(no(&rosa, on(all.clone(), 11 + 7 * 24 * HOUR)).contains("at most 7 days"));
+    assert!(no(&rosa, on(json!([ida]), 10 + HOUR)).contains("Only agents"));
+
+    o.here(10, &rosa, "tickets.keep_on", on(all, 10 + 8 * HOUR)).unwrap();
+    settle(10);
+    let shown = |now: u64| o.at(now, &rosa, "tickets.free_agents", json!({})).unwrap()["keep_on"][0].clone();
+    let of = |now: u64, agent: &str| {
+        let all = shown(now);
+        all["agents"].as_array().unwrap().iter().find(|a| a["agent"] == agent).unwrap().clone()
+    };
+    let is = |a: Value| ["took", "done", "left", "why"].map(|k| a[k].clone());
+    // Two in a row are enough to see that Bob cannot. Three open questions are as many as Cid may have.
+    assert_eq!(is(of(10, &bob)), [json!(2), json!(0), json!(2), json!("stuck")]);
+    settle(10 + HOUR);
+    assert_eq!(is(of(10 + HOUR, &ann))[2..], [json!(0), Value::Null]);
+    assert_eq!(of(10 + HOUR, &ann)["took"], of(10 + HOUR, &ann)["done"]);
+    let took: u64 = [&ann, &bob, &cid].iter().map(|a| of(10 + HOUR, a)["took"].as_u64().unwrap()).sum();
+    assert_eq!(took, 6, "{}", shown(10 + HOUR));
+    assert!(of(10 + HOUR, &cid)["took"].as_u64().unwrap() <= 3);
+    let t = o.at(10 + HOUR, &rosa, "tickets.get", json!({ "ticket": strange })).unwrap();
+    assert_eq!((&t["ticket"]["assignee"], &t["ticket"]["category"]), (&Value::Null, &json!("not_started")), "{t}");
+    // What came of them is told to Rosa, in whose name they were given.
+    let needs = o.at(10 + HOUR, &rosa, "home.show", json!({})).unwrap()["needs"].to_string();
+    assert!(needs.contains("I have no key.") && needs.contains("handed_in"), "{needs}");
+    // Ann has nothing left to do, although what she did waits for a look.
+    let free = o.at(10 + HOUR, &rosa, "tickets.free_agents", json!({ "agent": ann })).unwrap();
+    assert_eq!(free["agents"], 1, "{free}");
+
+    // A ticket that comes later is taken at once.
+    let done = |a: Value| a["done"].as_u64().unwrap();
+    let before = done(of(10 + HOUR, &ann));
+    new(20 + HOUR, "Fill the well");
+    settle(20 + HOUR);
+    assert_eq!(done(of(20 + HOUR, &ann)), before + 1, "{}", shown(20 + HOUR));
+
+    // It ends with the time, and also with the access of the person in whose name it is.
+    let end = 10 + 8 * HOUR;
+    settle(end);
+    assert_eq!((of(end, &ann)["why"].clone(), shown(end)["on"].clone()), (json!("time"), json!(false)));
+    let late = new(end + 1, "Shut the gate");
+    settle(end + 1);
+    let has = |now: u64, t: &str| {
+        let t = o.at(now, &o.owner, "tickets.get", json!({ "ticket": t })).unwrap();
+        (t["ticket"]["assignee"].clone(), t["ticket"]["category"].clone())
+    };
+    assert_eq!(has(end + 1, &late), (Value::Null, json!("not_started")));
+    o.here(end + 2, &rosa, "tickets.keep_on", on(json!([ann]), end + HOUR)).unwrap();
+    let give = json!({ "place": "team:core", "to": { "member": rosa }, "level": "read" });
+    o.at(end + 2, &o.owner, "access.give", give).unwrap();
+    settle(end + 2);
+    assert_eq!(has(end + 2, &late), (Value::Null, json!("not_started")));
+    assert_eq!(of(end + 2, &ann)["why"], "no_access");
+
+    // Whoever can change the tickets ends it.
+    o.here(end + 3, &o.owner, "tickets.keep_on", on(json!([ann, cid]), end + HOUR)).unwrap();
+    let only = json!({ "team": "core", "agents": [ann] });
+    assert_eq!(o.at(end + 3, &o.owner, "tickets.keep_on_no_more", only).unwrap()["agents"], json!([ann]));
+    settle(end + 3);
+    assert_ne!(has(end + 3, &late).0, json!(ann));
+}

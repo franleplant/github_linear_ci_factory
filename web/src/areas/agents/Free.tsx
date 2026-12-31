@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useRead } from "../../api/client";
-import type { FreeRoot, FreeTeam, Ops } from "../../api/ops.gen";
-import { number, plural, rich, shortDate, t } from "../../text";
-import { Act, FormButton, Peek, Reference, Rows, Section, Time, Who, toast, useMembers, useTeams } from "../../ui";
+import type { FreeRoot, FreeTeam, KeptOnTeam, MoreReady, Ops } from "../../api/ops.gen";
+import { clock, number, plural, rich, shortDate, t } from "../../text";
+import { Act, CheckField, FormButton, Peek, Reference, Rows, Section, TextField, Time, Who, toast, useMembers, useTeams } from "../../ui";
 import { NewTicket } from "../tickets/NewTicket";
 import { GiveTo } from "../tickets/Give";
 
@@ -19,6 +19,7 @@ function Why(p: { team: FreeTeam }) {
   const [first] = x.first;
   switch (x.why) {
     case "ready":
+      if (x.stopped_at === x.ready_count) return plural(x.ready_count, { one: "{n} ticket is left, which an agent gave up", other: "{n} tickets are left, which agents gave up" });
       return plural(x.ready_count, { one: "{n} ticket is ready, and nobody took it", other: "{n} tickets are ready, and nobody took them" });
     case "waits":
       return (
@@ -47,20 +48,40 @@ function First(p: { root: FreeRoot }) {
   return <>{root.ready ? rich("First comes {what}, which nobody has", { what }) : rich("First comes {what}", { what })}</>;
 }
 
+/** The next morning at eight, as the browser's own field for a moment wants it. */
+const morning = (): string => {
+  const d = new Date();
+  if (d.getHours() >= 8) d.setDate(d.getDate() + 1);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T08:00`;
+};
+const Until = () => <TextField name="until" type="datetime-local" label={t("Until")} defaultValue={morning()} required />;
+const untilOf = (form: FormData) => new Date(String(form.get("until"))).getTime();
+const goOn = () => toast({ text: t("They go on by themselves now") });
+const LEFT_OUT = () => t("They leave out tickets that an agent stopped at, and those whose text came from outside.");
+
 /** Which agent gets which ticket, before anyone agrees to it. */
 function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
   const { agents, ready } = p.team;
   const holdsUp = new Set(p.all.teams.flatMap((x) => x.first.map((f) => f.about)));
   const helps = ready[0] !== undefined && holdsUp.has(`ticket:${ready[0].id}`);
+  const [on, setOn] = useState(false);
+  const busy = p.all.at_work?.find((x) => x.team === p.team.team)?.agents ?? [];
   const pairs = agents.slice(0, ready.length).flatMap((agent, i) => (ready[i] ? [{ agent, ticket: ready[i] }] : []));
+  const picked = (form: FormData) => pairs.filter((x) => form.get(x.ticket.id) !== null);
   return (
     <FormButton
-      op="tickets.give_out"
+      op={on ? "tickets.keep_on" : "tickets.give_out"}
+      label={t("Give out tickets")}
       submit={t("Give out")}
       about={p.team.team}
-      input={(form) => ({ to: pairs.filter((x) => form.get(x.ticket.id) !== null).map((x) => ({ agent: x.agent, ticket: x.ticket.id })) })}
+      input={(form) =>
+        on
+          ? { team: p.team.team, agents: [...picked(form).map((x) => x.agent), ...agents.slice(pairs.length), ...busy], until: untilOf(form) }
+          : { to: picked(form).map((x) => ({ agent: x.agent, ticket: x.ticket.id })) }
+      }
       onDone={(out) =>
-        toast({ text: out.left.length > 0 ? plural(out.left.length, { one: "Given out, except {n} that someone else took", other: "Given out, except {n} that others took" }) : plural(out.given.length, { one: "{n} ticket given out", other: "{n} tickets given out" }) })
+        !("given" in out) ? goOn() : toast({ text: out.left.length > 0 ? plural(out.left.length, { one: "Given out, except {n} that someone else took", other: "Given out, except {n} that others took" }) : plural(out.given.length, { one: "{n} ticket given out", other: "{n} tickets given out" }) })
       }
     >
       <ul className="give-out">
@@ -74,9 +95,20 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
           </li>
         ))}
       </ul>
+      <CheckField name="on" label={t("Then go on with the next ones")} defaultChecked={on} onChange={setOn} />
+      {on && <Until />}
       <p className="muted">
+        {on ? (
+          <>
+            {busy.length > 0 && <>{plural(busy.length, { one: "{n} agent that is at work now goes on too.", other: "{n} agents that are at work now go on too." })} </>}
+            {LEFT_OUT()}
+          </>
+        ) : (
+          <>
         {helps ? t("What other teams wait for comes first, then the most urgent.") : t("The most urgent first.")} {t("Agents that Plumbline runs begin at once. Others get it when they next ask for work.")}
         {agents.length > pairs.length && <> {plural(agents.length - pairs.length, { one: "For {n} agent nothing is left.", other: "For {n} agents nothing is left." })}</>}
+          </>
+        )}
       </p>
     </FormButton>
   );
@@ -135,6 +167,99 @@ function Names(p: { ids: string[] }) {
   );
 }
 
+/** Agents that take the next ticket by themselves, and what came of it. */
+function GoesOn(p: { of: KeptOnTeam }) {
+  const x = p.of;
+  const teams = useTeams();
+  const sum = (key: "took" | "done" | "left") => x.agents.reduce((n, a) => n + a[key], 0);
+  // The hour matters here, and not only the day.
+  const until = (
+    <time key="until" dateTime={new Date(x.until).toISOString()}>
+      {t("{day}, {time}", { day: shortDate(x.until), time: clock(x.until) })}
+    </time>
+  );
+  const stuck = x.agents.filter((a) => a.why === "stuck").length;
+  return (
+    <li className="row free-row">
+      <span className="free-who">
+        <Link className="row-main" to={`/tickets/${x.team}`}>
+          <span className="name">
+            <bdi>{teams.get(x.team) ?? x.team}</bdi>
+          </span>
+        </Link>
+        <span className="small muted">{agentsOf(x.agents.length)}</span>
+      </span>
+      <span className="free-why">
+        {x.on ? rich("Go on by themselves until {until}", { until }) : t("Went on by themselves, which is over")}
+        <br />
+        <span className="small muted">
+          {[
+            t("{n} taken", { n: number(sum("took")) }),
+            t("{n} done", { n: number(sum("done")) }),
+            ...(sum("left") > 0 ? [t("{n} given up", { n: number(sum("left")) })] : []),
+            ...(stuck > 0 ? [plural(stuck, { one: "{n} agent gave up two in a row and takes no more", other: "{n} agents gave up two in a row and take no more" })] : []),
+          ].join(" · ")}
+        </span>
+      </span>
+      <span className="free-step">{x.on && x.can_stop && <Act op="tickets.keep_on_no_more" input={{ team: x.team }} label={t("Stop")} done={t("They finish what they are at, and take no more")} />}</span>
+      <Peek>
+        {x.agents.slice(0, 12).map((a) => (
+          <span key={a.agent}>
+            <Who id={a.agent} /> <span className="muted">{t("{done} of {took} done", { done: number(a.done), took: number(a.took) })}</span>
+          </span>
+        ))}
+      </Peek>
+    </li>
+  );
+}
+/** All agents of the team are at work, and there is more to do after that. */
+function More(p: { of: MoreReady }) {
+  const x = p.of;
+  const teams = useTeams();
+  return (
+    <li className="row free-row">
+      <span className="free-who">
+        <Link className="row-main" to={`/tickets/${x.team}`}>
+          <span className="name">
+            <bdi>{teams.get(x.team) ?? x.team}</bdi>
+          </span>
+        </Link>
+        <span className="small muted">{agentsOf(x.agents.length)}</span>
+      </span>
+      <span className="free-why">{plural(x.ready_count, { one: "{n} more ticket is ready", other: "{n} more tickets are ready" })}</span>
+      <span className="free-step">
+        <FormButton op="tickets.keep_on" label={t("Let them go on")} submit={t("Let them go on")} about={x.team} input={(form) => ({ team: x.team, agents: x.agents, until: untilOf(form) })} onDone={goOn}>
+          <Until />
+          <p className="muted">
+            {t("Whoever is free takes the next ticket, the most urgent first.")} {LEFT_OUT()}
+          </p>
+        </FormButton>
+      </span>
+      <Names ids={x.agents} />
+    </li>
+  );
+}
+/** What agents do once they are free, without anyone there to give it to them. */
+export function ComesNext() {
+  const all = useRead("tickets.free_agents", {}).data;
+  const on = all?.keep_on ?? [];
+  // Where some are free, giving out tickets takes the others along.
+  const more = (all?.at_work ?? []).filter((x) => x.can_give && !all?.teams.some((o) => o.team === x.team && o.can_give));
+  if (on.length + more.length === 0) return null;
+  return (
+    <Section title={t("What comes next")}>
+      <Rows label={t("What comes next")}>
+        {on.map((x) => (
+          <GoesOn key={`${x.team} ${x.at}`} of={x} />
+        ))}
+        {more.map((x) => (
+          <More key={x.team} of={x} />
+        ))}
+      </Rows>
+    </Section>
+  );
+}
+
 /** On the first page of the area: who could work and does not. */
 export function WithoutWork() {
   const all = useRead("tickets.free_agents", {}).data;
@@ -145,7 +270,7 @@ export function WithoutWork() {
   const FIRST = 6;
   const shown = every ? teams : teams.slice(0, FIRST);
   return (
-    <Section title={t("Without work")} note={number(all.agents)} about={t("Agents with nothing open on record. What a program elsewhere does without saying so here is not known.")}>
+    <Section title={t("Without work")} note={number(all.agents)} about={t("Agents with nothing left to do. Work that only waits for a look does not count. What a program elsewhere does without saying so here is not known.")}>
       <Rows label={t("Without work")}>
         {shown.map((x) => (
           <TeamRow key={x.team} team={x} all={all} />
