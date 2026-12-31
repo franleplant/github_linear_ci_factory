@@ -99,6 +99,8 @@ export async function furnish(request: APIRequestContext): Promise<string[]> {
       `tickets/fact/${fact.id}`,
       // A comparison is found from here.
       `agents/a/${agent.id}`,
+      // The list of cycles opens with one team, and that one may not work in cycles.
+      `plans/cycles/${TEAM}`,
       // Only some repositories are looked at, because most are alike. Of these two, other scripts left what
       // the rest do not have: questions from outside, and an advisory.
       "code/kite",
