@@ -1468,6 +1468,15 @@ check = "a_task_that_cannot_pay_for_its_machine_is_offered_enough_for_one"
 limits = "The task's own budget. A budget that it shares with others is raised by whoever looks after that."
 
 [[claim]]
+supports = ["TKT-12", "FAC-39"]
+claim = "The ticket that an agent program took stays with it while its question waits on its machine, whether for more requests or for a model, also for longer than the ticket would be held. Its time counts again once the program goes on."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agent_programs.rs"
+check = "a_program_keeps_its_ticket_while_it_waits_on_its_machine"
+limits = "One agent with one ticket that it took by itself, for a hundred minutes. The machine, the program and the model are played by the test. A single command on its machine that takes longer than the hold still loses it."
+
+[[claim]]
 supports = ["FAC-39", "FAC-16", "FAC-21"]
 claim = "Whoever answers for an agent with a program of its own reads in the inbox how far it is and how long its machine is kept, and gives it more in one press. The question that waited is answered, and the run goes on where it was."
 level = "demonstrated"
