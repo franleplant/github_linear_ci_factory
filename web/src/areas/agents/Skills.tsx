@@ -42,7 +42,7 @@ export function Skills(p: { agent: string }) {
       }
     >
       {all.length === 0 ? (
-        <p className="muted">{t("Nobody has said what it can do. Tickets that need a skill do not go to it by themselves.")}</p>
+        <p className="muted">{t("It has no skills on record. Tickets that need a skill do not go to it by themselves.")}</p>
       ) : (
         <p className="skills">
           {all.map((s) => (
