@@ -40,6 +40,7 @@ pub mod sent_back;
 pub mod shaken;
 pub mod slip;
 pub mod standing;
+pub mod suits;
 pub mod targets;
 pub mod templates;
 pub mod temporary;
@@ -220,6 +221,9 @@ pub fn register(r: Registry) -> Registry {
         .command::<given::GiveOut>()
         .command::<keeps_on::KeepOn>()
         .command::<keeps_on::Stop>()
+        .command::<suits::SayCanDo>()
+        .query::<suits::Abilities>()
+        .query::<suits::WhoCan>()
         .query::<first::Get>()
         .command::<first::Put>()
         .command::<first::End>()
@@ -244,7 +248,7 @@ pub fn register(r: Registry) -> Registry {
     let r = labels::register(r);
     let r =
         dashboards::register_events(customers::register_events(overlap::register_events(cause::register_events(r))));
-    let r = late::register_events(first::register_events(keeps_on::register_events(r)));
+    let r = late::register_events(first::register_events(keeps_on::register_events(suits::register_events(r))));
     let r = direction::register_events(documents::register_events(r));
     let r = targets::register_events(recurring::register_events(intake::register_events(r)));
     let r = projects::register_events(cycles::register_events(views::register_events(r)));

@@ -326,6 +326,14 @@ export type AgentExchange = {
   /** The beginning of the latest message that you can read, as it was written. */
   last?: string | null;
 };
+/** An agent of the team, and what it lacks for a ticket. */
+export type AgentForTicket = {
+  agent: string;
+  /** Of what the ticket needs someone to be able to do, such as `rust`. */
+  needs?: (string)[];
+  /** Repositories of the ticket that it cannot change. */
+  repositories?: (string)[];
+};
 /** A file in a repository that says how to work there. */
 export type AgentGuide = {
   repo: string;
@@ -3663,8 +3671,13 @@ export type FreeTeam = {
   /** By name. */
   agents: (string)[];
   why: FreeWhy;
-  /** Tickets that any of them could start now, as many as there are agents. What agents of another team wait for comes first, then the most urgent. */
+  /** Tickets that they can start now and are able to do, as many as there are agents. What agents of another team wait for comes first, then the most urgent. */
   ready: (Brief)[];
+  /** Which of these goes to which agent, so that each gets one that it can do. */
+  gives?: (TicketForAgent)[];
+  /** Tickets that are ready and that no agent of the team can do, with what is missing. At most 20. */
+  suits_none?: (SuitsNone)[];
+  suits_none_count?: number;
   /** How many tickets are ready in all, counted up to 100. */
   ready_count: number;
   /** How many of those an agent stopped at, and nobody went on with them since. */
@@ -8815,6 +8828,14 @@ export type SuggestedReviewer = {
 };
 export type SuggestionState = "looking" | "ready" | "done" | {
   cannot: string;
+};
+/** A ticket that no agent of its team can do. */
+export type SuitsNone = {
+  ticket: Brief;
+  /** Of what the ticket needs someone to be able to do, such as `rust`. */
+  needs?: (string)[];
+  /** Repositories of the ticket that it cannot change. */
+  repositories?: (string)[];
 };
 /** When the summary goes out, and what is in it. */
 export type SummaryTime = {
@@ -25020,6 +25041,18 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** What an agent is said to be able to do, and the services that it can use. Tickets that need anything else do not go to it by themselves. */
+  "tickets.abilities": { input: {
+  member: string;
+}; output: {
+  member: string;
+  /** What someone said that it can do. */
+  said: (string)[];
+  /** Services that it can use, which count too. */
+  uses: (string)[];
+  /** You can change what is said. */
+  can_change: boolean;
+} };
   /** Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access. */
   "tickets.accept": { input: {
   ticket: string;
@@ -25121,6 +25154,22 @@ export interface Ops {
 }; output: {
   /** Such as `ticket:k3f9`, as far as you may see them. */
   tickets: (string)[];
+} };
+  /** Adds to what an agent can do, or takes something away, in the words that tickets have in `needs`. Where Plumbline chooses which agent gets a ticket, only one that can do all that the ticket needs gets it. The agent itself, whoever answers for it, and whoever manages the organization can say so. */
+  "tickets.can_do": { input: {
+  /** The agent. */
+  member: string;
+  /** What it can do, such as `rust` or `design`. */
+  add?: (string)[];
+  remove?: (string)[];
+}; output: {
+  member: string;
+  /** What someone said that it can do. */
+  said: (string)[];
+  /** Services that it can use, which count too. */
+  uses: (string)[];
+  /** You can change what is said. */
+  can_change: boolean;
 } };
   /** Closes a ticket without doing it. Whoever waits on it is told. */
   "tickets.cancel": { input: {
@@ -25311,13 +25360,13 @@ export interface Ops {
   repository?: string | null;
   /** All of these labels. */
   labels?: (string)[];
-  /** What you can do, such as `rust`. Work that needs anything else is left out. If this is left out, so is no work. */
+  /** What you can do, such as `rust`. Work that needs anything else is left out. If this is left out, what is on record about you counts (`tickets.can_do`), and if nothing is, no work is left out. */
   abilities?: (string)[] | null;
   /** How long to hold it without a sign of life. */
   minutes?: number | null;
 }; output: {
   ticket?: Ticket | null;
-  /** Why this one came before others: it was assigned to you, or its goal was put first and you can see that goal. */
+  /** Why this one came before others: it was assigned to you, or its goal was put first and you can see that goal. Without a ticket, why none of those that are ready is for you. */
   because?: string | null;
 } };
   /** Says that tickets an agent finished are done as they are, when only the agent says so, when it says that something is left, or when something that they were built on was opened again. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen. */
@@ -25791,7 +25840,7 @@ export interface Ops {
   /** Continue after this log position, from the last one you saw. */
   before?: number | null;
 }; output: (Happened)[] };
-  /** Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it. */
+  /** Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. An agent gets only what it can do (`tickets.can_do`). They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it. */
   "tickets.keep_on": { input: {
   team: string;
   /** The agents that go on, at most 100. Those that are at work now take the next one once they are free. */
@@ -26092,7 +26141,7 @@ export interface Ops {
   repository?: string | null;
   /** All of these labels. */
   labels?: (string)[];
-  /** What you can do, such as `rust`. Work that needs anything else is left out. If this is left out, so is no work. */
+  /** What you can do, such as `rust`. Work that needs anything else is left out. If this is left out, what is on record about you counts (`tickets.can_do`), and if nothing is, no work is left out. */
   abilities?: (string)[] | null;
   /** Show what is ready for this member. You, if left out. */
   member?: string | null;
@@ -26785,6 +26834,10 @@ export interface Ops {
   /** Someone who manages the place hid what it says (ADM-13). */
   hidden?: Hidden | null;
 } };
+  /** The agents that take tickets of this team, those that can do this one first, and what the others lack for it: something that it needs, or a repository that they cannot change. */
+  "tickets.who_can": { input: {
+  ticket: string;
+}; output: (AgentForTicket)[] };
   /** What keeps a ticket from being started: what it waits on directly, and what is at the bottom of that. */
   "tickets.why": { input: {
   ticket: string;
@@ -28753,9 +28806,11 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tests.set_aside": { title: "Set test aside", about: "Lets a step pass although this unreliable test fails, until a date and for a reason. It is shown as a weakened check.", query: false, destructive: false, needs: ["workflow","step","test","reason","until"], fields: {"workflow":"text","step":"text","test":"text","reason":"text","until":"json"} },
   "tests.take_back": { title: "Count test again", about: "Ends the time in which a test's failures do not count.", query: false, destructive: false, needs: ["workflow","step","test"], fields: {"workflow":"text","step":"text","test":"text"} },
   "tests.unreliable": { title: "Unreliable tests", about: "Tests that passed and failed on the same contents, with who looks after each and whether it is set aside. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
+  "tickets.abilities": { title: "What an agent can do", about: "What an agent is said to be able to do, and the services that it can use. Tickets that need anything else do not go to it by themselves.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
   "tickets.accept": { title: "Accept text", about: "Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.apply": { title: "Change many tickets", about: "Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["changes"], fields: {"team":"text","changes":"json"} },
   "tickets.brought_by": { title: "What a change brought", about: "The tickets whose cause is this merged pull request, as someone said or because taking it back closes them.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "tickets.can_do": { title: "Say what an agent can do", about: "Adds to what an agent can do, or takes something away, in the words that tickets have in `needs`. Where Plumbline chooses which agent gets a ticket, only one that can do all that the ticket needs gets it. The agent itself, whoever answers for it, and whoever manages the organization can say so.", query: false, destructive: false, needs: ["member"], fields: {"member":"text","add":"texts","remove":"texts"} },
   "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it. Whoever waits on it is told.", query: false, destructive: false, needs: ["ticket","reason"], fields: {"ticket":"text","reason":"text","epoch":"json"} },
   "tickets.causes": { title: "What may have brought it", about: "For a bug, the versions that reached people shortly before it was reported, with their changes. Those that share words with the ticket come first, with the words. That is a guess: read the change before you take it back with `pulls.revert`.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.claim": { title: "Take ticket", about: "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. Keep `hold.epoch` of the answer: writing a note, releasing and finishing ask for it.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","minutes":"json"} },
@@ -28773,7 +28828,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.guidance": { title: "Repository guidance", about: "What a repository tells whoever works in it, in full.", query: true, destructive: false, needs: ["repository","path"], fields: {"repository":"text","path":"text"} },
   "tickets.hand_back": { title: "Hand back for review", about: "Says that the open pull request for a ticket you hold is ready to be looked at again.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json"} },
   "tickets.history": { title: "Ticket history", about: "Everything that happened to a ticket, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","before":"json"} },
-  "tickets.keep_on": { title: "Let agents go on until a time", about: "Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it.", query: false, destructive: false, needs: ["team","agents","until"], fields: {"team":"text","agents":"texts","until":"json","replace":"flag","first":"json"} },
+  "tickets.keep_on": { title: "Let agents go on until a time", about: "Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. An agent gets only what it can do (`tickets.can_do`). They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it.", query: false, destructive: false, needs: ["team","agents","until"], fields: {"team":"text","agents":"texts","until":"json","replace":"flag","first":"json"} },
   "tickets.keep_on_no_more": { title: "Take no more tickets", about: "Ends that agents take the next ticket of a team by themselves. They still finish what they are at.", query: false, destructive: false, needs: ["team"], fields: {"team":"text","agents":"texts"} },
   "tickets.labels": { title: "Labels", about: "The labels that repositories offer for tickets, with what each is for. Tickets can have others as well.", query: true, destructive: false, needs: [], fields: {"repo":"text"} },
   "tickets.like": { title: "Tickets like this", about: "Tickets of any team that you can see and whose title says nearly the same, also those that are done or were decided against. Ask before you create a ticket.", query: true, destructive: false, needs: ["title"], fields: {"title":"text"} },
@@ -28799,6 +28854,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.take_over": { title: "Take over", about: "Ends someone's hold on a ticket and gives it to you or to someone you name. Needs manage access and a reason.", query: false, destructive: false, needs: ["ticket","reason"], fields: {"ticket":"text","reason":"text","to":"text","minutes":"json"} },
   "tickets.unlink": { title: "Remove link", about: "Removes a link of a ticket. A ticket closed as a duplicate is reopened instead.", query: false, destructive: false, needs: ["ticket","kind","other"], fields: {"ticket":"text","kind":"text","other":"text","epoch":"json"} },
   "tickets.update": { title: "Edit ticket", about: "Changes what a ticket says. Only what you send changes, and anyone with write access can do it while someone else holds the ticket.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","title":"text","description":"text","type":"text","priority":"json","assignee":"text","labels":"texts","estimate":"json","start":"text","due":"text","project":"text","milestone":"text","cycle":"text","repositories":"texts","needs":"texts","fields":"json","criteria":"texts","proof":"text","clear":"texts"} },
+  "tickets.who_can": { title: "Who can do it", about: "The agents that take tickets of this team, those that can do this one first, and what the others lack for it: something that it needs, or a repository that they cannot change.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.why": { title: "Why not ready", about: "What keeps a ticket from being started: what it waits on directly, and what is at the bottom of that.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "trace.show": { title: "Trace", about: "How one thing came to be and what came of it: who asked, the tickets, the runs, the pull requests, the evidence, the merge, and where it was released and deployed.", query: true, destructive: false, needs: ["of"], fields: {"of":"text"} },
   "trouble.get": { title: "Agents in each other's way, one case", about: "What shows it, in order, with where to read each part, and what the agents spent since it began.", query: true, destructive: false, needs: ["trouble"], fields: {"trouble":"text"} },
@@ -28876,6 +28932,7 @@ export const events: Record<string, string> = {
   "account.signed_out": "A device was signed out.",
   "account.way_in_added": "A passkey, password or email address was added to an account.",
   "account.way_in_removed": "A passkey, password or email address was removed from an account.",
+  "agent.abilities_changed": "Someone changed what an agent is said to be able to do, which decides which tickets it gets.",
   "agent.access_answered": "An agent has the access that it asked for, or a person refused it.",
   "agent.access_asked": "An agent asked for access that its task needs.",
   "agent.at_limit": "An agent used up what one task may cost or how long it may take, and waits for someone who gives it more or ends it.",

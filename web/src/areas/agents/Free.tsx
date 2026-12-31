@@ -8,6 +8,7 @@ import { clock, number, plural, rich, shortDate, t } from "../../text";
 import { Act, CheckField, FormButton, Peek, Reference, Rows, Section, TextField, Time, Who, toast, useMembers, useTeams } from "../../ui";
 import { NewTicket } from "../tickets/NewTicket";
 import { GiveTo } from "../tickets/Give";
+import { NobodyCan, NotForIt } from "./Skills";
 
 const agentsOf = (n: number) => plural(n, { one: "{n} agent", other: "{n} agents" });
 
@@ -75,7 +76,12 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
   const goesOn = (x: KeptOnTeam) => x.agents.filter((a) => a.why == null && [...agents, ...busy].includes(a.agent)).map((a) => a.agent);
   const mayTake = elsewhere.filter((x) => x.can_stop && goesOn(x).length > 0);
   const taken = (form: FormData) => elsewhere.filter((x) => !mayTake.includes(x) || form.get("replace") === null).flatMap(goesOn);
-  const pairs = agents.slice(0, ready.length).flatMap((agent, i) => (ready[i] ? [{ agent, ticket: ready[i] }] : []));
+  // The server says who gets which, so that each gets one that it can do.
+  const pairs = (p.team.gives ?? []).flatMap((g) => {
+    const ticket = ready.find((x) => x.id === g.ticket);
+    return ticket ? [{ agent: g.agent, ticket }] : [];
+  });
+  const others = agents.filter((a) => !pairs.some((x) => x.agent === a));
   const picked = (form: FormData) => pairs.filter((x) => form.get(x.ticket.id) !== null);
   return (
     <FormButton
@@ -87,7 +93,7 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
         on
           ? {
               team: p.team.team,
-              agents: [...picked(form).map((x) => x.agent), ...agents.slice(pairs.length), ...busy].filter((a) => !taken(form).includes(a)),
+              agents: [...picked(form).map((x) => x.agent), ...others, ...busy].filter((a) => !taken(form).includes(a)),
               until: untilOf(form),
               replace: form.get("replace") !== null,
               first: picked(form)
@@ -136,7 +142,7 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
         ) : (
           <>
         {helps ? t("What other teams wait for comes first, then the most urgent.") : t("The most urgent first.")} {t("Agents that Plumbline runs begin at once. Others get it when they next ask for work.")}
-        {agents.length > pairs.length && <> {plural(agents.length - pairs.length, { one: "For {n} agent nothing is left.", other: "For {n} agents nothing is left." })}</>}
+        {others.length > 0 && <> {plural(others.length, { one: "For {n} agent nothing is left.", other: "For {n} agents nothing is left." })}</>}
           </>
         )}
       </p>
@@ -148,7 +154,7 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
 function Step(p: { team: FreeTeam; all: FreeAgents }) {
   const x = p.team;
   const members = useMembers();
-  if (x.why === "ready") return x.can_give ? <GiveOut team={x} all={p.all} /> : null;
+  if (x.why === "ready") return x.can_give && (x.gives ?? []).length > 0 ? <GiveOut team={x} all={p.all} /> : null;
   if (x.why === "nothing") return x.can_give ? <NewTicket team={x.team} stay /> : null;
   if (x.why === "not_planned")
     return (
@@ -177,6 +183,12 @@ function TeamRow(p: { team: FreeTeam; all: FreeAgents }) {
       </span>
       <span className="free-why">
         <Why team={x} />
+        {x.can_give && (x.suits_none_count ?? 0) > 0 && (
+          <>
+            <br />
+            <NobodyCan team={x} />
+          </>
+        )}
       </span>
       <span className="free-step">
         <Step team={x} all={p.all} />
@@ -368,6 +380,12 @@ export function WhyWithout(p: { agent: string }) {
                 <bdi>{teams.get(team.team) ?? team.team}</bdi>
               </strong>{" "}
               <Why team={team} />
+              {(team.suits_none_count ?? 0) > 0 && (
+                <>
+                  <br />
+                  <NotForIt team={team} />
+                </>
+              )}
             </>
           ) : (
             t("It cannot change the tickets of any team that you can see.")

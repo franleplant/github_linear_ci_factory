@@ -2283,7 +2283,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/fleet.rs"
 check = "agents_without_work_are_listed_with_the_reason_and_given_tickets_in_one_step"
-limits = "Six agents in four teams, all of which work elsewhere. An agent that works outside of Plumbline without saying so counts as without work. An agent in several teams is listed in one of them. What a ticket needs someone to be able to do is not compared with what an agent can do."
+limits = "Six agents in four teams, all of which work elsewhere. An agent that works outside of Plumbline without saying so counts as without work. An agent in several teams is listed in one of them."
 
 [[claim]]
 supports = ["FAC-21", "FAC-34"]
@@ -2814,7 +2814,26 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "agents_that_a_person_let_go_on_take_the_next_ticket_until_it_ends"
-limits = "Three agents in one team, with a script in place of the model. Whether an agent is free is looked at when its work ends, when a ticket is ready, and every ten minutes. What a ticket needs someone to be able to do is not compared with what an agent can do."
+limits = "Three agents in one team, with a script in place of the model. Whether an agent is free is looked at when its work ends, when a ticket is ready, and every ten minutes."
+
+[[claim]]
+supports = ["FAC-21", "TKT-9"]
+claim = "What a ticket needs is compared with what an agent can do and which repositories it can change. When tickets are given out together, and when agents go on by themselves, each agent gets only tickets that it can do. Tickets that no agent of the team can do are listed with what is missing, and an agent that asks for the next one is told why there is none for it. Only the agent, whoever answers for it, and whoever manages the organization say what it can do."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_ticket_goes_by_itself_only_to_an_agent_that_can_do_it"
+limits = "Two agents and four tickets, with a script in place of the model. Whether an agent really has a skill that someone said it has is not checked. An agent about which nothing was said, and that asks for the next ticket by itself, still gets any ticket."
+
+[[claim]]
+supports = ["FAC-21", "TKT-9"]
+claim = "The page of all agents says how many ready tickets no agent of a team can do. Two presses show what is missing and say which agent has the skill, and it then gets the ticket. Beside each agent that a ticket can be given to is what it lacks."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/suits-the-agent.spec.ts"
+check = "tickets go to the agents that can do them, and what is missing is put right in place"
+limits = "One story in Chromium with two agents and three tickets, with a script in place of the model."
+
 
 [[claim]]
 supports = ["FAC-21", "TKT-9"]

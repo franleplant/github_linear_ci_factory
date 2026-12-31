@@ -7,6 +7,7 @@ use crate::links::{self, Shown};
 use crate::model::*;
 use crate::operation;
 use crate::ops::Which;
+use crate::suits::{self, Able};
 use kernel::*;
 use rules::lease::{self, LeaseError};
 use schemars::JsonSchema;
@@ -23,10 +24,19 @@ pub struct Wanted {
     /// All of these labels.
     pub labels: Vec<String>,
     /// What you can do, such as `rust`. Work that needs anything else is left out. If this is left
-    /// out, so is no work.
+    /// out, what is on record about you counts (`tickets.can_do`), and if nothing is, no work is left out.
     pub abilities: Option<Vec<String>>,
 }
 impl Wanted {
+    /// An agent that does not say what it can do gets what is on record about it.
+    fn of(mut self, v: &View, member: &str) -> Result<(Self, Option<Able>), Fault> {
+        let is_agent = v.as_system("only what kind of member it is", |v| v.get::<Member>(&member.to_owned()))?;
+        let able = is_agent.filter(Member::is_agent).map(|_| suits::able(v, member)).transpose()?;
+        if let Some(a) = able.as_ref().filter(|a| self.abilities.is_none() && !a.unsaid) {
+            self.abilities = Some(a.can.iter().cloned().collect());
+        }
+        Ok((self, able))
+    }
     fn fits(&self, t: &Ticket, me: &str) -> bool {
         self.repository.as_ref().is_none_or(|r| t.repositories.contains(r))
             && self.labels.iter().all(|l| t.labels.contains(l))
@@ -63,7 +73,8 @@ impl Query for Ready {
         v.require(&Scope::team(&i.team), Level::Read)?;
         let me = i.member.unwrap_or_else(|| v.actor().member.clone());
         let limit = i.limit.unwrap_or(20).clamp(1, 100);
-        let (found, _) = ready(v, &i.team, limit, &|t| i.wanted.fits(t, &me))?;
+        let (wanted, able) = i.wanted.of(v, &me)?;
+        let (found, _) = ready(v, &i.team, limit, &|t| wanted.fits(t, &me) && may_change(v, able.as_ref(), t))?;
         Ok(ReadyOut { tickets: found.iter().map(|t| t.brief(v.now())).collect(), order: ORDER.into() })
     }
 }
@@ -280,7 +291,7 @@ pub struct ClaimNextIn {
 pub struct ClaimNextOut {
     pub ticket: Option<Ticket>,
     /// Why this one came before others: it was assigned to you, or its goal was put first and you can see
-    /// that goal.
+    /// that goal. Without a ticket, why none of those that are ready is for you.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub because: Option<String>,
 }
@@ -304,14 +315,47 @@ impl Command for ClaimNext {
             let because = Some("It is assigned to you.".into());
             return Ok(ClaimNextOut { ticket: Some(take(tx, t, i.minutes)?), because });
         }
-        let (mut found, ahead) = ready(tx, &i.team, 1, &|t| i.wanted.fits(t, &me))?;
+        let (all, able) = i.wanted.clone().of(tx, &me)?;
+        let (mut found, ahead) = ready(tx, &i.team, 1, &|t| all.fits(t, &me) && may_change(tx, able.as_ref(), t))?;
         let Some(first) = found.pop() else {
-            return Ok(ClaimNextOut { ticket: None, because: None });
+            return Ok(ClaimNextOut { ticket: None, because: not_for_you(tx, &i, &all, able.as_ref(), &me)? });
         };
         let because = ahead.get(&first.id).map(|a| first::because(tx, a)).transpose()?.flatten();
         let t = load(tx, &first.id)?;
         Ok(ClaimNextOut { ticket: Some(take(tx, t, i.minutes)?), because })
     }
+}
+
+/// Whether an agent can change what the ticket is about.
+fn may_change(v: &View, able: Option<&Able>, t: &Ticket) -> bool {
+    able.is_none_or(|a| a.lacks(v, t).is_ok_and(|l| l.repositories.is_empty()))
+}
+/// Why there is nothing for it although something is ready.
+fn not_for_you(
+    v: &View,
+    i: &ClaimNextIn,
+    all: &Wanted,
+    able: Option<&Able>,
+    me: &str,
+) -> Result<Option<String>, Fault> {
+    let any = Wanted { abilities: None, ..i.wanted.clone() };
+    let (rest, _) = ready(v, &i.team, 100, &|t| any.fits(t, me))?;
+    if rest.is_empty() {
+        return Ok(None);
+    }
+    let can = all.abilities.clone();
+    let needs: BTreeSet<&String> =
+        rest.iter().flat_map(|t| &t.needs).filter(|n| can.as_ref().is_some_and(|c| !c.contains(n))).collect();
+    let code = rest.iter().any(|t| !may_change(v, able, t));
+    let mut why = format!("Tickets that are ready, but not for you: {}.", rest.len());
+    if !needs.is_empty() {
+        let needs: Vec<&str> = needs.into_iter().map(String::as_str).collect();
+        why.push_str(&format!(" They need: {}.", needs.join(", ")));
+    }
+    if code {
+        why.push_str(" Some are about a repository that you cannot change.");
+    }
+    Ok(Some(why))
 }
 
 /// The first in line of the ready tickets that are assigned to them.

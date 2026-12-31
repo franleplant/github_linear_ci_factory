@@ -3,6 +3,39 @@
 
 Everything that can be done with tickets. [The guide](../guide/tickets.md) explains how it fits together.
 
+## What an agent can do
+
+What an agent is said to be able to do, and the services that it can use. Tickets that need anything else do not go to it by themselves.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_abilities` |
+| Command line | `plumbline tickets abilities` |
+| API | `POST /api/v1/ORGANIZATION/tickets.abilities` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `said` | list of text | What someone said that it can do. |
+| `uses` | list of text | Services that it can use, which count too. |
+| `can_change` | yes or no | You can change what is said. |
+
+```sh
+plumbline tickets abilities $IDLE
+```
+
 ## Accept text
 
 Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.
@@ -132,6 +165,39 @@ It answers:
 
 ```sh
 plumbline tickets brought-by $PULL
+```
+
+## Say what an agent can do
+
+Adds to what an agent can do, or takes something away, in the words that tickets have in `needs`. Where Plumbline chooses which agent gets a ticket, only one that can do all that the ticket needs gets it. The agent itself, whoever answers for it, and whoever manages the organization can say so.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_can_do` |
+| Command line | `plumbline tickets can-do` |
+| API | `POST /api/v1/ORGANIZATION/tickets.can_do` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `member` | text | The agent. |
+| `add` | list of text | Optional. What it can do, such as `rust` or `design`. |
+| `remove` | list of text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `said` | list of text | What someone said that it can do. |
+| `uses` | list of text | Services that it can use, which count too. |
+| `can_change` | yes or no | You can change what is said. |
+
+```sh
+plumbline tickets can-do $IDLE --add design
 ```
 
 ## Cancel ticket
@@ -337,7 +403,7 @@ It takes:
 | `team` | text | Its handle, such as `core`. `access.teams` lists those you can see. |
 | `repository` | text | Optional. Only work in this repository. |
 | `labels` | list of text | Optional. All of these labels. |
-| `abilities` | list of text | Optional. What you can do, such as `rust`. Work that needs anything else is left out. If this is left out, so is no work. |
+| `abilities` | list of text | Optional. What you can do, such as `rust`. Work that needs anything else is left out. If this is left out, what is on record about you counts (`tickets.can_do`), and if nothing is, no work is left out. |
 | `minutes` | number | Optional. How long to hold it without a sign of life. |
 
 It answers:
@@ -345,7 +411,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, reopened_why, completed_anyway, word, shaken, temporary_until, summary, origin, home, changed, hidden} | Optional. |
-| `because` | text | Optional. Why this one came before others: it was assigned to you, or its goal was put first and you can see that goal. |
+| `because` | text | Optional. Why this one came before others: it was assigned to you, or its goal was put first and you can see that goal. Without a ticket, why none of those that are ready is for you. |
 
 ```sh
 plumbline tickets claim-next core
@@ -539,8 +605,8 @@ It answers:
 
 ```sh
 plumbline --offline tickets create core "Explain the retry in the documentation" --blocked-by $FIRST
+SIGN=$(plumbline tickets create core "Draw the new sign" --needs design --only id)
 MORE=$(plumbline tickets create core "Check the links on the front page" --only id)
-GIVEN=$(plumbline tickets create core "Check the links in the manual" --only id)
 ```
 
 ## Finish
@@ -666,7 +732,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `agents` | number | How many agents have nothing left to do that you can see. Paused ones are left out. |
-| `teams` | list of {team, agents, why, ready, ready_count, stopped_at, waiting, first, paused, put_off, until, not_planned, taken, can_give} | Teams whose agents have something to do come first. |
+| `teams` | list of {team, agents, why, ready, gives, suits_none, suits_none_count, ready_count, stopped_at, waiting, first, paused, put_off, until, not_planned, taken, can_give} | Teams whose agents have something to do come first. |
 | `not_begun` | list of {agent, ticket} | Agents that have a ticket already and did not begin. One ticket for each. |
 | `no_team` | list of text | Agents that can change tickets in no team that you can see. |
 | `at_work` | list of {team, agents, ready_count, can_give} | Optional. Agents at work whose team has more tickets that are ready, and that do not take the next one by themselves. |
@@ -938,7 +1004,7 @@ plumbline tickets history $FIRST
 
 ## Let agents go on until a time
 
-Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it.
+Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. An agent gets only what it can do (`tickets.can_do`). They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it.
 
 A person has to confirm it with their own sign-in.
 
@@ -1413,7 +1479,7 @@ It takes:
 | `team` | text | Its handle, such as `core`. `access.teams` lists those you can see. |
 | `repository` | text | Optional. Only work in this repository. |
 | `labels` | list of text | Optional. All of these labels. |
-| `abilities` | list of text | Optional. What you can do, such as `rust`. Work that needs anything else is left out. If this is left out, so is no work. |
+| `abilities` | list of text | Optional. What you can do, such as `rust`. Work that needs anything else is left out. If this is left out, what is on record about you counts (`tickets.can_do`), and if nothing is, no work is left out. |
 | `member` | text | Optional. Show what is ready for this member. You, if left out. |
 | `limit` | number | Optional. 20 if left out, 100 at most. |
 
@@ -2121,6 +2187,30 @@ It answers:
 plumbline tickets update $SECOND --title "Say on the receipt that it was retried"
 plumbline tickets update $FIRST --labels payments --estimate 2
 plumbline tickets update $LATER --cycle core-2
+```
+
+## Who can do it
+
+The agents that take tickets of this team, those that can do this one first, and what the others lack for it: something that it needs, or a repository that they cannot change.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_who_can` |
+| Command line | `plumbline tickets who-can` |
+| API | `POST /api/v1/ORGANIZATION/tickets.who_can` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+```sh
+plumbline tickets who-can $SIGN
 ```
 
 ## Why not ready

@@ -427,6 +427,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
           [t("Team"), <Link key="team" to={`/tickets/${x.team}`}><bdi>{teams.get(x.team) ?? x.team}</bdi></Link>],
           [t("Type"), type ? t(type.name) : flow ? <bdi key="type">{x.type}</bdi> : ""],
           ...(x.labels.length ? [[t("Labels"), <span key="labels" className="ticket-meta">{x.labels.map((l) => <Tag key={l}><bdi>{l}</bdi></Tag>)}</span>] as [string, ReactNode]] : []),
+          ...(x.needs.length ? [[t("Skills needed"), <span key="needs" className="ticket-meta">{x.needs.map((l) => <Tag key={l} long><bdi>{l}</bdi></Tag>)}</span>] as [string, ReactNode]] : []),
           ...(x.due ? [[t("Due"), <time key="due" dateTime={x.due}>{dayName(x.due)}</time>] as [string, ReactNode]] : []),
           ...(x.estimate != null ? [[t("Estimate"), String(x.estimate)] as [string, ReactNode]] : []),
           ...(flow?.fields ?? []).filter((f) => x.fields[f.id] != null).map((f): [string, ReactNode] => [f.name, <OwnValue key={f.id} type={f.type} value={x.fields[f.id]} />]),
@@ -605,7 +606,7 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
     return (
       <>
         {!(given && !d.ready) && <Act op="tickets.claim" input={{ ticket: x.id }} primary={offered.length === 0 && !given && (!x.assignee || x.assignee === me)} now={canClaim ? moved("in_progress", { holder: me, epoch: COMING }) : undefined} />}
-        <GiveTo ticket={x.id} agents={offered} />
+        <GiveTo ticket={x.id} agents={offered} plain={x.needs.length + x.repositories.length === 0} />
       </>
     );
   }
