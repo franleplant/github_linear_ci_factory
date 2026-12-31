@@ -179,6 +179,8 @@ const numbers = new Map<string, number>();
 const current = new Map<string, number>();
 /** The version of the newest answer that the server sent by itself on this connection. */
 const sentAt = new Map<string, number>();
+/** Those being asked, and whether something that was asked later left them out. */
+const onTheWay = new Set<{ hash: string; left: boolean }>();
 /** Counts what is asked, because the server can hear it in another order. */
 let turn = 0;
 
@@ -236,8 +238,13 @@ async function follow(client: QueryClient, key: QueryKey, op: OpName, input: unk
   const shows = new Set(active.flatMap((q) => (isRead(q) ? [q.queryHash] : [...(asked.get(q)?.hashes ?? [])])).flatMap((h) => numbers.get(h) ?? []));
   // The server forgets everything else when it hears this.
   for (const h of [...current.keys()]) if (!shows.has(numbers.get(h) ?? -1)) current.delete(h);
+  // Also what is still on its way, for example while one part of the page takes the place of another.
+  for (const w of onTheWay) w.left ||= w.hash === hash || !shows.has(numbers.get(w.hash) ?? -1);
+  const mine = { hash, left: false };
+  onTheWay.add(mine);
   const about = () => ({ page: to ?? "", question: String(number), shows: [...shows].join(","), turn: String(turn++) });
-  const reply = await ask(op, input, {}, to ? about() : {});
+  const reply = await ask(op, input, {}, to ? about() : {}).finally(() => onTheWay.delete(mine));
+  if (mine.left) return reply;
   // Without the last, something newer was sent while this was on its way.
   const newest = reply.current != null && reply.current >= (sentAt.get(hash) ?? 0);
   if (on === connection && newest && reply.current != null) current.set(hash, reply.current);

@@ -25717,7 +25717,7 @@ export interface Ops {
 }; output: {
   /** How many agents have nothing left to do that you can see. Paused ones are left out. */
   agents: number;
-  /** Teams whose agents have something to do come first. */
+  /** Teams where you can give out tickets come first, and among them those whose agents have something to do. */
   teams: (FreeTeam)[];
   /** Agents that have a ticket already and did not begin. One ticket for each. */
   not_begun: (NotBegun)[];
