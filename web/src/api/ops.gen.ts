@@ -333,6 +333,8 @@ export type AgentForTicket = {
   needs?: (string)[];
   /** Repositories of the ticket that it cannot change. */
   repositories?: (string)[];
+  /** Of `needs`, what it is said to be able to do, although it gave up the last two tickets that need it. */
+  gave_up?: (string)[];
 };
 /** A file in a repository that says how to work there. */
 export type AgentGuide = {
@@ -3877,6 +3879,8 @@ export type HandedIn = {
   left: (string)[];
   /** What someone had said was missing when it came back before. */
   asked?: string | null;
+  /** The agent has finished no ticket yet, so nobody knows how it works. */
+  first?: boolean;
 };
 /** Agents that went to someone else together. */
 export type HandedOn = {
@@ -8836,6 +8840,8 @@ export type SuitsNone = {
   needs?: (string)[];
   /** Repositories of the ticket that it cannot change. */
   repositories?: (string)[];
+  /** Of `needs`, what it is said to be able to do, although it gave up the last two tickets that need it. */
+  gave_up?: (string)[];
 };
 /** When the summary goes out, and what is in it. */
 export type SummaryTime = {
@@ -9519,6 +9525,18 @@ export type TrialStep = "act" | "say" | {
   result_of: string;
 } | {
   output: unknown;
+};
+/** What came of the tickets that need something which an agent is said to be able to do. */
+export type Tried = {
+  member: string;
+  /** Such as `rust` or `design`. */
+  ability: string;
+  /** How many it said are done. */
+  done: number;
+  /** How many it gave up. */
+  gave_up: number;
+  /** How many it gave up since it did one, or since someone said once more that it can do them. */
+  in_a_row: number;
 };
 export type TroubleKind = "undone" | "fruitless" | "circle" | "nothing" | "twice" | "spending" | "invented" | "passed_on";
 export type TroubleOut = {
@@ -11359,6 +11377,17 @@ export interface Ops {
   /** The agents that work in it. Those there already that could do the work are used again. */
   agents: (Agent)[];
   /** Places its agents cannot reach yet, because you do not manage them. Someone who does can give them access. */
+  waits_for: (Scope)[];
+} };
+  /** Adds an agent with the instructions, tools, places, limits and skills of one that is there. What people kept in its instructions goes along. What it remembers from its own tasks does not. You answer for the new one, and it can never do more than you can. */
+  "agents.another": { input: {
+  /** The agent that the new one is like. */
+  agent: string;
+  /** What the new one is called. */
+  name: string;
+}; output: {
+  agent: Agent;
+  /** Places the agent asks for and cannot reach yet, because you do not manage them. Someone who does can give it access. */
   waits_for: (Scope)[];
 } };
   /** Puts a proposed change to an agent or a workflow in force, exactly as it was compared with the version there is. All tasks of the comparison have to be over, and what it changes must not have changed since. */
@@ -25050,6 +25079,8 @@ export interface Ops {
   said: (string)[];
   /** Services that it can use, which count too. */
   uses: (string)[];
+  /** What came of the tickets that need these. After it gave up two in a row, no more go to it by themselves, until someone names it in `add` once more. */
+  tried?: (Tried)[];
   /** You can change what is said. */
   can_change: boolean;
 } };
@@ -25168,6 +25199,8 @@ export interface Ops {
   said: (string)[];
   /** Services that it can use, which count too. */
   uses: (string)[];
+  /** What came of the tickets that need these. After it gave up two in a row, no more go to it by themselves, until someone names it in `add` once more. */
+  tried?: (Tried)[];
   /** You can change what is said. */
   can_change: boolean;
 } };
@@ -28122,6 +28155,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.accept_memory": { title: "Accept what an agent remembers", about: "Says that something an agent learned from outside can be relied on. Until a person does this, trusted runs do not use it.", query: false, destructive: false, needs: ["agent","memory"], fields: {"agent":"text","memory":"text"} },
   "agents.access_asked": { title: "What agents asked for", about: "Access that agents you answer for asked for: what waits for an answer, and what was refused and can still be given.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
   "agents.add_ready_made": { title: "Add ready-made workflow", about: "Creates a workflow that comes with the product, and the agents that work in it. You answer for both. It starts nothing until it is turned on.", query: false, destructive: false, needs: ["ready_made"], fields: {"ready_made":"text","team":"text","repo":"text","channel":"text","zone":"text","turn_on":"flag"} },
+  "agents.another": { title: "Add another like it", about: "Adds an agent with the instructions, tools, places, limits and skills of one that is there. What people kept in its instructions goes along. What it remembers from its own tasks does not. You answer for the new one, and it can never do more than you can.", query: false, destructive: false, needs: ["agent","name"], fields: {"agent":"text","name":"text"} },
   "agents.apply_improvement": { title: "Apply improvement", about: "Puts a proposed change to an agent or a workflow in force, exactly as it was compared with the version there is. All tasks of the comparison have to be over, and what it changes must not have changed since.", query: false, destructive: false, needs: ["comparison"], fields: {"comparison":"text"} },
   "agents.ask_access": { title: "Ask for access", about: "For an agent that was refused something its task needs. Those who can give the access see it in their inbox, with your reason. Ask the same again later to learn what they said.", query: false, destructive: false, needs: ["place","level","why"], fields: {"place":"text","level":"text","why":"text"} },
   "agents.assign": { title: "Assign a task to an agent", about: "Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done.", query: false, destructive: false, needs: ["agent","task"], fields: {"agent":"text","task":"text","about":"text","place":"text","dollars":"json"} },
@@ -28936,6 +28970,7 @@ export const events: Record<string, string> = {
   "agent.access_answered": "An agent has the access that it asked for, or a person refused it.",
   "agent.access_asked": "An agent asked for access that its task needs.",
   "agent.at_limit": "An agent used up what one task may cost or how long it may take, and waits for someone who gives it more or ends it.",
+  "agent.begins_like": "An agent was added that is like another one, and has the same skills.",
   "agent.changed_by_agent": "An agent added another one, or changed what it is. Whoever answers for it is told.",
   "agent.compared": "Two versions of an agent or a workflow began to do the same past tasks, to compare them.",
   "agent.draft_moved": "A workflow or an agent that is being written from a description got further.",

@@ -243,7 +243,13 @@ fn handed_in(v: &View, agent: &Member, g: &Given, t: &Ticket) -> Result<Need, Fa
     let one = Left { agent: agent.clone(), how: Way::Done, its: vec![(g.clone(), t.clone())], why: vec![] };
     let need = lost(v, t.title.clone(), what, last.said, &[one], vec![finish, back])?;
     let alike = AskedAlike { key: "done".into(), workflow: None };
-    let handed_in = HandedIn { made: last.made, evidence: last.evidence, left, asked: t.reopened_why.clone() };
+    let handed_in = HandedIn {
+        made: last.made,
+        evidence: last.evidence,
+        left,
+        asked: t.reopened_why.clone(),
+        first: !tickets::free::finished_one(v, &agent.id)?,
+    };
     Ok(Need { said_by: Some(by), alike: Some(alike), handed_in: Some(handed_in), ..need })
 }
 /// Why an agent stopped on a ticket, in its own words or those of its run.

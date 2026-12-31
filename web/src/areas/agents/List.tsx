@@ -12,6 +12,7 @@ import { Tokens } from "../access/Tokens";
 import "../access/access.css";
 import { DoingNow, WorkOf } from "./AtWork";
 import { WhyWithout } from "./Free";
+import { Another } from "./Another";
 import { Skills } from "./Skills";
 import { Comparisons } from "./Compare";
 import { effortNames } from "./Editor";
@@ -271,6 +272,7 @@ export function OneAgent() {
               x.member.active && (
                 <>
                   <Retire agent={x.member} />
+                  {d && x.text && version === undefined && <Another like={{ id, name: x.member.name }} />}
                   {d && x.can_change && (
                     <button type="button" className="button" onClick={() => void go(`/agents/a/${id}/edit`)}>
                       <Pencil aria-hidden="true" />

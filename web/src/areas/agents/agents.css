@@ -518,7 +518,8 @@
 .asked-what { display: grid; gap: 2px; flex: 1 1 280px; min-inline-size: 0; overflow-wrap: anywhere; }
 .asked-who { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); }
 
-.skills { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); }
+.skills { list-style: none; padding: 0; display: grid; gap: var(--s2); }
+.skills > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
 .nobody-can { position: relative; z-index: 1; min-block-size: 24px; text-align: start; }
 .gaps, .gap-tickets { list-style: none; padding: 0; }
 .gaps { display: grid; gap: var(--s4); max-block-size: 60vh; overflow: auto; }

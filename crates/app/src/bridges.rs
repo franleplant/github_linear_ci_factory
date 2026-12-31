@@ -38,6 +38,10 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         }
         "ticket.created" => given::one_more(tx, e),
         "ticket.agents_keep_on" => given::keep_on(tx, e),
+        "agent.begins_like" => {
+            let of = |name: &str| e.data[name].as_str().unwrap_or_default();
+            tickets::suits::begins_like(tx, of("agent"), of("like"))
+        }
         "ticket.moved" => tickets::given::went_on(tx, &text("ticket")),
         "ticket.hold_expired" => given::lapsed(tx, e),
         "ticket.released" => given::given_back(tx, e),

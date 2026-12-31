@@ -136,6 +136,9 @@ pub struct HandedIn {
     /// What someone had said was missing when it came back before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked: Option<String>,
+    /// The agent has finished no ticket yet, so nobody knows how it works.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub first: bool,
 }
 /// Something that needs you.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]

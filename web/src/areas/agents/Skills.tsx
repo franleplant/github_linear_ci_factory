@@ -4,8 +4,8 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import type { FreeTeam, SuitsNone } from "../../api/ops.gen";
-import { list, plural, t } from "../../text";
-import { Dialog, FormButton, Menu, Reference, Section, Tag, TextField, toast, useNames } from "../../ui";
+import { list, number, plural, t } from "../../text";
+import { Act, Dialog, FormButton, Menu, Reference, Section, Tag, TextField, toast, useNames } from "../../ui";
 import { NobodyAble, lacksInShort } from "../tickets/Give";
 
 const words = (text: FormDataEntryValue | null) =>
@@ -20,11 +20,13 @@ export function Skills(p: { agent: string }) {
   if (!x) return null;
   const all = [...x.said, ...x.uses.filter((u) => !x.said.includes(u))];
   if (all.length === 0 && !x.can_change) return null;
+  const tried = new Map((x.tried ?? []).map((s) => [s.ability, s]));
+  const doubted = all.filter((s) => (tried.get(s)?.in_a_row ?? 0) >= 2);
   return (
     <Section
       title={t("Skills")}
       folded
-      note={all.length > 0 && <bdi>{list(all)}</bdi>}
+      note={all.length > 0 && (doubted.length > 0 ? <>{t("Gave up what needs it: {skills}", { skills: list(doubted) })}</> : <bdi>{list(all)}</bdi>)}
       actions={
         x.can_change && (
           <FormButton
@@ -44,13 +46,25 @@ export function Skills(p: { agent: string }) {
       {all.length === 0 ? (
         <p className="muted">{t("It has no skills on record. Tickets that need a skill do not go to it by themselves.")}</p>
       ) : (
-        <p className="skills">
-          {all.map((s) => (
-            <Tag key={s} long>
-              <bdi>{s}</bdi>
-            </Tag>
-          ))}
-        </p>
+        <ul className="skills">
+          {all.map((s) => {
+            const of = tried.get(s);
+            return (
+              <li key={s}>
+                <Tag long>
+                  <bdi>{s}</bdi>
+                </Tag>
+                {of && <span className="small muted">{t("{done} done, {left} given up", { done: number(of.done), left: number(of.gave_up) })}</span>}
+                {doubted.includes(s) && (
+                  <>
+                    <span className="small">{t("Gets no more of these by itself.")}</span>
+                    {x.can_change && <Act op="tickets.can_do" input={{ member: p.agent, add: [s] }} label={t("Let it try again")} />}
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
       {x.uses.length > 0 && <p className="small muted">{t("From the services it can use: {names}", { names: list(x.uses) })}</p>}
     </Section>
@@ -87,6 +101,7 @@ function Gap(p: { of: SuitsNone[] }) {
             button={t("Say who can")}
             choices={who.map((a) => ({
               name: names(a.agent),
+              ...((a.gave_up ?? []).length > 0 ? { note: t("gave up the last ones") } : {}),
               run: () =>
                 say.mutate(
                   { member: a.agent, add: needs },
@@ -99,6 +114,7 @@ function Gap(p: { of: SuitsNone[] }) {
           />
         )}
       </div>
+      {(first.gave_up ?? []).length > 0 && <p className="small muted">{t("Those who are said to have this gave up the last ones.")}</p>}
       {repositories.map((r) => (
         <p key={r}>
           <Link to={`/code/${r}/settings`}>{t("Give access")}</Link> <Reference subject={`repo:${r}`} plain />
@@ -148,7 +164,7 @@ export function NobodyCan(p: { team: FreeTeam }) {
 export function NotForIt(p: { team: FreeTeam }) {
   const all = p.team.suits_none ?? [];
   if (all.length === 0) return null;
-  const lacks = { needs: [...new Set(all.flatMap((x) => x.needs ?? []))], repositories: [...new Set(all.flatMap((x) => x.repositories ?? []))] };
+  const lacks = { needs: [...new Set(all.flatMap((x) => x.needs ?? []))], gave_up: [...new Set(all.flatMap((x) => x.gave_up ?? []))], repositories: [...new Set(all.flatMap((x) => x.repositories ?? []))] };
   return (
     <span className="small muted">
       {plural(p.team.suits_none_count ?? 0, { one: "It is left out of {n}:", other: "It is left out of {n}:" })} {lacksInShort(lacks)}

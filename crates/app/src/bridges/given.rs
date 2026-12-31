@@ -282,8 +282,11 @@ pub fn ended(tx: &mut Tx, run: &str) -> Result<(), Fault> {
         Some(ticket) => {
             let how = match r.state {
                 RunState::Cancelled if r.note != workflows::engine::PAUSED_TOO_LONG => Ended::OnPurpose,
-                RunState::Succeeded if says_done(tx, run)? => Ended::Done,
-                _ => Ended::Before,
+                _ => match says(tx, run)? {
+                    How::Done if r.state == RunState::Succeeded => Ended::Done,
+                    How::Failed => Ended::GaveUp,
+                    _ => Ended::Before,
+                },
             };
             given::ended(tx, ticket, run, how)?;
             goes_on(tx, ticket)
@@ -292,10 +295,13 @@ pub fn ended(tx: &mut Tx, run: &str) -> Result<(), Fault> {
     }
 }
 
-/// Whether the agent says that all of it is done, and names nothing that is left.
-fn says_done(tx: &Tx, run: &str) -> Result<bool, Fault> {
+/// How the agent says that it went. Something is left if it names that, or says nothing.
+fn says(tx: &Tx, run: &str) -> Result<How, Fault> {
     let last = View::as_system(tx, "only whether it is done", |v| crate::last_words::report(v, &run.to_owned(), None))?;
-    Ok(last.is_some_and(|o| o.outcome == How::Done && o.not_done.iter().all(|n| n.trim().is_empty())))
+    Ok(match last {
+        Some(o) if o.outcome != How::Done || o.not_done.iter().all(|n| n.trim().is_empty()) => o.outcome,
+        _ => How::Partly,
+    })
 }
 
 /// It went to another team, and so does what is known about who was given it.

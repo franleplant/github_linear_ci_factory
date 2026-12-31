@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-861 views and actions. 801 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+862 views and actions. 802 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -97,6 +97,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Accept what an agent remembers | agents | `agents_accept_memory` | `plumbline agents accept-memory` |
 | What agents asked for | agents | `agents_access_asked` | `plumbline agents access-asked` |
 | Add ready-made workflow | agents | `agents_add_ready_made` | `plumbline agents add-ready-made` |
+| Add another like it | agents | `agents_another` | `plumbline agents another` |
 | Apply improvement | agents | `agents_apply_improvement` | `plumbline agents apply-improvement` |
 | Ask for access | Not on screen | `agents_ask_access` | `plumbline agents ask-access` |
 | Assign a task to an agent | agents | `agents_assign` | `plumbline agents assign` |

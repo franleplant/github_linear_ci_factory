@@ -6,6 +6,7 @@ import type { AgentDefinition, AgentHand, AgentProblem, Effort, MachineSize, Ops
 import { fromServer, list, plural, t } from "../../text";
 import { Form, HereAgain, Loaded, Notice, Page, useKept, Part } from "../../ui";
 import { BeginsWith } from "./Alone";
+import { Another } from "./Another";
 import { Describe } from "./Describe";
 import { Choose, Labelled, Line, Tick } from "./fields";
 import { areaName, areas } from "./tools";
@@ -333,7 +334,7 @@ export function NewAgent() {
   const go = useNavigate();
   const models = useRead("providers.list", {});
   return (
-    <Page title={t("New agent")} crumbs={[{ name: t("Agents"), to: "/agents/all" }]}>
+    <Page title={t("New agent")} crumbs={[{ name: t("Agents"), to: "/agents/all" }]} actions={<Another />}>
       <Loaded read={models}>{() => <Editor start={{ by: "form", definition: blank }} onDone={(id) => void go(`/agents/a/${id}`)} onCancel={() => void go("/agents/all")} />}</Loaded>
     </Page>
   );

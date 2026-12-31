@@ -30,6 +30,7 @@ It answers:
 | `member` | text |  |
 | `said` | list of text | What someone said that it can do. |
 | `uses` | list of text | Services that it can use, which count too. |
+| `tried` | list of {member, ability, done, gave_up, in_a_row} | Optional. What came of the tickets that need these. After it gave up two in a row, no more go to it by themselves, until someone names it in `add` once more. |
 | `can_change` | yes or no | You can change what is said. |
 
 ```sh
@@ -194,6 +195,7 @@ It answers:
 | `member` | text |  |
 | `said` | list of text | What someone said that it can do. |
 | `uses` | list of text | Services that it can use, which count too. |
+| `tried` | list of {member, ability, done, gave_up, in_a_row} | Optional. What came of the tickets that need these. After it gave up two in a row, no more go to it by themselves, until someone names it in `add` once more. |
 | `can_change` | yes or no | You can change what is said. |
 
 ```sh
