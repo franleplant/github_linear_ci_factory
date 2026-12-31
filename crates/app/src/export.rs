@@ -146,6 +146,7 @@ fn work() -> Vec<Kind> {
         "ticket-notes" t::model::Note, "author", "Notes that agents and people left while working.";
         "ticket-grounds" t::shaken::Ground, "", "Which finished tickets were built on one that was opened again since.";
         "ticket-sent-back" t::sent_back::SentBack, "by", "Why someone opened a ticket again that an agent had finished.";
+        "ticket-can-do" t::suits::CanDo, "by", "What agents are said to be able to do.";
         "ticket-keeps-on" t::keeps_on::KeepsOn, "by", "Which agents take the next ticket by themselves, until when, and what they took.";
         "ticket-given" t::given::Given, "by", "Which tickets were given to an agent, and the run that began.";
         "ticket-steps" t::model::Moved, "by", "When a ticket went from one state to another.";

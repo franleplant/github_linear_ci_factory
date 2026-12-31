@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-858 views and actions. 798 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+861 views and actions. 801 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -1096,9 +1096,11 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| What an agent can do | agents | `tickets_abilities` | `plumbline tickets abilities` |
 | Accept text | tickets | `tickets_accept` | `plumbline tickets accept` |
 | Change many tickets | tickets | `tickets_apply` | `plumbline tickets apply` |
 | What a change brought | pulls | `tickets_brought_by` | `plumbline tickets brought-by` |
+| Say what an agent can do | agents | `tickets_can_do` | `plumbline tickets can-do` |
 | Cancel ticket | tickets | `tickets_cancel` | `plumbline tickets cancel` |
 | What may have brought it | tickets | `tickets_causes` | `plumbline tickets causes` |
 | Take ticket | tickets | `tickets_claim` | `plumbline tickets claim` |
@@ -1142,6 +1144,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Take over | tickets | `tickets_take_over` | `plumbline tickets take-over` |
 | Remove link | tickets | `tickets_unlink` | `plumbline tickets unlink` |
 | Edit ticket | agents, tickets | `tickets_update` | `plumbline tickets update` |
+| Who can do it | agents, tickets | `tickets_who_can` | `plumbline tickets who-can` |
 | Why not ready | tickets | `tickets_why` | `plumbline tickets why` |
 
 ## trace
@@ -1322,7 +1325,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Say what you think of it. Says whether you would have accepted work that was picked for a spot check, and why if not. It changes nothing about the work. To take it back, revert it. To have the agent do it differently, correct it for good.
 - Set how much is checked. Has a share of the work that no person looked at picked at random, for a person to look at afterwards. Riskier work is picked at least as often. Give 0 to stop. Only a person can set it. Anyone else can propose it with `rules.propose`.
 - It is done. Says that tickets an agent finished are done as they are, when only the agent says so, when it says that something is left, or when something that they were built on was opened again. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen.
-- Let agents go on until a time. Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it.
+- Let agents go on until a time. Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. An agent gets only what it can do (`tickets.can_do`). They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it.
 - Tell these agents what to do. Tells the agents involved, such as which of two results stands or that something is no rule, and ends this. Each gets it with the next thing it does here, and as a direct message from you. If it shows again, it is listed again.
 - This cost is expected. Says that an agent or workflow is meant to cost as much as it does now. Nobody is told again unless a day costs twice as much as the dearest one so far, or four weeks have passed. Only a person can do it.
 - Allow secret in workbenches. Lets one person have a secret in their workbenches in a repository. They will be able to read its value, and so will every program that runs there. Takes a person who manages the repository and the secret, signed in themselves.

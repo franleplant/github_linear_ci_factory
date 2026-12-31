@@ -517,3 +517,10 @@
 .asked-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding-block: var(--s3); }
 .asked-what { display: grid; gap: 2px; flex: 1 1 280px; min-inline-size: 0; overflow-wrap: anywhere; }
 .asked-who { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); }
+
+.skills { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); }
+.nobody-can { position: relative; z-index: 1; min-block-size: 24px; text-align: start; }
+.gaps, .gap-tickets { list-style: none; padding: 0; }
+.gaps { display: grid; gap: var(--s4); max-block-size: 60vh; overflow: auto; }
+.gap-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
+.gap-tickets > li { padding-block: var(--s1); overflow-wrap: anywhere; }

@@ -8,7 +8,7 @@
 
 use crate::given::{self, ForAgent, GiveOut, GiveOutIn, Given};
 use crate::model::*;
-use crate::{operation, work};
+use crate::{operation, suits, work};
 use kernel::record::index;
 use kernel::*;
 use schemars::JsonSchema;
@@ -160,8 +160,14 @@ pub fn take(tx: &mut Tx, mut k: KeepsOn) -> Result<bool, Fault> {
     if k.took.len() >= TICKETS {
         return end(tx, k, NoMore::Enough).map(|()| false);
     }
-    let (next, _) = work::ready(tx, &k.team, LOOKED_AT, &|t| may_take(tx, t).unwrap_or(false))?;
-    let Some(t) = next.into_iter().next() else { return Ok(false) };
+    let able = suits::able(tx, &k.agent)?;
+    let fits = |t: &Ticket| may_take(tx, t).unwrap_or(false) && able.suits(tx, t).unwrap_or(false);
+    let (next, ahead) = work::ready(tx, &k.team, LOOKED_AT, &fits)?;
+    // Of what is just as urgent, first what fewer agents can do. The rest is left for those who can do nothing else.
+    let same = |t: &&Ticket| t.priority == next[0].priority && !ahead.contains_key(&next[0].id);
+    let special = |t: &&Ticket| !t.needs.is_empty() || !t.repositories.is_empty();
+    let first = next.iter().take_while(same).find(special).or(next.first()).cloned();
+    let Some(t) = first else { return Ok(false) };
     k.took.push(t.id.clone());
     let agent = k.agent.clone();
     tx.put(&k)?;
@@ -190,7 +196,7 @@ pub struct KeepOnOut {
     pub agents: Vec<String>,
     pub until: u64,
 }
-operation!(KeepOn: KeepOnIn => KeepOnOut, "tickets.keep_on", "Let agents go on until a time", "Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it.", NEEDS_PERSON);
+operation!(KeepOn: KeepOnIn => KeepOnOut, "tickets.keep_on", "Let agents go on until a time", "Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. An agent gets only what it can do (`tickets.can_do`). They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it.", NEEDS_PERSON);
 impl Command for KeepOn {
     fn run(tx: &mut Tx, i: KeepOnIn) -> Result<KeepOnOut, Fault> {
         let place = Scope::team(&i.team);

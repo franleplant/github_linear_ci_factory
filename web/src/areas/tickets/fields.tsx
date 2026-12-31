@@ -43,6 +43,7 @@ export function fieldsOf(form: FormData, flow: Flow | undefined, now: Fields = {
     priority: Number(form.get("priority")),
     type: text(form, "type"),
     labels: words(form, "labels"),
+    needs: words(form, "needs"),
     criteria: lines(form, "criteria"),
     ...(estimate ? { estimate: Number(estimate) } : {}),
     ...(due ? { due } : {}),
@@ -153,6 +154,7 @@ export function TicketFields(p: { flow: Flow | undefined; ticket?: Ticket; /** F
         </div>
       )}
       <TextField name="labels" label={t("Labels")} required={must("labels")} hint={t("Separated by commas.")} defaultValue={x?.labels.join(", ") ?? ""} />
+      <TextField name="needs" label={t("Skills needed")} hint={t("Separated by commas. Only agents that have these skills get it by themselves.")} defaultValue={x?.needs?.join(", ") ?? ""} />
       </Seldom>
     </div>
   );

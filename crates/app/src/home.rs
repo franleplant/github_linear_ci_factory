@@ -2395,6 +2395,12 @@ pub(crate) fn idle(v: &View) -> Result<AgentsNow, Fault> {
     }
     Ok(all)
 }
+/// The services that an agent run by Plumbline can use, by their short names.
+pub(crate) fn uses(v: &View, agent: &str) -> Result<Vec<String>, Fault> {
+    let a = v.get::<agents::ops::Agent>(&agent.to_owned())?;
+    let tools = a.map(|a| a.definition.tools).unwrap_or_default();
+    Ok(tools.iter().filter_map(|t| t.strip_prefix('@')?.split('.').next()).map(str::to_owned).collect())
+}
 /// Whether an agent that goes on by itself can take another ticket: nothing is under way, and not much of it
 /// waits for an answer. A question that nobody answers at night does not end its work.
 pub(crate) fn takes_more(v: &View, agent: &str) -> Result<bool, Fault> {

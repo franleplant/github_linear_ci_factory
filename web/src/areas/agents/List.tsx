@@ -12,6 +12,7 @@ import { Tokens } from "../access/Tokens";
 import "../access/access.css";
 import { DoingNow, WorkOf } from "./AtWork";
 import { WhyWithout } from "./Free";
+import { Skills } from "./Skills";
 import { Comparisons } from "./Compare";
 import { effortNames } from "./Editor";
 import { FlagsOf } from "./Flags";
@@ -361,6 +362,7 @@ export function OneAgent() {
                 )}
               </Section>
             )}
+            {version === undefined && x.member.active && <Skills agent={id} />}
             <May d={d} who={who} agent={id} />
             <CorrectionsOf agent={id} active={x.member.active} />
             {d && <Memory agent={id} name={x.member.name} on={d.memory ?? false} />}
