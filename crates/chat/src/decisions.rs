@@ -35,7 +35,8 @@ pub struct AskIn {
     /// `ticket:k3f9` becomes a link. An agent should always say this.
     #[serde(default)]
     pub looked_up: Vec<String>,
-    /// Members who should answer. With nobody named, anyone with write access can.
+    /// Members who should answer. With nobody named, anyone with write access can. If an agent that works elsewhere
+    /// names nobody, whoever wrote the ticket is asked first, and then whoever gave it out or answers for the agent.
     #[serde(default)]
     pub ask: Vec<String>,
     /// Members who are asked too if none of those in `ask` answered or took it within four hours.
@@ -147,8 +148,34 @@ pub fn ask<O: Objects>(
     let id = tx.new_id();
     // An agent with a run here is told there.
     let elsewhere = who.run.is_none() && settled.is_none() && author(tx, &who.member)?.kind == MemberKind::Agent;
+    let mut about = about;
+    if s.channel.is_none() && !about.contains(&s.id) {
+        about.push(s.id.clone());
+    }
+    // It names nobody, and nobody would see that it waits. Whoever else may answer still can.
+    let (mut tell, mut or_else) = (tell.to_vec(), i.or_else);
+    if elsewhere && i.ask.is_empty() && tell.is_empty() {
+        let means = !i.needs_person && i.options.iter().all(|o| !o.approves && o.does.is_none());
+        let (first, then) = tx.as_system("whom a question is for", |tx| O::whom(tx, &who.member, &about, means))?;
+        let may = |m: &String| {
+            Ok::<_, Fault>(tx.level_for(&Actor::member(m, "system"), &s.place)? >= Level::Write && *m != who.member)
+        };
+        for m in first {
+            if may(&m)? {
+                tell.push(m);
+            }
+        }
+        for m in then {
+            if may(&m)? && !tell.contains(&m) {
+                or_else.push(m);
+            }
+        }
+        if tell.is_empty() {
+            tell = std::mem::take(&mut or_else);
+        }
+    }
     // Nobody has to look at what is settled already.
-    let hear = if settled.is_some() { Vec::new() } else { [&i.ask, tell].concat() };
+    let hear = if settled.is_some() { Vec::new() } else { [i.ask.as_slice(), &tell].concat() };
     // Asking again what came from outside does not make it the words of whoever asks now.
     let first =
         earlier.as_ref().map(|d| tx.as_system("only where it came from", |tx| spot::message_by_id(tx, &d.message)));
@@ -158,10 +185,6 @@ pub fn ask<O: Objects>(
     };
     let new = New { text: question.clone(), decision: Some(id.clone()), tell: hear, origin, ..New::default() };
     let m = post::<O>(tx, who, &i.conversation, new)?.message;
-    let mut about = about;
-    if s.channel.is_none() && !about.contains(&s.id) {
-        about.push(s.id.clone());
-    }
     let mut d = Decision {
         id,
         question,
@@ -169,8 +192,8 @@ pub fn ask<O: Objects>(
         recommended: i.recommended,
         looked_up,
         ask: i.ask,
-        or_else: i.or_else,
-        told: tell.to_vec(),
+        or_else,
+        told: tell,
         needs_person: i.needs_person,
         deadline: i.deadline,
         on_silence: i.on_silence,

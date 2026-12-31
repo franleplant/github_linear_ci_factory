@@ -2869,7 +2869,43 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "whoever_wrote_a_ticket_is_asked_what_it_means_and_a_guess_is_named_with_the_result"
-limits = "Two people and one agent, with a script in place of the model. Whether a real agent notices that a ticket is vague, asks before it begins and names what it took for granted is up to its model. Agents that run elsewhere are not covered."
+limits = "Two people and one agent, with a script in place of the model. Whether a real agent notices that a ticket is vague, asks before it begins and names what it took for granted is up to its model. Agents that run elsewhere have a claim of their own."
+
+[[claim]]
+supports = ["FAC-8", "TKT-12"]
+claim = "An agent that runs in a program of its own and asks about its ticket without naming anyone reaches whoever wrote the ticket, and after four hours whoever gave it out or answers for the agent. It keeps the ticket until it has an answer. When it asks for its next ticket, it gets none with nearly the same title as one that someone has. What it says that it took for granted reaches a person when it finishes."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_elsewhere_asks_waits_and_names_its_guesses_like_one_that_runs_here"
+limits = "Three people and one agent, with calls written by hand in place of a program. Whether a real agent asks or names its guesses is up to it. If its program stops while its question is open, it keeps the ticket until somebody answers. The same wish in other words is not noticed."
+
+[[claim]]
+supports = ["FAC-8", "PLAN-8"]
+claim = "A person answers what an agent in a program of its own asks about a ticket they wrote, from their inbox. Whoever answers for the agent sees there what it took for granted when it finished, and says in one press that it was right."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/asks-from-elsewhere.spec.ts"
+check = "an agent that works elsewhere asks whoever wrote the ticket, and says what it guessed"
+limits = "One story in Chromium with one agent whose calls over MCP the script makes, and no real program or model."
+
+[[claim]]
+supports = ["PLAN-6", "PLAN-8"]
+claim = "Once every ticket of a goal is closed, whoever leads it is asked whether it is reached, in one line of the inbox that counts what was cancelled, what is left, what rests on a guess and what only an agent says. The goal lists them with the reasons and words given. An agent that marks the goal as done, or gives it up, does not settle it. A person does, and is then not asked about what is left any more, until a ticket of it is closed after that. Tickets that they cannot see are counted."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "whoever_leads_a_goal_is_asked_whether_it_is_reached_once_every_ticket_is_closed"
+limits = "Three people, one agent and six tickets in two goals. Whether the goal is reached is not judged: something that an agent found out and wrote only in its findings is shown, and not pointed out as speaking against the goal. A program that uses a person's own sign-in in the browser counts as that person."
+
+[[claim]]
+supports = ["PLAN-6", "PLAN-8"]
+claim = "A person who leads a goal is asked in the inbox whether it is reached, sees on its page which ticket was cancelled and why, what is left and what an agent guessed, opens one again in one press, and says later in one press that it is reached."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/goal-reached.spec.ts"
+check = "whoever leads a goal sees what speaks against it before saying that it is reached"
+limits = "One story in Chromium with one agent whose calls over MCP the script makes, and no real program or model."
 
 [[claim]]
 supports = ["FAC-8", "NAV-14"]

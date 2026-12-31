@@ -139,7 +139,7 @@ It takes:
 | `options` | list of {label, consequence, approves, own_words, does} | 2 to 9 options. |
 | `recommended` | number | Optional. The option you would take, counted from 0. |
 | `looked_up` | list of text | Optional. Where you looked for the answer first, and what it said, one sentence each. An object such as `ticket:k3f9` becomes a link. An agent should always say this. |
-| `ask` | list of text | Optional. Members who should answer. With nobody named, anyone with write access can. |
+| `ask` | list of text | Optional. Members who should answer. With nobody named, anyone with write access can. If an agent that works elsewhere names nobody, whoever wrote the ticket is asked first, and then whoever gave it out or answers for the agent. |
 | `or_else` | list of text | Optional. Members who are asked too if none of those in `ask` answered or took it within four hours. |
 | `needs_person` | yes or no | Optional. Only a person can answer, with their own sign-in. |
 | `deadline` | number | Optional. Milliseconds since 1970. |

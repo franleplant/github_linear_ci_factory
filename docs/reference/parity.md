@@ -1134,7 +1134,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Ready work | tickets | `tickets_ready` | `plumbline tickets ready` |
 | Release | tickets | `tickets_release` | `plumbline tickets release` |
 | Renew hold | Not on screen | `tickets_renew` | `plumbline tickets renew` |
-| Reopen | tickets | `tickets_reopen` | `plumbline tickets reopen` |
+| Reopen | plans, tickets | `tickets_reopen` | `plumbline tickets reopen` |
 | Set labels of a repository | code | `tickets_set_labels` | `plumbline tickets set-labels` |
 | Change status | tickets | `tickets_set_status` | `plumbline tickets set-status` |
 | Settle conflict | tickets | `tickets_settle_conflict` | `plumbline tickets settle-conflict` |

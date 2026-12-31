@@ -15,7 +15,7 @@ use workflows::engine::{Attempt, Doing, asked, cannot_ask, decided};
 use workflows::expr;
 use workflows::model::{RunState, StepState, run_subject};
 
-pub use given::{ELSEWHERE, GIVEN, NEXT, TO_PLAN, begin as take_up, is_silent, next, plan, wrote};
+pub use given::{ELSEWHERE, GIVEN, NEXT, TO_PLAN, begin as take_up, is_silent, next, plan, whom, wrote};
 pub use hears::{WRITTEN, hear, who as who_hears};
 pub use mentions::{MENTIONED, begin};
 pub use wanted::{WANTED, begin as supply};
@@ -59,7 +59,11 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             given::ended(tx, &text("run"))?;
             mentions::worked(tx, &text("run"))
         }
-        "decision.answered" | "decision.expired" | "decision.withdrawn" => decision_moved(tx, &text("decision")),
+        "decision.asked" => given::asks(tx, &text("decision")),
+        "decision.answered" | "decision.expired" | "decision.withdrawn" => {
+            decision_moved(tx, &text("decision"))?;
+            given::knows(tx, &text("decision"))
+        }
         _ => Ok(()),
     }
 }

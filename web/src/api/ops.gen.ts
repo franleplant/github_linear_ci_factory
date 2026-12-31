@@ -570,9 +570,11 @@ export type AgentsWord = {
   by: Author;
   /** The agent says itself that something is left. */
   left: boolean;
+  /** The agent took something for granted that nobody had said. */
+  guessed?: boolean;
   /** A merged change or something that the agent made is there to look at. */
   shown: boolean;
-  /** The person who hears of it if something is left. */
+  /** The person who hears of it if something is left or guessed. */
   tells?: string | null;
 };
 /** The same as [`Word`], with what the agent said, for whoever opens the ticket. */
@@ -1112,6 +1114,16 @@ export type CameFrom = {
   url?: string | null;
   /** When it was written there. Milliseconds since 1970. */
   at: number;
+};
+export type CameTo = {
+  ticket: Brief;
+  rests_on: RestsOn;
+  /** What the agent that did it says is left. */
+  left?: (string)[];
+  /** What it took for granted. */
+  assumed?: (string)[];
+  /** What it says that came of it, or found out. */
+  found?: string;
 };
 export type CancelIn = {
   ticket: string;
@@ -3846,6 +3858,18 @@ export type GoalMoved = {
   /** Those that were finished, the latest first, up to 20. */
   finished: (FinishedTicket)[];
 };
+/** What there is to look at before someone says that a goal is reached. */
+export type GoalOutcome = {
+  /** A person said that the project is over, and nothing came after that. An agent that says so does not settle it. */
+  settled: boolean;
+  /** A person said that it is done, and a ticket of it was closed after that. */
+  outdated?: boolean;
+  cancelled: (NotDone)[];
+  /** Those with most against them first, 100 at most. */
+  finished: (CameTo)[];
+  /** Tickets of it that are in places you cannot see, also cancelled ones. Nothing here says what came of them. */
+  hidden?: number;
+};
 export type GoalStand = "empty" | "not_begun" | "moves" | "paused" | "waits_for_person" | "stuck" | "finished";
 /** What a project's goal was from some moment on. Whoever began before the latest one may not know it. */
 export type GoalVersion = {
@@ -4032,7 +4056,7 @@ export type Hold = {
   length?: number | null;
   /** The run in which it was taken, if it was. */
   run?: string | null;
-  /** Set while a pause of all agent work here stops the clock (FAC-34), or while the run that works on it waits for someone. */
+  /** Set while a pause of all agent work here stops the clock (FAC-34), or while whoever works on it waits for someone. */
   paused?: PausedHold | null;
 };
 export type HoldDecision = {
@@ -5760,6 +5784,12 @@ export type NotBegun = {
   agent: string;
   ticket: Brief;
 };
+/** A ticket that will not be done. */
+export type NotDone = {
+  ticket: Brief;
+  /** What whoever cancelled it gave as the reason. */
+  why?: string | null;
+};
 /** Something that cannot come along, or not all of it. */
 export type NotImported = {
   /** What it is called there. */
@@ -5799,6 +5829,8 @@ export type Note = {
   findings: string;
   /** What to do next. */
   next: string;
+  /** What was taken for granted because nobody had said. */
+  assumed?: (string)[];
   origin: Origin;
 };
 /** What it is to whoever is told. */
@@ -6072,7 +6104,7 @@ export type PastStanding = {
   pull?: string | null;
 };
 export type PausedHold = {
-  /** The pause, as in `fleet.steering`, or `run:ID` for the run that waits. */
+  /** The pause, as in `fleet.steering`, or `run:ID` for the run that waits, or `decision:ID` for the question that an agent waits for that works elsewhere. */
   by: string;
   /** How much time was left, in milliseconds. Absent if the clock did not run. */
   left?: number | null;
@@ -7337,6 +7369,8 @@ export type RequestShown = {
   request: CustomerRequest;
   customer: string;
 };
+/** What a finished ticket rests on. Those with most against them come first. */
+export type RestsOn = "shaken" | "left" | "unproven" | "guess" | "word" | "person" | "shown";
 export type Retired = {
   by: Author;
   at: number;
@@ -15586,7 +15620,7 @@ export interface Ops {
   recommended?: number | null;
   /** Where you looked for the answer first, and what it said, one sentence each. An object such as `ticket:k3f9` becomes a link. An agent should always say this. */
   looked_up?: (string)[];
-  /** Members who should answer. With nobody named, anyone with write access can. */
+  /** Members who should answer. With nobody named, anyone with write access can. If an agent that works elsewhere names nobody, whoever wrote the ticket is asked first, and then whoever gave it out or answers for the agent. */
   ask?: (string)[];
   /** Members who are asked too if none of those in `ask` answered or took it within four hours. */
   or_else?: (string)[];
@@ -20637,7 +20671,7 @@ export interface Ops {
   /** You can put it first, and end that. */
   may: boolean;
 } };
-  /** A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. */
+  /** A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. Once every ticket is closed, also what came of them: which were cancelled and why, and what each finished one rests on. */
   "projects.get": { input: {
   project: string;
 }; output: {
@@ -20669,6 +20703,8 @@ export interface Ops {
   first?: PutFirst | null;
   /** Other projects of its teams that were put first, such as `project:…`. Its own tickets wait for theirs. */
   goes_after?: (string)[];
+  /** What came of its tickets. Only once every one of them is closed or an agent says that it is over, for a person to say whether the goal is reached. */
+  outcome?: GoalOutcome | null;
 } };
   /** Says that a project keeps its target although it will be late, so that it no longer needs whoever leads it. Everyone still sees that it is late. It comes back only if the project gets much later or its target changes. Only a person can do it. */
   "projects.keep_target": { input: {
@@ -25446,7 +25482,7 @@ export interface Ops {
   /** Someone who manages the place hid what it says (ADM-13). */
   hidden?: Hidden | null;
 } };
-  /** Takes the first ready ticket of a team in one step. One that is assigned to you comes before the rest. No ticket in the answer means nothing is ready for you. */
+  /** Takes the first ready ticket of a team in one step. One that is assigned to you comes before the rest. An agent gets none with nearly the same title as one that someone has. No ticket in the answer means nothing is ready for you, and `because` says why. */
   "tickets.claim_next": { input: {
   /** Its handle, such as `core`. `access.teams` lists those you can see. */
   team: string;
@@ -26102,6 +26138,8 @@ export interface Ops {
   findings?: string;
   /** What to do next. */
   next?: string;
+  /** What you took for granted because nobody had said, one sentence each, such as which of two meanings you chose. People see it next to the result. Up to 20. */
+  assumed?: (string)[];
 }; output: {
   ticket: string;
   team: string;
@@ -26114,6 +26152,8 @@ export interface Ops {
   findings: string;
   /** What to do next. */
   next: string;
+  /** What was taken for granted because nobody had said. */
+  assumed?: (string)[];
   origin: Origin;
 } };
   /** The notes on a ticket, latest first. The first says where the work stands now. */
@@ -28717,7 +28757,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "projects.create": { title: "New project", about: "Creates a project for one or more teams, with a goal and, if you like, dates, milestones, and projects that come first.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts"} },
   "projects.edit": { title: "Edit project", about: "Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project.", query: false, destructive: false, needs: ["project"], fields: {"project":"text","name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts","clear":"texts"} },
   "projects.first": { title: "What goes first", about: "Whether a project was put first, or what would happen if it were: which of its tickets agents take next, what they wait on elsewhere, how many agents are free, and which projects wait longer. Changes nothing.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
-  "projects.get": { title: "Project", about: "A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
+  "projects.get": { title: "Project", about: "A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. Once every ticket is closed, also what came of them: which were cancelled and why, and what each finished one rests on.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.keep_target": { title: "Keep the target", about: "Says that a project keeps its target although it will be late, so that it no longer needs whoever leads it. Everyone still sees that it is late. It comes back only if the project gets much later or its target changes. Only a person can do it.", query: false, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.leave_out": { title: "Leave out of project", about: "Takes tickets that nobody works on out of a project and puts them in the backlog, so that nobody begins them and the project ends sooner. The project keeps a list of them, and they can be taken back.", query: false, destructive: false, needs: ["project","tickets"], fields: {"project":"text","tickets":"texts"} },
   "projects.list": { title: "Projects", about: "Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others.", query: true, destructive: false, needs: [], fields: {"team":"text","over":"flag","after":"text"} },
@@ -28909,7 +28949,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it. Whoever waits on it is told.", query: false, destructive: false, needs: ["ticket","reason"], fields: {"ticket":"text","reason":"text","epoch":"json"} },
   "tickets.causes": { title: "What may have brought it", about: "For a bug, the versions that reached people shortly before it was reported, with their changes. Those that share words with the ticket come first, with the words. That is a guess: read the change before you take it back with `pulls.revert`.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.claim": { title: "Take ticket", about: "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. Keep `hold.epoch` of the answer: writing a note, releasing and finishing ask for it.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","minutes":"json"} },
-  "tickets.claim_next": { title: "Take next ticket", about: "Takes the first ready ticket of a team in one step. One that is assigned to you comes before the rest. No ticket in the answer means nothing is ready for you.", query: false, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","labels":"texts","abilities":"texts","minutes":"json"} },
+  "tickets.claim_next": { title: "Take next ticket", about: "Takes the first ready ticket of a team in one step. One that is assigned to you comes before the rest. An agent gets none with nearly the same title as one that someone has. No ticket in the answer means nothing is ready for you, and `because` says why.", query: false, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","labels":"texts","abilities":"texts","minutes":"json"} },
   "tickets.confirm": { title: "It is done", about: "Says that tickets an agent finished are done as they are, when only the agent says so, when it says that something is left, or when something that they were built on was opened again. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","more":"texts"} },
   "tickets.conflicts": { title: "Conflicts", about: "Edits made offline that could not be combined with what others did, oldest first. Nothing of them is lost.", query: true, destructive: false, needs: [], fields: {"team":"text","ticket":"text","after":"text"} },
   "tickets.context": { title: "Starting context", about: "What you need to begin on a ticket: what it asks for, what people wrote on it lately, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","limit":"json"} },
@@ -28931,7 +28971,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.list": { title: "Tickets", about: "Tickets without their texts: open ones most urgent first and then oldest first, or closed ones latest first. Name a team, a project, a cycle, a parent, or an assignee to look in.", query: true, destructive: false, needs: [], fields: {"team":"text","closed":"flag","filter":"json","temporary":"flag","limit":"json","after":"text"} },
   "tickets.move": { title: "Move to another team", about: "Moves a ticket to another team. Its identifier, links and history stay. Fields the new team does not have are dropped.", query: false, destructive: false, needs: ["ticket","team"], fields: {"ticket":"text","team":"text","epoch":"json"} },
   "tickets.name_cause": { title: "Say what brought it", about: "Says which merged pull request brought what a ticket is about. Both pages show it, and whoever made the change hears of it. It changes no code: use `pulls.revert` for that.", query: false, destructive: false, needs: ["ticket","pull"], fields: {"ticket":"text","pull":"json","not":"flag"} },
-  "tickets.note": { title: "Write note", about: "Records where the work on a ticket stands, for whoever continues it: progress, findings, and what to do next. Only the holder can, and it keeps the hold.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json","progress":"text","findings":"text","next":"text"} },
+  "tickets.note": { title: "Write note", about: "Records where the work on a ticket stands, for whoever continues it: progress, findings, and what to do next. Only the holder can, and it keeps the hold.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json","progress":"text","findings":"text","next":"text","assumed":"texts"} },
   "tickets.notes": { title: "Notes", about: "The notes on a ticket, latest first. The first says where the work stands now.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","after":"text"} },
   "tickets.pull": { title: "Get tickets for offline use", about: "Every ticket of a team with its links, or only what changed since you last asked. Keep `position` and send it next time, and with edits made in between.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","since":"json","after":"text"} },
   "tickets.put_off": { title: "Put off", about: "Keeps a ticket and its parts from being ready until a time. Anyone who holds it keeps it.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","until":"json"} },

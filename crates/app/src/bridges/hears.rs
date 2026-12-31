@@ -8,7 +8,7 @@ use agents::transcript::{heard, may_tell};
 use agents::work::{Phase, Session};
 use chat::answers::{self, Answering};
 use chat::hears::Hears;
-use chat::model::Message;
+use chat::model::{Decision, Message, Outcome};
 use chat::reading;
 use chat::spot::message_by_id;
 use kernel::{Actor, Event, Fault, Level, MemberKind, Record, Scope, Tx, View};
@@ -161,6 +161,15 @@ pub fn written(v: &View, ticket: &str) -> Result<Vec<Written>, Fault> {
         }
     }
     all.retain(|m| by[&m.by].kind != MemberKind::Agent && !m.text.trim().is_empty());
+    // What came of a question is told as a decision. Alone it reads as if it were still open.
+    let mut over = BTreeSet::new();
+    for id in all.iter().filter_map(|m| m.decision.as_ref()) {
+        let d = v.as_system("only whether it was decided", |v| v.get::<Decision>(id))?;
+        if d.is_some_and(|d| d.at(v.now()).state != Outcome::Open) {
+            over.insert(id.clone());
+        }
+    }
+    all.retain(|m| m.decision.as_ref().is_none_or(|d| !over.contains(d)));
     let guarded = v.actor().run.is_some() && !v.in_untrusted_run();
     let mut told = Vec::new();
     for m in all.split_off(all.len().saturating_sub(TOLD)) {

@@ -302,6 +302,9 @@ impl Objects for Product {
     fn send_back(tx: &mut Tx, new: &Decision, all: Vec<chat::decisions::BuiltOn>) -> Result<(), Fault> {
         crate::built_on::send_back(tx, new, all)
     }
+    fn whom(v: &View, agent: &str, about: &[String], means: bool) -> Result<(Vec<String>, Vec<String>), Fault> {
+        crate::bridges::whom(v, agent, about, means)
+    }
     fn first_run(v: &View, run: &str) -> Result<String, Fault> {
         let mut first = run.to_owned();
         // Runs lead to others only so many times (WF-13), so this ends.

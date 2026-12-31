@@ -134,10 +134,10 @@ test("someone says a goal, an agent proposes the tickets, and another does them"
     await page.screenshot({ path: "../evidence-out/given-second.png" });
     await say(page, "Merging finished the first ticket, so the agent did the second. Nobody had to tell it.");
     await page.goto(goal);
-    await page.getByText(/% done/).click();
-    await expect(page.getByText("2 of 2 tickets done")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Is the goal reached?" })).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: "Without the evidence it needs" })).toBeVisible();
     await page.screenshot({ path: "../evidence-out/given-goal.png" });
-    await say(page, "The goal shows how far it is.");
+    await say(page, "Both tickets are done. Whether the goal is reached is for Gwen to say, and one of them lacks its evidence.");
 
     // A single ticket is given with one click, and says why if the agent cannot begin.
     const third = (await boss.use("tickets_create", { team: "giveback", title: LEFT })).id;

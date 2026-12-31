@@ -18,6 +18,7 @@ import { ChangeDirection, EarlierGoals, OpenDirections } from "./Direction";
 import { GoesFirstNow, PutFirst } from "./First";
 import { LateSteps } from "./LateSteps";
 import { ProjectFields, cleared, fieldsOf, useTeams } from "./fields";
+import { Reached } from "./Reached";
 import { Reasons } from "./Slip";
 import { Doubted, HowItStands, Late, Standing, healths, howLate, isOver, likely, states } from "./state";
 
@@ -25,7 +26,7 @@ type Detail = Ops["projects.get"]["output"];
 
 /** How far it has come. What the number is made of is one press away, and what it leaves out stands beside it. */
 function Progress(p: { detail: Detail }) {
-  const { progress: x, project } = p.detail;
+  const { progress: x } = p.detail;
   const { full } = usePrefs();
   const onWord = x.on_word ?? [];
   const doubtful = onWord.filter((b) => b.word !== "shaken");
@@ -66,7 +67,6 @@ function Progress(p: { detail: Detail }) {
           <TicketRows label={t("Done on an agent's word")} tickets={doubtful} plain />
         </Section>
       )}
-      {!isOver(project) && left + shaken.length === 0 && x.percent === 100 && x.hidden === 0 && <p>{t("Everything in it is done. Change its state to done if nothing is missing.")}</p>}
     </div>
   );
 }
@@ -350,7 +350,8 @@ export function OneProject() {
             <OpenDirections project={x} />
             {x.goal && <Said text={x.goal} />}
             <Proposed all={d.proposals} />
-            {begun && (
+            <Reached detail={d} add={<Add project={x} first={false} />} />
+            {begun && (!d.outcome || d.now.doubt) && (
               <>
                 <Section title={t("Where it stands")}>
                   <HowItStands now={d.now} over={isOver(x)} />
@@ -364,19 +365,19 @@ export function OneProject() {
                 <p className="muted">{isOver(x) ? t("No ticket belonged to it.") : t("There are none yet. An agent can propose them from the goal, and you decide which are created.")}</p>
               </Section>
             )}
-            {(open.length > 0 || (begun && !isOver(x))) && (
+            {(open.length > 0 || (begun && !isOver(x) && !d.outcome)) && (
               <Section title={t("Open tickets")} actions={<Add project={x} first={false} />}>
                 {open.length > 0 ? <TicketRows label={t("Open tickets")} tickets={open} /> : <p className="muted">{t("None that you can see.")}</p>}
               </Section>
             )}
-            {begun && !isOver(x) && !cannotBeInTime(d) && <Outlook detail={d} />}
+            {begun && !isOver(x) && !d.outcome && !cannotBeInTime(d) && <Outlook detail={d} />}
             <LeftOut detail={d} />
             <Milestones detail={d} />
             <WantedBy about={`project:${id}`} />
             <Updates detail={d} />
             <EarlierGoals project={id} />
             <Papers project={id} />
-            {closed.length > 0 && (
+            {closed.length > (d.outcome ? d.outcome.cancelled.length + d.outcome.finished.length : 0) && (
               <Section title={t("Closed tickets")} folded note={number(closed.length)}>
                 <TicketRows label={t("Closed tickets")} tickets={closed} />
               </Section>

@@ -32,13 +32,15 @@ test("a person sees which finished work rests only on an agent's word", { tag: "
       of[title] = (await owner.use("tickets_create", { team: "toy-loft", title, project: goal, unrelated: true })).id as string;
       to.push({ agent, ticket: of[title] });
     }
+    // Nobody has it yet, so the goal goes on.
+    await owner.use("tickets_create", { team: "toy-loft", title: "Pack the tins", project: goal, unrelated: true });
     await page.context().addCookies(mira.cookies);
     const gave = await page.request.post(`/api/v1/${org}/tickets.give_out`, { data: { to } });
     expect(gave.ok(), await gave.text()).toBe(true);
     for (const { ticket } of to) await expect.poll(async () => (await owner.use("tickets_get", { ticket })).word?.last.said, { timeout: 60_000 }).toBeTruthy();
 
     await open(page, `plans/p/${goal}`);
-    await expect(page.getByText("100% done")).toBeVisible();
+    await expect(page.getByText("75% done")).toBeVisible();
     await page.getByRole("button", { name: /Done on an agent's word/ }).or(page.locator("summary", { hasText: "Done on an agent's word" })).first().click();
     const doubtful = page.getByRole("list", { name: "Done on an agent's word" });
     await expect(doubtful.getByRole("listitem")).toHaveCount(2);

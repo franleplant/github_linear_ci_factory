@@ -204,6 +204,7 @@ impl Caller<'_> {
             format!(
                 "You see those for everyday work. {} finds any other by what it does, and {} calls it. \
                  To find work, look at what waits for you with home_show, then take a ticket with tickets_claim_next. tickets_context says what it needs and how it gets done. \
+                 If a ticket can mean two things, ask with decisions_ask before you begin, and name what you took for granted in a note. \
                  Note where you stand with tickets_note, so that you or someone else can go on after a break.",
                 begin::FIND,
                 begin::USE

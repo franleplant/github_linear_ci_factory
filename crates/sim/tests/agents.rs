@@ -4613,6 +4613,8 @@ fn a_finished_ticket_says_what_stands_behind_it() {
     let goal = &away["goals"][0];
     assert_eq!((&goal["done"], &goal["left"]), (&json!(6), &json!(3)), "{away}");
 
+    // While the goal goes on, whether it is reached is no question yet.
+    e.ticket(30, "Still open");
     // Rosa, who gave them, has one line for the three of which something is left. Nobody else is asked.
     let lines = e.lines(30, &e.rosa);
     assert_eq!((lines.len(), e.lines(30, &e.d.o.owner).len()), (1, 0), "{lines:?}");
@@ -5377,6 +5379,218 @@ fn an_agent_like_another_has_its_skills_and_one_that_gives_up_twice_gets_no_more
     let tried = skills(&bob)["tried"].clone();
     let counts = ["done", "gave_up", "in_a_row"].map(|k| tried[0][k].clone());
     assert_eq!(counts, [json!(1), json!(4), json!(1)]);
+}
+
+/// FAC-8, TKT-12: an agent that works elsewhere gets the same as one that Plumbline runs. Its question reaches whoever
+/// wrote the ticket, it keeps the ticket until it has an answer, what somebody has already is not given to it once more,
+/// and what it took for granted reaches a person.
+#[test]
+fn an_agent_elsewhere_asks_waits_and_names_its_guesses_like_one_that_runs_here() {
+    const HOUR: u64 = 3_600_000;
+    let o = Org::new();
+    let settle = |now: u64| {
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+    };
+    let ana = o.person("Ana", Some("manage"));
+    let ben = o.person("Ben", Some("write"));
+    let cleo = o.person("Cleo", Some("write"));
+    let nico = o.elsewhere("Nico", &ana);
+    let does = |now: u64, op: &str, i: Value| {
+        let out = o.at(now, &nico, op, i).unwrap();
+        settle(now);
+        out
+    };
+    let writes = |now: u64, title: &str| {
+        let t = json!({ "team": "core", "title": title, "unrelated": true });
+        o.at(now, &ben, "tickets.create", t).unwrap()["id"].as_str().unwrap().to_owned()
+    };
+    let needs = |now: u64, who: &str, kind: &str| {
+        let all = o.at(now, who, "home.show", json!({})).unwrap()["needs"].clone();
+        all.as_array().unwrap().iter().filter(|n| n["kind"] == kind).count()
+    };
+    let ask = |now: u64, t: &str, more: Value| {
+        let mut second = json!({ "label": "The whole page" });
+        second.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let options = json!([{ "label": "The hours" }, second]);
+        let i = json!({ "conversation": format!("ticket:{t}"), "question": "What is broken?", "options": options });
+        does(now, "decisions.ask", i)["id"].as_str().unwrap().to_owned()
+    };
+    let has = |now: u64, t: &str| {
+        let t = o.at(now, &ana, "tickets.get", json!({ "ticket": t })).unwrap()["ticket"].clone();
+        t["hold"]["holder"] == json!(nico)
+    };
+
+    // It is told to ask first, and Ben, who wrote it, is asked. Ana and Cleo are not.
+    let site = writes(10, "Fix the website");
+    assert_eq!(does(10, "tickets.claim_next", json!({ "team": "core" }))["ticket"]["id"], json!(site));
+    let read = |now: u64, who: &str| o.at(now, who, "tickets.context", json!({ "ticket": site })).unwrap().to_string();
+    assert!(read(10, &nico).contains("ask before you begin") && !read(10, &ana).contains("ask before you begin"));
+    let first = ask(10, &site, json!({}));
+    let who = |now: u64| [&ana, &ben, &cleo].map(|m| needs(now, m, "decision"));
+    assert_eq!(who(10), [0, 1, 0]);
+    // It keeps the ticket for as long as it takes. After four hours whoever answers for it is asked, and not just anyone.
+    settle(3 * HOUR);
+    assert!(has(3 * HOUR, &site));
+    settle(10 + 4 * HOUR);
+    assert_eq!(who(10 + 4 * HOUR), [1, 0, 0]);
+    // With two questions open, it goes on once both are answered. Anyone who may write there can answer.
+    let now = 5 * HOUR;
+    let second = ask(now, &site, json!({}));
+    o.at(now, &cleo, "decisions.answer", json!({ "decision": first, "option": 0 })).unwrap();
+    settle(now);
+    settle(now + HOUR);
+    assert!(has(now + HOUR, &site));
+    o.at(now + HOUR, &ben, "decisions.answer", json!({ "decision": second, "option": 0 })).unwrap();
+    settle(now + HOUR);
+    let page = read(now + HOUR, &nico);
+    assert!(page.contains("Decided: The hours") && !page.contains("Ben wrote on this ticket"), "{page}");
+    settle(now + 2 * HOUR);
+    assert!(!has(now + 2 * HOUR, &site), "its time runs again once it knows the answer");
+    // What would approve something is for whoever answers for it.
+    let now = 8 * HOUR;
+    does(now, "tickets.claim", json!({ "ticket": site }));
+    ask(now, &site, json!({ "approves": true }));
+    assert_eq!(who(now), [1, 0, 0]);
+
+    // One with the same title as what somebody has comes after the rest, and then not by itself.
+    writes(now, "Fix the website");
+    let menu = writes(now, "Translate the menu");
+    let taken = does(now, "tickets.claim_next", json!({ "team": "core" }));
+    assert_eq!(taken["ticket"]["id"], json!(menu));
+    let none = does(now, "tickets.claim_next", json!({ "team": "core" }));
+    assert!(none["ticket"].is_null() && none["because"].as_str().unwrap().contains("ask for the same"), "{none}");
+    // A person who takes the next one gets it all the same.
+    assert!(!o.at(now, &cleo, "tickets.claim_next", json!({ "team": "core" })).unwrap()["ticket"].is_null());
+
+    // What it took for granted is looked at by whoever answers for it, and stands beside the result.
+    let epoch = taken["ticket"]["hold"]["epoch"].clone();
+    let i = json!({ "ticket": menu, "epoch": epoch, "progress": "Done.", "assumed": ["Portuguese was meant.", " "] });
+    does(now, "tickets.note", i);
+    does(now, "tickets.finish", json!({ "ticket": menu, "epoch": epoch }));
+    let all = o.at(now, &ana, "home.show", json!({})).unwrap()["needs"].clone();
+    let one = all.as_array().unwrap().iter().find(|n| n["about"] == format!("ticket:{menu}")).unwrap().clone();
+    assert_eq!(one["said"], "Portuguese was meant.", "{one}");
+    assert!(one["what"].as_str().unwrap().contains("took something for granted"), "{one}");
+    let page = o.at(now, &ana, "tickets.get", json!({ "ticket": menu })).unwrap();
+    assert_eq!(page["word"]["last"]["assumed"], json!(["Portuguese was meant."]));
+    o.here(now, &ana, "tickets.confirm", json!({ "ticket": menu })).unwrap();
+    let all = o.at(now, &ana, "home.show", json!({})).unwrap()["needs"].to_string();
+    assert!(!all.contains(&format!("ticket:{menu}")), "{all}");
+}
+
+/// Whether a goal is reached is asked of whoever leads it, once, when every ticket is closed, with what speaks
+/// against it. An agent that marks the goal as done does not settle it, and a person's word does.
+#[test]
+fn whoever_leads_a_goal_is_asked_whether_it_is_reached_once_every_ticket_is_closed() {
+    let o = Org::new();
+    let ana = o.person("Ana", Some("manage"));
+    let ben = o.person("Ben", Some("write"));
+    let nico = o.elsewhere("Nico", &ana);
+    let ok = |who: &str, op: &str, i: Value| o.at(10, who, op, i).unwrap();
+    let id = |x: Value| x["id"].as_str().unwrap().to_owned();
+    let goal = json!({ "name": "Order cakes", "goal": "Customers pay by card.", "teams": ["core"], "lead": ana, "state": "active" });
+    let p = id(ok(&ana, "projects.create", goal));
+    let place = format!("project:{p}");
+    ok(&ana, "access.give", json!({ "place": place, "to": { "member": nico }, "level": "write" }));
+    let writes = |title: &str| {
+        id(ok(&ana, "tickets.create", json!({ "team": "core", "title": title, "project": p, "unrelated": true })))
+    };
+    let finishes = |t: &str, more: Value| {
+        let epoch = ok(&nico, "tickets.claim", json!({ "ticket": t }))["hold"]["epoch"].clone();
+        let mut note = json!({ "ticket": t, "epoch": epoch, "progress": "Done." });
+        note.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        ok(&nico, "tickets.note", note);
+        ok(&nico, "tickets.finish", json!({ "ticket": t, "epoch": epoch }));
+    };
+    let needs = |who: &str| ok(who, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+    let asked = |who: &str| needs(who).into_iter().find(|n| n["about"] == format!("project:{p}"));
+    let outcome = || ok(&ana, "projects.get", json!({ "project": p }))["outcome"].clone();
+
+    let (form, sends, tries) = (writes("Build the form"), writes("Send orders"), writes("Ask customers"));
+    let card = writes("Pay by card");
+    finishes(&form, json!({ "assumed": ["Nobody orders for today."] }));
+    finishes(&sends, json!({ "next": "Try two orders at once." }));
+    ok(&ben, "tickets.cancel", json!({ "ticket": card, "reason": "The bank needs three weeks." }));
+    // While a ticket is open nobody is asked, and the two with something to say have a line each.
+    assert!(asked(&ana).is_none() && outcome().is_null());
+    assert_eq!(needs(&ana).len(), 2);
+    finishes(&tries, json!({ "findings": "One could not pay by card." }));
+
+    // Now it is one line, for whoever leads the goal and nobody else.
+    let one = asked(&ana).unwrap();
+    assert_eq!(needs(&ana).len(), 1, "{one}");
+    let what = one["what"].as_str().unwrap();
+    for part in ["1 cancelled", "1 with something left", "1 built on a guess", "1 done only by an agent's word"] {
+        assert!(what.contains(part), "{what}");
+    }
+    assert!(asked(&ben).is_none());
+    let x = outcome();
+    assert_eq!(x["cancelled"][0]["why"], "The bank needs three weeks.");
+    let rests: Vec<&str> = x["finished"].as_array().unwrap().iter().map(|f| f["rests_on"].as_str().unwrap()).collect();
+    assert_eq!(rests, ["left", "guess", "word"]);
+    assert_eq!(x["finished"][0]["left"], json!(["Try two orders at once."]));
+    assert_eq!(x["finished"][1]["assumed"], json!(["Nobody orders for today."]));
+    assert_eq!(x["finished"][2]["found"], "One could not pay by card.");
+
+    // While tickets are proposed for it, or one was opened again, it goes on.
+    let more = ok(&ana, "proposals.ask", json!({ "team": "core", "goal": "Pay by card.", "project": p }));
+    assert!(asked(&ana).is_none());
+    ok(&ana, "proposals.drop", json!({ "proposal": more["id"] }));
+    assert!(asked(&ana).is_some());
+    ok(&ana, "tickets.reopen", json!({ "ticket": card }));
+    assert!(asked(&ana).is_none() && outcome().is_null());
+    ok(&ben, "tickets.cancel", json!({ "ticket": card, "reason": "Not this year." }));
+
+    // An agent says that it is done, and a person is still asked.
+    ok(&nico, "projects.edit", json!({ "project": p, "state": "done" }));
+    assert_eq!(outcome()["settled"], json!(false));
+    assert!(asked(&ana).unwrap()["what"].as_str().unwrap().starts_with("Nico marked it as done"));
+    // A person says so, and nobody is asked about what is left any more. It still stands there.
+    ok(&ana, "projects.edit", json!({ "project": p, "state": "done" }));
+    assert_eq!(needs(&ana), Vec::<Value>::new());
+    let x = outcome();
+    assert_eq!((&x["settled"], &x["finished"][0]["rests_on"]), (&json!(true), &json!("left")));
+    // What she said was about what she saw. Once a ticket is closed after that, she is asked again.
+    o.at(20, &ana, "tickets.reopen", json!({ "ticket": card })).unwrap();
+    assert!(outcome().is_null() && asked(&ana).is_none());
+    o.at(21, &ana, "tickets.cancel", json!({ "ticket": card, "reason": "Never." })).unwrap();
+    assert_eq!((&outcome()["settled"], &outcome()["outdated"]), (&json!(false), &json!(true)));
+    assert!(asked(&ana).unwrap()["what"].as_str().unwrap().contains("tickets were closed since"));
+    o.at(22, &ana, "projects.edit", json!({ "project": p, "state": "done" })).unwrap();
+    assert!(asked(&ana).is_none() && outcome()["settled"] == true);
+
+    // An agent does not give a goal up for her either, also while tickets are open.
+    let other = json!({ "name": "Sell bread", "teams": ["core"], "lead": ana, "state": "active" });
+    let other = id(ok(&ana, "projects.create", other));
+    let place = format!("project:{other}");
+    ok(&ana, "access.give", json!({ "place": place, "to": { "member": nico }, "level": "write" }));
+    ok(&ana, "tickets.create", json!({ "team": "core", "title": "Bake", "project": other, "unrelated": true }));
+    let gives_up = |who: &str| ok(who, "projects.edit", json!({ "project": other, "state": "cancelled" }));
+    gives_up(&nico);
+    let line = || needs(&ana).into_iter().find(|n| n["about"] == json!(place));
+    let one = line().unwrap();
+    assert_eq!(one["title"], "Give it up? Sell bread");
+    assert_eq!(one["what"], "Nico gave it up, and no person has said so. Among them: 1 still open.");
+    gives_up(&ana);
+    assert!(line().is_none());
+
+    // Whoever takes it up again is asked again.
+    ok(&ana, "projects.edit", json!({ "project": p, "state": "active" }));
+    assert!(asked(&ana).is_some() && needs(&ana).len() == 1);
+
+    // She is told that there are tickets which she cannot see, also cancelled ones.
+    let vault = json!({ "handle": "vault", "name": "Vault", "visibility": "private" });
+    ok(&o.owner, "access.create_team", vault);
+    ok(&o.owner, "projects.edit", json!({ "project": p, "teams": ["core", "vault"] }));
+    let secret = json!({ "team": "vault", "title": "Secret", "project": p, "unrelated": true });
+    let secret = id(ok(&o.owner, "tickets.create", secret));
+    assert!(asked(&ana).is_none(), "one is open that she cannot see");
+    ok(&o.owner, "tickets.cancel", json!({ "ticket": secret, "reason": "No." }));
+    assert!(asked(&ana).unwrap()["what"].as_str().unwrap().contains("1 that you cannot see"));
+    assert_eq!(outcome()["hidden"], json!(1));
 }
 
 /// What a ticket means is asked of whoever wrote it, before the agent begins. Whoever gave it out is asked too once

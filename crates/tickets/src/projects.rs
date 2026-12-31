@@ -9,6 +9,7 @@ use crate::direction::Direction;
 use crate::first::{self, PutFirst};
 use crate::model::*;
 use crate::ops::{self, briefs};
+use crate::outcome::{Ended, GoalOutcome};
 use crate::slip::{self, Lateness, Slip, TargetMoved, TicketLeftOut};
 use crate::standing::{Count, Movement, typed, typed_goal};
 use crate::{links, operation, views};
@@ -524,6 +525,7 @@ pub(crate) fn edit(tx: &mut Tx, i: EditIn, because: Option<&Direction>) -> Resul
         })?;
         p.teams = teams;
     }
+    let says = i.set.state.is_some();
     apply(tx, &mut p, i.set)?;
     if p.lead != was_like.lead {
         let_lead_write(tx, &p)?;
@@ -532,6 +534,13 @@ pub(crate) fn edit(tx: &mut Tx, i: EditIn, because: Option<&Direction>) -> Resul
         crate::first::over(tx, &p)?;
     }
     if p.state != was {
+        (p.state_by, p.state_at) = (Some(tx.actor().author()), Some(tx.now()));
+    } else if says
+        && p.state.over()
+        && (tx.actor().is_on_screen() || tx.actor().in_person)
+        && crate::outcome::ended(tx, &p)? != Ended::Settled
+    {
+        // An agent had said so, and now a person does.
         (p.state_by, p.state_at) = (Some(tx.actor().author()), Some(tx.now()));
     }
     let ended = p.state != was && p.state.over();
@@ -559,6 +568,12 @@ pub(crate) fn edit(tx: &mut Tx, i: EditIn, because: Option<&Direction>) -> Resul
         crate::direction::goal_changed(tx, &was_like, &p, because)?;
     }
     tx.put(&p)?;
+    if p.state == ProjectState::Done
+        && (p.state_at, &p.state_by) != (was_like.state_at, &was_like.state_by)
+        && crate::outcome::ended(tx, &p)? == Ended::Settled
+    {
+        crate::outcome::settled(tx, &p)?;
+    }
     tx.emit(&p.scope(), &p.subject(), &ProjectChanged { project: p.id.clone(), fields })?;
     crate::late::watch(tx, &p.id)?;
     if ended {
@@ -937,6 +952,9 @@ pub struct ProjectStanding {
     /// Other projects of its teams that were put first, such as `project:…`. Its own tickets wait for theirs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub goes_after: Vec<String>,
+    /// What came of its tickets. Only once every one of them is closed or an agent says that it is over, for a person to say whether the goal is reached.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<GoalOutcome>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct MilestoneStanding {
@@ -959,7 +977,7 @@ fn tickets_of(v: &View, id: &str) -> Result<(Vec<Ticket>, usize), Fault> {
     let hidden = all.saturating_sub(seen.iter().filter(|t| counts(t)).count());
     Ok((seen, hidden))
 }
-operation!(Get: WhichProject => ProjectStanding, "projects.get", "Project", "A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.");
+operation!(Get: WhichProject => ProjectStanding, "projects.get", "Project", "A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. Once every ticket is closed, also what came of them: which were cancelled and why, and what each finished one rests on.");
 impl Query for Get {
     fn run(v: &View, i: WhichProject) -> Result<ProjectStanding, Fault> {
         let p = load(v, &i.project)?;
@@ -982,6 +1000,7 @@ impl Query for Get {
             goes_after: first::before(v, &p)?,
             first: first::now(v, &p.id)?,
             left_out: slip::left_out(v, &p)?,
+            outcome: crate::outcome::of(v, &p, &all)?,
             kept: crate::late::kept(v, &p)?,
             progress: progress(v, &all, hidden)?,
             likely_late,

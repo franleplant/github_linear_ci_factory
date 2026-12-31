@@ -125,6 +125,8 @@ input[type="range"]::-moz-range-thumb { inline-size: 12px; block-size: 12px; bor
 /* Several in a row are one list. `--between` is the gap of what they are in. */
 .folded { inline-size: 100%; border-block-start: 1px solid var(--line); }
 .folded + .folded { margin-block-start: calc(-1 * var(--between, var(--s6))); }
+/* Things in a stack stand closer. */
+.stacked > .folded { --between: var(--s2); }
 .folded > summary { display: flex; align-items: center; gap: var(--s3); min-block-size: 44px; cursor: pointer; list-style: none; }
 .folded > summary::-webkit-details-marker { display: none; }
 .folded > summary::before { content: ""; flex: none; inline-size: 0; block-size: 0; margin-inline-end: calc(-1 * var(--s1)); border-block: 4px solid transparent; border-inline-start: 5px solid var(--muted); }

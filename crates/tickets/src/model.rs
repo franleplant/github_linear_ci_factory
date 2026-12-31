@@ -70,14 +70,15 @@ pub struct Hold {
     /// The run in which it was taken, if it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
-    /// Set while a pause of all agent work here stops the clock (FAC-34), or while the run that works on it
-    /// waits for someone.
+    /// Set while a pause of all agent work here stops the clock (FAC-34), or while whoever works on it waits for
+    /// someone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused: Option<PausedHold>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PausedHold {
-    /// The pause, as in `fleet.steering`, or `run:ID` for the run that waits.
+    /// The pause, as in `fleet.steering`, or `run:ID` for the run that waits, or `decision:ID` for the question that an
+    /// agent waits for that works elsewhere.
     pub by: String,
     /// How much time was left, in milliseconds. Absent if the clock did not run.
     pub left: Option<u64>,
@@ -85,9 +86,12 @@ pub struct PausedHold {
 /// How long nothing has to be heard from a holder before that is said.
 const QUIET: u64 = rules::plan::SILENT;
 impl PausedHold {
-    /// Whether only the run that works on it waits, and not all agent work here.
+    /// Whether only the agent that works on it waits, and not all agent work here.
     pub fn waits(&self) -> bool {
-        self.by.starts_with("run:")
+        Self::is_wait(&self.by)
+    }
+    pub fn is_wait(by: &str) -> bool {
+        by.starts_with("run:") || by.starts_with("decision:")
     }
 }
 impl Hold {
@@ -686,6 +690,9 @@ pub struct Note {
     pub findings: String,
     /// What to do next.
     pub next: String,
+    /// What was taken for granted because nobody had said.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assumed: Vec<String>,
     pub origin: Origin,
 }
 impl Record for Note {

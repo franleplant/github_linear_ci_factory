@@ -7,7 +7,9 @@ use crate::links::{self, Shown};
 use crate::model::*;
 use crate::operation;
 use crate::ops::Which;
+use crate::overlap;
 use crate::suits::{self, Able};
+use crate::triage;
 use kernel::*;
 use rules::lease::{self, LeaseError};
 use schemars::JsonSchema;
@@ -276,7 +278,7 @@ fn still_waits(tx: &Tx, t: &Ticket, what: &str) -> Result<(), Fault> {
         .with(json!({ "waiting_on": seen, "hidden": hidden })))
 }
 
-operation!(ClaimNext: ClaimNextIn => ClaimNextOut, "tickets.claim_next", "Take next ticket", "Takes the first ready ticket of a team in one step. One that is assigned to you comes before the rest. No ticket in the answer means nothing is ready for you.");
+operation!(ClaimNext: ClaimNextIn => ClaimNextOut, "tickets.claim_next", "Take next ticket", "Takes the first ready ticket of a team in one step. One that is assigned to you comes before the rest. An agent gets none with nearly the same title as one that someone has. No ticket in the answer means nothing is ready for you, and `because` says why.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ClaimNextIn {
     /// Its handle, such as `core`. `access.teams` lists those you can see.
@@ -316,7 +318,12 @@ impl Command for ClaimNext {
             return Ok(ClaimNextOut { ticket: Some(take(tx, t, i.minutes)?), because });
         }
         let (all, able) = i.wanted.clone().of(tx, &me)?;
-        let (mut found, ahead) = ready(tx, &i.team, 1, &|t| all.fits(t, &me) && may_change(tx, able.as_ref(), t))?;
+        // Nobody looks at what an agent takes by itself, and the same job would be done twice.
+        let (agent, known) = (is_agent(tx)?, triage::Known::default());
+        let is_twin =
+            |t: &Ticket| agent && overlap::same_as(tx, t, &known, overlap::is_taken).is_ok_and(|o| o.is_some());
+        let fits = |t: &Ticket| all.fits(t, &me) && may_change(tx, able.as_ref(), t) && !is_twin(t);
+        let (mut found, ahead) = ready(tx, &i.team, 1, &fits)?;
         let Some(first) = found.pop() else {
             return Ok(ClaimNextOut { ticket: None, because: not_for_you(tx, &i, &all, able.as_ref(), &me)? });
         };
@@ -347,6 +354,12 @@ fn not_for_you(
     let needs: BTreeSet<&String> =
         rest.iter().flat_map(|t| &t.needs).filter(|n| can.as_ref().is_some_and(|c| !c.contains(n))).collect();
     let code = rest.iter().any(|t| !may_change(v, able, t));
+    let known = triage::Known::default();
+    let twins = rest.iter().filter(|t| all.fits(t, me) && may_change(v, able, t));
+    let twins = twins.map(|t| Ok((t, overlap::same_as(v, t, &known, overlap::is_taken)?)));
+    let twins: Vec<_> = twins.collect::<Result<_, Fault>>()?;
+    let twins = twins.iter().filter_map(|(t, o)| Some(format!("{} like {}", t.subject(), o.as_ref()?.subject())));
+    let twins: Vec<String> = twins.take(3).collect();
     let mut why = format!("Tickets that are ready, but not for you: {}.", rest.len());
     if !needs.is_empty() {
         let needs: Vec<&str> = needs.into_iter().map(String::as_str).collect();
@@ -354,6 +367,12 @@ fn not_for_you(
     }
     if code {
         why.push_str(" Some are about a repository that you cannot change.");
+    }
+    if !twins.is_empty() {
+        why.push_str(&format!(
+            " Some seem to ask for the same as one that someone has: {}. If both are needed, take it with tickets.claim.",
+            twins.join(", ")
+        ));
     }
     Ok(Some(why))
 }
@@ -488,16 +507,27 @@ pub struct AddNoteIn {
     /// What to do next.
     #[serde(default)]
     pub next: String,
+    /// What you took for granted because nobody had said, one sentence each, such as which of two meanings you chose.
+    /// People see it next to the result. Up to 20.
+    #[serde(default)]
+    pub assumed: Vec<String>,
 }
 impl Command for AddNote {
     fn run(tx: &mut Tx, i: AddNoteIn) -> Result<Note, Fault> {
         let mut t = mine(tx, &i.ticket)?;
         may_move(tx, &t, Some(i.epoch))?;
-        let size = i.progress.len() + i.findings.len() + i.next.len();
-        if size == 0 || size > 50_000 {
-            return Err(Fault::invalid("A note says something, in at most 50,000 bytes."));
+        let mut assumed = i.assumed;
+        assumed.iter_mut().for_each(|a| *a = a.trim().to_owned());
+        assumed.retain(|a| !a.is_empty());
+        let size = i.progress.len() + i.findings.len() + i.next.len() + assumed.iter().map(String::len).sum::<usize>();
+        if size == 0 || size > 50_000 || assumed.len() > 20 {
+            return Err(Fault::invalid(
+                "A note says something, in at most 50,000 bytes, with at most 20 things that you assumed.",
+            ));
         }
-        let origin = tx.origin(&t.scope(), &[&i.progress, &i.findings, &i.next], None)?;
+        let mut said = vec![i.progress.as_str(), &i.findings, &i.next];
+        said.extend(assumed.iter().map(String::as_str));
+        let origin = tx.origin(&t.scope(), &said, None)?;
         let note = Note {
             ticket: t.id.clone(),
             team: t.team.clone(),
@@ -507,6 +537,7 @@ impl Command for AddNote {
             progress: i.progress,
             findings: i.findings,
             next: i.next,
+            assumed,
             origin,
         };
         tx.put(&note)?;

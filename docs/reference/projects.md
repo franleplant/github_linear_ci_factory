@@ -161,7 +161,7 @@ plumbline projects first $PROJECT
 
 ## Project
 
-A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.
+A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. Once every ticket is closed, also what came of them: which were cancelled and why, and what each finished one rests on.
 
 Changes nothing.
 
@@ -197,6 +197,7 @@ It answers:
 | `left_out` | list of {ticket, at, member} | Optional. Open tickets that were taken out of it, latest first. |
 | `first` | {project, why, by, at, until, teams, ended_at, ended_by, origin} | Optional. Someone put it first, so agents take its tickets before others. |
 | `goes_after` | list of text | Optional. Other projects of its teams that were put first, such as `project:…`. Its own tickets wait for theirs. |
+| `outcome` | {settled, outdated, cancelled, finished, hidden} | Optional. What came of its tickets. Only once every one of them is closed or an agent says that it is over, for a person to say whether the goal is reached. |
 
 ```sh
 plumbline projects get $PROJECT --only slip
