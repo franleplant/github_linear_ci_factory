@@ -1136,7 +1136,12 @@ fn reached(v: &View, me: &str) -> Result<(Vec<Need>, BTreeSet<String>), Fault> {
         }
         let given_up = p.state == ProjectState::Cancelled;
         let who = p.state_by.as_ref().filter(|_| p.state.over()).map(|a| v.get::<Member>(&a.member)).transpose()?;
+        let wanted = u.look.as_ref().map(|l| v.get::<Member>(&l.look.by.member)).transpose()?.flatten();
+        let found = u.look.as_ref().and_then(|l| l.found.clone());
         let mut what = match who.flatten() {
+            _ if wanted.is_some() => {
+                format!("{} said to look at it again now.", wanted.map(|m| m.name).unwrap_or_default())
+            }
             Some(m) if o.outdated => format!("{} said that it is reached, and tickets were closed since.", m.name),
             Some(m) if given_up => format!("{} gave it up, and no person has said so.", m.name),
             Some(m) => format!("{} marked it as done, and no person has said so.", m.name),
@@ -1159,6 +1164,11 @@ fn reached(v: &View, me: &str) -> Result<(Vec<Need>, BTreeSet<String>), Fault> {
             },
         };
         let on = Action { label: Some("It goes on".into()), ..to("active") };
+        let said = match (&found, &u.look) {
+            (Some(text), _) => excerpt(text, BEGINNING),
+            (None, Some(l)) if !l.look.what.is_empty() => excerpt(&l.look.what, BEGINNING),
+            _ => excerpt(p.goal.trim(), BEGINNING),
+        };
         let title = if given_up { "Give it up?" } else { "Is it reached?" };
         projects.insert(p.id.clone());
         all.push(Need {
@@ -1167,8 +1177,12 @@ fn reached(v: &View, me: &str) -> Result<(Vec<Need>, BTreeSet<String>), Fault> {
             place: p.scope(),
             kind: NeedKind::Look,
             what,
-            said: Some(excerpt(p.goal.trim(), BEGINNING)).filter(|s| !s.is_empty()),
-            said_by: None,
+            said: Some(said).filter(|s| !s.is_empty()),
+            said_by: u
+                .look
+                .map(|l| l.look)
+                .filter(|_| found.is_some())
+                .and_then(|l| Some(Author { member: l.agent?, client: None, run: l.run })),
             part_of: vec![],
             work: 0,
             serves: None,

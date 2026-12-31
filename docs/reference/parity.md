@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-862 views and actions. 802 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+863 views and actions. 803 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -122,7 +122,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Propose an improvement to a workflow | agents | `agents_improve_workflow` | `plumbline agents improve-workflow` |
 | Judge a task | agents | `agents_judge` | `plumbline agents judge` |
 | Lift emergency stop | agents | `agents_lift_stop` | `plumbline agents lift-stop` |
-| Agents | agents, tickets, workflows | `agents_list` | `plumbline agents list` |
+| Agents | agents, plans, tickets, workflows | `agents_list` | `plumbline agents list` |
 | What an agent remembers | agents | `agents_memory` | `plumbline agents memory` |
 | Pause agent | agents | `agents_pause` | `plumbline agents pause` |
 | Quality of work | agents | `agents_quality` | `plumbline agents quality` |
@@ -817,6 +817,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Keep the target | home, plans | `projects_keep_target` | `plumbline projects keep-target` |
 | Leave out of project | plans | `projects_leave_out` | `plumbline projects leave-out` |
 | Projects | documents, plans, tickets | `projects_list` | `plumbline projects list` |
+| Look again later | plans | `projects_look_again` | `plumbline projects look-again` |
 | No longer first | plans | `projects_not_first` | `plumbline projects not-first` |
 | Post update | plans | `projects_post_update` | `plumbline projects post-update` |
 | Put first | plans | `projects_put_first` | `plumbline projects put-first` |
@@ -1310,6 +1311,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Let work go on here. Has an agent here go on with work that your client sent, exactly as you read it. The hold on its ticket goes to that agent.
 - Set policy. Says what is allowed at most, in the whole organization or in one repository or team. It holds at once, for what is there already too. A place cannot allow more than the organization does. Rules for branches everywhere are set with `code.set_rule`. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Keep the target. Says that a project keeps its target although it will be late, so that it no longer needs whoever leads it. Everyone still sees that it is late. It comes back only if the project gets much later or its target changes. Only a person can do it.
+- Look again later. Says that it is too early to tell whether the goal of a project is reached, and on which day to look again. Until then nobody is asked. On that day whoever leads the project is asked, and an agent that you name looks it up and says what it found. Only a person can do it.
 - No longer first. Has agents take tickets by their priority again, whichever project they belong to. Nobody has to drop what they hold. Only a person can do it.
 - Put first. Has agents take the tickets of a project, and what those wait on, before others of its teams. Priorities stay as they are, tickets added later count too, and urgent work still goes ahead. Nobody has to drop what they hold. Only a person can do it.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.

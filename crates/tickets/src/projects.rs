@@ -526,6 +526,8 @@ pub(crate) fn edit(tx: &mut Tx, i: EditIn, because: Option<&Direction>) -> Resul
         p.teams = teams;
     }
     let says = i.set.state.is_some();
+    // The day has come to look again, and saying the same as before answers that.
+    let looked = says && crate::look_again::of(tx, &p.id)?.is_some_and(|l| l.due);
     apply(tx, &mut p, i.set)?;
     if p.lead != was_like.lead {
         let_lead_write(tx, &p)?;
@@ -536,11 +538,10 @@ pub(crate) fn edit(tx: &mut Tx, i: EditIn, because: Option<&Direction>) -> Resul
     if p.state != was {
         (p.state_by, p.state_at) = (Some(tx.actor().author()), Some(tx.now()));
     } else if says
-        && p.state.over()
-        && (tx.actor().is_on_screen() || tx.actor().in_person)
-        && crate::outcome::ended(tx, &p)? != Ended::Settled
+        && crate::outcome::is_person(tx, &tx.actor().author())?
+        && (looked || p.state.over() && crate::outcome::ended(tx, &p)? != Ended::Settled)
     {
-        // An agent had said so, and now a person does.
+        // An agent had said so, or the day had come to look again, and now a person says it.
         (p.state_by, p.state_at) = (Some(tx.actor().author()), Some(tx.now()));
     }
     let ended = p.state != was && p.state.over();
@@ -573,6 +574,9 @@ pub(crate) fn edit(tx: &mut Tx, i: EditIn, because: Option<&Direction>) -> Resul
         && crate::outcome::ended(tx, &p)? == Ended::Settled
     {
         crate::outcome::settled(tx, &p)?;
+    }
+    if says && (looked || p.state.over()) && crate::outcome::is_person(tx, &tx.actor().author())? {
+        crate::look_again::answered(tx, &p.id)?;
     }
     tx.emit(&p.scope(), &p.subject(), &ProjectChanged { project: p.id.clone(), fields })?;
     crate::late::watch(tx, &p.id)?;
@@ -955,6 +959,9 @@ pub struct ProjectStanding {
     /// What came of its tickets. Only once every one of them is closed or an agent says that it is over, for a person to say whether the goal is reached.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<GoalOutcome>,
+    /// Someone said that it is too early to tell whether the goal is reached, and when to look again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look_again: Option<crate::look_again::LookStanding>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct MilestoneStanding {
@@ -1001,6 +1008,7 @@ impl Query for Get {
             first: first::now(v, &p.id)?,
             left_out: slip::left_out(v, &p)?,
             outcome: crate::outcome::of(v, &p, &all)?,
+            look_again: crate::look_again::show(v, &p.id)?,
             kept: crate::late::kept(v, &p)?,
             progress: progress(v, &all, hidden)?,
             likely_late,

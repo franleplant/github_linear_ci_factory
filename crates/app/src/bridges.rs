@@ -15,7 +15,7 @@ use workflows::engine::{Attempt, Doing, asked, cannot_ask, decided};
 use workflows::expr;
 use workflows::model::{RunState, StepState, run_subject};
 
-pub use given::{ELSEWHERE, GIVEN, NEXT, TO_PLAN, begin as take_up, is_silent, next, plan, whom, wrote};
+pub use given::{ELSEWHERE, GIVEN, NEXT, TO_LOOK, TO_PLAN, begin as take_up, is_silent, look, next, plan, whom, wrote};
 pub use hears::{WRITTEN, hear, who as who_hears};
 pub use mentions::{MENTIONED, begin};
 pub use wanted::{WANTED, begin as supply};
@@ -47,6 +47,7 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "ticket.released" => given::given_back(tx, e),
         "ticket.moved_team" => given::moved_team(tx, e),
         "proposal.asked" => given::to_plan(tx, e),
+        "project.look_due" => given::to_look(tx, e),
         "claim.evidence_wanted" => wanted::asked(tx, e),
         "agent.worked" | "run.changed" => {
             if e.kind == "run.changed" {

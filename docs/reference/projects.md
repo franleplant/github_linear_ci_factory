@@ -198,6 +198,7 @@ It answers:
 | `first` | {project, why, by, at, until, teams, ended_at, ended_by, origin} | Optional. Someone put it first, so agents take its tickets before others. |
 | `goes_after` | list of text | Optional. Other projects of its teams that were put first, such as `project:…`. Its own tickets wait for theirs. |
 | `outcome` | {settled, outdated, cancelled, finished, hidden} | Optional. What came of its tickets. Only once every one of them is closed or an agent says that it is over, for a person to say whether the goal is reached. |
+| `look_again` | {project, on, at, what, agent, by, set_at, due, run, not_started, origin, found} | Optional. Someone said that it is too early to tell whether the goal is reached, and when to look again. |
 
 ```sh
 plumbline projects get $PROJECT --only slip
@@ -288,6 +289,49 @@ It answers:
 ```sh
 plumbline projects list --over
 plumbline projects list --team core
+```
+
+## Look again later
+
+Says that it is too early to tell whether the goal of a project is reached, and on which day to look again. Until then nobody is asked. On that day whoever leads the project is asked, and an agent that you name looks it up and says what it found. Only a person can do it.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `projects_look_again` |
+| Command line | `plumbline projects look-again` |
+| API | `POST /api/v1/ORGANIZATION/projects.look_again` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+| `on` | text | `YYYY-MM-DD`, a day after today. |
+| `what` | text | Optional. What should be true then, such as "Twenty orders came this way". The goal itself, if left out. |
+| `agent` | text | Optional. An agent that looks it up on that day. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+| `on` | text | `YYYY-MM-DD`. |
+| `at` | number | When that day begins. |
+| `what` | text | Optional. What should be true then. |
+| `agent` | text | Optional. The agent that looks it up on that day. |
+| `by` | {member, client, run} |  |
+| `set_at` | number |  |
+| `due` | yes or no | The day has come. |
+| `run` | text | Optional. The run in which the agent looks it up. |
+| `not_started` | text | Optional. Why the agent could not begin. |
+| `origin` | {hash, untrusted} |  |
+
+```sh
+plumbline projects look-again $PROJECT 2031-02-01 --what "Twenty orders came in January"   # refused
 ```
 
 ## No longer first
