@@ -2806,3 +2806,21 @@ covers = "code"
 file = "web/e2e/sent-back-twice.spec.ts"
 check = "whoever comes back opens two finished tickets again and says once what was wrong"
 limits = "Three agents, and a stand-in for the model. The script knows which one is wrong. Nobody new to Plumbline has tried it."
+
+[[claim]]
+supports = ["FAC-21", "TKT-9"]
+claim = "A person lets agents take the next ready ticket of a team by themselves until a time. Each ticket is given in that person's name. Work that waits for a look does not hold an agent up. It ends with the time, when the person can no longer change tickets of the team, when someone stops it, or for an agent that leaves two tickets in a row. Tickets whose text came from outside, and those that an agent stopped at, are left out."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "agents_that_a_person_let_go_on_take_the_next_ticket_until_it_ends"
+limits = "Three agents in one team, with a script in place of the model. Whether an agent is free is looked at when its work ends, when a ticket is ready, and every ten minutes. What a ticket needs someone to be able to do is not compared with what an agent can do."
+
+[[claim]]
+supports = ["FAC-21", "TKT-9"]
+claim = "Where tickets are given out, one more tick lets the agents go on until the next morning. The page of all agents then says how many tickets they took, how many are done and how many they gave up, and one press ends it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/goes-on-alone.spec.ts"
+check = "one person lets two agents go on until the morning, and sees what came of it"
+limits = "One story in Chromium with two agents and six tickets, with a script in place of the model. No night passes in it."

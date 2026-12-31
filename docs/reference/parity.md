@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-856 views and actions. 796 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+858 views and actions. 798 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -1116,6 +1116,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Repository guidance | Not on screen | `tickets_guidance` | `plumbline tickets guidance` |
 | Hand back for review | tickets | `tickets_hand_back` | `plumbline tickets hand-back` |
 | Ticket history | tickets | `tickets_history` | `plumbline tickets history` |
+| Let agents go on until a time | agents | `tickets_keep_on` | `plumbline tickets keep-on` |
+| Take no more tickets | agents | `tickets_keep_on_no_more` | `plumbline tickets keep-on-no-more` |
 | Labels | agents, code, tickets, workflows | `tickets_labels` | `plumbline tickets labels` |
 | Tickets like this | tickets | `tickets_like` | `plumbline tickets like` |
 | Link tickets | tickets | `tickets_link` | `plumbline tickets link` |
@@ -1320,6 +1322,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Say what you think of it. Says whether you would have accepted work that was picked for a spot check, and why if not. It changes nothing about the work. To take it back, revert it. To have the agent do it differently, correct it for good.
 - Set how much is checked. Has a share of the work that no person looked at picked at random, for a person to look at afterwards. Riskier work is picked at least as often. Give 0 to stop. Only a person can set it. Anyone else can propose it with `rules.propose`.
 - It is done. Says that tickets an agent finished are done as they are, when only the agent says so, when it says that something is left, or when something that they were built on was opened again. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen.
+- Let agents go on until a time. Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it.
 - Tell these agents what to do. Tells the agents involved, such as which of two results stands or that something is no rule, and ends this. Each gets it with the next thing it does here, and as a direct message from you. If it shows again, it is listed again.
 - This cost is expected. Says that an agent or workflow is meant to cost as much as it does now. Nobody is told again unless a day costs twice as much as the dearest one so far, or four weeks have passed. Only a person can do it.
 - Allow secret in workbenches. Lets one person have a secret in their workbenches in a repository. They will be able to read its value, and so will every program that runs there. Takes a person who manages the repository and the secret, signed in themselves.

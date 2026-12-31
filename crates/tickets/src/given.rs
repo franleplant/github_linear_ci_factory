@@ -295,6 +295,22 @@ pub(crate) fn give(tx: &mut Tx, mut t: Ticket, agent: &str) -> Result<(), Fault>
     tx.emit(&t.scope(), &subject(&t.id), &said::Assigned { ticket: t.id.clone(), member: t.assignee.clone() })
 }
 
+/// Refuses, unless this is an agent that can do tickets of the team.
+pub(crate) fn can_do(tx: &mut Tx, agent: &str, team: &str) -> Result<(), Fault> {
+    ops::check_member(tx, agent, team)?;
+    let agent = tx.as_system("only what kind of member it is", |tx| tx.get::<Member>(&agent.to_owned()))?;
+    let Some(agent) = agent.filter(Member::is_agent) else {
+        return Err(Fault::invalid("Only agents start by themselves. Assign the ticket to a person instead."));
+    };
+    if tx.level_for(&Actor::member(&agent.id, "api"), &Scope::team(team))? < Level::Write {
+        return Err(Fault::conflict(format!(
+            "{} cannot change tickets in this team, so it cannot do one. Give it write access to the team, or choose another agent.",
+            agent.name
+        )));
+    }
+    Ok(())
+}
+
 /// How many tickets are given out in one step.
 const MOST: usize = 100;
 /// A ticket, and the agent that should do it.
@@ -326,17 +342,7 @@ impl Command for GiveOut {
         for one in i.to {
             let t = load(tx, &one.ticket)?;
             tx.require(&t.scope(), Level::Write)?;
-            ops::check_member(tx, &one.agent, &t.team)?;
-            let agent = tx.as_system("only what kind of member it is", |tx| tx.get::<Member>(&one.agent))?;
-            let Some(agent) = agent.filter(Member::is_agent) else {
-                return Err(Fault::invalid("Only agents start by themselves. Assign the ticket to a person instead."));
-            };
-            if tx.level_for(&Actor::member(&agent.id, "api"), &t.scope())? < Level::Write {
-                return Err(Fault::conflict(format!(
-                    "{} cannot change tickets in this team, so it cannot do one. Give it write access to the team, or choose another agent.",
-                    agent.name
-                )));
-            }
+            can_do(tx, &one.agent, &t.team)?;
             let is_free =
                 t.hold.is_none() && !t.category.is_closed() && t.assignee.as_ref().is_none_or(|a| *a == one.agent);
             if is_free {

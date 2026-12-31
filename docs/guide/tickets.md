@@ -88,7 +88,7 @@ GIVEN=$(plumbline tickets create core "Check the links in the manual" --only id)
 plumbline tickets give $GIVEN $HELPER
 ```
 
-`tickets free-agents` lists the agents that have no open work, by team, and says why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. Where tickets wait, it names what comes first. `tickets give-out` gives several agents a ticket each in one step, and leaves what someone took meanwhile. An agent that asks for the next ticket gets one that is assigned to it before the rest.
+`tickets free-agents` lists the agents that have nothing left to do, by team, and says why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. Where tickets wait, it names what comes first. `tickets give-out` gives several agents a ticket each in one step, and leaves what someone took meanwhile. An agent that asks for the next ticket gets one that is assigned to it before the rest.
 
 ```sh
 IDLE=$(plumbline access add-member "Link checker" agent --only id)
@@ -96,6 +96,14 @@ plumbline access give team:core "{\"member\":\"$IDLE\"}" write
 plumbline tickets free-agents
 MORE=$(plumbline tickets create core "Check the links on the front page" --only id)
 plumbline tickets give-out "[{\"ticket\":\"$MORE\",\"agent\":\"$IDLE\"}]"
+```
+
+That gives each agent one ticket. For a night or a weekend, a person lets agents go on until a time, at most 7 days ahead: `tickets keep-on` names the team, the agents, and when it ends. Whenever one of them has nothing left to do, it is given the next ready ticket in the name of that person. Work that waits for a look does not hold it up, and up to two open questions do not either. Agents leave out tickets that an agent stopped at and tickets whose text came from outside, because a person should look at those first. An agent that leaves two tickets in a row takes no more, and all of it ends if the person can no longer change tickets of the team. `keep_on` in `tickets free-agents` says how many each took and what came of them. Anyone who can change the team's tickets can end it, and the agents still finish what they are at.
+
+```sh
+UNTIL=$(date -d "6 days" +%s000)
+plumbline tickets keep-on core "[\"$IDLE\"]" $UNTIL   # refused
+plumbline tickets keep-on-no-more core
 ```
 
 A person's claim has no time limit unless they set one. An agent's ends after 30 minutes if it is not renewed, so that work does not stay stuck with an agent that stopped.

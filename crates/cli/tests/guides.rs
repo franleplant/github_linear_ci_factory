@@ -167,6 +167,7 @@ impl Shell {
                 String::new()
             }
             ("date", ["-d", "30 days", "+%s000"]) => (self.now + 30 * 86_400_000).to_string() + "\n",
+            ("date", ["-d", "6 days", "+%s000"]) => (self.now + 6 * 86_400_000).to_string() + "\n",
             ("openssl", ["rand", "-hex", "32"]) => {
                 self.made += 1;
                 sha256_hex(&self.made.to_be_bytes()) + "\n"

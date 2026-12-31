@@ -288,6 +288,8 @@ export const said: Record<string, string | null> = {
   "template.removed": t("{who} removed it"),
   "template.saved": t("{who} saved it"),
   "template.used": t("{who} created tickets from it"),
+  "ticket.agent_keeps_on_no_more": t("An agent takes no more tickets by itself"),
+  "ticket.agents_keep_on": t("{who} let agents take its next tickets by themselves"),
   "ticket.cause_named": t("{who} said which change brought it, or that it was another one"),
   "ticket.confirmed": t("{who} said that it is done as it is"),
   "ticket.labelled": null,

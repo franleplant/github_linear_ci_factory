@@ -4,6 +4,7 @@
 //! What an agent does is spread over the areas, so `crates/app` says who has nothing open ([`Idle`]).
 //! Here is worked out what they could take: which team they are in, and how its tickets stand.
 
+use crate::keeps_on::{self, KeptOnTeam};
 use crate::life::Pauses;
 use crate::links::{self, On};
 use crate::model::*;
@@ -14,8 +15,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The agents without open work that whoever asks can see, by name. `crates/app` fills it in.
-pub struct Idle(pub fn(&View) -> Result<Vec<Member>, Fault>);
+/// The agents that whoever asks can see, by name, except those that can do nothing now. `crates/app` fills it in.
+pub struct Idle(pub fn(&View) -> Result<AgentsNow, Fault>);
+pub struct AgentsNow {
+    /// Nothing is left for them to do. Work that only waits for someone to look at it does not count.
+    pub idle: Vec<Member>,
+    pub busy: Vec<Member>,
+}
 
 /// How many tickets of each kind are counted in a team.
 const MOST: usize = 200;
@@ -70,6 +76,9 @@ pub struct FreeTeam {
     pub ready: Vec<Brief>,
     /// How many tickets are ready in all, counted up to 100.
     pub ready_count: usize,
+    /// How many of those an agent stopped at, and nobody went on with them since.
+    #[serde(default)]
+    pub stopped_at: usize,
     /// Open tickets that wait on something unfinished. This and the next ones are counted up to 200.
     pub waiting: usize,
     /// What is at the bottom of that, as far as you can see it. At most two, with what holds up most first.
@@ -82,6 +91,14 @@ pub struct FreeTeam {
     /// Tickets that someone works on, or that are assigned.
     pub taken: usize,
     /// You can give out its tickets.
+    pub can_give: bool,
+}
+/// Agents of a team that are at work, while more of its tickets are ready.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MoreReady {
+    pub team: String,
+    pub agents: Vec<String>,
+    pub ready_count: usize,
     pub can_give: bool,
 }
 /// A ticket that an agent was given, and that it did not begin.
@@ -98,7 +115,7 @@ pub struct FreeAgentsIn {
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct FreeAgents {
-    /// How many agents have no open work that you can see. Paused ones are left out.
+    /// How many agents have nothing left to do that you can see. Paused ones are left out.
     pub agents: usize,
     /// Teams whose agents have something to do come first.
     pub teams: Vec<FreeTeam>,
@@ -106,14 +123,28 @@ pub struct FreeAgents {
     pub not_begun: Vec<NotBegun>,
     /// Agents that can change tickets in no team that you can see.
     pub no_team: Vec<String>,
+    /// Agents at work whose team has more tickets that are ready, and that do not take the next one by themselves.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub at_work: Vec<MoreReady>,
+    /// Agents that take the next ticket by themselves until a time, or did until a day ago.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keep_on: Vec<KeptOnTeam>,
 }
-operation!(Free: FreeAgentsIn => FreeAgents, "tickets.free_agents", "Agents without work", "Agents that have nothing open on record, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`.");
+operation!(Free: FreeAgentsIn => FreeAgents, "tickets.free_agents", "Agents without work", "Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, or let them go on by themselves until a time with `tickets.keep_on`.");
 impl Query for Free {
     fn run(v: &View, i: FreeAgentsIn) -> Result<FreeAgents, Fault> {
-        let mut idle = (v.service::<Idle>()?.0)(v)?;
+        let AgentsNow { mut idle, mut busy } = (v.service::<Idle>()?.0)(v)?;
         idle.retain(|m| i.agent.as_ref().is_none_or(|a| *a == m.id));
-        let mut out = FreeAgents { agents: idle.len(), teams: vec![], not_begun: vec![], no_team: vec![] };
-        if idle.is_empty() {
+        busy.retain(|_| i.agent.is_none());
+        let mut out = FreeAgents {
+            agents: idle.len(),
+            teams: vec![],
+            not_begun: vec![],
+            no_team: vec![],
+            at_work: vec![],
+            keep_on: keeps_on::shown(v, i.agent.as_ref())?,
+        };
+        if idle.is_empty() && busy.is_empty() {
             return Ok(out);
         }
         // Only teams that they can see.
@@ -142,6 +173,7 @@ impl Query for Free {
                 None => out.no_team.push(m.id),
             }
         }
+        out.at_work = more(v, busy, &teams, &mut stand)?;
         out.teams = stand.into_values().filter(|t| !t.agents.is_empty()).collect();
         // One that keeps others waiting is worth more than its own priority says.
         let holds_up: BTreeSet<String> = out.teams.iter().flat_map(|t| &t.first).map(|f| f.about.clone()).collect();
@@ -152,6 +184,33 @@ impl Query for Free {
         out.teams.sort_by_key(|t| (t.why, std::cmp::Reverse(t.agents.len())));
         Ok(out)
     }
+}
+/// The agents at work that could go on with another ticket afterwards, by team.
+fn more(
+    v: &View,
+    busy: Vec<Member>,
+    teams: &BTreeSet<String>,
+    stand: &mut BTreeMap<String, FreeTeam>,
+) -> Result<Vec<MoreReady>, Fault> {
+    let mut all: BTreeMap<String, MoreReady> = BTreeMap::new();
+    for m in busy {
+        if keeps_on::of(v, &m.id)?.is_some() {
+            continue;
+        }
+        for t in theirs(v, &m.id, teams)? {
+            if !stand.contains_key(&t) {
+                stand.insert(t.clone(), how_it_stands(v, &t)?);
+            }
+            let s = &stand[&t];
+            if s.why == FreeWhy::Ready {
+                let new =
+                    || MoreReady { team: t.clone(), agents: vec![], ready_count: s.ready_count, can_give: s.can_give };
+                all.entry(t.clone()).or_insert_with(new).agents.push(m.id);
+                break;
+            }
+        }
+    }
+    Ok(all.into_values().collect())
 }
 /// The teams whose tickets an agent takes: those it is in, or else those where it can change tickets.
 fn theirs(v: &View, agent: &str, teams: &BTreeSet<String>) -> Result<BTreeSet<String>, Fault> {
@@ -194,14 +253,26 @@ fn given(v: &View, agent: &str) -> Result<Option<Brief>, Fault> {
     let first = planned.min_by_key(|t| (!t.is_ready(now), t.priority, t.created()));
     Ok(first.map(|t| t.brief(now)))
 }
+/// It was given a ticket that it can begin with, and has not begun yet.
+pub fn has_one(v: &View, agent: &str) -> Result<bool, Fault> {
+    let its = v.by::<Ticket>("assignee", &(agent, false), None, MOST)?.items;
+    for t in its.into_iter().map(|t| t.at(v.now())).filter(|t| t.hold.is_none() && t.is_ready(v.now())) {
+        if !crate::given::of(v, &t.id)?.is_some_and(|g| g.still_waits(&t)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
 fn how_it_stands(v: &View, team: &str) -> Result<FreeTeam, Fault> {
     let now = v.now();
     let pauses = v.service::<Pauses>().map(|p| p.0).ok();
     let (ready, _) = work::ready(v, team, READY, &|t| t.assignee.is_none())?;
     let all = ready.len();
     let mut free = Vec::new();
+    let mut stopped_at = 0;
     for t in ready {
         if pauses.map(|p| p(v, &t)).transpose()?.flatten().is_none() {
+            stopped_at += usize::from(crate::given::of(v, &t.id)?.is_some_and(|g| g.still_waits(&t)));
             free.push(t.brief(now));
         }
     }
@@ -218,6 +289,7 @@ fn how_it_stands(v: &View, team: &str) -> Result<FreeTeam, Fault> {
         taken: 0,
         can_give: v.level(&Scope::team(team))? >= Level::Write,
         ready_count: free.len(),
+        stopped_at,
         ready: free,
     };
     let of = |c: Category| v.by::<Ticket>(BY_CATEGORY, &(team, c.name()), None, MOST).map(|p| p.items);

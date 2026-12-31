@@ -6,7 +6,7 @@ import { useRead } from "../../api/client";
 import type { AgentDoing } from "../../api/ops.gen";
 import { fromServer, inOrder, number, plural, rich, t } from "../../text";
 import { Loaded, Peek, Reference, Rows, Section, StatusMark, Time, Who, useGlance, useKind, useMembers, usePrefs } from "../../ui";
-import { WithoutWork } from "./Free";
+import { ComesNext, WithoutWork } from "./Free";
 
 type Doing = { agent: string; work: AgentDoing };
 
@@ -307,7 +307,8 @@ export function WhoDoesWhat() {
         const stuck = all.filter((d) => d.work.stuck || d.work.needs);
         const stopped = stuck.filter((d) => !d.work.needs);
         const quiet = all.filter((d) => !stuck.includes(d) && d.work.quiet_since != null);
-        const going = all.filter((d) => !stuck.includes(d) && d.work.quiet_since == null);
+        const rests = all.filter((d) => !stuck.includes(d) && !quiet.includes(d) && d.work.rests);
+        const going = all.filter((d) => !stuck.includes(d) && !quiet.includes(d) && !d.work.rests);
         // So few that nobody has to choose what to look at.
         const FEW = 12;
         return (
@@ -319,12 +320,18 @@ export function WhoDoesWhat() {
               {quiet.length > 0 && (
                 <Halted title={t("Not heard from for hours")} folded about={t("They hold a ticket, and nothing they did since is on record.")} items={quiet} said={(n) => plural(n, { one: "{n} agent wrote this", other: "{n} agents wrote this" })} />
               )}
-              {others > 0 && <WithoutWork />}
+              <ComesNext />
+              <WithoutWork />
               {going.length > 0 && (
-                <Section title={t("At work")} folded={stuck.length + quiet.length + others > 0} note={number(agentsIn(going))}>
+                <Section title={t("At work")} folded={stuck.length + quiet.length + rests.length + others > 0} note={number(agentsIn(going))}>
                   {byGoal(going).map(([goal, items]) => (
                     <Goal key={goal} goal={goal} items={items} open={going.length <= FEW} />
                   ))}
+                </Section>
+              )}
+              {rests.length > 0 && (
+                <Section title={t("Done, and waits for a look")} folded about={t("The agents have done their part of it, and can take something else.")} note={number(rests.length)}>
+                  <Some label={t("Done, and waits for a look")} items={rests} goal />
                 </Section>
               )}
             </div>
@@ -351,9 +358,10 @@ export function WorkIn(p: { agents: string[] }) {
 
 /** How one agent stands. What an agent does in a program elsewhere is known only as far as it is recorded here. */
 export function DoingNow(p: { work: AgentDoing[] | undefined; outside: boolean; /** When its program last connected. */ connected?: number | null | undefined }) {
-  const first = p.work?.[0];
+  const first = p.work?.find((w) => !w.rests) ?? p.work?.[0];
   if (!first && p.outside && p.connected) return <span className="muted small">{rich("Last connected {when}", { when: <Time key="when" at={p.connected} /> })}</span>;
   if (!first) return <span className="muted small">{p.outside ? t("No open work on record") : t("Nothing now")}</span>;
+  if (first.rests) return <span className="muted small">{t("Its work waits for a look")}</span>;
   return (
     <StatusMark mark={first.stuck ? "paused" : first.quiet_since != null ? "dashed" : "half"} tone={first.stuck || first.quiet_since != null ? "wait" : "active"}>
       {first.stuck ? t("Cannot go on") : first.quiet_since != null ? t("Not heard from for hours") : t("At work")}

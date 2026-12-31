@@ -3670,6 +3670,28 @@ A person said that a ticket's text can be relied on, although it came from outsi
 | `ticket` | text |  |
 
 
+## ticket.agent_keeps_on_no_more
+
+An agent no longer takes the next ticket of a team by itself.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `agent` | text |  |
+| `why` | time\|stopped\|stuck\|no_access\|enough |  |
+
+
+## ticket.agents_keep_on
+
+A person let agents take the next ticket of a team by themselves until a time.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `agents` | list of text |  |
+| `until` | number |  |
+
+
 ## ticket.assigned
 
 A ticket was assigned to someone, or to no one.
