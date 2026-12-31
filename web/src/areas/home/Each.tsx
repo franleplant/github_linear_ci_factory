@@ -36,7 +36,7 @@ function One(p: { need: Need; /** The question is the same for all, and stands a
         )}
         {why && (
           <StatusMark mark="warn" tone="wait">
-            {why === "left" ? t("Something is left") : why === "says_nothing" ? t("It did not say what it did") : why === "shows_nothing" ? t("It made nothing to look at, unlike most") : why === "nothing_found" ? t("Nothing was found out for this one") : rich("Far more than the others: {amount}", { amount: <bdi key="a">{why.amount}</bdi> })}
+            {why === "left" ? t("Something is left") : why === "says_nothing" ? t("It did not say what it did") : why === "shows_nothing" ? t("It made nothing to look at, unlike most") : why === "first" ? t("Its agent is new: none of its tickets was finished before") : why === "nothing_found" ? t("Nothing was found out for this one") : rich("Far more than the others: {amount}", { amount: <bdi key="a">{why.amount}</bdi> })}
           </StatusMark>
         )}
         {need.said && <InBrief text={need.said} />}

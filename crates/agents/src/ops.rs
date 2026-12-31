@@ -14,7 +14,14 @@ use serde_json::json;
 use workflows::model::Money;
 
 pub(crate) fn register(r: Registry) -> Registry {
-    r.query::<Check>().command::<Save>().query::<List>().query::<Get>().query::<Versions>().event::<Saved>()
+    r.query::<Check>()
+        .command::<Save>()
+        .command::<Another>()
+        .event::<BeginsLike>()
+        .query::<List>()
+        .query::<Get>()
+        .query::<Versions>()
+        .event::<Saved>()
 }
 event!(Saved "agent.saved" "An agent was described, or its description was changed." { agent: String, version: u64 });
 
@@ -282,6 +289,31 @@ impl Command for Save {
         })?;
         tx.emit(&Scope::org(), &::access::model::subject(&a.id), &Saved { agent: a.id.clone(), version: a.version })?;
         Ok(SaveOut { agent: a, waits_for })
+    }
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct AnotherIn {
+    /// The agent that the new one is like.
+    pub agent: String,
+    /// What the new one is called.
+    pub name: String,
+}
+event!(BeginsLike "agent.begins_like" "An agent was added that is like another one, and has the same skills." { agent: String, like: String });
+operation!(Another: AnotherIn => SaveOut, "agents.another", "Add another like it", "Adds an agent with the instructions, tools, places, limits and skills of one that is there. What people kept in its instructions goes along. What it remembers from its own tasks does not. You answer for the new one, and it can never do more than you can.");
+impl Command for Another {
+    fn run(tx: &mut Tx, i: AnotherIn) -> Result<SaveOut, Fault> {
+        let page = Get::run(tx, WhichAgent { agent: i.agent, version: None })?;
+        let Some((agent, text)) = page.agent.zip(page.text).filter(|_| page.member.active) else {
+            return Err(Fault::conflict(
+                "There is no whole description of this agent for you: it was retired, works outside of Plumbline, or has access to a place that you cannot see. Describe a new one instead.",
+            ));
+        };
+        let definition = Definition { name: i.name.trim().to_owned(), ..agent.definition };
+        let new = SaveIn { agent: None, text: Some(text), definition: Some(definition), sponsor: None };
+        let out = Save::run(tx, new)?;
+        let said = BeginsLike { agent: out.agent.id.clone(), like: page.member.id };
+        tx.emit(&Scope::org(), &::access::model::subject(&said.agent), &said)?;
+        Ok(out)
     }
 }
 /// Nobody describes an agent that asks for more than they have.

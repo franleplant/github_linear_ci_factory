@@ -45,6 +45,64 @@ impl Record for CanDo {
         vec![&self.origin]
     }
 }
+/// What came of the tickets that need something which an agent is said to be able to do.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Tried {
+    pub member: String,
+    /// Such as `rust` or `design`.
+    pub ability: String,
+    /// How many it said are done.
+    pub done: u32,
+    /// How many it gave up.
+    pub gave_up: u32,
+    /// How many it gave up since it did one, or since someone said once more that it can do them.
+    pub in_a_row: u32,
+}
+impl Record for Tried {
+    const TABLE: &'static str = "ticket_tried";
+    type Key = (String, String);
+    fn key(&self) -> (String, String) {
+        (self.member.clone(), self.ability.clone())
+    }
+    fn scope(&self) -> Scope {
+        Scope::org()
+    }
+}
+/// After so many in a row it gets no more of them by itself, until someone says that it can do them after all.
+const DOUBTED: u32 = 2;
+fn tried(v: &View, member: &str) -> Result<Vec<Tried>, Fault> {
+    let all = v.as_system("only what came of work of an agent that they can see", |v| {
+        v.list::<Tried>(&(member,), None, MOST * 2)
+    })?;
+    Ok(all.items)
+}
+/// It says that a ticket is done, or gave it up.
+pub(crate) fn note(tx: &mut Tx, member: &str, t: &Ticket, done: bool) -> Result<(), Fault> {
+    let able = able(tx, member)?;
+    for ability in t.needs.iter().filter(|n| able.can.contains(*n) || able.doubted.contains(*n)) {
+        let old = tx.get::<Tried>(&(member.to_owned(), ability.clone()))?;
+        let mut x = old.unwrap_or_else(|| Tried {
+            member: member.to_owned(),
+            ability: ability.clone(),
+            done: 0,
+            gave_up: 0,
+            in_a_row: 0,
+        });
+        if done {
+            (x.done, x.in_a_row) = (x.done.saturating_add(1), 0);
+        } else {
+            (x.gave_up, x.in_a_row) = (x.gave_up.saturating_add(1), x.in_a_row.saturating_add(1));
+        }
+        tx.put(&x)?;
+    }
+    Ok(())
+}
+/// An agent that was added like another one has the same skills. What came of its own work is its own.
+pub fn begins_like(tx: &mut Tx, agent: &str, like: &str) -> Result<(), Fault> {
+    let Some(old) = tx.get::<CanDo>(&like.to_owned())? else { return Ok(()) };
+    let new = CanDo { member: agent.to_owned(), by: tx.actor().author(), at: tx.now(), ..old };
+    tx.as_system("whoever adds an agent like another one says that it can do the same", |tx| tx.put(&new))
+}
 crate::events! {
     AbilitiesChanged "agent.abilities_changed" "Someone changed what an agent is said to be able to do, which decides which tickets it gets." { member: String }
 }
@@ -58,6 +116,9 @@ pub struct Lacks {
     /// Repositories of the ticket that it cannot change.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repositories: Vec<String>,
+    /// Of `needs`, what it is said to be able to do, although it gave up the last two tickets that need it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gave_up: Vec<String>,
 }
 impl Lacks {
     pub fn nothing(&self) -> bool {
@@ -70,21 +131,27 @@ pub(crate) struct Able {
     /// Nobody ever said anything about it. If its last skill was taken away, somebody did.
     pub unsaid: bool,
     pub can: BTreeSet<String>,
+    /// It was said or uses the service, but it gave up the last ones.
+    doubted: BTreeSet<String>,
     changes: RefCell<BTreeMap<String, bool>>,
 }
 pub(crate) fn able(v: &View, member: &str) -> Result<Able, Fault> {
     let uses = v.service::<Uses>()?.0;
+    let gave_up: BTreeSet<String> =
+        tried(v, member)?.into_iter().filter(|x| x.in_a_row >= DOUBTED).map(|x| x.ability).collect();
     let (said, uses) = v.as_system("only compared with what a ticket needs", |v| {
         Ok((v.get::<CanDo>(&member.to_owned())?, uses(v, member)?))
     })?;
     let unsaid = said.is_none() && uses.is_empty();
     let can: BTreeSet<String> = said.into_iter().flat_map(|c| c.abilities).chain(tidy(&uses)).collect();
-    Ok(Able { who: Actor::member(member, "api"), unsaid, can, changes: RefCell::default() })
+    let (doubted, can) = can.into_iter().partition(|c| gave_up.contains(c));
+    Ok(Able { doubted, who: Actor::member(member, "api"), unsaid, can, changes: RefCell::default() })
 }
 impl Able {
     pub fn lacks(&self, v: &View, t: &Ticket) -> Result<Lacks, Fault> {
         let mut out = Lacks::default();
         out.needs.extend(t.needs.iter().filter(|n| !self.can.contains(*n)).cloned());
+        out.gave_up.extend(out.needs.iter().filter(|n| self.doubted.contains(*n)).cloned());
         for r in &t.repositories {
             if !self.may_change(v, r)? {
                 out.repositories.push(r.clone());
@@ -172,6 +239,11 @@ pub(crate) fn nobody(v: &View, agents: &[&Able], t: &Ticket) -> Result<Option<La
             Some(mut l) => {
                 l.needs.retain(|n| lacks.needs.contains(n));
                 l.repositories.retain(|r| lacks.repositories.contains(r));
+                // Named if any of them gave it up, because that is who is said to be able to do it.
+                l.gave_up.extend(lacks.gave_up);
+                l.gave_up.retain(|n| l.needs.contains(n));
+                l.gave_up.sort();
+                l.gave_up.dedup();
                 l
             }
         });
@@ -197,6 +269,10 @@ pub struct AbilitiesOf {
     pub said: Vec<String>,
     /// Services that it can use, which count too.
     pub uses: Vec<String>,
+    /// What came of the tickets that need these. After it gave up two in a row, no more go to it by themselves,
+    /// until someone names it in `add` once more.
+    #[serde(default)]
+    pub tried: Vec<Tried>,
     /// You can change what is said.
     pub can_change: bool,
 }
@@ -215,7 +291,13 @@ fn show(v: &View, m: &Member) -> Result<AbilitiesOf, Fault> {
     let uses = v.service::<Uses>()?.0;
     let said = v.get::<CanDo>(&m.id)?.map(|c| c.abilities).unwrap_or_default();
     let uses = v.as_system("the names of services are on the page of the agent", |v| uses(v, &m.id))?;
-    Ok(AbilitiesOf { member: m.id.clone(), said, uses: tidy(&uses), can_change: may_say(v, m)? })
+    Ok(AbilitiesOf {
+        member: m.id.clone(),
+        said,
+        uses: tidy(&uses),
+        tried: tried(v, &m.id)?,
+        can_change: may_say(v, m)?,
+    })
 }
 fn agent(v: &View, id: &str) -> Result<Member, Fault> {
     let m = v.get::<Member>(&id.to_owned())?.filter(|m| m.active && m.is_agent());
@@ -235,6 +317,7 @@ impl Command for SayCanDo {
         if add.is_empty() && remove.is_empty() {
             return Err(Fault::invalid("Name something in `add` or `remove`, such as `rust`."));
         }
+        let again = add.clone();
         let old = tx.get::<CanDo>(&m.id)?;
         let mut all: BTreeSet<String> = old.iter().flat_map(|c| c.abilities.clone()).chain(add).collect();
         all.retain(|a| !remove.contains(a));
@@ -250,7 +333,15 @@ impl Command for SayCanDo {
             at: tx.now(),
             origin,
         };
-        tx.as_system("whoever answers for an agent says what it can do", |tx| tx.put(&new))?;
+        // Whoever says it again wants it to try again.
+        let again = tried(tx, &m.id)?.into_iter().filter(|x| x.in_a_row > 0 && again.contains(&x.ability));
+        let again: Vec<Tried> = again.collect();
+        tx.as_system("whoever answers for an agent says what it can do", |tx| {
+            for x in again {
+                tx.put(&Tried { in_a_row: 0, ..x })?;
+            }
+            tx.put(&new)
+        })?;
         tx.emit(&Scope::org(), &format!("agent:{}", m.id), &AbilitiesChanged { member: m.id.clone() })?;
         show(tx, &m)
     }

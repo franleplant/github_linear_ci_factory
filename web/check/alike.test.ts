@@ -35,6 +35,10 @@ test("of work that is said to be done, what has something left, no words or noth
   const work = (about: string, said: string | undefined, made: string[], left: string[] = []): Need => ({ ...need(about, said, "done"), handed_in: { made, evidence: false, left } }) as unknown as Need;
   const good = ["a", "b", "c"].map((x) => work(x, "It is done.", ["document:1"]));
   assert.deepEqual([...unlike([...good, work("d", "All is done.", ["document:2"], ["The last two."]), work("e", undefined, []), work("f", "Done.", [])])], [["d", "left"], ["e", "says_nothing"], ["f", "shows_nothing"]]);
+  // One agent among others is new. If most are, that is nothing special.
+  const first = (n: Need): Need => ({ ...n, handed_in: { ...n.handed_in, first: true } }) as unknown as Need;
+  assert.deepEqual([...unlike([...good, first(work("g", "Done.", ["document:3"]))])], [["g", "first"]]);
+  assert.equal(unlike(good.map(first)).size, 0);
   // Where most made nothing, that says nothing about one of them.
   assert.equal(unlike(["a", "b", "c"].map((x) => work(x, "It is done.", []))).size, 0);
 });

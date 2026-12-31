@@ -43,6 +43,14 @@ plumbline agents versions $TRIAGE
 plumbline agents get $TRIAGE --version 1
 ```
 
+## Add another like it
+
+`agents another` adds an agent like one that is there: the same instructions, tools, places, limits and skills under another name. What the first one remembers from its own tasks stays with it. You answer for the new one.
+
+```sh
+plumbline agents another $TRIAGE "Second triage"
+```
+
 ## Take over one that an agent added
 
 Agents can add agents and workflows, if they manage the organization or the place. What an agent adds does no more than that agent may do itself, spends from its budget too, and pauses when it is paused or removed. Whoever answers for it is told. The page of an agent shows who added it and what it added:

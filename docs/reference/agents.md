@@ -104,6 +104,36 @@ It answers:
 plumbline agents add-ready-made goal-to-tickets --team team:core
 ```
 
+## Add another like it
+
+Adds an agent with the instructions, tools, places, limits and skills of one that is there. What people kept in its instructions goes along. What it remembers from its own tasks does not. You answer for the new one, and it can never do more than you can.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_another` |
+| Command line | `plumbline agents another` |
+| API | `POST /api/v1/ORGANIZATION/agents.another` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text | The agent that the new one is like. |
+| `name` | text | What the new one is called. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | {id, version, definition} |  |
+| `waits_for` | list of text | Places the agent asks for and cannot reach yet, because you do not manage them. Someone who does can give it access. |
+
+```sh
+plumbline agents another $TRIAGE "Second triage"
+```
+
 ## Apply improvement
 
 Puts a proposed change to an agent or a workflow in force, exactly as it was compared with the version there is. All tasks of the comparison have to be over, and what it changes must not have changed since.

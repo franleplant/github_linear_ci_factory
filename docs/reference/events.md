@@ -150,6 +150,16 @@ An agent used up what one task may cost or how long it may take, and waits for s
 | `agent` | text |  |
 
 
+## agent.begins_like
+
+An agent was added that is like another one, and has the same skills.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `like` | text |  |
+
+
 ## agent.changed_by_agent
 
 An agent added another one, or changed what it is. Whoever answers for it is told.

@@ -21,6 +21,7 @@ export const said: Record<string, string | null> = {
   "account.way_in_removed": t("{who} removed a way to sign in"),
   "approval.agent_set": t("{who} changed what it has to ask a person for"),
   "approval.new_agents_set": t("{who} changed what new agents ask a person for"),
+  "agent.begins_like": t("{who} added it like another agent"),
   "agent.changed_by_agent": null,
   "agent.compared": t("{who} had two versions do the same past tasks"),
   "agent.draft_moved": null,

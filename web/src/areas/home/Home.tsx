@@ -23,7 +23,7 @@ import { LimitNeed } from "../agents/Limits";
 import { KeyNeed } from "../agents/Keys";
 import { ServiceNeed } from "../agents/Stopped";
 import { JumpNeed } from "../agents/Jump";
-import { DoneNeed, ToLookAt } from "./Done";
+import { DoneNeed, FirstOne, ToLookAt } from "./Done";
 import { Line } from "./Line";
 import { type Item, gather, unlike } from "./alike";
 import "./home.css";
@@ -423,6 +423,7 @@ function NeedBody(p: { need: Need }) {
           <Said text={need.said} />
         </blockquote>
       )}
+      <FirstOne need={need} />
       <ToLookAt need={need} />
       {/* What is agreed to is read before it is agreed to. */}
       {chooses && <InShort subject={need.about} />}

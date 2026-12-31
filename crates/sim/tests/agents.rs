@@ -5281,3 +5281,81 @@ fn a_ticket_goes_by_itself_only_to_an_agent_that_can_do_it() {
     assert_eq!(holds(&weld), ("in_review".into(), json!(ann)));
     assert_eq!(holds(&code), ("in_review".into(), json!(bob)));
 }
+
+#[test]
+fn an_agent_like_another_has_its_skills_and_one_that_gives_up_twice_gets_no_more_of_them() {
+    let o = Org::new().with_a_model();
+    let settle = |now: u64| {
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+    };
+    let id = |x: &Value| x["agent"]["id"].as_str().unwrap().to_owned();
+    let text = format!("# Kept by hand.\nname = 'Ann'\ninstructions = 'Draw.'\n{TOOLS}");
+    let ann = id(&o.ok(&o.owner, "agents.save", json!({ "text": text })));
+    o.ok(&o.owner, "tickets.can_do", json!({ "member": ann, "add": ["design", "sketching"] }));
+
+    // The new one is like it in all but its name. It can do no more than whoever adds it.
+    let two = o.ok(&o.owner, "agents.another", json!({ "agent": ann, "name": "Ann 2" }));
+    let bob = id(&two);
+    let page = o.ok(&o.owner, "agents.get", json!({ "agent": bob }));
+    assert!(page["text"].as_str().unwrap().starts_with("# Kept by hand."), "{page}");
+    assert_eq!(
+        (&page["member"]["name"], &page["agent"]["definition"]["instructions"]),
+        (&json!("Ann 2"), &json!("Draw."))
+    );
+    let skills = |who: &str| o.ok(&o.owner, "tickets.abilities", json!({ "member": who }));
+    assert_eq!(skills(&bob)["said"], json!(["design", "sketching"]));
+    let ida = o.person("Ida", Some("read"));
+    o.no(&ida, "agents.another", json!({ "agent": ann, "name": "Ann 3" }));
+
+    // Ann can draw. Bob says each time that he cannot.
+    o.script.answers(move |r| {
+        vec![match r.system.starts_with("You are Ann 2") {
+            false => ("finish", json!({ "outcome": "done", "summary": "Done." })),
+            true => ("finish", json!({ "outcome": "failed", "summary": "I have no pens.", "not_done": ["All."] })),
+        }]
+    });
+    let new = |title: &str| {
+        let t = json!({ "team": "core", "title": title, "unrelated": true, "needs": ["design"] });
+        o.at(10, &o.owner, "tickets.create", t).unwrap()["id"].as_str().unwrap().to_owned()
+    };
+    let give = |title: &str, agent: &str| {
+        let t = new(title);
+        o.at(10, &o.owner, "tickets.give", json!({ "ticket": t, "agent": agent })).unwrap();
+        settle(10);
+        t
+    };
+    let first = |t: &str| {
+        let all = o.at(10, &o.owner, "home.show", json!({})).unwrap()["needs"].clone();
+        let its = all.as_array().unwrap().iter().find(|n| n["about"] == format!("ticket:{t}")).unwrap().clone();
+        its["handed_in"]["first"] == json!(true)
+    };
+    // Nobody knows yet how Ann works, until one of her tickets was accepted.
+    let sign = give("Draw the sign", &ann);
+    assert!(first(&sign));
+    o.at(10, &o.owner, "tickets.finish", json!({ "ticket": sign })).unwrap();
+    assert!(!first(&give("Draw the map", &ann)));
+
+    let lacks = |t: &str| {
+        let all = o.ok(&o.owner, "tickets.who_can", json!({ "ticket": t }));
+        all.as_array().unwrap().iter().find(|x| x["agent"] == bob).unwrap().clone()
+    };
+    let one = give("Draw the menu", &bob);
+    assert_eq!(lacks(&one)["needs"], Value::Null);
+    let two = give("Draw the window", &bob);
+    assert_eq!((&lacks(&two)["needs"], &lacks(&two)["gave_up"]), (&json!(["design"]), &json!(["design"])));
+    let tried = skills(&bob)["tried"].clone();
+    assert_eq!(
+        (tried.as_array().unwrap().len(), &tried[0]["gave_up"], &tried[0]["in_a_row"]),
+        (1, &json!(2), &json!(2))
+    );
+    // It asks for one itself, and gets none either. What it did not fail at does not count against it.
+    assert_eq!(o.ok(&bob, "tickets.claim_next", json!({ "team": "core" }))["ticket"], Value::Null);
+    // Someone says it again, so it may try again. What came before stays on record.
+    o.ok(&o.owner, "tickets.can_do", json!({ "member": bob, "add": ["design"] }));
+    assert_eq!(lacks(&two)["needs"], Value::Null);
+    let tried = skills(&bob)["tried"].clone();
+    assert_eq!((&tried[0]["gave_up"], &tried[0]["in_a_row"]), (&json!(2), &json!(0)));
+}

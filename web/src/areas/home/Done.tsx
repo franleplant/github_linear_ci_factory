@@ -48,6 +48,9 @@ export function ToLookAt(p: { need: Need; /** Who did it, where nothing else say
   );
 }
 
+/** Beside one by itself. Where there are many, those that stand out say why. */
+export const FirstOne = (p: { need: Need }) => (p.need.handed_in?.first ? <p className="muted small">{t("Its agent is new: none of its tickets was finished before")}</p> : null);
+
 /** One by itself. Many are looked through together, in `Each`. */
 export function DoneNeed(p: { need: Need }) {
   const ticket = p.need.about.slice("ticket:".length);

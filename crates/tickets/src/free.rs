@@ -331,6 +331,13 @@ pub fn has_one(v: &View, agent: &str) -> Result<bool, Fault> {
     }
     Ok(false)
 }
+/// Whether a ticket that it did was ever accepted.
+pub fn finished_one(v: &View, agent: &str) -> Result<bool, Fault> {
+    v.as_system("only whether there is one", |v| {
+        let its = v.by::<Ticket>("assignee", &(agent, true), None, MOST)?.items;
+        Ok(its.iter().any(|t| t.category == Category::Done))
+    })
+}
 fn how_it_stands(v: &View, team: &str) -> Result<FreeTeam, Fault> {
     let now = v.now();
     let pauses = v.service::<Pauses>().map(|p| p.0).ok();

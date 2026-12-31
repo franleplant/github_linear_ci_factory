@@ -131,7 +131,9 @@ pub(crate) fn who_knows(v: &View, g: &Given) -> Result<Option<String>, Fault> {
 pub enum Ended {
     /// It says that all of it is done.
     Done,
-    /// Before it was finished.
+    /// It says that it could not do it.
+    GaveUp,
+    /// Before it was finished, for another reason, such as that its model was gone.
     Before,
     /// Someone stopped it, who knows then.
     OnPurpose,
@@ -175,6 +177,9 @@ pub fn ended(tx: &mut Tx, ticket: &str, run: &str, how: Ended) -> Result<(), Fau
         }
         let tells = if how == Ended::OnPurpose { None } else { who_knows(tx, &g)? };
         let done = how == Ended::Done && t.hold.is_some() && crate::links::closers(tx, &t.id)?.is_empty();
+        if matches!(how, Ended::Done | Ended::GaveUp) {
+            crate::suits::note(tx, &g.agent, &t, how == Ended::Done)?;
+        }
         tx.put(&Given { ended: Some(tx.now()), tells, done, ..g })?;
         if done {
             return life::hand_in(tx, t);

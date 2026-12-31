@@ -16,9 +16,10 @@ export function useAble(able: string, team: string) {
 }
 
 /** What an agent lacks for a ticket, in a few words. */
-export function lacksInShort(x: { needs?: string[]; repositories?: string[] }): string {
-  const needs = x.needs ?? [];
-  return [...(needs.length > 0 ? [t("lacks {skills}", { skills: list(needs) })] : []), ...((x.repositories ?? []).length > 0 ? [t("cannot change its repository")] : [])].join(" · ");
+export function lacksInShort(x: { needs?: string[]; repositories?: string[]; gave_up?: string[] }): string {
+  const gave_up = x.gave_up ?? [];
+  const needs = (x.needs ?? []).filter((n) => !gave_up.includes(n));
+  return [...(needs.length > 0 ? [t("lacks {skills}", { skills: list(needs) })] : []), ...(gave_up.length > 0 ? [t("gave up {skills} lately", { skills: list(gave_up) })] : []), ...((x.repositories ?? []).length > 0 ? [t("cannot change its repository")] : [])].join(" · ");
 }
 
 /** One agent is one click. With more, or if it lacks something, the click asks which. Those that can do it come first. */

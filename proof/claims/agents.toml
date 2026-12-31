@@ -2823,7 +2823,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "a_ticket_goes_by_itself_only_to_an_agent_that_can_do_it"
-limits = "Two agents and four tickets, with a script in place of the model. Whether an agent really has a skill that someone said it has is not checked. An agent about which nothing was said, and that asks for the next ticket by itself, still gets any ticket."
+limits = "Two agents and four tickets, with a script in place of the model. An agent about which nothing was said, and that asks for the next ticket by itself, still gets any ticket."
 
 [[claim]]
 supports = ["FAC-21", "TKT-9"]
@@ -2843,3 +2843,21 @@ covers = "code"
 file = "web/e2e/goes-on-alone.spec.ts"
 check = "one person lets two agents go on until the morning, and sees what came of it"
 limits = "One story in Chromium with two agents and six tickets, with a script in place of the model. No night passes in it."
+
+[[claim]]
+supports = ["FAC-1", "FAC-21", "TKT-9"]
+claim = "An agent can be added like another one, with its instructions, tools, places, limits and skills, by whoever could describe it from nothing. An agent that says of two tickets in a row that it could not do them gets no more tickets that need the same skill by itself, until someone says again that it can. Work that an agent hands in is marked if none of its tickets was finished before."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_like_another_has_its_skills_and_one_that_gives_up_twice_gets_no_more_of_them"
+limits = "Two agents, with a script in place of the model. It goes by what the agent says about its work: a skill is not doubted because a person sent work back, and not because of an agent that runs elsewhere. What the first agent remembers is not handed on."
+
+[[claim]]
+supports = ["FAC-1", "FAC-21"]
+claim = "On the page of an agent, another one like it is added in three presses. Its page says that it gave up the tickets that need a skill, and one press lets it try again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/like-another.spec.ts"
+check = "a person adds an agent like one that works, and sees that it cannot do what it is said to"
+limits = "One story in Chromium with two agents and two tickets, with a script in place of the model."
