@@ -242,11 +242,12 @@ fn handed_in(v: &View, agent: &Member, g: &Given, t: &Ticket) -> Result<Need, Fa
     let what = format!("{} says that this is done. Look at it, and finish it if it is.", agent.name);
     let one = Left { agent: agent.clone(), how: Way::Done, its: vec![(g.clone(), t.clone())], why: vec![] };
     let need = lost(v, t.title.clone(), what, last.said, &[one], vec![finish, back])?;
-    let alike = AskedAlike { key: "done".into(), workflow: None };
+    let alike = AskedAlike { key: "done".into(), workflow: None, tickets: false };
     let handed_in = HandedIn {
         made: last.made,
         evidence: last.evidence,
         left,
+        assumed: last.assumed,
         asked: t.reopened_why.clone(),
         first: !tickets::free::finished_one(v, &agent.id)?,
     };
@@ -741,15 +742,18 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
         own_words: ::chat::decisions::takes_own_words(first),
         same: each.collect(),
         others: vec![],
-        alike: if one { alike(first)? } else { None },
+        alike: if one { alike(v, first)? } else { None },
         handed_in: None,
     })
 }
 /// What goes with other questions of its kind. One that approves something, that a person has to confirm or
 /// that carries something out is looked at by itself.
-fn alike(d: &Decision) -> Result<Option<AskedAlike>, Fault> {
+fn alike(v: &View, d: &Decision) -> Result<Option<AskedAlike>, Fault> {
     if d.needs_person || d.options.iter().any(|o| o.approves || o.does.is_some()) {
         return Ok(None);
+    }
+    if d.step.is_none() && is_about_its_ticket(v, d)? {
+        return Ok(Some(AskedAlike { key: "tickets".into(), workflow: None, tickets: true }));
     }
     // Of a step that asks about each of several things, the number of the thing is no difference.
     let step = d.step.as_deref().map(|s| s.split('/').next().unwrap_or_default());
@@ -762,7 +766,20 @@ fn alike(d: &Decision) -> Result<Option<AskedAlike>, Fault> {
     Ok(Some(AskedAlike {
         key: kernel::log::sha256_hex(&all)[..12].to_owned(),
         workflow: d.workflow.as_ref().filter(|_| step.is_some()).map(|w| format!("workflow:{w}")),
+        tickets: false,
     }))
+}
+/// An agent asks about the ticket that it was given, so what each asks is another thing.
+fn is_about_its_ticket(v: &View, d: &Decision) -> Result<bool, Fault> {
+    let Some(run) = &d.run else { return Ok(false) };
+    v.as_system("only whether it works on the ticket it asks about", |v| {
+        for ticket in d.about.iter().filter_map(|a| a.strip_prefix("ticket:")) {
+            if tickets::given::of(v, ticket)?.is_some_and(|g| g.run.as_ref() == Some(run)) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    })
 }
 /// How much stands still until it is answered: open tickets, and runs that are about no ticket.
 fn waiting(v: &View, tickets: Vec<String>, same: &[Decision]) -> Result<u64, Fault> {

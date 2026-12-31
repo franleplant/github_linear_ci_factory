@@ -173,7 +173,7 @@ impl Command for GiveBack {
         }
         d.taken = None;
         save(tx, &d)?;
-        if d.ask.is_empty() {
+        if d.ask.is_empty() || !d.or_else.is_empty() {
             tx.at(MOVE_ON, &d.place, json!({ "decision": d.id }), tx.now().saturating_add(WAIT))?;
         }
         tx.emit(&d.place, &d.subject(), &DecisionTaken { decision: d.id.clone(), by: None })?;
@@ -250,12 +250,33 @@ pub fn on_move(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     let since = d.handed.last().map_or(d.asked_at, |h| h.at);
     let is_open = rule::at(d.rule(), d.deadline, tx.now()) == rule::State::Open;
     // Whoever gives it back sets another time.
-    if !is_open || d.taken.is_some() || !d.ask.is_empty() {
+    let named = !d.ask.is_empty();
+    if !is_open || d.taken.is_some() || (named && d.or_else.is_empty()) {
         return Ok(());
     }
     let again = json!({ "decision": d.id });
     if !rule::moves_on(d.rule(), d.deadline, tx.now(), since, WAIT, false) {
         return tx.at(MOVE_ON, &d.place, again, since.saturating_add(WAIT)).map(drop);
+    }
+    if named {
+        // Those who were asked first can still answer.
+        let mut next = Vec::new();
+        for to in std::mem::take(&mut d.or_else) {
+            if could_answer(tx, &d, &to)? {
+                next.push(to);
+            }
+        }
+        if next.is_empty() {
+            // They left, or may no longer answer.
+            next = instead_of(tx, &d)?;
+        }
+        for to in next {
+            if !d.ask.contains(&to) {
+                d.ask.push(to.clone());
+                hand(tx, &mut d, None, to, String::new())?;
+            }
+        }
+        return save(tx, &d);
     }
     let had = |m: &str| {
         d.asked_by.member == m

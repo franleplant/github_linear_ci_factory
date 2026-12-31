@@ -22,11 +22,11 @@ function Key(p: { n: number; name: string; run: () => void }) {
   return null;
 }
 
-function One(p: { need: Need; /** The question is the same for all, and stands above them. */ same: boolean; /** The day that all of them are due stands above them too. */ due: string | undefined; why: Unlike | undefined; chosen: number | undefined; problem: string | undefined; /** What is missing, for work that is sent back. */ words: string; onWords: (words: string) => void; /** Who did it, where that is not the same for all. */ who: boolean; onChoose: (option: number) => void; onSeen: () => void }) {
+function One(p: { need: Need; /** The options are its own, so what each means stands beside it. */ own: boolean; /** The question is the same for all, and stands above them. */ same: boolean; /** The day that all of them are due stands above them too. */ due: string | undefined; why: Unlike | undefined; chosen: number | undefined; problem: string | undefined; /** What is missing, for work that is sent back. */ words: string; onWords: (words: string) => void; /** Who did it, where that is not the same for all. */ who: boolean; onChoose: (option: number) => void; onSeen: () => void }) {
   const { need, why } = p;
   const of = subject(need);
   return (
-    <article className="each-one" data-each={key(need)} aria-label={need.title ?? undefined}>
+    <article className="each-one" data-own={p.own} data-each={key(need)} aria-label={need.title ?? undefined}>
       <div className="each-what">
         <h3>{need.handed_in ? <Reference subject={need.about} title={need.title} plain /> : p.same && of ? <Reference subject={of} plain /> : <bdi>{need.title}</bdi>}</h3>
         {!p.same && of && (
@@ -36,11 +36,11 @@ function One(p: { need: Need; /** The question is the same for all, and stands a
         )}
         {why && (
           <StatusMark mark="warn" tone="wait">
-            {why === "left" ? t("Something is left") : why === "says_nothing" ? t("It did not say what it did") : why === "shows_nothing" ? t("It made nothing to look at, unlike most") : why === "first" ? t("Its agent is new: none of its tickets was finished before") : why === "nothing_found" ? t("Nothing was found out for this one") : rich("Far more than the others: {amount}", { amount: <bdi key="a">{why.amount}</bdi> })}
+            {why === "left" ? t("Something is left") : why === "guessed" ? t("It rests on a guess") : why === "says_nothing" ? t("It did not say what it did") : why === "shows_nothing" ? t("It made nothing to look at, unlike most") : why === "first" ? t("Its agent is new: none of its tickets was finished before") : why === "nothing_found" ? t("Nothing was found out for this one") : rich("Far more than the others: {amount}", { amount: <bdi key="a">{why.amount}</bdi> })}
           </StatusMark>
         )}
         {need.said && <InBrief text={need.said} />}
-        <ToLookAt need={need} who={p.who} />
+        <ToLookAt need={need} who={p.who} guess={why === "guessed"} />
         <SeenEnd onSeen={p.onSeen} />
       </div>
       <div className="each-answer">
@@ -48,9 +48,23 @@ function One(p: { need: Need; /** The question is the same for all, and stands a
           {need.actions.map((a, i) => (
             <label key={a.label}>
               <input type="radio" name={`each-${need.about}`} checked={p.chosen === i} onChange={() => p.onChoose(i)} />
-              <bdi>{a.label}</bdi>
+              <span>
+                <bdi>{a.label}</bdi>
+                {p.own && (a.then || a.recommended) && (
+                  <span className="muted small">
+                    {a.recommended && <>{t("Recommended")}. </>}
+                    <bdi>{a.then}</bdi>
+                  </span>
+                )}
+              </span>
             </label>
           ))}
+          {p.own && need.own_words && (
+            <label>
+              <input type="radio" name={`each-${need.about}`} checked={p.chosen === need.actions.length} onChange={() => p.onChoose(need.actions.length)} />
+              <span>{t("Something else")}</span>
+            </label>
+          )}
         </fieldset>
         <p className="small muted each-more">
           {need.due && need.due !== p.due && (
@@ -58,12 +72,17 @@ function One(p: { need: Need; /** The question is the same for all, and stands a
               {t("Due")} <Day day={need.due} />
             </span>
           )}
-          {!need.handed_in && <Link to={page(need)}>{t("Ask back or hand over")}</Link>}
+          {!need.handed_in && <Link to={page(need)}>{p.own && need.own_words ? t("Hand over") : t("Ask back or hand over")}</Link>}
         </p>
       </div>
       {need.handed_in && p.chosen === BACK && (
         <div className="each-words">
           <TextField name={`missing-${key(need)}`} label={t("What is wrong or missing")} defaultValue={p.words} autoFocus={!p.words} rows={2} maxLength={2000} onChange={p.onWords} />
+        </div>
+      )}
+      {p.own && p.chosen === need.actions.length && (
+        <div className="each-words">
+          <TextField name={`own-${key(need)}`} label={t("Your answer, or a question back")} defaultValue={p.words} autoFocus={!p.words} maxLength={200} onChange={p.onWords} />
         </div>
       )}
       {p.problem && (
@@ -99,9 +118,12 @@ export function Each(p: { item: Item & { each: Need[] } }) {
   const options = first.actions;
   const label = (i: number) => options[i]?.label ?? "";
   const same = all.every((n) => n.title === first.title);
-  const ready = all.filter((n) => chosen[key(n)] !== undefined);
+  // Where each has options of its own, they stand with it, and what is recommended is what they have in common.
+  const own = first.alike?.tickets === true;
+  const says = (n: Need): string => words[key(n)]?.trim() ?? "";
+  const ready = all.filter((n) => chosen[key(n)] !== undefined && (!own || chosen[key(n)] !== n.actions.length || says(n)));
   // Nothing is answered with the others that was not on screen to its end, or that is unlike them.
-  const rest = all.filter((n) => chosen[key(n)] === undefined && !odd.has(n.about) && seen.includes(key(n)));
+  const rest = all.filter((n) => chosen[key(n)] === undefined && !odd.has(n.about) && seen.includes(key(n)) && (!own || n.actions[0]?.recommended));
   const by = first.said_by;
   const done = first.handed_in != null;
   const found = by && all.every((n) => !n.said || n.said_by?.member === by.member) ? by : undefined;
@@ -110,7 +132,7 @@ export function Each(p: { item: Item & { each: Need[] } }) {
   const press = (option: number) => {
     const at = document.activeElement?.closest<HTMLElement>("[data-each]")?.dataset.each;
     const here = all.find((n) => key(n) === at) ?? all.find((n) => chosen[key(n)] === undefined);
-    if (!here || busy) return;
+    if (!here || busy || option >= here.actions.length) return;
     // What is missing is written first.
     if (here.handed_in && option === BACK) return setChosen((c) => ({ ...c, [key(here)]: option }));
     setChosen((c) => ({ ...c, [key(here)]: option }));
@@ -129,10 +151,12 @@ export function Each(p: { item: Item & { each: Need[] } }) {
     for (const n of ready) {
       const option = chosen[key(n)] ?? 0;
       try {
-        const { op, input } = n.actions[option] as NeedAction;
+        const writes = own && option === n.actions.length;
+        const { op, input } = n.actions[writes ? 0 : option] as NeedAction;
         const why = n.handed_in && option === BACK && words[key(n)]?.trim();
-        await start(op as OpName, { ...(input as object), ...(why ? { why } : {}) } as never);
-        given.set(label(option), (given.get(label(option)) ?? 0) + 1);
+        await start(op as OpName, { ...(input as object), ...(writes ? { option, own_words: says(n) } : {}), ...(why ? { why } : {}) } as never);
+        const name = own ? "" : label(option);
+        given.set(name, (given.get(name) ?? 0) + 1);
       } catch (e) {
         failed++;
         setProblems((x) => ({ ...x, [key(n)]: fromServer((e as Refused).refusal.message) }));
@@ -141,14 +165,15 @@ export function Each(p: { item: Item & { each: Need[] } }) {
     setBusy(false);
     const option = [...given].map(([name, n]) => `${n} × ${name}`).join(", ");
     if (failed > 0) toast({ text: plural(failed, { one: "{n} answer was not taken. Beside the question stands why.", other: "{n} answers were not taken. Beside each stands why." }), problem: true });
+    else if (own) toast({ text: plural(ready.length, { one: "{n} question answered", other: "{n} questions answered" }) });
     else toast({ text: done ? t("Done: {option}", { option }) : t("Answered: {option}", { option }) });
   };
   return (
     <div className="each" ref={box}>
-      {options.slice(0, 9).map((o, i) => (
-        <Key key={o.label} n={i + 1} name={o.label ?? ""} run={() => press(i)} />
+      {(own ? all.reduce((most, n) => (n.actions.length > most.length ? n.actions : most), options) : options).slice(0, 9).map((o, i) => (
+        <Key key={o.label} n={i + 1} name={own ? t("Option {n}", { n: i + 1 }) : (o.label ?? "")} run={() => press(i)} />
       ))}
-      {options.some((o) => o.then) && (
+      {!own && options.some((o) => o.then) && (
         <dl className="each-options small">
           {options.map((o) => (
             <div key={o.label}>
@@ -165,7 +190,8 @@ export function Each(p: { item: Item & { each: Need[] } }) {
         <One
           key={key(n)}
           need={n}
-          same={same}
+          own={own}
+          same={same && !own}
           due={all.every((n) => n.due === first.due) ? (first.due ?? undefined) : undefined}
           why={odd.get(n.about)}
           chosen={chosen[key(n)]}
@@ -181,7 +207,7 @@ export function Each(p: { item: Item & { each: Need[] } }) {
         <strong role="status">{t("{n} of {all} chosen", { n: ready.length, all: all.length })}</strong>
         {rest.length > 1 && !busy && (
           <button type="button" className="button" onClick={() => setChosen((c) => ({ ...c, ...Object.fromEntries(rest.map((n) => [key(n), 0])) }))}>
-            <span>{rich("{option} for the {n} seen", { option: <bdi key="o">{label(0)}</bdi>, n: rest.length })}</span>
+            <span>{own ? t("What they recommend for the {n} seen", { n: rest.length }) : rich("{option} for the {n} seen", { option: <bdi key="o">{label(0)}</bdi>, n: rest.length })}</span>
           </button>
         )}
         {ready.length > 0 && (

@@ -168,7 +168,7 @@ pub fn may_pass(from: Answerer, to: Answerer, is_person: bool) -> bool {
     from_may && is_person && to.level >= Level::Write
 }
 
-/// Whether a question that names nobody moves on to another person at `now`. `since` is when it came
+/// Whether a question that names nobody, or after which others are asked too, moves on at `now`. `since` is when it came
 /// to whoever has it, and `taken` whether they said that they will answer it.
 pub fn moves_on(state: State, deadline: Option<u64>, now: u64, since: u64, wait: u64, taken: bool) -> bool {
     at(state, deadline, now) == State::Open && !taken && now.saturating_sub(since) >= wait

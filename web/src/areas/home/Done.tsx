@@ -6,7 +6,7 @@ import { Act, Reference, Said, useNames } from "../../ui";
 import { SendBack } from "../tickets/Give";
 
 /** What there is to look at. */
-export function ToLookAt(p: { need: Need; /** Who did it, where nothing else says so. */ who?: boolean }) {
+export function ToLookAt(p: { need: Need; /** Who did it, where nothing else says so. */ who?: boolean; /** It says above already that this rests on a guess. */ guess?: boolean }) {
   const { handed_in: h, said_by: by } = p.need;
   const name = useNames();
   if (!h) return null;
@@ -17,6 +17,18 @@ export function ToLookAt(p: { need: Need; /** Who did it, where nothing else say
           <p className="muted small">{t("Still to do, as it says itself")}</p>
           <ul className="plain">
             {h.left.map((x) => (
+              <li key={x}>
+                <Said text={x} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {h.assumed && h.assumed.length > 0 && (
+        <div>
+          {!p.guess && <p className="muted small">{t("It took this for granted")}</p>}
+          <ul className="plain">
+            {h.assumed.map((x) => (
               <li key={x}>
                 <Said text={x} />
               </li>

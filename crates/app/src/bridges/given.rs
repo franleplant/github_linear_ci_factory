@@ -7,7 +7,7 @@ use agents::ops::Agent;
 use agents::own::{self, Task};
 use agents::work::How;
 use kernel::access::Here;
-use kernel::{Author, Event, Fault, Member, Record, Scope, Tx, View};
+use kernel::{Actor, Author, Event, Fault, Level, Member, Record, Scope, Tx, View};
 use rules::plan::SILENT;
 use serde_json::{Value, json};
 use tickets::given::{self, Ended, Given};
@@ -150,7 +150,10 @@ pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
         text: format!(
             "{} was assigned to you, and you hold it. Read it with tickets.context, and do what it asks. tickets.claim says \
              under which epoch you hold it, which a note, a release and finishing ask for. \
-             If it does not say enough to know when it is done, write what is unclear in a note, release it, and stop. \
+             If it can mean two things that lead to different work, or contradicts itself, ask before you begin: one \
+             question, with what you would do for each answer. Whoever wrote it is asked, and you go on once they \
+             answered. If it is only a detail that is easy to change later, take what most people would want, and name \
+             it in `assumed` when you finish. \
              When you are done, leave a note that says what was done, what was not, and what a person should look at \
              first. If a pull request completes the ticket, that closes it once it merges. Otherwise close it yourself \
              with tickets.finish. Once you stop, you no longer hold a ticket that is not finished or in review.",
@@ -167,6 +170,20 @@ pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     given::began(tx, g, run)?;
     began.map_or(Ok(()), |run| holds(tx, &ticket, &agent, &run))
 }
+/// Who wrote the ticket that this run was begun for, if they are a person who may still change it.
+pub fn wrote(v: &View, r: &Run) -> Result<Option<String>, Fault> {
+    let subject = r.cause.event["subject"].as_str().unwrap_or_default();
+    let Some(ticket) = subject.strip_prefix("ticket:") else { return Ok(None) };
+    v.as_system("whom to ask what a ticket means", |v| {
+        let is_for_it = given::of(v, ticket)?.is_some_and(|g| g.run.as_ref() == Some(&r.id));
+        let Some(t) = v.get::<Ticket>(&ticket.to_owned())?.filter(|_| is_for_it) else { return Ok(None) };
+        let by = t.created_by.member.clone();
+        let is_here = v.get::<Member>(&by)?.is_some_and(|m| m.is_active_person());
+        let may = is_here && v.level_for(&Actor::member(&by, "system"), &t.scope())? >= Level::Write;
+        Ok(may.then_some(by))
+    })
+}
+
 /// What it was given is its own from the first moment, also if it never says that it takes it.
 fn holds(tx: &mut Tx, ticket: &str, agent: &str, run: &str) -> Result<(), Fault> {
     tx.as_system("whoever gave it the ticket wants it to have it", |tx| life::begins(tx, ticket, agent, run))

@@ -818,6 +818,9 @@ pub struct Decision {
     /// Who said that they will answer it. The others are not reminded of it any more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taken: Option<String>,
+    /// Who is asked too if none of those named answered or took it in time. Empty once they were.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub or_else: Vec<String>,
     /// How it came to whoever has it now, if not by being asked. Oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub handed: Vec<Handed>,

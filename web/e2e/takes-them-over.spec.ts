@@ -29,12 +29,17 @@ test("someone who takes over many agents finds what waits and what they can do",
       await give(team, made.agent.id);
       await owner.use("access_set_sponsor", { agent: made.agent.id, sponsor: { member: una.id } });
     }
-    const ticket = (await owner.use("tickets_create", { team: "raku-yard", title: "Fire the raku bowls", unrelated: true })).id;
     const hers = await browser.newContext();
     await hers.addCookies(una.cookies);
     const org = process.env.E2E_ORG ?? "acme";
-    const r = await hers.request.post(`${process.env.E2E_URL}/api/v1/${org}/tickets.give_out`, { data: { to: [{ agent: agents[0], ticket }] } });
-    expect(r.ok(), await r.text()).toBe(true);
+    const asUna = async (op: string, data: object) => {
+      const r = await hers.request.post(`${process.env.E2E_URL}/api/v1/${org}/${op}`, { data });
+      expect(r.ok(), await r.text()).toBe(true);
+      return (await r.json()).output;
+    };
+    // She wrote it herself, so she is the one who is asked what it means.
+    const ticket = (await asUna("tickets.create", { team: "raku-yard", title: "Fire the raku bowls", unrelated: true })).id;
+    await asUna("tickets.give_out", { to: [{ agent: agents[0], ticket }] });
     await expect.poll(async () => (await owner.use("decisions_list", { by: `member:${agents[0]}` })).items.length).toBe(1);
     await hers.close();
 

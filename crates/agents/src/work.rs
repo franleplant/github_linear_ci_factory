@@ -308,6 +308,9 @@ pub struct Outcome {
     /// What was asked for and not done, and why.
     #[serde(default)]
     pub not_done: Vec<String>,
+    /// What it took for granted where nobody had said, one sentence each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assumed: Vec<String>,
     /// What a person should look at.
     #[serde(default)]
     pub attention: Vec<String>,
@@ -865,6 +868,7 @@ pub fn tools(hands: &[Hand], helped: bool, memory: bool) -> Vec<Tool> {
                     "summary": text("What came of it, in a few sentences for someone who did not watch."),
                     "produced": texts("What you made, such as ticket:k3f9."),
                     "not_done": texts("What was asked for and not done, and why."),
+                    "assumed": texts("What you took for granted because nobody had said, one sentence each, such as which of two meanings you chose. People see it next to the result."),
                     "attention": texts("What a person should look at."),
                     "tests": { "type": "string", "enum": ["not_run", "passed", "failed"], "description": "Whether you ran tests yourself, and how they went. Say passed only if you saw them pass." },
                 },
@@ -873,7 +877,7 @@ pub fn tools(hands: &[Hand], helped: bool, memory: bool) -> Vec<Tool> {
     ];
     all.push(tool(
         people::TOOL,
-        "Asks people to decide something that you cannot or should not decide yourself. They see it in their inbox and next to your work. Look for the answer first, ask one thing at a time, and say it so that someone who did not watch understands it. No answer never means yes.",
+        "Asks people to decide something that you cannot or should not decide yourself. They see it in their inbox and next to your work. If a ticket can mean two things or contradicts itself, ask before you begin and not once it is done. Look for the answer first, ask one thing at a time, and say it so that someone who did not watch understands it. No answer never means yes.",
         json!({
             "type": "object", "additionalProperties": false, "required": ["question", "options", "looked_up"],
             "properties": {
@@ -896,7 +900,7 @@ pub fn tools(hands: &[Hand], helped: bool, memory: bool) -> Vec<Tool> {
                 } },
                 "recommended": { "type": "integer", "minimum": 0, "description": "The option you would take, counted from 0." },
                 "looked_up": texts("Where you looked for the answer before asking, and what it said, one sentence each. Name objects, such as ticket:k3f9."),
-                "ask": texts("Identifiers of the members who should answer. Whoever asked for your work if left out."),
+                "ask": texts("Identifiers of the members who should answer. If left out, whoever wrote the ticket that you work on, or else whoever asked for your work."),
                 "hours": { "type": "number", "exclusiveMinimum": 0, "description": "How long they have." },
                 "on_silence": { "type": "string", "enum": ["wait", "stop", "recommended"], "description": "What happens if nobody answers in that time: you are told, your work stops, or your recommended option is taken, which cannot be one that approves something." },
                 "wait": { "type": "boolean", "description": "false to go on with other work and hear the answer later. If you finish first, the question is withdrawn." },

@@ -123,6 +123,7 @@ function useAsked(of: Item): string {
       ? plural(each.length, { one: "{who} says that {n} ticket is done", other: "{who} says that {n} tickets are done" }, { who: name(of.said_by?.member ?? "") })
       : plural(agents, { one: "{n} agent says that {tickets} tickets are done", other: "{n} agents say that {tickets} tickets are done" }, { tickets: each.length });
   }
+  if (each && of.alike?.tickets) return plural(each.length, { one: "{n} question about a ticket", other: "{n} questions about tickets" });
   if (!each || each.every((n) => n.title === of.title)) return title;
   const who = workflow ?? (of.holds_up[0] ? name(of.holds_up[0]) : undefined);
   return who ? plural(each.length, { one: "{n} question from {who}", other: "{n} questions from {who}" }, { who }) : title;
@@ -373,6 +374,8 @@ function NeedOpen(p: { need: Item }) {
               ? rich("{who} asks this for {n} different cases. Each gets an answer of its own.", { who: <Reference key="w" subject={need.alike.workflow} plain />, n: need.each.length })
               : need.handed_in
                 ? t("Finish what is good, and send back what is not. Until then nobody else takes them.")
+                : need.alike?.tickets
+                  ? t("Agents ask what these tickets mean before they begin. Each goes on once you answer.")
                 : t("Each gets an answer of its own.")}
           </p>
           <Each item={{ ...need, each: need.each }} />
