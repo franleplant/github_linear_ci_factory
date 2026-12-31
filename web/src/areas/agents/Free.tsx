@@ -326,7 +326,7 @@ export function WithoutWork() {
   const [every, setEvery] = useState(false);
   if (!all || all.agents === 0) return null;
   const { teams, not_begun: given, no_team } = all;
-  // Those that could begin come first.
+  // Those where the reader can give out tickets come first, and of them those that could begin.
   const FIRST = 6;
   const shown = every ? teams : teams.slice(0, FIRST);
   return (

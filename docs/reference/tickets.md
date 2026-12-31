@@ -734,7 +734,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `agents` | number | How many agents have nothing left to do that you can see. Paused ones are left out. |
-| `teams` | list of {team, agents, why, ready, gives, look_first, suits_none, suits_none_count, ready_count, stopped_at, waiting, first, paused, put_off, until, not_planned, taken, can_give} | Teams whose agents have something to do come first. |
+| `teams` | list of {team, agents, why, ready, gives, look_first, suits_none, suits_none_count, ready_count, stopped_at, waiting, first, paused, put_off, until, not_planned, taken, can_give} | Teams where you can give out tickets come first, and among them those whose agents have something to do. |
 | `not_begun` | list of {agent, ticket} | Agents that have a ticket already and did not begin. One ticket for each. |
 | `no_team` | list of text | Agents that can change tickets in no team that you can see. |
 | `at_work` | list of {team, agents, ready_count, can_give} | Optional. Agents at work whose team has more tickets that are ready, and that do not take the next one by themselves. |

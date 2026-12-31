@@ -398,6 +398,13 @@ fn agents_without_work_are_listed_with_the_reason_and_given_tickets_in_one_step(
     assert_eq!(team(&seen, "stock")["first"], json!([]));
     assert!(!seen.to_string().contains("One list") && !seen.to_string().contains(&list), "{seen}");
 
+    // Her own team comes first for her, also when others have more to begin with.
+    assert_eq!(seen["teams"][0]["team"], json!("shop"), "she can give out nothing yet: {seen}");
+    o.ok(boss, "access.give", json!({ "place": "team:post", "to": { "member": ann.member }, "level": "write" }));
+    let seen = free(&ann);
+    assert_eq!(seen["teams"][0]["team"], json!("post"), "{seen}");
+    assert_eq!(free(boss)["teams"][0]["team"], json!("shop"));
+
     // What someone took meanwhile is left as it is, and the rest is given.
     let give = |to: Value| o.ok(boss, "tickets.give_out", json!({ "to": to }));
     let to = json!([{ "ticket": wrap, "agent": ada.member }, { "ticket": held, "agent": ben.member }]);
