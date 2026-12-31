@@ -4,7 +4,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
 let arriving = false;
 /** Nobody is at anything on this page yet. */
-export const isFree = (at = document.activeElement): boolean => at === document.body || at?.id === "main" || at?.tagName === "H1";
+export const isFree = (at = document.activeElement): boolean => at === document.body || at?.id === "main" || /^H[1-3]$/.test(at?.tagName ?? "");
 
 /** The address changed. The title may not be there yet: many pages are fetched first. */
 export function arrive(main: HTMLElement | null): void {

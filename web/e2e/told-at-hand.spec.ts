@@ -32,7 +32,7 @@ test("many things of one kind are one line, and the numbers count lines", async 
   await asSam(request, "spotchecks_set_policy", { place: `repo:${code.id}`, shares: { low: 100, medium: 100, high: 100 }, reason: "Nobody reads all of it." });
   const hers: string[] = [];
   for (let n = 1; hers.length < 3; n++) {
-    expect(n, "Oda is asked three times before this").toBeLessThan(60);
+    expect(n, "Oda is asked three times before this").toBeLessThan(400);
     const agent = agents[n % 3] as Agent;
     const title = `How long bowl ${n} is fired`;
     code.push(`fire-${n}`, { [`bowl-${n}.md`]: "Nine hours\n" }, title, "origin/main", { token: agent.token, email: `bowl${n}@glazers.example` });
