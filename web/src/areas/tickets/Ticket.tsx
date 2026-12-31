@@ -140,12 +140,14 @@ function Criteria(p: { ticket: Ticket; pulls: Closer[] }) {
 }
 
 function LatestNote(p: { detail: Detail; mine: number | undefined }) {
-  const { note, ticket } = p.detail;
+  const { note, ticket, word } = p.detail;
   // What was next when it went to review or was done has happened since, unless someone wrote it after that.
   const isPast = /^(in_review|done|cancelled|duplicate)$/.test(ticket.category) && (ticket.changed?.status ?? 0) > (note?.seq ?? 0);
   const parts: [string, string | undefined][] = [
     [t("Done so far"), note?.progress],
     [t("Learned"), note?.findings],
+    // Once it is done, that stands with what is behind it.
+    [t("It took this for granted"), word ? undefined : note?.assumed?.join("\n\n")],
     [t("Next"), isPast ? undefined : note?.next],
   ];
   const mine = p.mine;
@@ -433,7 +435,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
           ...(x.estimate != null ? [[t("Estimate"), String(x.estimate)] as [string, ReactNode]] : []),
           ...(flow?.fields ?? []).filter((f) => x.fields[f.id] != null).map((f): [string, ReactNode] => [f.name, <OwnValue key={f.id} type={f.type} value={x.fields[f.id]} />]),
           ...(x.hold?.until ? [[t("Held until"), <Time key="until" at={x.hold.until} style="clock" />] as [string, ReactNode]] : []),
-          ...(x.hold?.length && !x.hold.until ? [[t("Held until"), x.hold.paused?.by.startsWith("run:") ? t("No end while its agent waits") : x.hold.paused ? t("No end while agents are paused") : t("No end while its pull request waits on others")] as [string, ReactNode]] : []),
+          ...(x.hold?.length && !x.hold.until ? [[t("Held until"), /^(run|decision):/.test(x.hold.paused?.by ?? "") ? t("No end while its agent waits") : x.hold.paused ? t("No end while agents are paused") : t("No end while its pull request waits on others")] as [string, ReactNode]] : []),
           ...(x.put_off ? [[t("Put off until"), <Time key="off" at={x.put_off} />] as [string, ReactNode]] : []),
           [t("Added by"), x.created_by.member ? <By key="who" of={x.created_by} /> : t("Someone outside")],
           [t("Added"), <Time key="when" at={x.created_at} />],
@@ -534,7 +536,7 @@ function Behind(p: { detail: Detail }) {
   const changed = last.changed ?? [];
   if (plain && last.made.length === 0 && assumed.length === 0 && changed.length === 0) return null;
   return (
-    <Section title={isHandedIn(p.detail) ? t("The agent says that this is done") : left ? t("Something is left") : plain ? t("What came of it") : t("Only its agent says that it is done")}>
+    <Section title={isHandedIn(p.detail) ? t("The agent says that this is done") : left ? t("Something is left") : word.on_word === "said" && assumed.length > 0 ? t("It rests on a guess") : plain ? t("What came of it") : t("Only its agent says that it is done")}>
       {changed.length > 0 && (
         <div>
           <p className="muted small">{t("An answer behind it was changed since")}</p>
@@ -551,7 +553,7 @@ function Behind(p: { detail: Detail }) {
         </ul>
       )}
       {last.said && !(left && rest.length > 0) && <InBrief text={last.said} />}
-      {!plain && !last.said && rest.length === 0 && <p className="muted">{t("It did not say what it did.")}</p>}
+      {!plain && !last.said && rest.length === 0 && assumed.length === 0 && note?.author.member !== by.member && <p className="muted">{t("It did not say what it did.")}</p>}
       {assumed.length > 0 && (
         <div>
           <p className="muted small">{t("It took this for granted")}</p>
@@ -604,7 +606,7 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
     return (
       <>
         {/* What stands behind it is said on the page. Whoever has looked says so here. */}
-        {x.category === "done" && (d.word?.on_word || x.shaken) && me !== undefined && !agents.some((a) => a.id === me) && <Act op="tickets.confirm" input={{ ticket: x.id }} label={x.shaken ? t("It still holds") : d.word?.left ? t("That is enough") : t("It is done")} />}
+        {x.category === "done" && (d.word?.on_word || d.word?.last.assumed?.length || x.shaken) && me !== undefined && !agents.some((a) => a.id === me) && <Act op="tickets.confirm" input={{ ticket: x.id }} label={x.shaken ? t("It still holds") : d.word?.left ? t("That is enough") : d.word?.last.assumed?.length ? t("That is right") : t("It is done")} />}
         <Reopen detail={d} agent={agents.find((a) => a.id === x.assignee)} />
       </>
     );

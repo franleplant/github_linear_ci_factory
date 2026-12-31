@@ -5379,6 +5379,106 @@ fn an_agent_like_another_has_its_skills_and_one_that_gives_up_twice_gets_no_more
     assert_eq!(counts, [json!(1), json!(4), json!(1)]);
 }
 
+/// FAC-8, TKT-12: an agent that works elsewhere gets the same as one that Plumbline runs. Its question reaches whoever
+/// wrote the ticket, it keeps the ticket until it has an answer, what somebody has already is not given to it once more,
+/// and what it took for granted reaches a person.
+#[test]
+fn an_agent_elsewhere_asks_waits_and_names_its_guesses_like_one_that_runs_here() {
+    const HOUR: u64 = 3_600_000;
+    let o = Org::new();
+    let settle = |now: u64| {
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+    };
+    let ana = o.person("Ana", Some("manage"));
+    let ben = o.person("Ben", Some("write"));
+    let cleo = o.person("Cleo", Some("write"));
+    let nico = o.elsewhere("Nico", &ana);
+    let does = |now: u64, op: &str, i: Value| {
+        let out = o.at(now, &nico, op, i).unwrap();
+        settle(now);
+        out
+    };
+    let writes = |now: u64, title: &str| {
+        let t = json!({ "team": "core", "title": title, "unrelated": true });
+        o.at(now, &ben, "tickets.create", t).unwrap()["id"].as_str().unwrap().to_owned()
+    };
+    let needs = |now: u64, who: &str, kind: &str| {
+        let all = o.at(now, who, "home.show", json!({})).unwrap()["needs"].clone();
+        all.as_array().unwrap().iter().filter(|n| n["kind"] == kind).count()
+    };
+    let ask = |now: u64, t: &str, more: Value| {
+        let mut second = json!({ "label": "The whole page" });
+        second.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let options = json!([{ "label": "The hours" }, second]);
+        let i = json!({ "conversation": format!("ticket:{t}"), "question": "What is broken?", "options": options });
+        does(now, "decisions.ask", i)["id"].as_str().unwrap().to_owned()
+    };
+    let has = |now: u64, t: &str| {
+        let t = o.at(now, &ana, "tickets.get", json!({ "ticket": t })).unwrap()["ticket"].clone();
+        t["hold"]["holder"] == json!(nico)
+    };
+
+    // It is told to ask first, and Ben, who wrote it, is asked. Ana and Cleo are not.
+    let site = writes(10, "Fix the website");
+    assert_eq!(does(10, "tickets.claim_next", json!({ "team": "core" }))["ticket"]["id"], json!(site));
+    let read = |now: u64, who: &str| o.at(now, who, "tickets.context", json!({ "ticket": site })).unwrap().to_string();
+    assert!(read(10, &nico).contains("ask before you begin") && !read(10, &ana).contains("ask before you begin"));
+    let first = ask(10, &site, json!({}));
+    let who = |now: u64| [&ana, &ben, &cleo].map(|m| needs(now, m, "decision"));
+    assert_eq!(who(10), [0, 1, 0]);
+    // It keeps the ticket for as long as it takes. After four hours whoever answers for it is asked, and not just anyone.
+    settle(3 * HOUR);
+    assert!(has(3 * HOUR, &site));
+    settle(10 + 4 * HOUR);
+    assert_eq!(who(10 + 4 * HOUR), [1, 0, 0]);
+    // With two questions open, it goes on once both are answered. Anyone who may write there can answer.
+    let now = 5 * HOUR;
+    let second = ask(now, &site, json!({}));
+    o.at(now, &cleo, "decisions.answer", json!({ "decision": first, "option": 0 })).unwrap();
+    settle(now);
+    settle(now + HOUR);
+    assert!(has(now + HOUR, &site));
+    o.at(now + HOUR, &ben, "decisions.answer", json!({ "decision": second, "option": 0 })).unwrap();
+    settle(now + HOUR);
+    let page = read(now + HOUR, &nico);
+    assert!(page.contains("Decided: The hours") && !page.contains("Ben wrote on this ticket"), "{page}");
+    settle(now + 2 * HOUR);
+    assert!(!has(now + 2 * HOUR, &site), "its time runs again once it knows the answer");
+    // What would approve something is for whoever answers for it.
+    let now = 8 * HOUR;
+    does(now, "tickets.claim", json!({ "ticket": site }));
+    ask(now, &site, json!({ "approves": true }));
+    assert_eq!(who(now), [1, 0, 0]);
+
+    // One with the same title as what somebody has comes after the rest, and then not by itself.
+    writes(now, "Fix the website");
+    let menu = writes(now, "Translate the menu");
+    let taken = does(now, "tickets.claim_next", json!({ "team": "core" }));
+    assert_eq!(taken["ticket"]["id"], json!(menu));
+    let none = does(now, "tickets.claim_next", json!({ "team": "core" }));
+    assert!(none["ticket"].is_null() && none["because"].as_str().unwrap().contains("ask for the same"), "{none}");
+    // A person who takes the next one gets it all the same.
+    assert!(!o.at(now, &cleo, "tickets.claim_next", json!({ "team": "core" })).unwrap()["ticket"].is_null());
+
+    // What it took for granted is looked at by whoever answers for it, and stands beside the result.
+    let epoch = taken["ticket"]["hold"]["epoch"].clone();
+    let i = json!({ "ticket": menu, "epoch": epoch, "progress": "Done.", "assumed": ["Portuguese was meant.", " "] });
+    does(now, "tickets.note", i);
+    does(now, "tickets.finish", json!({ "ticket": menu, "epoch": epoch }));
+    let all = o.at(now, &ana, "home.show", json!({})).unwrap()["needs"].clone();
+    let one = all.as_array().unwrap().iter().find(|n| n["about"] == format!("ticket:{menu}")).unwrap().clone();
+    assert_eq!(one["said"], "Portuguese was meant.", "{one}");
+    assert!(one["what"].as_str().unwrap().contains("took something for granted"), "{one}");
+    let page = o.at(now, &ana, "tickets.get", json!({ "ticket": menu })).unwrap();
+    assert_eq!(page["word"]["last"]["assumed"], json!(["Portuguese was meant."]));
+    o.here(now, &ana, "tickets.confirm", json!({ "ticket": menu })).unwrap();
+    let all = o.at(now, &ana, "home.show", json!({})).unwrap()["needs"].to_string();
+    assert!(!all.contains(&format!("ticket:{menu}")), "{all}");
+}
+
 /// What a ticket means is asked of whoever wrote it, before the agent begins. Whoever gave it out is asked too once
 /// nobody answered for hours, and what the agent took for granted stands beside the result.
 #[test]

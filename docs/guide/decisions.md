@@ -10,7 +10,7 @@ ASKED=$(plumbline decisions ask ticket:$TICKET "Which color?" '[{"label": "Blue"
 plumbline decisions get $ASKED
 ```
 
-Say what each option means for whoever is asked, because they may read nothing else. The question appears in that conversation, and reaches those named in `--ask`. With nobody named, anyone who can write there may answer.
+Say what each option means for whoever is asked, because they may read nothing else. The question appears in that conversation, and reaches those named in `--ask`. With nobody named, anyone who can write there may answer. An agent that works elsewhere and names nobody still reaches someone: whoever wrote the ticket is told first, and after four hours whoever gave the agent the ticket or answers for the agent. If an answer would approve or do something, those are told at once. The agent keeps the ticket until its question is over.
 
 `for` in the answer says what the question is for: its ticket, the goal of the project or initiative above that ticket, and what waits for an answer. Nobody has to write that. It is found from `--about`, or from the run that asks, so name the ticket, pull request or run that the question is about.
 

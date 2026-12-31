@@ -179,6 +179,9 @@ mod tests {
         fn send_back(_: &mut Tx, _: &crate::model::Decision, _: Vec<crate::decisions::BuiltOn>) -> Result<(), Fault> {
             unreachable!()
         }
+        fn whom(_: &View, _: &str, _: &[String], _: bool) -> Result<(Vec<String>, Vec<String>), Fault> {
+            Ok((vec![], vec![]))
+        }
         fn first_run(_: &View, run: &str) -> Result<String, Fault> {
             Ok(run.into())
         }

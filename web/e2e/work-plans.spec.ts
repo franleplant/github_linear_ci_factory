@@ -218,13 +218,13 @@ test("a goal says by itself that it moves, waits for a person, or is not what wa
     options: [{ label: "Yes, take it" }, { label: "No, be fast" }],
     about: [`ticket:${rates.id}`],
   });
-  await expect(state).toContainText("Waits for a person");
+  await expect(state).toContainText("Waits for you");
   await expect(stands.getByRole("link", { name: /The cheapest line/ })).toBeVisible();
-  await say(page, "Now Marin needs an answer to go on. The project says that it waits for a person, and for what.");
+  await say(page, "Now Marin needs an answer to go on. Sam wrote the ticket, so the project says that it waits for Sam, and for what.");
   await page.screenshot({ path: "../evidence-out/goal-waits.png", fullPage: true });
 
   await open(page, `plans/i/${goal.id}`);
-  await expect(state).toContainText("Waits for a person");
+  await expect(state).toContainText("Waits for you");
   await say(page, "So does the larger goal that the project serves.");
   await boss.use("decisions_answer", { decision: asked.id, option: 0 });
   await expect(state).toContainText("Moving");

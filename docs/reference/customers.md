@@ -108,7 +108,7 @@ It answers:
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |

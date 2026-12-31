@@ -63,7 +63,7 @@ plumbline tickets move $LATER refunds
 plumbline tickets ready core
 ```
 
-Claiming a ticket stops anyone else from working on it. `claim-next` finds and claims the first ready ticket in one step, so many agents can ask at once and each gets a different one.
+Claiming a ticket stops anyone else from working on it. `claim-next` finds and claims the first ready ticket in one step, so many agents can ask at once and each gets a different one. An agent gets none that has nearly the same title as one that someone has, and is told which that was. If both are needed, it takes the ticket by name.
 
 ```sh
 plumbline tickets claim-next core
@@ -123,8 +123,10 @@ plumbline tickets renew $OTHER $EPOCH --minutes 60
 
 Leave notes on where the work stands, so that whoever continues it does not start over.
 
+If you had to guess what was meant, say so in `--assumed`. That stands beside the result, and if an agent finishes the ticket, whoever gave it out or answers for the agent is asked whether it is right.
+
 ```sh
-plumbline tickets note $OTHER $EPOCH --progress "The list of changes is done." --next "Write the introduction."
+plumbline tickets note $OTHER $EPOCH --progress "The list of changes is done." --next "Write the introduction." --assumed '["Only changes that customers see are meant."]'
 plumbline tickets notes $OTHER
 ```
 

@@ -6,8 +6,10 @@ use super::mentions::is_taken_care_of;
 use agents::ops::Agent;
 use agents::own::{self, Task};
 use agents::work::How;
+use chat::decisions;
+use chat::model::{Decision, Outcome};
 use kernel::access::Here;
-use kernel::{Actor, Author, Event, Fault, Level, Member, Record, Scope, Tx, View};
+use kernel::{Actor, Author, Event, Fault, Level, Member, Record, Scope, Subject, Tx, View};
 use rules::plan::SILENT;
 use serde_json::{Value, json};
 use tickets::given::{self, Ended, Given};
@@ -176,12 +178,79 @@ pub fn wrote(v: &View, r: &Run) -> Result<Option<String>, Fault> {
     let Some(ticket) = subject.strip_prefix("ticket:") else { return Ok(None) };
     v.as_system("whom to ask what a ticket means", |v| {
         let is_for_it = given::of(v, ticket)?.is_some_and(|g| g.run.as_ref() == Some(&r.id));
-        let Some(t) = v.get::<Ticket>(&ticket.to_owned())?.filter(|_| is_for_it) else { return Ok(None) };
-        let by = t.created_by.member.clone();
-        let is_here = v.get::<Member>(&by)?.is_some_and(|m| m.is_active_person());
-        let may = is_here && v.level_for(&Actor::member(&by, "system"), &t.scope())? >= Level::Write;
-        Ok(may.then_some(by))
+        v.get::<Ticket>(&ticket.to_owned())?.filter(|_| is_for_it).map_or(Ok(None), |t| writer(v, &t))
     })
+}
+fn writer(v: &View, t: &Ticket) -> Result<Option<String>, Fault> {
+    let by = t.created_by.member.clone();
+    let is_here = v.get::<Member>(&by)?.is_some_and(|m| m.is_active_person());
+    let may = is_here && v.level_for(&Actor::member(&by, "system"), &t.scope())? >= Level::Write;
+    Ok(may.then_some(by))
+}
+/// The same for an agent that works elsewhere, which has no run to tell what it works on. See
+/// [`chat::objects::Objects::whom`].
+pub fn whom(v: &View, agent: &str, about: &[String], means: bool) -> Result<(Vec<String>, Vec<String>), Fault> {
+    let person = |m: &String| Ok::<_, Fault>(v.get::<Member>(m)?.is_some_and(|m| m.is_active_person()));
+    let ticket = about.iter().find_map(|a| a.strip_prefix("ticket:"));
+    let ticket = ticket.map(|id| v.get::<Ticket>(&id.to_owned())).transpose()?.flatten();
+    let by = ticket.as_ref().map(|t| given::of(v, &t.id)).transpose()?.flatten();
+    let by = by.filter(|g| g.agent == agent).map(|g| g.by.member);
+    let rest = match by.filter(|m| person(m).unwrap_or(false)) {
+        Some(m) => vec![m],
+        None => match v.get::<Member>(&agent.to_owned())?.and_then(|m| m.sponsor) {
+            Some(Subject::Member(m)) => vec![m],
+            Some(Subject::Team(t)) => v.everyone_in(&t)?.into_iter().collect(),
+            None => vec![],
+        },
+    };
+    let wrote = ticket.filter(|_| means).map(|t| writer(v, &t)).transpose()?.flatten();
+    Ok(match wrote {
+        Some(w) => (vec![w.clone()], rest.into_iter().filter(|m| *m != w).collect()),
+        None => (rest, vec![]),
+    })
+}
+/// An agent that works elsewhere asked something about a ticket that it holds. It keeps that until it knows the
+/// answer: people take longer than half an hour, and the next one would only ask the same (TKT-12).
+pub fn asks(tx: &mut Tx, decision: &str) -> Result<(), Fault> {
+    let Some((d, tickets)) = its(tx, decision)? else { return Ok(()) };
+    if d.state != Outcome::Open {
+        return Ok(());
+    }
+    for t in tickets {
+        if !t.has_expired(tx.now()) {
+            life::pause_hold(tx, &t.id, &d.subject())?;
+        }
+    }
+    Ok(())
+}
+/// It has an answer, or there will be none, so its time runs again unless it waits for another one.
+pub fn knows(tx: &mut Tx, decision: &str) -> Result<(), Fault> {
+    let Some((d, tickets)) = its(tx, decision)? else { return Ok(()) };
+    if tickets.is_empty() {
+        return Ok(());
+    }
+    let mut open = decisions::asked_by(tx, &d.asked_by.member)?;
+    open.retain(|o| o.id != d.id && o.run.is_none());
+    for t in tickets {
+        if t.hold.as_ref().and_then(|h| h.paused.as_ref()).is_some_and(|p| p.by == d.subject()) {
+            let next = open.iter().find(|o| o.about.contains(&t.subject())).map(Decision::subject);
+            life::resume_hold(tx, &t.id, next.as_deref())?;
+        }
+    }
+    Ok(())
+}
+/// The question, if an agent asked it that works elsewhere, and the tickets that it is about and that agent holds.
+fn its(tx: &Tx, decision: &str) -> Result<Option<(Decision, Vec<Ticket>)>, Fault> {
+    let Some(d) = tx.get::<Decision>(&decision.to_owned())?.filter(|d| d.run.is_none()) else { return Ok(None) };
+    if !tx.get::<Member>(&d.asked_by.member)?.is_some_and(|m| m.is_agent()) {
+        return Ok(None);
+    }
+    let mut all = Vec::new();
+    for id in d.about.iter().filter_map(|a| a.strip_prefix("ticket:")) {
+        let t = tx.get::<Ticket>(&id.to_owned())?;
+        all.extend(t.filter(|t| t.hold.as_ref().is_some_and(|h| h.holder == d.asked_by.member && h.run.is_none())));
+    }
+    Ok(Some((d.at(tx.now()), all)))
 }
 
 /// What it was given is its own from the first moment, also if it never says that it takes it.

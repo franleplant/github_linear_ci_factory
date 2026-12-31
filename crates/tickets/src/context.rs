@@ -221,6 +221,18 @@ impl Query for Start {
             called.extend((beyond.repository)(v, r)?);
         }
         description += &way(&t, &called);
+        // One that Plumbline runs is told with its task.
+        let works_elsewhere =
+            v.actor().run.is_none() && v.get::<Member>(&v.actor().member)?.is_some_and(|m| m.is_agent());
+        if works_elsewhere && !t.category.is_closed() {
+            description += &format!(
+                "\n\nIf this can mean two things that lead to different work, or contradicts itself, ask before you begin: \
+                 one question with decisions.ask in the conversation {}, with what you would do for each answer. Whoever \
+                 wrote it is asked, and you keep the ticket until they answered. If it is only a detail that is easy to \
+                 change later, take what most people would want, and name it in `assumed` of a note before you finish.",
+                here(&t.id)
+            );
+        }
         bag.out.size = head.chars().count() + description.chars().count();
         bag.out.sections.push(Section { title: head, text: description, from: here(&t.id) });
         if !t.criteria.is_empty() {
@@ -328,7 +340,13 @@ impl Query for Start {
 
         let notes = v.list::<Note>(&(&t.id,), None, 3)?;
         for (n, note) in notes.items.iter().enumerate() {
-            let parts = [("Done", &note.progress), ("Learned", &note.findings), ("Next", &note.next)];
+            let assumed = note.assumed.join(" ");
+            let parts = [
+                ("Done", &note.progress),
+                ("Learned", &note.findings),
+                ("Took for granted", &assumed),
+                ("Next", &note.next),
+            ];
             let said = parts.iter().filter(|(_, p)| !p.is_empty()).map(|(name, p)| format!("{name}: {p}"));
             let title = if n == 0 { "Where the work stands" } else { "An earlier note" };
             let text = said.collect::<Vec<_>>().join("\n");

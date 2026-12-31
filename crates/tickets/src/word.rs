@@ -17,9 +17,12 @@ pub struct Word {
     pub by: Author,
     /// The agent says itself that something is left.
     pub left: bool,
+    /// The agent took something for granted that nobody had said.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub guessed: bool,
     /// A merged change or something that the agent made is there to look at.
     pub shown: bool,
-    /// The person who hears of it if something is left.
+    /// The person who hears of it if something is left or guessed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tells: Option<String>,
 }
@@ -135,7 +138,8 @@ pub(crate) fn given(tx: &Tx, t: &Ticket) -> Result<Option<Word>, Fault> {
         let merged = links::closers(v, &t.id)?.iter().any(|p| p.merged.is_some_and(|m| m > t.reopened));
         let last = last_of(v, t, &by)?;
         let shown = merged || last.evidence || !last.made.is_empty();
-        Ok(Some(Word { left: has_rest(v, t, &by.member)?, shown, tells: tells(v, t, &by.member)?, by }))
+        let guessed = !last.assumed.is_empty();
+        Ok(Some(Word { left: has_rest(v, t, &by.member)?, guessed, shown, tells: tells(v, t, &by.member)?, by }))
     })
 }
 /// Whoever gave it the ticket, or answers for it, or wanted the ticket.
@@ -162,8 +166,12 @@ pub fn ended(tx: &mut Tx, run: &str, agent: &str, left: bool) -> Result<(), Faul
     for mut t in tx.by::<Ticket>("finished by run", &(run,), None, usize::MAX)?.items {
         let Some(old) = t.word.clone().filter(|w| w.by.member == agent) else { continue };
         let last = last_of(tx, &t, &old.by)?;
-        let new =
-            Word { left: old.left || left, shown: old.shown || last.evidence || !last.made.is_empty(), ..old.clone() };
+        let new = Word {
+            left: old.left || left,
+            guessed: old.guessed || !last.assumed.is_empty(),
+            shown: old.shown || last.evidence || !last.made.is_empty(),
+            ..old.clone()
+        };
         if new == old {
             continue;
         }
@@ -176,7 +184,8 @@ pub fn ended(tx: &mut Tx, run: &str, agent: &str, left: bool) -> Result<(), Faul
     Ok(())
 }
 
-/// Finished tickets of which something is left, and that this person hears of. The latest first.
+/// Finished tickets of which something is left or that rest on a guess, and that this person hears of. The latest
+/// first.
 pub fn left_for(v: &View, member: &str, most: usize) -> Result<Vec<Ticket>, Fault> {
     let mut all = v.by::<Ticket>("finished with a rest", &(member,), None, most)?.items;
     // Those are asked about for another reason already, and one answer settles both.
@@ -187,7 +196,11 @@ pub(crate) fn indexes(t: &Ticket) -> Vec<(&'static str, Vec<u8>)> {
     let Some(w) = t.word.as_ref().filter(|_| t.category == Category::Done) else { return vec![] };
     let run = w.by.run.as_ref().map(|r| record::index("finished by run", (r, &t.id)));
     let latest = u64::MAX - t.closed_at.unwrap_or(0);
-    let rest = w.tells.as_ref().filter(|_| w.left).map(|m| record::index("finished with a rest", (m, latest, &t.id)));
+    let rest = w
+        .tells
+        .as_ref()
+        .filter(|_| w.left || w.guessed)
+        .map(|m| record::index("finished with a rest", (m, latest, &t.id)));
     run.into_iter().chain(rest).collect()
 }
 
