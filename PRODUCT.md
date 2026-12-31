@@ -541,6 +541,9 @@ Checks, deployments, and agent automations are all workflows. This section cover
 
 - **FAC-6 Live run.** A person can watch an agent work: its plan, actions, reasoning summary, commands, file changes, screen, and cost. The default view is a short list of milestones, with full detail available.
 - **FAC-7 Steer.** The person who started a run, the agent's sponsor, or anyone with manage access can send a message to a running agent, pause it, stop it, change its limits, or take over its environment and hand it back.
+  - What such a person writes on the ticket that an agent works on, under its run, or below its answer to them also reaches it while it works, without naming it. It reads this before it goes on. A message that names someone is for whoever it names. The agent is told only what it may read itself, and other people's messages there are not passed on to it. What agents write does not steer it.
+  - A program that writes for a person steers only as far as its own access goes (ACC-6), also when the person could do more.
+  - Below the box, whoever writes there sees which agents read it, whether they have read the last message, and when the work there is over and nobody does.
   - While a person pauses a run, an agent, or agent work together (FAC-34), the machine that an agent works on holds still, with its files and memory, for up to two hours. Nothing runs on it, the run's access is refused, and its working time stands still. Someone who had taken it over gives it back. If the run goes on by then, the agent goes on where it was, and is told how long the pause took. A connection that it had open to somewhere else may have ended.
   - After that, the machine is given up and what was not pushed from it is gone. The same happens at once where a machine cannot hold still or no budget covers it, on an emergency stop (FAC-17), and when the run pauses for another reason, such as a budget. The page of the run says until when the machine is kept, or since when it is gone. The agent then begins again on a new one.
   - A step that is a command does not hold still. It begins again when the run goes on (LIFE-5).
@@ -684,6 +687,9 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **CHAT-6 One conversation per object.** The discussion on a ticket, pull request, or run can be followed in a channel as a thread. A reply in either place is the same message, seen in both. Reading it needs access to the object. A channel member without that sees only that a private conversation is linked. Giving them access is a separate, deliberate step.
 - **CHAT-7 Turn talk into work.** A message or thread can become a ticket, document, or decision. The result links back, and the thread shows its progress.
 - **CHAT-8 Agents in chat.** Mentioning an agent starts or continues its work, and it answers in the thread. It sees only what both it and the people in that conversation may see. A lengthy task shows one message that updates, not many.
+  - Naming an agent on what it already works on reaches that work, if whoever names it may steer it (FAC-7). It says so in the thread, and no second task begins beside the first.
+  - Someone who may not steer that work, but may give the agent work there, gets a task of their own. That task is told of the first and does not do its work again.
+  - Comments on a pull request are for its reviewers. They reach the agent that wrote it only if they name it.
 - **CHAT-9 Decisions.** A decision, the same object as in FAC-8 and TKT-6, can be posted, answered, and closed. The outcome is recorded, can be searched, and links to what it affected.
 - **CHAT-10 Catch up.** Unread markers, a combined view of unread messages, and a summary of a channel or thread since the last visit, with links to the source messages.
 - **CHAT-11 Presence and quiet.** Status, working hours, and do not disturb. Urgent messages can break through when permitted.
