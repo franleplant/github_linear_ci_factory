@@ -743,7 +743,7 @@ It takes:
 | `ticket` | text |  |
 | `agent` | text | The agent that should do it. |
 | `more` | list of text | Optional. Other tickets to give to it along with this one. Those that someone holds by now, or that are closed, are left as they are. |
-| `why` | text | Optional. What is wrong or missing, if it comes back. Whoever goes on with it reads this first. At most 2000 characters. |
+| `why` | text | Optional. What is wrong or missing, if it comes back. Whoever goes on with it reads this first. At most 2000 characters. Only for work that an agent said is done, or that it stopped. |
 
 It answers:
 
