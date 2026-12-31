@@ -114,7 +114,7 @@ plumbline agents hand-back $RUN 0   # refused
 
 An agent that needs a person asks in the discussion of its run. It gives options, says what each leads to and which it would take, and says what happens if nobody answers: it waits, it stops, or it takes an option that needs no approval. No answer is never an approval. While it waits it costs nothing.
 
-It asks whoever gave it the work, or else whoever answers for it. Anyone it asked can answer on the page of the run or in chat. This lists what is open.
+It asks whoever gave it the work, or else whoever answers for it. What a ticket means is a question for whoever wrote the ticket. If they neither answer nor take it within four hours, whoever gave out the ticket is asked too. Three or more such questions are one line in the inbox, and one page where each can be answered. An agent asks before it begins if a ticket can mean two things or contradicts itself. A detail that is easy to change later it decides itself, and says so in `assumed` when it is done. Anyone it asked can answer on the page of the run or in chat. This lists what is open.
 
 ```sh
 plumbline decisions list

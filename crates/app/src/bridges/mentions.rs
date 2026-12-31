@@ -223,5 +223,6 @@ fn report(o: &Outcome) -> String {
     let text = o.summary.trim().to_owned();
     text + &list("Made or changed:", &o.produced)
         + &list("Not done:", &o.not_done)
+        + &list("Took for granted:", &o.assumed)
         + &list("Please look at:", &o.attention)
 }

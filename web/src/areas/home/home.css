@@ -88,6 +88,14 @@
 .each > p + .each-one, .each > .each-one:first-child { margin-block-start: var(--s3); }
 .each-options > div { display: flex; flex-wrap: wrap; gap: 0 var(--s2); }
 .each-options dd { margin: 0; }
+/* Options of its own stand below the question, each with what happens then. */
+.each-one[data-own="true"] { grid-template-columns: minmax(0, 1fr); }
+[data-own="true"] > .each-answer { justify-items: stretch; max-inline-size: 44rem; }
+[data-own="true"] > .each-answer > fieldset { flex-direction: column; }
+[data-own="true"] > .each-answer label { flex: none; justify-content: flex-start; padding-block: var(--s2); }
+[data-own="true"] > .each-answer label + label { border-inline-start: 0; border-block-start: 1px solid var(--line); }
+[data-own="true"] > .each-answer label > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s3); }
+[data-own="true"] > .each-answer label:has(:checked) .muted { color: inherit; font-weight: 400; }
 @media (max-width: 720px) {
   .each-one { grid-template-columns: minmax(0, 1fr); }
   /* One line is enough: the button says how many. */

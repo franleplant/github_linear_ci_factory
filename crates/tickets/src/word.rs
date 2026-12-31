@@ -59,6 +59,9 @@ pub struct Last {
     pub said: String,
     /// What it says that it did not do.
     pub not_done: Vec<String>,
+    /// What it took for granted where nobody had said.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assumed: Vec<String>,
     /// What it made for this ticket, such as `document:x7k2`, as far as you can see it.
     pub made: Vec<String>,
     /// Its run recorded evidence.

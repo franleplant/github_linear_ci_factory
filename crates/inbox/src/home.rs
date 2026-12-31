@@ -123,6 +123,9 @@ pub struct AskedAlike {
     /// The workflow that asks, such as `workflow:x7k2`. Absent if an agent or a person asks by themselves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workflow: Option<String>,
+    /// Agents ask what the ticket that they were given means. The questions and their options differ.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tickets: bool,
 }
 /// What there is of work that an agent says is done.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -133,6 +136,9 @@ pub struct HandedIn {
     pub evidence: bool,
     /// What is left all the same, from the next step in its note and the open parts of its plan.
     pub left: Vec<String>,
+    /// What its agent took for granted where nobody had said. If that is wrong, so is the rest.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assumed: Vec<String>,
     /// What someone had said was missing when it came back before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked: Option<String>,

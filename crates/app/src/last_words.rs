@@ -35,7 +35,10 @@ pub fn of(v: &View, t: &Ticket, by: &Author) -> Result<Last, Fault> {
     }
     let Some(o) = report(v, run, Some(&by.member))? else { return Ok(last) };
     last.said = whole(o.summary.trim());
-    last.not_done = o.not_done.iter().map(|n| excerpt(n.trim(), WORDS)).filter(|n| !n.is_empty()).collect();
+    let short = |all: &[String]| -> Vec<String> {
+        all.iter().map(|n| excerpt(n.trim(), WORDS)).filter(|n| !n.is_empty()).collect()
+    };
+    (last.not_done, last.assumed) = (short(&o.not_done), short(&o.assumed));
     Ok(last)
 }
 /// What is left all the same: the next step in its note, and the parts of its plan that it left open.

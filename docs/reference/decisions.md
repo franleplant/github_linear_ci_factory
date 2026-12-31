@@ -52,6 +52,7 @@ It answers:
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
 | `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
+| `or_else` | list of text | Optional. Who is asked too if none of those named answered or took it in time. Empty once they were. |
 | `handed` | list of {from, to, why, gone, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
@@ -90,8 +91,8 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `answered` | list of {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, case, found, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment, replaced_by, hears, heard_at} |  |
-| `over` | list of {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, case, found, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment, replaced_by, hears, heard_at} | Those that were over already, so this answer does not count for them. |
+| `answered` | list of {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, case, found, instead_of, asked_again, would, settled, taken, or_else, handed, state, chosen, closed_by, closed_at, comment, replaced_by, hears, heard_at} |  |
+| `over` | list of {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, case, found, instead_of, asked_again, would, settled, taken, or_else, handed, state, chosen, closed_by, closed_at, comment, replaced_by, hears, heard_at} | Those that were over already, so this answer does not count for them. |
 
 ```sh
 plumbline decisions answer-together --option 0 --decisions $ONE --decisions $TWO
@@ -139,6 +140,7 @@ It takes:
 | `recommended` | number | Optional. The option you would take, counted from 0. |
 | `looked_up` | list of text | Optional. Where you looked for the answer first, and what it said, one sentence each. An object such as `ticket:k3f9` becomes a link. An agent should always say this. |
 | `ask` | list of text | Optional. Members who should answer. With nobody named, anyone with write access can. |
+| `or_else` | list of text | Optional. Members who are asked too if none of those in `ask` answered or took it within four hours. |
 | `needs_person` | yes or no | Optional. Only a person can answer, with their own sign-in. |
 | `deadline` | number | Optional. Milliseconds since 1970. |
 | `on_silence` | stop\|wait\|{take} | Optional. What happens when nobody answers in time. |
@@ -176,6 +178,7 @@ It answers:
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
 | `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
+| `or_else` | list of text | Optional. Who is asked too if none of those named answered or took it in time. Empty once they were. |
 | `handed` | list of {from, to, why, gone, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
@@ -241,6 +244,7 @@ It answers:
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
 | `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
+| `or_else` | list of text | Optional. Who is asked too if none of those named answered or took it in time. Empty once they were. |
 | `handed` | list of {from, to, why, gone, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
@@ -312,7 +316,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `decision` | {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, case, found, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment, replaced_by, hears, heard_at} |  |
+| `decision` | {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, case, found, instead_of, asked_again, would, settled, taken, or_else, handed, state, chosen, closed_by, closed_at, comment, replaced_by, hears, heard_at} |  |
 | `can_answer` | yes or no | Whether you can answer it now. |
 | `can_change` | yes or no | Optional. Whether you can decide it differently, with `decisions.change`. |
 | `asked_by` | {id, name, kind} |  |
@@ -373,6 +377,7 @@ It answers:
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
 | `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
+| `or_else` | list of text | Optional. Who is asked too if none of those named answered or took it in time. Empty once they were. |
 | `handed` | list of {from, to, why, gone, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
@@ -435,6 +440,7 @@ It answers:
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
 | `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
+| `or_else` | list of text | Optional. Who is asked too if none of those named answered or took it in time. Empty once they were. |
 | `handed` | list of {from, to, why, gone, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
@@ -706,6 +712,7 @@ It answers:
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
 | `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
+| `or_else` | list of text | Optional. Who is asked too if none of those named answered or took it in time. Empty once they were. |
 | `handed` | list of {from, to, why, gone, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
@@ -766,6 +773,7 @@ It answers:
 | `would` | list of {option, operation, touches, accepts} | Optional. What the options would do, for those that say so. |
 | `settled` | {answer, version, set_by} | Optional. It was settled by a standing answer, and nobody was asked. |
 | `taken` | text | Optional. Who said that they will answer it. The others are not reminded of it any more. |
+| `or_else` | list of text | Optional. Who is asked too if none of those named answered or took it in time. Empty once they were. |
 | `handed` | list of {from, to, why, gone, at} | Optional. How it came to whoever has it now, if not by being asked. Oldest first. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |

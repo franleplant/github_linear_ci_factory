@@ -692,6 +692,7 @@ fn of_all(v: &View, r: &Run) -> Result<Outcome, Fault> {
             }
             out.summary += &said.summary;
             out.not_done.extend(said.not_done);
+            out.assumed.extend(said.assumed);
         }
     }
     Ok(out)

@@ -529,7 +529,8 @@ function Behind(p: { detail: Detail }) {
   const rest = last.not_done.length > 0 ? last.not_done : next ? [next] : [];
   const who = <Who id={by.member} />;
   const plain = !word.on_word;
-  if (plain && last.made.length === 0) return null;
+  const assumed = last.assumed ?? [];
+  if (plain && last.made.length === 0 && assumed.length === 0) return null;
   return (
     <Section title={isHandedIn(p.detail) ? t("The agent says that this is done") : left ? t("Something is left") : plain ? t("What came of it") : t("Only its agent says that it is done")}>
       {left && rest.length > 0 && (
@@ -543,6 +544,18 @@ function Behind(p: { detail: Detail }) {
       )}
       {last.said && !(left && rest.length > 0) && <InBrief text={last.said} />}
       {!plain && !last.said && rest.length === 0 && <p className="muted">{t("It did not say what it did.")}</p>}
+      {assumed.length > 0 && (
+        <div>
+          <p className="muted small">{t("It took this for granted")}</p>
+          <ul className="plain">
+            {assumed.map((x) => (
+              <li key={x}>
+                <Said text={x} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {last.made.length > 0 && (
         <ul className="plain">
           {last.made.map((m) => (
