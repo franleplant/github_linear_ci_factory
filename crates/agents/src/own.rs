@@ -169,7 +169,7 @@ pub fn tell(tx: &mut Tx, run: &str, by: Author, text: &str, untrusted: bool) -> 
 }
 fn tell_one(tx: &mut Tx, mut s: Session, by: Author, text: &str, untrusted: bool) -> Result<bool, Fault> {
     let over = tx.get::<StepRun>(&s.key())?.is_none_or(|s| s.state.is_over());
-    if over || s.program.is_some() || s.phase == work::Phase::Ended || s.told.len() >= 50 {
+    if over || s.phase == work::Phase::Ended || s.told.len() >= 50 {
         return Ok(false);
     }
     if untrusted {
@@ -186,12 +186,11 @@ pub fn tell_all(tx: &mut Tx, run: &str, by: &Author, text: &str, untrusted: bool
     }
     Ok(())
 }
-/// Plumbline itself tells an agent something about the work it does in a run. One with a program of its own
-/// cannot be told while it works.
+/// Plumbline itself tells an agent something about the work it does in a run.
 pub fn news(tx: &mut Tx, run: &str, agent: &str, text: &str) -> Result<(), Fault> {
     for mut s in tx.list::<Session>(&(run,), None, usize::MAX)?.items {
         let over = tx.get::<StepRun>(&s.key())?.is_none_or(|s| s.state.is_over());
-        if s.agent != agent || over || s.program.is_some() || s.phase == work::Phase::Ended {
+        if s.agent != agent || over || s.phase == work::Phase::Ended {
             continue;
         }
         // More than a few that it has not read yet say nothing new.

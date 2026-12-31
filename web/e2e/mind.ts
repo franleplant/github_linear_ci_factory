@@ -15,6 +15,8 @@ export class Mind {
   readonly heard: { model: string; messages: Message[] }[] = [];
   /** It refuses the key for as long as this is set. */
   refuses = false;
+  /** It is out of order for as long as this is set. */
+  away = false;
 
   /** `next` gives the answer to a conversation, by how many times the model has answered in it. */
   constructor(next: (turn: number, messages: Message[]) => Line, thinks = 0) {
@@ -22,10 +24,10 @@ export class Mind {
       const parts: Buffer[] = [];
       request.on("data", (part: Buffer) => parts.push(part));
       request.on("end", () => {
-        if (this.refuses) {
-          response.statusCode = 401;
+        if (this.refuses || this.away) {
+          response.statusCode = this.refuses ? 401 : 503;
           response.setHeader("content-type", "application/json");
-          response.end(JSON.stringify({ error: { message: "This key was revoked." } }));
+          response.end(JSON.stringify({ error: { message: this.refuses ? "This key was revoked." : "Out of order." } }));
           return;
         }
         const asked = JSON.parse(Buffer.concat(parts).toString()) as { model: string; messages: Message[]; tools?: { function: { name: string } }[] };

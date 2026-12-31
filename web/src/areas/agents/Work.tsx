@@ -254,14 +254,24 @@ function Transcript(p: { which: Which }) {
   );
 }
 
+/** Whether it read what someone wrote to it last. */
+function Heard(p: { work: AgentWork }) {
+  const waits = p.work.unread?.at(-1);
+  const heard = p.work.heard;
+  if (waits) return <p className="muted" role="status">{rich("Not read yet: {text}", { text: <q key="text" dir="auto">{waits.text}</q> })}</p>;
+  if (!heard) return null;
+  return <p className="muted" role="status">{rich("Read {when}: {text}", { when: <Time key="when" at={heard.at} />, text: <q key="text" dir="auto">{heard.text}</q> })}</p>;
+}
+
 function Steer(p: { which: Which; work: AgentWork }) {
   const [round, setRound] = useState(0);
   const go = useNavigate();
   return (
     <div className="steer">
-      {!p.work.program && <Form key={round} op="agents.tell" submit={t("Tell it")} input={(form) => ({ ...p.which, text: String(form.get("text")) })} onDone={() => setRound(round + 1)}>
+      <Form key={round} op="agents.tell" submit={t("Tell it")} input={(form) => ({ ...p.which, text: String(form.get("text")) })} onDone={() => setRound(round + 1)}>
         <TextField name="text" label={t("Tell it something")} hint={t("It reads this before it goes on thinking.")} rows={2} required />
-      </Form>}
+      </Form>
+      <Heard work={p.work} />
       <div className="actions">
         <FormButton op="agents.set_limit" editing={`run:${p.which.run}`} label={t("Change its limit")} submit={t("Save")} input={(form) => ({ ...p.which, dollars: Number(form.get("dollars")) })}>
           <TextField name="dollars" type="number" label={t("The most it may cost, in dollars")} hint={t("What it cost so far counts.")} required autoFocus defaultValue={String(p.work.limit / 1e6)} />

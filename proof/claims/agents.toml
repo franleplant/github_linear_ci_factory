@@ -1495,6 +1495,42 @@ check = "a_program_that_worked_as_long_as_it_may_keeps_its_machine_until_it_gets
 limits = "It is told with what its model hears, so a program that asks its model nothing in the last fifth of its time is not told. What it does on its machine without asking goes on for up to two hours more. An agent that is a step in someone's workflow still ends at that workflow's time limit."
 
 [[claim]]
+supports = ["FAC-7", "FAC-39"]
+claim = "What a person writes to an agent program while it works is said to its model with its next question, and from then on at the same place of the conversation. A program that shortened its conversation is told again. Until it was read, whoever watches sees that, and then when it was."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agent_programs.rs"
+check = "a_program_reads_what_a_person_wrote_with_its_next_question"
+limits = "The machine, the program and the model are played by the test. A program that asks its model nothing for long reads it as much later, and one that has helpers of its own may have one of them read it first. Whether a real model does what it is told is not known."
+
+[[claim]]
+supports = ["FAC-7", "FAC-39"]
+claim = "An agent program that was done before it read what a person wrote does not end its task. It starts once more on the same machine, with its report, and is told what was written."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agent_programs.rs"
+check = "a_program_that_was_done_before_it_read_a_person_goes_on_on_the_same_machine"
+limits = "One that ends with a failure is not started again, and whoever wrote sees only that it failed. The real machine takes one errand after another for the built-in agent, which was not tried again here with a real program."
+
+[[claim]]
+supports = ["FAC-2", "FAC-39"]
+claim = "While its model does not answer, the question of an agent program waits and its machine stays, for two hours at the most. It goes on by itself once the model answers. After two hours the run pauses, and begins again on a new machine once the model answers."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agent_programs.rs"
+check = "a_program_keeps_its_machine_while_its_model_is_away"
+limits = "The machine, the program and the model are played by the test. How long a real program waits for an answer is its own choice. A request that the model refuses as invalid still reaches the program, and so does every failure in a test run or a rehearsal."
+
+[[claim]]
+supports = ["FAC-7", "FAC-39", "FAC-2"]
+claim = "On the page of its run, a person tells an agent with a program of its own something, sees that it has not read it yet and then when it did, and sees that it waits while its model does not answer."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/program-told.spec.ts"
+check = "a person tells an agent in a program of its own something while it works, also just before it is done, and it waits while its model is away"
+limits = "The script plays the machine and the program, and a stand-in plays the model, which does what it is told because the script says so."
+
+[[claim]]
 supports = ["FAC-39", "CODE-18"]
 claim = "Only a person who manages the organization chooses an agent program, and only by the exact contents of its image. An agent that cannot work with it is refused when it is saved."
 level = "tested"

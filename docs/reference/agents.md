@@ -1338,6 +1338,7 @@ It takes:
 
 ```sh
 plumbline agents tell $RUN 0 "Only look at open tickets."   # refused
+plumbline agents tell RUN 0 "Use the green table, not the blue one."   # refused, as no such run is there
 ```
 
 ## Tell several working agents
@@ -1456,7 +1457,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `work` | {agent, agent_version, model, program, phase, plan, guidance, helpers, now, cost, limit, used, requests, entries, started_at, ended_at, can_steer, has_machine, taken, screen, outcome} | Optional. Absent if the agent has not begun. |
+| `work` | {agent, agent_version, model, program, phase, plan, guidance, helpers, now, cost, limit, used, requests, entries, started_at, ended_at, can_steer, has_machine, taken, screen, outcome, unread, heard} | Optional. Absent if the agent has not begun. |
 
 ```sh
 plumbline agents work $RUN 0

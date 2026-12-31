@@ -251,7 +251,8 @@ pub fn at_work(v: &View, agent: &str) -> Result<Vec<AtWork>, Fault> {
         let no_model = waits_for_model(&r);
         let mut paused = r.pause.as_ref().map(Pause::all).unwrap_or_default();
         // It does not end or give up its machine for it, but it needs the same.
-        paused.extend(r.stands.as_ref().map(|s| PausedBy { cause: PauseCause::Budget, by: None, at: s.since }));
+        let cause = if no_model { PauseCause::Model } else { PauseCause::Budget };
+        paused.extend(r.stands.as_ref().map(|s| PausedBy { cause, by: None, at: s.since }));
         let steering = r.pause.as_ref().and_then(|p| p.steering.clone());
         let short = r.is_short().map(|(short, ..)| short.to_owned());
         let may_see = v.allow(Action::ViewTranscript, &r.place).is_ok() && v.may_know_run(&r.id)?;
@@ -282,13 +283,13 @@ pub fn at_work(v: &View, agent: &str) -> Result<Vec<AtWork>, Fault> {
 
 /// Nothing holds it but a model that does not answer.
 pub fn waits_for_model(r: &Run) -> bool {
-    r.pause.as_ref().is_some_and(|p| p.is_only(PauseCause::Model))
+    r.stands_for_model() || r.pause.as_ref().is_some_and(|p| p.is_only(PauseCause::Model))
 }
 
 fn item(v: &View, r: Run, cost: u64) -> Result<FlowItem, Fault> {
     let mut agents = Vec::new();
     let no_model = waits_for_model(&r);
-    let mut needs_person = r.state == RunState::Paused && !no_model || r.stands.is_some();
+    let mut needs_person = r.state == RunState::Paused && !no_model || r.stands.is_some() && !no_model;
     let mut has_help = false;
     if !r.state.is_final() {
         let may_see = v.allow(Action::ViewTranscript, &r.place).is_ok() && v.may_know_run(&r.id)?;

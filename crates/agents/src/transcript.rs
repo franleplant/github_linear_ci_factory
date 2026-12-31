@@ -108,6 +108,19 @@ pub struct AgentWork {
     pub screen: Option<u64>,
     /// How it went, once it ended.
     pub outcome: Option<Outcome>,
+    /// What people wrote to it that it has not read yet.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread: Vec<Told>,
+    /// What it read last of that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<AgentHeard>,
+}
+/// Something that an agent read while it worked.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct AgentHeard {
+    pub by: kernel::Author,
+    pub text: String,
+    pub at: u64,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct WorkingProgram {
@@ -144,6 +157,8 @@ impl Query for Work {
         let taken = v.as_system("checked above", |v| doors::at_machine(v, &s.attempt()))?;
         let now = match (step.state, s.phase) {
             _ if taken.is_some() => "Waiting for its machine".into(),
+            (StepState::Running, _) if run.stands_for_model() => "Waiting for its model".into(),
+            (StepState::Running, _) if run.stands.is_some() => "Waiting for more".into(),
             (StepState::Running, Phase::Thinking) => "Thinking".into(),
             (StepState::Running, Phase::Acting) => {
                 let next = s.wanted.iter().find(|w| w.result.is_none() && w.awaits.is_none()).map(|w| &w.what);
@@ -180,6 +195,14 @@ impl Query for Work {
             });
         }
         helpers.sort_by(|a, b| a.run.cmp(&b.run));
+        let line = |v: &View| {
+            s.heard.map(|n| v.get::<Entry>(&(s.run.clone(), s.at, s.item, n))).transpose().map(Option::flatten)
+        };
+        let heard = v.as_system("whoever reads the run may read its record", line)?;
+        let heard = heard.and_then(|e| match e.part {
+            Part::Told { by: Some(by), text } => Some(AgentHeard { by, text, at: e.time }),
+            _ => None,
+        });
         Ok(AgentWorkOut {
             work: Some(AgentWork {
                 can_steer: step.state == StepState::Running && may_steer(v, &run, &s)?,
@@ -203,6 +226,8 @@ impl Query for Work {
                 entries: s.entries,
                 started_at: s.started_at,
                 ended_at: s.ended_at,
+                unread: s.told,
+                heard,
             }),
         })
     }
@@ -313,11 +338,6 @@ impl Command for Tell {
         let text = i.text.trim();
         if text.is_empty() || text.chars().count() > 20_000 {
             return Err(Fault::invalid("A message has 1 to 20,000 characters."));
-        }
-        if s.program.is_some() {
-            return Err(Fault::conflict(
-                "This agent works with a program of its own, which cannot be told anything while it works. Cancel the run, and start it again with what it should know.",
-            ));
         }
         if s.told.len() >= 50 {
             return Err(Fault::conflict("It has not read your last 50 messages yet. Wait until it does."));

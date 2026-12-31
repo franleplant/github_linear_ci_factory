@@ -54,7 +54,7 @@ const AROUND: u64 = 2_000;
 /// The most one answer is asked to be. Longer work is done in several.
 const WANTED: u64 = 32_000;
 /// How often a provider may fail in a row before the other model is tried, or the step fails.
-const TRIES: u64 = 5;
+pub(crate) const TRIES: u64 = 5;
 
 event!(Moved "agent.worked" "An agent went a step further in a run." { run: String, at: u64, item: u64, entry: u64 });
 
@@ -180,6 +180,9 @@ pub struct Session {
     pub wanted: Vec<Wanted>,
     /// What people told it since the last request.
     pub told: Vec<Told>,
+    /// The line of its record with what it read last of that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<u64>,
     /// What Plumbline has to tell it before its next request.
     #[serde(default)]
     pub news: Vec<String>,
@@ -231,6 +234,7 @@ pub struct Session {
     pub seq: u64,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ToldAgent")]
 pub struct Told {
     pub by: kernel::Author,
     pub text: String,
@@ -496,7 +500,9 @@ pub(crate) fn on_begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
             }
             if let Some(p) = &mut s.program {
                 // It begins afresh on the new machine, and nothing it asked before is answered to it.
-                (p.open, p.waits, p.again) = (vec![], vec![], p.again || s.errand.is_some());
+                p.afresh();
+                p.reported = None;
+                p.again |= s.errand.is_some();
                 (s.errand, s.lent) = (None, 0);
             }
             if s.errand.take().is_some()
@@ -640,6 +646,9 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
             waits: vec![],
             again: false,
             stood: false,
+            reported: None,
+            said: vec![],
+            unanswered: None,
         }),
         on_machine: false,
         held: false,
@@ -648,6 +657,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         failures: 0,
         step_failures: doing.steps[i].failures,
         circle: circles::Going::default(),
+        heard: None,
         sums_up: None,
         asked_how: false,
         owing: 0,
@@ -682,13 +692,16 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         // All of its work is one thing done on its machine. It thinks there, through `program::Think`.
         s.shift(Move::Ask)?;
         s.shift(Move::Answer { acts: true })?;
-        let what = Use { id: PROGRAM.into(), name: PROGRAM.into(), input: Value::Null };
-        s.wanted = vec![Wanted { what, result: None, awaits: None }];
+        s.wanted = vec![program_wanted()];
         return act(tx, s);
     }
     ask(tx, s, 0)
 }
 const PROGRAM: &str = "program";
+fn program_wanted() -> Wanted {
+    let what = Use { id: PROGRAM.into(), name: PROGRAM.into(), input: Value::Null };
+    Wanted { what, result: None, awaits: None }
+}
 
 /// What every agent is told, before its own instructions.
 fn system(m: &Member, d: &Definition, doing: &Doing) -> String {
@@ -939,6 +952,7 @@ fn ask(tx: &mut Tx, mut s: Session, delay: u64) -> Result<(), Fault> {
         circles::told(tx, &mut s)?;
     }
     for t in std::mem::take(&mut s.told) {
+        s.heard = Some(s.entries);
         add(tx, &mut s, Part::Told { by: Some(t.by), text: t.text })?;
     }
     at_limit::comes_near(tx, &mut s, &d)?;
@@ -1021,15 +1035,18 @@ pub(crate) fn turns(v: &View, s: &Session) -> Result<(String, Vec<Turn>), Fault>
             }
             Part::Said { blocks, raw: Some(raw), unused: None, .. } => turns.push(Turn::Model { blocks, raw }),
             Part::Results(all) => turns.push(Turn::Results(all)),
-            Part::Told { by: None, text } => turns.push(Turn::Told(text)),
-            Part::Told { by: Some(by), text } => {
-                let name = v.get::<Member>(&by.member)?.map_or(by.member, |m| m.name);
-                turns.push(Turn::Told(format!("{name}, who may steer you, says:\n{text}")));
-            }
+            Part::Told { by, text } => turns.push(Turn::Told(told(v, by, text)?)),
             Part::Said { .. } | Part::Note(_) | Part::Ended(_) => {}
         }
     }
     Ok((system, turns))
+}
+
+/// How it reads what it was told.
+pub(crate) fn told(v: &View, by: Option<kernel::Author>, text: String) -> Result<String, Fault> {
+    let Some(by) = by else { return Ok(text) };
+    let name = v.get::<Member>(&by.member)?.map_or(by.member, |m| m.name);
+    Ok(format!("{name}, who may steer you, says:\n{text}"))
 }
 
 /// The session, if this request is the one it waits for.
@@ -1158,7 +1175,7 @@ fn folded(tx: &mut Tx, mut s: Session, summary: &str, wanted: &[Use]) -> Result<
 }
 const WENT_BEFORE: &str = "\n\nYou have been working on this already. Your own notes so far:\n";
 
-fn fall_back(tx: &mut Tx, s: &mut Session, why: &str) -> Result<bool, Fault> {
+pub(crate) fn fall_back(tx: &mut Tx, s: &mut Session, why: &str) -> Result<bool, Fault> {
     let d = s.definition(tx)?;
     let Some(name) = d.and_then(|d| d.fallback).filter(|_| !s.fell_back) else { return Ok(false) };
     let Some((p, m)) = providers::find(tx, ModelUse::Agents, Some(&name))? else { return Ok(false) };
@@ -1327,6 +1344,18 @@ fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
     if s.program.is_some() {
         let done = std::mem::take(&mut s.wanted).into_iter().find_map(|w| w.result);
         let done = done.ok_or_else(|| Fault::Broken("agents: a program that did not end".into()))?;
+        // It cannot end before it read what people wrote to it. Its machine is still there, so it goes on there.
+        if let Some(p) = s.program.as_mut().filter(|_| !done.failed && !s.told.is_empty()) {
+            p.afresh();
+            p.reported = Some(expr::cut(done.text.trim(), 4_000));
+            s.wanted = vec![program_wanted()];
+            let text = format!(
+                "It was done, and had not read what was written to it, so it goes on. Its report was: {}",
+                expr::cut(done.text.trim(), 1_000)
+            );
+            add(tx, &mut s, Part::Note(text))?;
+            return on_machine(tx, s, None);
+        }
         let o = program::over(tx, &s, &done)?;
         flags::reported(tx, &s, &o)?;
         return end(tx, s, o);

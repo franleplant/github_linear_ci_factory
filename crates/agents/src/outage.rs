@@ -99,7 +99,7 @@ pub fn waiting(v: &View, o: &Outage) -> Result<Vec<(Run, Session)>, Fault> {
 fn held(v: &View, o: &Outage) -> Result<Vec<(Run, Session)>, Fault> {
     let mut all = Vec::new();
     for r in v.by::<Run>("open", &(), None, usize::MAX)?.items {
-        if !r.pause.as_ref().is_some_and(|p| p.has(PauseCause::Model)) {
+        if !r.stands_for_model() && !r.pause.as_ref().is_some_and(|p| p.has(PauseCause::Model)) {
             continue;
         }
         let sessions = v.list::<Session>(&(&r.id,), None, usize::MAX)?.items;
@@ -108,7 +108,8 @@ fn held(v: &View, o: &Outage) -> Result<Vec<(Run, Session)>, Fault> {
             all.push((r, s));
         }
     }
-    all.sort_by_key(|(r, _)| (r.pause.as_ref().map(|p| p.at), r.created_at));
+    let since = |r: &Run| r.pause.as_ref().map(|p| p.at).or(r.stands.as_ref().map(|s| s.since));
+    all.sort_by_key(|(r, _)| (since(r), r.created_at));
     Ok(all)
 }
 
@@ -121,7 +122,7 @@ fn again(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     }
     tx.as_system(WHY, |tx| {
         let by = o.by.as_ref().map(|r| tx.get::<Run>(r)).transpose()?.flatten();
-        if by.is_some_and(|r| !r.state.is_final() && r.pause.is_none()) {
+        if by.is_some_and(|r| !r.state.is_final() && r.pause.is_none() && !r.stands_for_model()) {
             return ring(tx, &o);
         }
         let held = held(tx, &o)?;

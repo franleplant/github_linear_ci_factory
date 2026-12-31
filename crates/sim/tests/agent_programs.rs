@@ -3,7 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use agents::talk::Minds;
+use agents::talk::{Minds, Trouble};
 use files::store::Files;
 use kernel::log::sha256_hex;
 use kernel::op::RefusalCode;
@@ -381,6 +381,133 @@ fn a_program_that_worked_as_long_as_it_may_keeps_its_machine_until_it_gets_more_
     assert_eq!(o.at_limit().len(), 1);
     o.end(a, &errand, "Looked at it.", false);
     assert_eq!(o.run(&run)["state"], "succeeded");
+}
+
+/// What its model was asked last, with all that it reads.
+fn asked(o: &Org) -> Vec<String> {
+    let heard = o.script.heard.lock().unwrap();
+    heard.last().unwrap().turns.iter().map(|t| format!("{t:?}").replace("...", "")).collect()
+}
+/// FAC-7: it hears a person with its next question. It never sends that itself, so it is said again at the same place.
+#[test]
+fn a_program_reads_what_a_person_wrote_with_its_next_question() {
+    let o = Org::new("");
+    let run = o.assign();
+    let (work, errand) = o.take();
+    let a = &work["attempt"];
+    let which = json!({ "run": run, "at": 0 });
+    o.script.says(say(&["One.", "Two.", "Three.", "Short.", "Shorter."]));
+    let mut body = hello("Look at it.");
+    let mut goes_on = |n: usize| {
+        let said = o.asks(a, &body);
+        assert!(o.hears(a, &said).is_some());
+        let all = body["messages"].as_array_mut().unwrap();
+        all.push(json!({ "role": "assistant", "content": n.to_string() }));
+        // Where the program marks what is to be cached moves on with each request.
+        let cached = json!({ "type": "ephemeral" });
+        all.push(json!({ "role": "user", "content": [{ "type": "text", "text": format!("Go on {n}."), "cache_control": cached }] }));
+        asked(&o)
+    };
+    goes_on(1);
+    o.ok("agents.tell", json!({ "run": run, "at": 0, "text": "Use the green table." }));
+    let w = o.ok("agents.work", which.clone())["work"].clone();
+    assert_eq!((&w["unread"][0]["text"], &w["heard"]), (&json!("Use the green table."), &Value::Null), "{w}");
+    let second = goes_on(2);
+    assert!(second[1].contains("who may steer you, says:") && second[1].contains("Use the green table."), "{second:?}");
+    let w = o.ok("agents.work", which.clone())["work"].clone();
+    assert_eq!((&w["unread"], &w["heard"]["text"]), (&Value::Null, &json!("Use the green table.")), "{w}");
+    // It stays where it was said, and does not read as new again.
+    let third = goes_on(3);
+    let green = |all: &[String]| all.iter().map(|t| t.matches("green").count()).collect::<Vec<_>>();
+    assert_eq!(green(&third), [0, 1, 0], "{third:?}");
+    // The program shortened its conversation, and what it does not know of is not lost with that.
+    let short = json!({ "max_tokens": 100, "messages": [{ "role": "user", "content": format!("In short.{}", ".".repeat(1000)) }] });
+    assert!(o.hears(a, &o.asks(a, &short)).is_some());
+    assert_eq!(green(&asked(&o)), [1]);
+    // It began the answer itself, so nothing can be said there. It waits for the next.
+    o.ok("agents.tell", json!({ "run": run, "at": 0, "text": "And the blue chair." }));
+    let mut begun = short.clone();
+    begun["messages"].as_array_mut().unwrap().push(json!({ "role": "assistant", "content": "I" }));
+    assert!(o.hears(a, &o.asks(a, &begun)).is_some());
+    assert!(!asked(&o).concat().contains("blue"));
+    assert_eq!(o.ok("agents.work", which)["work"]["unread"][0]["text"], "And the blue chair.");
+    assert!(!errand.is_null());
+}
+#[test]
+fn a_program_that_was_done_before_it_read_a_person_goes_on_on_the_same_machine() {
+    let o = Org::new("");
+    let run = o.assign();
+    let (work, errand) = o.take();
+    let a = &work["attempt"];
+    o.script.says(say(&["One.", "Two."]));
+    assert!(o.hears(a, &o.asks(a, &hello("1"))).is_some());
+    let tell = |text: &str| o.ask(&o.boss, "agents.tell", json!({ "run": run, "at": 0, "text": text }));
+    tell("Label every shelf too.").unwrap();
+    o.end(a, &errand, "All shelves are stacked.", false);
+    assert_eq!(o.run(&run)["state"], "running");
+    let again = o.on_machine("machines.errand", json!({ "attempt": a })).unwrap()["errand"].clone();
+    let task = again["what"]["program"]["task"].as_str().unwrap();
+    assert!(task.starts_with("Look at it.") && task.contains("All shelves are stacked."), "{task}");
+    assert_ne!(again["number"], errand["number"]);
+    assert!(o.hears(a, &o.asks(a, &hello("Again"))).is_some());
+    assert!(asked(&o)[0].contains("Label every shelf too."));
+    o.end(a, &again, "They are labelled too.", false);
+    assert_eq!(o.run(&run)["state"], "succeeded");
+    assert!(tell("Too late.").is_err());
+}
+/// FAC-2: a program that hears of it tries a few times and gives up, with all that is on its machine.
+#[test]
+fn a_program_keeps_its_machine_while_its_model_is_away() {
+    let o = Org::new("limits = { dollars = 5 }");
+    let run = o.assign();
+    let (work, errand) = o.take();
+    let a = &work["attempt"];
+    o.script.says(say(&["One.", "Two.", "Three.", "Four."]));
+    assert!(o.hears(a, &o.asks(a, &hello("1"))).is_some());
+    let down = |how| *o.script.down.lock().unwrap() = how;
+    // For a moment only.
+    down(Some(Trouble::Busy));
+    let second = o.asks(a, &hello("2"));
+    assert_eq!(o.hears(a, &second), None);
+    down(None);
+    assert!(o.minutes(1, a));
+    assert!(o.hears(a, &second).is_some() && o.run(&run)["stands"].is_null());
+
+    down(Some(Trouble::Busy));
+    let third = o.asks(a, &hello("3"));
+    assert!(o.minutes(100, a), "its machine stays");
+    assert_eq!(o.hears(a, &third), None);
+    let r = o.run(&run);
+    assert_eq!((&r["state"], &r["stands"]["short"]), (&json!("running"), &json!("step:model")), "{r}");
+    // Nobody can give it more of that.
+    assert!(o.at_limit().is_empty() && o.ask(&o.boss, "agents.give_more", json!({ "runs": [run] })).is_err());
+    let needs = o.ok("home.show", json!({}))["needs"].clone();
+    assert!(needs.to_string().contains("does not answer") && needs.as_array().unwrap().len() == 1, "{needs}");
+    down(None);
+    assert!(o.minutes(16, a));
+    assert!(o.hears(a, &third).is_some() && o.run(&run)["stands"].is_null());
+
+    // Nobody keeps a machine for ever. The task goes on by itself later, on another one.
+    down(Some(Trouble::Key));
+    let fourth = o.asks(a, &hello("4"));
+    assert_eq!(o.hears(a, &fourth), None);
+    assert!(!o.minutes(140, a));
+    let r = o.run(&run);
+    assert_eq!((&r["state"], &r["pause"]["cause"]), (&json!("paused"), &json!("model")), "{r}");
+    down(None);
+    for _ in 0..40 {
+        o.now.set(o.now.get() + 30_000);
+        o.settle();
+    }
+    let (work, begun) = o.take();
+    assert!(begun["what"]["program"]["task"].as_str().unwrap().contains("You began this task before"));
+    let a = &work["attempt"];
+    assert!(o.hears(a, &o.asks(a, &hello("1"))).is_some());
+    assert_ne!(errand["number"], Value::Null);
+    o.end(a, &begun, "Looked at it.", false);
+    assert_eq!(o.run(&run)["state"], "succeeded");
+    let money = o.ok("runs.get", json!({ "run": run }))["money"].clone();
+    assert_eq!(money["aside"], 0, "{money}");
 }
 
 #[test]
