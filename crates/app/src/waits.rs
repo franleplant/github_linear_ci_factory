@@ -33,6 +33,7 @@ pub fn on_run(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             origin: None,
             finished_at: None,
             began_at: None,
+            replaced_by: None,
         };
         tickets::outside::changed(tx, new)
     })
@@ -165,6 +166,7 @@ pub fn on_decision(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         origin,
         finished_at: None,
         began_at: None,
+        replaced_by: None,
     };
     tx.as_system(why, |tx| {
         tickets::outside::changed(tx, new)?;

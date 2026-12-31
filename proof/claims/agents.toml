@@ -2879,3 +2879,39 @@ covers = "code"
 file = "web/e2e/asks-what-it-means.spec.ts"
 check = "whoever wrote vague tickets answers all questions on one page, and a guess is named beside the result"
 limits = "One story in Chromium with four agents and four tickets, with a script in place of the model."
+
+[[claim]]
+supports = ["FAC-8", "NAV-14"]
+claim = "Whoever changes the answer to a question can send back in the same step what an agent handed in or finished with the old answer, if they may give the ticket out. The agent reads the new answer first. If they leave it, the work that the agent says is done names the decision whose answer was changed since, until the answer is the old one again. The ticket only names the decision, so words that were asked in a private place stay there, and words that came from outside still count as such after the change."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_changed_answer_sends_back_what_was_done_with_the_old_one_or_marks_it"
+limits = "Three people and one agent, with a script in place of the model. What a person finished and nobody sends back is not marked. Other tickets that were built on that work, and changes in open pull requests, are not looked at."
+
+[[claim]]
+supports = ["FAC-8", "NAV-14"]
+claim = "An answer is changed on the page of its ticket, and the same form offers to send the work back to its agent. Work that was left as it is says to whoever looks at it that an answer behind it was changed."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/changes-an-answer.spec.ts"
+check = "whoever changes an answer sends back what was done with the old one, or it is marked"
+limits = "One story in Chromium with two agents and two tickets, with a script in place of the model."
+
+[[claim]]
+supports = ["TKT-25", "FAC-21"]
+claim = "Before tickets are given out to agents, it is said which of them have nothing but a title, and which have nearly the same title as one that someone has already or that is given out with them. Two that are linked are not pointed out. Agents that go on by themselves leave such a second ticket to a person."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "tickets_that_need_a_look_are_named_before_they_are_given_out"
+limits = "Likeness is that of the words in the titles, so the same wish in other words is missed, and so are tickets that contradict each other. An agent that asks for its next ticket by itself is told nothing before it begins. A comment that says more than the title is not noticed."
+
+[[claim]]
+supports = ["TKT-25", "FAC-21"]
+claim = "Where many tickets are given out in one step, those that need a look come first with the reason. The second of two that ask for the same is not ticked."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/looks-first.spec.ts"
+check = "whoever gives out many tickets sees first which of them need a look"
+limits = "One story in Chromium with four agents that run elsewhere and five tickets."

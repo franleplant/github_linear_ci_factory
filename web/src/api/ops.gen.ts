@@ -1082,6 +1082,15 @@ export type BuiltInRule = {
   says: string;
   reason: string;
 };
+/** Work of an agent that is over and was done with the answer to a question. */
+export type BuiltOn = {
+  /** Such as `ticket:k3f9`. */
+  ticket: string;
+  /** The agent that did it, or that asked, such as `member:k3f9`. */
+  agent: string;
+  /** The ticket is finished. Otherwise its agent says that it is done, and nobody has looked yet. */
+  finished: boolean;
+};
 /** Someone whom the rules name let it through without approvals or evidence. */
 export type Bypass = {
   by: Author;
@@ -2409,6 +2418,8 @@ export type DecisionOut = {
   can_answer: boolean;
   /** Whether you can decide it differently, with `decisions.change`. */
   can_change?: boolean;
+  /** What agents handed in or finished with this answer, or with one that it replaced, as far as you may send it back. `decisions.change` does that with `send_back`. */
+  built_on?: (BuiltOn)[];
   asked_by: Writer;
   closed_by?: Writer | null;
   /** What it is for, and what waits for an answer. */
@@ -3683,6 +3694,8 @@ export type FreeTeam = {
   ready: (Brief)[];
   /** Which of these goes to which agent, so that each gets one that it can do. */
   gives?: (TicketForAgent)[];
+  /** Those of `gives` that a person should look at before an agent begins. */
+  look_first?: (LookFirst)[];
   /** Tickets that are ready and that no agent of the team can do, with what is missing. At most 20. */
   suits_none?: (SuitsNone)[];
   suits_none_count?: number;
@@ -3885,6 +3898,8 @@ export type HandedIn = {
   left: (string)[];
   /** What its agent took for granted where nobody had said. If that is wrong, so is the rest. */
   assumed?: (string)[];
+  /** Decisions whose answer was changed after its agent was done, such as `decision:x7k2`. It was done with the earlier one. */
+  changed?: (string)[];
   /** What someone had said was missing when it came back before. */
   asked?: string | null;
   /** The agent has finished no ticket yet, so nobody knows how it works. */
@@ -4575,6 +4590,8 @@ export type LastWords = {
   not_done: (string)[];
   /** What it took for granted where nobody had said. */
   assumed?: (string)[];
+  /** Decisions whose answer was changed after this work was over, such as `decision:x7k2`, as far as you can see them. */
+  changed?: (string)[];
   /** What it made for this ticket, such as `document:x7k2`, as far as you can see it. */
   made: (string)[];
   /** Its run recorded evidence. */
@@ -4796,6 +4813,14 @@ export type Look = {
   reverse?: boolean;
   /** What to show of each ticket: `labels`, `assignee`, `estimate`, `due`, `criteria`, `project`, `cycle`, or one of the team's own fields. The usual ones, if left out. */
   fields?: (string)[];
+};
+/** Why a ticket should be looked at before it is given out. */
+export type LookFirst = {
+  ticket: string;
+  /** It has nothing but a title: no description, no criteria, no ticket above it and no answered question. Comments do not count. */
+  only_title: boolean;
+  /** Another one that someone has already, or that comes before it in `gives`, has nearly the same title. If both are given out, the same is done twice. */
+  same_as?: SameAs | null;
 };
 /** A place where some of the agents could do less. */
 export type LostPlace = {
@@ -7900,6 +7925,12 @@ export type SaidAlready = {
 };
 /** Where they said it. */
 export type SaidIn = "chat" | "email" | "form" | "service" | "elsewhere";
+export type SameAs = {
+  ticket: string;
+  title: string;
+  /** Who has it. */
+  with?: string | null;
+};
 /** A place in the code that two changes both touch. */
 export type SameCode = {
   repo: string;
@@ -15630,7 +15661,7 @@ export interface Ops {
   /** When they were told, in milliseconds since 1970. */
   heard_at?: number | null;
 } };
-  /** Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back. */
+  /** Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back. With `send_back`, agents do again what they finished with the earlier answer. */
   "decisions.change": { input: {
   decision: string;
   /** Counted from 0. */
@@ -15639,6 +15670,8 @@ export interface Ops {
   comment?: string;
   /** If none of the options fits: the answer in your own words, up to 200 characters. It becomes one more option, so `option` is then their number, such as 2 where there are two. */
   own_words?: string | null;
+  /** Also send back what agents handed in or finished with the earlier answer, listed in `built_on` of the decision. Each ticket goes to its agent again, which reads the new answer first. */
+  send_back?: boolean;
 }; output: {
   id: string;
   question: string;
@@ -15728,6 +15761,8 @@ export interface Ops {
   can_answer: boolean;
   /** Whether you can decide it differently, with `decisions.change`. */
   can_change?: boolean;
+  /** What agents handed in or finished with this answer, or with one that it replaced, as far as you may send it back. `decisions.change` does that with `send_back`. */
+  built_on?: (BuiltOn)[];
   asked_by: Writer;
   closed_by?: Writer | null;
   /** What it is for, and what waits for an answer. */
@@ -25675,7 +25710,7 @@ export interface Ops {
   "tickets.flagged": { input: {
   team: string;
 }; output: (Flagged)[] };
-  /** Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, or let them go on by themselves until a time with `tickets.keep_on`. */
+  /** Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, after a look at those in `look_first`, or let them go on by themselves until a time with `tickets.keep_on`. */
   "tickets.free_agents": { input: {
   /** Only this agent. */
   agent?: string | null;
@@ -25899,7 +25934,7 @@ export interface Ops {
   /** Continue after this log position, from the last one you saw. */
   before?: number | null;
 }; output: (Happened)[] };
-  /** Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. An agent gets only what it can do (`tickets.can_do`). They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it. */
+  /** Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. An agent gets only what it can do (`tickets.can_do`). They leave out tickets that an agent stopped at and those whose text came from outside, and tickets with nearly the same title as one that someone has already. An agent that leaves two in a row takes no more. Only a person can do it. */
   "tickets.keep_on": { input: {
   team: string;
   /** The agents that go on, at most 100. Those that are at work now take the next one once they are free. */
@@ -28432,7 +28467,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "decisions.answer_together": { title: "Answer together", about: "Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.", query: false, destructive: false, needs: ["decisions","option"], fields: {"decisions":"texts","option":"json","comment":"text","own_words":"text"} },
   "decisions.answers": { title: "Answers to you", about: "How the questions ended that you asked, as far as you have not said that you read it. Over MCP they come by themselves with whatever you do next, once.", query: true, destructive: false, needs: [], fields: {} },
   "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time. Go on with what does not depend on it. An agent is told the answer with the next thing it does here over MCP, or finds it with `decisions.answers`.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","looked_up":"texts","ask":"texts","or_else":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
-  "decisions.change": { title: "Change the answer", about: "Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text","own_words":"text"} },
+  "decisions.change": { title: "Change the answer", about: "Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back. With `send_back`, agents do again what they finished with the earlier answer.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text","own_words":"text","send_back":"flag"} },
   "decisions.end_standing": { title: "End a standing answer", about: "Asks people again from now on, also in runs that it already let go on: what they have not done yet, they ask again. What was done stays.", query: false, destructive: false, needs: ["id","reason"], fields: {"id":"text","reason":"text"} },
   "decisions.get": { title: "Decision", about: "A decision, its options, the ticket and goal it is for, what waits for it, and how it ended.", query: true, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "decisions.give_back": { title: "Give back", about: "Gives back a decision that you took, so that it waits for everyone who was asked again.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
@@ -28881,14 +28916,14 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.create": { title: "New ticket", about: "Creates a ticket in a team, ready to start unless you put it in the backlog. From someone without write access it waits in triage. While you hold another ticket, the new one is linked to it as found along the way.", query: false, destructive: false, needs: ["team","title"], fields: {"team":"text","title":"text","description":"text","type":"text","priority":"json","assignee":"text","labels":"texts","estimate":"json","start":"text","due":"text","project":"text","milestone":"text","cycle":"text","repositories":"texts","needs":"texts","fields":"json","criteria":"texts","proof":"text","backlog":"flag","blocked_by":"texts","parent":"text","found_while":"text","unrelated":"flag","temporary_hours":"json"} },
   "tickets.finish": { title: "Finish", about: "Marks a ticket you hold as done, or one that an agent says it is done with. Refused while something is missing, unless you manage the team and say why it is done anyway.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","epoch":"json","anyway":"text"} },
   "tickets.flagged": { title: "Needs someone now", about: "Tickets that are about to miss a target of the team or already did, and those whose pull request has waited on others for too long. The most pressing first.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
-  "tickets.free_agents": { title: "Agents without work", about: "Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, or let them go on by themselves until a time with `tickets.keep_on`.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
+  "tickets.free_agents": { title: "Agents without work", about: "Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, after a look at those in `look_first`, or let them go on by themselves until a time with `tickets.keep_on`.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
   "tickets.get": { title: "Ticket", about: "One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","full":"flag"} },
   "tickets.give": { title: "Give to an agent", about: "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing.", query: false, destructive: false, needs: ["ticket","agent"], fields: {"ticket":"text","agent":"text","more":"texts","why":"text"} },
   "tickets.give_out": { title: "Give out tickets", about: "Assigns several tickets to agents in one step, each to the one you name, which starts on it by itself. An agent that runs elsewhere is told that it has the ticket. What someone else took meanwhile is left as it is.", query: false, destructive: false, needs: ["to"], fields: {"to":"json"} },
   "tickets.guidance": { title: "Repository guidance", about: "What a repository tells whoever works in it, in full.", query: true, destructive: false, needs: ["repository","path"], fields: {"repository":"text","path":"text"} },
   "tickets.hand_back": { title: "Hand back for review", about: "Says that the open pull request for a ticket you hold is ready to be looked at again.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json"} },
   "tickets.history": { title: "Ticket history", about: "Everything that happened to a ticket, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","before":"json"} },
-  "tickets.keep_on": { title: "Let agents go on until a time", about: "Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. An agent gets only what it can do (`tickets.can_do`). They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it.", query: false, destructive: false, needs: ["team","agents","until"], fields: {"team":"text","agents":"texts","until":"json","replace":"flag","first":"json"} },
+  "tickets.keep_on": { title: "Let agents go on until a time", about: "Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. An agent gets only what it can do (`tickets.can_do`). They leave out tickets that an agent stopped at and those whose text came from outside, and tickets with nearly the same title as one that someone has already. An agent that leaves two in a row takes no more. Only a person can do it.", query: false, destructive: false, needs: ["team","agents","until"], fields: {"team":"text","agents":"texts","until":"json","replace":"flag","first":"json"} },
   "tickets.keep_on_no_more": { title: "Take no more tickets", about: "Ends that agents take the next ticket of a team by themselves. They still finish what they are at.", query: false, destructive: false, needs: ["team"], fields: {"team":"text","agents":"texts"} },
   "tickets.labels": { title: "Labels", about: "The labels that repositories offer for tickets, with what each is for. Tickets can have others as well.", query: true, destructive: false, needs: [], fields: {"repo":"text"} },
   "tickets.like": { title: "Tickets like this", about: "Tickets of any team that you can see and whose title says nearly the same, also those that are done or were decided against. Ask before you create a ticket.", query: true, destructive: false, needs: ["title"], fields: {"title":"text"} },

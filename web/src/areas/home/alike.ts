@@ -40,8 +40,8 @@ export function amount(text: string): Amount | undefined {
 }
 
 /** Why one of them needs a look of its own: it is about far more money than is usual, or nothing was found out for
- * it. Of work that is said to be done: something is left all the same, it rests on a guess, nothing was said, there is nothing to see, or its agent is new and most others are not. */
-export type Unlike = { amount: string } | "nothing_found" | "left" | "guessed" | "says_nothing" | "shows_nothing" | "first";
+ * it. Of work that is said to be done: something is left all the same, an answer behind it was changed since, it rests on a guess, nothing was said, there is nothing to see, or its agent is new and most others are not. */
+export type Unlike = { amount: string } | "nothing_found" | "changed" | "left" | "guessed" | "says_nothing" | "shows_nothing" | "first";
 /** What an agent made for it can be looked at. */
 const shows = (n: Need): boolean => n.handed_in != null && (n.handed_in.evidence || n.handed_in.made.length > 0);
 export function unlike(needs: Need[]): Map<string, Unlike> {
@@ -50,7 +50,8 @@ export function unlike(needs: Need[]): Map<string, Unlike> {
     const known = needs.filter((n) => !n.handed_in?.first).length * 2 > needs.length;
     const most = needs.filter(shows).length * 2 > needs.length;
     for (const n of needs) {
-      if (n.handed_in?.left.length) out.set(n.about, "left");
+      if (n.handed_in?.changed?.length) out.set(n.about, "changed");
+      else if (n.handed_in?.left.length) out.set(n.about, "left");
       else if (n.handed_in?.assumed?.length) out.set(n.about, "guessed");
       else if (!n.said) out.set(n.about, "says_nothing");
       else if (most && !shows(n)) out.set(n.about, "shows_nothing");

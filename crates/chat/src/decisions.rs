@@ -149,7 +149,14 @@ pub fn ask<O: Objects>(
     let elsewhere = who.run.is_none() && settled.is_none() && author(tx, &who.member)?.kind == MemberKind::Agent;
     // Nobody has to look at what is settled already.
     let hear = if settled.is_some() { Vec::new() } else { [&i.ask, tell].concat() };
-    let new = New { text: question.clone(), decision: Some(id.clone()), tell: hear, ..New::default() };
+    // Asking again what came from outside does not make it the words of whoever asks now.
+    let first =
+        earlier.as_ref().map(|d| tx.as_system("only where it came from", |tx| spot::message_by_id(tx, &d.message)));
+    let origin = match first.transpose()?.flatten() {
+        Some(m) => Some(tx.origin(&s.place, &[&question], Some(&m.origin))?),
+        None => None,
+    };
+    let new = New { text: question.clone(), decision: Some(id.clone()), tell: hear, origin, ..New::default() };
     let m = post::<O>(tx, who, &i.conversation, new)?.message;
     let mut about = about;
     if s.channel.is_none() && !about.contains(&s.id) {
@@ -365,9 +372,36 @@ fn give<O: Objects>(
     Ok(d)
 }
 
-operation!(Change: AnswerIn => Decision, "decisions.change", "Change the answer", "Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back.");
+/// Work of an agent that is over and was done with the answer to a question.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct BuiltOn {
+    /// Such as `ticket:k3f9`.
+    pub ticket: String,
+    /// The agent that did it, or that asked, such as `member:k3f9`.
+    pub agent: String,
+    /// The ticket is finished. Otherwise its agent says that it is done, and nobody has looked yet.
+    pub finished: bool,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ChangeAnswerIn {
+    pub decision: String,
+    /// Counted from 0.
+    pub option: usize,
+    /// Why, for whoever reads it later.
+    #[serde(default)]
+    pub comment: String,
+    /// If none of the options fits: the answer in your own words, up to 200 characters. It becomes one more
+    /// option, so `option` is then their number, such as 2 where there are two.
+    #[serde(default)]
+    pub own_words: Option<String>,
+    /// Also send back what agents handed in or finished with the earlier answer, listed in `built_on` of the
+    /// decision. Each ticket goes to its agent again, which reads the new answer first.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub send_back: bool,
+}
+operation!(Change: ChangeAnswerIn => Decision, "decisions.change", "Change the answer", "Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back. With `send_back`, agents do again what they finished with the earlier answer.");
 impl<O: Objects> Command for Change<O> {
-    fn run(tx: &mut Tx, i: AnswerIn) -> Result<Decision, Fault> {
+    fn run(tx: &mut Tx, i: ChangeAnswerIn) -> Result<Decision, Fault> {
         let my = me(tx)?;
         let old = decision(tx, &i.decision)?.at(tx.now());
         may_change(&old)?;
@@ -383,6 +417,12 @@ impl<O: Objects> Command for Change<O> {
         }
         if old.chosen == Some(i.option) && old.comment == i.comment.trim() {
             return Err(Fault::conflict("That is the answer already."));
+        }
+        let again = if i.send_back { O::built_on(tx, &old)? } else { vec![] };
+        if i.send_back && again.is_empty() {
+            return Err(Fault::conflict(
+                "Nothing that you could send back was finished with this answer. Leave out `send_back` to change the answer alone.",
+            ));
         }
         let hears = old.hears.clone().unwrap_or_else(|| old.asked_by.member.clone());
         let input = AskIn {
@@ -403,10 +443,13 @@ impl<O: Objects> Command for Change<O> {
             save(tx, &old)?;
         }
         new.hears = Some(hears).filter(|m| *m != by.member);
-        give::<O>(tx, new, i.option, i.own_words.as_deref(), &i.comment)
+        let new = give::<O>(tx, new, i.option, i.own_words.as_deref(), &i.comment)?;
+        if !again.is_empty() {
+            O::send_back(tx, &new, again)?;
+        }
+        Ok(new)
     }
 }
-/// Whether an answer can still be replaced in one step.
 /// Whether an answer can still be changed by whoever asks.
 pub fn can_change(v: &View, d: &Decision) -> Result<bool, Fault> {
     Ok(may_change(d).is_ok() && may_answer(v, &Decision { state: Outcome::Open, deadline: None, ..d.clone() })?)
@@ -623,6 +666,10 @@ pub struct DecisionOut {
     /// Whether you can decide it differently, with `decisions.change`.
     #[serde(default)]
     pub can_change: bool,
+    /// What agents handed in or finished with this answer, or with one that it replaced, as far as you may send it
+    /// back. `decisions.change` does that with `send_back`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub built_on: Vec<BuiltOn>,
     pub asked_by: crate::reading::Writer,
     pub closed_by: Option<crate::reading::Writer>,
     /// What it is for, and what waits for an answer.
@@ -650,6 +697,7 @@ fn out<O: Objects>(v: &View, d: Decision) -> Result<DecisionOut, Fault> {
         decided_before: Vec::new(),
         can_answer: may_answer(v, &d)?,
         can_change: can_change(v, &d)?,
+        built_on: O::built_on(v, &d)?,
         asked_by: author(v, &d.asked_by.member)?,
         closed_by: d.closed_by.as_ref().map(|c| author(v, &c.member)).transpose()?,
         serves: O::serves(v, &d)?,

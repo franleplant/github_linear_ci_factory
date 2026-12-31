@@ -11,6 +11,7 @@ use kernel::record::index;
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The words of a ticket's title, kept beside it so that similar ones are found quickly.
@@ -73,10 +74,28 @@ pub struct Suggestions {
 
 /// The tickets of the team that are most like these words, and how much.
 pub fn alike(v: &View, team: &str, title: &str, except: &str, most: usize) -> Result<Vec<Alike>, Fault> {
+    alike_to(v, team, title, except, most, &Known::default())
+}
+/// The tickets of one team that have a word, for asking about many titles. Each word is looked up once.
+#[derive(Default)]
+pub struct Known(RefCell<BTreeMap<String, Option<Vec<String>>>>);
+pub fn alike_to(
+    v: &View,
+    team: &str,
+    title: &str,
+    except: &str,
+    most: usize,
+    known: &Known,
+) -> Result<Vec<Alike>, Fault> {
     const COMMON: usize = 500;
     let with = |w: &str| {
+        if let Some(all) = known.0.borrow().get(w) {
+            return Ok(all.clone());
+        }
         let all = v.by::<Phrase>("word", &(team, w), None, COMMON)?.items;
-        Ok((all.len() < COMMON).then(|| all.into_iter().map(|p| p.ticket).collect()))
+        let all = (all.len() < COMMON).then(|| all.into_iter().map(|p| p.ticket).collect());
+        known.0.borrow_mut().insert(w.to_owned(), all.clone());
+        Ok(all)
     };
     among(v, title, except, most, COMMON, with)
 }

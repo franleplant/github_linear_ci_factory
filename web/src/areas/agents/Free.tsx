@@ -61,7 +61,27 @@ const At = (p: { at: number }) => <time dateTime={new Date(p.at).toISOString()}>
 const Until = () => <TextField name="until" type="datetime-local" label={t("Until")} defaultValue={morning()} required />;
 const untilOf = (form: FormData) => new Date(String(form.get("until"))).getTime();
 const goOn = () => toast({ text: t("They go on by themselves now") });
-const LEFT_OUT = () => t("They leave out tickets that an agent stopped at, and those whose text came from outside.");
+const LEFT_OUT = () => t("They leave out tickets that an agent stopped at, those whose text came from outside, and those that ask for the same as one that someone has.");
+
+/** Why someone should look at a ticket before an agent begins on it. */
+function LookFirst(p: { of: NonNullable<FreeTeam["look_first"]>[number] }) {
+  const { same_as: same, only_title } = p.of;
+  return (
+    <p className="give-look small muted">
+      {same ? (
+        <>
+          {same.with ? rich("Seems to ask for the same as one that {who} has:", { who: <Who key="who" id={same.with} /> }) : t("Seems to ask for the same as another one here:")} <Reference subject={`ticket:${same.ticket}`} plain />
+        </>
+      ) : (
+        only_title && (
+          <>
+            {t("It is only a title.")} <Link to={`/tickets/t/${p.of.ticket}`}>{t("Say what should be done")}</Link>
+          </>
+        )
+      )}
+    </p>
+  );
+}
 
 /** Which agent gets which ticket, before anyone agrees to it. */
 function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
@@ -79,8 +99,10 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
   // The server says who gets which, so that each gets one that it can do.
   const pairs = (p.team.gives ?? []).flatMap((g) => {
     const ticket = ready.find((x) => x.id === g.ticket);
-    return ticket ? [{ agent: g.agent, ticket }] : [];
+    return ticket ? [{ agent: g.agent, ticket, look: p.team.look_first?.find((x) => x.ticket === g.ticket) }] : [];
   });
+  // What needs a look is not far down in a long list.
+  pairs.sort((a, b) => Number(Boolean(b.look?.same_as)) - Number(Boolean(a.look?.same_as)) || Number(Boolean(b.look)) - Number(Boolean(a.look)));
   const others = agents.filter((a) => !pairs.some((x) => x.agent === a));
   const picked = (form: FormData) => pairs.filter((x) => form.get(x.ticket.id) !== null);
   return (
@@ -107,13 +129,14 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
       }
     >
       <ul className="give-out">
-        {pairs.map(({ agent, ticket }) => (
+        {pairs.map(({ agent, ticket, look }) => (
           <li key={ticket.id}>
             <label>
-              <input type="checkbox" name={ticket.id} defaultChecked />
+              <input type="checkbox" name={ticket.id} defaultChecked={!look?.same_as} />
               <Who id={agent} />
               <span dir="auto">{ticket.title}</span>
             </label>
+            {look && <LookFirst of={look} />}
           </li>
         ))}
       </ul>
@@ -137,11 +160,11 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
         {on ? (
           <>
             {busy.length > 0 && <>{plural(busy.length, { one: "{n} agent that is at work now goes on too.", other: "{n} agents that are at work now go on too." })} </>}
-            {t("The tickets above go out first. After that, tickets that an agent stopped at and those whose text came from outside are left out.")}
+            {t("The tickets above go out first. After that, tickets that an agent stopped at, those whose text came from outside, and those that ask for the same as one that someone has are left out.")}
           </>
         ) : (
           <>
-        {helps ? t("What other teams wait for comes first, then the most urgent.") : t("The most urgent first.")} {t("Agents that Plumbline runs begin at once. Others get it when they next ask for work.")}
+        {pairs.some((x) => x.look) ? t("Those that need a look come first, then the most urgent.") : helps ? t("What other teams wait for comes first, then the most urgent.") : t("The most urgent first.")} {t("Agents that Plumbline runs begin at once. Others get it when they next ask for work.")}
         {others.length > 0 && <> {plural(others.length, { one: "For {n} agent nothing is left.", other: "For {n} agents nothing is left." })}</>}
           </>
         )}

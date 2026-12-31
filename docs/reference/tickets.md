@@ -711,7 +711,7 @@ plumbline tickets flagged core
 
 ## Agents without work
 
-Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, or let them go on by themselves until a time with `tickets.keep_on`.
+Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, after a look at those in `look_first`, or let them go on by themselves until a time with `tickets.keep_on`.
 
 Changes nothing.
 
@@ -734,7 +734,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `agents` | number | How many agents have nothing left to do that you can see. Paused ones are left out. |
-| `teams` | list of {team, agents, why, ready, gives, suits_none, suits_none_count, ready_count, stopped_at, waiting, first, paused, put_off, until, not_planned, taken, can_give} | Teams where you can give out tickets come first, and among them those whose agents have something to do. |
+| `teams` | list of {team, agents, why, ready, gives, look_first, suits_none, suits_none_count, ready_count, stopped_at, waiting, first, paused, put_off, until, not_planned, taken, can_give} | Teams where you can give out tickets come first, and among them those whose agents have something to do. |
 | `not_begun` | list of {agent, ticket} | Agents that have a ticket already and did not begin. One ticket for each. |
 | `no_team` | list of text | Agents that can change tickets in no team that you can see. |
 | `at_work` | list of {team, agents, ready_count, can_give} | Optional. Agents at work whose team has more tickets that are ready, and that do not take the next one by themselves. |
@@ -1006,7 +1006,7 @@ plumbline tickets history $FIRST
 
 ## Let agents go on until a time
 
-Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. An agent gets only what it can do (`tickets.can_do`). They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it.
+Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. An agent gets only what it can do (`tickets.can_do`). They leave out tickets that an agent stopped at and those whose text came from outside, and tickets with nearly the same title as one that someone has already. An agent that leaves two in a row takes no more. Only a person can do it.
 
 A person has to confirm it with their own sign-in.
 

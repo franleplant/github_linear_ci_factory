@@ -5481,3 +5481,223 @@ fn whoever_wrote_a_ticket_is_asked_what_it_means_and_a_guess_is_named_with_the_r
     settle(later);
     assert_eq!(asked(&third), json!([ana]));
 }
+
+/// Whoever changes an answer sends back in the same step what was already done with the old one. If they do not, the
+/// work says so to whoever looks at it.
+#[test]
+fn a_changed_answer_sends_back_what_was_done_with_the_old_one_or_marks_it() {
+    let o = Org::new().with_a_model();
+    let settle = |now: u64| {
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+    };
+    let ana = o.person("Ana", Some("manage"));
+    let ben = o.person("Ben", Some("write"));
+    let cleo = o.person("Cleo", Some("read"));
+    let helper = o.agent(&o.owner, TOOLS).unwrap()["agent"]["id"].as_str().unwrap().to_owned();
+    // It asks once, and does not ask again what the ticket already says.
+    o.script.answers(|r| {
+        let all = format!("{:?}", r.turns);
+        let ticket = all.split("ticket:").nth(1).unwrap().split(' ').next().unwrap().to_owned();
+        let options =
+            json!([{ "label": "20 cm", "consequence": "Small." }, { "label": "24 cm", "consequence": "Large." }]);
+        vec![match r.turns.len() {
+            1 => ("use", json!({ "operation": "tickets.context", "input": { "ticket": ticket } })),
+            3 if !all.contains("Decided:") => (
+                "ask",
+                json!({ "question": "How large?", "options": options, "recommended": 0, "looked_up": ["The ticket."] }),
+            ),
+            _ => ("finish", json!({ "outcome": "done", "summary": "Ordered." })),
+        }]
+    });
+    let look = |now: u64, who: &str| {
+        let all = o.at(now, who, "home.show", json!({})).unwrap()["needs"].clone();
+        all.as_array().unwrap().iter().filter(|n| n["kind"] == "look").cloned().collect::<Vec<_>>()
+    };
+    let decided = |now: u64, who: &str, ticket: &str| {
+        let all = o.at(now, who, "decisions.list", json!({ "about": format!("ticket:{ticket}") })).unwrap();
+        all["items"][0].clone()
+    };
+    let id = |d: &Value| d["decision"]["id"].clone();
+    let done = |now: u64, title: &str| {
+        let t = json!({ "team": "core", "title": title, "unrelated": true });
+        let t = o.at(now, &ben, "tickets.create", t).unwrap()["id"].as_str().unwrap().to_owned();
+        o.at(now, &ana, "tickets.give", json!({ "ticket": t, "agent": helper })).unwrap();
+        settle(now);
+        let d = decided(now, &ben, &t);
+        o.at(now + 5, &ben, "decisions.answer", json!({ "decision": id(&d), "option": 0 })).unwrap();
+        settle(now + 5);
+        t
+    };
+    let get = |now: u64, t: &str| o.at(now, &ana, "tickets.get", json!({ "ticket": t })).unwrap();
+    let change = |now: u64, who: &str, t: &str, option: usize, back: bool| {
+        let d = decided(now, who, t);
+        o.at(now, who, "decisions.change", json!({ "decision": id(&d), "option": option, "send_back": back }))
+    };
+
+    // Ben changes the answer alone. Ana, who looks at the work, sees that. Going back to the first one ends it.
+    let boxes = done(10, "Order boxes");
+    let told = decided(20, &ben, &boxes)["built_on"].clone();
+    let its = |t: &str, finished: bool| json!([{ "ticket": format!("ticket:{t}"), "agent": format!("member:{helper}"), "finished": finished }]);
+    assert_eq!(told, its(&boxes, false));
+    assert!(decided(20, &cleo, &boxes)["built_on"].is_null(), "she may not send it back");
+    assert!(look(20, &ana)[0]["handed_in"]["changed"].is_null());
+    change(30, &ben, &boxes, 1, false).unwrap();
+    settle(30);
+    let new = id(&decided(30, &ben, &boxes));
+    let new = json!([format!("decision:{}", new.as_str().unwrap())]);
+    assert_eq!(look(31, &ana)[0]["handed_in"]["changed"], new);
+    assert_eq!(get(31, &boxes)["word"]["last"]["changed"], new);
+    change(40, &ben, &boxes, 0, false).unwrap();
+    assert!(look(41, &ana)[0]["handed_in"]["changed"].is_null());
+
+    // He changes it and sends the work back. The agent reads why first, and does it once more.
+    assert!(change(50, &cleo, &boxes, 1, true).is_err());
+    change(50, &ben, &boxes, 1, true).unwrap();
+    let t = get(50, &boxes);
+    let why = |d: &Value| json!(format!("The answer to decision:{} was changed.", id(d).as_str().unwrap()));
+    assert_eq!(t["ticket"]["reopened_why"], why(&decided(50, &ben, &boxes)));
+    assert!(t["had_finished"].is_null(), "the agent did nothing wrong: {t}");
+    assert!(look(50, &ana).is_empty());
+    let read = o.at(51, &ana, "tickets.context", json!({ "ticket": boxes })).unwrap();
+    let read = read["sections"].as_array().unwrap().iter().map(|s| s["text"].as_str().unwrap().to_owned());
+    let read: Vec<String> = read.filter(|t| t.starts_with("Decided: ")).collect();
+    assert_eq!(read, ["Decided: 24 cm"], "only the answer that holds");
+    settle(51);
+    // Whoever sent it back looks at it, as always.
+    assert!(look(60, &ana).is_empty());
+    let again = look(60, &ben);
+    assert_eq!(again.len(), 1, "{again:?}");
+    assert!(again[0]["handed_in"]["changed"].is_null(), "{again:?}");
+    assert_eq!(again[0]["handed_in"]["asked"], t["ticket"]["reopened_why"]);
+
+    // The same for a ticket that a person finished since.
+    o.at(70, &ana, "tickets.finish", json!({ "ticket": boxes })).unwrap();
+    assert_eq!(decided(71, &ben, &boxes)["built_on"], its(&boxes, true));
+    change(72, &ben, &boxes, 0, true).unwrap();
+    let t = get(72, &boxes);
+    assert_eq!((&t["ticket"]["assignee"], &t["given"]["agent"]), (&json!(helper), &json!(helper)), "{t}");
+    settle(73);
+    assert_eq!(look(80, &ben).len(), 1);
+
+    // An answer that came when the work was over was not what it was done with, and nothing goes back for it.
+    let late = json!({ "conversation": format!("ticket:{boxes}"), "question": "Whose name on it?", "options": [{ "label": "Ours" }, { "label": "None" }] });
+    let late = o.at(90, &ana, "decisions.ask", late).unwrap()["id"].clone();
+    o.at(91, &ben, "decisions.answer", json!({ "decision": late, "option": 0 })).unwrap();
+    let refused =
+        o.at(92, &ben, "decisions.change", json!({ "decision": late, "option": 1, "send_back": true })).unwrap_err();
+    assert!(refused.message.starts_with("Nothing that you could send back"), "{refused:?}");
+
+    // What was asked in a private channel stays there, though its ticket goes back.
+    let channel = json!({ "name": "secret", "private": true, "members": [ben] });
+    let channel = o.at(100, &ana, "chat.create_channel", channel).unwrap()["id"].as_str().unwrap().to_owned();
+    let t = json!({ "team": "core", "title": "Order ribbons", "unrelated": true });
+    let ribbons = o.at(100, &ben, "tickets.create", t).unwrap()["id"].as_str().unwrap().to_owned();
+    let ask = |place: String, about: &str| {
+        json!({ "conversation": place, "question": "For the Miller wedding?", "about": [format!("ticket:{about}")],
+            "options": [{ "label": "Yes, gold" }, { "label": "No, plain" }] })
+    };
+    let d = o.at(100, &ana, "decisions.ask", ask(format!("channel:{channel}"), &ribbons)).unwrap();
+    o.at(101, &ben, "decisions.answer", json!({ "decision": d["id"], "option": 0 })).unwrap();
+    o.at(102, &ana, "tickets.give", json!({ "ticket": ribbons, "agent": helper })).unwrap();
+    settle(102);
+    let own = decided(102, &cleo, &ribbons);
+    if own["decision"]["state"] == "open" {
+        o.at(103, &ben, "decisions.answer", json!({ "decision": id(&own), "option": 0 })).unwrap();
+        settle(103);
+    }
+    let change = json!({ "decision": d["id"], "option": 1, "comment": "They called it off.", "send_back": true });
+    let new = o.at(110, &ben, "decisions.change", change).unwrap();
+    let t = o.at(110, &cleo, "tickets.get", json!({ "ticket": ribbons })).unwrap();
+    assert_eq!(
+        t["ticket"]["reopened_why"],
+        json!(format!("The answer to decision:{} was changed.", new["id"].as_str().unwrap()))
+    );
+    let read = [&t, &o.at(110, &cleo, "tickets.context", json!({ "ticket": ribbons })).unwrap()].map(Value::to_string);
+    assert!(
+        !read.iter().any(|r| r.contains("Miller") || r.contains("plain") || r.contains("called it off")),
+        "{read:?}"
+    );
+
+    // Words from outside stay from outside, whoever changes the answer.
+    let outsider = Actor { untrusted: true, ..Actor::member(&ana, "web") };
+    let strange = ask(format!("ticket:{ribbons}"), &ribbons);
+    let strange = world::ask(&o.engine, "r", &outsider, "decisions.ask", strange, None, 120).unwrap().output;
+    o.at(121, &ben, "decisions.answer", json!({ "decision": strange["id"], "option": 0 })).unwrap();
+    let new = o.at(122, &ben, "decisions.change", json!({ "decision": strange["id"], "option": 1 })).unwrap();
+    let all = o.at(123, &ben, "chat.read", json!({ "conversation": format!("ticket:{ribbons}") })).unwrap();
+    let from = |d: &Value| {
+        let mut all = all["messages"].as_array().unwrap().iter();
+        all.find(|m| m["decision"] == d["id"]).unwrap()["origin"]["untrusted"].clone()
+    };
+    assert!(!from(&strange).is_null());
+    assert_eq!(from(&new), from(&strange));
+}
+
+/// Before tickets are given out it is said which have nothing but a title, and which ask for the same as another.
+/// Agents that go on by themselves do not begin the same twice.
+#[test]
+fn tickets_that_need_a_look_are_named_before_they_are_given_out() {
+    const HOUR: u64 = 3_600_000;
+    let o = Org::new().with_a_model();
+    let settle = |now: u64| {
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+    };
+    let rosa = o.person("Rosa", Some("manage"));
+    let mut agents = Vec::new();
+    for name in ["Ann", "Bob", "Cid", "Dan", "Eve", "Fay"] {
+        let text = format!("name = '{name}'\ninstructions = 'Help.'\n{TOOLS}");
+        agents.push(o.ok(&o.owner, "agents.save", json!({ "text": text }))["agent"]["id"].clone());
+    }
+    o.script.answers(|_| vec![("finish", json!({ "outcome": "done", "summary": "Done." }))]);
+    let new = |title: &str, more: Value| {
+        let mut t = json!({ "team": "core", "title": title, "unrelated": true });
+        t.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.at(10, &rosa, "tickets.create", t).unwrap()["id"].as_str().unwrap().to_owned()
+    };
+    let says = |text: &str| json!({ "description": text });
+    let flour = new("Order flour for January", says("120 kg."));
+    let again = new("Order flour for January", says("Ask for a better price."));
+    let next = new("Order flour for February", says("90 kg."));
+    let bare = new("Fix the website", json!({}));
+    let checked = new("Repair the oven", json!({ "criteria": ["It is hot in ten minutes."] }));
+    let menu = new("Translate the menu", says("Into English."));
+    let begun = new("Translate the menu", says("For the tourists."));
+    o.at(10, &rosa, "tickets.claim", json!({ "ticket": begun })).unwrap();
+
+    let team = |now: u64| o.at(now, &rosa, "tickets.free_agents", json!({})).unwrap()["teams"][0].clone();
+    let all = team(10);
+    assert_eq!(all["gives"].as_array().unwrap().len(), 6, "{all}");
+    let look = |t: &str| {
+        let found = all["look_first"].as_array().unwrap().iter().find(|l| l["ticket"] == *t);
+        found.map(|l| (l["only_title"].clone(), l["same_as"]["ticket"].clone(), l["same_as"]["with"].clone()))
+    };
+    assert_eq!(look(&bare), Some((json!(true), Value::Null, Value::Null)));
+    assert_eq!(look(&menu), Some((json!(false), json!(begun), json!(rosa))));
+    // Of two that nobody has, only the second is pointed out.
+    let twins = [look(&flour), look(&again)];
+    assert_eq!(twins.iter().flatten().count(), 1, "{twins:?}");
+    assert_eq!((look(&next), look(&checked)), (None, None));
+
+    // Two that somebody linked are known to be two.
+    o.at(11, &rosa, "tickets.link", json!({ "ticket": menu, "kind": "related_to", "other": begun })).unwrap();
+    let after = team(11)["look_first"].to_string();
+    assert!(!after.contains(&menu) && after.contains(&bare), "{after}");
+
+    // Overnight one of the two orders is made, and the other waits for a person.
+    let on = json!({ "team": "core", "agents": agents, "until": 10 + 8 * HOUR });
+    o.here(12, &rosa, "tickets.keep_on", on).unwrap();
+    settle(12);
+    settle(12 + HOUR);
+    let left = |t: &String| {
+        let t = o.at(12 + HOUR, &rosa, "tickets.get", json!({ "ticket": t })).unwrap()["ticket"].clone();
+        t["category"] == "not_started" && t["assignee"].is_null()
+    };
+    assert_eq!([&flour, &again].into_iter().filter(|t| left(t)).count(), 1);
+    assert!([&next, &bare, &checked, &menu].into_iter().all(|t| !left(t)), "{}", team(12 + HOUR));
+}

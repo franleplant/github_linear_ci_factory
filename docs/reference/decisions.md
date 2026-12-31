@@ -197,7 +197,7 @@ ONE=$(plumbline decisions ask ticket:$TICKET "May I order paint?" '[{"label": "Y
 
 ## Change the answer
 
-Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back.
+Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back. With `send_back`, agents do again what they finished with the earlier answer.
 
 | Through | Call |
 |---|---|
@@ -213,6 +213,7 @@ It takes:
 | `option` | number | Counted from 0. |
 | `comment` | text | Optional. Why, for whoever reads it later. |
 | `own_words` | text | Optional. If none of the options fits: the answer in your own words, up to 200 characters. It becomes one more option, so `option` is then their number, such as 2 where there are two. |
+| `send_back` | yes or no | Optional. Also send back what agents handed in or finished with the earlier answer, listed in `built_on` of the decision. Each ticket goes to its agent again, which reads the new answer first. |
 
 It answers:
 
@@ -319,6 +320,7 @@ It answers:
 | `decision` | {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, case, found, instead_of, asked_again, would, settled, taken, or_else, handed, state, chosen, closed_by, closed_at, comment, replaced_by, hears, heard_at} |  |
 | `can_answer` | yes or no | Whether you can answer it now. |
 | `can_change` | yes or no | Optional. Whether you can decide it differently, with `decisions.change`. |
+| `built_on` | list of {ticket, agent, finished} | Optional. What agents handed in or finished with this answer, or with one that it replaced, as far as you may send it back. `decisions.change` does that with `send_back`. |
 | `asked_by` | {id, name, kind} |  |
 | `closed_by` | {id, name, kind} | Optional. |
 | `for` | {ticket, within, goal, waits} | What it is for, and what waits for an answer. |
@@ -509,7 +511,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {decision, can_answer, can_change, asked_by, closed_by, for, waits_for, decided_before, settled_by, offer} |  |
+| `items` | list of {decision, can_answer, can_change, built_on, asked_by, closed_by, for, waits_for, decided_before, settled_by, offer} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh

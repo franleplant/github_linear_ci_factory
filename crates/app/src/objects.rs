@@ -296,6 +296,12 @@ impl Objects for Product {
     fn hears(v: &View, conversation: &str, place: &Scope) -> Result<Vec<chat::hears::Hears>, Fault> {
         crate::bridges::who_hears(v, conversation, place)
     }
+    fn built_on(v: &View, d: &Decision) -> Result<Vec<chat::decisions::BuiltOn>, Fault> {
+        crate::built_on::of(v, d)
+    }
+    fn send_back(tx: &mut Tx, new: &Decision, all: Vec<chat::decisions::BuiltOn>) -> Result<(), Fault> {
+        crate::built_on::send_back(tx, new, all)
+    }
     fn first_run(v: &View, run: &str) -> Result<String, Fault> {
         let mut first = run.to_owned();
         // Runs lead to others only so many times (WF-13), so this ends.
