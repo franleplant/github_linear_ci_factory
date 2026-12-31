@@ -131,8 +131,15 @@ impl Step<'_> {
                 self.command(c, &pod, room, command, &image, given).map(Some)
             }
             (Kind::Agent, None) => {
-                let hands =
-                    Hands { step: self, c, pod: &pod, room, visit: Default::default(), browser: Default::default() };
+                let hands = Hands {
+                    step: self,
+                    c,
+                    pod: &pod,
+                    room,
+                    visit: Default::default(),
+                    browser: Default::default(),
+                    stood: Default::default(),
+                };
                 hands.work(&image, given.0, given.1).map(|()| None)
             }
             _ => Err(Trouble::Failed("This machine cannot do this kind of step. Update its runner program.".into())),

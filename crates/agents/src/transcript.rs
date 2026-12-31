@@ -13,7 +13,7 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use workflows::definition::Kind;
 use workflows::doors::{self, Door};
-use workflows::model::{Money, Run, StepRun, StepState, Workflow, run_subject};
+use workflows::model::{Money, Run, RunState, StepRun, StepState, Workflow, run_subject};
 
 pub(crate) fn register(r: Registry) -> Registry {
     r.query::<Work>()
@@ -102,6 +102,8 @@ pub struct AgentWork {
     pub can_steer: bool,
     /// It has a machine now that a person can take over, if they may steer it.
     pub has_machine: bool,
+    /// Its run is paused, and its machine holds still for that.
+    pub still: bool,
     /// The person who is at its machine. It waits until they hand it back.
     pub taken: Option<AgentTaken>,
     /// The line of its record with the last page that it saw in its browser, for `agents.transcript`.
@@ -155,8 +157,10 @@ impl Query for Work {
         let (run, step, session) = seen(v, &i)?;
         let Some(s) = session else { return Ok(AgentWorkOut { work: None }) };
         let taken = v.as_system("checked above", |v| doors::at_machine(v, &s.attempt()))?;
+        let still = step.stood.is_some() && matches!(run.state, RunState::Paused | RunState::Queued);
         let now = match (step.state, s.phase) {
             _ if taken.is_some() => "Waiting for its machine".into(),
+            (StepState::Running, _) if still => "Paused".into(),
             (StepState::Running, _) if run.stands_for_model() => "Waiting for its model".into(),
             (StepState::Running, _) if run.stands.is_some() => "Waiting for more".into(),
             (StepState::Running, Phase::Thinking) => "Thinking".into(),
@@ -207,7 +211,8 @@ impl Query for Work {
             work: Some(AgentWork {
                 can_steer: step.state == StepState::Running && may_steer(v, &run, &s)?,
                 screen: s.screen,
-                has_machine: step.hold.is_some() && s.program.is_none(),
+                has_machine: step.hold.is_some() && s.program.is_none() && !still,
+                still,
                 taken: taken.map(|d| AgentTaken { terminal: d.id, by: d.opened_by }),
                 outcome: if s.phase == Phase::Ended { serde_json::from_value(step.output).ok() } else { None },
                 agent: s.agent,

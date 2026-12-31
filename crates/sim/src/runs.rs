@@ -546,7 +546,9 @@ fn machine_turn(sim: &mut Sim, m: &mut Machine, index: usize, late: &mut Vec<(us
         v
     };
     if m.doing.is_empty() || sim.rng.one_in(4) {
-        let out = sim.say(&nobody, "machines.take", with(json!({ "doing": m.doing }))).unwrap();
+        // Some can hold still while a run is paused.
+        let ask = json!({ "doing": m.doing, "stills": sim.rng.one_in(2) });
+        let out = sim.say(&nobody, "machines.take", with(ask)).unwrap();
         if out["work"].is_object() {
             let a = out["work"]["attempt"].clone();
             sim.given.insert(place_of(&a), a["attempt"].as_u64().unwrap());

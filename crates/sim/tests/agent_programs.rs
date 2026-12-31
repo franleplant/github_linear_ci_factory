@@ -88,7 +88,7 @@ impl Org {
     /// The program begins on a machine: what that is given, and the program's errand.
     fn take(&self) -> (Value, Value) {
         self.settle();
-        let work = self.on_machine("machines.take", json!({})).unwrap()["work"].clone();
+        let work = self.on_machine("machines.take", json!({ "stills": true })).unwrap()["work"].clone();
         assert_eq!(work["kind"], "agent", "{work}");
         let errand =
             self.on_machine("machines.errand", json!({ "attempt": work["attempt"] })).unwrap()["errand"].clone();
@@ -587,4 +587,51 @@ fn a_program_that_keeps_trying_what_it_was_refused_is_flagged_with_its_run() {
     }
     let f = flags();
     assert_eq!((f.len(), &f[0]["runs"], &f[0]["seen"][0]["run"]), (1, &json!([run]), &run), "{f:?}");
+}
+
+/// LIFE-4, FAC-34, FAC-39: the machine of a program holds still while its agent, its run or all agent work is paused.
+/// It hears no answer and asks nothing meanwhile, and goes on there with the same questions.
+#[test]
+fn a_program_holds_still_while_it_is_paused_and_goes_on_with_its_files() {
+    let o = Org::new("");
+    let follow = || {
+        while world::follow(&o.engine, "r", o.now.get()).unwrap() {}
+        o.settle();
+    };
+    let (run, work, _) = o.begin();
+    let a = &work["attempt"];
+    o.script.says(vec![vec![("say", json!("One."))], vec![("say", json!("Two."))], vec![("say", json!("Three."))]]);
+    let agent = o.ok("agents.list", json!({}))["items"][0]["member"]["id"].clone();
+    let answered = o.asks(a, &hello("one"));
+    let pauses: [(&str, Value, &str, Value); 3] = [
+        ("runs.pause", json!({ "run": run }), "runs.resume", json!({ "run": run })),
+        ("agents.pause", json!({ "agent": agent, "why": "To look." }), "agents.resume", json!({ "agent": agent })),
+        ("fleet.steer", json!({ "of": "team:core", "kind": "pause", "why": "To look." }), "fleet.resume", json!({})),
+    ];
+    let mut number = answered;
+    for (n, (op, input, end, mut with)) in pauses.into_iter().enumerate() {
+        let did = o.ok(op, input);
+        if end == "fleet.resume" {
+            with = json!({ "steering": did["steering"]["id"] });
+        }
+        follow();
+        assert_eq!(o.run(&run)["state"], "paused", "{op}");
+        assert_eq!(o.on_machine("machines.errand", json!({ "attempt": a })).unwrap()["still"], true, "{op}");
+        // The first question was answered before the pause, and the others are asked during it.
+        assert!(o.hears(a, &number).is_none(), "{op}: it went on");
+        assert!(o.minutes(5, a), "{op}: the machine was taken away");
+        assert_eq!(o.script.heard.lock().unwrap().len(), n.max(1), "{op}: it asked");
+        o.ok(end, with);
+        follow();
+        assert_eq!(o.run(&run)["state"], "running", "{end}");
+        assert!(o.hears(a, &number).is_some(), "{end}: it does not go on");
+        if n < 2 {
+            // The next one is asked while the run is paused, as the runner may do just before it hears of that.
+            o.ok("runs.pause", json!({ "run": run }));
+            number = o.asks(a, &hello(&format!("more {n}")));
+            assert_eq!(o.asks(a, &hello(&format!("more {n}"))), number, "it was put in line twice");
+            o.ok("runs.resume", json!({ "run": run }));
+        }
+    }
+    assert!(asked(&o).last().unwrap().contains("Your machine and its files are as you left them"));
 }

@@ -52,7 +52,7 @@ It answers:
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, also, until, still_since, was_cancelling, steering, short, told} | Optional. |
+| `pause` | {cause, by, at, also, until, still_since, was_cancelling, steering, short, told, machine_until} | Optional. |
 | `stands` | {short, since, until} | Optional. It runs, but the program of an agent in it waits on its machine for more of what it used up. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
@@ -361,7 +361,7 @@ TERMINAL=$(plumbline runs open-terminal $RUN 0 --minutes 20 --only id)
 
 ## Pause run
 
-Stops a run for now. What was being done starts again when it is resumed.
+Stops a run for now. The machine of an agent in it holds still with its files for up to two hours, and the agent goes on there when the run is resumed. After that, and for every other step, what was being done starts again on a new machine.
 
 | Through | Call |
 |---|---|
@@ -408,7 +408,7 @@ It answers:
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, also, until, still_since, was_cancelling, steering, short, told} | Optional. |
+| `pause` | {cause, by, at, also, until, still_since, was_cancelling, steering, short, told, machine_until} | Optional. |
 | `stands` | {short, since, until} | Optional. It runs, but the program of an agent in it waits on its machine for more of what it used up. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
@@ -481,7 +481,7 @@ It answers:
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, also, until, still_since, was_cancelling, steering, short, told} | Optional. |
+| `pause` | {cause, by, at, also, until, still_since, was_cancelling, steering, short, told, machine_until} | Optional. |
 | `stands` | {short, since, until} | Optional. It runs, but the program of an agent in it waits on its machine for more of what it used up. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
@@ -551,7 +551,7 @@ It answers:
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, also, until, still_since, was_cancelling, steering, short, told} | Optional. |
+| `pause` | {cause, by, at, also, until, still_since, was_cancelling, steering, short, told, machine_until} | Optional. |
 | `stands` | {short, since, until} | Optional. It runs, but the program of an agent in it waits on its machine for more of what it used up. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
@@ -621,7 +621,7 @@ It answers:
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, also, until, still_since, was_cancelling, steering, short, told} | Optional. |
+| `pause` | {cause, by, at, also, until, still_since, was_cancelling, steering, short, told, machine_until} | Optional. |
 | `stands` | {short, since, until} | Optional. It runs, but the program of an agent in it waits on its machine for more of what it used up. |
 | `created_at` | number |  |
 | `created_seq` | number |  |

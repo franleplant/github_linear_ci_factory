@@ -218,7 +218,7 @@ It answers:
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, also, until, still_since, was_cancelling, steering, short, told} | Optional. |
+| `pause` | {cause, by, at, also, until, still_since, was_cancelling, steering, short, told, machine_until} | Optional. |
 | `stands` | {short, since, until} | Optional. It runs, but the program of an agent in it waits on its machine for more of what it used up. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
@@ -991,7 +991,7 @@ plumbline agents memory $TRIAGE
 
 ## Pause agent
 
-Stops one agent until a person lets it go on. It starts nothing new and can do nothing here, its runs wait, and so do the agents and workflows that it added. If it works in a program of its own, that program does not stop.
+Stops one agent until a person lets it go on. It starts nothing new and can do nothing here, its runs wait with their machines held still for up to two hours, and so do the agents and workflows that it added. If it works in a program of its own, that program does not stop.
 
 | Through | Call |
 |---|---|
@@ -1192,7 +1192,7 @@ plumbline agents set-limit $RUN 0 1   # refused
 
 ## Stop all agents
 
-Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted.
+Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted. Machines are taken away with everything on them that was not pushed. To look for a moment and go on after that, use fleet.steer with a pause.
 
 Has consequences that are hard to undo. Preview it first.
 
@@ -1457,7 +1457,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `work` | {agent, agent_version, model, program, phase, plan, guidance, helpers, now, cost, limit, used, requests, entries, started_at, ended_at, can_steer, has_machine, taken, screen, outcome, unread, heard} | Optional. Absent if the agent has not begun. |
+| `work` | {agent, agent_version, model, program, phase, plan, guidance, helpers, now, cost, limit, used, requests, entries, started_at, ended_at, can_steer, has_machine, still, taken, screen, outcome, unread, heard} | Optional. Absent if the agent has not begun. |
 
 ```sh
 plumbline agents work $RUN 0

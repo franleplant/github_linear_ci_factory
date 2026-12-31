@@ -1547,6 +1547,9 @@ const PINNED: &str =
 
 /// Lets an agent work with a program, on a repository with one file, and gives the run and the repository.
 fn with_program(s: &Site, kind: &str, command: &str, setup: &str, reach: &str) -> Value {
+    s.ended(&begin_program(s, kind, command, setup, reach))
+}
+fn begin_program(s: &Site, kind: &str, command: &str, setup: &str, reach: &str) -> Value {
     let code = s.push_seen_by("organization", "shop", &[("a.txt", "one\n")]);
     let model = json!({ "name": "big", "context": 200_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
     s.must(
@@ -1573,7 +1576,56 @@ agent = "Coder"
 task = "Change it."
 "#
     ));
-    s.ended(&s.start(&w, &code))
+    s.start(&w, &code)
+}
+
+/// LIFE-4, FAC-17: while a run is paused, its container holds still with everything in it, and the program goes on
+/// after that as if nothing had been. An emergency stop ends it, and nothing in it does anything more.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn a_paused_program_holds_still_with_its_files_and_goes_on() {
+    let s = Site::new("still");
+    // It counts in its own memory and in a file, and something it left running counts too.
+    let program = r#"
+(while true; do echo x >> beside; sleep 0.2; done) &
+n=0; while [ $n -lt 80 ]; do n=$((n+1)); echo x >> mine; echo "tick $n"; sleep 0.2; done
+echo "total $n $(wc -l < mine)"
+while true; do echo "after $(date +%s)"; sleep 0.2; done
+"#;
+    let id = begin_program(&s, "compatible", program, "true", "");
+    let long = |n: u64| std::thread::sleep(Duration::from_millis(n * 1000));
+    let ticks = || s.log(&id, 0).lines().filter(|l| l.starts_with("tick ") || l.starts_with("after ")).count();
+    s.until(&id, |_| ticks() > 5);
+    let p = s.must("runs.pause", json!({ "run": id }));
+    assert!(p["pause"]["machine_until"].as_u64().unwrap() > server::now(), "{p}");
+    s.last_words(&id, 0, "This machine holds still");
+    long(3);
+    let before = ticks();
+    long(5);
+    assert_eq!(ticks(), before, "it went on during the pause");
+    assert!(before < 80);
+    s.must("runs.resume", json!({ "run": id }));
+    s.until(&id, |_| s.log(&id, 0).contains("total 80 80"));
+    let log = s.log(&id, 0);
+    assert_eq!(log.lines().filter(|l| *l == "tick 1").count(), 1, "it began again: {log}");
+    assert!(log.contains("The machine goes on"), "{log}");
+
+    // Held still already when everything has to stop.
+    s.must("runs.pause", json!({ "run": id }));
+    let still = |_: &Value| s.log(&id, 0).matches("This machine holds still").count() == 2;
+    s.until(&id, still);
+    let held = server::now() / 1000;
+    long(3);
+    s.must("agents.stop_all", json!({ "place": "org" }));
+    long(12);
+    // The time by its own clock, because the log comes a little later.
+    let log = s.log(&id, 0);
+    let last = log.lines().filter_map(|l| l.strip_prefix("after ")).filter_map(|l| l.trim().parse::<u64>().ok()).max();
+    assert!(last.is_some_and(|l| l <= held), "it did something after it held still: {last:?} and {held}");
+    let r = s.must("runs.get", json!({ "run": id }));
+    assert!(r["run"]["state"] == "paused" && step(&r, 0)["state"] == "pending", "{r}");
+    let left = std::fs::read_dir("/var/tmp/runner-tests-still/steps").map(|d| d.count()).unwrap_or(0);
+    assert_eq!(left, 0, "its folder is still there");
 }
 
 /// FAC-39: a program that is not Plumbline's works in an agent's place. It is given no key and reaches its

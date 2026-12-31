@@ -71,6 +71,9 @@ pub struct Machine {
     pub added_at: u64,
     /// When it last took, reported or asked for work.
     pub seen_at: u64,
+    /// It can hold still all that runs in a step, with its files and memory, for as long as a run is paused.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stills: bool,
 }
 impl Record for Machine {
     const TABLE: &'static str = "machine";
@@ -139,6 +142,7 @@ impl Command for Add {
             added_by: tx.actor().author(),
             added_at: tx.now(),
             seen_at: 0,
+            stills: false,
         };
         tx.put(&m)?;
         let key = MachineKey { machine: m.id.clone(), hash: i.hash };
@@ -355,6 +359,9 @@ pub struct TakeIn {
     /// and use Plumbline as its run, until it ends.
     #[serde(default)]
     pub token_hash: Option<String>,
+    /// It does what `still` in the answer to `machines.errand` asks for.
+    #[serde(default)]
+    pub stills: bool,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineTaken")]
@@ -374,7 +381,7 @@ impl Command for Take {
             {
                 return Err(Fault::conflict("This token is already in use. Make a new one."));
             }
-            m.seen_at = tx.now();
+            (m.seen_at, m.stills) = (tx.now(), i.stills);
             tx.put(&m)?;
             for s in tx.by::<StepRun>("held", &(&m.id,), None, usize::MAX)?.items {
                 let a = Attempt { run: s.run.clone(), at: s.at, item: s.item, attempt: s.attempt };

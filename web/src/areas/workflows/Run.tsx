@@ -49,8 +49,9 @@ function Stands(p: { stands: NonNullable<Run["stands"]>; atLimit: string | undef
 }
 
 /** Everything that keeps it paused, which has to be gone before it goes on (LIFE-4). */
-function Paused(p: { pause: NonNullable<Run["pause"]>; atLimit: string | undefined }) {
+function Paused(p: { pause: NonNullable<Run["pause"]>; atLimit: string | undefined; still: boolean }) {
   const all = [p.pause, ...(p.pause.also ?? [])];
+  const until = p.pause.machine_until;
   const one = (c: (typeof all)[number]) => (
     <>
       <span>{(c.cause === "budget" && p.atLimit) || pauses[c.cause]}</span> {c.by && <By of={c.by} />}
@@ -72,6 +73,7 @@ function Paused(p: { pause: NonNullable<Run["pause"]>; atLimit: string | undefin
           <p>{t("It goes on when none of them is left.")}</p>
         </>
       )}
+      {until && <p className="muted">{p.still ? rich("Its machine holds still until {when}, with everything on it.", { when: <Time at={until} /> }) : rich("Its machine was given up {when}, with everything that was not pushed.", { when: <Time at={until} /> })}</p>}
       {all.every((c) => c.cause !== "emergency" && c.cause !== "steered") && all.some((c) => c.cause !== "model") && (
         <p className="muted">{p.atLimit ? rich("If nobody gives it more, it is cancelled {when}", { when: <Time at={p.pause.until} /> }) : rich("If nobody resumes it, it is cancelled {when}", { when: <Time at={p.pause.until} /> })}</p>
       )}
@@ -326,7 +328,7 @@ function Step(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[]; f
         <Bar {...p} />
         <span className="step-time small">{s.started_at && <Took from={s.started_at} to={s.ended_at} />}</span>
         <span className="step-cost small">{cost > 0 && <span title={t("What it cost")}>{dollars(cost)}</span>}</span>
-        {s.would && s.state === "succeeded" ? <StatusMark mark="dashed">{t("Not done")}</StatusMark> : s.kind === "agent" && s.state === "succeeded" && outcomeIn(s.output)?.outcome === "partly" ? <PartlyMark /> : <StepMark state={s.state} />}
+        {s.would && s.state === "succeeded" ? <StatusMark mark="dashed">{t("Not done")}</StatusMark> : s.kind === "agent" && s.state === "succeeded" && outcomeIn(s.output)?.outcome === "partly" ? <PartlyMark /> : <StepMark state={s.stood ? "waiting" : s.state} />}
       </button>
       <div id={`${id}-inside`} hidden={!p.open}>
         {p.open && <Inside run={p.run} step={s} detail={p.detail} files={p.files} />}
@@ -540,7 +542,7 @@ export function OneRun() {
           >
             {run.stands && <Stands stands={run.stands} atLimit={usedUp(run)} />}
             {run.pause && !over(run.state) && (
-              <Paused pause={run.pause} atLimit={usedUp(run)} />
+              <Paused pause={run.pause} atLimit={usedUp(run)} still={d.steps.some((s) => s.stood)} />
             )}
             {refused && <Refused step={refused} run={run} />}
             {run.note && !run.pause && !refused && (

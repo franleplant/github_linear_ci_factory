@@ -1540,6 +1540,42 @@ check = "a person tells an agent in a program of its own something while it work
 limits = "The script plays the machine and the program, and a stand-in plays the model, which does what it is told because the script says so."
 
 [[claim]]
+supports = ["LIFE-4", "FAC-17", "FAC-34"]
+claim = "While a person pauses a run, the machine of its agent holds still for two hours at the most. Nothing is done for it, its access does not work, whoever is at the machine gives it back, and its time stands still. Resumed by then, the agent goes on in the same attempt and is told how long it took. After that, on an emergency stop, or if the machine cannot hold still, the machine is taken away and the run says since when."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/take_over.rs"
+check = "a_paused_agent_goes_on_where_it_was_unless_everything_had_to_stop"
+limits = "The machine and the model are played by the test. Steps that are commands still start again after a pause. A machine without containers, or without a way to hold them still, loses its work as before. A connection that a program had open to somewhere else may have ended meanwhile."
+
+[[claim]]
+supports = ["LIFE-4", "FAC-34", "FAC-39"]
+claim = "A program of an agent's own holds still while its run, the agent, or all work of its place is paused. What it asked its model waits, and is answered once it goes on, on the same machine."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agent_programs.rs"
+check = "a_program_holds_still_while_it_is_paused_and_goes_on_with_its_files"
+limits = "The machine, the program and the model are played by the test. A request that was under way when the pause came is paid for, and asked again if its answer came during the pause."
+
+[[claim]]
+supports = ["LIFE-4", "FAC-17", "FAC-39"]
+claim = "On a real machine, a paused run holds a program and all that it started still in its container. It goes on in the middle of its work, with what it had in memory and in its files. After an emergency stop it does nothing more, also if it held still already."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_paused_program_holds_still_with_its_files_and_goes_on"
+limits = "One small program of a shell for some seconds, on Linux. Up to about two seconds pass between the pause and the moment the container holds still, because the machine asks for news that often. Memory stays in use meanwhile."
+
+[[claim]]
+supports = ["LIFE-4", "FAC-17", "FAC-34"]
+claim = "A person who pauses all agent work of a team sees on the page of a run until when its machine holds still, and one press lets it go on there. After an emergency stop the page says that the machine was given up."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/holds-still.spec.ts"
+check = "someone pauses the agents of a team to look, and they go on where they were"
+limits = "The script plays the machine and the program, and a stand-in plays the model. One agent of one team."
+
+[[claim]]
 supports = ["FAC-39", "CODE-18"]
 claim = "Only a person who manages the organization chooses an agent program, and only by the exact contents of its image. An agent that cannot work with it is refused when it is saved."
 level = "tested"

@@ -238,6 +238,13 @@ pub fn ends(cause: Cause, by_person: bool, how: End, holds: bool) -> bool {
     }
 }
 
+/// Whether the machines that agents work on can hold still for a pause, with all that is on them, so that the
+/// work goes on where it was. An emergency stop takes them away at once. Without money nobody pays for one, and
+/// where nobody answers for the work or no model does, it is not known to be over soon.
+pub fn holds_still(cause: Cause) -> bool {
+    matches!(cause, Cause::Asked | Cause::Steered | Cause::Author | Cause::Parent)
+}
+
 /// How deep events may lead to runs that lead to events (WF-13).
 pub const DEPTH: u64 = 8;
 /// The depth of a run started by something that a run at `cause` did, or `None` to stop there.
@@ -291,6 +298,15 @@ mod proofs {
         if matches!(from, Run::Queued | Run::Paused) {
             assert!(matches!(to, None | Some(Run::Paused | Run::Cancelled)));
         }
+    }
+
+    /// FAC-17, all cases: no machine holds still for an emergency stop, and what a person paused can go on where it
+    /// was.
+    #[kani::proof]
+    fn an_emergency_keeps_no_machine() {
+        let cause: Cause = kani::any();
+        assert!(!(cause == Cause::Emergency && holds_still(cause)));
+        assert!(!matches!(cause, Cause::Asked | Cause::Steered) || holds_still(cause));
     }
 
     /// WF-15, all cases: a run with a started step is not called cancelled without cleanup,

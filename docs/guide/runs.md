@@ -68,7 +68,9 @@ To look yourself, [open a terminal](previews.md) where the step failed.
 
 ## Pause, resume, and cancel
 
-A step that is interrupted by a pause starts again when the run goes on. Cancelling still runs the cleanup steps.
+While a run is paused, the machine of an agent in it holds still with all its files for up to two hours: no program on it moves, and its access to Plumbline does not work. `machine_until` in the answer says until when. If the run goes on by then, the agent goes on there. If not, or if the machine cannot hold still, what was not pushed is gone and the agent begins again on a new machine. Only machines with containers on Linux can hold still, and they take no other work in that place meanwhile. Every other step that is interrupted by a pause starts again when the run goes on.
+
+An [emergency stop](agents.md) keeps no machine. Cancelling still runs the cleanup steps.
 
 ```sh
 plumbline runs pause $RUN

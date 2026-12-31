@@ -405,7 +405,15 @@ impl Step<'_> {
         (env, folders): Given,
         k: &mut Keeping,
     ) -> Result<ExitStatus> {
-        let hands = Hands { step: self, c, pod, room, visit: Default::default(), browser: Default::default() };
+        let hands = Hands {
+            step: self,
+            c,
+            pod,
+            room,
+            visit: Default::default(),
+            browser: Default::default(),
+            stood: Default::default(),
+        };
         let mut at_work = hands.begin(image, env, folders)?;
         // It can go on without them, as a person can, and hears about it with the first thing it wants.
         let mut news = match hands.set_up(&mut at_work)? {

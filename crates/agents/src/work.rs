@@ -204,6 +204,9 @@ pub struct Session {
     /// It used a machine in this attempt.
     #[serde(default)]
     pub on_machine: bool,
+    /// Since when its run is paused while its machine holds still.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub still_since: Option<u64>,
     /// It would have gone on, but a person is at its machine.
     #[serde(default)]
     pub held: bool,
@@ -425,13 +428,59 @@ pub(crate) fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "step.errand" => BACK,
         "step.handed_back" => HANDED,
         "step.changed" => return own::on_step(tx, e),
-        "run.changed" => return at_limit::on_run(tx, e),
+        "run.changed" => {
+            on_pause(tx, e)?;
+            return at_limit::on_run(tx, e);
+        }
         "run.stands" => return at_limit::on_stands(tx, e),
         "run.finished" => return own::on_finished(tx, e),
         _ => return Ok(()),
     };
     tx.at(timer, &e.scope, e.data.clone(), tx.now())?;
     Ok(())
+}
+/// Its run is paused, and its machine holds still meanwhile.
+fn on_pause(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if e.data["state"] != "paused" {
+        return Ok(());
+    }
+    let run = e.data["run"].as_str().unwrap_or_default().to_owned();
+    for mut s in tx.list::<Session>(&(&run,), None, usize::MAX)?.items {
+        // It may go on already.
+        let step = tx.get::<workflows::model::StepRun>(&(run.clone(), s.at, s.item))?;
+        let stood = step.filter(|x| x.attempt == s.attempt).and_then(|x| x.stood);
+        if let Some(since) = stood.filter(|_| s.phase != Phase::Ended) {
+            s.still_since = Some(since.since);
+            add(tx, &mut s, Part::Note("Paused. Its machine holds still, with everything on it.".into()))?;
+            save(tx, &s)?;
+        }
+    }
+    Ok(())
+}
+/// Its run goes on, and it is where it was.
+fn on_same_machine(tx: &mut Tx, mut s: Session, a: &Attempt) -> Result<(), Fault> {
+    if let Some(since) = s.still_since.take() {
+        let minutes = tx.now().saturating_sub(since).div_ceil(60_000);
+        s.news.push(format!(
+            "Your run was paused for {minutes} minutes, and goes on now. Your machine and its files are as you left them. If something was refused meanwhile because of the pause, such as a push, do it again."
+        ));
+        add(tx, &mut s, Part::Note("The run goes on, on the same machine.".into()))?;
+    }
+    let errand = s.errand;
+    if s.program.is_some() {
+        program::goes_on(tx, s)?
+    } else {
+        carry_on(tx, s)?
+    }
+    // What came of it during the pause.
+    match errand {
+        Some(number) => {
+            let mut payload = serde_json::to_value(a)?;
+            payload["number"] = json!(number);
+            on_back(tx, &payload)
+        }
+        None => Ok(()),
+    }
 }
 /// A person gave its machine back (FAC-7). It is told, and goes on.
 pub(crate) fn on_handed(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
@@ -451,7 +500,8 @@ pub(crate) fn on_handed(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
             "{who} worked on your machine and handed it back. Files in /work may have changed. Look at what is there before you go on."
         ));
     }
-    if std::mem::take(&mut s.held) { carry_on(tx, s) } else { save(tx, &s) }
+    // If its run is paused, it goes on with that.
+    if std::mem::take(&mut s.held) && is_live(tx, &s)? { carry_on(tx, s) } else { save(tx, &s) }
 }
 /// Something came of what it wanted done on its machine.
 pub(crate) fn on_back(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
@@ -487,14 +537,15 @@ pub(crate) fn on_begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     let Some(i) = doing.live(&a) else { return Ok(()) };
     let failed = doing.steps[i].failures;
     let old = tx.get::<Session>(&Session::key_of(&a))?;
-    // A program never left its machine, and its questions waited there.
-    if let Some(s) = old.clone().filter(|s| s.attempt == a.attempt && s.phase != Phase::Ended && s.program.is_some()) {
-        return program::goes_on(tx, s);
+    // It never left its machine, and what it wanted next waited there.
+    let same = |s: &Session| s.attempt == a.attempt && s.phase != Phase::Ended;
+    if let Some(s) = old.clone().filter(|s| same(s) && (s.program.is_some() || doing.steps[i].hold.is_some())) {
+        return on_same_machine(tx, s, &a);
     }
     match old {
         // Its run was paused, and goes on. After a failure, it begins again instead.
         Some(s) if s.phase != Phase::Ended && s.step_failures == failed => {
-            let mut s = Session { attempt: a.attempt, held: false, ..s };
+            let mut s = Session { attempt: a.attempt, held: false, still_since: None, ..s };
             if std::mem::take(&mut s.on_machine) {
                 s.news.push(LOST.into());
             }
@@ -651,6 +702,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
             unanswered: None,
         }),
         on_machine: false,
+        still_since: None,
         held: false,
         screen: None,
         guidance,
@@ -910,7 +962,7 @@ fn carry_on(tx: &mut Tx, s: Session) -> Result<(), Fault> {
     }
 }
 pub(crate) fn is_live(v: &View, s: &Session) -> Result<bool, Fault> {
-    Ok(Doing::load(v, &s.run)?.live(&s.attempt()).is_some())
+    Ok(Doing::load(v, &s.run)?.acts(&s.attempt()).is_some())
 }
 
 /// Sends the next request to the model, `delay` milliseconds from now.
@@ -1469,8 +1521,16 @@ fn on_machine(tx: &mut Tx, mut s: Session, what: Option<What>) -> Result<(), Fau
 
 /// The thing a worker is to do, if it still is.
 pub(crate) fn undone(v: &View, w: &Wish) -> Result<Option<(Session, Use)>, Fault> {
+    match begun(v, w)? {
+        Some((s, what)) if is_live(v, &s)? => Ok(Some((s, what))),
+        _ => Ok(None),
+    }
+}
+/// The same, also while its run is paused: what was begun before that is not done twice.
+fn begun(v: &View, w: &Wish) -> Result<Option<(Session, Use)>, Fault> {
     let Some(s) = v.get::<Session>(&w.at)? else { return Ok(None) };
-    if s.phase != Phase::Acting || s.request != w.request || !is_live(v, &s)? {
+    let live = Doing::load(v, &s.run)?.live(&s.attempt()).is_some();
+    if s.phase != Phase::Acting || s.request != w.request || !live {
         return Ok(None);
     }
     // What already waits for a person was done as far as it can be. Doing it again would ask twice.
@@ -1479,7 +1539,7 @@ pub(crate) fn undone(v: &View, w: &Wish) -> Result<Option<(Session, Use)>, Fault
 }
 /// Takes what came of something the agent did, unless that no longer counts.
 pub(crate) fn did(tx: &mut Tx, w: &Wish, text: &str, failed: bool) -> Result<(), Fault> {
-    let Some((mut s, what)) = undone(tx, w)? else { return Ok(()) };
+    let Some((mut s, what)) = begun(tx, w)? else { return Ok(()) };
     let doing = Doing::load(tx, &s.run)?;
     let text = match doing.live(&s.attempt()) {
         Some(i) => workflows::secrets::hidden(tx, &doing, i, text)?,
@@ -1491,7 +1551,7 @@ pub(crate) fn did(tx: &mut Tx, w: &Wish, text: &str, failed: bool) -> Result<(),
 
 /// What the agent wanted was begun, and it waits until it hears how that ended.
 pub(crate) fn waits(tx: &mut Tx, w: &Wish, id: String) -> Result<(), Fault> {
-    let Some((mut s, _)) = undone(tx, w)? else { return Ok(()) };
+    let Some((mut s, _)) = begun(tx, w)? else { return Ok(()) };
     s.wanted[w.wanted].awaits = Some(id);
     act(tx, s)
 }

@@ -269,7 +269,7 @@ function Steer(p: { which: Which; work: AgentWork }) {
   return (
     <div className="steer">
       <Form key={round} op="agents.tell" submit={t("Tell it")} input={(form) => ({ ...p.which, text: String(form.get("text")) })} onDone={() => setRound(round + 1)}>
-        <TextField name="text" label={t("Tell it something")} hint={t("It reads this before it goes on thinking.")} rows={2} required />
+        <TextField name="text" label={t("Tell it something")} hint={p.work.still ? t("It reads this when its run goes on.") : t("It reads this before it goes on thinking.")} rows={2} required />
       </Form>
       <Heard work={p.work} />
       <div className="actions">
@@ -295,7 +295,7 @@ function Steer(p: { which: Which; work: AgentWork }) {
             />
           </FormButton>
         )}
-        <Act op="runs.pause" input={{ run: p.which.run }} />
+        {!p.work.still && <Act op="runs.pause" input={{ run: p.which.run }} />}
       </div>
       <details>
         <summary>{t("Take it with you")}</summary>
@@ -487,7 +487,7 @@ function RunParts(p: { run: string }) {
               {steps.map((s) => (
                 <li key={`${s.at}:${s.item}`} data-kind={s.kind}>
                   <div className="at-work">
-                    <StepMark state={s.state} />
+                    <StepMark state={s.stood ? "waiting" : s.state} />
                     <strong dir="auto">{s.name || s.id}</strong>
                     <span className="small muted">{kinds[s.kind]}</span>
                   </div>

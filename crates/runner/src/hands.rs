@@ -11,6 +11,7 @@ use crate::client::call;
 use crate::door::{Open, Terminal};
 use crate::image::Image;
 use crate::job::Step;
+use crate::limits::Group;
 use crate::log::Written;
 use crate::programs::{OURS, Running, WORK};
 use crate::proxy::PORT;
@@ -18,7 +19,7 @@ use crate::sandbox::{At, Pod, Program};
 use crate::{Result, Trouble, While, folder};
 use base64::Engine as _;
 use serde_json::json;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
@@ -63,6 +64,23 @@ pub struct Hands<'a> {
     pub room: &'a Path,
     pub visit: RefCell<Visiting>,
     pub browser: RefCell<Option<Browser>>,
+    /// For how long in all it held still, which does not count for how long a command may take.
+    pub stood: Cell<Duration>,
+}
+/// Everything in a step goes on when this is dropped, however that comes. What does not go on cannot be ended.
+struct Still<'a>(&'a Group);
+impl Still<'_> {
+    fn new(group: &Group) -> Result<Still<'_>> {
+        group.hold_still(true).while_("Holding the machine still")?;
+        Ok(Still(group))
+    }
+}
+impl Drop for Still<'_> {
+    fn drop(&mut self) {
+        if let Err(e) = self.0.hold_still(false) {
+            eprintln!("Cannot let a step go on: {e}");
+        }
+    }
 }
 /// How often it is asked while a command runs whether somebody wants to be at the machine.
 const LOOK: Duration = Duration::from_secs(2);
@@ -204,6 +222,9 @@ impl Hands<'_> {
         // Refused only when the step is no longer this machine's.
         let next: NextOut =
             call(self.step.s, "machines.errand", &asked, self.step.go_on).map_err(|_| Trouble::Stopped)?;
+        if next.still {
+            return self.hold_still(theirs);
+        }
         let mut v = self.visit.borrow_mut();
         v.looked = Some(Instant::now());
         if !next.taken {
@@ -220,6 +241,32 @@ impl Hands<'_> {
             v.here = Some(self.let_in(theirs, v.count)?);
         }
         Ok(next)
+    }
+    /// Its run is paused. Nothing on the machine goes on until that is over, or until a person wants to be there.
+    fn hold_still(&self, theirs: &Inside) -> Result<NextOut> {
+        if let Some(gone) = self.visit.borrow_mut().here.take() {
+            gone.end();
+        }
+        let since = Instant::now();
+        let held = Still::new(&self.pod.group)?;
+        self.step.note("The run is paused. This machine holds still, with everything on it");
+        let asked = json!({ "attempt": self.step.w.attempt });
+        let next = loop {
+            std::thread::sleep(LOOK);
+            match call::<NextOut>(self.step.s, "machines.errand", &asked, self.step.go_on) {
+                Ok(next) if !next.still => break next,
+                Ok(_) if (self.step.go_on)() => {}
+                _ => {
+                    // Nothing goes on for even a moment.
+                    self.pod.group.end();
+                    return Err(Trouble::Stopped);
+                }
+            }
+        };
+        drop(held);
+        self.stood.set(self.stood.get() + since.elapsed());
+        self.step.note("The machine goes on");
+        if next.taken { self.look(theirs) } else { Ok(next) }
     }
     /// The agent's files and network, and nothing that lets anyone act as the agent.
     fn for_people<'i>(
@@ -376,7 +423,7 @@ impl Hands<'_> {
         self.step.note(&format!("$ {}", command.trim().replace('\n', "\n  ")));
         writeln!(tell, "do {number}").while_(doing)?;
         let (said, ended) = (format!("said/{number}"), format!("ended/{number}"));
-        let until = Instant::now() + Duration::from_secs(seconds);
+        let (until, stood) = (Instant::now() + Duration::from_secs(seconds), self.stood.get());
         let (mut shown, mut pause) = (0, Duration::from_millis(10));
         let mut stopped = None;
         let code = loop {
@@ -399,7 +446,7 @@ impl Hands<'_> {
                 return Err("The workbench was closed while this ran.".to_owned().into());
             }
             self.step.signs.is_used();
-            let why = if Instant::now() > until {
+            let why = if Instant::now() > until + self.stood.get().saturating_sub(stood) {
                 Some(format!(
                     "It still ran after {seconds} seconds and was ended. Start what goes on running with & at the end, and its output sent to a file."
                 ))

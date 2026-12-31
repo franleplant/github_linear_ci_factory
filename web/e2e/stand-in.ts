@@ -34,7 +34,7 @@ export class Machine {
   /** Waits for a step to do besides those it is `doing`, and takes it. */
   async take(...doing: Attempt[]): Promise<Attempt> {
     for (let tries = 0; tries < 50; tries++) {
-      const { work } = await this.owner.use("machines_take", { ...this.me, doing });
+      const { work } = await this.owner.use("machines_take", { ...this.me, doing, stills: true });
       if (work) return work.attempt as Attempt;
       await new Promise((r) => setTimeout(r, 100));
     }
@@ -53,6 +53,10 @@ export class Machine {
       await new Promise((r) => setTimeout(r, 100));
     }
     throw new Error("The agent wanted nothing.");
+  }
+  /** Whether nothing may move on it, because its run is paused. */
+  async still(attempt: Attempt): Promise<boolean> {
+    return (await this.owner.use("machines_errand", { ...this.me, attempt })).still;
   }
   async did(attempt: Attempt, number: number, text: string, picture?: { media: string; data: string }, failed = false): Promise<void> {
     await this.owner.use("machines_errand_done", { ...this.me, attempt, number, text, failed, ...(picture && { picture }) });

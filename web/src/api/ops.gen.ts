@@ -538,6 +538,8 @@ export type AgentWork = {
   can_steer: boolean;
   /** It has a machine now that a person can take over, if they may steer it. */
   has_machine: boolean;
+  /** Its run is paused, and its machine holds still for that. */
+  still: boolean;
   /** The person who is at its machine. It waits until they hand it back. */
   taken?: AgentTaken | null;
   /** The line of its record with the last page that it saw in its browser, for `agents.transcript`. */
@@ -4742,6 +4744,8 @@ export type Machine = {
   added_at: number;
   /** When it last took, reported or asked for work. */
   seen_at: number;
+  /** It can hold still all that runs in a step, with its files and memory, for as long as a run is paused. */
+  stills?: boolean;
 };
 export type MachineBrowserAct = "click" | "go" | "type" | "press" | "wait" | "scroll" | "size";
 /** One thing done in a browser. */
@@ -7746,6 +7750,8 @@ export type RunPause = {
   short?: string | null;
   /** Other runs wait because of it, and the owner was told (WF-11). */
   told?: boolean;
+  /** Until when the machines of its agents hold still for it, with everything that is on them. If this is over, they are gone since then, with what was not pushed. Absent if no agent had one. */
+  machine_until?: number | null;
 };
 export type RunPauseCause = "person" | "budget" | "emergency" | "owner" | "parent" | "author" | "steered" | "model";
 /** One of the things that keep a run paused. */
@@ -8619,7 +8625,7 @@ export type StepRun = {
   door?: string | null;
   /** It is an agent's, and waits until people or other agents are done. */
   rest?: StepRest | null;
-  /** The program of an agent in it waits on its machine for more of what it used up. */
+  /** The program of an agent in it waits on its machine for more of what it used up, or the run is paused and the machine holds still. */
   stood?: StepStood | null;
   /** The decision it asked for. */
   decision?: string | null;
@@ -11737,7 +11743,7 @@ export interface Ops {
   /** Give this as `after` for more. */
   next?: number | null;
 } };
-  /** Stops one agent until a person lets it go on. It starts nothing new and can do nothing here, its runs wait, and so do the agents and workflows that it added. If it works in a program of its own, that program does not stop. */
+  /** Stops one agent until a person lets it go on. It starts nothing new and can do nothing here, its runs wait with their machines held still for up to two hours, and so do the agents and workflows that it added. If it works in a program of its own, that program does not stop. */
   "agents.pause": { input: {
   agent: string;
   /** For whoever wonders why it does nothing. */
@@ -11816,7 +11822,7 @@ export interface Ops {
   /** The most this step may cost in all, what it cost already included. */
   dollars: number;
 }; output: Record<string, never> };
-  /** Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted. */
+  /** Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted. Machines are taken away with everything on them that was not pushed. To look for a moment and go on after that, use fleet.steer with a pause. */
   "agents.stop_all": { input: {
   /** `org`, a team or a repository. */
   place: Scope;
@@ -17925,7 +17931,7 @@ export interface Ops {
   /** People and teams who answer for more agents than they keep up with. */
   behind: (BehindSponsor)[];
 } };
-  /** Pauses, stops or reprioritizes all agent work for a goal, project, team, repository or agent at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Work of people is left alone. */
+  /** Pauses, stops or reprioritizes all agent work for a goal, project, team, repository or agent at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Machines of agents hold still with their files for up to two hours of a pause, and are free again after that. Work of people is left alone. */
   "fleet.steer": { input: {
   /** `initiative:ID`, `project:ID`, `team:ID`, `repo:ID` or `agent:ID`. */
   of: string;
@@ -19076,6 +19082,8 @@ export interface Ops {
   added_at: number;
   /** When it last took, reported or asked for work. */
   seen_at: number;
+  /** It can hold still all that runs in a step, with its files and memory, for as long as a run is paused. */
+  stills?: boolean;
 } };
   /** For the runner program: the cache to start a step from, and whether it is exactly the one asked for. */
   "machines.cache": { input: {
@@ -19105,6 +19113,8 @@ export interface Ops {
   done: boolean;
   /** A person took the machine over. Let them in until this is false. */
   taken?: boolean;
+  /** The run is paused. Hold everything in the step still, with its files, until this is false. */
+  still?: boolean;
 } };
   /** For the runner program: what came of something an agent wanted done. */
   "machines.errand_done": { input: {
@@ -19245,6 +19255,8 @@ export interface Ops {
   added_at: number;
   /** When it last took, reported or asked for work. */
   seen_at: number;
+  /** It can hold still all that runs in a step, with its files and memory, for as long as a run is paused. */
+  stills?: boolean;
 } };
   /** For the runner program: adds to the log of a step it holds, in whole lines. */
   "machines.say": { input: {
@@ -19282,6 +19294,8 @@ export interface Ops {
   doing?: (StepAttempt)[];
   /** SHA-256, in lower-case hexadecimal, of a new random token. With it the step can fetch code and use Plumbline as its run, until it ends. */
   token_hash?: string | null;
+  /** It does what `still` in the answer to `machines.errand` asks for. */
+  stills?: boolean;
 }; output: {
   work?: MachineWork | null;
 } };
@@ -23418,7 +23432,7 @@ export interface Ops {
   attempt?: number | null;
   workbench?: Workbench | null;
 } };
-  /** Stops a run for now. What was being done starts again when it is resumed. */
+  /** Stops a run for now. The machine of an agent in it holds still with its files for up to two hours, and the agent goes on there when the run is resumed. After that, and for every other step, what was being done starts again on a new machine. */
   "runs.pause": { input: {
   run: string;
 }; output: {
@@ -27980,14 +27994,14 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.lift_stop": { title: "Lift emergency stop", about: "Lets agents work again. Runs that were paused stay paused unless you choose to continue them all.", query: false, destructive: false, needs: ["place"], fields: {"place":"text","resume":"flag"} },
   "agents.list": { title: "Agents", about: "The agents of the organization: what each is for, the model it thinks with, and who answers for it.", query: true, destructive: false, needs: [], fields: {"able":"text","place":"text"} },
   "agents.memory": { title: "What an agent remembers", about: "What an agent keeps from one task to the next, and where each thing came from. You see what came only from places that you can read.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","search":"text","after":"json"} },
-  "agents.pause": { title: "Pause agent", about: "Stops one agent until a person lets it go on. It starts nothing new and can do nothing here, its runs wait, and so do the agents and workflows that it added. If it works in a program of its own, that program does not stop.", query: false, destructive: false, needs: ["agent","why"], fields: {"agent":"text","why":"text"} },
+  "agents.pause": { title: "Pause agent", about: "Stops one agent until a person lets it go on. It starts nothing new and can do nothing here, its runs wait with their machines held still for up to two hours, and so do the agents and workflows that it added. If it works in a program of its own, that program does not stop.", query: false, destructive: false, needs: ["agent","why"], fields: {"agent":"text","why":"text"} },
   "agents.quality": { title: "Quality of work", about: "What became of the changes that a workflow or an agent made: how many were merged, taken back, sent back by a reviewer or abandoned, about how much time people spent on them, and what a merged change cost. Only work in places you can read is counted.", query: true, destructive: false, needs: [], fields: {"workflow":"text","agent":"text","weeks":"json"} },
   "agents.ready_made": { title: "Ready-made workflows", about: "Workflows that you can add as they are, with the agents that work in them. Once added, they are yours to change.", query: true, destructive: false, needs: [], fields: {} },
   "agents.refuse_access": { title: "Refuse the access", about: "Refuses agents the access that they asked for. They are told, go on without it, and cannot ask for the same again. You can still give it later.", query: false, destructive: false, needs: ["asks"], fields: {"asks":"texts","why":"text"} },
   "agents.resume": { title: "Let agent go on", about: "Ends every pause of this agent that someone set by hand. If something else holds it, such as nobody answering for it or an agent that added it, it stays paused, and the answer says so.", query: false, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "agents.save": { title: "Save agent", about: "Creates an agent from its text or its form, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there.", query: false, destructive: false, needs: [], fields: {"agent":"text","text":"text","definition":"json","sponsor":"json"} },
   "agents.set_limit": { title: "Change an agent's limit", about: "Changes the most a working agent may cost in this step. The budgets of its run, workflow, team and organization still hold.", query: false, destructive: false, needs: ["run","at","dollars"], fields: {"run":"text","at":"json","item":"json","dollars":"json"} },
-  "agents.stop_all": { title: "Stop all agents", about: "Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted.", query: false, destructive: true, needs: ["place"], fields: {"place":"text"} },
+  "agents.stop_all": { title: "Stop all agents", about: "Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted. Machines are taken away with everything on them that was not pushed. To look for a moment and go on after that, use fleet.steer with a pause.", query: false, destructive: true, needs: ["place"], fields: {"place":"text"} },
   "agents.take_machine": { title: "Take over its machine", about: "Opens a terminal on the machine that an agent works on now, with its files and its network. The agent waits until you hand it back. Its access is not there, and no secrets are. What is typed and shown is kept in the log of its step.", query: false, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json","minutes":"json"} },
   "agents.take_over": { title: "Take over agent", about: "Accepts an agent as it stands. The agents that added or changed it do not count any more, so it no longer pauses with them or spends from their budgets. From then on it can do at most what you can do now.", query: false, destructive: false, needs: ["agent"], fields: {"agent":"text","version":"json"} },
   "agents.tell": { title: "Tell a working agent", about: "Sends a message to an agent while it works. It reads it before it goes on thinking, and treats it as part of its task.", query: false, destructive: false, needs: ["run","at","text"], fields: {"run":"text","at":"json","item":"json","text":"text"} },
@@ -28313,7 +28327,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "fleet.resume": { title: "Resume agent work", about: "Ends a pause of the work of many agents. Only what that pause stopped goes on. What a budget or someone else stopped stays as it is.", query: false, destructive: false, needs: ["steering"], fields: {"steering":"text"} },
   "fleet.retire": { title: "Retire agent", about: "Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members.", query: false, destructive: true, needs: ["agent","why"], fields: {"agent":"text","why":"text","to":"text"} },
   "fleet.roster": { title: "All agents", about: "Every agent there is, wherever it runs: what it is for, who answers for it, what it is doing now, what it did last, what it cost, and what came of its work. It points out agents that do the same, that do nothing, or that cost much, and who answers for more agents than they keep up with.", query: true, destructive: false, needs: [], fields: {"team":"text","sponsor":"text","state":"text","agent":"text"} },
-  "fleet.steer": { title: "Steer agent work", about: "Pauses, stops or reprioritizes all agent work for a goal, project, team, repository or agent at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Work of people is left alone.", query: false, destructive: true, needs: ["of","kind","why"], fields: {"of":"text","kind":"text","why":"text","until":"json","priority":"json"} },
+  "fleet.steer": { title: "Steer agent work", about: "Pauses, stops or reprioritizes all agent work for a goal, project, team, repository or agent at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Machines of agents hold still with their files for up to two hours of a pause, and are free again after that. Work of people is left alone.", query: false, destructive: true, needs: ["of","kind","why"], fields: {"of":"text","kind":"text","why":"text","until":"json","priority":"json"} },
   "fleet.steering": { title: "Steering", about: "One action that steered the work of many agents: what it was, why, where it takes effect, and which agents have not said since where they stand.", query: true, destructive: false, needs: ["steering"], fields: {"steering":"text"} },
   "fleet.steerings": { title: "Steered work", about: "Pauses of the work of many agents that hold now, what waits for someone to agree, and what was done lately.", query: true, destructive: false, needs: [], fields: {"of":"text"} },
   "freedom.give": { title: "Let it work alone again", about: "Lets a policy hold for an agent again, after its results took it out or its model, instructions or tools changed. Counting starts anew. The policy itself stays as it is. Only a person who manages the place can do this.", query: false, destructive: true, needs: ["agent","policy","place","why"], fields: {"agent":"text","policy":"text","place":"text","why":"text"} },
@@ -28390,7 +28404,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "machines.report": { title: "Say what a machine is", about: "For the runner program: that the machine is there, and what it is. Call it at the start, and every minute while there is no work.", query: false, destructive: false, needs: ["machine","key"], fields: {"machine":"text","key":"text","is":"json"} },
   "machines.say": { title: "Write to the log", about: "For the runner program: adds to the log of a step it holds, in whole lines.", query: false, destructive: false, needs: ["machine","key","attempt","part","text"], fields: {"machine":"text","key":"text","attempt":"json","part":"json","text":"text"} },
   "machines.secrets": { title: "Secrets for a step", about: "For the runner program: the values of the secrets of a step it holds, and proofs of who it is. They are never kept in an answer to a command.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json","renew":"flag"} },
-  "machines.take": { title: "Take work", about: "For the runner program: takes the next step, held for a minute at a time.", query: false, destructive: false, needs: ["machine","key"], fields: {"machine":"text","key":"text","doing":"json","token_hash":"text"} },
+  "machines.take": { title: "Take work", about: "For the runner program: takes the next step, held for a minute at a time.", query: false, destructive: false, needs: ["machine","key"], fields: {"machine":"text","key":"text","doing":"json","token_hash":"text","stills":"flag"} },
   "machines.think": { title: "Ask the model", about: "For the runner program: hands on what an agent's program asks its model. The model is the agent's, whatever the program names, and the cost counts for the agent.", query: false, destructive: false, needs: ["machine","key","attempt","body"], fields: {"machine":"text","key":"text","attempt":"json","body":"json"} },
   "machines.thought": { title: "What the model said", about: "For the runner program: the answer to something that an agent's program asked its model, once it is there.", query: true, destructive: false, needs: ["machine","key","attempt","number"], fields: {"machine":"text","key":"text","attempt":"json","number":"json"} },
   "machines.waiting": { title: "Is there work", about: "For the runner program: whether there is work this machine could take.", query: true, destructive: false, needs: ["machine","key"], fields: {"machine":"text","key":"text"} },
@@ -28580,7 +28594,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "runs.log": { title: "Log", about: "What a step wrote, by line. Starts at its first error if asked, and can search.", query: true, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json","attempt":"json","from":"json","at_error":"flag","search":"text","limit":"json"} },
   "runs.made": { title: "What a run made", about: "The tickets, pull requests, messages and other things that a run made or changed, as far as you can see them.", query: true, destructive: false, needs: ["run"], fields: {"run":"text","after":"text"} },
   "runs.open_terminal": { title: "Open terminal", about: "Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded.", query: false, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json","minutes":"json","command_first":"flag"} },
-  "runs.pause": { title: "Pause run", about: "Stops a run for now. What was being done starts again when it is resumed.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
+  "runs.pause": { title: "Pause run", about: "Stops a run for now. The machine of an agent in it holds still with its files for up to two hours, and the agent goes on there when the run is resumed. After that, and for every other step, what was being done starts again on a new machine.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "runs.record_step": { title: "Say what happened", about: "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", query: false, destructive: false, needs: ["run","at","done"], fields: {"run":"text","at":"json","item":"json","done":"flag"} },
   "runs.rerun": { title: "Run again", about: "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.", query: false, destructive: false, needs: ["run"], fields: {"run":"text","from_failed":"flag","changed":"flag"} },
   "runs.resume": { title: "Resume run", about: "Lets a paused run go on from where it was. If something else keeps it paused too, it goes on once that is gone, and the answer says what it is.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },

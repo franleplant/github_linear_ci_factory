@@ -2,7 +2,7 @@
 //! person sees of it and how they take one over, and what happens to work that is under way.
 
 use crate::ops::{Agent, member};
-use crate::work::{self, Session};
+use crate::work::{self, Phase, Session};
 use crate::{event, operation};
 use kernel::op::RefusalCode;
 use kernel::*;
@@ -157,7 +157,9 @@ fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         let mut works = owner.is_some();
         let mut held = owner.map(|m| tx.is_paused(&m)).transpose()?.unwrap_or(false);
         for s in tx.list::<Session>(&(&r.id,), None, usize::MAX)?.items {
-            if work::is_live(tx, &s)? {
+            // What it paused itself goes on as well, although nothing is at work in it now.
+            let live = || Ok::<_, Fault>(engine::Doing::load(tx, &r.id)?.live(&s.attempt()).is_some());
+            if s.phase != Phase::Ended && (ours || live()?) {
                 works = true;
                 held |= match tx.get::<Member>(&s.agent)? {
                     Some(m) if m.active => tx.is_paused(&m)?,
