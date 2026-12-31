@@ -5557,7 +5557,9 @@ fn a_changed_answer_sends_back_what_was_done_with_the_old_one_or_marks_it() {
     assert!(change(50, &cleo, &boxes, 1, true).is_err());
     change(50, &ben, &boxes, 1, true).unwrap();
     let t = get(50, &boxes);
-    assert_eq!(t["ticket"]["reopened_why"], "The answer to \"How large?\" was changed. It is now: 24 cm.");
+    let why = |d: &Value| json!(format!("The answer to decision:{} was changed.", id(d).as_str().unwrap()));
+    assert_eq!(t["ticket"]["reopened_why"], why(&decided(50, &ben, &boxes)));
+    assert!(t["had_finished"].is_null(), "the agent did nothing wrong: {t}");
     assert!(look(50, &ana).is_empty());
     let read = o.at(51, &ana, "tickets.context", json!({ "ticket": boxes })).unwrap();
     let read = read["sections"].as_array().unwrap().iter().map(|s| s["text"].as_str().unwrap().to_owned());
@@ -5587,4 +5589,49 @@ fn a_changed_answer_sends_back_what_was_done_with_the_old_one_or_marks_it() {
     let refused =
         o.at(92, &ben, "decisions.change", json!({ "decision": late, "option": 1, "send_back": true })).unwrap_err();
     assert!(refused.message.starts_with("Nothing that you could send back"), "{refused:?}");
+
+    // What was asked in a private channel stays there, though its ticket goes back.
+    let channel = json!({ "name": "secret", "private": true, "members": [ben] });
+    let channel = o.at(100, &ana, "chat.create_channel", channel).unwrap()["id"].as_str().unwrap().to_owned();
+    let t = json!({ "team": "core", "title": "Order ribbons", "unrelated": true });
+    let ribbons = o.at(100, &ben, "tickets.create", t).unwrap()["id"].as_str().unwrap().to_owned();
+    let ask = |place: String, about: &str| {
+        json!({ "conversation": place, "question": "For the Miller wedding?", "about": [format!("ticket:{about}")],
+            "options": [{ "label": "Yes, gold" }, { "label": "No, plain" }] })
+    };
+    let d = o.at(100, &ana, "decisions.ask", ask(format!("channel:{channel}"), &ribbons)).unwrap();
+    o.at(101, &ben, "decisions.answer", json!({ "decision": d["id"], "option": 0 })).unwrap();
+    o.at(102, &ana, "tickets.give", json!({ "ticket": ribbons, "agent": helper })).unwrap();
+    settle(102);
+    let own = decided(102, &cleo, &ribbons);
+    if own["decision"]["state"] == "open" {
+        o.at(103, &ben, "decisions.answer", json!({ "decision": id(&own), "option": 0 })).unwrap();
+        settle(103);
+    }
+    let change = json!({ "decision": d["id"], "option": 1, "comment": "They called it off.", "send_back": true });
+    let new = o.at(110, &ben, "decisions.change", change).unwrap();
+    let t = o.at(110, &cleo, "tickets.get", json!({ "ticket": ribbons })).unwrap();
+    assert_eq!(
+        t["ticket"]["reopened_why"],
+        json!(format!("The answer to decision:{} was changed.", new["id"].as_str().unwrap()))
+    );
+    let read = [&t, &o.at(110, &cleo, "tickets.context", json!({ "ticket": ribbons })).unwrap()].map(Value::to_string);
+    assert!(
+        !read.iter().any(|r| r.contains("Miller") || r.contains("plain") || r.contains("called it off")),
+        "{read:?}"
+    );
+
+    // Words from outside stay from outside, whoever changes the answer.
+    let outsider = Actor { untrusted: true, ..Actor::member(&ana, "web") };
+    let strange = ask(format!("ticket:{ribbons}"), &ribbons);
+    let strange = world::ask(&o.engine, "r", &outsider, "decisions.ask", strange, None, 120).unwrap().output;
+    o.at(121, &ben, "decisions.answer", json!({ "decision": strange["id"], "option": 0 })).unwrap();
+    let new = o.at(122, &ben, "decisions.change", json!({ "decision": strange["id"], "option": 1 })).unwrap();
+    let all = o.at(123, &ben, "chat.read", json!({ "conversation": format!("ticket:{ribbons}") })).unwrap();
+    let from = |d: &Value| {
+        let mut all = all["messages"].as_array().unwrap().iter();
+        all.find(|m| m["decision"] == d["id"]).unwrap()["origin"]["untrusted"].clone()
+    };
+    assert!(!from(&strange).is_null());
+    assert_eq!(from(&new), from(&strange));
 }

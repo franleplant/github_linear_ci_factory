@@ -149,7 +149,14 @@ pub fn ask<O: Objects>(
     let elsewhere = who.run.is_none() && settled.is_none() && author(tx, &who.member)?.kind == MemberKind::Agent;
     // Nobody has to look at what is settled already.
     let hear = if settled.is_some() { Vec::new() } else { [&i.ask, tell].concat() };
-    let new = New { text: question.clone(), decision: Some(id.clone()), tell: hear, ..New::default() };
+    // Asking again what came from outside does not make it the words of whoever asks now.
+    let first =
+        earlier.as_ref().map(|d| tx.as_system("only where it came from", |tx| spot::message_by_id(tx, &d.message)));
+    let origin = match first.transpose()?.flatten() {
+        Some(m) => Some(tx.origin(&s.place, &[&question], Some(&m.origin))?),
+        None => None,
+    };
+    let new = New { text: question.clone(), decision: Some(id.clone()), tell: hear, origin, ..New::default() };
     let m = post::<O>(tx, who, &i.conversation, new)?.message;
     let mut about = about;
     if s.channel.is_none() && !about.contains(&s.id) {

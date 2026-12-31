@@ -287,13 +287,34 @@ fn comes_back(tx: &mut Tx, t: Ticket, why: Option<&str>) -> Result<Ticket, Fault
         }
         crate::sent_back::note(tx, &t, why)?;
     }
-    let mut t = looked_at(tx, t)?;
-    if let Some(why) = why {
-        let all: Vec<&str> = t.content().into_iter().chain([why]).collect();
-        t.origin = tx.origin(&t.scope(), &all, Some(&t.origin))?;
-        t.reopened_why = Some(why.to_owned());
+    let t = looked_at(tx, t)?;
+    match why {
+        Some(why) => says(tx, t, why),
+        None => Ok(t),
     }
+}
+fn says(tx: &Tx, mut t: Ticket, why: &str) -> Result<Ticket, Fault> {
+    let all: Vec<&str> = t.content().into_iter().chain([why]).collect();
+    t.origin = tx.origin(&t.scope(), &all, Some(&t.origin))?;
+    t.reopened_why = Some(why.to_owned());
     Ok(t)
+}
+/// Gives what an agent handed in or finished to it again, because something that it went by has changed. It did
+/// nothing wrong, so this is not kept with what people found missing in its work. Everyone who reads the ticket
+/// reads `why`.
+pub fn once_more(tx: &mut Tx, ticket: &str, agent: &str, why: &str) -> Result<(), Fault> {
+    let t = life::mine(tx, ticket)?;
+    let t = if t.category.is_closed() {
+        life::reopen(tx, t, Some(why.to_owned()))?
+    } else {
+        let t = looked_at(tx, t)?;
+        says(tx, t, why)?
+    };
+    if t.hold.is_some() {
+        return Err(Fault::conflict("Someone holds this ticket by now, so its work cannot be sent back."));
+    }
+    can_do(tx, agent, &t.team)?;
+    give(tx, t, agent)
 }
 pub(crate) fn give(tx: &mut Tx, mut t: Ticket, agent: &str) -> Result<(), Fault> {
     t.assignee = Some(agent.to_owned());
