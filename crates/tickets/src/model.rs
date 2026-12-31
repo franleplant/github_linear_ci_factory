@@ -596,6 +596,9 @@ pub struct Outside {
     /// kept.
     #[serde(default)]
     pub began_at: Option<u64>,
+    /// The one of its kind that took its place, so that only that one still counts. Kept here, whatever is reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced_by: Option<String>,
 }
 impl Record for Outside {
     const TABLE: &'static str = "ticket_outside";

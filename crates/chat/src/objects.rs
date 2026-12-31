@@ -86,6 +86,10 @@ pub trait Objects: 'static {
     /// The agents at work on what a conversation is about, and whether they read what the actor writes there. The
     /// actor may read the conversation.
     fn hears(v: &View, conversation: &str, place: &Scope) -> Result<Vec<crate::hears::Hears>, Fault>;
+    /// What agents handed in or finished after a question had an answer, as far as the reader may send it back.
+    fn built_on(v: &View, d: &Decision) -> Result<Vec<crate::decisions::BuiltOn>, Fault>;
+    /// Gives that to the same agents again as the actor, with the answer that `new` has.
+    fn send_back(tx: &mut Tx, new: &Decision, all: Vec<crate::decisions::BuiltOn>) -> Result<(), Fault>;
     /// The run that led to this one, over however many helpers and runs that started others. It is the
     /// run itself if nothing did. Called without access checks, and nothing about it is shown.
     fn first_run(v: &View, run: &str) -> Result<String, Fault>;

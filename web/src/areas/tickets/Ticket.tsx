@@ -17,6 +17,7 @@ import { Exchange } from "./Outside";
 import { GiveTo, Given, SendBack, isGiven, isHandedIn, useAble } from "./Give";
 import { AskForTickets } from "./Proposals";
 import { Suggestions } from "./Triage";
+import { ChangedSince } from "../chat/Decision";
 import { TicketFields, cleared, fieldsOf } from "./fields";
 import { sentence } from "./history";
 import { WantedBy } from "../plans/Customers";
@@ -530,9 +531,16 @@ function Behind(p: { detail: Detail }) {
   const who = <Who id={by.member} />;
   const plain = !word.on_word;
   const assumed = last.assumed ?? [];
-  if (plain && last.made.length === 0 && assumed.length === 0) return null;
+  const changed = last.changed ?? [];
+  if (plain && last.made.length === 0 && assumed.length === 0 && changed.length === 0) return null;
   return (
     <Section title={isHandedIn(p.detail) ? t("The agent says that this is done") : left ? t("Something is left") : plain ? t("What came of it") : t("Only its agent says that it is done")}>
+      {changed.length > 0 && (
+        <div>
+          <p className="muted small">{t("An answer behind it was changed since")}</p>
+          <ChangedSince all={changed} />
+        </div>
+      )}
       {left && rest.length > 0 && (
         <ul className="plain">
           {rest.map((r) => (

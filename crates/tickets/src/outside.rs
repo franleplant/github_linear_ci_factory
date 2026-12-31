@@ -101,6 +101,7 @@ pub fn pull_reverted(tx: &mut Tx, id: &str) -> Result<(), Fault> {
 pub fn changed(tx: &mut Tx, mut new: Outside) -> Result<(), Fault> {
     let old = tx.get::<Outside>(&new.key())?;
     new.began_at = old.as_ref().map_or(Some(tx.now()), |o| o.began_at);
+    new.replaced_by = old.as_ref().and_then(|o| o.replaced_by.clone());
     let old = old.filter(|o| o.finished);
     let was = old.is_some();
     new.finished_at = new.finished.then(|| old.and_then(|o| o.finished_at).unwrap_or(tx.now()));
@@ -108,10 +109,12 @@ pub fn changed(tx: &mut Tx, mut new: Outside) -> Result<(), Fault> {
     if was == new.finished { Ok(()) } else { ripple(tx, On::Outside(new.kind, new.id)) }
 }
 
-/// A new decision takes the place of one nobody made, so whatever waited on that one waits on this.
+/// A new decision takes the place of an earlier one. If nobody made that, whatever waited on it waits on this.
 pub fn replaced(tx: &mut Tx, on: OutsideKind, old: &str, new: &str) -> Result<(), Fault> {
-    let open = |o: Outside| (!o.finished).then_some(o);
-    if tx.get::<Outside>(&(on.name().into(), old.to_owned()))?.and_then(open).is_none() {
+    let Some(o) = tx.get::<Outside>(&(on.name().into(), old.to_owned()))? else { return Ok(()) };
+    let finished = o.finished;
+    tx.put(&Outside { replaced_by: Some(new.to_owned()), ..o })?;
+    if finished {
         return Ok(());
     }
     let waiting = tx.by::<Await>("on", &(on.name(), old), None, usize::MAX)?.items;

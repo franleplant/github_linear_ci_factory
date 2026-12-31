@@ -1082,6 +1082,15 @@ export type BuiltInRule = {
   says: string;
   reason: string;
 };
+/** Work of an agent that is over and was done with the answer to a question. */
+export type BuiltOn = {
+  /** Such as `ticket:k3f9`. */
+  ticket: string;
+  /** The agent that did it, or that asked, such as `member:k3f9`. */
+  agent: string;
+  /** The ticket is finished. Otherwise its agent says that it is done, and nobody has looked yet. */
+  finished: boolean;
+};
 /** Someone whom the rules name let it through without approvals or evidence. */
 export type Bypass = {
   by: Author;
@@ -2409,6 +2418,8 @@ export type DecisionOut = {
   can_answer: boolean;
   /** Whether you can decide it differently, with `decisions.change`. */
   can_change?: boolean;
+  /** What agents handed in or finished with this answer, or with one that it replaced, as far as you may send it back. `decisions.change` does that with `send_back`. */
+  built_on?: (BuiltOn)[];
   asked_by: Writer;
   closed_by?: Writer | null;
   /** What it is for, and what waits for an answer. */
@@ -3885,6 +3896,8 @@ export type HandedIn = {
   left: (string)[];
   /** What its agent took for granted where nobody had said. If that is wrong, so is the rest. */
   assumed?: (string)[];
+  /** Decisions whose answer was changed after its agent was done, such as `decision:x7k2`. It was done with the earlier one. */
+  changed?: (string)[];
   /** What someone had said was missing when it came back before. */
   asked?: string | null;
   /** The agent has finished no ticket yet, so nobody knows how it works. */
@@ -4575,6 +4588,8 @@ export type LastWords = {
   not_done: (string)[];
   /** What it took for granted where nobody had said. */
   assumed?: (string)[];
+  /** Decisions whose answer was changed after this work was over, such as `decision:x7k2`, as far as you can see them. */
+  changed?: (string)[];
   /** What it made for this ticket, such as `document:x7k2`, as far as you can see it. */
   made: (string)[];
   /** Its run recorded evidence. */
@@ -15630,7 +15645,7 @@ export interface Ops {
   /** When they were told, in milliseconds since 1970. */
   heard_at?: number | null;
 } };
-  /** Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back. */
+  /** Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back. With `send_back`, agents do again what they finished with the earlier answer. */
   "decisions.change": { input: {
   decision: string;
   /** Counted from 0. */
@@ -15639,6 +15654,8 @@ export interface Ops {
   comment?: string;
   /** If none of the options fits: the answer in your own words, up to 200 characters. It becomes one more option, so `option` is then their number, such as 2 where there are two. */
   own_words?: string | null;
+  /** Also send back what agents handed in or finished with the earlier answer, listed in `built_on` of the decision. Each ticket goes to its agent again, which reads the new answer first. */
+  send_back?: boolean;
 }; output: {
   id: string;
   question: string;
@@ -15728,6 +15745,8 @@ export interface Ops {
   can_answer: boolean;
   /** Whether you can decide it differently, with `decisions.change`. */
   can_change?: boolean;
+  /** What agents handed in or finished with this answer, or with one that it replaced, as far as you may send it back. `decisions.change` does that with `send_back`. */
+  built_on?: (BuiltOn)[];
   asked_by: Writer;
   closed_by?: Writer | null;
   /** What it is for, and what waits for an answer. */
@@ -28432,7 +28451,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "decisions.answer_together": { title: "Answer together", about: "Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.", query: false, destructive: false, needs: ["decisions","option"], fields: {"decisions":"texts","option":"json","comment":"text","own_words":"text"} },
   "decisions.answers": { title: "Answers to you", about: "How the questions ended that you asked, as far as you have not said that you read it. Over MCP they come by themselves with whatever you do next, once.", query: true, destructive: false, needs: [], fields: {} },
   "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time. Go on with what does not depend on it. An agent is told the answer with the next thing it does here over MCP, or finds it with `decisions.answers`.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","looked_up":"texts","ask":"texts","or_else":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
-  "decisions.change": { title: "Change the answer", about: "Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text","own_words":"text"} },
+  "decisions.change": { title: "Change the answer", about: "Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back. With `send_back`, agents do again what they finished with the earlier answer.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text","own_words":"text","send_back":"flag"} },
   "decisions.end_standing": { title: "End a standing answer", about: "Asks people again from now on, also in runs that it already let go on: what they have not done yet, they ask again. What was done stays.", query: false, destructive: false, needs: ["id","reason"], fields: {"id":"text","reason":"text"} },
   "decisions.get": { title: "Decision", about: "A decision, its options, the ticket and goal it is for, what waits for it, and how it ended.", query: true, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "decisions.give_back": { title: "Give back", about: "Gives back a decision that you took, so that it waits for everyone who was asked again.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },

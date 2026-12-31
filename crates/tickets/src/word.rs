@@ -62,6 +62,10 @@ pub struct Last {
     /// What it took for granted where nobody had said.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assumed: Vec<String>,
+    /// Decisions whose answer was changed after this work was over, such as `decision:x7k2`, as far as you can see
+    /// them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed: Vec<String>,
     /// What it made for this ticket, such as `document:x7k2`, as far as you can see it.
     pub made: Vec<String>,
     /// Its run recorded evidence.

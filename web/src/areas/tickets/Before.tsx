@@ -4,6 +4,7 @@ import { useRead } from "../../api/client";
 import type { DecisionOut, Note } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { Reference, Said, Section, Time, Who } from "../../ui";
+import { ChangeIt } from "../chat/Decision";
 
 type Moment = { at: number; note: Note } | { at: number; decided: DecisionOut };
 
@@ -64,7 +65,7 @@ function Decided(p: { of: DecisionOut }) {
         {d.closed_by ? rich("{who} decided {when}", { who: <Who key="who" id={d.closed_by.member} />, when: <Time key="when" at={d.closed_at ?? 0} /> }) : rich("Decided {when} without an answer, as the agent proposed", { when: <Time key="when" at={d.closed_at ?? 0} /> })}
       </p>
       <p>
-        <Reference subject={`decision:${d.id}`} plain /> <strong dir="auto">{chosen}</strong>
+        <Reference subject={`decision:${d.id}`} plain /> <strong dir="auto">{chosen}</strong> {p.of.can_change && <ChangeIt id={d.id} />}
       </p>
       {d.comment && <Said text={d.comment} />}
     </>

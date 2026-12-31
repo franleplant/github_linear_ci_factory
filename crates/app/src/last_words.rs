@@ -27,8 +27,9 @@ fn whole(text: &str) -> String {
 
 pub fn of(v: &View, t: &Ticket, by: &Author) -> Result<Last, Fault> {
     // Someone with a program of its own works in no run, and what it made cannot be told from the rest.
-    let Some(run) = &by.run else { return Ok(Last::default()) };
-    let mut last = Last { made: made(v, t, run)?, ..Last::default() };
+    let changed = crate::built_on::changed(v, t)?;
+    let Some(run) = &by.run else { return Ok(Last { changed, ..Last::default() }) };
+    let mut last = Last { made: made(v, t, run)?, changed, ..Last::default() };
     last.evidence = !v.by::<Batch>("run", &(run,), None, 1)?.items.is_empty();
     if !v.may_know_run(run)? {
         return Ok(last);

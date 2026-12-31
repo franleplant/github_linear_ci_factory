@@ -173,6 +173,12 @@ mod tests {
         fn hears(_: &View, _: &str, _: &Scope) -> Result<Vec<crate::hears::Hears>, Fault> {
             Ok(vec![])
         }
+        fn built_on(_: &View, _: &crate::model::Decision) -> Result<Vec<crate::decisions::BuiltOn>, Fault> {
+            Ok(vec![])
+        }
+        fn send_back(_: &mut Tx, _: &crate::model::Decision, _: Vec<crate::decisions::BuiltOn>) -> Result<(), Fault> {
+            unreachable!()
+        }
         fn first_run(_: &View, run: &str) -> Result<String, Fault> {
             Ok(run.into())
         }
