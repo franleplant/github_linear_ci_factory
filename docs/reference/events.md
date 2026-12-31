@@ -109,6 +109,15 @@ A passkey, password or email address was removed from an account.
 | `what` | text |  |
 
 
+## agent.abilities_changed
+
+Someone changed what an agent is said to be able to do, which decides which tickets it gets.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
 ## agent.access_answered
 
 An agent has the access that it asked for, or a person refused it.

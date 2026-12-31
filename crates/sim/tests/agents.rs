@@ -5190,3 +5190,89 @@ fn agents_that_a_person_let_go_on_take_the_next_ticket_until_it_ends() {
     let no = no.unwrap_err().message;
     assert!(no.contains("in another team") && !no.contains("cellar"), "{no}");
 }
+
+#[test]
+fn a_ticket_goes_by_itself_only_to_an_agent_that_can_do_it() {
+    const HOUR: u64 = 3_600_000;
+    let o = Org::new().with_a_model();
+    let rosa = o.person("Rosa", Some("manage"));
+    let agent = |name: &str| {
+        let text = format!("name = '{name}'\ninstructions = 'Help.'\n{TOOLS}");
+        o.ok(&o.owner, "agents.save", json!({ "text": text }))["agent"]["id"].as_str().unwrap().to_owned()
+    };
+    let (ann, bob) = (agent("Ann"), agent("Bob"));
+    let settle = |now: u64| {
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+    };
+    o.script.answers(move |_| vec![("finish", json!({ "outcome": "done", "summary": "Done." }))]);
+    let repo = o.ok(&o.owner, "code.create", json!({ "name": "till", "visibility": "private" }))["id"].clone();
+    let new = |title: &str, set: Value| {
+        let mut t = json!({ "team": "core", "title": title, "unrelated": true });
+        t.as_object_mut().unwrap().extend(set.as_object().unwrap().clone());
+        o.at(10, &o.owner, "tickets.create", t).unwrap()["id"].as_str().unwrap().to_owned()
+    };
+    let plain = new("Count apples", json!({}));
+    let design = new("Draw the sign", json!({ "needs": ["design"] }));
+    let weld = new("Mend the gate", json!({ "needs": ["welding"] }));
+    let code = new("Round the prices", json!({ "repositories": [repo] }));
+
+    // Nobody but those who answer for the agent says what it can do.
+    let ida = o.person("Ida", Some("write"));
+    let can = json!({ "member": bob, "add": ["Design"] });
+    assert!(o.no(&ida, "tickets.can_do", can.clone()).contains("Only whoever answers for this agent"));
+    assert!(o.no(&o.owner, "tickets.can_do", json!({ "member": ida, "add": ["design"] })).contains("agent"));
+    assert_eq!(o.ok(&o.owner, "tickets.can_do", can)["said"], json!(["design"]));
+    o.ok(&bob, "tickets.can_do", json!({ "member": bob, "add": ["sketching"] }));
+    let bobs = o.ok(&o.owner, "tickets.can_do", json!({ "member": bob, "remove": ["sketching"] }));
+    assert_eq!(bobs["said"], json!(["design"]));
+
+    // It is said beforehand who gets what, and what nobody can do. Bob gets what only he can.
+    let team = |who: &str| {
+        let all = o.at(10, who, "tickets.free_agents", json!({})).unwrap()["teams"].clone();
+        all.as_array().unwrap().iter().find(|t| t["team"] == "core").unwrap().clone()
+    };
+    let free = team(&o.owner);
+    let gets = |agent: &str| {
+        let all = free["gives"].as_array().unwrap();
+        all.iter().find(|g| g["agent"] == agent).map(|g| g["ticket"].as_str().unwrap().to_owned())
+    };
+    assert_eq!((gets(&ann), gets(&bob)), (Some(plain.clone()), Some(design.clone())), "{free}");
+    assert_eq!(free["suits_none_count"], 2);
+    let none = free["suits_none"].as_array().unwrap();
+    assert_eq!((&none[0]["ticket"]["id"], &none[0]["needs"]), (&json!(weld), &json!(["welding"])));
+    assert_eq!((&none[1]["ticket"]["id"], &none[1]["repositories"]), (&json!(code), &json!([repo])));
+    let who = o.ok(&o.owner, "tickets.who_can", json!({ "ticket": design }));
+    let lacks = |a: &str| who.as_array().unwrap().iter().find(|x| x["agent"] == a).unwrap()["needs"].clone();
+    assert_eq!((who[0]["agent"].clone(), lacks(&bob), lacks(&ann)), (json!(bob), Value::Null, json!(["design"])));
+
+    // Whoever asks for the next one hears why there is none for it.
+    o.ok(&o.owner, "tickets.can_do", json!({ "member": ann, "add": ["counting"] }));
+    o.ok(&o.owner, "tickets.update", json!({ "ticket": plain, "assignee": o.owner }));
+    let none = o.ok(&ann, "tickets.claim_next", json!({ "team": "core" }));
+    assert_eq!(none["ticket"], Value::Null, "{none}");
+    let why = none["because"].as_str().unwrap();
+    assert!(why.contains("not for you: 3") && why.contains("design, welding") && why.contains("repository"), "{why}");
+
+    // Those who go on by themselves leave out what they cannot do, until someone says that they can.
+    let all = json!({ "team": "core", "agents": [ann, bob], "until": 10 + 8 * HOUR });
+    o.here(10, &rosa, "tickets.keep_on", all).unwrap();
+    settle(10);
+    let holds = |t: &str| {
+        let t = o.at(10 + HOUR, &o.owner, "tickets.get", json!({ "ticket": t })).unwrap();
+        (t["ticket"]["category"].as_str().unwrap().to_owned(), t["ticket"]["assignee"].clone())
+    };
+    assert_eq!(holds(&design), ("in_review".into(), json!(bob)));
+    assert_eq!([holds(&weld).0, holds(&code).0], ["not_started", "not_started"]);
+    o.ok(&o.owner, "tickets.can_do", json!({ "member": ann, "add": ["welding"] }));
+    o.ok(
+        &o.owner,
+        "access.give",
+        json!({ "place": format!("repo:{}", repo.as_str().unwrap()), "to": { "member": bob }, "level": "write" }),
+    );
+    settle(10 + HOUR);
+    assert_eq!(holds(&weld), ("in_review".into(), json!(ann)));
+    assert_eq!(holds(&code), ("in_review".into(), json!(bob)));
+}

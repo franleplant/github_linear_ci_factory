@@ -150,6 +150,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(::tickets::standing::ForYou(home::waits_for_me))
         .with(::tickets::word::LastOf(last_words::of))
         .with(::tickets::free::Idle(home::idle))
+        .with(::tickets::suits::Uses(home::uses))
         .with(workflows::spending::GoalOf(costs::goal_of))
         .with(admin::usage::Goals(costs::goal))
         .with(workflows::engine::Pauses(steering::run_paused))
