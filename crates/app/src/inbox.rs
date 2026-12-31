@@ -753,12 +753,17 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             what
         }
         "project.update_posted" => "There is an update on how this project is going.",
+        "project.look_due" => return look(tx, h),
+        "project.looks_again" => return settled(tx, &e.subject, None, |w| w == LOOK).map(drop),
         "project.ended" => {
-            settled(tx, &e.subject, None, |w| w == LATE)?;
+            settled(tx, &e.subject, None, |w| w == LATE || w == LOOK)?;
             "This project ended."
         }
         "project.changed" => {
             let has = |f: &str| e.data["fields"].as_array().is_some_and(|a| a.iter().any(|x| x == f));
+            if has("state_by") || has("lead") {
+                settled(tx, &e.subject, None, |w| w == LOOK)?;
+            }
             if has("target") || has("lead") {
                 settled(tx, &e.subject, None, |w| w == LATE)?;
             }
@@ -776,6 +781,14 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
 /// What a goal that will miss its target waits for: that whoever leads it does something about it.
 const LATE: &str = "late";
 const UNDONE: &str = "undone";
+const LOOK: &str = "look";
+/// The day has come to look again whether a goal is reached.
+fn look(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let Some(p) = tx.get::<Project>(&text(h, "project"))? else { return Ok(()) };
+    let Some(to) = tickets::late::hears(tx, &p)? else { return Ok(()) };
+    let what = "The day has come to look again whether this goal is reached.";
+    tell(tx, h, &to, Why::Yours, &asks(h, Kind::Outcome, what, LOOK))
+}
 /// Whoever leads a goal hears once that its target will not hold (PLAN-9).
 fn late(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     let id = text(h, "project");

@@ -2908,6 +2908,24 @@ check = "whoever leads a goal sees what speaks against it before saying that it 
 limits = "One story in Chromium with one agent whose calls over MCP the script makes, and no real program or model."
 
 [[claim]]
+supports = ["PLAN-6", "PLAN-8"]
+claim = "A person can say on which day to look again whether a goal is reached, what should be true then, and which agent looks it up. Until that day nobody is asked. From then on whoever leads the goal is asked, also if tickets are open or a person said before that it is done, and reads what the agent found, or why it could not start. Marking the goal as done, giving it up or choosing another day answers it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_goal_is_looked_at_again_on_the_day_that_someone_chose"
+limits = "One team, one agent and a model that the test plays. Whether what the agent found is right is not checked. Days begin at midnight in UTC, not in the time zone of each person."
+
+[[claim]]
+supports = ["PLAN-6", "PLAN-8"]
+claim = "A person who leads a goal that shows only later says on its page when to look again and what should be true then, sees both there, is not asked in the inbox meanwhile, and can still say before that day that it is reached."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/looks-again.spec.ts"
+check = "whoever leads a goal that shows only later says when to look again, and is not asked until then"
+limits = "One story in Chromium. The day itself does not come in it, because the clock of that server cannot be moved, and no agent is named."
+
+[[claim]]
 supports = ["FAC-8", "NAV-14"]
 claim = "Three or more questions of agents about what tickets mean are one line in the inbox and one page, where each is answered with one of its own options or in own words. Work that rests on a guess is marked among the work that agents say is done."
 level = "demonstrated"

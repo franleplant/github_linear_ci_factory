@@ -5593,6 +5593,118 @@ fn whoever_leads_a_goal_is_asked_whether_it_is_reached_once_every_ticket_is_clos
     assert_eq!(outcome()["hidden"], json!(1));
 }
 
+/// Whether a goal is reached can often be told only later. Whoever leads it says on which day to look again, is
+/// asked then and not before, and reads what an agent found out on that day.
+#[test]
+fn a_goal_is_looked_at_again_on_the_day_that_someone_chose() {
+    const DAY: u64 = 86_400_000;
+    let o = Org::new().with_a_model();
+    let settle = |now: u64| {
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+    };
+    let ana = o.person("Ana", Some("manage"));
+    let helper = o.agent(&o.owner, "tools = ['tickets.*']\nmay = { write = ['team:core'] }").unwrap()["agent"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let ok = |now: u64, who: &str, op: &str, i: Value| o.at(now, who, op, i).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let id = |x: Value| x["id"].as_str().unwrap().to_owned();
+    let goal = json!({ "name": "Order cakes", "goal": "In January, twenty orders come.", "teams": ["core"], "lead": ana, "state": "active" });
+    let p = id(ok(10, &ana, "projects.create", goal));
+    let t =
+        id(ok(10, &ana, "tickets.create", json!({ "team": "core", "title": "Form", "project": p, "unrelated": true })));
+    ok(10, &ana, "tickets.claim", json!({ "ticket": t }));
+    ok(10, &ana, "tickets.finish", json!({ "ticket": t, "epoch": 1 }));
+    let card = json!({ "team": "core", "title": "Pay by card", "project": p, "unrelated": true });
+    let card = id(ok(10, &ana, "tickets.create", card));
+    ok(10, &ana, "tickets.cancel", json!({ "ticket": card, "reason": "Too dear." }));
+    let mail = json!({ "team": "core", "title": "Mail", "project": p, "unrelated": true });
+    let mail = id(ok(10, &ana, "tickets.create", mail));
+    let epoch = ok(10, &helper, "tickets.claim", json!({ "ticket": mail }))["hold"]["epoch"].clone();
+    ok(
+        10,
+        &helper,
+        "tickets.note",
+        json!({ "ticket": mail, "epoch": epoch, "progress": "Sent.", "next": "Try two at once." }),
+    );
+    ok(10, &helper, "tickets.finish", json!({ "ticket": mail, "epoch": epoch }));
+    let asked = |now: u64| {
+        let all = ok(now, &ana, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        all.into_iter().find(|n| n["about"] == json!(format!("project:{p}")))
+    };
+    let get = |now: u64| ok(now, &ana, "projects.get", json!({ "project": p }));
+    assert!(asked(10).is_some());
+
+    let what = "Twenty orders came.";
+    let look = |on: &str, agent: Option<&String>| json!({ "project": p, "on": on, "what": what, "agent": agent });
+    // Only a person says that, for a day to come.
+    let program = o.at(10, &ana, "projects.look_again", look("1970-02-01", None)).unwrap_err();
+    assert_eq!(program.code, RefusalCode::NeedsPerson);
+    let says = |now: u64, i: Value| o.here(now, &ana, "projects.look_again", i);
+    assert!(says(10, look("1970-01-01", None)).unwrap_err().message.contains("after today"));
+    let place = format!("project:{p}");
+    assert!(says(10, look("1970-02-01", Some(&ana))).unwrap_err().message.contains("such agent"));
+    says(10, look("1970-02-01", Some(&helper))).unwrap();
+
+    // Until then nobody is asked, and the goal says when someone looks.
+    let needs = ok(10, &ana, "home.show", json!({}))["needs"].to_string();
+    assert!(!needs.contains(&p) && !needs.contains(&mail), "{needs}");
+    o.script.answers(|r| {
+        let all = format!("{:?}", r.turns);
+        assert!(all.contains("Twenty orders came.") && all.contains("In January, twenty orders come."), "{all}");
+        vec![(
+            "finish",
+            json!({ "outcome": "done", "summary": "It is not so: 12 orders came. I counted them in the shop." }),
+        )]
+    });
+    settle(30 * DAY);
+    assert!(asked(30 * DAY).is_none());
+    assert_eq!(
+        (&get(30 * DAY)["look_again"]["on"], &get(30 * DAY)["look_again"]["due"]),
+        (&json!("1970-02-01"), &json!(false))
+    );
+
+    // On the day the agent looks it up, and she reads what it found where she is asked.
+    let day = 31 * DAY;
+    settle(day);
+    let one = asked(day).unwrap();
+    assert!(one["what"].as_str().unwrap().starts_with("Ana said to look at it again now."), "{one}");
+    assert_eq!(one["said"], "It is not so: 12 orders came. I counted them in the shop.");
+    assert_eq!(one["said_by"]["member"], json!(helper));
+    let inbox = ok(day, &ana, "inbox.list", json!({}))["items"].clone();
+    assert!(inbox.to_string().contains(&place), "{inbox}");
+    assert!(get(day)["look_again"]["run"].is_string());
+
+    // An agent that proposes more for it is told which tickets were cancelled, and works in the team.
+    o.script.answers(|_| vec![("finish", json!({ "outcome": "done", "summary": "Nothing more." }))]);
+    let more = json!({ "team": "core", "goal": "Twenty orders.", "project": p, "writer": helper });
+    let more = ok(day, &ana, "proposals.ask", more);
+    settle(day);
+    let heard = format!("{:?}", o.script.heard.lock().unwrap().last().unwrap().turns);
+    assert!(heard.contains(&format!("were cancelled: ticket:{card}")), "{heard}");
+    ok(day, &ana, "proposals.drop", json!({ "proposal": more["id"] }));
+
+    // She can choose another day, and then says that it is reached. That ends it.
+    says(day, look("1970-03-01", None)).unwrap();
+    assert!(asked(day).is_none());
+    let march = 59 * DAY;
+    settle(march);
+    assert_eq!(asked(march).unwrap()["said"], json!(what));
+    ok(march, &ana, "projects.edit", json!({ "project": p, "state": "done" }));
+    assert!(asked(march).is_none() && get(march)["look_again"].is_null());
+    // Also a goal that is reached can be looked at again.
+    says(march, look("1970-04-01", None)).unwrap();
+    assert!(asked(march).is_none());
+    settle(90 * DAY);
+    assert!(asked(90 * DAY).is_some());
+    assert_eq!(get(90 * DAY)["outcome"]["settled"], json!(false));
+    ok(90 * DAY, &ana, "projects.edit", json!({ "project": p, "state": "done" }));
+    assert!(asked(90 * DAY).is_none());
+}
+
 /// What a ticket means is asked of whoever wrote it, before the agent begins. Whoever gave it out is asked too once
 /// nobody answered for hours, and what the agent took for granted stands beside the result.
 #[test]

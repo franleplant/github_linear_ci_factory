@@ -4846,6 +4846,29 @@ export type LookFirst = {
   /** Another one that someone has already, or that comes before it in `gives`, has nearly the same title. If both are given out, the same is done twice. */
   same_as?: SameAs | null;
 };
+/** The same with what the agent found, for whoever opens the project. */
+export type LookStanding = {
+  project: string;
+  /** `YYYY-MM-DD`. */
+  on: string;
+  /** When that day begins. */
+  at: number;
+  /** What should be true then. */
+  what?: string;
+  /** The agent that looks it up on that day. */
+  agent?: string | null;
+  by: Author;
+  set_at: number;
+  /** The day has come. */
+  due: boolean;
+  /** The run in which the agent looks it up. */
+  run?: string | null;
+  /** Why the agent could not begin. */
+  not_started?: string | null;
+  origin: Origin;
+  /** What the agent says that it found. Absent until it is done, or if you cannot see all that it read. */
+  found?: string | null;
+};
 /** A place where some of the agents could do less. */
 export type LostPlace = {
   place: Scope;
@@ -20705,6 +20728,8 @@ export interface Ops {
   goes_after?: (string)[];
   /** What came of its tickets. Only once every one of them is closed or an agent says that it is over, for a person to say whether the goal is reached. */
   outcome?: GoalOutcome | null;
+  /** Someone said that it is too early to tell whether the goal is reached, and when to look again. */
+  look_again?: LookStanding | null;
 } };
   /** Says that a project keeps its target although it will be late, so that it no longer needs whoever leads it. Everyone still sees that it is late. It comes back only if the project gets much later or its target changes. Only a person can do it. */
   "projects.keep_target": { input: {
@@ -20730,6 +20755,35 @@ export interface Ops {
   items: (ProjectBrief)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Says that it is too early to tell whether the goal of a project is reached, and on which day to look again. Until then nobody is asked. On that day whoever leads the project is asked, and an agent that you name looks it up and says what it found. Only a person can do it. */
+  "projects.look_again": { input: {
+  project: string;
+  /** `YYYY-MM-DD`, a day after today. */
+  on: string;
+  /** What should be true then, such as "Twenty orders came this way". The goal itself, if left out. */
+  what?: string;
+  /** An agent that looks it up on that day. */
+  agent?: string | null;
+}; output: {
+  project: string;
+  /** `YYYY-MM-DD`. */
+  on: string;
+  /** When that day begins. */
+  at: number;
+  /** What should be true then. */
+  what?: string;
+  /** The agent that looks it up on that day. */
+  agent?: string | null;
+  by: Author;
+  set_at: number;
+  /** The day has come. */
+  due: boolean;
+  /** The run in which the agent looks it up. */
+  run?: string | null;
+  /** Why the agent could not begin. */
+  not_started?: string | null;
+  origin: Origin;
 } };
   /** Has agents take tickets by their priority again, whichever project they belong to. Nobody has to drop what they hold. Only a person can do it. */
   "projects.not_first": { input: {
@@ -28761,6 +28815,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "projects.keep_target": { title: "Keep the target", about: "Says that a project keeps its target although it will be late, so that it no longer needs whoever leads it. Everyone still sees that it is late. It comes back only if the project gets much later or its target changes. Only a person can do it.", query: false, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.leave_out": { title: "Leave out of project", about: "Takes tickets that nobody works on out of a project and puts them in the backlog, so that nobody begins them and the project ends sooner. The project keeps a list of them, and they can be taken back.", query: false, destructive: false, needs: ["project","tickets"], fields: {"project":"text","tickets":"texts"} },
   "projects.list": { title: "Projects", about: "Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others.", query: true, destructive: false, needs: [], fields: {"team":"text","over":"flag","after":"text"} },
+  "projects.look_again": { title: "Look again later", about: "Says that it is too early to tell whether the goal of a project is reached, and on which day to look again. Until then nobody is asked. On that day whoever leads the project is asked, and an agent that you name looks it up and says what it found. Only a person can do it.", query: false, destructive: false, needs: ["project","on"], fields: {"project":"text","on":"text","what":"text","agent":"text"} },
   "projects.not_first": { title: "No longer first", about: "Has agents take tickets by their priority again, whichever project they belong to. Nobody has to drop what they hold. Only a person can do it.", query: false, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.post_update": { title: "Post update", about: "Says how a project is going, for everyone who follows it.", query: false, destructive: false, needs: ["project","health","text"], fields: {"project":"text","health":"text","text":"text"} },
   "projects.put_first": { title: "Put first", about: "Has agents take the tickets of a project, and what those wait on, before others of its teams. Priorities stay as they are, tickets added later count too, and urgent work still goes ahead. Nobody has to drop what they hold. Only a person can do it.", query: false, destructive: false, needs: ["project","why"], fields: {"project":"text","why":"text","until":"json"} },
@@ -29264,6 +29319,8 @@ export const events: Record<string, string> = {
   "project.ended": "A project was done or cancelled.",
   "project.in_time": "A project that was going to be late can be done by its target again.",
   "project.late": "A project cannot be done by its target any more, even if the coming weeks go well.",
+  "project.look_due": "The day has come to look again whether the goal of a project is reached.",
+  "project.looks_again": "Someone chose a day on which to look again whether the goal of a project is reached.",
   "project.not_first": "A project is no longer put first.",
   "project.put_first": "A project was put first: agents take its tickets before others.",
   "project.target_kept": "Someone said that a project keeps its target, though it will be late.",

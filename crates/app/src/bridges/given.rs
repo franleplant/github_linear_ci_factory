@@ -15,7 +15,10 @@ use serde_json::{Value, json};
 use tickets::given::{self, Ended, Given};
 use tickets::keeps_on;
 use tickets::life;
+use tickets::look_again;
 use tickets::model::{Category, Ticket};
+use tickets::outcome;
+use tickets::projects::Project;
 use tickets::proposals::{self, Proposal, ProposalState};
 use workflows::engine::Start;
 use workflows::in_code::Repositories;
@@ -24,6 +27,8 @@ use workflows::triggers::seen;
 
 /// Rings right after a ticket was given to an agent, or one that it was given is free.
 pub const GIVEN: &str = "ticket.given_to_agent";
+/// Rings on the day on which an agent looks up whether a goal is reached.
+pub const TO_LOOK: &str = "project.look_up";
 /// Rings right after an agent was asked to break a goal down.
 pub const TO_PLAN: &str = "proposal.asked_of_agent";
 
@@ -309,12 +314,11 @@ pub fn plan(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
             "Break a goal into tickets. Read what is asked with proposals.get, for {}, and look at what the team has \
              about it already, so that you do not propose what exists. Each ticket is one piece of work that can be \
              reviewed by itself, with criteria that can be checked. Link a ticket only to what it really has to wait \
-             on. If it is for a project, read that with projects.get. Where its tickets are closed, `outcome` says \
-             what was cancelled, what is left, and what rests on a guess: propose only what is still missing. Then \
+             on. If tickets of the same goal are named below, propose only what is still missing. Then \
              write the proposal with proposals.write. People change it and decide.",
             p.subject()
         ),
-        information: Vec::new(),
+        information: p.project.as_ref().map_or_else(|| Ok(vec![]), |x| outcome::open_ends(tx, x, &p.team))?,
         start: Start {
             called: Some(format!("tickets for {}", p.goal)),
             ..started(tx, &p.asked_by, payload, !tx.is_trusted(&place, &p.origin)?, None)?
@@ -322,6 +326,53 @@ pub fn plan(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     };
     let run = own::start(tx, task)?.map(|r| r.id);
     proposals::began(tx, p, run)
+}
+
+/// The day has come to look again whether a goal is reached, and an agent was named that looks it up.
+pub fn to_look(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let id = e.data["project"].as_str().unwrap_or_default();
+    if look_again::of(tx, id)?.is_some_and(|l| l.agent.is_some()) {
+        tx.at(TO_LOOK, &e.scope, json!({ "project": id, "event": seen(tx, e) }), tx.now())?;
+    }
+    Ok(())
+}
+pub fn look(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
+    let id = payload["project"].as_str().unwrap_or_default().to_owned();
+    // Someone answered it already, or chose another day.
+    let l = look_again::of(tx, &id)?.filter(|l| l.due && l.run.is_none() && l.not_started.is_none());
+    let (Some(l), Some(p)) = (l, tx.get::<Project>(&id)?) else { return Ok(()) };
+    let Some(agent) = l.agent.clone() else { return Ok(()) };
+    let whose = Actor::member(&l.by.member, "system");
+    let no = if tx.level_for(&whose, &p.scope())? < Level::Write {
+        Some("Whoever asked for this can no longer change the project.")
+    } else if !tx.is_taken::<Agent>(&agent)? {
+        Some("It runs in a program of its own, which Plumbline cannot start.")
+    } else {
+        None
+    };
+    if let Some(no) = no {
+        return look_again::began(tx, l, Err(no.into()));
+    }
+    let trusted = tx.is_trusted(&p.scope(), &l.origin)? && tx.is_trusted(&p.scope(), &p.origin)?;
+    let task = Task {
+        agent,
+        place: p.scope(),
+        text: "Look up whether a goal is reached by now. What it is and what should be true stands below. Find out with \
+               what you can use here, and do not guess. Change nothing. At the end say first whether it is so, then how \
+               you know, and what you could not find out. A person reads that and decides."
+            .into(),
+        information: [("The goal", &p.name), ("What was wanted", &p.goal), ("What should be true now", &l.what)]
+            .into_iter()
+            .filter(|(_, text)| !text.is_empty())
+            .map(|(what, text)| format!("{what}: {text}"))
+            .collect(),
+        start: Start {
+            called: Some(format!("look again at {}", p.name)),
+            ..started(tx, &l.by, payload, !trusted, None)?
+        },
+    };
+    let run = own::start(tx, task)?.map(|r| r.id);
+    look_again::began(tx, l, run)
 }
 
 /// A workflow started because of it. If the agent works in that, this is the run that does what was given.

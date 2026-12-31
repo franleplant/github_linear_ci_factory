@@ -67,6 +67,15 @@ pub fn left(v: &View, t: &Ticket, by: &Author) -> Result<Vec<String>, Fault> {
     }
     Ok(all.iter().map(|x| excerpt(x.trim(), WORDS)).collect())
 }
+/// What an agent found when it looked again whether a goal is reached. See `tickets::look_again`.
+pub fn found(v: &View, look: &tickets::look_again::LookAgain) -> Result<Option<String>, Fault> {
+    let Some(run) = &look.run else { return Ok(None) };
+    if !v.may_know_run(run)? {
+        return Ok(None);
+    }
+    let said = report(v, run, look.agent.as_ref())?.map(|o| whole(o.summary.trim()));
+    Ok(said.filter(|s| !s.is_empty()))
+}
 /// How an agent says that its work in a run went, the last one that did. Ask first whether they may know the run.
 pub fn report(v: &View, run: &String, by: Option<&String>) -> Result<Option<Outcome>, Fault> {
     let sessions = v.as_system("only for those who may know the run, as asked before", |v| {

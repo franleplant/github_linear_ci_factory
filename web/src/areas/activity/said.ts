@@ -183,6 +183,8 @@ export const said: Record<string, string | null> = {
   "usage.expected": t("{who} looked at what it costs"),
   "project.late": t("It cannot be done by its target any more"),
   "project.in_time": t("It can be done by its target again"),
+  "project.looks_again": t("{who} chose a day to look again whether its goal is reached"),
+  "project.look_due": t("The day came to look again whether its goal is reached"),
   "project.target_kept": t("{who} said that the target stays, though it will be late"),
   "project.put_first": t("{who} put it first"),
   "project.not_first": t("{who} no longer puts it first"),

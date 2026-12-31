@@ -2,9 +2,11 @@
 // themselves: what was cancelled, left or only guessed stands here, and a person decides.
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import type { GoalOutcome, Ops, RestsOn } from "../../api/ops.gen";
-import { number, plural, t } from "../../text";
-import { Act, By, InBrief, Section, Time } from "../../ui";
+import { useRead } from "../../api/client";
+import type { GoalOutcome, Ops, RestsOn, Scope } from "../../api/ops.gen";
+import { fromServer, number, plural, t } from "../../text";
+import { Act, By, FormButton, InBrief, Reference, Section, SelectField, TextField, Time, Who } from "../../ui";
+import { dayName } from "../tickets/state";
 import { isOver } from "./state";
 
 type Came = GoalOutcome["finished"][number];
@@ -51,13 +53,68 @@ function Folded(p: { title: string; all: Came[] }) {
   );
 }
 
+type Look = NonNullable<Ops["projects.get"]["output"]["look_again"]>;
+
+/** Too early to say, or the day has come: who wanted to look, what for, and what an agent found. */
+function LooksAgain(p: { look: Look }) {
+  const { look: l } = p;
+  return (
+    <div className="stacked">
+      <p className="ticket-meta">
+        <By of={l.by} />
+        <span className="muted">{l.due ? t("said to look at it again on {day}", { day: dayName(l.on) }) : t("looks at it again on {day}", { day: dayName(l.on) })}</span>
+      </p>
+      {l.what && <InBrief text={l.what} />}
+      {l.agent && (
+        <p className="ticket-meta">
+          <Who id={l.agent} />
+          <span className="muted">
+            {l.not_started ? t("could not look it up: {why}", { why: fromServer(l.not_started) }) : !l.due ? t("looks it up that day") : l.found ? t("looked it up") : t("was asked to look it up")}
+          </span>
+          {l.run && <Reference subject={`run:${l.run}`} plain />}
+        </p>
+      )}
+      {l.found && <InBrief text={l.found} />}
+    </div>
+  );
+}
+function LookAgain(p: { project: Ops["projects.get"]["output"]["project"] }) {
+  const { project: x } = p;
+  const agents = useRead("agents.list", { place: `team:${x.teams[0] ?? ""}` as Scope }, x.teams.length > 0).data?.items ?? [];
+  return (
+    <FormButton
+      op="projects.look_again"
+      label={t("Look again later")}
+      submit={t("Look again then")}
+      input={(form) => ({ project: x.id, on: String(form.get("on")), what: String(form.get("what")), agent: String(form.get("agent") ?? "") || null })}
+    >
+      <TextField name="on" label={t("On which day")} type="date" required defaultValue="" tell={t("Until then nobody is asked.")} />
+      <TextField name="what" label={t("What should be true then")} rows={2} hint={t("Such as: twenty orders came this way.")} />
+      {agents.length > 0 && (
+        <SelectField
+          name="agent"
+          label={t("Who looks it up first")}
+          defaultValue=""
+          options={[{ value: "", name: t("Nobody") }, ...agents.filter((a) => !a.paused).map((a) => ({ value: a.member.id, name: a.member.name }))]}
+        />
+      )}
+    </FormButton>
+  );
+}
+
 export function Reached(p: { detail: Ops["projects.get"]["output"]; add: ReactNode }) {
-  const { outcome: o, project: x } = p.detail;
-  if (!o) return null;
+  const { outcome: o, project: x, look_again: look } = p.detail;
+  if (!o)
+    return look ? (
+      <Section title={t("Is the goal reached?")}>
+        <LooksAgain look={look} />
+      </Section>
+    ) : null;
   const { settled } = o;
   const gone = x.state === "cancelled";
   const again = !isOver(x);
   const doubtful = o.finished.filter((f) => doubts[f.rests_on]);
+  const waits = Boolean(look && !look.due);
   const many = o.cancelled.length + doubtful.length;
   const title = t("Cancelled, left or guessed");
   const against = (
@@ -73,15 +130,16 @@ export function Reached(p: { detail: Ops["projects.get"]["output"]; add: ReactNo
   return (
     <Section title={settled ? t("What came of it") : gone ? t("Give this goal up?") : t("Is the goal reached?")}>
       <div className="stacked">
+        {look && <LooksAgain look={look} />}
         {isOver(x) && x.state_by && (
           <p className="ticket-meta">
-            <span className="muted">{settled ? (gone ? t("Given up by") : t("Reached, says")) : o.outdated ? t("Tickets were closed after it was marked as done by") : gone ? t("No person has said so yet. Given up by") : t("No person has said so yet. Marked as done by")}</span>
+            <span className="muted">{settled || look?.due ? (gone ? t("Given up by") : t("Reached, says")) : o.outdated ? t("Tickets were closed after it was marked as done by") : gone ? t("No person has said so yet. Given up by") : t("No person has said so yet. Marked as done by")}</span>
             <By of={x.state_by} />
             {x.state_at && <Time at={x.state_at} />}
           </p>
         )}
         {many > 0 &&
-          (settled || many > AT_ONCE ? (
+          (settled || waits || many > AT_ONCE ? (
             <Section title={title} folded note={number(many)}>
               {against}
             </Section>
@@ -91,9 +149,15 @@ export function Reached(p: { detail: Ops["projects.get"]["output"]; add: ReactNo
         <Folded title={t("Done on an agent's word")} all={o.finished.filter((f) => f.rests_on === "word")} />
         <Folded title={t("Shown, or confirmed by a person")} all={o.finished.filter((f) => f.rests_on === "shown" || f.rests_on === "person")} />
         {(o.hidden ?? 0) > 0 && <p className="muted">{plural(o.hidden ?? 0, { one: "1 ticket is somewhere you cannot see, so what came of it is not here.", other: "{n} tickets are somewhere you cannot see, so what came of them is not here." })}</p>}
+        {settled && !gone && !look && (
+          <div className="actions">
+            <LookAgain project={x} />
+          </div>
+        )}
         {!settled && (
           <div className="actions">
-            <Act op="projects.edit" primary label={gone ? t("Give it up") : t("It is reached")} input={{ project: x.id, state: gone ? "cancelled" : "done" }} />
+            <Act op="projects.edit" primary={!waits} label={gone ? t("Give it up") : t("It is reached")} input={{ project: x.id, state: gone ? "cancelled" : "done" }} />
+            {!gone && <LookAgain project={x} />}
             {isOver(x) ? <Act op="projects.edit" label={t("It goes on")} input={{ project: x.id, state: "active" }} /> : p.add}
           </div>
         )}

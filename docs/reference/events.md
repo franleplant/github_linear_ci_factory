@@ -2086,6 +2086,25 @@ A project cannot be done by its target any more, even if the coming weeks go wel
 | `target` | text |  |
 
 
+## project.look_due
+
+The day has come to look again whether the goal of a project is reached.
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+
+
+## project.looks_again
+
+Someone chose a day on which to look again whether the goal of a project is reached.
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+| `on` | text |  |
+
+
 ## project.not_first
 
 A project is no longer put first.

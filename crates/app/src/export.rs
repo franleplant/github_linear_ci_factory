@@ -167,6 +167,7 @@ fn work() -> Vec<Kind> {
         "cycle-plans" t::insights::Planned, "by", "What was planned for a cycle.";
         "directions" t::direction::Direction, "", "Changes of direction: goals that were changed, and work that was stopped or taken up again.";
         "direction-parts" t::direction::DirectionPart, "", "What each change of direction meant for each ticket.";
+        "projects-look-again" t::look_again::LookAgain, "by", "When someone looks again whether the goal of a project is reached.";
         "projects-late" t::late::Watched, "", "Who was told that a project will miss its target, and who said that it stays.";
         "projects-first" t::first::PutFirst, "", "Projects that were put first, why, and until when.";
         "project-goals" t::direction::GoalVersion, "", "What the goal of each project was, and from when.";

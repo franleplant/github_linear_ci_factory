@@ -351,7 +351,7 @@ export function OneProject() {
             {x.goal && <Said text={x.goal} />}
             <Proposed all={d.proposals} />
             <Reached detail={d} add={<Add project={x} first={false} />} />
-            {begun && (!d.outcome || d.now.doubt) && (
+            {begun && (!d.outcome || d.now.doubt || open.length > 0) && (
               <>
                 <Section title={t("Where it stands")}>
                   <HowItStands now={d.now} over={isOver(x)} />

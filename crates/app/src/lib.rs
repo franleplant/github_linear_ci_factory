@@ -151,6 +151,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(::tickets::standing::HeardFrom(home::heard_from))
         .with(::tickets::standing::ForYou(home::waits_for_me))
         .with(::tickets::word::LastOf(last_words::of))
+        .with(::tickets::look_again::Found(last_words::found))
         .with(::tickets::free::Idle(home::idle))
         .with(::tickets::suits::Uses(home::uses))
         .with(workflows::spending::GoalOf(costs::goal_of))
@@ -208,6 +209,7 @@ pub fn registry() -> Registry {
     let r = r
         .timer(bridges::GIVEN, bridges::take_up)
         .timer(bridges::TO_PLAN, bridges::plan)
+        .timer(bridges::TO_LOOK, bridges::look)
         .timer(bridges::NEXT, bridges::next);
     let r = r
         .reaction(waits::on_run)

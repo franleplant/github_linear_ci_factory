@@ -42,6 +42,14 @@ plumbline projects get $PROJECT
 
 Say that it is reached with `projects edit`, or open a ticket again, or have more tickets proposed. An agent can mark a project as done or cancelled too, but the person who leads it is still asked. They are asked again if a ticket is closed after they said that it is reached.
 
+Some goals show only later, such as "in January, twenty orders come this way". Then say on which day to look again, and what should be true then. An agent that you name looks it up on that day, before anyone is asked.
+
+```sh
+plumbline projects look-again $PROJECT 2031-02-01 --what "Twenty orders came in January"   # refused
+```
+
+Only a person can say that, with their own sign-in. Until that day nobody is asked. From then on whoever leads the project is asked whether it is reached, also if tickets are open again or someone said already that it is done. `look_again` in the project says who chose the day, what should be true, and what the agent found, if you can see everything that it read. Marking the project as done, giving it up, or choosing another day answers it.
+
 ## Put it first
 
 When one project suddenly matters most, look at what putting it first would do: which of its tickets agents take next, what those wait on elsewhere, how many agents hold no ticket, and which projects wait longer. Then do it, and say why.
