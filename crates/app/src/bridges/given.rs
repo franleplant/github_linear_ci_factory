@@ -5,16 +5,18 @@
 use super::mentions::is_taken_care_of;
 use agents::ops::Agent;
 use agents::own::{self, Task};
+use agents::work::How;
 use kernel::access::Here;
 use kernel::{Author, Event, Fault, Member, Record, Scope, Tx, View};
 use rules::plan::SILENT;
 use serde_json::{Value, json};
-use tickets::given::{self, Given};
+use tickets::given::{self, Ended, Given};
+use tickets::life;
 use tickets::model::{Category, Ticket};
 use tickets::proposals::{self, Proposal, ProposalState};
 use workflows::engine::Start;
 use workflows::in_code::Repositories;
-use workflows::model::{Cause, Run, RunState, StartedBy};
+use workflows::model::{Cause, Run, RunState, StartedBy, Workflow};
 use workflows::triggers::seen;
 
 /// Rings right after a ticket was given to an agent, or one that it was given is free.
@@ -142,7 +144,8 @@ pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
         agent: g.agent.clone(),
         place: t.scope(),
         text: format!(
-            "{} was assigned to you. Read it with tickets.context, take it with tickets.claim, and do what it asks. \
+            "{} was assigned to you, and you hold it. Read it with tickets.context, and do what it asks. tickets.claim says \
+             under which epoch you hold it, which a note, a release and finishing ask for. \
              If it does not say enough to know when it is done, write what is unclear in a note, release it, and stop. \
              When you are done, leave a note that says what was done, what was not, and what a person should look at \
              first. If a pull request completes the ticket, that closes it once it merges. Otherwise close it yourself \
@@ -156,7 +159,13 @@ pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
         },
     };
     let run = own::start(tx, task)?.map(|r| r.id);
-    given::began(tx, g, run)
+    let (agent, began) = (g.agent.clone(), run.as_ref().ok().cloned());
+    given::began(tx, g, run)?;
+    began.map_or(Ok(()), |run| holds(tx, &ticket, &agent, &run))
+}
+/// What it was given is its own from the first moment, also if it never says that it takes it.
+fn holds(tx: &mut Tx, ticket: &str, agent: &str, run: &str) -> Result<(), Fault> {
+    tx.as_system("whoever gave it the ticket wants it to have it", |tx| life::begins(tx, ticket, agent, run))
 }
 /// The code to begin with: of the one repository that the ticket names, or that the agent may change.
 fn contents(tx: &Tx, t: &Ticket, agent: &str) -> Result<Option<workflows::model::Contents>, Fault> {
@@ -231,7 +240,10 @@ pub fn by_workflow(tx: &mut Tx, run: &str) -> Result<(), Fault> {
         && let Some(g) = given::of(tx, ticket)?.filter(|g| g.run.as_ref() == Some(before))
     {
         // Someone had it run again, which takes the place of the one before.
-        return given::began(tx, Given { ended: None, tells: None, ..g }, Ok(run.to_owned()));
+        let agent = g.agent.clone();
+        given::began(tx, Given { ended: None, tells: None, done: false, ..g }, Ok(run.to_owned()))?;
+        let of_agent = tx.get::<Workflow>(&r.workflow)?.is_some_and(|w| w.of_agent.is_some());
+        return if of_agent { holds(tx, ticket, &agent, run) } else { Ok(()) };
     }
     let text = |name: &str| event["data"][name].as_str().unwrap_or_default().to_owned();
     match event["kind"].as_str() {
@@ -264,11 +276,21 @@ pub fn ended(tx: &mut Tx, run: &str) -> Result<(), Fault> {
     let Some(r) = tx.get::<Run>(&run.to_owned())? else { return Ok(()) };
     match r.cause.event["data"]["ticket"].as_str() {
         Some(ticket) => {
-            let on_purpose = r.state == RunState::Cancelled && r.note != workflows::engine::PAUSED_TOO_LONG;
-            given::ended(tx, ticket, run, on_purpose)
+            let how = match r.state {
+                RunState::Cancelled if r.note != workflows::engine::PAUSED_TOO_LONG => Ended::OnPurpose,
+                RunState::Succeeded if says_done(tx, run)? => Ended::Done,
+                _ => Ended::Before,
+            };
+            given::ended(tx, ticket, run, how)
         }
         None => Ok(()),
     }
+}
+
+/// Whether the agent says that all of it is done, and names nothing that is left.
+fn says_done(tx: &Tx, run: &str) -> Result<bool, Fault> {
+    let last = View::as_system(tx, "only whether it is done", |v| crate::last_words::report(v, &run.to_owned(), None))?;
+    Ok(last.is_some_and(|o| o.outcome == How::Done && o.not_done.iter().all(|n| n.trim().is_empty())))
 }
 
 /// It went to another team, and so does what is known about who was given it.

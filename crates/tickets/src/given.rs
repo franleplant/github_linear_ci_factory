@@ -36,14 +36,25 @@ pub struct Given {
     /// When it was last heard from, if it ended because nothing was heard for hours.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub silent: Option<u64>,
+    /// The agent says that it is done, and the ticket is in review until a person has looked: they finish it, give
+    /// it again, or take it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub done: bool,
 }
 impl Given {
     /// It begins once nothing holds the ticket up.
     pub fn is_pending(&self) -> bool {
         !self.elsewhere && self.run.is_none() && self.not_started.is_none()
     }
-    /// It stopped on this ticket, and nobody went on with it since.
+    /// The agent said that it is done, and nobody has looked yet.
+    pub fn is_handed_in(&self, t: &Ticket) -> bool {
+        self.done && t.category == Category::InReview && t.hold.as_ref().is_some_and(|h| h.holder == self.agent)
+    }
+    /// It stopped on this ticket, or says that it is done, and nobody went on with it since.
     pub fn still_waits(&self, t: &Ticket) -> bool {
+        if self.done {
+            return self.is_handed_in(t);
+        }
         let stopped = self.ended.is_some() || self.not_started.is_some();
         stopped && t.hold.is_none() && !t.category.is_closed() && t.assignee.as_ref().is_none_or(|a| *a == self.agent)
     }
@@ -92,6 +103,7 @@ fn keep(tx: &mut Tx, ticket: &str, to: Option<(&str, Author)>, elsewhere: bool) 
             tells: None,
             elsewhere,
             silent: None,
+            done: false,
         }),
         (None, Some(old)) => tx.remove(&old),
         (None, None) => Ok(()),
@@ -114,9 +126,41 @@ pub(crate) fn who_knows(v: &View, g: &Given) -> Result<Option<String>, Fault> {
     let is_agent = v.get::<Member>(&g.by.member)?.is_some_and(|m| m.is_agent());
     if is_agent { kernel::access::person_behind(v, &g.by.member) } else { Ok(Some(g.by.member.clone())) }
 }
+/// How the run of an agent that was given a ticket ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// It says that all of it is done.
+    Done,
+    /// Before it was finished.
+    Before,
+    /// Someone stopped it, who knows then.
+    OnPurpose,
+}
+/// Whether an agent says that this is done, and nobody has looked yet.
+pub fn is_handed_in(v: &View, t: &Ticket) -> Result<bool, Fault> {
+    if t.category != Category::InReview {
+        return Ok(false);
+    }
+    let given = v.as_system("only whether its agent is done", |v| of(v, &t.id))?;
+    Ok(given.is_some_and(|g| g.is_handed_in(t)))
+}
+/// A person who gives it again or takes it has looked at what the agent handed in, so that no longer holds it. So
+/// has an agent that gave it out.
+pub(crate) fn looked_at(tx: &mut Tx, mut t: Ticket) -> Result<Ticket, Fault> {
+    let me = tx.actor().member.clone();
+    let gave = tx.as_system("only whether it gave it out", |tx| of(tx, &t.id))?;
+    let gave = gave.is_some_and(|g| g.by.member == me && g.agent != me);
+    if is_handed_in(tx, &t)? && (gave || !crate::work::is_agent(tx)?) {
+        life::give_back(tx, &mut t)?;
+        t.assignee = None;
+        tx.put(&t)?;
+    }
+    Ok(t)
+}
 /// The run ended. If the ticket is still open and not in review, the agent does nothing more for it, so
-/// it no longer holds it, and anyone can take it, unless it waits for something again. `on_purpose` if someone stopped the run, who knows then.
-pub fn ended(tx: &mut Tx, ticket: &str, run: &str, on_purpose: bool) -> Result<(), Fault> {
+/// it no longer holds it, and anyone can take it, unless it waits for something again. If it says that all is
+/// `done`, the ticket is in review instead, or the next one in line would do it once more.
+pub fn ended(tx: &mut Tx, ticket: &str, run: &str, how: Ended) -> Result<(), Fault> {
     tx.as_system("an agent whose run is over works on nothing", |tx| {
         let Some(g) = of(tx, ticket)?.filter(|g| g.run.as_deref() == Some(run)) else { return Ok(()) };
         let Some(t) = tx.get::<Ticket>(&g.ticket)?.map(|t| t.at(tx.now())) else { return Ok(()) };
@@ -124,11 +168,15 @@ pub fn ended(tx: &mut Tx, ticket: &str, run: &str, on_purpose: bool) -> Result<(
         if !its || !matches!(t.category, Category::NotStarted | Category::InProgress) {
             return Ok(());
         }
-        if t.waiting && !on_purpose {
+        if t.waiting && how != Ended::OnPurpose {
             return crate::shaken::waits_again(tx, g, t);
         }
-        let tells = if on_purpose { None } else { who_knows(tx, &g)? };
-        tx.put(&Given { ended: Some(tx.now()), tells, ..g })?;
+        let tells = if how == Ended::OnPurpose { None } else { who_knows(tx, &g)? };
+        let done = how == Ended::Done && t.hold.is_some() && crate::links::closers(tx, &t.id)?.is_empty();
+        tx.put(&Given { ended: Some(tx.now()), tells, done, ..g })?;
+        if done {
+            return life::hand_in(tx, t);
+        }
         life::pass_on(tx, t, None)
     })
 }
@@ -162,6 +210,8 @@ pub fn went_on(tx: &mut Tx, ticket: &str) -> Result<(), Fault> {
             .as_system("whoever gave the ticket is told again", |tx| {
                 tx.put(&Given { ended: None, tells: None, silent: None, ..g })
             }),
+        // It is in review because its agent is done.
+        Some(g) if g.done && tx.get::<Ticket>(&g.ticket)?.is_some_and(|t| g.is_handed_in(&t)) => Ok(()),
         Some(g) if g.ended.is_some() || g.not_started.is_some() => note(tx, ticket, None),
         _ => Ok(()),
     }
@@ -185,6 +235,7 @@ impl Command for Give {
         if t.category.is_closed() {
             return Err(Fault::conflict("This ticket is closed. Reopen it first if there is more to do."));
         }
+        let t = looked_at(tx, t)?;
         if t.hold.is_some() {
             return Err(Fault::conflict(
                 "Someone holds this ticket. They have to give it back, or someone who manages the team takes it over.",
@@ -200,6 +251,7 @@ impl Command for Give {
         for other in i.more.iter().filter(|other| **other != id) {
             let t = load(tx, other)?;
             tx.require(&t.scope(), Level::Write)?;
+            let t = looked_at(tx, t)?;
             if t.hold.is_none() && !t.category.is_closed() {
                 ops::check_member(tx, &i.agent, &t.team)?;
                 give(tx, t, &i.agent)?;

@@ -83,6 +83,15 @@ pub struct WordOut {
     pub last: Last,
 }
 pub(crate) fn show(v: &View, t: &Ticket) -> Result<Option<WordOut>, Fault> {
+    if crate::given::is_handed_in(v, t)? {
+        // Its agent did not finish it, and said that it is done. That is all there is.
+        let given = v.as_system("which run it was, for whoever may see the ticket", |v| crate::given::of(v, &t.id))?;
+        let Some(g) = given else { return Ok(None) };
+        let by = Author { member: g.agent, client: None, run: g.run };
+        let last = last_of(v, t, &by)?;
+        let shown = !last.made.is_empty();
+        return Ok(Some(WordOut { by, left: false, shown, on_word: Some(OnWord::Said), last }));
+    }
     let Some(w) = t.word.clone().filter(|_| t.category == Category::Done) else { return Ok(None) };
     let last = last_of(v, t, &w.by)?;
     Ok(Some(WordOut { by: w.by, left: w.left, shown: w.shown, on_word: t.believed(), last }))

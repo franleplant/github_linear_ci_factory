@@ -1269,7 +1269,34 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/mentions.rs"
 check = "an_agent_that_stops_lets_go_of_its_ticket_and_who_gave_it_hears_of_it"
-limits = "Two tickets and one agent. A script stands in for the model. A ticket that is in review stays with the agent, which is not tried here."
+limits = "Two tickets and one agent. A script stands in for the model. A ticket whose pull request is in review stays with the agent, which is not tried here."
+
+[[claim]]
+supports = ["ACC-4", "TKT-12"]
+claim = "An agent that was given a ticket holds it from the moment its run begins, before its model is asked. Nobody else can take it, and the ticket says that it is in progress."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "an_agent_holds_what_it_was_given_from_the_moment_it_begins"
+limits = "One agent and two tickets. In a workflow that people wrote, the agent holds the ticket only once it takes it. The same goes for an agent that works elsewhere."
+
+[[claim]]
+supports = ["ACC-4", "TKT-12", "TKT-24", "PLAN-8", "NAV-12"]
+claim = "A ticket that an agent says is done, without finishing it and without a pull request that closes it, is in review and stays with the agent. Whoever gave it is asked to look, and a person finishes it, gives it again, or takes it. Nobody is given it to do once more. What stands against finishing a ticket still does."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "what_an_agent_says_is_done_waits_for_a_person_and_nobody_does_it_again"
+limits = "One agent, with a script in place of the model. Whether the work is really done is for the person to see. If the agent names anything that is left, the ticket is free again, as before."
+
+[[claim]]
+supports = ["ACC-4", "TKT-24", "PLAN-8"]
+claim = "On a ticket, a person sees that its agent is at work, and then that it says it is done. One press gives it again, and one press in the inbox finishes it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/hands-in.spec.ts"
+check = "an agent holds its ticket while it works, and what it says is done waits for a person"
+limits = "One story in Chromium with one agent. The script plays the machine and the program, and no model decides anything."
 
 [[claim]]
 supports = ["ACC-4", "WF-2"]

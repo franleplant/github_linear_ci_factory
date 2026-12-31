@@ -39,6 +39,9 @@ export function GiveTo(p: { ticket: string; agents: { id: string; name: string }
 /** An agent has it, and begins by itself or began. */
 export const isGiven = (d: Detail): boolean => d.given !== null && d.given !== undefined && d.given.agent === d.ticket.assignee && !d.given.not_started && !d.given.ended;
 
+/** Its agent says that it is done, and nobody has looked yet. */
+export const isHandedIn = (d: Detail): boolean => d.given?.done === true && d.ticket.category === "in_review" && d.ticket.hold?.holder === d.given.agent;
+
 /** What became of giving it, until the agent holds it. */
 export function Given(p: { detail: Detail }) {
   const { given: g, ticket: x, ready } = p.detail;

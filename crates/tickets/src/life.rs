@@ -291,6 +291,37 @@ pub fn take(tx: &mut Tx, mut t: Ticket, minutes: Option<u64>) -> Result<Ticket, 
     Ok(t)
 }
 
+/// An agent that was given a ticket begins on it in this run, so it holds it from now on and nobody else takes it.
+/// The same if it goes on after it said that it was done. Call as the system.
+pub fn begins(tx: &mut Tx, ticket: &str, agent: &str, run: &str) -> Result<(), Fault> {
+    let mut t = load(tx, ticket)?;
+    match (t.category, &t.hold) {
+        (Category::NotStarted, None) if t.assignee.as_deref() == Some(agent) && !t.waiting => {
+            let length = duration(tx, &t, agent, None)?;
+            give(tx, &mut t, agent.into(), length, false)?;
+            t.hold = t.hold.map(|h| Hold { run: Some(run.into()), ..h });
+            enter(tx, &mut t, Category::InProgress, Cause::Claimed, None)?;
+            let e = said::Claimed { ticket: t.id.clone(), holder: agent.into(), epoch: t.claims };
+            tx.emit(&t.scope(), &t.subject(), &e)
+        }
+        (Category::InReview, Some(h)) if h.holder == agent && closers(tx, &t.id)?.is_empty() => {
+            let now = tx.now();
+            set_clock(tx, &mut t, true, now)?;
+            t.hold = t.hold.map(|h| Hold { run: Some(run.into()), ..h });
+            enter(tx, &mut t, Category::InProgress, Cause::ReviewEnded, None)
+        }
+        _ => Ok(()),
+    }
+}
+/// The agent that holds a ticket says that it is done, and no change shows it. It is in review until a person has
+/// looked, and stays with the agent so that nobody does it again. Call as the system.
+pub(crate) fn hand_in(tx: &mut Tx, mut t: Ticket) -> Result<(), Fault> {
+    t.hold = t.hold.map(|h| Hold { paused: None, ..h });
+    let now = tx.now();
+    set_clock(tx, &mut t, false, now)?;
+    review(tx, &mut t)
+}
+
 /// For someone with manage access: ends the hold there is and starts another (LIFE-3).
 pub fn take_over(tx: &mut Tx, mut t: Ticket, to: String, minutes: Option<u64>) -> Result<Ticket, Fault> {
     let length = duration(tx, &t, &to, minutes)?;
@@ -448,7 +479,10 @@ pub fn settle(tx: &mut Tx, id: &String, handed_back: bool) -> Result<bool, Fault
     expire(tx, id)?;
     let Some(mut t) = tx.get::<Ticket>(id)? else { return Ok(false) };
     let flow = Flow::of(tx, &t.team)?;
-    let c = changes(&t, &closers(tx, id)?);
+    let pulls = closers(tx, id)?;
+    let mut c = changes(&t, &pulls);
+    // What an agent says is done is in review without a change, until a person has looked.
+    c.in_review |= t.category == Category::InReview && pulls.is_empty() && crate::given::is_handed_in(tx, &t)?;
     let now = tx.now();
     match rule::after_event(t.category.rule(), c, t.criteria_met(), !t.waiting, handed_back && flow.review_on_open) {
         Next::Complete if flow.complete_on_merge => {
@@ -567,7 +601,7 @@ pub fn run_waits(tx: &mut Tx, run: &str, agent: &str, about: &str, waits: bool) 
     Ok(())
 }
 /// What this agent holds for this run.
-fn held_in(v: &View, run: &str, agent: &str, about: &str) -> Result<Vec<(Ticket, Hold)>, Fault> {
+pub(crate) fn held_in(v: &View, run: &str, agent: &str, about: &str) -> Result<Vec<(Ticket, Hold)>, Fault> {
     let all = v.by::<Ticket>("holder", &(agent,), None, usize::MAX)?.items.into_iter();
     let is_its = |t: &Ticket, h: &Hold| h.run.as_ref().map_or(about == t.subject(), |r| r == run);
     Ok(all.filter_map(|t| t.hold.clone().filter(|h| is_its(&t, h)).map(|h| (t, h))).collect())

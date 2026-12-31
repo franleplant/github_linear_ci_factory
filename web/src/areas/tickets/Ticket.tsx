@@ -14,7 +14,7 @@ import { WhatBroughtIt } from "./Cause";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
 import { Exchange } from "./Outside";
-import { GiveTo, Given, isGiven, useAble } from "./Give";
+import { GiveTo, Given, isGiven, isHandedIn, useAble } from "./Give";
 import { AskForTickets } from "./Proposals";
 import { Suggestions } from "./Triage";
 import { TicketFields, cleared, fieldsOf } from "./fields";
@@ -530,7 +530,7 @@ function Behind(p: { detail: Detail }) {
   const plain = !word.on_word;
   if (plain && last.made.length === 0) return null;
   return (
-    <Section title={left ? t("Something is left") : plain ? t("What came of it") : t("Only its agent says that it is done")}>
+    <Section title={isHandedIn(p.detail) ? t("The agent says that this is done") : left ? t("Something is left") : plain ? t("What came of it") : t("Only its agent says that it is done")}>
       {left && rest.length > 0 && (
         <ul className="plain">
           {rest.map((r) => (
@@ -588,6 +588,16 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
     );
   if (mine !== undefined && x.category === "in_review") return <Act op="tickets.hand_back" input={{ ticket: x.id, epoch: mine }} primary />;
   if (mine !== undefined && x.category === "in_progress") return <Act op="tickets.finish" input={{ ticket: x.id, epoch: mine }} primary now={canFinish ? moved("done") : undefined} />;
+  // Whoever has looked says so. If something is missing, they write it below and give it again, or go on with it.
+  if (d.given && isHandedIn(d) && me !== undefined && !agents.some((a) => a.id === me)) {
+    const { agent } = d.given;
+    return (
+      <>
+        <Act op="tickets.finish" input={{ ticket: x.id }} label={t("Finish")} primary />
+        <Act op="tickets.give" input={{ ticket: x.id, agent }} label={t("Give it again")} />
+      </>
+    );
+  }
   if (x.category === "not_started") {
     // An agent that has it already starts by itself. Until then, someone else can still take it.
     const given = isGiven(d);
