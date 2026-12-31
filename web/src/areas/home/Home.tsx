@@ -625,7 +625,8 @@ function Agents(p: { home: Screen }) {
   const above = new Set(p.home.needs.flatMap((n) => [n.about, ...(n.same ?? []).map((s) => s.about)]));
   const shown = working.map((a) => ({ ...a, work: a.work.filter((w) => !above.has(w.about) && !(w.asked && above.has(w.asked))) })).filter((a) => a.work.length > 0);
   if (shown.length === 0 && p.home.agents.length + p.home.more_agents === working.length) return null;
-  const stuck = shown.filter((a) => a.work.some((w) => w.stuck)).length;
+  // One that waits for a person is counted as that, and only once.
+  const stuck = shown.filter((a) => a.work.some((w) => w.stuck && (w.waits_for ?? []).length === 0)).length;
   const others = p.home.agents.length - working.length + p.home.more_agents;
   // They come with those at work first, so what is not shown is idle unless all that is shown works.
   const idle = working.length < p.home.agents.length || p.home.more_agents === 0;
@@ -635,7 +636,7 @@ function Agents(p: { home: Screen }) {
   // What they did waits for a look, which does not keep them from something else.
   const rests = (a: AgentNow) => a.work.length > 0 && a.work.every((w) => w.rests);
   const more = working.filter(rests).length;
-  const waiting = working.filter((a) => !goes(a) && !rests(a) && a.work.some((w) => (w.waits_for ?? []).length > 0)).length;
+  const waiting = working.filter((a) => !goes(a) && !rests(a) && !a.work.some((w) => w.stuck && (w.waits_for ?? []).length === 0) && a.work.some((w) => (w.waits_for ?? []).length > 0)).length;
   const note = list(
     [
       stuck > 0 && plural(stuck, { one: "{n} is stuck", other: "{n} are stuck" }),

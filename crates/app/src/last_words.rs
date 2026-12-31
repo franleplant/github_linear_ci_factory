@@ -8,7 +8,7 @@ use chat::text::excerpt;
 use kernel::*;
 use std::collections::BTreeSet;
 use tickets::documents::Doc;
-use tickets::model::{Relation, Ticket, subject};
+use tickets::model::{Note, Relation, Ticket, subject};
 use tickets::word::Last;
 use workflows::model::{Run, RunEnded, StepMoved, StepRun};
 
@@ -28,7 +28,7 @@ fn whole(text: &str) -> String {
 pub fn of(v: &View, t: &Ticket, by: &Author) -> Result<Last, Fault> {
     // Someone with a program of its own works in no run, and what it made cannot be told from the rest.
     let changed = crate::built_on::changed(v, t)?;
-    let Some(run) = &by.run else { return Ok(Last { changed, ..Last::default() }) };
+    let Some(run) = &by.run else { return Ok(Last { assumed: guesses(v, t, by)?, changed, ..Last::default() }) };
     let mut last = Last { made: made(v, t, run)?, changed, ..Last::default() };
     last.evidence = !v.by::<Batch>("run", &(run,), None, 1)?.items.is_empty();
     if !v.may_know_run(run)? {
@@ -41,6 +41,19 @@ pub fn of(v: &View, t: &Ticket, by: &Author) -> Result<Last, Fault> {
     };
     (last.not_done, last.assumed) = (short(&o.not_done), short(&o.assumed));
     Ok(last)
+}
+/// What it says in its notes that nobody had told it, since the ticket was last opened.
+fn guesses(v: &View, t: &Ticket, by: &Author) -> Result<Vec<String>, Fault> {
+    let mut notes = v.list::<Note>(&(&t.id,), None, LOOK)?.items;
+    notes.retain(|n| n.author.member == by.member && n.author.run.is_none() && n.seq > t.reopened);
+    let mut all: Vec<String> = Vec::new();
+    for a in notes.into_iter().rev().flat_map(|n| n.assumed) {
+        let a = excerpt(a.trim(), WORDS);
+        if !all.contains(&a) {
+            all.push(a);
+        }
+    }
+    Ok(all)
 }
 /// What is left all the same: the next step in its note, and the parts of its plan that it left open.
 pub fn left(v: &View, t: &Ticket, by: &Author) -> Result<Vec<String>, Fault> {

@@ -426,11 +426,19 @@ fn rest(v: &View, t: &Ticket, by: &Author) -> Result<String, Fault> {
     let last = crate::last_words::of(v, t, by)?;
     let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop().filter(|n| n.author.member == by.member);
     let next = note.map(|n| n.next).unwrap_or_default();
-    let said = if !last.not_done.is_empty() { last.not_done.join(" / ") } else { last.said };
-    let said = if next.trim().is_empty() { said } else { next };
+    let left = t.word.as_ref().is_some_and(|w| w.left);
+    let said = if !left {
+        last.assumed.join(" / ")
+    } else if !next.trim().is_empty() {
+        next
+    } else if !last.not_done.is_empty() {
+        last.not_done.join(" / ")
+    } else {
+        last.said
+    };
     Ok(excerpt(&said.split_whitespace().collect::<Vec<_>>().join(" "), BEGINNING))
 }
-/// Tickets that agents finished although something is left, as they say themselves. Nobody works on those
+/// Tickets that agents finished although something is left or guessed, as they say themselves. Nobody works on those
 /// any more, so a person says whether that is enough (FAC-11). Many are one line.
 fn with_rest(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
     /// From so many on.
@@ -477,9 +485,17 @@ fn with_rest(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         let first = &all[0].0;
         let enough =
             labelled("All of this is enough", action("tickets.confirm", json!({ "ticket": first.id, "more": more })));
-        let what =
-            "Agents finished these, and nobody goes on with what is left. Open a ticket again if you want the rest.";
-        let title = format!("{} finished tickets with something left", all.len());
+        let guessed = all.iter().any(|(t, ..)| t.word.as_ref().is_some_and(|w| !w.left));
+        let (what, title) = match guessed {
+            true => (
+                "Agents finished these, but something is left, or they took something for granted. Open a ticket again if that is not enough.",
+                format!("{} finished tickets with something left or guessed", all.len()),
+            ),
+            false => (
+                "Agents finished these, and nobody goes on with what is left. Open a ticket again if you want the rest.",
+                format!("{} finished tickets with something left", all.len()),
+            ),
+        };
         let mut n = need(first, title, what.into(), said.join("\n"), vec![enough]);
         let ids: Vec<String> = all.iter().map(|(t, ..)| t.id.clone()).collect();
         n.part_of = part_of(v, &ids)?.into_iter().filter(|g| !g.starts_with("ticket:")).collect();
@@ -487,9 +503,14 @@ fn with_rest(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
     }
     let mut needs = Vec::new();
     for (t, name, said) in all {
-        let enough = labelled("That is enough", action("tickets.confirm", json!({ "ticket": t.id })));
+        let left = t.word.as_ref().is_some_and(|w| w.left);
+        let fine = if left { "That is enough" } else { "That is right" };
+        let enough = labelled(fine, action("tickets.confirm", json!({ "ticket": t.id })));
         let again = labelled("Open it again", action("tickets.reopen", json!({ "ticket": t.id })));
-        let what = format!("{name} finished this, and says that something is left.");
+        let what = match left {
+            true => format!("{name} finished this, and says that something is left."),
+            false => format!("{name} finished this, and took something for granted that nobody had said."),
+        };
         let mut n = need(&t, t.title.clone(), what, said, vec![enough, again]);
         n.part_of =
             part_of(v, std::slice::from_ref(&t.id))?.into_iter().filter(|g| !g.starts_with("ticket:")).collect();

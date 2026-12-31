@@ -283,17 +283,19 @@ pub fn on_move(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
             || d.told.iter().any(|t| t == m)
             || d.handed.iter().any(|h| h.to == m || h.from.as_deref() == Some(m))
     };
-    let mut next: Option<(usize, String)> = None;
+    // Those who are known to come next go before the rest.
+    let mut next: Option<(bool, usize, String)> = None;
     for m in tx.list::<Member>(&(), None, usize::MAX)?.items {
         if had(&m.id) || !could_answer(tx, &d, &m.id)? {
             continue;
         }
         let has = tx.by::<Decision>("asked", &(&m.id,), None, 100)?.items.len();
-        if next.as_ref().is_none_or(|(least, id)| (has, &m.id) < (*least, id)) {
-            next = Some((has, m.id));
+        let later = !d.or_else.contains(&m.id);
+        if next.as_ref().is_none_or(|(l, least, id)| (later, has, &m.id) < (*l, *least, id)) {
+            next = Some((later, has, m.id));
         }
     }
-    let Some((_, to)) = next else { return Ok(()) };
+    let Some((.., to)) = next else { return Ok(()) };
     d.told = vec![to.clone()];
     hand(tx, &mut d, None, to, String::new())?;
     tx.at(MOVE_ON, &d.place, again, tx.now().saturating_add(WAIT)).map(drop)

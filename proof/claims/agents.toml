@@ -2869,7 +2869,25 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "whoever_wrote_a_ticket_is_asked_what_it_means_and_a_guess_is_named_with_the_result"
-limits = "Two people and one agent, with a script in place of the model. Whether a real agent notices that a ticket is vague, asks before it begins and names what it took for granted is up to its model. Agents that run elsewhere are not covered."
+limits = "Two people and one agent, with a script in place of the model. Whether a real agent notices that a ticket is vague, asks before it begins and names what it took for granted is up to its model. Agents that run elsewhere have a claim of their own."
+
+[[claim]]
+supports = ["FAC-8", "TKT-12"]
+claim = "An agent that runs in a program of its own and asks about its ticket without naming anyone reaches whoever wrote the ticket, and after four hours whoever gave it out or answers for the agent. It keeps the ticket until it has an answer. When it asks for its next ticket, it gets none with nearly the same title as one that someone has. What it says that it took for granted reaches a person when it finishes."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_elsewhere_asks_waits_and_names_its_guesses_like_one_that_runs_here"
+limits = "Three people and one agent, with calls written by hand in place of a program. Whether a real agent asks or names its guesses is up to it. If its program stops while its question is open, it keeps the ticket until somebody answers. The same wish in other words is not noticed."
+
+[[claim]]
+supports = ["FAC-8", "PLAN-8"]
+claim = "A person answers what an agent in a program of its own asks about a ticket they wrote, from their inbox. Whoever answers for the agent sees there what it took for granted when it finished, and says in one press that it was right."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/asks-from-elsewhere.spec.ts"
+check = "an agent that works elsewhere asks whoever wrote the ticket, and says what it guessed"
+limits = "One story in Chromium with one agent whose calls over MCP the script makes, and no real program or model."
 
 [[claim]]
 supports = ["FAC-8", "NAV-14"]

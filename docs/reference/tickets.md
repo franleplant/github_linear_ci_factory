@@ -97,7 +97,7 @@ It answers:
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
@@ -264,7 +264,7 @@ It answers:
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
@@ -373,7 +373,7 @@ It answers:
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
@@ -390,7 +390,7 @@ plumbline tickets claim $TICKET
 
 ## Take next ticket
 
-Takes the first ready ticket of a team in one step. One that is assigned to you comes before the rest. No ticket in the answer means nothing is ready for you.
+Takes the first ready ticket of a team in one step. One that is assigned to you comes before the rest. An agent gets none with nearly the same title as one that someone has. No ticket in the answer means nothing is ready for you, and `because` says why.
 
 | Through | Call |
 |---|---|
@@ -596,7 +596,7 @@ It answers:
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
@@ -673,7 +673,7 @@ It answers:
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
@@ -778,7 +778,7 @@ It answers:
 | `pulls` | list of {id, scope, title, branch, state, needs_work, counts, closes, after, waiting_since, given_back_at, merged} | Pull requests that close it. |
 | `branches` | list of {repo, branch, by, at} | Optional. Branches named after it that were pushed, and that nobody has opened a pull request for. |
 | `steps` | list of {parent, team, ticket, title, category, outcome, removed_at} | What is left of temporary tickets that were removed. |
-| `note` | {ticket, team, seq, at, author, progress, findings, next, origin} | Optional. The latest note for whoever works on it next. |
+| `note` | {ticket, team, seq, at, author, progress, findings, next, assumed, origin} | Optional. The latest note for whoever works on it next. |
 | `compact` | yes or no | It was closed long ago, and only its summary is here. Ask with `full` for the original. |
 | `done_without_support` | yes or no | Done, although not all of its criteria are supported by evidence. |
 | `word` | {by, left, shown, on_word, last} | Optional. An agent finished it. What it said at the end, and what there is of its work. |
@@ -830,7 +830,7 @@ It answers:
 | `pulls` | list of {id, scope, title, branch, state, needs_work, counts, closes, after, waiting_since, given_back_at, merged} | Pull requests that close it. |
 | `branches` | list of {repo, branch, by, at} | Optional. Branches named after it that were pushed, and that nobody has opened a pull request for. |
 | `steps` | list of {parent, team, ticket, title, category, outcome, removed_at} | What is left of temporary tickets that were removed. |
-| `note` | {ticket, team, seq, at, author, progress, findings, next, origin} | Optional. The latest note for whoever works on it next. |
+| `note` | {ticket, team, seq, at, author, progress, findings, next, assumed, origin} | Optional. The latest note for whoever works on it next. |
 | `compact` | yes or no | It was closed long ago, and only its summary is here. Ask with `full` for the original. |
 | `done_without_support` | yes or no | Done, although not all of its criteria are supported by evidence. |
 | `word` | {by, left, shown, on_word, last} | Optional. An agent finished it. What it said at the end, and what there is of its work. |
@@ -968,7 +968,7 @@ It answers:
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
@@ -1241,7 +1241,7 @@ It answers:
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
@@ -1304,6 +1304,7 @@ It takes:
 | `progress` | text | Optional. What has been done. |
 | `findings` | text | Optional. What was learned, including what did not work. |
 | `next` | text | Optional. What to do next. |
+| `assumed` | list of text | Optional. What you took for granted because nobody had said, one sentence each, such as which of two meanings you chose. People see it next to the result. Up to 20. |
 
 It answers:
 
@@ -1317,10 +1318,11 @@ It answers:
 | `progress` | text | What has been done. |
 | `findings` | text | What was learned, including what did not work. |
 | `next` | text | What to do next. |
+| `assumed` | list of text | Optional. What was taken for granted because nobody had said. |
 | `origin` | {hash, untrusted} |  |
 
 ```sh
-plumbline tickets note $OTHER $EPOCH --progress "The list of changes is done." --next "Write the introduction."
+plumbline tickets note $OTHER $EPOCH --progress "The list of changes is done." --next "Write the introduction." --assumed '["Only changes that customers see are meant."]'
 ```
 
 ## Notes
@@ -1346,7 +1348,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {ticket, team, seq, at, author, progress, findings, next, origin} |  |
+| `items` | list of {ticket, team, seq, at, author, progress, findings, next, assumed, origin} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -1448,7 +1450,7 @@ It answers:
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
@@ -1559,7 +1561,7 @@ It answers:
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
@@ -1634,7 +1636,7 @@ It answers:
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
@@ -1709,7 +1711,7 @@ It answers:
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
@@ -1807,7 +1809,7 @@ It answers:
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
@@ -1956,7 +1958,7 @@ It answers:
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
@@ -2062,7 +2064,7 @@ It answers:
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
@@ -2176,7 +2178,7 @@ It answers:
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `reopened_why` | text | Optional. Why it was last opened again. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `word` | {by, left, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |

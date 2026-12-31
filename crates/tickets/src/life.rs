@@ -582,7 +582,7 @@ pub fn pause_hold(tx: &mut Tx, id: &str, by: &str) -> Result<bool, Fault> {
     let left = match &h.paused {
         None => h.until.take().map(|u| u.saturating_sub(now)),
         // A pause of all work here counts for more than that its run waits.
-        Some(p) if p.waits() && !by.starts_with("run:") => p.left,
+        Some(p) if p.waits() && !PausedHold::is_wait(by) => p.left,
         Some(_) => return Ok(false),
     };
     h.paused = Some(PausedHold { by: by.into(), left });

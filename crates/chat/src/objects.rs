@@ -90,6 +90,10 @@ pub trait Objects: 'static {
     fn built_on(v: &View, d: &Decision) -> Result<Vec<crate::decisions::BuiltOn>, Fault>;
     /// Gives that to the same agents again as the actor, with the answer that `new` has.
     fn send_back(tx: &mut Tx, new: &Decision, all: Vec<crate::decisions::BuiltOn>) -> Result<(), Fault>;
+    /// Whom to ask what an agent wants to know that works elsewhere and names nobody, and whom if none of those
+    /// answers. `about` is what it is about, and `means` says that no answer approves or does anything. Called without
+    /// access checks, and only those who may answer are asked.
+    fn whom(v: &View, agent: &str, about: &[String], means: bool) -> Result<(Vec<String>, Vec<String>), Fault>;
     /// The run that led to this one, over however many helpers and runs that started others. It is the
     /// run itself if nothing did. Called without access checks, and nothing about it is shown.
     fn first_run(v: &View, run: &str) -> Result<String, Fault>;
