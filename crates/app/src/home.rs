@@ -1127,28 +1127,43 @@ fn reached(v: &View, me: &str) -> Result<(Vec<Need>, BTreeSet<String>), Fault> {
             (on(&[RestsOn::Unproven]), "without the evidence they need"),
             (on(&[RestsOn::Guess]), "built on a guess"),
             (on(&[RestsOn::Word]), "done only by an agent's word"),
+            (u.open, "still open"),
+            (o.hidden as usize, "that you cannot see"),
         ] {
             if n > 0 {
                 against.push(format!("{n} {what}"));
             }
         }
+        let given_up = p.state == ProjectState::Cancelled;
         let who = p.state_by.as_ref().filter(|_| p.state.over()).map(|a| v.get::<Member>(&a.member)).transpose()?;
         let mut what = match who.flatten() {
+            Some(m) if o.outdated => format!("{} said that it is reached, and tickets were closed since.", m.name),
+            Some(m) if given_up => format!("{} gave it up, and no person has said so.", m.name),
             Some(m) => format!("{} marked it as done, and no person has said so.", m.name),
             None => "Every ticket of it is closed.".into(),
         };
         if !against.is_empty() {
             what.push_str(&format!(" Among them: {}.", against.join(", ")));
         }
-        let yes = Action {
-            label: Some("It is reached".into()),
-            then: Some("The goal is done, and nobody is asked about what is left of its tickets any more.".into()),
-            ..action("projects.edit", json!({ "project": p.id, "state": "done" }))
+        let to = |state: &str| action("projects.edit", json!({ "project": p.id, "state": state }));
+        let yes = match given_up {
+            true => Action {
+                label: Some("Give it up".into()),
+                then: Some("The goal is over, and it stays cancelled.".into()),
+                ..to("cancelled")
+            },
+            false => Action {
+                label: Some("It is reached".into()),
+                then: Some("The goal is done, and nobody is asked about what is left of its tickets any more.".into()),
+                ..to("done")
+            },
         };
+        let on = Action { label: Some("It goes on".into()), ..to("active") };
+        let title = if given_up { "Give it up?" } else { "Is it reached?" };
         projects.insert(p.id.clone());
         all.push(Need {
             about: p.subject(),
-            title: Some(format!("Is it reached? {}", p.name)),
+            title: Some(format!("{title} {}", p.name)),
             place: p.scope(),
             kind: NeedKind::Look,
             what,
@@ -1161,7 +1176,7 @@ fn reached(v: &View, me: &str) -> Result<(Vec<Need>, BTreeSet<String>), Fault> {
             urgent: false,
             due: None,
             since: u.since,
-            actions: vec![yes],
+            actions: std::iter::once(yes).chain(p.state.over().then_some(on)).collect(),
             own_words: false,
             same: vec![],
             others: vec![],

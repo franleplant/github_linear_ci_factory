@@ -2891,12 +2891,12 @@ limits = "One story in Chromium with one agent whose calls over MCP the script m
 
 [[claim]]
 supports = ["PLAN-6", "PLAN-8"]
-claim = "Once every ticket of a goal is closed, whoever leads it is asked whether it is reached, in one line of the inbox that counts what was cancelled, what is left, what rests on a guess and what only an agent says. The goal lists them with the reasons and words given. An agent that marks the goal as done does not settle it. A person does, and is then not asked about what is left any more."
+claim = "Once every ticket of a goal is closed, whoever leads it is asked whether it is reached, in one line of the inbox that counts what was cancelled, what is left, what rests on a guess and what only an agent says. The goal lists them with the reasons and words given. An agent that marks the goal as done, or gives it up, does not settle it. A person does, and is then not asked about what is left any more, until a ticket of it is closed after that. Tickets that they cannot see are counted."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "whoever_leads_a_goal_is_asked_whether_it_is_reached_once_every_ticket_is_closed"
-limits = "Two people, one agent and four tickets. Whether the goal is reached is not judged: something that an agent found out and wrote only in its findings is shown, and not pointed out as speaking against the goal. A program that uses a person's own sign-in in the browser counts as that person."
+limits = "Three people, one agent and six tickets in two goals. Whether the goal is reached is not judged: something that an agent found out and wrote only in its findings is shown, and not pointed out as speaking against the goal. A program that uses a person's own sign-in in the browser counts as that person."
 
 [[claim]]
 supports = ["PLAN-6", "PLAN-8"]

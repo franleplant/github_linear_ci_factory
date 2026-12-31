@@ -197,7 +197,7 @@ It answers:
 | `left_out` | list of {ticket, at, member} | Optional. Open tickets that were taken out of it, latest first. |
 | `first` | {project, why, by, at, until, teams, ended_at, ended_by, origin} | Optional. Someone put it first, so agents take its tickets before others. |
 | `goes_after` | list of text | Optional. Other projects of its teams that were put first, such as `project:…`. Its own tickets wait for theirs. |
-| `outcome` | {settled, cancelled, finished} | Optional. What came of its tickets. Only once every one of them is closed, for a person to say whether the goal is reached. |
+| `outcome` | {settled, outdated, cancelled, finished, hidden} | Optional. What came of its tickets. Only once every one of them is closed or an agent says that it is over, for a person to say whether the goal is reached. |
 
 ```sh
 plumbline projects get $PROJECT --only slip

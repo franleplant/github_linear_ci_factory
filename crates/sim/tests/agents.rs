@@ -5553,9 +5553,44 @@ fn whoever_leads_a_goal_is_asked_whether_it_is_reached_once_every_ticket_is_clos
     assert_eq!(needs(&ana), Vec::<Value>::new());
     let x = outcome();
     assert_eq!((&x["settled"], &x["finished"][0]["rests_on"]), (&json!(true), &json!("left")));
+    // What she said was about what she saw. Once a ticket is closed after that, she is asked again.
+    o.at(20, &ana, "tickets.reopen", json!({ "ticket": card })).unwrap();
+    assert!(outcome().is_null() && asked(&ana).is_none());
+    o.at(21, &ana, "tickets.cancel", json!({ "ticket": card, "reason": "Never." })).unwrap();
+    assert_eq!((&outcome()["settled"], &outcome()["outdated"]), (&json!(false), &json!(true)));
+    assert!(asked(&ana).unwrap()["what"].as_str().unwrap().contains("tickets were closed since"));
+    o.at(22, &ana, "projects.edit", json!({ "project": p, "state": "done" })).unwrap();
+    assert!(asked(&ana).is_none() && outcome()["settled"] == true);
+
+    // An agent does not give a goal up for her either, also while tickets are open.
+    let other = json!({ "name": "Sell bread", "teams": ["core"], "lead": ana, "state": "active" });
+    let other = id(ok(&ana, "projects.create", other));
+    let place = format!("project:{other}");
+    ok(&ana, "access.give", json!({ "place": place, "to": { "member": nico }, "level": "write" }));
+    ok(&ana, "tickets.create", json!({ "team": "core", "title": "Bake", "project": other, "unrelated": true }));
+    let gives_up = |who: &str| ok(who, "projects.edit", json!({ "project": other, "state": "cancelled" }));
+    gives_up(&nico);
+    let line = || needs(&ana).into_iter().find(|n| n["about"] == json!(place));
+    let one = line().unwrap();
+    assert_eq!(one["title"], "Give it up? Sell bread");
+    assert_eq!(one["what"], "Nico gave it up, and no person has said so. Among them: 1 still open.");
+    gives_up(&ana);
+    assert!(line().is_none());
+
     // Whoever takes it up again is asked again.
     ok(&ana, "projects.edit", json!({ "project": p, "state": "active" }));
     assert!(asked(&ana).is_some() && needs(&ana).len() == 1);
+
+    // She is told that there are tickets which she cannot see, also cancelled ones.
+    let vault = json!({ "handle": "vault", "name": "Vault", "visibility": "private" });
+    ok(&o.owner, "access.create_team", vault);
+    ok(&o.owner, "projects.edit", json!({ "project": p, "teams": ["core", "vault"] }));
+    let secret = json!({ "team": "vault", "title": "Secret", "project": p, "unrelated": true });
+    let secret = id(ok(&o.owner, "tickets.create", secret));
+    assert!(asked(&ana).is_none(), "one is open that she cannot see");
+    ok(&o.owner, "tickets.cancel", json!({ "ticket": secret, "reason": "No." }));
+    assert!(asked(&ana).unwrap()["what"].as_str().unwrap().contains("1 that you cannot see"));
+    assert_eq!(outcome()["hidden"], json!(1));
 }
 
 /// What a ticket means is asked of whoever wrote it, before the agent begins. Whoever gave it out is asked too once

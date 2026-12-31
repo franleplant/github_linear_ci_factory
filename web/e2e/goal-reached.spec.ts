@@ -60,6 +60,14 @@ test("whoever leads a goal sees what speaks against it before saying that it is 
   await expect(page.getByRole("heading", { name: "What came of it" })).toBeVisible();
   await say(page, "Later it is paid by card too, and she says that the goal is reached. What was left stays there to read.");
   await look(page);
+  await as("tickets.reopen", { ticket: card });
+  await as("tickets.cancel", { ticket: card, reason: "The bank ended the contract." });
+  await expect(page.getByText("Tickets were closed after it was marked as done by")).toBeVisible();
+  await expect(against).toContainText("The bank ended the contract.");
+  await say(page, "Then the bank ends the contract. What she said was about something else, so she is asked again.");
+  await look(page);
+  await page.getByRole("button", { name: "It is reached" }).click();
+  await expect(page.getByRole("heading", { name: "What came of it" })).toBeVisible();
   await open(page, "home");
   await expect(page.getByRole("link", { name: /Order cocoa online|cocoa orders to the shop/ })).toHaveCount(0);
 });
