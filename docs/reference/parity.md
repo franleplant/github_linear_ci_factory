@@ -413,7 +413,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Answer | agents, chat, home | `decisions_answer` | `plumbline decisions answer` |
+| Answer | agents, chat | `decisions_answer` | `plumbline decisions answer` |
 | Answer together | Not on screen | `decisions_answer_together` | `plumbline decisions answer-together` |
 | Answers to you | Not on screen | `decisions_answers` | `plumbline decisions answers` |
 | Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |
@@ -1107,7 +1107,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Conflicts | tickets | `tickets_conflicts` | `plumbline tickets conflicts` |
 | Starting context | tickets | `tickets_context` | `plumbline tickets context` |
 | New ticket | tickets, workflows | `tickets_create` | `plumbline tickets create` |
-| Finish | tickets | `tickets_finish` | `plumbline tickets finish` |
+| Finish | home, tickets | `tickets_finish` | `plumbline tickets finish` |
 | Needs someone now | tickets | `tickets_flagged` | `plumbline tickets flagged` |
 | Agents without work | agents | `tickets_free_agents` | `plumbline tickets free-agents` |
 | Ticket | agents, tickets, workflows | `tickets_get` | `plumbline tickets get` |

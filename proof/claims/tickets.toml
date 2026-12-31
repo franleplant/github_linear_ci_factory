@@ -1282,7 +1282,7 @@ limits = "One agent and two tickets. In a workflow that people wrote, the agent 
 
 [[claim]]
 supports = ["ACC-4", "TKT-12", "TKT-24", "PLAN-8", "NAV-12"]
-claim = "A ticket that an agent says is done, without finishing it and without a pull request that closes it, is in review and stays with the agent. Whoever gave it is asked to look, and a person finishes it, gives it again, or takes it. If a program finishes it for a person, the ticket still says that only its agent says so. Nobody is given it to do once more. What stands against finishing a ticket still does."
+claim = "A ticket that an agent says is done, without finishing it and without a pull request that closes it, is in review and stays with the agent. Whoever gave it is asked to look, and a person finishes it, sends it back, or takes it. If a program finishes it for a person, the ticket still says that only its agent says so. Nobody is given it to do once more. What stands against finishing a ticket still does."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/mentions.rs"
@@ -1290,8 +1290,44 @@ check = "what_an_agent_says_is_done_waits_for_a_person_and_nobody_does_it_again"
 limits = "One agent, with a script in place of the model. Whether the work is really done is for the person to see. A program that takes the ticket for a person and then finishes it leaves no such mark. If the agent names anything that is left, the ticket is free again, as before."
 
 [[claim]]
+supports = ["TKT-15", "TKT-24", "NAV-12", "FAC-32"]
+claim = "Whoever looks at a ticket that an agent says is done sees what it said, what it made, and what its own note says is left. If they send it back, the agent starts with what they wrote is missing and with the latest comments of people on the ticket."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "work_that_is_sent_back_says_what_is_missing_and_so_do_comments"
+limits = "One agent, with a script in place of the model, and one comment. The five latest comments of people are told, of the last fifty messages. What an agent leaves out without saying so anywhere is not found."
+
+[[claim]]
+supports = ["ACC-14", "TKT-15"]
+claim = "If a run that read untrusted content sends a ticket back, what it says is missing makes the ticket untrusted, as when it opens one again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "what_an_untrusted_run_says_is_missing_leaves_the_ticket_untrusted"
+limits = "One ticket, given by hand as an untrusted run would. That a trusted run is kept from an untrusted ticket is shown by other checks."
+
+[[claim]]
+supports = ["NAV-12", "NAV-2"]
+claim = "Things in the inbox that go together count as one towards the fifty that are shown, so many finished tickets do not push out the rest. The answer says how many more there are."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "many_finished_tickets_do_not_push_the_rest_out_of_the_inbox"
+limits = "One person with 52 finished tickets of one agent and one other ticket. Of one kind at most fifty are shown."
+
+[[claim]]
+supports = ["NAV-12", "TKT-24"]
+claim = "Several tickets that agents say are done are looked through on one page. Those where something is left, or where the agent said nothing, stand first and are not finished along with the rest. A person finishes the good ones and sends the others back, each with a word of its own, in one go."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/looks-through.spec.ts"
+check = "one person looks through all that agents say is done, finishes what is good and sends one back"
+limits = "One story in Chromium with four agents, with a script in place of the model. Whether the work is good is for the person to see."
+
+[[claim]]
 supports = ["ACC-4", "TKT-24", "PLAN-8"]
-claim = "On a ticket, a person sees that its agent is at work, and then that it says it is done. One press gives it again, and one press in the inbox finishes it."
+claim = "On a ticket, a person sees that its agent is at work, and then that it says it is done. They send it back with a word on what is missing, and one press in the inbox finishes it."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/hands-in.spec.ts"

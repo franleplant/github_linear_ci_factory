@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import type { Scope } from "../../api/ops.gen";
 import { inOrder, t } from "../../text";
-import { Act, Menu, Notice, Reference, Time, Who, toast } from "../../ui";
+import { Act, FormButton, Menu, Notice, Reference, TextField, Time, Who, toast } from "../../ui";
 import { isClosed } from "./state";
 import type { Detail } from "./types";
 
@@ -83,3 +83,12 @@ export const NobodyAble = (p: { about: string }) => (
     {p.about} <Link to="/agents/ready">{t("Add a ready-made one")}</Link>
   </p>
 );
+
+/** Whoever looked at what an agent handed in says what is missing, and it reads that first. */
+export function SendBack(p: { ticket: string; agent: string }) {
+  return (
+    <FormButton op="tickets.give" label={t("Send back")} submit={t("Send back")} input={(form) => ({ ticket: p.ticket, agent: p.agent, why: String(form.get("why")).trim() || null })}>
+      <TextField name="why" label={t("What is wrong or missing")} maxLength={2000} autoFocus rows={2} />
+    </FormButton>
+  );
+}

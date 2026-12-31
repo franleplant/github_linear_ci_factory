@@ -12,8 +12,8 @@ use ::chat::model::{Decision, Message, Outcome, Why};
 use ::chat::text::excerpt;
 use ::fleet::steer::SteerKind;
 use ::inbox::home::{
-    Action, AgentNow, AgentWork, AllFinished, AskedAlike, Desk, Finished, GivenBefore, Need, NeedFor, NeedKind,
-    SameQuestion,
+    Action, AgentNow, AgentWork, AllFinished, AskedAlike, Desk, Finished, GivenBefore, HandedIn, Need, NeedFor,
+    NeedKind, SameQuestion,
 };
 use ::pulls::model::Verdict;
 use ::pulls::ready::{Asking, Waits, standing};
@@ -177,6 +177,7 @@ fn broken_down(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
         });
     }
     Ok(all)
@@ -228,31 +229,22 @@ const SILENT: &str =
 fn last_note(v: &View, t: &Ticket) -> Result<Option<Note>, Fault> {
     Ok(v.list::<Note>(&(&t.id,), None, 1)?.items.pop())
 }
-/// Tickets that one agent says are done. A person looks at each, so one is finished from here, and of many the
-/// first is opened.
-fn done(v: &View, l: Left) -> Result<Vec<Need>, Fault> {
-    /// From so many on they are one line.
-    const MANY: usize = 3;
-    let name = &l.agent.name;
-    if l.its.len() >= MANY {
-        let n = l.its.len();
-        let title = format!("{name} says that {n} tickets are done");
-        let said = [l.why.clone(), vec![l.tickets()]].concat().join("\n\n");
-        return Ok(vec![lost(v, title, LOOK_AT_EACH.into(), said, &[l], vec![])?]);
-    }
-    let mut needs = Vec::new();
-    for (g, t) in &l.its {
-        let finish = Action { label: Some("Finish".into()), ..action("tickets.finish", json!({ "ticket": t.id })) };
-        let again = action("tickets.give", json!({ "ticket": t.id, "agent": g.agent }));
-        let again = Action { label: Some("Give it again".into()), ..again };
-        let what = format!("{name} says that this is done. Look at it, and finish it if it is.");
-        let said = why_left(v, g, t)?.unwrap_or_default();
-        let one = Left { agent: l.agent.clone(), how: l.how, its: vec![(g.clone(), t.clone())], why: vec![] };
-        needs.push(lost(v, t.title.clone(), what, said, &[one], vec![finish, again])?);
-    }
-    Ok(needs)
+/// A ticket that an agent says is done. A person looks at each, and through many of them together.
+fn handed_in(v: &View, agent: &Member, g: &Given, t: &Ticket) -> Result<Need, Fault> {
+    let by = Author { member: g.agent.clone(), client: None, run: g.run.clone() };
+    let last = crate::last_words::of(v, t, &by)?;
+    let mut left = last.not_done;
+    left.extend(crate::last_words::left(v, t, &by)?);
+    let finish = Action { label: Some("Finish".into()), ..action("tickets.finish", json!({ "ticket": t.id })) };
+    let back = action("tickets.give", json!({ "ticket": t.id, "agent": g.agent }));
+    let back = Action { label: Some("Send back".into()), ..back };
+    let what = format!("{} says that this is done. Look at it, and finish it if it is.", agent.name);
+    let one = Left { agent: agent.clone(), how: Way::Done, its: vec![(g.clone(), t.clone())], why: vec![] };
+    let need = lost(v, t.title.clone(), what, last.said, &[one], vec![finish, back])?;
+    let alike = AskedAlike { key: "done".into(), workflow: None };
+    let handed_in = HandedIn { made: last.made, evidence: last.evidence, left, asked: t.reopened_why.clone() };
+    Ok(Need { said_by: Some(by), alike: Some(alike), handed_in: Some(handed_in), ..need })
 }
-const LOOK_AT_EACH: &str = "Look at each, and finish it if it is. Until then nobody else takes them.";
 /// Why an agent stopped on a ticket, in its own words or those of its run.
 fn why_left(v: &View, g: &Given, t: &Ticket) -> Result<Option<String>, Fault> {
     if g.elsewhere
@@ -296,10 +288,16 @@ fn unfinished(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         };
         by_agent.entry((how, g.agent.clone())).or_default().push((g, t));
     }
-    let mut all = Vec::new();
+    let (mut all, mut needs) = (Vec::new(), Vec::new());
     for ((how, agent), mut its) in by_agent {
         let Some(agent) = v.get::<Member>(&agent)? else { continue };
         its.sort_by_key(|(_, t)| (t.priority, t.created()));
+        if how == Way::Done {
+            for (g, t) in &its {
+                needs.push(handed_in(v, &agent, g, t)?);
+            }
+            continue;
+        }
         let mut why = Vec::new();
         for (g, t) in &its {
             why.extend(why_left(v, g, t)?.filter(|w| !why.contains(w)));
@@ -307,15 +305,8 @@ fn unfinished(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         why.truncate(2);
         all.push(Left { agent, how, its, why });
     }
-    let mut needs = Vec::new();
-    for how in [Way::Done, Way::Stopped, Way::NotStarted] {
+    for how in [Way::Stopped, Way::NotStarted] {
         let some: Vec<Left> = all.extract_if(.., |l| l.how == how).collect();
-        if how == Way::Done && some.len() < MANY {
-            for l in some {
-                needs.extend(done(v, l)?);
-            }
-            continue;
-        }
         let same = some.len() > 1 && some.iter().all(|l| !l.why.is_empty() && l.why == some[0].why);
         if same || some.len() >= MANY {
             needs.push(of_many(v, some)?);
@@ -358,9 +349,7 @@ fn of_many(v: &View, all: Vec<Left>) -> Result<Need, Fault> {
     let each = |l: &Left| {
         let why = if l.why.is_empty() { "It did not say why.".into() } else { l.why.join(" / ") };
         let n = l.its.len();
-        let its =
-            if l.how == Way::Done { l.tickets() } else { format!("{n} {}", if n == 1 { "ticket" } else { "tickets" }) };
-        format!("- **{}**, {its}: {why}", l.agent.name)
+        format!("- **{}**, {n} {}: {why}", l.agent.name, if n == 1 { "ticket" } else { "tickets" })
     };
     let silent = all.iter().all(Left::is_silent);
     let mut said: Vec<String> = all.iter().map(each).collect();
@@ -368,10 +357,6 @@ fn of_many(v: &View, all: Vec<Left>) -> Result<Need, Fault> {
         said = all.iter().map(|l| format!("- **{}**: {}", l.agent.name, l.tickets())).collect();
     }
     let (agents, n) = (all.len(), all.iter().map(|l| l.its.len()).sum::<usize>());
-    if all[0].how == Way::Done {
-        let title = format!("{agents} agents say that {n} tickets are done");
-        return lost(v, title, LOOK_AT_EACH.into(), said.join("\n"), &all, vec![]);
-    }
     let title = match all[0].how == Way::NotStarted {
         _ if silent => format!("{agents} agents fell silent with {n} tickets"),
         true => format!("{agents} agents could not start on {n} tickets"),
@@ -423,6 +408,7 @@ fn lost(
         same: vec![],
         others: vec![],
         alike: None,
+        handed_in: None,
     })
 }
 
@@ -469,6 +455,7 @@ fn with_rest(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         same: vec![],
         others: vec![],
         alike: None,
+        handed_in: None,
     };
     let labelled = |label: &str, a: Action| Action { label: Some(label.into()), ..a };
     if all.len() >= MANY {
@@ -591,6 +578,7 @@ fn built_on(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: all[1..].iter().map(Ticket::subject).collect(),
             alike: None,
+            handed_in: None,
         });
     }
     Ok(needs)
@@ -633,6 +621,7 @@ fn customers(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
             part_of: vec![],
         });
     }
@@ -746,6 +735,7 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
         same: each.collect(),
         others: vec![],
         alike: if one { alike(first)? } else { None },
+        handed_in: None,
     })
 }
 /// What goes with other questions of its kind. One that approves something, that a person has to confirm or
@@ -830,6 +820,7 @@ fn checks(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         same: vec![],
         others: all[1..].iter().map(|c| c.subject.clone()).collect(),
         alike: None,
+        handed_in: None,
     }])
 }
 /// Work that a client of theirs sent here (FAC-38). They read it before it goes on.
@@ -854,6 +845,7 @@ fn moved(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         same: vec![],
         others: vec![],
         alike: None,
+        handed_in: None,
     };
     Ok(::moves::waiting(v, me)?.into_iter().map(need).collect())
 }
@@ -894,6 +886,7 @@ fn passed_on(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
         }
     };
     Ok(::assistants::waiting(v, me)?.into_iter().map(need).collect())
@@ -924,6 +917,7 @@ fn freedom(v: &View) -> Result<Vec<Need>, Fault> {
         same: vec![],
         others: vec![],
         alike: None,
+        handed_in: None,
     };
     Ok(::freedom::waiting(v, MOST)?.into_iter().map(need).collect())
 }
@@ -959,6 +953,7 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
         same: vec![],
         others: vec![],
         alike: None,
+        handed_in: None,
     };
     /// From so many agents on that did the same, they are one line.
     const MANY: usize = 3;
@@ -1051,6 +1046,7 @@ fn in_the_way(v: &View) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
         })
     };
     open.into_iter().map(need).collect()
@@ -1136,6 +1132,7 @@ fn stuck_goals(v: &View, me: &str, known: &[Need]) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
         });
     }
     Ok(all)
@@ -1174,6 +1171,7 @@ fn late_goals(v: &View, me: &str, known: &[Need]) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
         });
     }
     Ok(all)
@@ -1279,6 +1277,7 @@ fn stuck_queues(v: &View) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
         });
     }
     Ok(all)
@@ -1323,6 +1322,7 @@ fn steering(v: &View) -> Result<Vec<Need>, Fault> {
                 same: vec![],
                 others: vec![],
                 alike: None,
+                handed_in: None,
                 holds_up: vec![s.by.member.clone()],
                 urgent: s.kind != SteerKind::Priority,
                 due: None,
@@ -1363,6 +1363,7 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
         });
     }
     for r in all.rules.into_iter().filter(|r| r.to_confirm && r.can_change) {
@@ -1391,6 +1392,7 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
         });
     }
     Ok(needs)
@@ -1431,6 +1433,7 @@ fn directions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
         }
     };
     Ok(tickets::direction::for_reader(v)?.into_iter().map(need).collect())
@@ -1504,6 +1507,7 @@ fn conversations(v: &View) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
         });
     }
     Ok(all)
@@ -1538,6 +1542,7 @@ fn deployments(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
         });
     }
     Ok(all)
@@ -1608,6 +1613,7 @@ fn failures(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
         }
     };
     Ok(deploy::in_trouble(v)?.into_iter().map(need).collect())
@@ -1661,6 +1667,7 @@ pub(crate) fn failing_main(v: &View) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
         });
     }
     Ok(all)
@@ -1695,6 +1702,7 @@ fn no_machine(v: &View) -> Result<Option<Need>, Fault> {
         same: vec![],
         others: vec![],
         alike: None,
+        handed_in: None,
     }))
 }
 
@@ -1754,6 +1762,7 @@ fn failing_own(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
         });
     }
     Ok(all)
@@ -1842,6 +1851,7 @@ fn meeting(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: pulls.keys().skip(1).map(|p| format!("pull:{p}")).collect(),
             alike: None,
+            handed_in: None,
         });
     }
     Ok(all)
@@ -1889,6 +1899,7 @@ fn twice(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![o.other.subject],
             alike: None,
+            handed_in: None,
         });
     }
     Ok(all)
@@ -1927,6 +1938,7 @@ fn done_already(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![o.other.subject],
             alike: None,
+            handed_in: None,
         });
     }
     Ok(all)
@@ -2005,6 +2017,7 @@ fn astray(v: &View, me: &str, teams: &[String], known: &BTreeSet<String>) -> Res
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
         });
     }
     Ok(all)
@@ -2064,6 +2077,7 @@ fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
             title: Some(p.title),
         });
     }
@@ -2112,6 +2126,7 @@ fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
                     same: vec![],
                     others: vec![],
                     alike: None,
+                    handed_in: None,
                     title: Some(p.title),
                 });
             }
@@ -2175,6 +2190,7 @@ fn late_reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
         same: vec![],
         others: late[1..].iter().map(|(_, p)| p.subject()).collect(),
         alike: None,
+        handed_in: None,
     }])
 }
 
@@ -2281,6 +2297,7 @@ fn own(v: &View, me: &str, p: Pull) -> Result<Need, Fault> {
         same: vec![],
         others: vec![],
         alike: None,
+        handed_in: None,
         title: Some(p.title),
     })
 }
@@ -2341,6 +2358,7 @@ fn ticket(v: &View, me: &str, t: Ticket) -> Result<Option<Need>, Fault> {
         same: vec![],
         others: vec![],
         alike: None,
+        handed_in: None,
         title: Some(t.title),
     }))
 }

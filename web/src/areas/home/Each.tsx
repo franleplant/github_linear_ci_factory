@@ -1,15 +1,20 @@
 // Many questions of one kind, such as the refunds that a workflow asks about, one below the other. Each has an
-// answer of its own. They are chosen first and given together, so that until then any can still be changed.
+// answer of its own, and so has each ticket that an agent says is done. They are chosen first and given together, so that until then any can still be changed.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { type Refused, useStart } from "../../api/client";
-import type { Need, Ops } from "../../api/ops.gen";
+import type { Need, NeedAction, OpName } from "../../api/ops.gen";
 import { fromServer, plural, rich, t } from "../../text";
-import { By, Day, Reference, Said, SeenEnd, StatusMark, toast, useCommand } from "../../ui";
+import { By, Day, InBrief, Reference, SeenEnd, StatusMark, TextField, toast, useCommand } from "../../ui";
+import { ToLookAt } from "./Done";
 import { type Item, type Unlike, unlike } from "./alike";
 
+/** The second choice for work that is said to be done. */
+const BACK = 1;
 /** What they are about: a ticket, or whatever else the run that asks was started for. */
 const subject = (n: Need): string | undefined => n.for?.ticket ?? n.for?.case ?? undefined;
+/** The same ticket can come back with other work, and what was chosen for that before does not count. */
+const key = (n: Need): string => (n.handed_in ? `${n.about} ${n.since}` : n.about);
 const page = (n: Need): string => `/chat/d/${n.about.slice("decision:".length)}`;
 
 function Key(p: { n: number; name: string; run: () => void }) {
@@ -17,14 +22,13 @@ function Key(p: { n: number; name: string; run: () => void }) {
   return null;
 }
 
-function One(p: { need: Need; /** The question is the same for all, and stands above them. */ same: boolean; /** The day that all of them are due stands above them too. */ due: string | undefined; why: Unlike | undefined; chosen: number | undefined; problem: string | undefined; onChoose: (option: number) => void; onSeen: () => void }) {
+function One(p: { need: Need; /** The question is the same for all, and stands above them. */ same: boolean; /** The day that all of them are due stands above them too. */ due: string | undefined; why: Unlike | undefined; chosen: number | undefined; problem: string | undefined; /** What is missing, for work that is sent back. */ words: string; onWords: (words: string) => void; /** Who did it, where that is not the same for all. */ who: boolean; onChoose: (option: number) => void; onSeen: () => void }) {
   const { need, why } = p;
   const of = subject(need);
-  const [first = "", ...rest] = (need.said ?? "").trim().split(/\n\s*\n/);
   return (
-    <article className="each-one" data-each={need.about} aria-label={need.title ?? undefined}>
+    <article className="each-one" data-each={key(need)} aria-label={need.title ?? undefined}>
       <div className="each-what">
-        <h3>{p.same && of ? <Reference subject={of} plain /> : <bdi>{need.title}</bdi>}</h3>
+        <h3>{need.handed_in ? <Reference subject={need.about} title={need.title} plain /> : p.same && of ? <Reference subject={of} plain /> : <bdi>{need.title}</bdi>}</h3>
         {!p.same && of && (
           <p className="small">
             <Reference subject={of} plain />
@@ -32,16 +36,11 @@ function One(p: { need: Need; /** The question is the same for all, and stands a
         )}
         {why && (
           <StatusMark mark="warn" tone="wait">
-            {why === "nothing_found" ? t("Nothing was found out for this one") : rich("Far more than the others: {amount}", { amount: <bdi key="a">{why.amount}</bdi> })}
+            {why === "left" ? t("Something is left") : why === "says_nothing" ? t("It did not say what it did") : why === "shows_nothing" ? t("It made nothing to look at, unlike most") : why === "nothing_found" ? t("Nothing was found out for this one") : rich("Far more than the others: {amount}", { amount: <bdi key="a">{why.amount}</bdi> })}
           </StatusMark>
         )}
-        {first && <Said text={first} />}
-        {rest.length > 0 && (
-          <details>
-            <summary className="muted small">{t("Read all of it")}</summary>
-            <Said text={rest.join("\n\n")} />
-          </details>
-        )}
+        {need.said && <InBrief text={need.said} />}
+        <ToLookAt need={need} who={p.who} />
         <SeenEnd onSeen={p.onSeen} />
       </div>
       <div className="each-answer">
@@ -59,9 +58,14 @@ function One(p: { need: Need; /** The question is the same for all, and stands a
               {t("Due")} <Day day={need.due} />
             </span>
           )}
-          <Link to={page(need)}>{t("Ask back or hand over")}</Link>
+          {!need.handed_in && <Link to={page(need)}>{t("Ask back or hand over")}</Link>}
         </p>
       </div>
+      {need.handed_in && p.chosen === BACK && (
+        <div className="each-words">
+          <TextField name={`missing-${key(need)}`} label={t("What is wrong or missing")} defaultValue={p.words} autoFocus={!p.words} rows={2} maxLength={2000} onChange={p.onWords} />
+        </div>
+      )}
       {p.problem && (
         <p role="alert">
           <StatusMark mark="failed" tone="bad">
@@ -74,7 +78,9 @@ function One(p: { need: Need; /** The question is the same for all, and stands a
 }
 
 /** What was chosen and not given yet, and what was read, for whoever goes back to the list in between. */
-const begun = new Map<string, { chosen: Record<string, number>; seen: string[] }>();
+const begun = new Map<string, { chosen: Record<string, number>; seen: string[]; words: Record<string, string> }>();
+
+const finishes = (good: number, back: number): string => (back === 0 ? plural(good, { one: "Finish {n} ticket", other: "Finish {n} tickets" }) : good === 0 ? plural(back, { one: "Send {n} ticket back", other: "Send {n} tickets back" }) : t("Finish {good}, send back {back}", { good, back }));
 
 export function Each(p: { item: Item & { each: Need[] } }) {
   const start = useStart();
@@ -84,7 +90,8 @@ export function Each(p: { item: Item & { each: Need[] } }) {
   const all = [...p.item.each].sort((a, b) => Number(odd.has(b.about)) - Number(odd.has(a.about)));
   const [chosen, setChosen] = useState(begun.get(p.item.about)?.chosen ?? {});
   const [seen, setSeen] = useState(begun.get(p.item.about)?.seen ?? []);
-  useEffect(() => void begun.set(p.item.about, { chosen, seen }), [p.item.about, chosen, seen]);
+  const [words, setWords] = useState(begun.get(p.item.about)?.words ?? {});
+  useEffect(() => void begun.set(p.item.about, { chosen, seen, words }), [p.item.about, chosen, seen, words]);
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [first] = all;
@@ -92,21 +99,24 @@ export function Each(p: { item: Item & { each: Need[] } }) {
   const options = first.actions;
   const label = (i: number) => options[i]?.label ?? "";
   const same = all.every((n) => n.title === first.title);
-  const ready = all.filter((n) => chosen[n.about] !== undefined);
+  const ready = all.filter((n) => chosen[key(n)] !== undefined);
   // Nothing is answered with the others that was not on screen to its end, or that is unlike them.
-  const rest = all.filter((n) => chosen[n.about] === undefined && !odd.has(n.about) && seen.includes(n.about));
+  const rest = all.filter((n) => chosen[key(n)] === undefined && !odd.has(n.about) && seen.includes(key(n)));
   const by = first.said_by;
+  const done = first.handed_in != null;
   const found = by && all.every((n) => !n.said || n.said_by?.member === by.member) ? by : undefined;
 
   /** With the keyboard: answers the one that has the focus, or the first without an answer, and goes on to the next. */
   const press = (option: number) => {
     const at = document.activeElement?.closest<HTMLElement>("[data-each]")?.dataset.each;
-    const here = all.find((n) => n.about === at) ?? all.find((n) => chosen[n.about] === undefined);
+    const here = all.find((n) => key(n) === at) ?? all.find((n) => chosen[key(n)] === undefined);
     if (!here || busy) return;
-    setChosen((c) => ({ ...c, [here.about]: option }));
+    // What is missing is written first.
+    if (here.handed_in && option === BACK) return setChosen((c) => ({ ...c, [key(here)]: option }));
+    setChosen((c) => ({ ...c, [key(here)]: option }));
     const after = all.slice(all.indexOf(here) + 1);
-    const next = after.find((n) => chosen[n.about] === undefined);
-    const card = next && box.current?.querySelector<HTMLElement>(`[data-each="${next.about}"]`);
+    const next = after.find((n) => chosen[key(n)] === undefined);
+    const card = next && box.current?.querySelector<HTMLElement>(`[data-each="${key(next)}"]`);
     card?.querySelector("input")?.focus({ preventScroll: true });
     card?.scrollIntoView({ block: "center" });
   };
@@ -117,18 +127,21 @@ export function Each(p: { item: Item & { each: Need[] } }) {
     const given = new Map<string, number>();
     let failed = 0;
     for (const n of ready) {
-      const option = chosen[n.about] ?? 0;
+      const option = chosen[key(n)] ?? 0;
       try {
-        await start("decisions.answer", n.actions[option]?.input as Ops["decisions.answer"]["input"]);
+        const { op, input } = n.actions[option] as NeedAction;
+        const why = n.handed_in && option === BACK && words[key(n)]?.trim();
+        await start(op as OpName, { ...(input as object), ...(why ? { why } : {}) } as never);
         given.set(label(option), (given.get(label(option)) ?? 0) + 1);
       } catch (e) {
         failed++;
-        setProblems((x) => ({ ...x, [n.about]: fromServer((e as Refused).refusal.message) }));
+        setProblems((x) => ({ ...x, [key(n)]: fromServer((e as Refused).refusal.message) }));
       }
     }
     setBusy(false);
-    if (failed > 0) toast({ text: plural(failed, { one: "{n} answer was not taken. Beside the question stands why.", other: "{n} answers were not taken. Beside each question stands why." }), problem: true });
-    else toast({ text: t("Answered: {option}", { option: [...given].map(([name, n]) => `${n} × ${name}`).join(", ") }) });
+    const option = [...given].map(([name, n]) => `${n} × ${name}`).join(", ");
+    if (failed > 0) toast({ text: plural(failed, { one: "{n} answer was not taken. Beside the question stands why.", other: "{n} answers were not taken. Beside each stands why." }), problem: true });
+    else toast({ text: done ? t("Done: {option}", { option }) : t("Answered: {option}", { option }) });
   };
   return (
     <div className="each" ref={box}>
@@ -147,30 +160,33 @@ export function Each(p: { item: Item & { each: Need[] } }) {
           ))}
         </dl>
       )}
-      {found && <p className="muted small">{rich("{who} found out what stands below each.", { who: <By key="w" of={{ ...found, run: null }} /> })}</p>}
+      {found && !done && <p className="muted small">{rich("{who} found out what stands below each.", { who: <By key="w" of={{ ...found, run: null }} /> })}</p>}
       {all.map((n) => (
         <One
-          key={n.about}
+          key={key(n)}
           need={n}
           same={same}
           due={all.every((n) => n.due === first.due) ? (first.due ?? undefined) : undefined}
           why={odd.get(n.about)}
-          chosen={chosen[n.about]}
-          problem={problems[n.about]}
-          onChoose={(option) => !busy && setChosen((c) => ({ ...c, [n.about]: option }))}
-          onSeen={() => setSeen((s) => (s.includes(n.about) ? s : [...s, n.about]))}
+          chosen={chosen[key(n)]}
+          problem={problems[key(n)]}
+          who={done && !found}
+          words={words[key(n)] ?? ""}
+          onWords={(x) => setWords((w) => ({ ...w, [key(n)]: x }))}
+          onChoose={(option) => !busy && setChosen((c) => ({ ...c, [key(n)]: option }))}
+          onSeen={() => setSeen((s) => (s.includes(key(n)) ? s : [...s, key(n)]))}
         />
       ))}
       <div role="region" className="bulk each-bar" data-ready={ready.length > 0} aria-label={t("All of these")}>
         <strong role="status">{t("{n} of {all} chosen", { n: ready.length, all: all.length })}</strong>
         {rest.length > 1 && !busy && (
-          <button type="button" className="button" onClick={() => setChosen((c) => ({ ...c, ...Object.fromEntries(rest.map((n) => [n.about, 0])) }))}>
+          <button type="button" className="button" onClick={() => setChosen((c) => ({ ...c, ...Object.fromEntries(rest.map((n) => [key(n), 0])) }))}>
             <span>{rich("{option} for the {n} seen", { option: <bdi key="o">{label(0)}</bdi>, n: rest.length })}</span>
           </button>
         )}
         {ready.length > 0 && (
           <button type="button" className="button primary" aria-disabled={busy} aria-busy={busy} onClick={() => void give()}>
-            {plural(ready.length, { one: "Give {n} answer", other: "Give {n} answers" })}
+            {done ? finishes(ready.filter((n) => chosen[key(n)] !== BACK).length, ready.filter((n) => chosen[key(n)] === BACK).length) : plural(ready.length, { one: "Give {n} answer", other: "Give {n} answers" })}
           </button>
         )}
       </div>

@@ -33,9 +33,13 @@ impl Record for SentBack {
         vec![record::index("latest", (u64::MAX - self.at,))]
     }
 }
-/// Call before the ticket is opened again.
+/// Call before the ticket is opened again, or given again after its agent said that it was done.
 pub(crate) fn note(tx: &mut Tx, t: &Ticket, why: &str) -> Result<(), Fault> {
-    let Some(did) = t.word.as_ref().filter(|_| t.category == Category::Done).map(|w| w.by.clone()) else {
+    let finished = t.word.as_ref().filter(|_| t.category == Category::Done).map(|w| w.by.clone());
+    let given = tx.as_system("only whose work it is", |tx| crate::given::of(tx, &t.id))?;
+    let handed_in = given.filter(|g| g.is_handed_in(t));
+    let done_at = handed_in.as_ref().and_then(|g| g.ended).or(t.closed_at);
+    let Some(did) = finished.or(handed_in.map(|g| Author { member: g.agent, client: None, run: g.run })) else {
         return Ok(());
     };
     let (by, at) = (tx.actor().author(), tx.now());
@@ -46,7 +50,7 @@ pub(crate) fn note(tx: &mut Tx, t: &Ticket, why: &str) -> Result<(), Fault> {
         by,
         at,
         why: why.to_owned(),
-        done_at: t.closed_at.unwrap_or(at),
+        done_at: done_at.unwrap_or(at),
     })
 }
 /// The agent whose work on a ticket someone can speak of: the one that finished it, or that had it before

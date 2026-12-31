@@ -153,6 +153,8 @@ pub(crate) fn looked_at(tx: &mut Tx, mut t: Ticket) -> Result<Ticket, Fault> {
     if is_handed_in(tx, &t)? && (gave || !crate::work::is_agent(tx)?) {
         life::give_back(tx, &mut t)?;
         t.assignee = None;
+        // What was missing before has been answered. What is missing now is said anew.
+        t.reopened_why = None;
         tx.put(&t)?;
     }
     Ok(t)
@@ -226,8 +228,12 @@ pub struct GiveIn {
     /// closed, are left as they are.
     #[serde(default)]
     pub more: Vec<String>,
+    /// What is wrong or missing, if it comes back. Whoever goes on with it reads this first. At most 2000
+    /// characters. Only for work that an agent said is done, or that it stopped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
-operation!(Give: GiveIn => Detail, "tickets.give", "Give to an agent", "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more.");
+operation!(Give: GiveIn => Detail, "tickets.give", "Give to an agent", "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing.");
 impl Command for Give {
     fn run(tx: &mut Tx, i: GiveIn) -> Result<Detail, Fault> {
         let t = load(tx, &i.ticket)?;
@@ -235,7 +241,8 @@ impl Command for Give {
         if t.category.is_closed() {
             return Err(Fault::conflict("This ticket is closed. Reopen it first if there is more to do."));
         }
-        let t = looked_at(tx, t)?;
+        let why = i.why.as_deref().filter(|w| !w.trim().is_empty()).map(crate::work::reason).transpose()?;
+        let t = comes_back(tx, t, why.as_deref())?;
         if t.hold.is_some() {
             return Err(Fault::conflict(
                 "Someone holds this ticket. They have to give it back, or someone who manages the team takes it over.",
@@ -251,7 +258,7 @@ impl Command for Give {
         for other in i.more.iter().filter(|other| **other != id) {
             let t = load(tx, other)?;
             tx.require(&t.scope(), Level::Write)?;
-            let t = looked_at(tx, t)?;
+            let t = comes_back(tx, t, why.as_deref())?;
             if t.hold.is_none() && !t.category.is_closed() {
                 ops::check_member(tx, &i.agent, &t.team)?;
                 give(tx, t, &i.agent)?;
@@ -259,6 +266,27 @@ impl Command for Give {
         }
         Get::run(tx, GetIn { ticket: id, full: false })
     }
+}
+/// Whoever gives it again has looked at what was handed in, and may say what is wrong or missing. That is about
+/// work that an agent did, so there has to be some. The caller saves it.
+fn comes_back(tx: &mut Tx, t: Ticket, why: Option<&str>) -> Result<Ticket, Fault> {
+    if let Some(why) = why {
+        let given = tx.as_system("only whether an agent worked on it", |tx| of(tx, &t.id))?;
+        let worked = given.is_some_and(|g| g.done || g.ended.is_some());
+        if !worked && crate::sent_back::before(tx, &t)?.is_none() {
+            return Err(Fault::conflict(
+                "No agent has finished or stopped working on this ticket yet, so there is nothing to send back. Leave out `why`, and write what the agent has to know in the description or in a comment.",
+            ));
+        }
+        crate::sent_back::note(tx, &t, why)?;
+    }
+    let mut t = looked_at(tx, t)?;
+    if let Some(why) = why {
+        let all: Vec<&str> = t.content().into_iter().chain([why]).collect();
+        t.origin = tx.origin(&t.scope(), &all, Some(&t.origin))?;
+        t.reopened_why = Some(why.to_owned());
+    }
+    Ok(t)
 }
 pub(crate) fn give(tx: &mut Tx, mut t: Ticket, agent: &str) -> Result<(), Fault> {
     t.assignee = Some(agent.to_owned());

@@ -378,7 +378,9 @@ function Hearing(p: { conversation: string }) {
       {reads.length === 0
         ? all.some((a) => a.at_work)
           ? plural(n, { one: "{names} is at work, and reads this only if you name it.", other: "{names} are at work, and read this only if you name them." }, who)
-          : plural(n, { one: "{names} is done here, and reads this only if you name it.", other: "{names} are done here, and read this only if you name them." }, who)
+          : p.conversation.startsWith("ticket:")
+            ? plural(n, { one: "{names} is done here, and reads this if you name it or if this comes back to it.", other: "{names} are done here, and read this if you name them or if this comes back to them." }, who)
+            : plural(n, { one: "{names} is done here, and reads this only if you name it.", other: "{names} are done here, and read this only if you name them." }, who)
         : reads.some((a) => a.unread > 0)
           ? plural(n, { one: "{names} has not read your last message yet.", other: "{names} have not all read your last message yet." }, who)
           : plural(n, { one: "{names} reads this too, unless you name someone.", other: "{names} read this too, unless you name someone." }, who)}

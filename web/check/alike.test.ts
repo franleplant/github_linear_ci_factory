@@ -30,3 +30,11 @@ test("three or more questions of one kind stand in the place of the first, and f
   const all = [need("a", "", "x"), need("b"), need("c", "", "x"), need("d", "", "y"), need("e", "", "x"), need("f", "", "y")];
   assert.deepEqual(gather(all).map((n) => [n.about, n.each?.map((e) => e.about)]), [["a", ["a", "c", "e"]], ["b", undefined], ["d", undefined], ["f", undefined]]);
 });
+
+test("of work that is said to be done, what has something left, no words or nothing to see stands out", () => {
+  const work = (about: string, said: string | undefined, made: string[], left: string[] = []): Need => ({ ...need(about, said, "done"), handed_in: { made, evidence: false, left } }) as unknown as Need;
+  const good = ["a", "b", "c"].map((x) => work(x, "It is done.", ["document:1"]));
+  assert.deepEqual([...unlike([...good, work("d", "All is done.", ["document:2"], ["The last two."]), work("e", undefined, []), work("f", "Done.", [])])], [["d", "left"], ["e", "says_nothing"], ["f", "shows_nothing"]]);
+  // Where most made nothing, that says nothing about one of them.
+  assert.equal(unlike(["a", "b", "c"].map((x) => work(x, "It is done.", []))).size, 0);
+});

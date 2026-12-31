@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, nowIn, useAct, useActNow, useAll, useRead, useStart } from "../../api/client";
 import { type LinkKind, type Ops, type Project, type RelationKind } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
-import { Act, By, CheckField, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Rarely, Reaches, Reference, Row, Rows, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, usePrefs, useTeams } from "../../ui";
+import { Act, By, CheckField, EvidenceOf, Facts, FormButton, InBrief, Loaded, Menu, Notice, ObjectPage, Picker, Rarely, Reaches, Reference, Row, Rows, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, usePrefs, useTeams } from "../../ui";
 import { AskedBefore, CorrectForGood } from "../agents/Corrections";
 import { SpotCheck } from "../agents/SpotChecks";
 import { Moderate, Order } from "../moderation/parts";
@@ -14,7 +14,7 @@ import { WhatBroughtIt } from "./Cause";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
 import { Exchange } from "./Outside";
-import { GiveTo, Given, isGiven, isHandedIn, useAble } from "./Give";
+import { GiveTo, Given, SendBack, isGiven, isHandedIn, useAble } from "./Give";
 import { AskForTickets } from "./Proposals";
 import { Suggestions } from "./Triage";
 import { TicketFields, cleared, fieldsOf } from "./fields";
@@ -540,7 +540,7 @@ function Behind(p: { detail: Detail }) {
           ))}
         </ul>
       )}
-      {last.said && !(left && rest.length > 0) && <Said text={last.said} />}
+      {last.said && !(left && rest.length > 0) && <InBrief text={last.said} />}
       {!plain && !last.said && rest.length === 0 && <p className="muted">{t("It did not say what it did.")}</p>}
       {last.made.length > 0 && (
         <ul className="plain">
@@ -588,13 +588,13 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
     );
   if (mine !== undefined && x.category === "in_review") return <Act op="tickets.hand_back" input={{ ticket: x.id, epoch: mine }} primary />;
   if (mine !== undefined && x.category === "in_progress") return <Act op="tickets.finish" input={{ ticket: x.id, epoch: mine }} primary now={canFinish ? moved("done") : undefined} />;
-  // Whoever has looked says so. If something is missing, they write it below and give it again, or go on with it.
+  // Whoever has looked says so. If something is missing, they send it back and say what, or go on with it.
   if (d.given && isHandedIn(d) && me !== undefined && !agents.some((a) => a.id === me)) {
     const { agent } = d.given;
     return (
       <>
         <Act op="tickets.finish" input={{ ticket: x.id }} label={t("Finish")} primary />
-        <Act op="tickets.give" input={{ ticket: x.id, agent }} label={t("Give it again")} />
+        <SendBack ticket={x.id} agent={agent} />
       </>
     );
   }
@@ -821,7 +821,7 @@ export function One() {
               </Notice>
             )}
             {!isClosed(x.category) && x.reopened_why && (
-              <Notice title={t("Why it was opened again")}>
+              <Notice title={t("Why it came back")}>
                 <Said text={x.reopened_why} />
                 {d.had_finished && <AskedBefore about={`ticket:${x.id}`} review={x.reopened_why} first={<CorrectForGood about={`ticket:${x.id}`} text={x.reopened_why} />} />}
               </Notice>

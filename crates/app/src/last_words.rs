@@ -14,8 +14,16 @@ use workflows::model::{Run, RunEnded, StepMoved, StepRun};
 
 /// How many of each kind are looked through for what a run made.
 const LOOK: usize = 200;
-/// So much of its last words is shown. The rest is on the page of what it did.
+/// So much of each thing that it left is shown.
 const WORDS: usize = 600;
+/// So much of its last words is shown. The rest is on the page of what it did.
+const SAID: usize = 2000;
+fn whole(text: &str) -> String {
+    if text.chars().count() <= SAID {
+        return text.to_owned();
+    }
+    text.chars().take(SAID - 1).collect::<String>().trim_end().to_owned() + "…"
+}
 
 pub fn of(v: &View, t: &Ticket, by: &Author) -> Result<Last, Fault> {
     // Someone with a program of its own works in no run, and what it made cannot be told from the rest.
@@ -26,9 +34,21 @@ pub fn of(v: &View, t: &Ticket, by: &Author) -> Result<Last, Fault> {
         return Ok(last);
     }
     let Some(o) = report(v, run, Some(&by.member))? else { return Ok(last) };
-    last.said = excerpt(o.summary.trim(), WORDS);
+    last.said = whole(o.summary.trim());
     last.not_done = o.not_done.iter().map(|n| excerpt(n.trim(), WORDS)).filter(|n| !n.is_empty()).collect();
     Ok(last)
+}
+/// What is left all the same: the next step in its note, and the parts of its plan that it left open.
+pub fn left(v: &View, t: &Ticket, by: &Author) -> Result<Vec<String>, Fault> {
+    let mut all: Vec<String> = tickets::word::rest(v, t, &by.member)?.into_iter().collect();
+    if let Some(run) = by.run.as_ref()
+        && v.may_know_run(run)?
+    {
+        let its = v.as_system("only for those who may know the run", |v| v.list::<Session>(&(run,), None, LOOK))?;
+        let plans = its.items.into_iter().filter(|s| s.agent == by.member).flat_map(|s| s.plan);
+        all.extend(plans.filter(|m| !m.done).map(|m| m.text));
+    }
+    Ok(all.iter().map(|x| excerpt(x.trim(), WORDS)).collect())
 }
 /// How an agent says that its work in a run went, the last one that did. Ask first whether they may know the run.
 pub fn report(v: &View, run: &String, by: Option<&String>) -> Result<Option<Outcome>, Fault> {

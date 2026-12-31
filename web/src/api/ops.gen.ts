@@ -760,7 +760,7 @@ export type AskStep = {
 };
 /** What several questions have in common that can be looked through together. */
 export type AskedAlike = {
-  /** The same for questions of the same step of a workflow, or of the same agent, with the same options in the same place. What each is about differs, so each has an answer of its own. */
+  /** The same for questions of the same step of a workflow, or of the same agent, with the same options in the same place, and `done` for tickets that agents say are done. What each is about differs, so each has an answer of its own. */
   key: string;
   /** The workflow that asks, such as `workflow:x7k2`. Absent if an agent or a person asks by themselves. */
   workflow?: string | null;
@@ -3850,6 +3850,17 @@ export type Grown = {
   /** Who added them, those who added most first. */
   adders: (Adder)[];
 };
+/** What there is of work that an agent says is done. */
+export type HandedIn = {
+  /** Documents and tickets that it made for it, such as `document:x7k2`, as far as you can see them. */
+  made: (string)[];
+  /** Its run recorded evidence. */
+  evidence: boolean;
+  /** What is left all the same, from the next step in its note and the open parts of its plan. */
+  left: (string)[];
+  /** What someone had said was missing when it came back before. */
+  asked?: string | null;
+};
 /** Agents that went to someone else together. */
 export type HandedOn = {
   id: string;
@@ -5529,8 +5540,10 @@ export type Need = {
   same?: (SameQuestion)[];
   /** Other objects that need just the same from you, for the same reason. They are not listed again. */
   others?: (string)[];
-  /** Look through this question together with the others that have the same key here. */
+  /** Look through this together with the others that have the same key here. */
   alike?: AskedAlike | null;
+  /** An agent says that this ticket is done. `said` holds its words, and `said_by` its run. */
+  handed_in?: HandedIn | null;
 };
 /** Something you can do about it right there. */
 export type NeedAction = {
@@ -18176,7 +18189,7 @@ export interface Ops {
 } };
   /** What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what merged since your last visit. */
   "home.show": { input: Record<string, never>; output: {
-  /** What needs you: open flags and failures in production, then what people wait for, then what agents wait for, then the rest, each by how long. */
+  /** What needs you: open flags and failures in production, then what people wait for, then what agents wait for, then the rest, each by how long. At most 50, of which those with the same `alike.key` count once. Of each such key there are at most 50 too. */
   needs: (Need)[];
   /** How many more there are. */
   more: number;
@@ -25290,7 +25303,7 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
-  /** What you need to begin on a ticket: what it asks for, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it. */
+  /** What you need to begin on a ticket: what it asks for, what people wrote on it lately, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it. */
   "tickets.context": { input: {
   ticket: string;
   /** The most characters of text to return, from 1,000 to 400,000. 24,000 if left out. A model token is about four characters. */
@@ -25578,13 +25591,15 @@ export interface Ops {
   /** Pass as `expect` when changing the ticket, to be refused if it changed in between. */
   version: number;
 } };
-  /** Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more. */
+  /** Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing. */
   "tickets.give": { input: {
   ticket: string;
   /** The agent that should do it. */
   agent: string;
   /** Other tickets to give to it along with this one. Those that someone holds by now, or that are closed, are left as they are. */
   more?: (string)[];
+  /** What is wrong or missing, if it comes back. Whoever goes on with it reads this first. At most 2000 characters. Only for work that an agent said is done, or that it stopped. */
+  why?: string | null;
 }; output: {
   ticket: Ticket;
   /** It can be started now. */
@@ -28683,13 +28698,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.claim_next": { title: "Take next ticket", about: "Takes the first ready ticket of a team in one step. One that is assigned to you comes before the rest. No ticket in the answer means nothing is ready for you.", query: false, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","labels":"texts","abilities":"texts","minutes":"json"} },
   "tickets.confirm": { title: "It is done", about: "Says that tickets an agent finished are done as they are, when only the agent says so, when it says that something is left, or when something that they were built on was opened again. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","more":"texts"} },
   "tickets.conflicts": { title: "Conflicts", about: "Edits made offline that could not be combined with what others did, oldest first. Nothing of them is lost.", query: true, destructive: false, needs: [], fields: {"team":"text","ticket":"text","after":"text"} },
-  "tickets.context": { title: "Starting context", about: "What you need to begin on a ticket: what it asks for, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","limit":"json"} },
+  "tickets.context": { title: "Starting context", about: "What you need to begin on a ticket: what it asks for, what people wrote on it lately, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","limit":"json"} },
   "tickets.create": { title: "New ticket", about: "Creates a ticket in a team, ready to start unless you put it in the backlog. From someone without write access it waits in triage. While you hold another ticket, the new one is linked to it as found along the way.", query: false, destructive: false, needs: ["team","title"], fields: {"team":"text","title":"text","description":"text","type":"text","priority":"json","assignee":"text","labels":"texts","estimate":"json","start":"text","due":"text","project":"text","milestone":"text","cycle":"text","repositories":"texts","needs":"texts","fields":"json","criteria":"texts","proof":"text","backlog":"flag","blocked_by":"texts","parent":"text","found_while":"text","unrelated":"flag","temporary_hours":"json"} },
   "tickets.finish": { title: "Finish", about: "Marks a ticket you hold as done, or one that an agent says it is done with. Refused while something is missing, unless you manage the team and say why it is done anyway.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","epoch":"json","anyway":"text"} },
   "tickets.flagged": { title: "Needs someone now", about: "Tickets that are about to miss a target of the team or already did, and those whose pull request has waited on others for too long. The most pressing first.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "tickets.free_agents": { title: "Agents without work", about: "Agents that have nothing open on record, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
   "tickets.get": { title: "Ticket", about: "One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","full":"flag"} },
-  "tickets.give": { title: "Give to an agent", about: "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more.", query: false, destructive: false, needs: ["ticket","agent"], fields: {"ticket":"text","agent":"text","more":"texts"} },
+  "tickets.give": { title: "Give to an agent", about: "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing.", query: false, destructive: false, needs: ["ticket","agent"], fields: {"ticket":"text","agent":"text","more":"texts","why":"text"} },
   "tickets.give_out": { title: "Give out tickets", about: "Assigns several tickets to agents in one step, each to the one you name, which starts on it by itself. An agent that runs elsewhere is told that it has the ticket. What someone else took meanwhile is left as it is.", query: false, destructive: false, needs: ["to"], fields: {"to":"json"} },
   "tickets.guidance": { title: "Repository guidance", about: "What a repository tells whoever works in it, in full.", query: true, destructive: false, needs: ["repository","path"], fields: {"repository":"text","path":"text"} },
   "tickets.hand_back": { title: "Hand back for review", about: "Says that the open pull request for a ticket you hold is ready to be looked at again.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json"} },
